@@ -194,22 +194,19 @@ final class OutputSettingsViewTests: XCTestCase {
         XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.compressKeptRecordingsUnavailable))
     }
 
-    func testResetPromptIsDisabledWithoutACustomPrompt() throws {
+    /// Without a provider no notes are made, so there is no template to pick.
+    func testNoneProviderHidesTheTemplatesSection() throws {
         let settings = AppSettings(defaults: makeIsolatedDefaults())
-        settings.protocolProvider = .openAICompatible
-        let body = try OutputSettingsView(settings: settings).inspect()
-
-        XCTAssertTrue(try body.find(button: "Reset to Default\u{2026}").isDisabled())
-        XCTAssertFalse(try body.find(button: "Import Prompt\u{2026}").isDisabled())
-    }
-
-    func testNoneProviderHidesPromptControls() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let store = try ProtocolTemplateStore(directory: makeTempDirectory(prefix: "output-templates"))
         settings.protocolProvider = .none
-        let body = try OutputSettingsView(settings: settings).inspect()
-        // The language picker renders, so the missing prompt row is not a failed lookup.
-        XCTAssertNoThrow(try body.find(text: "Notes Language"))
-        XCTAssertThrowsError(try body.find(button: "Edit\u{2026}"))
+        let hidden = try OutputSettingsView(settings: settings, templateStore: store).inspect()
+        // The language picker renders, so the missing section is not a failed lookup.
+        XCTAssertNoThrow(try hidden.find(text: "Notes Language"))
+        XCTAssertThrowsError(try hidden.find(viewWithAccessibilityIdentifier: A11yID.protocolTemplateDefaultPicker))
+
+        settings.protocolProvider = .openAICompatible
+        let shown = try OutputSettingsView(settings: settings, templateStore: store).inspect()
+        XCTAssertNoThrow(try shown.find(viewWithAccessibilityIdentifier: A11yID.protocolTemplateDefaultPicker))
     }
 
     #if !APPSTORE
@@ -240,34 +237,5 @@ final class OutputSettingsViewTests: XCTestCase {
             fatalError("Could not create test UserDefaults suite")
         }
         return defaults
-    }
-
-    // MARK: - importPrompt
-
-    func testImportPromptInstallsTheFirstPrompt() throws {
-        let dir = try makeTempDirectory(prefix: "prompt-import")
-        let source = dir.appendingPathComponent("mine.md")
-        let dest = dir.appendingPathComponent("protocol_prompt.md")
-        try "new".write(to: source, atomically: true, encoding: .utf8)
-
-        try OutputSettingsLogic.importPrompt(from: source, to: dest)
-
-        XCTAssertEqual(try String(contentsOf: dest, encoding: .utf8), "new")
-        XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "new")
-    }
-
-    /// Replacing an existing prompt used to move the picked file into place,
-    /// so the import deleted the user's own file from their folder.
-    func testImportPromptOverAnExistingPromptKeepsThePickedFile() throws {
-        let dir = try makeTempDirectory(prefix: "prompt-import")
-        let source = dir.appendingPathComponent("mine.md")
-        let dest = dir.appendingPathComponent("protocol_prompt.md")
-        try "new".write(to: source, atomically: true, encoding: .utf8)
-        try "old".write(to: dest, atomically: true, encoding: .utf8)
-
-        try OutputSettingsLogic.importPrompt(from: source, to: dest)
-
-        XCTAssertEqual(try String(contentsOf: dest, encoding: .utf8), "new")
-        XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "new")
     }
 }

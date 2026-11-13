@@ -1,21 +1,9 @@
 import AppKit
-import OSLog
 import SwiftUI
-import UniformTypeIdentifiers
-
-private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "OutputSettingsView")
 
 /// Pure derivations used by `OutputSettingsView`. Extracted so the wrapping
 /// logic can be unit-tested without instantiating a SwiftUI host.
 enum OutputSettingsLogic {
-    /// Install `source` as the custom prompt at `dest`, replacing any prompt
-    /// already there. The picked file is the user's and must survive.
-    static func importPrompt(from source: URL, to dest: URL) throws {
-        // Read and write rather than `replaceItemAt`, which moves the
-        // replacement into place and so removed the file the user picked.
-        try Data(contentsOf: source).write(to: dest, options: .atomic)
-    }
-
     /// Abbreviate `url` for display by replacing the home-directory prefix
     /// with `~` so paths inside the user's home stay compact. Falls back to
     /// the full path when `url` is outside `home`. Matches at the path-
@@ -63,7 +51,7 @@ enum ConnectionTestResult {
     case failure(String)
 }
 
-struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
+struct OutputSettingsView: View {
     @Bindable var settings: AppSettings
 
     #if !APPSTORE
@@ -73,8 +61,9 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
     @State private var connectionTestResult: ConnectionTestResult?
     @State private var availableModels: [String] = []
     @State private var didAttemptConnectionTest = false
-    @State private var showResetPromptConfirmation = false
-    @State private var hasCustomPrompt = false
+    /// What the Meeting Notes Templates section shows, over the templates
+    /// folder this view was handed.
+    @State private var templatesModel: ProtocolTemplatesModel
     static let fieldWidth: CGFloat = 260
     /// The API key fields type into these, not into the Keychain.
     @StateObject private var apiKeyDrafts: ProtocolAPIKeyDrafts
@@ -90,8 +79,10 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
     let combinedRecordingExport: CombinedRecordingExport?
     let combinedRecordingExportPanels: any CombinedRecordingExportPanels
 
+    /// `templateStore` is the templates folder; tests hand in a temp folder.
     init(
         settings: AppSettings,
+        templateStore: ProtocolTemplateStore = .production,
         keptRecordingCodec: KeptRecordingCodecStatus = .unknown,
         compressExisting: CompressExistingRecordingsState? = nil,
         combinedRecordingExport: CombinedRecordingExport? = nil,
@@ -104,6 +95,7 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
         self.compressExisting = compressExisting
         self.combinedRecordingExport = combinedRecordingExport
         self.combinedRecordingExportPanels = combinedRecordingExportPanels
+        _templatesModel = State(initialValue: ProtocolTemplatesModel(store: templateStore, settings: settings))
         _apiKeyDrafts = StateObject(wrappedValue: apiKeyDrafts() ?? ProtocolAPIKeyDrafts(settings: settings))
     }
 
@@ -143,7 +135,7 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
             // output itself is never recorded, so the setting cannot reach it.
             recordingSections
 
-            meetingNotesSection
+            meetingNotesSections
             providerSection
 
             if settings.protocolProvider == .openAICompatible {
@@ -157,7 +149,6 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
             #if !APPSTORE
                 claudeBinaries = ClaudeCLIProtocolGenerator.availableClaudeBinaries()
             #endif
-            refreshCustomPromptState()
         }
         // A hidden Settings window and a quit reach neither a focus change nor
         // `onDisappear`, so an edited key is handed over here as well.
@@ -175,10 +166,6 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
                 ForEach(languagePickerOptions, id: \.self) { lang in
                     Text(lang).tag(lang)
                 }
-            }
-
-            if settings.protocolProvider != .none {
-                promptControls
             }
 
             Toggle("Include full transcript", isOn: $settings.includeFullTranscriptInProtocol)
@@ -399,52 +386,6 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
         }
     }
 
-    private var promptControls: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Prompt")
-                Text(hasCustomPrompt ? "Using custom prompt" : "Using default prompt")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Button("Edit\u{2026}") {
-                openCustomPrompt()
-                refreshCustomPromptState()
-            }
-
-            Menu {
-                Button("Import Prompt\u{2026}") {
-                    importCustomPrompt()
-                    refreshCustomPromptState()
-                }
-                Button("Reset to Default\u{2026}") {
-                    showResetPromptConfirmation = true
-                }
-                .disabled(!hasCustomPrompt)
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("More prompt actions")
-            .accessibilityLabel("More prompt actions")
-        }
-        .confirmationDialog(
-            "Reset meeting notes prompt to the built-in default?",
-            isPresented: $showResetPromptConfirmation,
-            titleVisibility: .visible,
-        ) {
-            Button("Reset", role: .destructive) {
-                try? FileManager.default.removeItem(at: AppPaths.customPromptFile)
-                refreshCustomPromptState()
-            }
-        }
-    }
-
     // MARK: - Helpers
 
     /// A typed key is handed to the connection being left before the change,
@@ -456,10 +397,6 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
         availableModels = []
         connectionTestResult = nil
         testingConnection = false
-    }
-
-    private func refreshCustomPromptState() {
-        hasCustomPrompt = FileManager.default.fileExists(atPath: AppPaths.customPromptFile.path)
     }
 
     func testConnection() {
@@ -499,37 +436,6 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
         }
     }
 
-    private func ensurePromptDirectory() {
-        try? FileManager.default.createDirectory(
-            at: AppPaths.customPromptFile.deletingLastPathComponent(),
-            withIntermediateDirectories: true,
-        )
-    }
-
-    private func openCustomPrompt() {
-        let url = AppPaths.customPromptFile
-        if !FileManager.default.fileExists(atPath: url.path) {
-            ensurePromptDirectory()
-            try? ProtocolGenerator.protocolPrompt.write(to: url, atomically: true, encoding: .utf8)
-        }
-        NSWorkspace.shared.open(url)
-    }
-
-    private func importCustomPrompt() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.plainText, .init(filenameExtension: "md")].compactMap(\.self)
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.message = "Select a prompt file to import"
-        guard panel.runModal() == .OK, let source = panel.url else { return }
-        ensurePromptDirectory()
-        do {
-            try OutputSettingsLogic.importPrompt(from: source, to: AppPaths.customPromptFile)
-        } catch {
-            logger.error("prompt_import_failed error=\(error.localizedDescription, privacy: .public)")
-        }
-    }
-
     private var outputDirDisplay: String {
         OutputSettingsLogic.displayPath(
             for: settings.effectiveOutputDir,
@@ -551,6 +457,16 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
 
 // Outside the struct body, which is at its length limit.
 private extension OutputSettingsView {
+    /// The notes options and, with a provider chosen, the templates: without
+    /// one no notes are made, so there is no template to pick.
+    @ViewBuilder var meetingNotesSections: some View {
+        meetingNotesSection
+        if settings.protocolProvider != .none {
+            ProtocolTemplatesSettingsView(model: templatesModel)
+                .recordOnlyDisabled(settings.recordOnly)
+        }
+    }
+
     var languagePickerOptions: [String] {
         OutputSettingsLogic.mergePickerOptions(available: AppSettings.protocolLanguages, selected: settings.protocolLanguage)
     }
