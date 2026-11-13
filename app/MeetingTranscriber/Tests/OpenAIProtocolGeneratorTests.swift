@@ -330,10 +330,30 @@ final class OpenAIProtocolGeneratorTests: XCTestCase { // swiftlint:disable:this
         }
 
         _ = try await makeGenerator(session: makeMockSession()).generate(
-            transcript: "Speaker 1: hello", title: "t", diarized: false, meetingStartTime: nil,
+            transcript: "Speaker 1: hello", title: "", diarized: false, meetingStartTime: nil,
             instructions: ProtocolInstructions(template: "Board template in {LANGUAGE}."),
         )
         await fulfillment(of: [sent], timeout: 5)
+    }
+
+    func testGenerateRequestIncludesTheMeetingTitle() async throws {
+        MockURLProtocol.handler = { request in
+            let body = self.requestBody(request)
+            let response = self.mockResponse(request, body: Data(Self.okSSE.utf8))
+            guard let messages = body["messages"] as? [[String: Any]],
+                  let systemPrompt = messages.first?["content"] as? String else {
+                XCTFail("Request must contain a system prompt")
+                return response
+            }
+            XCTAssertTrue(systemPrompt.contains("Title: acme budget review\n"))
+            XCTAssertFalse(systemPrompt.contains("user@example.com"))
+            return response
+        }
+
+        let gen = makeGenerator(session: makeMockSession())
+        _ = try await gen.generate(
+            transcript: "x", title: "acme budget review | Acme Corp | user@example.com", diarized: false,
+        )
     }
 
     func testGenerateTimesOutWhenStreamNeverCompletes() async {

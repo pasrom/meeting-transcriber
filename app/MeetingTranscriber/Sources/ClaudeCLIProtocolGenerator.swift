@@ -73,13 +73,14 @@
 
         func generate(
             transcript: String,
-            title _: String,
+            title: String,
             diarized: Bool,
             meetingStartTime: Date?,
             instructions: ProtocolInstructions,
         ) async throws -> String {
             let prompt = ProtocolGenerator.buildSystemPrompt(
-                diarized: diarized, language: language, meetingStartTime: meetingStartTime, instructions: instructions,
+                diarized: diarized, language: language, meetingStartTime: meetingStartTime,
+                instructions: instructions, title: title,
             ) + transcript
             let launch = await launchConfiguration()
             try Task.checkCancellation()

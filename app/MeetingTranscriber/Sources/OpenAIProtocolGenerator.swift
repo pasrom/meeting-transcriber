@@ -73,7 +73,7 @@ struct OpenAIProtocolGenerator: ProtocolGenerating {
 
     func generate(
         transcript: String,
-        title _: String,
+        title: String,
         diarized: Bool,
         meetingStartTime: Date?,
         instructions: ProtocolInstructions,
@@ -83,6 +83,7 @@ struct OpenAIProtocolGenerator: ProtocolGenerating {
             language: language,
             meetingStartTime: meetingStartTime,
             instructions: instructions,
+            title: title,
         )
 
         let messages: [[String: Any]] = [
