@@ -36,7 +36,7 @@ final class ChromiumHelperFilterTests: XCTestCase {
     func testAudioServiceRoleNeedsBothFlags() {
         XCTAssertEqual(ChromiumHelperFilter.role(of: cometArguments(200)), .audioService)
         XCTAssertEqual(ChromiumHelperFilter.role(of: cometArguments(300)), .otherChild)
-        XCTAssertEqual(ChromiumHelperFilter.role(of: cometArguments(400)), .otherChild)
+        XCTAssertEqual(ChromiumHelperFilter.role(of: cometArguments(400)), .renderer)
         XCTAssertEqual(ChromiumHelperFilter.role(of: cometArguments(500)), .otherChild)
         XCTAssertEqual(
             ChromiumHelperFilter.role(of: ["Helper", "--utility-sub-type=audio.mojom.AudioService"]),
@@ -45,7 +45,7 @@ final class ChromiumHelperFilterTests: XCTestCase {
         )
         XCTAssertEqual(
             ChromiumHelperFilter.role(of: ["Helper", "--type=renderer", "--utility-sub-type=audio.mojom.AudioService"]),
-            .otherChild,
+            .renderer,
         )
     }
 
@@ -64,12 +64,21 @@ final class ChromiumHelperFilterTests: XCTestCase {
         XCTAssertEqual(selection.dropped, [400, 300, 500])
     }
 
+    func testOptedInRendererStaysBesideAudioServiceButVideoAndGPUDrop() {
+        let selection = ChromiumHelperFilter.select([100, 400, 300, 200, 500], includeRenderers: true, arguments: cometArguments)
+        XCTAssertEqual(selection.kept, [100, 400, 200])
+        XCTAssertEqual(selection.dropped, [300, 500])
+    }
+
     func testLeavesTheSetAloneWithoutAnAudioService() {
         // A Chromium that has not spawned its audio service yet, or runs audio
-        // in-process: no helper is known to be the renderer, so none is dropped.
-        let selection = ChromiumHelperFilter.select([100, 300, 400], arguments: cometArguments)
-        XCTAssertEqual(selection.kept, [100, 300, 400])
-        XCTAssertTrue(selection.dropped.isEmpty)
+        // in-process: no helper is known to be the renderer, so none is dropped,
+        // with or without the renderer opt-in.
+        for includeRenderers in [false, true] {
+            let selection = ChromiumHelperFilter.select([100, 300, 400], includeRenderers: includeRenderers, arguments: cometArguments)
+            XCTAssertEqual(selection.kept, [100, 300, 400], "includeRenderers: \(includeRenderers)")
+            XCTAssertTrue(selection.dropped.isEmpty, "includeRenderers: \(includeRenderers)")
+        }
     }
 
     func testLeavesNativeAndWebKitProcessesAlone() {
