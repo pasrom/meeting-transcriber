@@ -379,6 +379,7 @@
                 let watchFaceTime: Bool
                 let watchWhatsApp: Bool
                 let watchSlack: Bool
+                let watchDiscord: Bool
                 let watchBrowserMeetings: Bool
                 /// Bundle IDs added under Apps to Watch with "Add App…", in
                 /// the order Settings lists them.
@@ -389,7 +390,8 @@
                 static let empty = Self(
                     watchTeams: false, watchZoom: false, watchWebex: false,
                     watchWeChat: false, watchTencentMeeting: false, watchFaceTime: false,
-                    watchWhatsApp: false, watchSlack: false, watchBrowserMeetings: false,
+                    watchWhatsApp: false, watchSlack: false, watchDiscord: false,
+                    watchBrowserMeetings: false,
                     watchCustomApps: [], autoWatch: false, pollIntervalSeconds: 0,
                 )
             }
