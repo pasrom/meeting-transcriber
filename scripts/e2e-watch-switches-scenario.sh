@@ -8,8 +8,8 @@
 # watchCustomApps. Each switch is flipped and put back, so the next one starts
 # from the defaults; the added app is removed at the end.
 #
-# The switches have no identifier but the Slack and Browser ones, and no title
-# of their own, so they are found by the label before them
+# The switches have no identifier but the Slack, Discord and Browser ones, and
+# no title of their own, so they are found by the label before them
 # (gui-drive.swift --after). Every check is on /state, never on the press.
 #
 # Counter-test: flipping one switch must leave every other field of
@@ -59,6 +59,7 @@ Tencent Meeting|watchTencentMeeting
 FaceTime|watchFaceTime
 WhatsApp|watchWhatsApp
 Slack|watchSlack
+Discord|watchDiscord
 Browser Web Meetings|watchBrowserMeetings"
 
 # settings.detection without FIELD, compact, for the counter-test.

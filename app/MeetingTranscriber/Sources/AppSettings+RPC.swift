@@ -39,6 +39,7 @@
                 watchFaceTime: watchFaceTime,
                 watchWhatsApp: watchWhatsApp,
                 watchSlack: watchSlack,
+                watchDiscord: watchDiscord,
                 watchBrowserMeetings: watchBrowserMeetings,
                 watchCustomApps: watchCustomApps,
                 autoWatch: autoWatch,

@@ -127,6 +127,7 @@
                 ("watchFaceTime", \.watchFaceTime),
                 ("watchWhatsApp", \.watchWhatsApp),
                 ("watchSlack", \.watchSlack),
+                ("watchDiscord", \.watchDiscord),
                 ("watchBrowserMeetings", \.watchBrowserMeetings),
             ]
             func detection() throws -> [String: Any] {
@@ -322,7 +323,8 @@
             let allowlist: Set = [
                 "detection.watchTeams", "detection.watchZoom", "detection.watchWebex",
                 "detection.watchWeChat", "detection.watchTencentMeeting", "detection.watchFaceTime",
-                "detection.watchWhatsApp", "detection.watchSlack", "detection.watchBrowserMeetings",
+                "detection.watchWhatsApp", "detection.watchSlack", "detection.watchDiscord",
+                "detection.watchBrowserMeetings",
                 "detection.watchCustomApps",
                 "detection.autoWatch", "detection.pollIntervalSeconds",
                 "recording.endGraceSeconds", "recording.noMic", "recording.recordOnly",

@@ -12,9 +12,12 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "MicInpu
 ///
 /// Complements `PowerAssertionDetector` for call apps whose in-call power
 /// assertions are absent, unnamed, or undocumented (WeChat, Tencent Meeting,
-/// FaceTime, WhatsApp, Slack): a call ALWAYS captures the mic, so
+/// FaceTime, WhatsApp, Slack, Discord): a call ALWAYS captures the mic, so
 /// `kAudioProcessPropertyIsRunningInput` flipping true on a watched bundle ID
-/// is a reliable signal.
+/// is a reliable signal. For Discord "always" is established only for an
+/// unmuted voice call (see its pattern entry); where input stops during a
+/// call, the call is cut after the grace period and resumes as a new
+/// recording.
 ///
 /// Precision is deliberately traded for coverage, and the cost is real: any
 /// watched app holding the mic across `confirmationCount` polls starts a
@@ -106,6 +109,21 @@ class MicInputDetector: MeetingDetecting {
         // also holds the mic while recording a voice or video clip, so a long
         // clip looks like a huddle and records, as a WhatsApp voice message does.
         MicPattern(appName: "Slack", bundleIDs: ["com.tinyspeck.slackmacgap"], matchesHelpers: true),
+        // Discord, the stable build only (PTB and Canary have bundle IDs of
+        // their own). Measured with Discord 0.0.423 on macOS 27.2.1 during a
+        // voice call of about 16 minutes: the renderer helper
+        // `com.hnc.Discord.helper.Renderer` ran input for the whole call and
+        // the main process never ran input, hence `matchesHelpers`; a helper
+        // hit taps the main app's tree. Assumed to hold for any call, not
+        // measured: whether input keeps running muted, deafened, on
+        // push-to-talk, idle in a voice channel or with video, and whether
+        // the mic test on the Voice & Video settings page or a voice message
+        // holds the mic long enough to start a recording.
+        MicPattern(
+            appName: AppMeetingPattern.discord.appName,
+            bundleIDs: [AppMeetingPattern.discordBundleID],
+            matchesHelpers: true,
+        ),
     ]
 
     /// Safari browser meetings, measured during a Google Meet call in Safari
