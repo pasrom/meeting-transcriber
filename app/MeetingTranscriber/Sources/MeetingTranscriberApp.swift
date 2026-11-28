@@ -342,6 +342,7 @@ struct MeetingTranscriberApp: App {
                 captionWarmup: appState.liveTranscription.warmup,
                 keptRecordingCodec: appState.pipeline.recordingCompaction.codecStatus,
                 compressExistingRecordings: appState.pipeline.existingRecordingsCompression,
+                combinedRecordingExport: appState.pipeline.combinedRecordingExport,
             )
         }
         .windowResizability(.contentSize)

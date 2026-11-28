@@ -86,16 +86,24 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
     /// what tests of other rows get.
     let compressExisting: CompressExistingRecordingsState?
 
+    /// The pipeline's export; nil hides "Export Combined Recording".
+    let combinedRecordingExport: CombinedRecordingExport?
+    let combinedRecordingExportPanels: any CombinedRecordingExportPanels
+
     init(
         settings: AppSettings,
         keptRecordingCodec: KeptRecordingCodecStatus = .unknown,
         compressExisting: CompressExistingRecordingsState? = nil,
+        combinedRecordingExport: CombinedRecordingExport? = nil,
+        combinedRecordingExportPanels: any CombinedRecordingExportPanels = SystemCombinedRecordingExportPanels(),
         // swiftlint:disable:next unneeded_escaping
         apiKeyDrafts: @autoclosure @escaping () -> ProtocolAPIKeyDrafts? = nil,
     ) {
         self.settings = settings
         self.keptRecordingCodec = keptRecordingCodec
         self.compressExisting = compressExisting
+        self.combinedRecordingExport = combinedRecordingExport
+        self.combinedRecordingExportPanels = combinedRecordingExportPanels
         _apiKeyDrafts = StateObject(wrappedValue: apiKeyDrafts() ?? ProtocolAPIKeyDrafts(settings: settings))
     }
 
@@ -243,6 +251,7 @@ struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
             }
 
             keepCombinedRecordingRow
+            exportCombinedRecordingRow
         }
     }
 
