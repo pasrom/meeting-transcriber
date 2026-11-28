@@ -1,5 +1,4 @@
 @testable import MeetingTranscriber
-import os
 import XCTest
 
 /// How requests for the two kinds of compaction work combine when callers
@@ -34,18 +33,11 @@ final class RecordingCompactionRequestTests: XCTestCase {
     /// get their work: a later request for FLAC alone does not drop a queued
     /// mix drop.
     func testARunJoinedByALaterRequestStillDropsTheMix() async throws {
-        // The sweep step is synchronous, so the first run is held there on
-        // its worker thread rather than at an async gate.
-        let held = DispatchSemaphore(value: 0)
-        let sweeps = OSAllocatedUnfairLock(initialState: 0)
-        let steps = RecordingCompactionWorker.Steps.live.with(\.sweep) { folder, cutoff, keeping in
-            if sweeps.withLock({ $0 += 1; return $0 }) == 1 { held.wait() }
-            return RecordingCompaction.liveSweep(folder: folder, olderThan: cutoff, keeping: keeping)
-        }
-        let compaction = fixture.makeCompaction(steps: steps, isEnabled: { false }, dropsMix: { true })
+        let hold = FirstSweepHold()
+        let compaction = fixture.makeCompaction(steps: hold.steps, isEnabled: { false }, dropsMix: { true })
         let (_, files) = try fixture.seedMixedRecording()
         let first = Task { await compaction.run(fixture.compactionContext(), requests: [.awaiting(.flac)]) }
-        await waitFor(sweeps.withLock { $0 } == 1, timeout: .seconds(10))
+        await waitFor(hold.sweeps == 1, timeout: .seconds(10))
         let second = Task { await compaction.run(fixture.compactionContext(), requests: [.awaiting(.mixDrop)]) }
         for _ in 0 ..< 5 {
             await Task.yield()
@@ -54,10 +46,10 @@ final class RecordingCompactionRequestTests: XCTestCase {
         for _ in 0 ..< 5 {
             await Task.yield()
         }
-        held.signal()
+        hold.release()
         _ = await (first.value, second.value, third.value)
 
         XCTAssertFalse(CompactionDisk.exists(files.mix), "the queued mix drop was dropped by a later request")
-        XCTAssertEqual(sweeps.withLock { $0 }, 2, "the joiners share one run after the first")
+        XCTAssertEqual(hold.sweeps, 2, "the joiners share one run after the first")
     }
 }

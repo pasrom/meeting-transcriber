@@ -13,8 +13,9 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Recordi
 /// `.done` with `AppSettings.compressKeptRecordings` on marks its entry
 /// (`RetainedRecording.awaiting`) and starts a run, and a run at launch picks
 /// up every marked entry, so a quit in the middle of an encode only delays
-/// that recording. An explicit run over every entry ("Compress Existing
-/// Recordings") is a later `RecordingCompactionPlan.Request` on the same `run`.
+/// that recording. The "Compress Existing Recordings" action is a third
+/// trigger on the same `run` (`RecordingCompactionPlan.Request.everyEntry`):
+/// every entry still listing a WAV track, with the setting on or off.
 ///
 /// Per track: the file facts and the encode, decode-compare and sync run off
 /// the main actor (`RecordingCompactionWorker`); then one main-actor turn with
@@ -28,24 +29,6 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Recordi
 @Observable
 @MainActor
 final class RecordingCompaction {
-    /// What one run needs from the queue, or the controller, that asks for it.
-    struct Context {
-        /// Standardized paths a job that is not finished holds, read at
-        /// selection and again in every commit turn.
-        let excludedPaths: () -> Set<String>
-        /// Point a finished job still in memory at the copy of a track it
-        /// names, or at nothing for a mix a run removed, so its paths keep
-        /// naming files that exist.
-        let repointJobAudio: (_ jobID: UUID, _ from: URL, _ to: URL?) -> Void
-        /// The output folder this run works in. Entries under another one
-        /// are skipped, and only its `recordings` folder is swept.
-        let outputRoot: URL
-        /// The object the run opens its security scope on, for its whole
-        /// length; nil when the caller holds none (a folder that needs none).
-        let scopeRoot: URL?
-        let securityScope: SecurityScopeAccess
-    }
-
     /// How old a partial copy must be before the sweep removes it. A run in
     /// progress names its own, so this only bounds leftovers of a run that
     /// was cut off, whatever the setting says now.
@@ -61,6 +44,14 @@ final class RecordingCompaction {
     private(set) var isRunning = false
     /// The log line of the last run that looked at entries.
     private(set) var lastRunSummary: String?
+    /// How far the run going on is, in tracks; nil before its selection and
+    /// between runs.
+    private(set) var progress: RecordingCompactionProgress?
+    /// What the last run the user asked for did, for Settings; nil while one
+    /// is going and before the first.
+    private(set) var lastRequestedRun: RecordingCompactionSummary?
+
+    private(set) var requestedRun: RequestedRun = .idle
 
     /// Paths of the entry being worked on, its copies' names and its partial
     /// copies, standardized. Composed into retention's held paths, so a pass
@@ -71,25 +62,41 @@ final class RecordingCompaction {
     /// by the controller, as for `RecordingRetention.heldPaths`.
     @ObservationIgnored var heldPaths: () -> Set<String> = { [] }
 
-    // Not private where `RecordingCompaction+MixDrop.swift` reads them.
+    // Not private where `RecordingCompaction+MixDrop.swift` and
+    // `RecordingCompaction+Track.swift` read them.
     @ObservationIgnored private let isEnabled: () -> Bool
     @ObservationIgnored private let dropsMix: () -> Bool
     @ObservationIgnored let retentionSettings: () -> RecordingRetentionSettings
     @ObservationIgnored let now: () -> Date
     @ObservationIgnored let worker: RecordingCompactionWorker
-    @ObservationIgnored private let rename: (URL, URL) throws -> Void
+    @ObservationIgnored let rename: (URL, URL) throws -> Void
     @ObservationIgnored let removeMix: (URL) throws -> Void
     @ObservationIgnored let proofFolder: URL
     @ObservationIgnored private let report: (RecordingCompactionSummary) -> Void
 
     @ObservationIgnored private var running: Task<Void, Never>?
-    @ObservationIgnored private var pending: (Context, [RecordingCompactionPlan.Request])?
+    /// The pass going on inside `running`, its own task so a cancel stops it
+    /// and not the loop: a request that joins after the cancel still runs.
+    @ObservationIgnored private var pass: Task<Void, Never>?
+    /// Every request waits here, the first one too, so a cancel before its
+    /// pass starts finds it: the newest context and the requests still to
+    /// run, `RecordingCompactionPlan.joined`. The loop takes the next pass
+    /// out in the same turn it sets `currentPass` and `pass`.
+    @ObservationIgnored private var pending: (context: Context, requests: [RecordingCompactionPlan.Request])? {
+        didSet { refreshRequestedRun() }
+    }
+
     @ObservationIgnored private var cancelRequested = false
+    /// The requests of the pass going on, empty between passes.
+    @ObservationIgnored private var currentPass: [RecordingCompactionPlan.Request] = [] {
+        didSet { refreshRequestedRun() }
+    }
+
     /// The output folder of the run going on, nil between runs. A run keeps
     /// the folder it was started with when the queue moves to another one.
     @ObservationIgnored private var runRoot: URL?
-    /// The kind of work the run going on is doing, for `isCancelled`.
-    @ObservationIgnored private var activeKind: CompactionKind = .flac
+    /// The request of the part going on, for `isCancelled` and `pairResolves`.
+    @ObservationIgnored private var activeRequest: RecordingCompactionPlan.Request = .awaiting(.flac)
 
     /// The private folder a mix proof writes its rebuild into, cleared of
     /// old leftovers at the start of every run (`runOnce`): in the temporary
@@ -137,6 +144,33 @@ final class RecordingCompaction {
         }
     }
 
+    /// Whether a run should do `request` now: an automatic one while its
+    /// kind is wanted, the user's run whenever the probe found FLAC, with the
+    /// FLAC setting on or off.
+    private func allows(_ request: RecordingCompactionPlan.Request) -> Bool {
+        switch request {
+        case let .awaiting(kind): wants(kind)
+        case .everyEntry: codecStatus == .available
+        }
+    }
+
+    /// How many recordings under `root` the explicit run would work on, for
+    /// Settings, with the run's selection rules. By name only: no file of a
+    /// recording is looked at on the main actor (the caller may resolve the
+    /// output folder's bookmark, as the Output tab already does); what the
+    /// files say (gone, evicted) is the run's to find and count.
+    func compressibleCount(under root: URL) -> Int {
+        RecordingCompactionPlan.select(registry.entries, request: .everyEntry, in: .init(
+            outputRoot: root, now: now(), retention: retentionSettings(),
+            environment: .byName(excludedPaths: heldPaths().union(inWorkPaths)),
+        )).compressibleCount
+    }
+
+    /// Record that the run the user asked for could not start, for Settings.
+    func recordRequestedRunNotStarted(_ reason: RecordingCompactionSummary.NotRun) {
+        lastRequestedRun = RecordingCompactionSummary(explicit: true, notRun: reason)
+    }
+
     /// Whether a run is expected to remove the WAV of a track `entry` lists
     /// beside its FLAC, so the storage limit counts the pair once
     /// (`RecordingRetention.pairResolves`): the entry in work, or one still
@@ -152,10 +186,10 @@ final class RecordingCompaction {
     /// pair whose unlink failed, or met after the setting was switched off
     /// and on, or after a run returned early because its scope did not open:
     /// it waits for the next job to finish or the next launch, the only
-    /// events that start a run.
+    /// automatic events that start a run, or for the user's run.
     func pairResolves(_ entry: RetainedRecording, idleRoot: URL?) -> Bool {
         // The FLAC part's entry only: the mix part resolves no pair.
-        if activeKind == .flac, RecordingRetentionPolicy.isInUse(entry, excludedPaths: inWorkPaths) { return true }
+        if activeRequest.kind == .flac, RecordingRetentionPolicy.isInUse(entry, excludedPaths: inWorkPaths) { return true }
         guard flacWillTake(entry) else { return false }
         let key = RecordingRetentionPolicy.pathKey(entry.root)
         return [runRoot, idleRoot].contains { $0.map(RecordingRetentionPolicy.pathKey) == key }
@@ -166,12 +200,6 @@ final class RecordingCompaction {
     /// probe answers, so a pass then treats a pair a quit left as resolving.
     func flacWillTake(_ entry: RetainedRecording) -> Bool {
         entry.awaiting.contains(.flac) && isEnabled() && codecStatus.unavailableReason == nil
-    }
-
-    /// How many entries a run still owes some work, of any kind, for `/state`
-    /// and for whether a run before the queue is built must read the snapshot.
-    var awaitingCount: Int {
-        registry.entries.count { !$0.awaiting.isEmpty }
     }
 
     /// Mark the entry of a job that just reached `.done` under `root`, the
@@ -204,33 +232,78 @@ final class RecordingCompaction {
     /// one. A copy not yet committed is removed; the entry stays marked.
     func cancel() {
         pending = nil
-        guard let running else { return }
+        stopPass()
+    }
+
+    /// Stop only the run the user asked for: the pass going on when it is
+    /// that one, keeping what automatic requests owe, or, while it waits
+    /// behind an automatic pass, its place in the queue, leaving that pass
+    /// alone. What it leaves unconverted stays WAV.
+    func cancelRequestedRun() {
+        let waiting = pending?.requests.contains(where: \.isExplicit) == true
+        // A repeat queued behind a running one goes with it.
+        if waiting {
+            pending?.requests.removeAll(where: \.isExplicit)
+            if pending?.requests.isEmpty == true { pending = nil }
+        }
+        if currentPass.contains(where: \.isExplicit) {
+            stopPass()
+        } else if waiting {
+            // Never started, so no pass writes its summary.
+            lastRequestedRun = RecordingCompactionSummary(explicit: true, cancelled: true)
+        }
+    }
+
+    private func stopPass() {
+        guard let pass else { return }
         cancelRequested = true
-        running.cancel()
+        pass.cancel()
+    }
+
+    /// Written only when it changes: an equal write still redraws Settings.
+    /// Waiting only behind a pass that is going: a request the loop has not
+    /// taken yet, with no pass going, is as good as running.
+    private func refreshRequestedRun() {
+        let now: RequestedRun = if currentPass.contains(where: \.isExplicit) {
+            .running
+        } else if pending?.requests.contains(where: \.isExplicit) == true {
+            currentPass.isEmpty ? .running : .waiting
+        } else {
+            .idle
+        }
+        if now != requestedRun { requestedRun = now }
     }
 
     /// Run once, or join the run in progress and make sure another follows
-    /// it with the newest context and request. Returns once the work asked
-    /// for is done.
+    /// it with the newest context and what these requests add. Returns once
+    /// the work asked for is done.
     func run(_ context: Context, requests: [RecordingCompactionPlan.Request] = RecordingCompactionPlan.automaticRequests) async {
+        // The newest context, and every kind either caller asked for: a join
+        // never drops work another caller queued.
+        // A queue with nothing in it is nil.
+        let queued = RecordingCompactionPlan.joined(pending?.requests ?? [], requests)
+        pending = queued.isEmpty ? nil : (context, queued)
         if let running {
-            // The newest context, and every kind either caller asked for:
-            // a join never drops work another caller queued.
-            let queued = pending?.1 ?? []
-            pending = (context, RecordingCompactionPlan.joined(queued, requests))
             await running.value
             return
         }
         let task = Task(priority: .utility) { [self] in
-            var next: (Context, [RecordingCompactionPlan.Request])? = (context, requests)
-            while let (current, currentRequests) = next, !cancelRequested {
-                pending = nil
-                await runOnce(current, requests: currentRequests)
-                next = pending
+            while let queued = pending {
+                // One turn, current before it leaves `pending` (`requestedRun`
+                // never reads idle in between): a cancel from here finds it.
+                var rest = queued.requests
+                let next = RecordingCompactionPlan.nextPass(from: &rest)
+                currentPass = next
+                pending = rest.isEmpty ? nil : (queued.context, rest)
+                let once = Task(priority: .utility) { [self] in await runOnce(queued.context, requests: next) }
+                pass = once
+                await once.value
+                pass = nil
+                currentPass = []
+                // A cancel ends its own pass; what was queued after it runs.
+                cancelRequested = false
             }
             running = nil
-            pending = nil
-            cancelRequested = false
             isRunning = false
         }
         running = task
@@ -240,9 +313,10 @@ final class RecordingCompaction {
 
     /// A cancel, or the setting of the work in progress switched off while
     /// the run is going: the run stops after the step it is in, and what it
-    /// has not done stays marked.
+    /// has not done stays marked. The run the user asked for ignores the
+    /// FLAC setting.
     var isCancelled: Bool {
-        cancelRequested || Task.isCancelled || !wants(activeKind)
+        cancelRequested || Task.isCancelled || !allows(activeRequest)
     }
 
     func inUse(_ context: Context) -> Set<String> {
@@ -250,21 +324,33 @@ final class RecordingCompaction {
     }
 
     private func runOnce(_ context: Context, requests: [RecordingCompactionPlan.Request]) async {
+        let explicit = requests.contains(where: \.isExplicit)
         runRoot = context.outputRoot
-        defer { runRoot = nil }
+        var summary = RecordingCompactionSummary(explicit: explicit)
+        if explicit { lastRequestedRun = nil }
+        defer {
+            runRoot = nil
+            progress = nil
+            if explicit {
+                // Only a cancel that stopped something: one pressed after the
+                // last track leaves nothing unconverted.
+                if summary.skippedTracks[.cancelled] != nil { summary.cancelled = true }
+                lastRequestedRun = summary
+            }
+        }
         // One scope for the whole run, on the object the caller resolved: a
         // queue rebuild can release the queue's own while the run is going.
         if let scopeRoot = context.scopeRoot {
             // Returning here skips the sweep and the proof folder's clear
             // too; the next run that opens its scope does both.
             guard context.securityScope.start(scopeRoot) else {
+                summary.notRun = .outputFolderNotOpened
                 logger.warning("Compaction run skipped: the output folder's access could not be opened")
                 return
             }
         }
         defer { context.scopeRoot.map(context.securityScope.stop) }
 
-        var summary = RecordingCompactionSummary()
         let recordings = context.outputRoot.appendingPathComponent("recordings", isDirectory: true)
         // Whatever the setting says: a cut-off run's partial is a full-size
         // copy of private audio.
@@ -277,11 +363,14 @@ final class RecordingCompaction {
         // So is a mix proof's rebuild that a quit cut off.
         await worker.clearProofFolder(proofFolder, now: now())
 
-        let owed = requests.filter { request in
-            guard case let .awaiting(kind) = request else { return false }
-            return wants(kind) && registry.entries.contains { $0.awaiting.contains(kind) }
+        let allowed = requests.filter(allows)
+        guard !allowed.isEmpty, !cancelRequested, !Task.isCancelled else {
+            summary.notRun = RecordingCompactionSummary.NotRun(codecStatus)
+            summary.cancelled = summary.notRun == nil && (cancelRequested || Task.isCancelled)
+            return
         }
-        guard !owed.isEmpty, !cancelRequested, !Task.isCancelled else { return }
+        let owed = allowed.filter { hasWork(for: $0) }
+        guard !owed.isEmpty else { return }
         defer {
             lastRunSummary = summary.logLine
             report(summary)
@@ -291,23 +380,24 @@ final class RecordingCompaction {
             logger.warning("Compaction run skipped: the registry could not be saved")
             return
         }
-        for case let .awaiting(kind) in owed {
+        for request in owed {
             guard !cancelRequested, !Task.isCancelled else { break }
-            await runPart(kind, in: recordings, context: context, summary: &summary)
+            await runPart(request, in: recordings, context: context, summary: &summary)
         }
     }
 
-    /// One kind of work over the entries marked for it.
+    /// One kind of work over the entries `request` takes.
     private func runPart(
-        _ kind: CompactionKind, in recordings: URL, context: Context, summary: inout RecordingCompactionSummary,
+        _ request: RecordingCompactionPlan.Request, in recordings: URL, context: Context,
+        summary: inout RecordingCompactionSummary,
     ) async {
-        activeKind = kind
+        activeRequest = request
         guard !isCancelled else { return }
-        let selection = RecordingCompactionPlan.select(registry.entries, request: .awaiting(kind), in: .init(
+        let selection = RecordingCompactionPlan.select(registry.entries, request: request, in: .init(
             outputRoot: context.outputRoot, now: now(), retention: retentionSettings(),
             environment: .live(excludedPaths: inUse(context), scopedRoot: context.scopeRoot),
         ))
-        switch kind {
+        switch request.kind {
         case .flac:
             summary.skippedEntries = selection.skipped
             summary.outsideFolder = selection.outsideFolder
@@ -315,12 +405,19 @@ final class RecordingCompaction {
         case .mixDrop:
             summary.mixSkippedEntries = selection.skipped
         }
+        // For Settings, which shows the user's run only.
+        if request.isExplicit {
+            progress = RecordingCompactionProgress(total: selection.candidates.reduce(0) { $0 + $1.tracks.count })
+        }
         for candidate in selection.candidates {
-            guard !isCancelled else { break }
-            switch kind {
+            guard !isCancelled else {
+                if request.kind == .flac { summary.cancelled = cancelRequested || Task.isCancelled }
+                break
+            }
+            switch request.kind {
             case .flac:
                 summary.entries += 1
-                await compact(candidate, kind: kind, in: recordings, context: context, summary: &summary)
+                await compact(candidate, kind: .flac, in: recordings, context: context, summary: &summary)
 
             case .mixDrop:
                 summary.mixEntries += 1
@@ -344,6 +441,9 @@ final class RecordingCompaction {
         // Set when something that may work next time stopped a track; the
         // mark stays then.
         var retry = false
+        var namesChanged = false // this run changed what the entry lists
+        let marked = registry.entry(of: jobID, under: candidate.root)?.awaiting.contains(kind) == true
+        var markedHere = false // by the user's run, for a quit after the last unlink
         var attempted: Set<String> = []
         // The tracks are read from the registry before each one, not taken
         // from the selection: an AI-title rename during the run moves them,
@@ -351,21 +451,31 @@ final class RecordingCompaction {
         while let wav = nextTrack(of: jobID, under: candidate.root, scopeRoot: context.scopeRoot, skipping: attempted) {
             guard !isCancelled else {
                 retry = true
+                summary.cancelled = cancelRequested || Task.isCancelled
                 break
             }
             attempted.insert(RecordingRetentionPolicy.pathKey(wav))
-            guard let track = Track(wav, of: jobID) else { continue }
+            guard let track = Track(wav, of: jobID) else { progress?.advance(); continue }
             inWorkPaths.formUnion([track.flac, track.partial].map(RecordingRetentionPolicy.pathKey))
+            // Saved before a WAV can go, so an entry a quit leaves with no WAV
+            // and the old names is still selected and its sidecar repaired.
+            if !marked, !markedHere { markedHere = registry.markAwaiting(kind, jobID: jobID, root: candidate.root) }
             let outcome = await compactTrack(track, in: recordings, context: context)
+            progress?.advance()
             switch outcome {
-            case .compressed:
+            case let .compressed(saved):
                 summary.compressed += 1
+                summary.bytesSaved += saved
+                namesChanged = true
 
-            case .resumed:
+            case let .resumed(saved):
                 summary.resumed += 1
+                summary.bytesSaved += saved
+                namesChanged = true
 
             case .forgotten:
                 summary.forgotten += 1
+                namesChanged = true
 
             case .nothing:
                 break
@@ -385,11 +495,19 @@ final class RecordingCompaction {
         // a volume detached from a custom mount point leaves that point as
         // an empty folder, so the root looks present (measured). The
         // condition retention uses before it takes files for gone.
-        if !retry, mayClearMark(root: candidate.root, recordings: recordings) {
-            // A crash between the last unlink and this rewrite left old names;
-            // this run repairs them before the mark goes.
-            rewriteSidecar(jobID: jobID, root: candidate.root)
-            if registry.clearAwaiting(kind, jobID: jobID, root: candidate.root) { summary.marksCleared += 1 }
+        let finished = !retry && mayClearMark(root: candidate.root, recordings: recordings)
+        // When a name changed (also before a cancel), or a marked entry
+        // finished (a crash before the rewrite left its mark, and old names);
+        // an untouched sidecar, perhaps not downloaded, is not read here.
+        let needsRewrite = namesChanged || finished && (marked || markedHere)
+        let rewrote = needsRewrite ? rewriteSidecar(jobID: jobID, root: candidate.root) : true
+        // A failed rewrite keeps the mark, which brings the entry back for it.
+        // The mark the user's run set goes too while the entry still lists a
+        // WAV track (a cancel, a track left for a reason that may pass): the
+        // next press takes it by that WAV, and no automatic run picks it up.
+        if rewrote, finished || markedHere && listsWAVTrack(jobID: jobID, under: candidate.root),
+           registry.clearAwaiting(kind, jobID: jobID, root: candidate.root), marked {
+            summary.marksCleared += 1
         }
     }
 
@@ -414,184 +532,6 @@ final class RecordingCompaction {
             RecordingCompactionPlan.isWAVTrack(path)
                 && !attempted.contains(RecordingRetentionPolicy.pathKey(path))
                 && RecordingRetentionPolicy.isInRecordingsFolder(path, of: root, in: environment)
-        }
-    }
-
-    private enum TrackOutcome: Equatable {
-        case compressed, resumed, forgotten, nothing
-        case skipped(RecordingCompactionPlan.TrackSkip)
-    }
-
-    /// One WAV track of an entry, with the names its copy goes through.
-    private struct Track {
-        let wav: URL
-        let flac: URL
-        let partial: URL
-        let jobID: UUID
-
-        init?(_ wav: URL, of jobID: UUID) {
-            guard let flac = KeptRecordingCompressor.compressedURL(for: wav) else { return nil }
-            self.wav = wav
-            self.flac = flac
-            partial = KeptRecordingCompressor.partialURL(for: flac)
-            self.jobID = jobID
-        }
-    }
-
-    private func compactTrack(_ track: Track, in recordings: URL, context: Context) async -> TrackOutcome {
-        let (wav, flac, partial, jobID) = (track.wav, track.flac, track.partial, track.jobID)
-        let destinationListed = registry.entry(listing: flac, for: jobID) != nil
-        let facts = await worker.facts(wav, flac)
-        switch RecordingCompactionPlan.action(for: facts, destinationListed: destinationListed) {
-        case let .skip(reason):
-            return .skipped(reason)
-
-        case .nothingToDo:
-            return .nothing
-
-        case .forgetSource:
-            registry.forget([wav], of: jobID)
-            return .forgotten
-
-        case .resume:
-            // Both listed after a cut-off run: the copy must still be the
-            // source's before the source goes.
-            // Only a copy that decodes to other samples is a mismatch for
-            // good; a cancel or a read error may not happen next time.
-            do {
-                try await worker.verify(flac, wav)
-            } catch {
-                return .skipped(Self.skip(for: error))
-            }
-            guard !isCancelled else { return .skipped(.cancelled) }
-            guard registry.isPersisted, registry.entry(listing: flac, for: jobID) != nil,
-                  let entry = registry.entry(listing: wav, for: jobID),
-                  !RecordingRetentionPolicy.isInUse(entry, excludedPaths: inUse(context))
-            else { return .skipped(.recheckFailed) }
-            // The cut-off run may have stopped before it pointed the job at the copy.
-            context.repointJobAudio(jobID, wav, flac)
-            return await removeSource(of: track, in: recordings, context: context).map(TrackOutcome.skipped) ?? .resumed
-
-        case .encode:
-            guard case let .regular(before) = facts.source else { return .nothing }
-            do {
-                try await worker.prepare(wav, partial)
-            } catch {
-                return .skipped(Self.skip(for: error))
-            }
-            // The verified copy, so the commit renames that file and no other.
-            let verified = await worker.identity(partial)
-            // An encoder that ignored the cancel still returns here: nothing
-            // is committed after a cancel.
-            guard !isCancelled else {
-                _ = await worker.remove(partial)
-                return .skipped(.cancelled)
-            }
-            guard let verified, commit(track, unchanged: before, verified: verified, context: context) else {
-                _ = await worker.remove(partial)
-                return .skipped(.recheckFailed)
-            }
-            return await removeSource(of: track, in: recordings, context: context).map(TrackOutcome.skipped) ?? .compressed
-        }
-    }
-
-    /// Why writing or reading back a copy failed, as a skip. Only what the
-    /// compressor found wrong with the file is permanent; a cancel or an I/O
-    /// error (a full disk, a read error) may not happen next time.
-    private static func skip(for error: any Error) -> RecordingCompactionPlan.TrackSkip {
-        switch error {
-        case let failure as KeptRecordingCompressor.Failure:
-            return .init(failure)
-
-        case is CancellationError:
-            return .cancelled
-
-        default:
-            logger.warning("Compaction could not write or read a copy: \(error.localizedDescription, privacy: .private)")
-            return .writeFailed
-        }
-    }
-
-    /// The commit: one main-actor turn, no suspension. The entry must still
-    /// list the WAV (an AI-title rename or a newer recording on the path
-    /// stops that), no unfinished job may hold any of its paths, retention
-    /// must not be about to delete it, the WAV must be the one compared, the
-    /// partial the one verified, and the final name must be free. Then the
-    /// copy's final name is listed before the rename creates it, so a crash
-    /// in between leaves a listed path that does not exist (tolerated
-    /// everywhere) and never an untracked file under a track name. False
-    /// leaves the partial for the caller to remove.
-    private func commit(
-        _ track: Track,
-        unchanged before: RecordingCompactionPlan.TrackFacts.Stamp,
-        verified: RecordingCompactionPlan.FileIdentity,
-        context: Context,
-    ) -> Bool {
-        let (wav, flac, partial, jobID) = (track.wav, track.flac, track.partial, track.jobID)
-        guard registry.isPersisted,
-              let entry = registry.entry(listing: wav, for: jobID),
-              !RecordingRetentionPolicy.isInUse(entry, excludedPaths: inUse(context)),
-              !RecordingRetentionPolicy.isDue(entry, now: now(), settings: retentionSettings()),
-              Self.liveStamp(wav) == before,
-              Self.liveIdentity(partial) == verified,
-              !FileManager.default.fileExists(atPath: flac.path)
-        else { return false }
-        registry.register(jobID: jobID, paths: [flac], root: entry.root, recordedAt: entry.recordedAt)
-        guard registry.isPersisted else {
-            registry.forget([flac], of: jobID)
-            return false
-        }
-        do {
-            try rename(partial, flac)
-        } catch {
-            registry.forget([flac], of: jobID)
-            logger.warning("Compaction could not rename a copy: \(error.localizedDescription, privacy: .private)")
-            return false
-        }
-        context.repointJobAudio(jobID, wav, flac)
-        return true
-    }
-
-    /// Sync the folder, so the copy's name is on the disk before the WAV's
-    /// goes; check the entry still lists the WAV (an AI-title rename during
-    /// the sync moved it, and its new name must not be forgotten) and that no
-    /// job took it into use meanwhile (a re-import); remove it; and forget it
-    /// only once it is gone. Nil when it was removed.
-    private func removeSource(
-        of track: Track, in recordings: URL, context: Context,
-    ) async -> RecordingCompactionPlan.TrackSkip? {
-        await worker.syncFolder(recordings)
-        guard let entry = registry.entry(listing: track.wav, for: track.jobID),
-              !RecordingRetentionPolicy.isInUse(entry, excludedPaths: inUse(context)),
-              // The copy is there, right before its WAV goes.
-              Self.liveIdentity(track.flac) != nil else { return .recheckFailed }
-        guard await worker.remove(track.wav) else { return .writeFailed }
-        registry.forget([track.wav], of: track.jobID)
-        return nil
-    }
-
-    /// Rewrite the `files` of the entry's recording sidecar to the names the
-    /// entry lists now, on the main actor. The sidecar is the one the entry
-    /// lists now: an AI-title rename in the meantime moved it, and a write
-    /// under the old name would recreate an untracked file. `files.mix` is
-    /// always written, so the sidecar keeps its shape.
-    private func rewriteSidecar(jobID: UUID, root: URL) {
-        guard let entry = registry.entry(of: jobID, under: root),
-              let sidecarURL = entry.paths.first(where: RecordingRetentionPolicy.isRecordingSidecar),
-              let sidecar = RecordingSidecar.read(from: sidecarURL) else { return }
-        let listedNames = Set(entry.paths.map(\.lastPathComponent))
-        let rewritten = sidecar.withTrackNames { name in
-            guard let track = RecordingFileSuffix.keptTrack(of: name) else { return name }
-            // The listed spelling, the WAV first: a file still there wins.
-            return RecordingFileSuffix.keptExtensions.lazy
-                .map { track.stem + RecordingFileSuffix.kept(track.suffix, extension: $0) }
-                .first(where: listedNames.contains) ?? name
-        }
-        guard rewritten.files != sidecar.files else { return }
-        do {
-            try rewritten.write(to: sidecarURL)
-        } catch {
-            logger.warning("Compaction could not rewrite a recording sidecar: \(error.localizedDescription, privacy: .private)")
         }
     }
 }
