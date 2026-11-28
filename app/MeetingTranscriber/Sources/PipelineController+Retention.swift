@@ -149,14 +149,15 @@ extension PipelineController {
 
     // MARK: - Compaction
 
-    /// The compactor on the retention registry, reading the FLAC setting and
-    /// the settings retention acts on live.
+    /// The compactor on the retention registry, reading the FLAC setting,
+    /// "Keep combined recording" and the settings retention acts on live.
     static func makeRecordingCompaction(
         retention: RecordingRetention, settings: AppSettings, worker: RecordingCompactionWorker,
     ) -> RecordingCompaction {
         RecordingCompaction(
             registry: retention.registry,
             isEnabled: { [weak settings] in settings?.compressKeptRecordings ?? false },
+            dropsMix: { [weak settings] in !(settings?.keepCombinedRecording ?? true) },
             retentionSettings: { [weak retention] in
                 retention?.effectiveSettings ?? RecordingRetentionSettings(enabled: false, days: 0)
             },

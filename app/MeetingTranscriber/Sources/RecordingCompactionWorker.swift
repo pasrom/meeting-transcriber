@@ -25,6 +25,15 @@ actor RecordingCompactionWorker {
         /// Remove leftover partial copies older than the cutoff from a
         /// folder, except the ones named; returns how many went.
         var sweep: @Sendable (_ folder: URL, _ olderThan: Date, _ keeping: Set<String>) -> Int
+        /// What the file system says about one file a mix proof reads.
+        var fileFacts: @Sendable (URL) async -> RecordingCompactionPlan.TrackFacts
+        /// `KeptMixProof.prove`: rebuild the mix from the two tracks and the
+        /// delay into the folder, compare it with the stored mix, remove it.
+        var proveMix: @Sendable (_ app: URL, _ mic: URL, _ mix: URL, _ micDelay: TimeInterval, _ folder: URL) async throws -> Void
+        /// Whether nothing visible stops removing the file: its folder is
+        /// writable and the file is not locked. Asked before a proof, so a
+        /// mix that cannot go is not rebuilt on every run for nothing.
+        var canUnlink: @Sendable (URL) -> Bool
 
         static let live = Self(
             facts: RecordingCompaction.liveFacts,
@@ -34,6 +43,9 @@ actor RecordingCompactionWorker {
             syncFolder: { KeptRecordingCompressor.syncFolder($0) },
             unlink: RecordingFileDeleter.unlinkFile,
             sweep: RecordingCompaction.liveSweep,
+            fileFacts: RecordingCompaction.liveFacts(of:),
+            proveMix: KeptMixProof.prove,
+            canUnlink: RecordingCompaction.liveCanUnlink,
         )
     }
 
@@ -80,5 +92,40 @@ actor RecordingCompactionWorker {
 
     func sweep(_ folder: URL, olderThan cutoff: Date, keeping: Set<String>) -> Int {
         steps.sweep(folder, cutoff, keeping)
+    }
+
+    func fileFacts(_ urls: [URL]) async -> [RecordingCompactionPlan.TrackFacts] {
+        var facts: [RecordingCompactionPlan.TrackFacts] = []
+        for url in urls {
+            await facts.append(steps.fileFacts(url))
+        }
+        return facts
+    }
+
+    func proveMix(_ files: KeptMixPolicy.Files, micDelay: TimeInterval, in folder: URL) async throws {
+        try await steps.proveMix(files.app, files.mic, files.mix, micDelay, folder)
+    }
+
+    func canUnlink(_ url: URL) -> Bool {
+        steps.canUnlink(url)
+    }
+
+    func readSidecar(_ url: URL) -> RecordingSidecar? {
+        RecordingSidecar.read(from: url)
+    }
+
+    /// Remove what a proof cut off by a quit left in its private folder:
+    /// every rebuild not written in the last hour. Not the newer ones: the
+    /// folder is in the user's temporary folder, which a second copy of the
+    /// app (a development build beside the installed one) shares, and a
+    /// rebuild that copy is comparing right now is minutes old at most.
+    func clearProofFolder(_ folder: URL, now: Date) {
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
+        else { return }
+        for url in names {
+            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if (modified ?? .distantPast) < now.addingTimeInterval(-3600) { try? fm.removeItem(at: url) }
+        }
     }
 }

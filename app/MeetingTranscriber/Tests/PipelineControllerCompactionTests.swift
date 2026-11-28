@@ -92,9 +92,20 @@ final class PipelineControllerCompactionTests: XCTestCase {
         controller.rebuild()
 
         XCTAssertIdentical(controller.queue.recordingCompaction, controller.recordingCompaction)
-        XCTAssertFalse(controller.recordingCompaction.wantsWork, "off by default")
+        XCTAssertFalse(controller.recordingCompaction.wants(.flac), "off by default")
         settings.compressKeptRecordings = true
-        XCTAssertEqual(controller.queue.recordingCompaction?.wantsWork, true, "switched on after the queue was built")
+        XCTAssertEqual(controller.queue.recordingCompaction?.wants(.flac), true, "switched on after the queue was built")
+    }
+
+    /// "Keep combined recording" reaches the compactor, read live: on (the
+    /// default) it asks for no mix drop, off it does, without a rebuild.
+    func testTheCompactorReadsKeepCombinedRecordingLive() throws {
+        let controller = try makeController()
+        controller.rebuild()
+
+        XCTAssertFalse(controller.recordingCompaction.wants(.mixDrop), "kept by default")
+        settings.keepCombinedRecording = false
+        XCTAssertEqual(controller.queue.recordingCompaction?.wants(.mixDrop), true, "switched off after the queue was built")
     }
 
     /// The probe gates the runs: with no FLAC, nothing is converted.
@@ -144,6 +155,34 @@ final class PipelineControllerCompactionTests: XCTestCase {
 
         XCTAssertTrue(CompactionDisk.exists(mix), "a track the restored job will read was converted")
         XCTAssertEqual(controller.recordingCompaction.awaitingCount, 1)
+    }
+
+    /// The same for a mix owed its removal only: the snapshot is read, and
+    /// the mix a restored job will read stays.
+    func testARunBeforeABuiltQueueKeepsTheMixOfAJobInTheSnapshot() async throws {
+        settings.keepCombinedRecording = false
+        let controller = try makeController(activate: false)
+        let root = settings.effectiveOutputDir
+        let recordings = root.appendingPathComponent("recordings", isDirectory: true)
+        try FileManager.default.createDirectory(at: recordings, withIntermediateDirectories: true)
+        let files = try RetentionQueueFixture.writeMixedRecording(stem: "20260101_0900_sync_ab12cd34", in: recordings, delay: 0.3)
+        let jobID = UUID()
+        let registry = controller.recordingRetention.registry
+        registry.register(jobID: jobID, paths: files.all, root: root, recordedAt: Date(timeIntervalSince1970: 1_767_258_000))
+        registry.markAwaiting(.mixDrop, jobID: jobID, root: root)
+        try PipelineSnapshot.save(
+            [PipelineJob(meetingTitle: "Weekly Sync", appName: "Teams", mixPath: files.mix, appPath: nil, micPath: nil, micDelay: 0)],
+            to: logDir,
+        )
+
+        await controller.compactRecordings()
+
+        XCTAssertTrue(CompactionDisk.exists(files.mix), "a mix the restored job will read was removed")
+        XCTAssertEqual(controller.recordingCompaction.awaitingCount, 1)
+
+        try PipelineSnapshot.save([], to: logDir)
+        await controller.compactRecordings()
+        XCTAssertFalse(CompactionDisk.exists(files.mix), "test premise: without the job the mix goes")
     }
 
     /// A retention pass that comes due while the compactor is working on an

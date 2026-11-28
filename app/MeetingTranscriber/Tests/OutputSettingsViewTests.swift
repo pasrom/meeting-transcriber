@@ -177,6 +177,15 @@ final class OutputSettingsViewTests: XCTestCase {
         XCTAssertFalse(settings.compressKeptRecordings)
     }
 
+    func testKeepCombinedToggleWritesTheSetting() throws {
+        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let body = try OutputSettingsView(settings: settings, keptRecordingCodec: .available).inspect()
+
+        try body.find(viewWithAccessibilityIdentifier: A11yID.keepCombinedRecordingToggle).find(ViewType.Toggle.self).tap()
+
+        XCTAssertFalse(settings.keepCombinedRecording, "on by default, so one tap switches it off")
+    }
+
     func testTheProbeStillRunningLeavesTheToggleUsable() throws {
         let settings = AppSettings(defaults: makeIsolatedDefaults())
         let body = try OutputSettingsView(settings: settings).inspect()

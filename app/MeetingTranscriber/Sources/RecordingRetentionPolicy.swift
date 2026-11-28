@@ -95,8 +95,8 @@ enum CompactionKind: String, Codable, CaseIterable, Sendable {
 
     /// Convert the WAV tracks to lossless FLAC (`AppSettings.compressKeptRecordings`).
     case flac
-    /// Remove a combined recording the two tracks rebuild exactly. Defined so
-    /// the stored shape needs no second migration; nothing sets it yet.
+    /// Remove a combined recording the two tracks rebuild exactly
+    /// (`AppSettings.keepCombinedRecording` off, `KeptMixProof`).
     case mixDrop
     // swiftlint:enable raw_value_for_camel_cased_codable_enum
 }

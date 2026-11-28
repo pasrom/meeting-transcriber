@@ -53,6 +53,12 @@ final class AppSettingsRecordingRetentionTests: XCTestCase {
         XCTAssertTrue(makeSettings().compressKeptRecordings)
     }
 
+    func testKeepCombinedRecordingDefaultsOnAndPersists() {
+        XCTAssertTrue(makeSettings().keepCombinedRecording)
+        makeSettings().keepCombinedRecording = false
+        XCTAssertFalse(makeSettings().keepCombinedRecording)
+    }
+
     func testBothPersistAcrossInstances() {
         let settings = makeSettings()
         settings.recordingRetentionEnabled = true
