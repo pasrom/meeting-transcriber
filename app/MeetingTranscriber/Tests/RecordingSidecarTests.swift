@@ -213,4 +213,36 @@ final class RecordingSidecarTests: XCTestCase {
         )
         XCTAssertEqual(mode & 0o777, 0o600)
     }
+
+    /// The mic delay comes back from the written file as the same `Double`,
+    /// bit for bit. The mixer truncates `delay * sampleRate` to a frame
+    /// count, so a value one ulp off could shift a rebuilt mix by a sample;
+    /// "Keep combined recording" off removes a mix only after a rebuild with
+    /// this delay matched it. Tried at, and one ulp beside, every 401st frame
+    /// boundary of the mixer's 30-second range, in both signs.
+    func testTheMicDelayRoundTripsBitExact() throws {
+        let dir = try makeTempDirectory(prefix: "rs-delay")
+        let url = dir.appendingPathComponent("delay\(RecordingSidecar.recordingFilenameSuffix)")
+        var delays: [TimeInterval] = [0, 0.3, -0.25, 1.0 / 3, .ulpOfOne, AudioMixer.maxMicDelay]
+        for frame in stride(from: 1, through: Int(AudioMixer.maxMicDelay) * 16000, by: 401) {
+            let boundary = Double(frame) / 16000
+            delays += [boundary, boundary.nextUp, boundary.nextDown].flatMap { [$0, -$0] }
+        }
+        var checked = 0
+        for delay in delays {
+            try RecordingSidecar(
+                title: "Standup", appName: "Teams", startedAt: Date(), stoppedAt: Date(), participants: [],
+                micDelaySeconds: delay, trigger: .auto, mixFilename: "a_mix.wav", appFilename: "a_app.wav",
+                micFilename: "a_mic.wav",
+            ).write(to: url)
+            let read = try XCTUnwrap(RecordingSidecar.read(from: url)).micDelaySeconds
+            guard read.bitPattern == delay.bitPattern else {
+                XCTFail("\(delay) read back as \(read)")
+                return
+            }
+            checked += 1
+        }
+        XCTAssertEqual(checked, delays.count)
+        XCTAssertGreaterThan(checked, 7000, "test premise: the boundaries were tried")
+    }
 }
