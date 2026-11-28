@@ -103,6 +103,7 @@
                 saveRawTranscriptSeparately: saveRawTranscriptSeparately,
                 useAITitleForFilenames: useAITitleForFilenames,
                 compressKeptRecordings: compressKeptRecordings,
+                keepCombinedRecording: keepCombinedRecording,
             )
         }
 

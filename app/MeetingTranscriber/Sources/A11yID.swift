@@ -130,6 +130,7 @@ enum A11yID {
     static let recordingStorageStatus = "recordingStorageStatus"
     static let compressKeptRecordingsToggle = "compressKeptRecordingsToggle"
     static let compressKeptRecordingsUnavailable = "compressKeptRecordingsUnavailable"
+    static let keepCombinedRecordingToggle = "keepCombinedRecordingToggle"
     static let vadSection = "vadSection"
     static let staleNamingTimeoutPicker = "staleNamingTimeoutPicker"
     static let echoCancellationToggle = "echoCancellationToggle"

@@ -486,11 +486,13 @@
                 let useAITitleForFilenames: Bool
                 /// Whether finished recordings are converted to FLAC.
                 let compressKeptRecordings: Bool
+                /// Whether a finished two-track recording keeps its combined file.
+                let keepCombinedRecording: Bool
 
                 static let empty = Self(
                     directory: nil, hasCustomDirectory: false, hasCustomPrompt: false,
                     includeFullTranscriptInProtocol: false, saveRawTranscriptSeparately: false,
-                    useAITitleForFilenames: false, compressKeptRecordings: false,
+                    useAITitleForFilenames: false, compressKeptRecordings: false, keepCombinedRecording: true,
                 )
             }
 

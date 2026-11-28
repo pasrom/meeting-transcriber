@@ -63,7 +63,7 @@ enum ConnectionTestResult {
     case failure(String)
 }
 
-struct OutputSettingsView: View {
+struct OutputSettingsView: View { // swiftlint:disable:this type_body_length
     @Bindable var settings: AppSettings
 
     #if !APPSTORE
@@ -232,6 +232,8 @@ struct OutputSettingsView: View {
             )
             .font(.caption)
             .foregroundStyle(.secondary)
+
+            keepCombinedRecordingRow
         }
     }
 

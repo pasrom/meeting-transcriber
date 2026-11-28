@@ -117,25 +117,37 @@ extension RetentionQueueFixture {
         logDir.appendingPathComponent(RecordingRetentionRegistry.filename)
     }
 
+    /// Where this fixture's compactors rebuild a mix to prove it.
+    var proofFolder: URL {
+        tmpDir.appendingPathComponent("mix_proof", isDirectory: true)
+    }
+
     /// A compactor on this fixture's registry, with the FLAC setting read from
     /// `isEnabled` and the codec found available.
+    /// "Keep combined recording" switched off reads as `dropsMix` returning
+    /// true; the mix proof writes into a folder of this fixture's own.
     func makeCompaction(
         steps: RecordingCompactionWorker.Steps = .live,
         isEnabled: @escaping () -> Bool = { true },
+        dropsMix: @escaping () -> Bool = { false },
         now: @escaping () -> Date = Date.init,
         rename: @escaping (URL, URL) throws -> Void = RecordingCompaction.renameExclusive,
+        removeMix: @escaping (URL) throws -> Void = RecordingFileDeleter.unlinkFile,
         report: @escaping (RecordingCompactionSummary) -> Void = { _ in },
         codec: KeptRecordingCodecStatus = .available,
     ) -> RecordingCompaction {
         let compaction = RecordingCompaction(
             registry: retention.registry,
             isEnabled: isEnabled,
+            dropsMix: dropsMix,
             retentionSettings: { [weak self] in
                 self?.retention.effectiveSettings ?? RecordingRetentionSettings(enabled: false, days: 0)
             },
             now: now,
             worker: RecordingCompactionWorker(steps: steps),
             rename: rename,
+            removeMix: removeMix,
+            proofFolder: proofFolder,
             report: report,
         )
         compaction.codecStatus = codec

@@ -704,6 +704,16 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(compressKeptRecordings, forKey: "compressKeptRecordings") }
     }
 
+    /// Keep the combined recording (`_mix`) of a finished two-track recording
+    /// in the output folder. On by default. Off, a compaction run removes it
+    /// once a rebuild from the app and mic tracks and the sidecar's delay
+    /// matched it exactly (`KeptMixProof`); the two tracks and the sidecar
+    /// stay. Single-track recordings, imports and record-only output always
+    /// keep every file.
+    var keepCombinedRecording: Bool {
+        didSet { defaults.set(keepCombinedRecording, forKey: "keepCombinedRecording") }
+    }
+
     /// Days a recording is kept after its recording date; 0 deletes it as soon
     /// as its outputs are written. Never negative.
     var recordingRetentionDays: Int {
@@ -1050,6 +1060,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         useAITitleForFilenames = defaults.bool(forKey: "useAITitleForFilenames", default: false)
         recordingRetentionEnabled = defaults.bool(forKey: "recordingRetentionEnabled", default: false)
         compressKeptRecordings = defaults.bool(forKey: "compressKeptRecordings", default: false)
+        keepCombinedRecording = defaults.bool(forKey: "keepCombinedRecording", default: true)
         recordingRetentionDays = max(0, defaults.object(forKey: "recordingRetentionDays") as? Int ?? 30)
         recordingStorageLimitEnabled = defaults.bool(forKey: "recordingStorageLimitEnabled", default: false)
         recordingStorageLimitGB = max(1, defaults.object(forKey: "recordingStorageLimitGB") as? Int ?? 10)

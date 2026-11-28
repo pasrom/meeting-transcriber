@@ -19,6 +19,25 @@ enum RecordingCompactionPlan {
         // the same.
     }
 
+    /// The order the automatic runs (after `.done`, at launch) do the work
+    /// in: in a run that owes both for an entry, the mix part comes first,
+    /// so the proof reads the files as they are.
+    static let automaticRequests: [Request] = [.awaiting(.mixDrop), .awaiting(.flac)]
+
+    /// Two queued request lists as one: every request of either, each once,
+    /// those of `automaticRequests` first in its order (so the mix part still
+    /// comes first), then the others as they came.
+    static func joined(_ first: [Request], _ second: [Request]) -> [Request] {
+        var all: [Request] = []
+        for request in first + second where !all.contains(request) {
+            all.append(request)
+        }
+        let rank = { (request: Request) in
+            automaticRequests.firstIndex(of: request) ?? automaticRequests.count
+        }
+        return all.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
     /// Why a whole entry is not worked on in this run. None of these clears
     /// the entry's mark: each can change before the next run.
     enum EntrySkip: String, CaseIterable, Sendable {
@@ -244,20 +263,34 @@ struct RecordingCompactionSummary: Equatable {
     var registryNotSaved = false
     var skippedEntries: [RecordingCompactionPlan.EntrySkip: Int] = [:]
     var skippedTracks: [RecordingCompactionPlan.TrackSkip: Int] = [:]
+    /// The mix-drop part ("Keep combined recording" off): entries looked at,
+    /// mixes removed after their proof, listed mixes found gone and
+    /// forgotten, and why the others were kept.
+    var mixEntries = 0
+    var mixesRemoved = 0
+    var mixesForgotten = 0
+    var mixSkippedEntries: [RecordingCompactionPlan.EntrySkip: Int] = [:]
+    var mixesKept: [KeptMixPolicy.Skip: Int] = [:]
 
     var logLine: String {
         guard !registryNotSaved else { return "Compaction run: registry not saved, nothing done" }
-        let entrySkips = RecordingCompactionPlan.EntrySkip.allCases.compactMap { reason in
-            skippedEntries[reason].map { "\(reason.rawValue) \($0)" }
-        }
-        let trackSkips = RecordingCompactionPlan.TrackSkip.allCases.compactMap { reason in
-            skippedTracks[reason].map { "\(reason.rawValue) \($0)" }
-        }
         var line = "Compaction run: entries \(entries), compressed \(compressed), resumed \(resumed), "
             + "forgotten \(forgotten), marks cleared \(marksCleared), swept partials \(sweptPartials)"
         if outsideFolder > 0 { line += ", outside folder \(outsideFolder)" }
-        if !entrySkips.isEmpty { line += ", entries skipped (\(entrySkips.joined(separator: ", ")))" }
-        if !trackSkips.isEmpty { line += ", tracks skipped (\(trackSkips.joined(separator: ", ")))" }
+        line += Self.counts(skippedEntries, as: "entries skipped") + Self.counts(skippedTracks, as: "tracks skipped")
+        if mixEntries > 0 || !mixSkippedEntries.isEmpty {
+            line += "; mixes: entries \(mixEntries), removed \(mixesRemoved), forgotten \(mixesForgotten)"
+                + Self.counts(mixSkippedEntries, as: "entries skipped") + Self.counts(mixesKept, as: "kept")
+        }
         return line
+    }
+
+    /// `, <label> (<reason> <count>, ...)` in the order the reasons are
+    /// declared, or nothing when none was counted.
+    private static func counts<Reason: CaseIterable & RawRepresentable<String> & Hashable>(
+        _ counts: [Reason: Int], as label: String,
+    ) -> String {
+        let parts = Reason.allCases.compactMap { reason in counts[reason].map { "\(reason.rawValue) \($0)" } }
+        return parts.isEmpty ? "" : ", \(label) (\(parts.joined(separator: ", ")))"
     }
 }

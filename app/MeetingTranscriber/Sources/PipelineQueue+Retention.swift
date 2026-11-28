@@ -54,16 +54,17 @@ extension PipelineQueue {
     }
 
     /// Point a job of this queue that names `from` at `to`, the compressed
-    /// copy that replaced it, and persist that. Only a finished job can still
+    /// copy that replaced it, or at nothing for a combined recording a run
+    /// removed after its proof, and persist that. Only a finished job can still
     /// name a track the compactor converted (an unfinished one holds its
     /// tracks), and it can stay in memory for a while (a held export or notes
     /// retry); a later notes retry with an AI-title rename moves what the job
     /// names, so the job has to name the files that exist.
-    func repointFinishedJobAudio(jobID: UUID, from: URL, to: URL) {
+    func repointFinishedJobAudio(jobID: UUID, from: URL, to: URL?) {
         guard let job = jobs.first(where: { $0.id == jobID }) else { return }
         let key = RecordingRetentionPolicy.pathKey(from)
         func moved(_ url: URL?) -> URL? {
-            url.map { RecordingRetentionPolicy.pathKey($0) == key ? to : $0 }
+            url.flatMap { RecordingRetentionPolicy.pathKey($0) == key ? to : $0 }
         }
         let paths = RelocatedAudioPaths(mix: moved(job.mixPath), app: moved(job.appPath), mic: moved(job.micPath))
         guard paths.mix != job.mixPath || paths.app != job.appPath || paths.mic != job.micPath else { return }

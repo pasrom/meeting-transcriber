@@ -162,6 +162,9 @@
             XCTAssertFalse(s.output.compressKeptRecordings)
             settings.compressKeptRecordings = true
             XCTAssertTrue(settings.rpcSettingsSnapshot().output.compressKeptRecordings)
+            XCTAssertTrue(s.output.keepCombinedRecording)
+            settings.keepCombinedRecording = false
+            XCTAssertFalse(settings.rpcSettingsSnapshot().output.keepCombinedRecording)
         }
 
         func test_snapshot_output_resolvesCustomBookmark() throws {
@@ -280,7 +283,7 @@
                 "protocolGeneration.claudeBin",
                 "output.directory", "output.hasCustomDirectory", "output.hasCustomPrompt",
                 "output.includeFullTranscriptInProtocol", "output.saveRawTranscriptSeparately",
-                "output.useAITitleForFilenames", "output.compressKeptRecordings",
+                "output.useAITitleForFilenames", "output.compressKeptRecordings", "output.keepCombinedRecording",
                 "diagnostics.verboseDiagnostics", "diagnostics.debugRPCEnabled",
                 "updates.checkForUpdates", "updates.includePreReleases",
             ]

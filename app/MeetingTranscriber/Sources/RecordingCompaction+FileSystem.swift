@@ -1,10 +1,24 @@
 import Foundation
+import os.log
+
+private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "RecordingCompaction")
 
 /// The live file-system steps of a compaction run and the sweep of leftover
 /// partial copies.
 extension RecordingCompaction {
     /// The facts of a WAV track and its compressed name, not following links.
     nonisolated static func liveFacts(source: URL, destination: URL) -> RecordingCompactionPlan.TrackFacts {
+        var facts = liveFacts(of: source)
+        let volume = try? source.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        facts.freeBytes = volume?.volumeAvailableCapacity.map(Int64.init)
+        // A link at the name counts as taken too.
+        var destinationInfo = stat()
+        facts.destinationExists = lstat(destination.path, &destinationInfo) == 0
+        return facts
+    }
+
+    /// The type, size, time and residence of one file, not following links.
+    nonisolated static func liveFacts(of source: URL) -> RecordingCompactionPlan.TrackFacts {
         var facts = RecordingCompactionPlan.TrackFacts(source: .missing)
         // One `lstat`: the type, the size, the time and the flags. Only
         // `ENOENT` is gone; any other error is no evidence of that.
@@ -25,12 +39,27 @@ extension RecordingCompaction {
         if values?.isUbiquitousItem == true, values?.ubiquitousItemDownloadingStatus != .current {
             facts.evicted = true
         }
-        let volume = try? source.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityKey])
-        facts.freeBytes = volume?.volumeAvailableCapacity.map(Int64.init)
-        // A link at the name counts as taken too.
-        var destinationInfo = stat()
-        facts.destinationExists = lstat(destination.path, &destinationInfo) == 0
         return facts
+    }
+
+    /// Not locked (the user or system immutable or append-only flag, which
+    /// Finder's Locked sets) and in a folder this process may write: the
+    /// conditions an `unlink(2)` is visibly refused for. A file that is not
+    /// there reads as removable.
+    nonisolated static func liveCanUnlink(_ url: URL) -> Bool {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return true }
+        let locked = UInt32(UF_IMMUTABLE | SF_IMMUTABLE | UF_APPEND | SF_APPEND)
+        // Distinct lines, no path: a volume that keeps every mix shows why.
+        guard info.st_flags & locked == 0 else {
+            logger.info("Mix kept: the file is locked (flags \(info.st_flags & locked, privacy: .public))")
+            return false
+        }
+        guard Darwin.access(url.deletingLastPathComponent().path, W_OK) == 0 else {
+            logger.info("Mix kept: its folder is not writable (errno \(errno, privacy: .public))")
+            return false
+        }
+        return true
     }
 
     nonisolated static func liveStamp(_ url: URL) -> RecordingCompactionPlan.TrackFacts.Stamp? {
