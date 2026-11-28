@@ -206,6 +206,22 @@ class PipelineQueue {
     /// The production `moveArtifact`.
     static let liveMoveArtifact: (URL, URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: $1) }
 
+    /// Builds the mix of an app and a mic track into a file, with the mic
+    /// delay: `AudioMixer.mix` at the pipeline's rate.
+    typealias MixTracks = @Sendable (_ app: URL, _ mic: URL, _ output: URL, _ micDelay: TimeInterval) throws -> Void
+
+    /// Builds the mix of a two-track job that has none (an import of the
+    /// pair). Injectable so a test can see where it runs.
+    let mixTracks: MixTracks
+
+    /// The production `mixTracks`.
+    nonisolated static let liveMixTracks: MixTracks = { app, mic, output, delay in
+        try AudioMixer.mix(
+            appAudioPath: app, micAudioPath: mic, outputPath: output, micDelay: delay,
+            sampleRate: AudioConstants.targetSampleRate,
+        )
+    }
+
     /// Cached batch FluidVAD — reused across queued jobs. EngineController
     /// releases it at idle when `unloadModelsWhenIdle` is enabled.
     /// Internal (not private) because `preprocessWithVAD` in
@@ -452,6 +468,7 @@ class PipelineQueue {
         recordingRetention = nil
         recordingCompaction = nil
         moveArtifact = Self.liveMoveArtifact
+        mixTracks = Self.liveMixTracks
         self.inFlightRuns = inFlightRuns ?? .shared
         naming = SpeakerNamingSession(
             namingStore: SpeakerNamingStore(outputDir: nil),
@@ -605,6 +622,7 @@ class PipelineQueue {
         recordingRetention: RecordingRetention? = nil,
         recordingCompaction: RecordingCompaction? = nil,
         moveArtifact: @escaping (URL, URL) throws -> Void = PipelineQueue.liveMoveArtifact,
+        mixTracks: @escaping MixTracks = PipelineQueue.liveMixTracks,
     ) {
         self.logDir = logDir
         self.processedLedger = ProcessedRecordingsLedger(logDir: self.logDir)
@@ -657,6 +675,7 @@ class PipelineQueue {
         self.recordingRetention = recordingRetention
         self.recordingCompaction = recordingCompaction
         self.moveArtifact = moveArtifact
+        self.mixTracks = mixTracks
         self.inFlightRuns = inFlightRuns ?? .shared
         naming = SpeakerNamingSession(
             namingStore: SpeakerNamingStore(outputDir: outputDir),

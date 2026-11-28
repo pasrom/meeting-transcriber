@@ -761,11 +761,13 @@ extension PipelineQueue {
         if let mixPath = ctx.mixPath, FileManager.default.fileExists(atPath: mixPath.path) {
             try await AudioMixer.resampleFile(from: mixPath, to: mix16k)
         } else if let appAudioPath = ctx.appPath, let micAudioPath = ctx.micPath {
-            try AudioMixer.mix(
-                appAudioPath: appAudioPath, micAudioPath: micAudioPath,
-                outputPath: mix16k, micDelay: ctx.micDelay,
-                sampleRate: AudioConstants.targetSampleRate,
-            )
+            // Off the main actor: it loads both tracks whole. Re-importing
+            // the pair is the way back to a recording whose combined file was
+            // removed, so this is not a rare path.
+            let (mix, delay) = (mixTracks, ctx.micDelay)
+            try await Task.detached(priority: .userInitiated) {
+                try mix(appAudioPath, micAudioPath, mix16k, delay)
+            }.value
         } else {
             throw PipelineError.noMixAudioForDiarization
         }
