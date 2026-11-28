@@ -50,6 +50,9 @@ final class PipelineController {
     /// Shared across queue rebuilds, on `recordingRetention`'s registry; see
     /// `PipelineController+Retention.swift`.
     let recordingCompaction: RecordingCompaction
+    /// "Export Combined Recording"; here so an export outlives the Settings
+    /// window it was started from.
+    let combinedRecordingExport: CombinedRecordingExport
     /// The launch probe and the run after it (`startRecordingCompaction`),
     /// kept so a caller that needs that run over can wait for it, as the
     /// queue keeps `lastRecordingRelocation`. It opens and closes the output
@@ -140,6 +143,7 @@ final class PipelineController {
         self.settings = settings
         self.notifier = notifier
         self.queueEnvironment = queueEnvironment
+        self.combinedRecordingExport = CombinedRecordingExport(securityScope: queueEnvironment.securityScope)
         self.outputDirectory = OutputDirectoryResolver(settings: settings, notifier: notifier)
         self.terminalJobStore = terminalJobStore
             ?? TerminalJobStore(

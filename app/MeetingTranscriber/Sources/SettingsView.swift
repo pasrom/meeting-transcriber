@@ -37,6 +37,7 @@ struct SettingsView: View {
     var keptRecordingCodec: KeptRecordingCodecStatus = .unknown
     /// The "Compress Existing Recordings" rows in Output; nil leaves them out.
     var compressExistingRecordings: CompressExistingRecordingsState?
+    var combinedRecordingExport: CombinedRecordingExport?
 
     @State private var selection: SettingsTab = .general
 
@@ -103,6 +104,7 @@ struct SettingsView: View {
         case .output:
             OutputSettingsView(
                 settings: settings, keptRecordingCodec: keptRecordingCodec, compressExisting: compressExistingRecordings,
+                combinedRecordingExport: combinedRecordingExport,
             )
 
         case .advanced:
