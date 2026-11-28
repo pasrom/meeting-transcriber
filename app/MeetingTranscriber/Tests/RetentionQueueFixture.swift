@@ -41,6 +41,7 @@ final class RetentionQueueFixture {
         moveArtifact: @escaping (URL, URL) throws -> Void = PipelineQueue.liveMoveArtifact,
         compaction: RecordingCompaction? = nil,
         securityScope: SecurityScopeAccess = .live,
+        mixTracks: @escaping PipelineQueue.MixTracks = PipelineQueue.liveMixTracks,
     ) -> PipelineQueue {
         let factory: () -> MockProtocolGen? = provider.map { provider in { provider.generator } } ?? { protocolGen }
         let engine = MockEngine()
@@ -67,6 +68,7 @@ final class RetentionQueueFixture {
             recordingRetention: retention,
             recordingCompaction: compaction,
             moveArtifact: moveArtifact,
+            mixTracks: mixTracks,
         )
     }
 
