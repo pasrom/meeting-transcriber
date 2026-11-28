@@ -212,3 +212,27 @@ extension RecordingCompactionWorker.Steps {
         return steps
     }
 }
+
+/// Live steps whose first sweep waits until `release`, so later callers can
+/// join the run while it is held. The sweep step is synchronous, so the run
+/// is held there on its worker thread rather than at an async gate.
+final class FirstSweepHold: Sendable {
+    private let held = DispatchSemaphore(value: 0)
+    private let count = OSAllocatedUnfairLock(initialState: 0)
+
+    /// How many sweeps have started.
+    var sweeps: Int {
+        count.withLock { $0 }
+    }
+
+    var steps: RecordingCompactionWorker.Steps {
+        RecordingCompactionWorker.Steps.live.with(\.sweep) { [self] folder, cutoff, keeping in
+            if count.withLock({ $0 += 1; return $0 }) == 1 { held.wait() }
+            return RecordingCompaction.liveSweep(folder: folder, olderThan: cutoff, keeping: keeping)
+        }
+    }
+
+    func release() {
+        held.signal()
+    }
+}
