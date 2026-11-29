@@ -59,7 +59,8 @@ final class CombinedRecordingExport {
     }
 
     /// The whole action: pick the recording, plan, pick the destination,
-    /// write. Returns the task that does it, nil while an export is running.
+    /// plan again, write. Returns the task that does it, nil while an
+    /// export is running.
     /// `outputFolder` is read when each step needs it: the panels do not
     /// hold the app, so the output folder can change while one is open.
     @discardableResult
@@ -90,13 +91,14 @@ final class CombinedRecordingExport {
         // The plan reads the files beside the picks under this folder's
         // scope, and the write reads them again, so it holds the same one.
         let scopeFolder = outputFolder()
-        let planned = await offMain(scope: scopeFolder) {
+        let plan: @Sendable () -> Result<CombinedRecordingExportPlan.Request, CombinedRecordingExportPlan.Refusal> = {
             CombinedRecordingExportPlan.request(
                 for: picked,
                 isFile: CombinedRecordingExportPlan.isRegularFile,
                 readSidecar: RecordingSidecar.readForReimport(fromDirectory:basename:),
             )
         }
+        let planned = await offMain(scope: scopeFolder, plan)
         let request: CombinedRecordingExportPlan.Request
         switch planned {
         case let .failure(refusal): return .refused(refusal.message)
@@ -120,7 +122,19 @@ final class CombinedRecordingExport {
                     ) {
                         throw refusal
                     }
-                    try CombinedRecordingExportWriter.write(request, to: destination, mixTracks: mixTracks)
+                    // Planned again: the save panel does not hold the app,
+                    // so the compactor or the mix drop may have converted or
+                    // removed a file the first plan named.
+                    let current = try plan().get()
+                    // The save panel named the file after the first plan's
+                    // container; content of another would make its
+                    // extension wrong.
+                    guard current.fileExtension == request.fileExtension else {
+                        throw CombinedRecordingExportPlan.Refusal.containerChanged(
+                            stem: current.stem, from: request.fileExtension, to: current.fileExtension,
+                        )
+                    }
+                    try CombinedRecordingExportWriter.write(current, to: destination, mixTracks: mixTracks)
                 }
             }.get()
             return .saved(destination)

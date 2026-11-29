@@ -43,6 +43,9 @@ enum CombinedRecordingExportPlan {
         case noSidecar(stem: String)
         case sidecarWithoutTwoTracks(stem: String)
         case insideRecordingsFolder
+        /// The container of what the write would make is no longer the one
+        /// the save panel named the file after.
+        case containerChanged(stem: String, from: String, to: String)
 
         var message: String {
             switch self {
@@ -68,6 +71,11 @@ enum CombinedRecordingExportPlan {
                 "Choose a folder other than the recording's own and the recordings folder: a file saved there "
                     + "looks like one of the app's own but is not tracked, so it is not removed with its recording "
                     + "and does not count toward the storage limit."
+
+            case let .containerChanged(stem, from, to):
+                "\(stem) changed while the save panel was open: its combined recording would now be saved as "
+                    + "a .\(to) file, not the .\(from) file the name was chosen for. Export it again to save it "
+                    + "as .\(to)."
             }
         }
     }
