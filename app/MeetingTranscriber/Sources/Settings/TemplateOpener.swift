@@ -37,7 +37,9 @@ struct TemplateOpener {
     /// The installed app with this bundle identifier.
     var installedApp: (_ bundleIdentifier: String) -> TemplateEditorApp?
     /// Opens the file in the app; throws when the app could not open it.
-    var open: (_ file: URL, _ app: TemplateEditorApp) async throws -> Void
+    /// Main-actor isolated like the section that calls it, so an open that
+    /// does not suspend (the tests' fake) runs to its end without a hop.
+    var open: @MainActor (_ file: URL, _ app: TemplateEditorApp) async throws -> Void
     /// Shows the file selected in Finder; throws when Finder could not.
     var reveal: (_ file: URL) throws -> Void
     /// Asks the user to pick an app; nil when the panel was cancelled.

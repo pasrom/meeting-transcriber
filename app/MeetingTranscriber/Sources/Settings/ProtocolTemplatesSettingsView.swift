@@ -43,9 +43,6 @@ final class ProtocolTemplatesModel {
     /// Why the window's last Create failed; typing clears it.
     private(set) var createError: String?
 
-    /// The open started last. Read by tests, which wait for it.
-    @ObservationIgnored private(set) var openTask: Task<Void, Never>?
-
     private let store: ProtocolTemplateStore
     private let settings: AppSettings
     private let opener: TemplateOpener
@@ -309,7 +306,7 @@ final class ProtocolTemplatesModel {
     }
 
     private func open(_ file: URL, in app: TemplateEditorApp) {
-        openTask = Task {
+        Task {
             do {
                 try await opener.open(file, app)
                 notice = nil

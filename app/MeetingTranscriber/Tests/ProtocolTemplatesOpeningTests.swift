@@ -15,7 +15,7 @@ final class ProtocolTemplatesOpeningTests: XCTestCase {
         let model = fixture.makeModel()
 
         model.edit("Board")
-        await model.openTask?.value
+        await fixture.waitForOpens(1)
 
         XCTAssertEqual(fixture.apps.opened, [.init(file: fixture.store.fileURL(named: "Board"), app: "com.apple.TextEdit")])
         XCTAssertEqual(fixture.apps.revealed, [])
@@ -29,9 +29,9 @@ final class ProtocolTemplatesOpeningTests: XCTestCase {
         let model = fixture.makeModel()
 
         model.openWith(Fake.code, template: "Board")
-        await model.openTask?.value
+        await fixture.waitForOpens(1)
         model.edit("Retro")
-        await model.openTask?.value
+        await fixture.waitForOpens(2)
 
         XCTAssertEqual(fixture.settings.templateEditorBundleIdentifier, "com.microsoft.VSCode")
         XCTAssertEqual(fixture.apps.opened, [
@@ -41,7 +41,7 @@ final class ProtocolTemplatesOpeningTests: XCTestCase {
 
         let relaunched = fixture.makeModel(settings: AppSettings(defaults: fixture.defaults))
         relaunched.edit("Board")
-        await relaunched.openTask?.value
+        await fixture.waitForOpens(3)
 
         XCTAssertEqual(fixture.apps.opened.last, .init(file: fixture.store.fileURL(named: "Board"), app: "com.microsoft.VSCode"))
         XCTAssertEqual(relaunched.editor.appName, "Visual Studio Code")
@@ -55,7 +55,7 @@ final class ProtocolTemplatesOpeningTests: XCTestCase {
         let model = fixture.makeModel()
 
         model.openWithOtherApp(template: "Board")
-        await model.openTask?.value
+        await fixture.waitForOpens(1)
 
         XCTAssertEqual(fixture.apps.pickerShown, 1)
         XCTAssertEqual(fixture.settings.templateEditorBundleIdentifier, "abnerworks.Typora")
@@ -63,7 +63,7 @@ final class ProtocolTemplatesOpeningTests: XCTestCase {
         XCTAssertEqual(model.editor, .app(Fake.typora))
     }
 
-    func testCancellingOtherChangesNothing() throws {
+    func testCancellingOtherChangesNothing() async throws {
         let fixture = try ProtocolTemplatesFixture(self, templates: ["Board"])
         let model = fixture.makeModel()
 
@@ -71,7 +71,8 @@ final class ProtocolTemplatesOpeningTests: XCTestCase {
 
         XCTAssertEqual(fixture.apps.pickerShown, 1)
         XCTAssertNil(fixture.settings.templateEditorBundleIdentifier)
-        XCTAssertNil(model.openTask)
+        await fixture.settle()
+        XCTAssertEqual(fixture.apps.openAttempts, 0)
     }
 
     func testShowInFinderRevealsTheTemplate() throws {
@@ -111,7 +112,7 @@ final class ProtocolTemplatesOpeningTests: XCTestCase {
         let model = fixture.makeModel()
 
         model.openWith(Fake.code, template: "Board")
-        await model.openTask?.value
+        await fixture.waitForOpens(1)
 
         XCTAssertEqual(fixture.apps.revealed, [fixture.store.fileURL(named: "Board")])
         let line = TemplateOpenFailure.couldNotOpen(app: "Visual Studio Code").shownInFinder(file: "Board.md")
@@ -120,7 +121,7 @@ final class ProtocolTemplatesOpeningTests: XCTestCase {
 
         fixture.apps.failing = []
         model.edit("Board")
-        await model.openTask?.value
+        await fixture.waitForOpens(2)
 
         XCTAssertNil(model.notice)
     }
@@ -163,7 +164,7 @@ final class ProtocolTemplatesOpeningTests: XCTestCase {
         let model = fixture.makeModel()
 
         model.edit("Board")
-        await model.openTask?.value
+        await fixture.waitForOpens(1)
 
         let line = TemplateOpenFailure.couldNotOpen(app: "TextEdit")
             .notShown(file: "Board.md", error: error.localizedDescription)
