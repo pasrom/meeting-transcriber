@@ -63,7 +63,7 @@ struct OutputSettingsView: View {
     @State private var didAttemptConnectionTest = false
     /// What the Meeting Notes Templates section shows, over the templates
     /// folder this view was handed.
-    @State private var templatesModel: ProtocolTemplatesModel
+    @StateObject private var templates: ProtocolTemplatesModelHolder
     static let fieldWidth: CGFloat = 260
     /// The API key fields type into these, not into the Keychain.
     @StateObject private var apiKeyDrafts: ProtocolAPIKeyDrafts
@@ -95,7 +95,8 @@ struct OutputSettingsView: View {
         self.compressExisting = compressExisting
         self.combinedRecordingExport = combinedRecordingExport
         self.combinedRecordingExportPanels = combinedRecordingExportPanels
-        _templatesModel = State(initialValue: ProtocolTemplatesModel(store: templateStore, settings: settings))
+        // Built once, by `StateObject`; see `ProtocolTemplatesModelHolder`.
+        _templates = StateObject(wrappedValue: ProtocolTemplatesModelHolder(store: templateStore, settings: settings))
         _apiKeyDrafts = StateObject(wrappedValue: apiKeyDrafts() ?? ProtocolAPIKeyDrafts(settings: settings))
     }
 
@@ -466,7 +467,7 @@ private extension OutputSettingsView {
     @ViewBuilder var meetingNotesSections: some View {
         meetingNotesSection
         if settings.protocolProvider != .none {
-            ProtocolTemplatesSettingsView(model: templatesModel)
+            ProtocolTemplatesSettingsView(model: templates.model)
                 .recordOnlyDisabled(settings.recordOnly)
         }
     }

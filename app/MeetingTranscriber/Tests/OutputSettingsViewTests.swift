@@ -202,6 +202,19 @@ final class OutputSettingsViewTests: XCTestCase {
         XCTAssertEqual(try toggle.find(HelpBadge.self).actualView().text, SettingsHelp.aiTitleForFilenames)
     }
 
+    /// The templates section's model is not made in the Output tab's init,
+    /// where every rebuild of the tab would list the folder again: a template
+    /// written between the init and the first draw is already listed. That
+    /// SwiftUI then keeps it is `StateObject`'s promise, not tested here.
+    func testTheTemplatesModelIsNotMadeInTheViewsInit() throws {
+        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let store = try ProtocolTemplateStore(directory: makeTempDirectory(prefix: "output-templates"))
+        let view = OutputSettingsView(settings: settings, templateStore: store)
+        try "Board template".write(to: store.fileURL(named: "Board"), atomically: true, encoding: .utf8)
+
+        XCTAssertNoThrow(try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.protocolTemplateEdit(0)))
+    }
+
     /// Without a provider no notes are made, so there is no template to pick.
     func testNoneProviderHidesTheTemplatesSection() throws {
         let settings = AppSettings(defaults: makeIsolatedDefaults())
