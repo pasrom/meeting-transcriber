@@ -30,6 +30,24 @@ final class ProtocolTemplatesFixture {
         }
     }
 
+    /// Waits until the section has asked the fake opener for `count` opens.
+    /// An open the fake answers runs to its end without suspending, so the
+    /// section is done with the answer once the count is reached.
+    func waitForOpens(_ count: Int) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while apps.openAttempts < count, ContinuousClock.now < deadline {
+            await Task.yield()
+        }
+    }
+
+    /// Lets an open the section may have started run, so a test that says
+    /// nothing was opened would see one that was.
+    func settle() async {
+        for _ in 0 ..< 20 {
+            await Task.yield()
+        }
+    }
+
     /// The folder's entries, sorted.
     var files: [String] {
         ((try? FileManager.default.contentsOfDirectory(atPath: store.directory.path)) ?? []).sorted()

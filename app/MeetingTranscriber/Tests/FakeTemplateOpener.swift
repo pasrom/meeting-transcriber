@@ -40,6 +40,10 @@ final class FakeTemplateOpener {
     private(set) var opened: [Opened] = []
     private(set) var revealed: [URL] = []
     private(set) var pickerShown = 0
+    /// How often the section tried to open a file. An open runs to its end
+    /// without suspending once the fake answers, so a test that sees the
+    /// count has also seen what the section did with the answer.
+    private(set) var openAttempts = 0
     /// How often the section asked which apps there are.
     private(set) var lookups = 0
 
@@ -58,6 +62,7 @@ final class FakeTemplateOpener {
                 return self.installed.first { $0.bundleIdentifier == id }
             },
             open: { file, app in
+                self.openAttempts += 1
                 if self.failing.contains(app.bundleIdentifier) { throw OpenFailure() }
                 self.opened.append(Opened(file: file, app: app.bundleIdentifier))
             },

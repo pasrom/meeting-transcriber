@@ -9,7 +9,7 @@ import XCTest
 final class ProtocolTemplatesNewTemplateTests: XCTestCase {
     /// Create only writes the file; Edit opens it afterwards, in the same app
     /// as every other template.
-    func testCreateWritesTheBuiltInTextClosesTheWindowAndOpensNothing() throws {
+    func testCreateWritesTheBuiltInTextClosesTheWindowAndOpensNothing() async throws {
         let fixture = try ProtocolTemplatesFixture(self)
         let model = fixture.makeModel()
         model.showNewTemplate()
@@ -22,7 +22,8 @@ final class ProtocolTemplatesNewTemplateTests: XCTestCase {
         XCTAssertFalse(model.isNewTemplateShown)
         XCTAssertEqual(model.newTemplateName, "")
         XCTAssertEqual(model.names, ["Board"])
-        XCTAssertNil(model.openTask)
+        await fixture.settle()
+        XCTAssertEqual(fixture.apps.openAttempts, 0)
         XCTAssertEqual(fixture.apps.opened, [])
         XCTAssertEqual(fixture.apps.revealed, [])
         XCTAssertNil(model.notice)
@@ -90,7 +91,7 @@ final class ProtocolTemplatesNewTemplateTests: XCTestCase {
         XCTAssertTrue(model.canCreate)
     }
 
-    func testAFailedWriteKeepsTheWindowAndTheNameAndShowsTheError() throws {
+    func testAFailedWriteKeepsTheWindowAndTheNameAndShowsTheError() async throws {
         let fixture = try ProtocolTemplatesFixture(self, templates: ["Board"])
         let folder = fixture.store.directory.path
         try makeReadOnly(folder)
@@ -103,7 +104,8 @@ final class ProtocolTemplatesNewTemplateTests: XCTestCase {
         XCTAssertTrue(model.isNewTemplateShown)
         XCTAssertEqual(model.newTemplateName, "Retro")
         XCTAssertNotNil(model.nameProblem)
-        XCTAssertNil(model.openTask)
+        await fixture.settle()
+        XCTAssertEqual(fixture.apps.openAttempts, 0)
         XCTAssertEqual(fixture.files, ["Board.md"])
         XCTAssertEqual(fixture.apps.opened, [])
 

@@ -276,7 +276,7 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
         XCTAssertEqual(fixture.files, ["Board.md", "Retro.md"])
     }
 
-    func testTheWindowsCreateCreatesTheTypedTemplateAndOpensNothing() throws {
+    func testTheWindowsCreateCreatesTheTypedTemplateAndOpensNothing() async throws {
         let (view, model, fixture) = try makeView()
         let sheet = try newTemplateSheet(in: view)
         model.newTemplateName = "Workshop"
@@ -284,7 +284,8 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
         try sheet.find(viewWithAccessibilityIdentifier: A11yID.protocolTemplateNewCreateButton).button().tap()
 
         XCTAssertEqual(model.names, ["Board", "Retro", "Workshop"])
-        XCTAssertNil(model.openTask)
+        await fixture.settle()
+        XCTAssertEqual(fixture.apps.openAttempts, 0)
         XCTAssertEqual(fixture.apps.opened, [])
     }
 
@@ -299,45 +300,45 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
     }
 
     func testEditOfRowZeroOpensItInTheEditorApp() async throws {
-        let (view, model, fixture) = try makeView()
+        let (view, _, fixture) = try makeView()
 
         try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.protocolTemplateEdit(0))
             .find(ViewType.Menu.self)
             .callPrimaryAction()
-        await model.openTask?.value
+        await fixture.waitForOpens(1)
 
         XCTAssertEqual(fixture.apps.opened, [.init(file: fixture.store.fileURL(named: "Board"), app: "com.apple.TextEdit")])
     }
 
     func testOpenInTheEditorAppOfRowOneOpensIt() async throws {
-        let (view, model, fixture) = try makeView()
+        let (view, _, fixture) = try makeView()
 
         let item = try button(A11yID.protocolTemplateOpenInEditor(1), in: view)
         XCTAssertEqual(try item.labelView().text().string(), "Open in TextEdit")
         try item.tap()
-        await model.openTask?.value
+        await fixture.waitForOpens(1)
 
         XCTAssertEqual(fixture.apps.opened, [.init(file: fixture.store.fileURL(named: "Retro"), app: "com.apple.TextEdit")])
     }
 
     /// Open With lists the default app first, then Visual Studio Code.
     func testAnOpenWithAppOfRowZeroOpensItAndBecomesTheEditor() async throws {
-        let (view, model, fixture) = try makeView()
+        let (view, _, fixture) = try makeView()
 
         try button(A11yID.protocolTemplateOpenWithApp(0, 1), in: view).tap()
-        await model.openTask?.value
+        await fixture.waitForOpens(1)
 
         XCTAssertEqual(fixture.apps.opened, [.init(file: fixture.store.fileURL(named: "Board"), app: "com.microsoft.VSCode")])
         XCTAssertEqual(fixture.settings.templateEditorBundleIdentifier, "com.microsoft.VSCode")
     }
 
     func testOtherOfRowZeroAsksForAnApp() async throws {
-        let (view, model, fixture) = try makeView()
+        let (view, _, fixture) = try makeView()
         fixture.apps.chosen = FakeTemplateOpener.typora
 
         try button(A11yID.protocolTemplateOpenWithOther(0), in: view).tap()
-        await model.openTask?.value
+        await fixture.waitForOpens(1)
 
         XCTAssertEqual(fixture.apps.pickerShown, 1)
         XCTAssertEqual(fixture.apps.opened, [.init(file: fixture.store.fileURL(named: "Board"), app: "abnerworks.Typora")])
