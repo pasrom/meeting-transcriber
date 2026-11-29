@@ -65,6 +65,10 @@ final class ProtocolTemplatesModel {
         self.opener = opener
         self.openFile = openFile
         self.trashItem = trashItem
+        // The listing only, so the first body shows the rows and the default
+        // as they are; the app lookups, which ask LaunchServices, wait for
+        // `reload()` on appear.
+        names = store.names()
     }
 
     /// The effective default as the folder lists it, so a setting naming a
@@ -277,6 +281,21 @@ final class ProtocolTemplatesModel {
         } catch {
             notice = .warning(failure.notShown(file: fileName, error: error.localizedDescription))
         }
+    }
+}
+
+/// Holds the section's model for a view that keeps it as a `StateObject`:
+/// that takes its value as an autoclosure and builds it once, when SwiftUI
+/// installs the view, so the folder listing in the model's init does not run
+/// in every init of the Output tab, as `State(initialValue:)` made it. The
+/// model itself is `@Observable` and drives the section, so this publishes
+/// nothing.
+@MainActor
+final class ProtocolTemplatesModelHolder: ObservableObject {
+    let model: ProtocolTemplatesModel
+
+    init(store: ProtocolTemplateStore, settings: AppSettings) {
+        model = ProtocolTemplatesModel(store: store, settings: settings)
     }
 }
 

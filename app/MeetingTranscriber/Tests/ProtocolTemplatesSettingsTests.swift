@@ -62,6 +62,19 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
         XCTAssertEqual(model.defaultSelection, .file(name: "Board"))
     }
 
+    /// The first body evaluation already has the folder's rows: a model that
+    /// listed nothing until `onAppear` would show an existing default as the
+    /// built-in one.
+    func testANewModelListsTheFolderBeforeItsFirstReload() throws {
+        let fixture = try ProtocolTemplatesFixture(self, templates: ["Board"])
+        fixture.settings.defaultProtocolTemplate = .file(name: "Board")
+
+        let model = ProtocolTemplatesModel(store: fixture.store, settings: fixture.settings, opener: fixture.apps.opener)
+
+        XCTAssertEqual(model.names, ["Board"])
+        XCTAssertEqual(model.defaultSelection, .file(name: "Board"))
+    }
+
     /// Finder renames the default `Board.md` to `board.md`. On the default
     /// case-insensitive volume the stored "Board" still resolves, so the
     /// picker must select the listed "board", and deleting it resets the default.
