@@ -237,21 +237,31 @@ enum ProtocolTemplateMigration {
                 return
             }
         }
-        adoptDefault(marker: marker, defaults: defaults, store: store)
+        adoptDefault(marker: marker, defaults: defaults, legacyPrompt: legacyPrompt, store: store)
     }
 
     /// Step 1: copy a usable legacy prompt under the first free name, then
     /// write the marker. The marker comes last, so a failed copy leaves none.
     private static func copyLegacyPrompt(_ legacyPrompt: URL, into store: ProtocolTemplateStore, marker: URL) throws {
         try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
-        var migratedName = ""
-        if let prompt = try usablePrompt(at: legacyPrompt) {
-            let name = freeName(in: store)
-            try prompt.write(to: store.fileURL(named: name), options: .atomic)
-            migratedName = name
-            logger.info("protocol_template_migrated")
-        }
+        let migratedName = try usablePrompt(at: legacyPrompt).map { try template(holding: $0, in: store) } ?? ""
         try Data(migratedName.utf8).write(to: marker, options: .atomic)
+    }
+
+    /// The template whose file holds exactly `prompt`: `preferred` when it
+    /// does, else an earlier copy, else a new copy under the first free name.
+    /// Reusing a copy that is already there keeps a launch whose marker write
+    /// failed after the copy from adding "Custom Prompt 2" on the next one.
+    /// Only names the migration gives count as copies: a template of the
+    /// user's own with the same text stays theirs.
+    private static func template(holding prompt: Data, in store: ProtocolTemplateStore, preferred: String? = nil) throws -> String {
+        let holdsPrompt = { (name: String) in (try? Data(contentsOf: store.fileURL(named: name))) == prompt }
+        if let preferred, holdsPrompt(preferred) { return preferred }
+        if let existing = store.names().first(where: { isCopyName($0) && holdsPrompt($0) }) { return existing }
+        let name = freeName(in: store)
+        try prompt.write(to: store.fileURL(named: name), options: .atomic)
+        logger.info("protocol_template_migrated")
+        return name
     }
 
     /// The legacy prompt's bytes when the code before templates would have used
@@ -264,6 +274,13 @@ enum ProtocolTemplateMigration {
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return nil }
         return data
+    }
+
+    /// Whether `name` is one `freeName` gives.
+    private static func isCopyName(_ name: String) -> Bool {
+        guard name != templateName else { return true }
+        let prefix = templateName + " "
+        return name.hasPrefix(prefix) && Int(name.dropFirst(prefix.count)).map { $0 > 1 } == true
     }
 
     /// "Custom Prompt", else "Custom Prompt 2", "Custom Prompt 3", …
@@ -281,15 +298,54 @@ enum ProtocolTemplateMigration {
     }
 
     /// Step 2: when this build has no default yet, take the template the
-    /// marker names if its file is still there, else the built-in.
-    private static func adoptDefault(marker: URL, defaults: UserDefaults, store: ProtocolTemplateStore) {
+    /// marker names if its file is still there, else the built-in. One
+    /// exception: an older build sharing the folder may have edited the legacy
+    /// prompt since the copy was made. When the legacy prompt is newer than
+    /// the copy and differs from it, the build takes a template holding the
+    /// legacy prompt as it is now (a fresh copy under a free name if none
+    /// does), so a usable prompt edited later is not replaced by the older
+    /// copy. A Reset in the older build, which deletes or blanks the legacy
+    /// prompt, is not followed: the copy is still adopted.
+    /// A failure to read or copy the legacy prompt then writes no default, so
+    /// the next launch tries again. A copy edited after the legacy prompt is
+    /// the newer one and stays. A
+    /// legacy prompt written after a marker that found nothing to copy is
+    /// taken like an edited one, and so is one whose copy is gone (deleted or
+    /// renamed in the build that made it, which keeps its own default): this
+    /// build never chose anything and, as before templates, uses the prompt.
+    private static func adoptDefault(
+        marker: URL, defaults: UserDefaults, legacyPrompt: URL, store: ProtocolTemplateStore,
+    ) {
         guard defaults.object(forKey: AppSettings.defaultProtocolTemplateKey) == nil else { return }
         guard let migratedName = try? String(contentsOf: marker, encoding: .utf8) else {
             logger.error("protocol_template_marker_unreadable")
             return
         }
-        let name = migratedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var name = migratedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A legacy prompt newer than the copy, or one whose copy is gone,
+        // which an empty name (nothing was there to copy) counts as. A failure
+        // to read it or to copy it writes no default, as a failed copy in
+        // step 1 does, so the next launch tries again instead of settling this
+        // build on the built-in template or an older copy for good.
+        let copyGone = store.effectiveDefault(ProtocolTemplateID(storedValue: name)) == .builtIn
+        if copyGone || legacyPromptIsNewer(legacyPrompt, than: store.fileURL(named: name)) {
+            do {
+                if let prompt = try usablePrompt(at: legacyPrompt) {
+                    name = try template(holding: prompt, in: store, preferred: name.isEmpty ? nil : name)
+                }
+            } catch {
+                logger.error("protocol_template_recopy_failed error=\(error.localizedDescription, privacy: .public)")
+                return
+            }
+        }
         let template = store.effectiveDefault(ProtocolTemplateID(storedValue: name))
         defaults.set(template.storedValue, forKey: AppSettings.defaultProtocolTemplateKey)
+    }
+
+    /// Whether `legacy` was modified after `copy`; false when either is gone.
+    private static func legacyPromptIsNewer(_ legacy: URL, than copy: URL) -> Bool {
+        let modified = { (url: URL) in try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+        guard let legacyDate = modified(legacy), let copyDate = modified(copy) else { return false }
+        return legacyDate > copyDate
     }
 }
