@@ -103,6 +103,21 @@ enum SettingsHelp {
         "that has stopped delivering, before you are notified. Lower reacts faster to a dead " +
         "channel; higher ignores natural speaking pauses."
 
+    /// `ProtocolGenerator.extractTitle`'s rule, for whoever writes a template.
+    /// It holds for every template, the built-in one included.
+    static let templateTitleHeading =
+        """
+        The first line that starts with "# " is the meeting title. It names the Notion page and, when Name files \
+        with AI meeting title is on, the files. Start sections with "##".
+        """
+
+    static let aiTitleForFilenames =
+        """
+        Names the files after the meeting title in the notes: the first line that starts with "# ", with or \
+        without a label and " - " before the title. Notes without such a line keep the date-based name. In a \
+        template of your own, write sections with "##".
+        """
+
     static let customVocabulary =
         "Helps transcription recognize the names and terms listed in your vocabulary file."
 

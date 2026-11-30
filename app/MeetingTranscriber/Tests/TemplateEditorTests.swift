@@ -77,8 +77,19 @@ final class TemplateEditorTests: XCTestCase {
         XCTAssertEqual(editor.helpText, """
         Templates are Markdown files in the templates folder. Edit opens one in TextEdit. To use another app, click \
         the arrow beside Edit and choose Open With; the app remembers your choice. {LANGUAGE}, {MEETING_DATE} and \
-        {MEETING_TIME} are filled in for every template.
+        {MEETING_TIME} are filled in for every template. \(SettingsHelp.templateTitleHeading)
         """)
+    }
+
+    /// The one rule a template author needs: which line becomes the title.
+    func testTheHeadingRuleNamesTheTitleLineAndSectionHeadings() {
+        XCTAssertEqual(SettingsHelp.templateTitleHeading, """
+        The first line that starts with "# " is the meeting title. It names the Notion page and, when Name files \
+        with AI meeting title is on, the files. Start sections with "##".
+        """)
+        for editor in [TemplateEditor.app(Fake.textEdit), .noApp, .missing(bundleIdentifier: "abnerworks.Typora")] {
+            XCTAssertTrue(editor.helpText.hasSuffix(SettingsHelp.templateTitleHeading), "\(editor)")
+        }
     }
 
     func testWithoutAnAppTheHelpTextSaysTheFileIsShownInFinder() {

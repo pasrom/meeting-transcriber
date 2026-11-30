@@ -58,7 +58,7 @@ enum TemplateEditor: Equatable {
                 + "Open With; the app remembers your choice."
         }
         return "Templates are Markdown files in the templates folder. \(opening) {LANGUAGE}, {MEETING_DATE} and "
-            + "{MEETING_TIME} are filled in for every template."
+            + "{MEETING_TIME} are filled in for every template. \(SettingsHelp.templateTitleHeading)"
     }
 }
 
