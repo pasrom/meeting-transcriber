@@ -20,6 +20,11 @@ import SwiftUI
 final class ProtocolTemplatesModel {
     static let builtInLabel = "Standard (built-in)"
 
+    /// Under the Delete confirmation's title. Queued jobs keep the template's
+    /// name, so their notes fall back when the file is gone.
+    static let deleteConfirmationMessage =
+        "Meetings already waiting for their notes with this template get them from the built-in template instead."
+
     /// Template names in Finder's order, as of the last `reload()`.
     private(set) var names: [String] = []
     /// The line under New Template…, about the last action that went wrong;
@@ -326,6 +331,9 @@ struct ProtocolTemplatesSettingsView: View {
                         titleVisibility: .visible,
                     ) {
                         Button("Move to Trash", role: .destructive) { model.confirmDelete(name) }
+                            .accessibilityIdentifier(A11yID.protocolTemplateConfirmDelete(index))
+                    } message: {
+                        Text(ProtocolTemplatesModel.deleteConfirmationMessage)
                     }
             }
         }

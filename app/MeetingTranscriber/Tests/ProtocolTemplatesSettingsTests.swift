@@ -150,6 +150,14 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
         return try view.inspect().find(ViewType.Sheet.self)
     }
 
+    /// Row 0's delete confirmation, opened with its Delete button.
+    private func deleteConfirmation(in view: ProtocolTemplatesSettingsView) throws -> InspectableView<ViewType.ConfirmationDialog> {
+        try button(A11yID.protocolTemplateDelete(0), in: view).tap()
+        return try view.inspect()
+            .find(viewWithAccessibilityIdentifier: A11yID.protocolTemplateDelete(0))
+            .confirmationDialog()
+    }
+
     func testDefaultPickerWritesTheSetting() throws {
         let (view, _, fixture) = try makeView()
 
@@ -276,11 +284,37 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
         XCTAssertEqual(fixture.files, ["Board.md", "Retro.md"], "nothing is deleted before the confirmation")
     }
 
+    /// The confirmation says what deleting does to queued jobs, and its Move
+    /// to Trash trashes the row's template.
+    func testMoveToTrashInRowZerosConfirmationTrashesIt() throws {
+        let (view, model, fixture) = try makeView()
+        let dialog = try deleteConfirmation(in: view)
+        XCTAssertEqual(try dialog.message().text().string(), ProtocolTemplatesModel.deleteConfirmationMessage)
+        try dialog.find(viewWithAccessibilityIdentifier: A11yID.protocolTemplateConfirmDelete(0)).button().tap()
+
+        XCTAssertEqual(fixture.trashed, [fixture.store.fileURL(named: "Board")])
+        XCTAssertEqual(model.names, ["Retro"])
+        XCTAssertNil(model.pendingDeletion)
+    }
+
     func testOpenFolderButtonOpensTheFolder() throws {
         let (view, _, fixture) = try makeView()
 
         try button(A11yID.protocolTemplatesOpenFolderButton, in: view).tap()
 
         XCTAssertEqual(fixture.openedFolders, [fixture.store.directory])
+    }
+
+    /// Dismissing the confirmation without Move to Trash (Escape, a click
+    /// outside) ends the pending deletion and trashes nothing.
+    func testDismissingTheDeleteConfirmationEndsThePendingDeletion() throws {
+        let (view, model, fixture) = try makeView()
+        let dialog = try deleteConfirmation(in: view)
+        XCTAssertEqual(model.pendingDeletion, "Board", "test premise: the confirmation is up")
+
+        try dialog.dismiss()
+
+        XCTAssertNil(model.pendingDeletion)
+        XCTAssertEqual(fixture.files, ["Board.md", "Retro.md"])
     }
 }

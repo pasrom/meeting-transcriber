@@ -126,6 +126,12 @@ enum A11yID {
         "protocolTemplateDelete.\(index)"
     }
 
+    /// Move to Trash in the confirmation of row `index`'s Delete. It sits in
+    /// a dialog, so it stays off the `/ui/press` allowlist too.
+    static func protocolTemplateConfirmDelete(_ index: Int) -> String {
+        "protocolTemplateConfirmDelete.\(index)"
+    }
+
     static let includeFullTranscriptToggle = "includeFullTranscriptToggle"
     static let saveRawTranscriptToggle = "saveRawTranscriptToggle"
     static let useAITitleForFilenamesToggle = "useAITitleForFilenamesToggle"
