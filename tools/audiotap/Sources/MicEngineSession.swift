@@ -127,7 +127,7 @@ final class MicEngineSession: MicEngineSessionProviding {
         engine
     }
 
-    /// The pinned device when the pin took, the system default input otherwise.
+    /// The confirmed pin, or the system default for an unpinned recording.
     ///
     /// Deliberately not "whatever device the unit reports". Measured on macOS
     /// 26: with nothing pinned, `AVAudioEngine` does not bind its input unit to
@@ -135,9 +135,7 @@ final class MicEngineSession: MicEngineSessionProviding {
     /// `CADefaultDeviceAggregate-<n>-0`, which follows the system default
     /// input. Naming that aggregate answers nothing a reader can act on, and
     /// the question these diagnostics exist for is exactly "built-in or
-    /// headset". So when nothing was pinned, or a pin did not take, the honest
-    /// answer is the device the aggregate is following, which is what this used
-    /// to report and what it still reports there.
+    /// headset". With nothing pinned, name the device the aggregate follows.
     var boundInputDevice: MicInputDevice? {
         pinOutcome
             .deviceToReport(systemDefault: Self.systemDefaultInputDeviceID())
@@ -163,6 +161,13 @@ final class MicEngineSession: MicEngineSessionProviding {
     }
 
     func hardwareFormat(deviceUID: String?) throws -> AVAudioFormat {
+        // An explicit pin must not silently turn into the system default.
+        let requestedDeviceID = deviceUID.map(deviceIDForUID)
+        if let uid = deviceUID, requestedDeviceID == kAudioObjectUnknown {
+            notePinOutcome(.unresolvedUID(uid))
+            throw MicCaptureError.noInputDevice
+        }
+
         // No input device at all (a Mac mini without a mic, a CI runner):
         // reading `inputNode` would raise an uncatchable NSException.
         guard AVCaptureDevice.default(for: .audio) != nil else {
@@ -171,40 +176,36 @@ final class MicEngineSession: MicEngineSessionProviding {
 
         let inputNode = engine.inputNode
 
-        pinOutcome = pin(deviceUID: deviceUID, on: inputNode)
+        notePinOutcome(pin(deviceUID: deviceUID, deviceID: requestedDeviceID, on: inputNode))
         if pinOutcome.isConfirmed, let uid = deviceUID, let unit = inputNode.audioUnit,
            let atStart = Self.configuration(of: unit) {
             pinned = (uid, unit, atStart)
         }
-        if let line = pinOutcome.logLine {
-            // A pin that was refused, or accepted and then not adopted, means
-            // the recording is running on a microphone the user did not choose.
-            // That is a finding, not a note, and it used to be logged as a
-            // success either way. The level comes from the outcome so the three
-            // ordinary-to-serious steps stay where they are decided and tested.
-            //
-            // Public is safe only because `logLine` carries no device UID: this
-            // line is unconditional and lands in the exported diagnostics. See
-            // the note on `logLine`.
-            logger.log(level: pinOutcome.level, "\(line, privacy: .public)")
-        }
+        if deviceUID != nil, !pinOutcome.isConfirmed { throw MicCaptureError.noInputDevice }
 
-        // After an accepted pin, `outputFormat` still answers the previous
-        // device's format and a tap built from it never delivers (issue #724,
-        // see `wasAccepted`). Unpinned, the read is the one it always was.
-        return pinOutcome.wasAccepted
+        // After a confirmed pin, `outputFormat` still answers the previous
+        // device's format and a tap built from it never delivers (issue #724).
+        return pinOutcome.isConfirmed
             ? inputNode.inputFormat(forBus: 0)
             : inputNode.outputFormat(forBus: 0)
+    }
+
+    private func notePinOutcome(_ outcome: MicDevicePinOutcome) {
+        pinOutcome = outcome
+        if let line = outcome.logLine {
+            // Public only because logLine carries no device UID.
+            logger.log(level: outcome.level, "\(line, privacy: .public)")
+        }
     }
 
     /// Point the unit at the configured device, then ask the unit where it
     /// actually is. Asking is the point: `AudioUnitSetProperty` returning
     /// `noErr` says the call was accepted, not that the unit moved, and this is
     /// the one place that difference can still be seen.
-    private func pin(deviceUID: String?, on inputNode: AVAudioInputNode) -> MicDevicePinOutcome {
-        guard let uid = deviceUID else { return .notRequested }
-        var deviceID = deviceIDForUID(uid)
-        guard deviceID != kAudioObjectUnknown else { return .unresolvedUID(uid) }
+    private func pin(
+        deviceUID: String?, deviceID: AudioDeviceID?, on inputNode: AVAudioInputNode,
+    ) -> MicDevicePinOutcome {
+        guard let uid = deviceUID, var deviceID = deviceID else { return .notRequested }
         let audioUnit = inputNode.audioUnit! // swiftlint:disable:this force_unwrapping
         let status = AudioUnitSetProperty(
             audioUnit,

@@ -21,12 +21,15 @@ extension MicCaptureHandler {
 
     /// Zeroes after any conversion, so the resampler state stays continuous
     /// across a mute.
-    func writeCaptured(_ buffer: AVAudioPCMBuffer, before when: AVAudioTime, isMuted: Bool) throws {
+    func writeCaptured(_ buffer: AVAudioPCMBuffer, before when: AVAudioTime, isMuted: Bool) throws -> Bool {
+        guard buffer.frameLength > 0 else { return false }
         if isMuted { Self.zeroSamples(of: buffer) }
         fillTimelineGap(before: when, outputFrames: Int(buffer.frameLength))
-        try outputFile?.write(from: buffer)
+        let file = outputFile
+        try file?.write(from: buffer)
         noteWrittenTrackLength()
         forwardToLiveSink(buffer: buffer)
+        return file != nil
     }
 
     static func zeroSamples(of buffer: AVAudioPCMBuffer) {

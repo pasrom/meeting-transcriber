@@ -46,9 +46,8 @@ public class AudioCaptureSession {
     public private(set) var micCaptureGaveUp = false
     /// Set with `micCaptureGaveUp` when the microphone's first start did not
     /// return within its deadline and the recording went on without it
-    /// (issue #778). Tells that give-up apart from a restart's: nothing was
-    /// restarted. Says the call missed its deadline, not that it is still
-    /// out: a later return does not clear it.
+    /// (issue #778). If a safe fallback is available, this is reported only
+    /// if that fallback also failed to record audio.
     public private(set) var micCaptureStartTimedOut = false
 
     /// Set when the opt-in silent-track watchdog stopped rebuilding the app tap
@@ -152,10 +151,9 @@ public class AudioCaptureSession {
     /// Three costs, accepted rather than fixed here. A slow first microphone open
     /// now delays app capture by that much. A microphone open that wedges
     /// delays it by `RestartArbiter.attemptTimeout`, the first start's deadline
-    /// (issue #778), and the recording then goes on without the microphone;
-    /// with the tap first it would have left a running tap behind it and lost
-    /// nothing of the app track. Before that deadline existed the same wedge
-    /// prevented app capture outright. A device change mid-recording restarts the two channels
+    /// (issue #778). Any explicitly bound fallback runs after the app tap
+    /// starts, so it does not add another wait. Before that deadline existed the
+    /// same wedge prevented app capture outright. A device change mid-recording restarts the two channels
     /// independently, so the same race stays reachable there. And an app-only
     /// recording opens no microphone at all, so the ordering buys it nothing:
     /// the meeting app opening its own input is the same trigger in the same
@@ -241,10 +239,13 @@ public class AudioCaptureSession {
         // Before the engine starts, so not one buffer reaches the file unmuted.
         if config.micStartsMuted { mic.setMuted(true) }
         do {
-            try mic.start(deviceUID: config.micDeviceUID)
-            mic.onGiveUp = { [weak self] in
-                self?.micCaptureGaveUp = true
-                self?.micCaptureStall.noteGaveUp()
+            try mic.start(deviceUID: config.micDeviceUID, allowDeferredRecovery: config.appOutputURL != nil)
+            mic.onGiveUp = { [weak self, weak mic] in
+                guard let self, let mic else { return }
+                micCaptureStartTimedOut = mic.startupRecoveryFollowedTimeout
+                    && mic.savedFramesGeneration.withLock { $0 == nil }
+                micCaptureGaveUp = true
+                micCaptureStall.noteGaveUp()
             }
             mic.onStall = { [weak self] details in self?.micCaptureStall.noteStalled(details) }
             mic.onResume = { [weak self] in self?.micCaptureStall.noteResumed() }
@@ -313,7 +314,12 @@ public class AudioCaptureSession {
         outputURL: URL,
         sessionFactory: (() -> any MicEngineSessionProviding)?,
     ) -> MicCaptureHandler {
-        MicCaptureHandler(
+        let safeInputFactory: (() -> any MicEngineSessionProviding)? = if sessionFactory == nil {
+            { SafeHALMicSession() }
+        } else {
+            nil
+        }
+        return MicCaptureHandler(
             outputURL: outputURL,
             debugLogging: config.debugLogging,
             liveSink: config.micLiveSink,
@@ -326,6 +332,7 @@ public class AudioCaptureSession {
             // be collapsed the other way either, since a public init may not
             // name an internal protocol.
             sessionFactory: sessionFactory ?? { MicEngineSession() },
+            safeInputFactory: safeInputFactory,
         )
     }
 
@@ -336,6 +343,10 @@ public class AudioCaptureSession {
         mic.stop()
         micCapture = nil
 
+        discardMicOutput()
+    }
+
+    private func discardMicOutput() {
         // Removing the file is the point rather than tidiness: nothing
         // downstream reads a microphone track the result does not report, and no
         // cleanup pass collects one either, since `cleanupTempFiles` and the
@@ -419,6 +430,10 @@ public class AudioCaptureSession {
     public func stop() -> AudioCaptureResult {
         appCapture?.stop()
         micCapture?.stop()
+        if let mic = micCapture, mic.usesSafeInput, mic.savedFramesGeneration.withLock({ $0 == nil }) {
+            micCapture = nil
+            discardMicOutput()
+        }
 
         // Gather the raw per-track readings and hand the delay/rate/channel
         // arithmetic to a pure, unit-tested builder. The app file is what

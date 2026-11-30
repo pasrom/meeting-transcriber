@@ -54,7 +54,8 @@ extension MicCaptureHandler {
         let done = DispatchGroup()
         done.enter()
 
-        restartQueue.async { [self] in
+        let queue = usesSafeInput ? safeInputQueue : restartQueue
+        queue.async { [self] in
             defer { done.leave() }
             var createdOutputFile = false
             let result = Result {
@@ -73,16 +74,7 @@ extension MicCaptureHandler {
                 // more, so it releases what it brought up itself.
                 logger.info("Mic: discarding a first start that returned after its deadline")
                 engine.session.teardown()
-                // If it created the recording's file, it may have done so after
-                // the deadline, when the cleanup of the failed start had
-                // already looked for it: a header-only file nothing reads and
-                // nothing would collect, so it goes. A file it did not create
-                // was there before the start and is not this attempt's to
-                // remove. (`outputURL` is internal rather than private for this.)
-                if createdOutputFile {
-                    outputFile = nil
-                    try? FileManager.default.removeItem(at: outputURL)
-                }
+                if createdOutputFile { discardStaleFirstStartFile(generation: generation) }
             }
         }
 
@@ -92,7 +84,7 @@ extension MicCaptureHandler {
                 // its mutex. The thread stays in it for as long as the call
                 // takes, which may be until the app quits.
                 logger.error(
-                    "Mic: the first start did not return within \(RestartArbiter.attemptTimeout, privacy: .public)s, continuing without the microphone",
+                    "Mic: the first start did not return within \(RestartArbiter.attemptTimeout, privacy: .public)s",
                 )
                 throw MicCaptureError.firstStartTimedOut
             }
