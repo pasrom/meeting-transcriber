@@ -18,12 +18,18 @@ final class TemplateOpenerTests: XCTestCase {
     }
 
     /// No template file exists anywhere here: the lookups go by the Markdown
-    /// content type, not by a file.
+    /// content type, not by a file. Which apps open Markdown is the Mac's
+    /// business: a fresh runner may have none registered, and then there is
+    /// nothing to compare, so the test skips rather than fail on the machine.
+    /// What must hold wherever one is registered: the default is offered too.
     func testTheMarkdownLookupsAnswerWithoutAFile() throws {
         let offered = TemplateOpener.live.markdownApps()
+        let defaultApp = TemplateOpener.live.defaultMarkdownApp()
+        try XCTSkipIf(
+            defaultApp == nil && offered.isEmpty, "no app on this Mac is registered for Markdown files",
+        )
 
-        XCTAssertFalse(offered.isEmpty)
-        let defaultApp = try XCTUnwrap(TemplateOpener.live.defaultMarkdownApp())
-        XCTAssertTrue(offered.contains { $0.bundleIdentifier == defaultApp.bundleIdentifier })
+        let registered = try XCTUnwrap(defaultApp, "apps are offered for Markdown, so one is the default")
+        XCTAssertTrue(offered.contains { $0.bundleIdentifier == registered.bundleIdentifier })
     }
 }

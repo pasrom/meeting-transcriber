@@ -80,6 +80,10 @@ final class ProtocolTemplatesNewTemplateTests: XCTestCase {
         let folder = fixture.store.directory.path
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
         addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder) }
+        try XCTSkipIf(
+            FileManager.default.isWritableFile(atPath: folder),
+            "the folder is still writable here (root, or a volume that ignores permissions), so no write can fail",
+        )
         let model = fixture.makeModel()
         model.showNewTemplate()
         model.newTemplateName = "Retro"
