@@ -150,6 +150,25 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
         }
     }
 
+    /// A default whose file was renamed or removed in Finder is stamped by its
+    /// name, so the job that falls back to the built-in one says so.
+    func testADefaultWhoseFileIsGoneWarnsOnTheJob() async throws {
+        let protocolGen = MockProtocolGen()
+        let queue = makeQueue(engine: makeEngine(), protocolGen: protocolGen)
+        currentDefault = .file(name: "Gone")
+
+        try queue.enqueue(makeJob(template: nil))
+        await queue.awaitProcessing()
+
+        let job = try XCTUnwrap(queue.jobs.first)
+        XCTAssertEqual(job.protocolTemplate, .file(name: "Gone"))
+        XCTAssertEqual(protocolGen.capturedInstructions, builtIn)
+        XCTAssertEqual(
+            job.warnings,
+            ["Meeting notes template \"Gone\" was not found or is empty, so the built-in template was used"],
+        )
+    }
+
     /// A notes retry reads its template again: one deleted since the failed
     /// attempt falls back with the warning, and the notes are still made, so
     /// the fallback is no notes failure and nothing waits for another retry.
@@ -194,6 +213,35 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
         await restored.awaitProcessing()
 
         XCTAssertEqual(restored.jobs.first?.state, .done)
+        XCTAssertEqual(protocolGen.capturedInstructions, ProtocolInstructions(template: boardText))
+    }
+
+    /// A job from an older snapshot takes the default when it is restored and
+    /// keeps it on the job and in the snapshot, so its runs use that template
+    /// however the default changes afterwards.
+    func testAJobFromAnOlderSnapshotKeepsTheDefaultItWasRestoredWith() async throws {
+        let job = try makeJob(template: nil)
+        try JSONEncoder().encode([job]).write(to: tmpDir.appendingPathComponent(PipelineSnapshot.snapshotFilename))
+        let protocolGen = MockProtocolGen()
+        protocolGen.shouldThrow = true
+        let restored = makeQueue(engine: makeEngine(), protocolGen: protocolGen)
+        currentDefault = .file(name: "Board")
+        restored.loadSnapshot()
+        currentDefault = .builtIn
+        await restored.awaitProcessing()
+        await restored.awaitSnapshotFlush()
+        XCTAssertEqual(protocolGen.capturedInstructions, ProtocolInstructions(template: boardText))
+        XCTAssertNotNil(restored.jobs.first?.notesFailure, "test premise: the notes failed and wait for a retry")
+
+        XCTAssertEqual(restored.jobs.first?.protocolTemplate, .file(name: "Board"))
+        let saved = try XCTUnwrap(PipelineSnapshot.load(from: tmpDir)?.first { $0.id == job.id })
+        XCTAssertEqual(saved.protocolTemplate, .file(name: "Board"))
+
+        protocolGen.capturedInstructions = nil
+        protocolGen.shouldThrow = false
+        XCTAssertTrue(restored.retryMeetingNotes(id: job.id))
+        await restored.awaitProcessing()
+
         XCTAssertEqual(protocolGen.capturedInstructions, ProtocolInstructions(template: boardText))
     }
 

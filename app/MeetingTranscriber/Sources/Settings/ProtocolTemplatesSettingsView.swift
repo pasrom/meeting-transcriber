@@ -69,14 +69,59 @@ final class ProtocolTemplatesModel {
         // as they are; the app lookups, which ask LaunchServices, wait for
         // `reload()` on appear.
         names = store.names()
+        refreshEmptyDefault()
     }
 
-    /// The effective default as the folder lists it, so a setting naming a
-    /// missing file shows the built-in instead of a blank picker. Setting it
-    /// writes the setting.
+    /// The default setting as the folder lists it. A default whose file is
+    /// gone stays selected, under `missingDefaultName`: new jobs are still
+    /// stamped with it and fall back with a warning, so showing the built-in
+    /// one instead would hide that, and picking the built-in one would change
+    /// nothing. Setting it writes the setting. Reads the last `reload()` only,
+    /// never the disk.
     var defaultSelection: ProtocolTemplateID {
-        get { listed(store.effectiveDefault(settings.defaultProtocolTemplate)) }
-        set { settings.defaultProtocolTemplate = newValue }
+        get { listed(settings.defaultProtocolTemplate) }
+        set {
+            settings.defaultProtocolTemplate = newValue
+            refreshEmptyDefault()
+        }
+    }
+
+    /// The default's name when its file is listed but every job falls back
+    /// from it (blank, or not UTF-8): `ProtocolTemplateStore.text` is the rule
+    /// `resolve` uses. Read when the folder is listed and when the default
+    /// changes, never on a redraw. On the main actor on purpose: one small
+    /// file at a user's action or an app activation, against a model that the
+    /// tests and the picker read synchronously.
+    private(set) var emptyDefaultName: String?
+
+    private func refreshEmptyDefault() {
+        guard case let .file(name) = defaultSelection, names.contains(name),
+              store.text(for: .file(name: name)) == nil
+        else {
+            emptyDefaultName = nil
+            return
+        }
+        emptyDefaultName = name
+    }
+
+    static func emptyLabel(_ name: String) -> String {
+        "\(name) (empty)"
+    }
+
+    /// A listed template's name as the picker and its row show it.
+    func label(for name: String) -> String {
+        name == emptyDefaultName ? Self.emptyLabel(name) : name
+    }
+
+    /// The default's name when the folder, as last listed, has no such
+    /// template; the picker shows it as an entry of its own.
+    var missingDefaultName: String? {
+        guard case let .file(name) = defaultSelection, !names.contains(name) else { return nil }
+        return name
+    }
+
+    static func missingLabel(_ name: String) -> String {
+        "\(name) (missing)"
     }
 
     /// The app Edit opens a template in, as of the last `reload()` or editor
@@ -92,6 +137,7 @@ final class ProtocolTemplatesModel {
     func reload() {
         let listed = store.names()
         if listed != names { names = listed }
+        refreshEmptyDefault()
         editor = resolveEditor()
         openWithEntries = TemplateOpenWithEntry.entries(
             defaultApp: opener.defaultMarkdownApp(), offered: opener.markdownApps(),
@@ -338,8 +384,12 @@ struct ProtocolTemplatesSettingsView: View {
     private var defaultPicker: some View {
         Picker("Default template", selection: $model.defaultSelection) {
             Text(ProtocolTemplatesModel.builtInLabel).tag(ProtocolTemplateID.builtIn)
+            if let missing = model.missingDefaultName {
+                Text(ProtocolTemplatesModel.missingLabel(missing)).tag(ProtocolTemplateID.file(name: missing))
+            }
             ForEach(model.names, id: \.self) { name in
-                Text(name).tag(ProtocolTemplateID.file(name: name))
+                Text(model.label(for: name))
+                    .tag(ProtocolTemplateID.file(name: name))
             }
         }
         .accessibilityIdentifier(A11yID.protocolTemplateDefaultPicker)
@@ -353,7 +403,7 @@ struct ProtocolTemplatesSettingsView: View {
         let openWith = model.openWithEntries
         return ForEach(Array(model.names.enumerated()), id: \.element) { index, name in
             HStack {
-                Text(name)
+                Text(model.label(for: name))
                 Spacer()
                 editButton(row: index, template: name, editor: editor, openWith: openWith)
                 Button("Delete") { model.requestDelete(name) }

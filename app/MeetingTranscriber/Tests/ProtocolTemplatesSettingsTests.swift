@@ -48,23 +48,33 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
         XCTAssertEqual(fixture.settings.defaultProtocolTemplate, .file(name: "Board"))
     }
 
-    func testDefaultSelectionShowsTheBuiltInForAMissingFileAndWritesTheSetting() throws {
+    /// A default whose file is gone stays selected under its own name, marked
+    /// missing: jobs are still stamped with it and warn, so the picker must
+    /// not pretend the built-in one is chosen, and picking the built-in one
+    /// has to be a change the setting sees.
+    func testAMissingDefaultIsShownAsMissingAndCanBeReplacedByTheBuiltIn() throws {
         let fixture = try ProtocolTemplatesFixture(self, templates: ["Board"])
         fixture.settings.defaultProtocolTemplate = .file(name: "Gone")
         let model = fixture.makeModel()
 
-        XCTAssertEqual(model.defaultSelection, .builtIn)
-        XCTAssertEqual(fixture.settings.defaultProtocolTemplate, .file(name: "Gone"), "reading must not rewrite the setting")
+        XCTAssertEqual(model.defaultSelection, .file(name: "Gone"))
+        XCTAssertEqual(model.missingDefaultName, "Gone")
+        XCTAssertEqual(ProtocolTemplatesModel.missingLabel("Gone"), "Gone (missing)")
+
+        model.defaultSelection = .builtIn
+
+        XCTAssertEqual(fixture.settings.defaultProtocolTemplate, .builtIn)
+        XCTAssertNil(model.missingDefaultName)
 
         model.defaultSelection = .file(name: "Board")
-
         XCTAssertEqual(fixture.settings.defaultProtocolTemplate, .file(name: "Board"))
         XCTAssertEqual(model.defaultSelection, .file(name: "Board"))
+        XCTAssertNil(model.missingDefaultName)
     }
 
     /// The first body evaluation already has the folder's rows: a model that
-    /// listed nothing until `onAppear` would show an existing default as the
-    /// built-in one.
+    /// listed nothing until `onAppear` would show an existing default as
+    /// missing.
     func testANewModelListsTheFolderBeforeItsFirstReload() throws {
         let fixture = try ProtocolTemplatesFixture(self, templates: ["Board"])
         fixture.settings.defaultProtocolTemplate = .file(name: "Board")
@@ -72,7 +82,60 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
         let model = ProtocolTemplatesModel(store: fixture.store, settings: fixture.settings, opener: fixture.apps.opener)
 
         XCTAssertEqual(model.names, ["Board"])
-        XCTAssertEqual(model.defaultSelection, .file(name: "Board"))
+        XCTAssertNil(model.missingDefaultName)
+    }
+
+    /// A default whose file is blank (or not UTF-8) is listed, yet every job
+    /// falls back from it, so the picker marks it, by the rule jobs use.
+    func testABlankDefaultIsMarkedEmptyUntilItHasText() throws {
+        let fixture = try ProtocolTemplatesFixture(self, templates: ["Board"])
+        try " \n\t\n".write(to: fixture.store.fileURL(named: "Blank"), atomically: true, encoding: .utf8)
+        fixture.settings.defaultProtocolTemplate = .file(name: "Blank")
+        let model = fixture.makeModel()
+
+        XCTAssertEqual(model.emptyDefaultName, "Blank")
+        XCTAssertEqual(ProtocolTemplatesModel.emptyLabel("Blank"), "Blank (empty)")
+
+        model.defaultSelection = .file(name: "Board")
+        XCTAssertNil(model.emptyDefaultName)
+
+        try "Now with text.".write(to: fixture.store.fileURL(named: "Blank"), atomically: true, encoding: .utf8)
+        model.defaultSelection = .file(name: "Blank")
+        XCTAssertNil(model.emptyDefaultName)
+    }
+
+    /// Text written into the blank default in another app shows when the
+    /// section reloads, as it does when the app becomes active again.
+    func testAReloadSeesTextWrittenIntoABlankDefault() throws {
+        let fixture = try ProtocolTemplatesFixture(self)
+        try "".write(to: fixture.store.fileURL(named: "Blank"), atomically: true, encoding: .utf8)
+        fixture.settings.defaultProtocolTemplate = .file(name: "Blank")
+        let model = fixture.makeModel()
+        XCTAssertEqual(model.emptyDefaultName, "Blank", "test premise: marked empty")
+
+        try "Now with text.".write(to: fixture.store.fileURL(named: "Blank"), atomically: true, encoding: .utf8)
+        model.reload()
+
+        XCTAssertNil(model.emptyDefaultName)
+    }
+
+    func testThePickerMarksAnEmptyDefault() throws {
+        let fixture = try ProtocolTemplatesFixture(self, templates: ["Board"])
+        try "".write(to: fixture.store.fileURL(named: "Blank"), atomically: true, encoding: .utf8)
+        fixture.settings.defaultProtocolTemplate = .file(name: "Blank")
+        let view = ProtocolTemplatesSettingsView(model: fixture.makeModel())
+
+        XCTAssertNoThrow(try view.inspect().find(text: "Blank (empty)"))
+        XCTAssertNoThrow(try view.inspect().find(text: "Board"))
+    }
+
+    /// The picker offers the missing default as an entry of its own.
+    func testThePickerListsAMissingDefault() throws {
+        let fixture = try ProtocolTemplatesFixture(self, templates: ["Board"])
+        fixture.settings.defaultProtocolTemplate = .file(name: "Gone")
+        let view = ProtocolTemplatesSettingsView(model: fixture.makeModel())
+
+        XCTAssertNoThrow(try view.inspect().find(text: "Gone (missing)"))
     }
 
     /// Finder renames the default `Board.md` to `board.md`. On the default

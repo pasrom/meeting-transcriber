@@ -673,9 +673,10 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     }
 
     /// The template a job is stamped with when it enters the queue. May name a
-    /// file that is gone: readers that need a usable value go through
-    /// `ProtocolTemplateStore.effectiveDefault`, which leaves this alone, so
-    /// restoring the file restores the default.
+    /// file that is gone: a job is stamped with it all the same and falls back
+    /// with a warning when its notes are made, and the Settings picker shows it
+    /// marked missing. Neither changes the setting, so restoring the file
+    /// restores the default.
     var defaultProtocolTemplate: ProtocolTemplateID {
         didSet { defaults.set(defaultProtocolTemplate.storedValue, forKey: Self.defaultProtocolTemplateKey) }
     }
