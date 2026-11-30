@@ -194,6 +194,14 @@ final class OutputSettingsViewTests: XCTestCase {
         XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.compressKeptRecordingsUnavailable))
     }
 
+    /// The file-name toggle says which line of the notes names the files.
+    func testUseAITitleForFilenamesToggleExplainsTheHeadingRule() throws {
+        let toggle = try OutputSettingsView(settings: AppSettings(defaults: makeIsolatedDefaults())).inspect()
+            .find(viewWithAccessibilityIdentifier: A11yID.useAITitleForFilenamesToggle)
+
+        XCTAssertEqual(try toggle.find(HelpBadge.self).actualView().text, SettingsHelp.aiTitleForFilenames)
+    }
+
     /// Without a provider no notes are made, so there is no template to pick.
     func testNoneProviderHidesTheTemplatesSection() throws {
         let settings = AppSettings(defaults: makeIsolatedDefaults())
