@@ -140,11 +140,15 @@ struct ProtocolTemplateStore {
         if let text = text(for: id) {
             return Resolution(text: text, warning: nil)
         }
-        return Resolution(
-            text: ProtocolGenerator.protocolPrompt,
-            // Matched by /v1 clients and persisted jobs; keep the text stable.
-            warning: "Meeting notes template \"\(id.storedValue)\" was not found or is empty, so the built-in template was used",
-        )
+        return Resolution(text: ProtocolGenerator.protocolPrompt, warning: Self.fallbackWarning(for: id))
+    }
+
+    /// The warning a job gets when `id` fell back to the built-in template.
+    /// Matched by /v1 clients and persisted jobs; keep the text stable. It
+    /// carries the template's name, so a client can match only the text
+    /// around it.
+    static func fallbackWarning(for id: ProtocolTemplateID) -> String {
+        "Meeting notes template \"\(id.storedValue)\" was not found or is empty, so the built-in template was used"
     }
 
     /// The instructions a run sends for a template, and the warning to add to

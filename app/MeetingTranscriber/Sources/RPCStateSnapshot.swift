@@ -475,9 +475,11 @@
                 /// A user-picked custom output dir (security-scoped bookmark) is
                 /// set, vs the default ~/Downloads/MeetingTranscriber.
                 let hasCustomDirectory: Bool
-                /// The default meeting-notes template is one of the user's own
-                /// files rather than the built-in one. Neither its name nor its
-                /// content is exposed (user-authored).
+                /// The default meeting-notes template setting names one of the
+                /// user's own files rather than the built-in one, also when that
+                /// file is gone: new jobs are stamped with it all the same and fall
+                /// back with a warning. This field exposes neither the name nor the
+                /// content (user-authored); that warning, on a job, names it.
                 let hasCustomPrompt: Bool
                 /// Whether the generated Markdown includes the verbatim transcript.
                 let includeFullTranscriptInProtocol: Bool

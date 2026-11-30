@@ -1071,6 +1071,11 @@ class PipelineQueue {
         jobs[index].warnings.append(message)
     }
 
+    func removeWarning(id: UUID, _ message: String) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[index].warnings.removeAll { $0 == message }
+    }
+
     /// Record why this job's meeting notes could not be generated
     /// (`PipelineJob.notesFailure`).
     func recordNotesFailure(id: UUID, _ failure: MeetingNotesFailure) {

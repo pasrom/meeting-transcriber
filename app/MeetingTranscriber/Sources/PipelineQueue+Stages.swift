@@ -1120,7 +1120,7 @@ extension PipelineQueue {
         let initialBasename = job.notesBasename ?? job.namingSlug
             ?? Self.namingSlug(title: title, jobID: jobID, startTime: Date())
         let meetingStartTime = job.meetingStartTime
-        let instructions = protocolInstructions(for: job)
+        let (instructions, template) = protocolInstructions(for: job)
         updateJobState(id: jobID, to: .generatingProtocol)
         let protocolMD: String
         do {
@@ -1180,6 +1180,7 @@ extension PipelineQueue {
         saveGeneratedNotes(
             protocolMD, transcript: outputOptions.includeFullTranscriptInProtocol ? transcript : nil,
             basename: basename, jobID: jobID, protocolsDir: protocolsDir, speakerNames: speakerNames,
+            template: template,
         )
         return .attempted
     }
@@ -1187,9 +1188,13 @@ extension PipelineQueue {
     /// Saves the notes the model wrote and queues their Notion export when one
     /// is configured. `transcript` is the full transcript to carry along with
     /// them, nil when the job's output options leave it out.
+    /// The fallback warning follows the notes: it is added when notes from
+    /// the fallback are saved or go to Notion, and removed when notes from the
+    /// template are saved locally, which replaces the earlier ones. Notes that
+    /// are neither saved nor exported change nothing.
     private func saveGeneratedNotes( // swiftlint:disable:this function_parameter_count
         _ protocolMD: String, transcript: String?, basename: String, jobID: UUID, protocolsDir: URL,
-        speakerNames: [String],
+        speakerNames: [String], template: (id: ProtocolTemplateID, fellBack: Bool),
     ) {
         let markdown = transcript.map { protocolMD + "\n\n---\n\n## Full Transcript\n\n" + $0 } ?? protocolMD
 
@@ -1198,7 +1203,15 @@ extension PipelineQueue {
         // the queue moves on while the export runs, so this is what a quit or a
         // failed export falls back on. A successful Notion-only export removes it.
         let savedLocally = saveProtocolLocally(markdown, basename: basename, jobID: jobID, protocolsDir: protocolsDir)
-        if savedLocally { markOutputWritten(jobID: jobID, output: job(withID: jobID)?.protocolPath) }
+        if savedLocally {
+            markOutputWritten(jobID: jobID, output: job(withID: jobID)?.protocolPath)
+        }
+        let fallback = ProtocolTemplateStore.fallbackWarning(for: template.id)
+        if template.fellBack, savedLocally || configuration != nil {
+            addWarning(id: jobID, fallback)
+        } else if !template.fellBack, savedLocally {
+            removeWarning(id: jobID, fallback)
+        }
         if let configuration {
             queueNotionExport(
                 PendingNotionExport(
@@ -1213,18 +1226,20 @@ extension PipelineQueue {
         }
     }
 
-    /// What `job`'s meeting notes are asked for with: its template, with a
-    /// warning on the job when the template fell back to the built-in one.
-    /// Every job carries one from admission or restore (`loadSnapshot`); the
-    /// current default only stands in for a job that somehow has none.
-    private func protocolInstructions(for job: PipelineJob) -> ProtocolInstructions {
+    /// What `job`'s meeting notes are asked for with: its template, and which
+    /// template that is and whether it fell back to the built-in one, for the
+    /// warning `saveGeneratedNotes` sets with the notes. Every job carries one
+    /// from admission or restore (`loadSnapshot`); the current default only
+    /// stands in for a job that somehow has none.
+    private func protocolInstructions(
+        for job: PipelineJob,
+    ) -> (instructions: ProtocolInstructions, template: (id: ProtocolTemplateID, fellBack: Bool)) {
         let templateID = job.protocolTemplate ?? defaultProtocolTemplateProvider()
         let (instructions, templateWarning) = protocolTemplateStore.instructions(for: templateID)
-        if let templateWarning { addWarning(id: job.id, templateWarning) }
         logger.info(
             "[\(job.shortID, privacy: .public)] protocol_template template=\(templateID.storedValue, privacy: .private) fallback=\(templateWarning != nil, privacy: .public)",
         )
-        return instructions
+        return (instructions, (templateID, templateWarning != nil))
     }
 
     /// Reads the export configuration and, when the export is on but cannot run
