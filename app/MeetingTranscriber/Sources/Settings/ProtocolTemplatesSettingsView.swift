@@ -75,22 +75,31 @@ final class ProtocolTemplatesModel {
         set { settings.defaultProtocolTemplate = newValue }
     }
 
-    /// The app Edit opens a template in.
-    var editor: TemplateEditor {
+    /// The app Edit opens a template in, as of the last `reload()` or editor
+    /// change. Kept rather than computed: each answer asks LaunchServices on
+    /// the main actor, and the section's body reads it on every evaluation.
+    private(set) var editor: TemplateEditor = .noApp
+
+    /// Every template's Open With submenu, as of the last `reload()`.
+    private(set) var openWithEntries: [TemplateOpenWithEntry] = []
+
+    /// Reads the folder and the apps again. Runs on appear and whenever the
+    /// app becomes active, so an app installed meanwhile is offered.
+    func reload() {
+        let listed = store.names()
+        if listed != names { names = listed }
+        editor = resolveEditor()
+        openWithEntries = TemplateOpenWithEntry.entries(
+            defaultApp: opener.defaultMarkdownApp(), offered: opener.markdownApps(),
+        )
+    }
+
+    private func resolveEditor() -> TemplateEditor {
         TemplateEditor.resolve(
             remembered: settings.templateEditorBundleIdentifier,
             installedApp: opener.installedApp,
             defaultApp: opener.defaultMarkdownApp,
         )
-    }
-
-    /// Every template's Open With submenu.
-    var openWithEntries: [TemplateOpenWithEntry] {
-        TemplateOpenWithEntry.entries(defaultApp: opener.defaultMarkdownApp(), offered: opener.markdownApps())
-    }
-
-    func reload() {
-        names = store.names()
     }
 
     /// `id` spelt as the folder lists it. A Finder rename that changes only
@@ -212,6 +221,7 @@ final class ProtocolTemplatesModel {
     /// template.
     func openWith(_ app: TemplateEditorApp, template name: String) {
         settings.templateEditorBundleIdentifier = app.bundleIdentifier
+        editor = .app(app)
         open(store.fileURL(named: name), in: app)
     }
 
@@ -230,13 +240,17 @@ final class ProtocolTemplatesModel {
         }
     }
 
+    /// Asks for the editor afresh: a click is rare, and the app may have
+    /// gone since the last `reload()`.
     private func openInEditor(_ file: URL) {
+        editor = resolveEditor()
         switch editor {
         case let .app(app):
             open(file, in: app)
 
         case let .missing(bundleIdentifier):
             settings.templateEditorBundleIdentifier = nil
+            editor = resolveEditor()
             showInFinder(file, because: .notFound(app: bundleIdentifier))
 
         case .noApp:
