@@ -564,7 +564,17 @@ Scope and limits:
 - `error`: a message string when `state == "error"`, else absent. Like every
   optional job field, a field without a value is omitted rather than sent as `null`.
 - `warnings`: zero or more non-fatal warning strings (for example a partial
-  diarization failure on one track).
+  diarization failure on one track). A job whose meeting notes were made from
+  the built-in template because its own template was missing or blank carries
+  `Meeting notes template "<name>" was not found or is empty, so the built-in
+  template was used`. It is added when those notes are saved locally or a
+  Notion export of them is queued, never for a run that made none, and it is
+  no notes failure. The name is the user's, so match the text around it. A
+  later notes run (a retry, a late name correction) whose notes from the
+  template are saved locally removes it; one that fails, or whose notes cannot
+  be saved locally, keeps it. Notes that reach only Notion after a failed local
+  save do not remove it, and it stays when that Notion export then fails, next to
+  the export failure.
 - `echo`: the echo-bleed verdict, see below. Absent for a single-source job and
   for a dual-source job no verdict could be reached on.
 - `transcript`: the transcript text, present **only** when the request opted in

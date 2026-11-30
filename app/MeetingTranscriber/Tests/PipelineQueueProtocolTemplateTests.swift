@@ -30,7 +30,9 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
         return engine
     }
 
-    private func makeQueue(engine: MockEngine, protocolGen: MockProtocolGen) -> PipelineQueue {
+    private func makeQueue(
+        engine: MockEngine, protocolGen: MockProtocolGen, store: ProtocolTemplateStore? = nil,
+    ) -> PipelineQueue {
         PipelineQueue(
             engine: engine,
             diarizationFactory: { MockDiarization() },
@@ -39,7 +41,7 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
             logDir: tmpDir,
             stagingDir: tmpDir.appendingPathComponent("staging"),
             defaultProtocolTemplateProvider: { self.currentDefault },
-            protocolTemplateStore: store,
+            protocolTemplateStore: store ?? self.store,
             inFlightRuns: InFlightRunRegistry(),
         )
     }
@@ -197,6 +199,127 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
         XCTAssertFalse(retried.hasRetryableMeetingNotes)
     }
 
+    /// A run that fell back and failed made no notes from the built-in
+    /// template, so nothing says it was used.
+    func testARunThatFallsBackAndFailsLeavesNoFallbackWarning() async throws {
+        let protocolGen = MockProtocolGen()
+        protocolGen.shouldThrow = true
+        let queue = makeQueue(engine: makeEngine(), protocolGen: protocolGen)
+        try queue.enqueue(makeJob(template: .file(name: "Gone")))
+        await queue.awaitProcessing()
+
+        let job = try XCTUnwrap(queue.jobs.first)
+        XCTAssertNotNil(job.notesFailure, "test premise: the notes failed")
+        XCTAssertEqual(protocolGen.capturedInstructions, builtIn, "test premise: the run fell back")
+        XCTAssertFalse(job.warnings.contains(ProtocolTemplateStore.fallbackWarning(for: .file(name: "Gone"))), "\(job.warnings)")
+    }
+
+    /// The other direction: the notes there came from the fallback, the file
+    /// came back, and a later run made and saved notes from it. The warning
+    /// described the earlier notes only, so the job must not keep it.
+    func testALaterRunWithTheTemplateBackDropsTheFallbackWarning() async throws {
+        let protocolGen = MockProtocolGen()
+        let queue = makeQueue(engine: makeEngine(), protocolGen: protocolGen)
+        let job = try makeJob(template: .file(name: "Gone"))
+        queue.enqueue(job)
+        await queue.awaitProcessing()
+        let fallback = ProtocolTemplateStore.fallbackWarning(for: .file(name: "Gone"))
+        XCTAssertEqual(queue.jobs.first?.warnings.contains(fallback), true, "test premise: the first notes fell back")
+
+        try "Gone is back in {LANGUAGE}.".write(to: store.fileURL(named: "Gone"), atomically: true, encoding: .utf8)
+        try await queue.generateProtocol(jobID: job.id, transcript: "[Speaker A] Hello", title: "Board meeting", protocolsDir: tmpDir)
+
+        let rerun = try XCTUnwrap(queue.jobs.first)
+        XCTAssertEqual(protocolGen.capturedInstructions, ProtocolInstructions(template: "Gone is back in {LANGUAGE}."))
+        XCTAssertFalse(rerun.warnings.contains(fallback), "\(rerun.warnings)")
+    }
+
+    /// Notes from the fallback that cannot be saved locally but go to Notion
+    /// are still notes from the built-in template, so the job says so.
+    func testFallbackNotesThatOnlyReachNotionStillWarn() async throws {
+        let protocolGen = MockProtocolGen()
+        let configuration = NotionExportConfiguration(exporter: AcceptingNotionExporter(), databaseID: "database-1")
+        let queue = PipelineQueue(
+            engine: makeEngine(),
+            diarizationFactory: { MockDiarization() },
+            protocolGeneratorFactory: { protocolGen },
+            outputDir: tmpDir,
+            logDir: tmpDir,
+            stagingDir: tmpDir.appendingPathComponent("staging"),
+            protocolTemplateStore: store,
+            notionExportConfigurationProvider: { .ready(configuration) },
+            inFlightRuns: InFlightRunRegistry(),
+        )
+        var job = PipelineJob(
+            meetingTitle: "Board meeting", appName: "Teams", mixPath: nil, appPath: nil, micPath: nil, micDelay: 0,
+            protocolTemplate: .file(name: "Gone"),
+        )
+        job.state = .done
+        queue.insertJobForTesting(job)
+        let readOnly = try makeTempDirectory(prefix: "read-only-notes")
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: readOnly.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: readOnly.path) }
+        try XCTSkipIf(
+            FileManager.default.isWritableFile(atPath: readOnly.path),
+            "the folder is still writable here (root, or a volume that ignores permissions), so no save can fail",
+        )
+
+        try await queue.generateProtocol(jobID: job.id, transcript: "[Speaker A] Hello", title: "Board meeting", protocolsDir: readOnly)
+        XCTAssertNil(queue.jobs.first?.protocolPath, "test premise: the local save failed")
+        queue.startPendingNotionExport(jobID: job.id)
+        await queue.awaitNotionExports()
+
+        let warnings = queue.jobs.first?.warnings ?? []
+        XCTAssertEqual(queue.jobs.first?.notionExportStatus, .completed, "test premise: the notes reached Notion")
+        XCTAssertTrue(warnings.contains(ProtocolTemplateStore.fallbackWarning(for: .file(name: "Gone"))), "\(warnings)")
+    }
+
+    /// A later run that fails makes no notes, so the job keeps the notes of the
+    /// run that fell back, and the warning that describes them.
+    func testAFailedLaterRunKeepsTheFallbackWarningOfTheNotesThere() async throws {
+        let protocolGen = MockProtocolGen()
+        let queue = makeQueue(engine: makeEngine(), protocolGen: protocolGen)
+        let job = try makeJob(template: .file(name: "Gone"))
+        queue.enqueue(job)
+        await queue.awaitProcessing()
+        let fallback = ProtocolTemplateStore.fallbackWarning(for: .file(name: "Gone"))
+        XCTAssertEqual(queue.jobs.first?.hasSavedProtocol, true, "test premise: the fallback made notes")
+
+        try "Gone is back.".write(to: store.fileURL(named: "Gone"), atomically: true, encoding: .utf8)
+        protocolGen.shouldThrow = true
+        try await queue.generateProtocol(jobID: job.id, transcript: "[Speaker A] Hello", title: "Board meeting", protocolsDir: tmpDir)
+
+        XCTAssertEqual(protocolGen.capturedInstructions, ProtocolInstructions(template: "Gone is back."))
+        XCTAssertEqual(queue.jobs.first?.warnings.contains(fallback), true, "\(queue.jobs.first?.warnings ?? [])")
+    }
+
+    /// The model wrote notes from the restored template but they could not be
+    /// saved: the earlier notes stay, and so does the warning about them.
+    func testNotesFromTheTemplateThatCannotBeSavedKeepTheFallbackWarning() async throws {
+        let protocolGen = MockProtocolGen()
+        let queue = makeQueue(engine: makeEngine(), protocolGen: protocolGen)
+        let job = try makeJob(template: .file(name: "Gone"))
+        queue.enqueue(job)
+        await queue.awaitProcessing()
+        let fallback = ProtocolTemplateStore.fallbackWarning(for: .file(name: "Gone"))
+        XCTAssertEqual(queue.jobs.first?.warnings.contains(fallback), true, "test premise: the first run fell back")
+
+        try "Gone is back.".write(to: store.fileURL(named: "Gone"), atomically: true, encoding: .utf8)
+        let readOnly = try makeTempDirectory(prefix: "read-only-notes")
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: readOnly.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: readOnly.path) }
+        try XCTSkipIf(
+            FileManager.default.isWritableFile(atPath: readOnly.path),
+            "the folder is still writable here (root, or a volume that ignores permissions), so no save can fail",
+        )
+        try await queue.generateProtocol(jobID: job.id, transcript: "[Speaker A] Hello", title: "Board meeting", protocolsDir: readOnly)
+
+        let warnings = queue.jobs.first?.warnings ?? []
+        XCTAssertEqual(protocolGen.capturedInstructions, ProtocolInstructions(template: "Gone is back."))
+        XCTAssertTrue(warnings.contains { $0.hasPrefix("Protocol was generated but could not be saved") }, "test premise: \(warnings)")
+        XCTAssertTrue(warnings.contains(fallback), "\(warnings)")
+    }
+
     /// A job restored from a snapshot written before templates carries no
     /// template, and gets what it got then: the current default.
     func testAJobFromAnOlderSnapshotUsesTheCurrentDefault() async throws {
@@ -284,5 +407,16 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
 
         XCTAssertEqual(engine.transcribeCallCount, 0, "test premise: the restore resumed the notes only")
         XCTAssertEqual(protocolGen.capturedInstructions, ProtocolInstructions(template: boardText))
+    }
+}
+
+/// Accepts every export.
+private actor AcceptingNotionExporter: NotionExporting {
+    func exportMeeting( // swiftlint:disable:this function_parameter_count
+        title _: String, date _: Date?, tags _: [String], markdown _: String,
+        transcript _: String?, existingPageID _: String?,
+        onPageCreated _: @Sendable (NotionPageResult) async -> Void,
+    ) -> NotionPageResult {
+        NotionPageResult(pageID: "page-1", url: "https://www.notion.so/page-1")
     }
 }
