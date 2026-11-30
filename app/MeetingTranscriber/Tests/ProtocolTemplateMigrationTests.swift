@@ -117,6 +117,10 @@ final class ProtocolTemplateMigrationTests: XCTestCase {
         // Read-only: the folder exists, as Settings would leave it, but the copy cannot be written.
         try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
         addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder) }
+        try XCTSkipIf(
+            FileManager.default.isWritableFile(atPath: folder),
+            "the folder is still writable here (root, or a volume that ignores permissions), so no write can fail",
+        )
         let defaults = try makeDefaults()
 
         migrate(defaults)

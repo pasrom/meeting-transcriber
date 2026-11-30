@@ -495,7 +495,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         for label in ["Edit\u{2026}", "Import Prompt\u{2026}", "Reset to Default\u{2026}"] {
             XCTAssertThrowsError(try body.find(button: label), label)
         }
-        for label in ["Custom prompt active", "Using default prompt"] {
+        for label in ["Using custom prompt", "Using default prompt"] {
             XCTAssertThrowsError(try body.find(text: label), label)
         }
     }
