@@ -63,13 +63,21 @@ enum ProtocolTemplateName {
 
     /// `raw` trimmed, when it can name a new template beside `existing`.
     static func validate(_ raw: String, existing: [String]) throws -> String {
-        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = stem(raw)
         if name.isEmpty { throw Refusal.empty }
         if name.count > maxLength { throw Refusal.tooLong }
         if name.contains("/") || name.contains(":") { throw Refusal.forbiddenCharacter }
         if name.hasPrefix(".") { throw Refusal.leadingDot }
         if isTaken(name, in: existing) { throw Refusal.duplicate }
         return name
+    }
+
+    /// `raw` trimmed and without a trailing ".md" in any case, which the
+    /// store adds itself: typing "Board.md" names the file "Board.md".
+    static func stem(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.lowercased().hasSuffix(".md") else { return trimmed }
+        return String(trimmed.dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Case-insensitive, because the default macOS volume treats `Board.md`
@@ -108,18 +116,35 @@ struct ProtocolTemplateStore {
     /// Template names, in Finder's order. Hidden files, other extensions and
     /// folders are not templates.
     func names() -> [String] {
-        let entries = (try? FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles,
-        )) ?? []
-        return entries
-            .filter { $0.pathExtension == Self.fileExtension && Self.isFile($0) }
-            .map { $0.deletingPathExtension().lastPathComponent }
+        // A name once, also when a case-sensitive volume holds it in two
+        // spellings of the extension ("Board.md" and "Board.MD"): they show
+        // as one row, and which of the two files `fileURL(named:)` reaches,
+        // for reading, opening and trashing, is unspecified (the listing's
+        // order). Not handled further: Finder on the default volume cannot
+        // make the pair.
+        Array(Set(templateFiles().map { $0.deletingPathExtension().lastPathComponent }))
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
-    /// Where the template called `name` lives, whether or not it exists.
+    /// Where the template called `name` lives: its file as the folder spells
+    /// it, or `<name>.md` for one that does not exist yet. The listing decides,
+    /// not the path, so "Board.MD" is reached on a case-sensitive volume too.
     func fileURL(named name: String) -> URL {
-        directory.appendingPathComponent(name).appendingPathExtension(Self.fileExtension)
+        templateFiles().first { $0.deletingPathExtension().lastPathComponent == name }
+            ?? directory.appendingPathComponent(name).appendingPathExtension(Self.fileExtension)
+    }
+
+    /// The template files directly in the folder: visible, `.md` in any case,
+    /// and files rather than folders.
+    private func templateFiles() -> [URL] {
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles,
+        )) ?? []
+        // Rebuilt on `directory`: the listing resolves links in the path
+        // (/var to /private/var), and callers compare with `directory`.
+        return entries
+            .filter { $0.pathExtension.lowercased() == Self.fileExtension && Self.isFile($0) }
+            .map { directory.appendingPathComponent($0.lastPathComponent) }
     }
 
     /// The built-in prompt, or the file's UTF-8 text. Nil for a file that is
