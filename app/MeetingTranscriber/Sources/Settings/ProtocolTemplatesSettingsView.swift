@@ -236,7 +236,7 @@ final class ProtocolTemplatesModel {
     /// The note for `typed`. It names no app: Create only writes the file, and
     /// Edit opens it in the editor app, as it does every template.
     static func newTemplateNote(name typed: String) -> String {
-        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = ProtocolTemplateName.stem(typed)
         let file = name.isEmpty ? "a Markdown file" : "“\(name).md”"
         return "Creates \(file) in the templates folder from the built-in template. To change it, click Edit in "
             + "its row; the arrow beside Edit lets you pick the app."

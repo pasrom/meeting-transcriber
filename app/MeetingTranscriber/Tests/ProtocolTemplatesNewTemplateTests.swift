@@ -40,6 +40,21 @@ final class ProtocolTemplatesNewTemplateTests: XCTestCase {
         """)
     }
 
+    /// A name typed with the extension names the file once: "Board.md", not
+    /// "Board.md.md".
+    func testANameTypedWithItsExtensionCreatesTheFileOnce() throws {
+        let fixture = try ProtocolTemplatesFixture(self)
+        let model = fixture.makeModel()
+        model.showNewTemplate()
+        model.newTemplateName = "Board.md"
+
+        XCTAssertTrue(model.newTemplateNote.hasPrefix("Creates “Board.md” in the templates folder"), model.newTemplateNote)
+        model.createTemplate()
+
+        XCTAssertEqual(fixture.files, ["Board.md"])
+        XCTAssertEqual(model.names, ["Board"])
+    }
+
     func testARefusedNameShowsTheStoresMessageAndDisablesCreate() throws {
         let fixture = try ProtocolTemplatesFixture(self, templates: ["Board"])
         let model = fixture.makeModel()

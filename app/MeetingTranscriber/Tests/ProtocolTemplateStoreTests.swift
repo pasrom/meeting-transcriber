@@ -34,6 +34,32 @@ final class ProtocolTemplateStoreTests: XCTestCase {
         XCTAssertEqual(store.names(), ["A", "a2", "a10", "b"])
     }
 
+    /// Finder renamed "Board.md" to "Board.MD": the file is still the
+    /// template "Board", so it is listed and its name is taken.
+    func testAnUppercaseExtensionIsStillATemplate() throws {
+        try "Board template".write(
+            to: store.directory.appendingPathComponent("Board.MD"), atomically: true, encoding: .utf8,
+        )
+
+        XCTAssertEqual(store.names(), ["Board"])
+        XCTAssertThrowsError(try store.create(name: "Board")) { error in
+            XCTAssertEqual(error as? ProtocolTemplateName.Refusal, .duplicate)
+        }
+    }
+
+    /// The listed template is the file on disk, spelt as it is, so reading,
+    /// opening and trashing it work on a case-sensitive volume too, where
+    /// "Board.md" would not reach "Board.MD".
+    func testATemplateIsReachedUnderTheSpellingOfItsFile() throws {
+        try "Board template".write(
+            to: store.directory.appendingPathComponent("Board.MD"), atomically: true, encoding: .utf8,
+        )
+
+        XCTAssertEqual(store.fileURL(named: "Board").lastPathComponent, "Board.MD")
+        XCTAssertEqual(store.fileURL(named: "Retro").lastPathComponent, "Retro.md", "a new template gets .md")
+        XCTAssertEqual(store.text(for: .file(name: "Board")), "Board template")
+    }
+
     func testAMissingFolderListsNoTemplates() {
         let missing = ProtocolTemplateStore(directory: store.directory.appendingPathComponent("never-created"))
         XCTAssertEqual(missing.names(), [])
@@ -131,6 +157,9 @@ final class ProtocolTemplateStoreTests: XCTestCase {
         typealias Refusal = ProtocolTemplateName.Refusal
         let cases: [(raw: String, name: String?, refusal: Refusal?)] = [
             ("  Board meeting  ", "Board meeting", nil),
+            ("Board.md", "Board", nil),
+            (" Board.MD ", "Board", nil),
+            (".md", nil, .empty),
             (String(repeating: "x", count: 80), String(repeating: "x", count: 80), nil),
             (" \n ", nil, .empty),
             (String(repeating: "x", count: 81), nil, .tooLong),
