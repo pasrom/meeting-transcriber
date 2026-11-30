@@ -423,4 +423,67 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
 
         XCTAssertEqual(model.names, ["Board", "Retro", "Workshop"])
     }
+
+    /// The window shows the store's refusal while the typed name is refused,
+    /// and no longer once it is accepted.
+    func testTheWindowShowsARefusedNamesProblemUntilTheNameIsAccepted() throws {
+        let model = try ProtocolTemplatesFixture(self, templates: ["Board"]).makeModel()
+        let sheet = NewProtocolTemplateSheet(model: model)
+        let refusal = try XCTUnwrap(ProtocolTemplateName.Refusal.forbiddenCharacter.errorDescription)
+
+        model.newTemplateName = "a/b"
+        XCTAssertNoThrow(try sheet.inspect().find(text: refusal))
+
+        model.newTemplateName = "Workshop"
+        XCTAssertThrowsError(try sheet.inspect().find(text: refusal))
+    }
+
+    /// A failed delete shows its error as a plain line, and the next action
+    /// that succeeds removes it.
+    func testTheNoticeLineShowsAnErrorUntilAnActionSucceeds() throws {
+        let fixture = try ProtocolTemplatesFixture(self, templates: ["Board"])
+        let model = fixture.makeModel { url in
+            throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: url.path])
+        }
+        let view = ProtocolTemplatesSettingsView(model: model)
+        model.confirmDelete("Board")
+        guard case let .error(text) = model.notice else {
+            XCTFail("test premise: a failed delete sets an error, got \(String(describing: model.notice))")
+            return
+        }
+
+        let line = try view.inspect().find(text: text)
+        XCTAssertThrowsError(try line.find(ViewType.Label.self, relation: .parent), "an error is no warning label")
+        assertTheNextSuccessRemovesTheLine(text, view: view, model: model)
+    }
+
+    /// A template shown in Finder because no app opens it says so in a
+    /// warning label, and the next action that succeeds removes it.
+    func testTheNoticeLineShowsAWarningUntilAnActionSucceeds() throws {
+        let fixture = try ProtocolTemplatesFixture(self, templates: ["Board"])
+        fixture.apps.defaultApp = nil
+        fixture.apps.offered = []
+        let model = fixture.makeModel()
+        let view = ProtocolTemplatesSettingsView(model: model)
+        model.edit("Board")
+        guard case let .warning(text) = model.notice else {
+            XCTFail("test premise: Edit without an app sets a warning, got \(String(describing: model.notice))")
+            return
+        }
+
+        XCTAssertNoThrow(try view.inspect().find(text: text).find(ViewType.Label.self, relation: .parent))
+        assertTheNextSuccessRemovesTheLine(text, view: view, model: model)
+    }
+
+    /// Runs a folder open that succeeds and checks the line is gone. Call it
+    /// only after finding the line: an absence check alone passes whether or
+    /// not the view draws the line at all.
+    private func assertTheNextSuccessRemovesTheLine(
+        _ text: String, view: ProtocolTemplatesSettingsView, model: ProtocolTemplatesModel,
+        file: StaticString = #filePath, line: UInt = #line,
+    ) {
+        model.openFolder()
+        XCTAssertNil(model.notice, "test premise: the open cleared the notice", file: file, line: line)
+        XCTAssertThrowsError(try view.inspect().find(text: text), file: file, line: line)
+    }
 }
