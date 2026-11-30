@@ -1213,9 +1213,10 @@ extension PipelineQueue {
         }
     }
 
-    /// What `job`'s meeting notes are asked for with: its template, or the
-    /// current default for a job from a snapshot written before templates, with
-    /// a warning on the job when the template fell back to the built-in one.
+    /// What `job`'s meeting notes are asked for with: its template, with a
+    /// warning on the job when the template fell back to the built-in one.
+    /// Every job carries one from admission or restore (`loadSnapshot`); the
+    /// current default only stands in for a job that somehow has none.
     private func protocolInstructions(for job: PipelineJob) -> ProtocolInstructions {
         let templateID = job.protocolTemplate ?? defaultProtocolTemplateProvider()
         let (instructions, templateWarning) = protocolTemplateStore.instructions(for: templateID)

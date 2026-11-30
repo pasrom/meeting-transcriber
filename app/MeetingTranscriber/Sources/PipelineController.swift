@@ -80,8 +80,7 @@ final class PipelineController {
         var speakersDB: URL
         var recognitionStatsLog: URL
         var stageTimingLog: URL
-        /// The meeting-notes templates folder: where a job's template is read
-        /// and where the default setting is checked against.
+        /// The meeting-notes templates folder, where a job's template is read.
         var protocolTemplateStore: ProtocolTemplateStore
         var securityScope: SecurityScopeAccess = .live
         /// Rescues crashed recordings from the staging folder and enqueues
@@ -358,9 +357,10 @@ final class PipelineController {
                     useAITitleForFilenames: settings.useAITitleForFilenames,
                 )
             },
-            defaultProtocolTemplateProvider: { [settings, store = queueEnvironment.protocolTemplateStore] in
-                store.effectiveDefault(settings.defaultProtocolTemplate)
-            },
+            // The setting as chosen, also when its file is gone: the run then
+            // falls back with a warning on the job, where stamping the
+            // built-in one here would leave nothing on the job that says so.
+            defaultProtocolTemplateProvider: { [settings] in settings.defaultProtocolTemplate },
             protocolTemplateStore: queueEnvironment.protocolTemplateStore,
             speakerMatcherFactory: SpeakerMatcher.factory(dbPath: speakersDB, notifier: notifier),
             vadConfig: settings.vadEnabled ? VADConfig(threshold: settings.vadThreshold) : nil,

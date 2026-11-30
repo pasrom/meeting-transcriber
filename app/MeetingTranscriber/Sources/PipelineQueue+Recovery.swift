@@ -123,6 +123,10 @@ extension PipelineQueue {
 
         // Reset active states back to waiting
         for i in loaded.indices {
+            // A job from a snapshot written before templates takes the
+            // default now, by the rule an admitted job follows, and keeps it
+            // for every later run of its notes.
+            loaded[i].protocolTemplate = loaded[i].protocolTemplate ?? defaultProtocolTemplateProvider()
             switch loaded[i].state {
             case .transcribing, .diarizing, .generatingProtocol:
                 loaded[i].state = .waiting

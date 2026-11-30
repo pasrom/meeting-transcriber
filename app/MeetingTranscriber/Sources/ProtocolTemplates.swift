@@ -125,8 +125,10 @@ struct ProtocolTemplateStore {
         return text
     }
 
-    /// `id`, or the built-in when it names a file that is not there. The
-    /// setting itself is left alone, so restoring the file restores the default.
+    /// `id`, or the built-in when it names a file that is not there: what the
+    /// migration adopts. Jobs are stamped with the setting itself, so a run
+    /// that falls back says so. The setting is left alone, so restoring the
+    /// file restores the default.
     func effectiveDefault(_ id: ProtocolTemplateID) -> ProtocolTemplateID {
         if case let .file(name) = id, existingFile(named: name) == nil { return .builtIn }
         return id
