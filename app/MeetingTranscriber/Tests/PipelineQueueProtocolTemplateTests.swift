@@ -275,12 +275,7 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
         job.state = .done
         queue.insertJobForTesting(job)
         let readOnly = try makeTempDirectory(prefix: "read-only-notes")
-        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: readOnly.path)
-        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: readOnly.path) }
-        try XCTSkipIf(
-            FileManager.default.isWritableFile(atPath: readOnly.path),
-            "the folder is still writable here (root, or a volume that ignores permissions), so no save can fail",
-        )
+        try makeReadOnly(readOnly.path)
 
         try await queue.generateProtocol(jobID: job.id, transcript: "[Speaker A] Hello", title: "Board meeting", protocolsDir: readOnly)
         XCTAssertNil(queue.jobs.first?.protocolPath, "test premise: the local save failed")
@@ -324,12 +319,7 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
 
         try "Gone is back.".write(to: store.fileURL(named: "Gone"), atomically: true, encoding: .utf8)
         let readOnly = try makeTempDirectory(prefix: "read-only-notes")
-        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: readOnly.path)
-        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: readOnly.path) }
-        try XCTSkipIf(
-            FileManager.default.isWritableFile(atPath: readOnly.path),
-            "the folder is still writable here (root, or a volume that ignores permissions), so no save can fail",
-        )
+        try makeReadOnly(readOnly.path)
         try await queue.generateProtocol(jobID: job.id, transcript: "[Speaker A] Hello", title: "Board meeting", protocolsDir: readOnly)
 
         let warnings = queue.jobs.first?.warnings ?? []

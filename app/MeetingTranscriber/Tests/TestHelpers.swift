@@ -63,6 +63,20 @@ extension XCTestCase {
 
 // MARK: - Async Polling Helper
 
+extension XCTestCase {
+    /// Makes `path` read-only (0o500) for the rest of the test, so a write
+    /// into it fails, and skips the test where it would not: as root, or on a
+    /// volume that ignores permissions.
+    func makeReadOnly(_ path: String) throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path) }
+        try XCTSkipIf(
+            FileManager.default.isWritableFile(atPath: path),
+            "the folder is still writable here (root, or a volume that ignores permissions), so no write can fail",
+        )
+    }
+}
+
 @MainActor
 extension XCTestCase {
     /// Yields repeatedly until `condition()` is true or `timeout` elapses.

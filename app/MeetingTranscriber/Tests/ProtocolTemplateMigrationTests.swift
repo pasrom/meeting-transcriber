@@ -115,12 +115,7 @@ final class ProtocolTemplateMigrationTests: XCTestCase {
         let folder = store.directory.path
         try fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
         // Read-only: the folder exists, as Settings would leave it, but the copy cannot be written.
-        try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
-        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder) }
-        try XCTSkipIf(
-            FileManager.default.isWritableFile(atPath: folder),
-            "the folder is still writable here (root, or a volume that ignores permissions), so no write can fail",
-        )
+        try makeReadOnly(folder)
         let defaults = try makeDefaults()
 
         migrate(defaults)
@@ -135,6 +130,31 @@ final class ProtocolTemplateMigrationTests: XCTestCase {
 
         XCTAssertEqual(store.names(), ["Custom Prompt"])
         XCTAssertEqual(defaults.string(forKey: key), "Custom Prompt")
+    }
+
+    /// A marker that is there but cannot be read as text names no copy, so
+    /// this build neither copies the legacy prompt nor settles on a default;
+    /// once the marker reads again, the next launch adopts as usual.
+    func testAnUnreadableMarkerLeavesTheDefaultUnsetUntilItReadsAgain() throws {
+        try legacyText.write(to: legacyPrompt, atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+        let notUTF8 = Data([0xFF, 0xFE, 0xFD])
+        try notUTF8.write(to: marker)
+        let defaults = try makeDefaults()
+
+        migrate(defaults)
+
+        XCTAssertNil(defaults.object(forKey: key), "an unreadable marker fixed the default")
+        XCTAssertEqual(store.names(), [], "an unreadable marker made a copy")
+        XCTAssertEqual(try Data(contentsOf: marker), notUTF8, "the marker was rewritten")
+
+        // Readable again, naming the copy the other build made.
+        try legacyText.write(to: store.fileURL(named: "Custom Prompt"), atomically: true, encoding: .utf8)
+        try "Custom Prompt".write(to: marker, atomically: true, encoding: .utf8)
+        migrate(defaults)
+
+        XCTAssertEqual(defaults.string(forKey: key), "Custom Prompt")
+        XCTAssertEqual(store.names(), ["Custom Prompt"], "the named copy was copied again")
     }
 
     // MARK: - The other build
@@ -152,15 +172,170 @@ final class ProtocolTemplateMigrationTests: XCTestCase {
         XCTAssertEqual(otherBuild.string(forKey: key), "Custom Prompt")
     }
 
-    func testTheOtherBuildTakesTheBuiltInWhenTheMigratedFileIsGone() throws {
+    /// The copy was deleted in the build that made it, which keeps its own
+    /// default. The other build never chose anything and, as before templates,
+    /// still uses the legacy prompt: it copies it again and adopts the copy.
+    func testTheOtherBuildCopiesTheLegacyPromptAgainWhenTheMigratedFileIsGone() throws {
+        try legacyText.write(to: legacyPrompt, atomically: true, encoding: .utf8)
+        let firstBuild = try makeDefaults()
+        migrate(firstBuild)
+        try FileManager.default.removeItem(at: store.fileURL(named: "Custom Prompt"))
+        firstBuild.set("", forKey: key)
+        let otherBuild = try makeDefaults()
+
+        migrate(otherBuild)
+
+        XCTAssertEqual(otherBuild.string(forKey: key), "Custom Prompt")
+        XCTAssertEqual(store.text(for: .file(name: "Custom Prompt")), legacyText)
+        migrate(firstBuild)
+        XCTAssertEqual(firstBuild.string(forKey: key), "", "the build that deleted it keeps its choice")
+    }
+
+    /// Without a usable legacy prompt there is nothing to copy again.
+    func testTheOtherBuildTakesTheBuiltInWhenTheCopyAndTheLegacyPromptAreGone() throws {
         try legacyText.write(to: legacyPrompt, atomically: true, encoding: .utf8)
         try migrate(makeDefaults())
         try FileManager.default.removeItem(at: store.fileURL(named: "Custom Prompt"))
+        try FileManager.default.removeItem(at: legacyPrompt)
         let otherBuild = try makeDefaults()
 
         migrate(otherBuild)
 
         XCTAssertEqual(otherBuild.string(forKey: key), "")
+        XCTAssertEqual(store.names(), [])
+    }
+
+    /// An older build sharing the folder edited the legacy prompt after the
+    /// copy was made: the build that adopts a default now takes the prompt
+    /// as it is, in a copy of its own, and the earlier copy stays as it was.
+    func testTheOtherBuildTakesALegacyPromptEditedSinceTheCopy() throws {
+        try legacyText.write(to: legacyPrompt, atomically: true, encoding: .utf8)
+        try migrate(makeDefaults())
+        let copy = store.fileURL(named: "Custom Prompt")
+        try setModified(copy, Date(timeIntervalSince1970: 1_000_000))
+        let edited = "My edited committee prompt in {LANGUAGE}.\n"
+        try edited.write(to: legacyPrompt, atomically: true, encoding: .utf8)
+        try setModified(legacyPrompt, Date(timeIntervalSince1970: 2_000_000))
+        let otherBuild = try makeDefaults()
+
+        migrate(otherBuild)
+
+        XCTAssertEqual(otherBuild.string(forKey: key), "Custom Prompt 2")
+        XCTAssertEqual(store.text(for: .file(name: "Custom Prompt 2")), edited)
+        XCTAssertEqual(store.text(for: .file(name: "Custom Prompt")), legacyText)
+    }
+
+    /// The copy was edited in this app after the legacy prompt: the copy is
+    /// the newer prompt, so the other build adopts it and copies nothing.
+    func testTheOtherBuildKeepsACopyEditedAfterTheLegacyPrompt() throws {
+        try legacyText.write(to: legacyPrompt, atomically: true, encoding: .utf8)
+        try setModified(legacyPrompt, Date(timeIntervalSince1970: 1_000_000))
+        try migrate(makeDefaults())
+        let copy = store.fileURL(named: "Custom Prompt")
+        try "Edited in the app.".write(to: copy, atomically: true, encoding: .utf8)
+        try setModified(copy, Date(timeIntervalSince1970: 2_000_000))
+        let otherBuild = try makeDefaults()
+
+        migrate(otherBuild)
+
+        XCTAssertEqual(otherBuild.string(forKey: key), "Custom Prompt")
+        XCTAssertEqual(store.names(), ["Custom Prompt"])
+    }
+
+    /// The copy was written and the marker was not: the next launch finds the
+    /// prompt already in the folder and makes no second copy.
+    func testACopyWhoseMarkerWasNotWrittenIsReusedNotDuplicated() throws {
+        try legacyText.write(to: legacyPrompt, atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: legacyPrompt, to: store.fileURL(named: "Custom Prompt"))
+        let defaults = try makeDefaults()
+
+        migrate(defaults)
+
+        XCTAssertEqual(store.names(), ["Custom Prompt"])
+        XCTAssertEqual(try markerText(), "Custom Prompt")
+        XCTAssertEqual(defaults.string(forKey: key), "Custom Prompt")
+    }
+
+    /// A template of the user's own that happens to hold the same text, as a
+    /// New Template does when the legacy prompt is the built-in one, is not
+    /// taken for the migrated copy: editing it later would change the default.
+    func testAUserTemplateWithTheSameTextIsNotTakenForTheCopy() throws {
+        try ProtocolGenerator.protocolPrompt.write(to: legacyPrompt, atomically: true, encoding: .utf8)
+        try store.create(name: "Board")
+        let defaults = try makeDefaults()
+
+        migrate(defaults)
+
+        XCTAssertEqual(store.names(), ["Board", "Custom Prompt"])
+        XCTAssertEqual(defaults.string(forKey: key), "Custom Prompt")
+    }
+
+    /// There was no prompt to copy when the marker was written, and an older
+    /// build sharing the folder wrote one since: the build that adopts a
+    /// default now takes it, in a copy of its own.
+    func testTheOtherBuildTakesALegacyPromptWrittenAfterAnEmptyMarker() throws {
+        let firstBuild = try makeDefaults()
+        migrate(firstBuild)
+        XCTAssertEqual(try markerText(), "", "test premise: nothing to copy at first")
+        try legacyText.write(to: legacyPrompt, atomically: true, encoding: .utf8)
+        let otherBuild = try makeDefaults()
+
+        migrate(otherBuild)
+
+        XCTAssertEqual(otherBuild.string(forKey: key), "Custom Prompt")
+        XCTAssertEqual(store.text(for: .file(name: "Custom Prompt")), legacyText)
+        XCTAssertEqual(firstBuild.string(forKey: key), "", "a build with a default keeps it")
+    }
+
+    /// The copy is gone and making it again fails: this launch writes no
+    /// default, so the next one tries again instead of staying on the
+    /// built-in template for good.
+    func testAFailedRecopyLeavesTheDefaultUnsetForTheNextLaunch() throws {
+        try migrate(makeDefaults())
+        XCTAssertEqual(try markerText(), "", "test premise: nothing to copy at first")
+        try legacyText.write(to: legacyPrompt, atomically: true, encoding: .utf8)
+        let folder = store.directory.path
+        try makeReadOnly(folder)
+        let otherBuild = try makeDefaults()
+
+        migrate(otherBuild)
+
+        XCTAssertNil(otherBuild.object(forKey: key), "the failed launch fixed the default at the built-in")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+        migrate(otherBuild)
+
+        XCTAssertEqual(otherBuild.string(forKey: key), "Custom Prompt")
+    }
+
+    /// The legacy prompt was edited after the copy and the fresh copy cannot
+    /// be written: no default is written either, so the next launch takes the
+    /// edited prompt rather than settling on the older copy for good.
+    func testAFailedRecopyOfAnEditedLegacyPromptAlsoRetries() throws {
+        try legacyText.write(to: legacyPrompt, atomically: true, encoding: .utf8)
+        try migrate(makeDefaults())
+        try setModified(store.fileURL(named: "Custom Prompt"), Date(timeIntervalSince1970: 1_000_000))
+        let edited = "My edited committee prompt in {LANGUAGE}.\n"
+        try edited.write(to: legacyPrompt, atomically: true, encoding: .utf8)
+        try setModified(legacyPrompt, Date(timeIntervalSince1970: 2_000_000))
+        let folder = store.directory.path
+        try makeReadOnly(folder)
+        let otherBuild = try makeDefaults()
+
+        migrate(otherBuild)
+
+        XCTAssertNil(otherBuild.object(forKey: key), "the failed launch settled on the older copy")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+        migrate(otherBuild)
+
+        XCTAssertEqual(otherBuild.string(forKey: key), "Custom Prompt 2")
+        XCTAssertEqual(store.text(for: .file(name: "Custom Prompt 2")), edited)
+    }
+
+    private func setModified(_ url: URL, _ date: Date) throws {
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
     }
 
     func testADefaultAlreadyChosenIsLeftAlone() throws {
