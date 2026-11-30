@@ -297,6 +297,19 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
         XCTAssertNil(model.pendingDeletion)
     }
 
+    /// Drawing the section asks no app lookups: they ran in `reload()`, and
+    /// the body reads what it found.
+    func testDrawingTheSectionAsksForNoApps() throws {
+        let (view, _, fixture) = try makeView()
+        let afterReload = fixture.apps.lookups
+
+        _ = try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.protocolTemplateEdit(0))
+        _ = try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.protocolTemplateEdit(1))
+
+        XCTAssertGreaterThan(afterReload, 0, "test premise: reload asked")
+        XCTAssertEqual(fixture.apps.lookups, afterReload)
+    }
+
     func testOpenFolderButtonOpensTheFolder() throws {
         let (view, _, fixture) = try makeView()
 
@@ -316,5 +329,21 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
 
         XCTAssertNil(model.pendingDeletion)
         XCTAssertEqual(fixture.files, ["Board.md", "Retro.md"])
+    }
+
+    /// The section reloads when the app becomes active again, so a template
+    /// added in Finder meanwhile shows without reopening Settings.
+    func testTheAppBecomingActiveAgainReloadsTheSection() throws {
+        let (view, model, fixture) = try makeView()
+        ViewHosting.host(view: view)
+        defer { ViewHosting.expel() }
+        // One run-loop turn, so a subscription SwiftUI makes late is in place.
+        RunLoop.current.run(until: Date())
+        try fixture.write(["Workshop"])
+        XCTAssertEqual(model.names, ["Board", "Retro"], "test premise: not listed yet")
+
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+
+        XCTAssertEqual(model.names, ["Board", "Retro", "Workshop"])
     }
 }
