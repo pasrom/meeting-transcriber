@@ -70,6 +70,33 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
         XCTAssertEqual(queue.jobs.first?.warnings, [])
     }
 
+    /// A queue built without a templates folder reads the one beside its log
+    /// folder, like everything else it keeps, never the app's own folder.
+    func testAQueueWithoutAStoreReadsTemplatesBesideItsLogFolder() async throws {
+        let besideLogs = ProtocolTemplateStore(directory: tmpDir.appendingPathComponent("Protocol Templates"))
+        try besideLogs.create(name: "Beside")
+        try "Beside the logs in {LANGUAGE}.".write(to: besideLogs.fileURL(named: "Beside"), atomically: true, encoding: .utf8)
+        let protocolGen = MockProtocolGen()
+        let queue = PipelineQueue(
+            engine: makeEngine(),
+            diarizationFactory: { MockDiarization() },
+            protocolGeneratorFactory: { protocolGen },
+            outputDir: tmpDir,
+            logDir: tmpDir,
+            stagingDir: tmpDir.appendingPathComponent("staging"),
+            inFlightRuns: InFlightRunRegistry(),
+        )
+
+        try queue.enqueue(makeJob(template: .file(name: "Beside")))
+        await queue.awaitProcessing()
+
+        XCTAssertEqual(queue.protocolTemplateStore.directory.path, besideLogs.directory.path)
+        let placeholder = PipelineQueue(logDir: tmpDir, inFlightRuns: InFlightRunRegistry())
+        XCTAssertEqual(placeholder.protocolTemplateStore.directory.path, besideLogs.directory.path)
+        XCTAssertEqual(protocolGen.capturedInstructions, ProtocolInstructions(template: "Beside the logs in {LANGUAGE}."))
+        XCTAssertEqual(queue.jobs.first?.warnings, [])
+    }
+
     func testTheDefaultIsFixedWhenTheJobIsQueued() async throws {
         let protocolGen = MockProtocolGen()
         let queue = makeQueue(engine: makeEngine(), protocolGen: protocolGen)
@@ -121,6 +148,34 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
                 name,
             )
         }
+    }
+
+    /// A notes retry reads its template again: one deleted since the failed
+    /// attempt falls back with the warning, and the notes are still made, so
+    /// the fallback is no notes failure and nothing waits for another retry.
+    func testANotesRetryAfterItsTemplateWasDeletedUsesTheBuiltInWithAWarning() async throws {
+        let protocolGen = MockProtocolGen()
+        protocolGen.shouldThrow = true
+        let queue = makeQueue(engine: makeEngine(), protocolGen: protocolGen)
+        let job = try makeJob(template: .file(name: "Board"))
+        queue.enqueue(job)
+        await queue.awaitProcessing()
+        XCTAssertNotNil(queue.jobs.first?.notesFailure, "test premise: the first notes failed")
+
+        try FileManager.default.removeItem(at: store.fileURL(named: "Board"))
+        protocolGen.shouldThrow = false
+        XCTAssertTrue(queue.retryMeetingNotes(id: job.id))
+        await queue.awaitProcessing()
+
+        let retried = try XCTUnwrap(queue.jobs.first)
+        XCTAssertEqual(protocolGen.capturedInstructions, builtIn)
+        XCTAssertEqual(
+            retried.warnings,
+            ["Meeting notes template \"Board\" was not found or is empty, so the built-in template was used"],
+        )
+        XCTAssertNil(retried.notesFailure)
+        XCTAssertTrue(retried.hasSavedProtocol)
+        XCTAssertFalse(retried.hasRetryableMeetingNotes)
     }
 
     /// A job restored from a snapshot written before templates carries no

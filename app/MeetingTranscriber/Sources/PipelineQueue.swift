@@ -162,6 +162,14 @@ class PipelineQueue {
     /// Where a job's meeting-notes template is read when its notes are made.
     /// Internal because `generateProtocol` in PipelineQueue+Stages.swift reads it.
     let protocolTemplateStore: ProtocolTemplateStore
+
+    /// The templates folder of a queue that was handed none: beside its log
+    /// folder, for the reason `logDir` has no default. Production passes
+    /// `AppPaths.protocolTemplatesDir` through `PipelineController`.
+    private static func templateStore(besideLogDir logDir: URL) -> ProtocolTemplateStore {
+        ProtocolTemplateStore(directory: logDir.appendingPathComponent("Protocol Templates", isDirectory: true))
+    }
+
     /// The current default template: stamped on a job when it is admitted, and
     /// used for a job without one (from a snapshot written before templates).
     /// Internal for the same reason as `protocolTemplateStore`.
@@ -437,7 +445,7 @@ class PipelineQueue {
         echoCancellerFactory: (() -> (any EchoCancelling)?)? = nil,
         autoOpenSpeakerNaming: @escaping () -> Bool = { true },
         defaultProtocolTemplateProvider: @escaping () -> ProtocolTemplateID = { .builtIn },
-        protocolTemplateStore: ProtocolTemplateStore = .production,
+        protocolTemplateStore: ProtocolTemplateStore? = nil,
     ) {
         self.logDir = logDir
         self.processedLedger = ProcessedRecordingsLedger(logDir: self.logDir)
@@ -465,7 +473,7 @@ class PipelineQueue {
         )
         fallbackTranscriptOutputOptions = outputOptions
         transcriptOutputOptionsProvider = { outputOptions }
-        self.protocolTemplateStore = protocolTemplateStore
+        self.protocolTemplateStore = protocolTemplateStore ?? Self.templateStore(besideLogDir: logDir)
         self.defaultProtocolTemplateProvider = defaultProtocolTemplateProvider
         self.speakerMatcherFactory = speakerMatcherFactory
         self.snapshotWriter = snapshotWriter
@@ -620,7 +628,7 @@ class PipelineQueue {
         useAITitleForFilenames: Bool = false,
         transcriptOutputOptionsProvider: (() -> TranscriptOutputOptions)? = nil,
         defaultProtocolTemplateProvider: @escaping () -> ProtocolTemplateID = { .builtIn },
-        protocolTemplateStore: ProtocolTemplateStore = .production,
+        protocolTemplateStore: ProtocolTemplateStore? = nil,
         speakerMatcherFactory: @escaping () -> SpeakerMatcher = PipelineQueue.throwawayMatcherFactory(),
         snapshotWriter: @escaping @Sendable ([PipelineJob], URL) throws -> Void = PipelineSnapshot.save,
         vadConfig: VADConfig? = nil,
@@ -676,7 +684,7 @@ class PipelineQueue {
         )
         fallbackTranscriptOutputOptions = outputOptions
         self.transcriptOutputOptionsProvider = transcriptOutputOptionsProvider ?? { outputOptions }
-        self.protocolTemplateStore = protocolTemplateStore
+        self.protocolTemplateStore = protocolTemplateStore ?? Self.templateStore(besideLogDir: logDir)
         self.defaultProtocolTemplateProvider = defaultProtocolTemplateProvider
         self.speakerMatcherFactory = speakerMatcherFactory
         self.snapshotWriter = snapshotWriter
