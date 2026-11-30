@@ -84,6 +84,14 @@ enum ProtocolTemplateName {
 /// renamed or removed in Finder show up without a restart.
 struct ProtocolTemplateStore {
     let directory: URL
+    /// Reads a template file's text; a test passes one that records where it
+    /// ran.
+    private let readText: @Sendable (URL) -> String?
+
+    init(directory: URL, readText: @escaping @Sendable (URL) -> String? = { try? String(contentsOf: $0, encoding: .utf8) }) {
+        self.directory = directory
+        self.readText = readText
+    }
 
     static let production = Self(directory: AppPaths.protocolTemplatesDir)
 
@@ -119,7 +127,7 @@ struct ProtocolTemplateStore {
     func text(for id: ProtocolTemplateID) -> String? {
         guard case let .file(name) = id else { return ProtocolGenerator.protocolPrompt }
         guard let url = existingFile(named: name),
-              let text = try? String(contentsOf: url, encoding: .utf8),
+              let text = readText(url),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return nil }
         return text

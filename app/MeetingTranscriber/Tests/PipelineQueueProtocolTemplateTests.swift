@@ -130,6 +130,24 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
         XCTAssertEqual(protocolGen.capturedInstructions, ProtocolInstructions(template: boardText))
     }
 
+    /// The template file is read off the main actor, as the prompt file was
+    /// before templates: a file on a slow volume must not hold the app.
+    func testTheTemplateIsReadOffTheMainActor() async throws {
+        let readOnMain = ManagedFlag()
+        let recording = ProtocolTemplateStore(directory: store.directory) { url in
+            if Thread.isMainThread { readOnMain.set() }
+            return try? String(contentsOf: url, encoding: .utf8)
+        }
+        let protocolGen = MockProtocolGen()
+        let queue = makeQueue(engine: makeEngine(), protocolGen: protocolGen, store: recording)
+
+        try queue.enqueue(makeJob(template: .file(name: "Board")))
+        await queue.awaitProcessing()
+
+        XCTAssertEqual(protocolGen.capturedInstructions, ProtocolInstructions(template: boardText), "test premise: read")
+        XCTAssertFalse(readOnMain.isSet, "the template was read on the main thread")
+    }
+
     // MARK: - Falling back
 
     func testAMissingOrBlankTemplateFallsBackToTheBuiltInWithAWarning() async throws {
@@ -407,6 +425,20 @@ final class PipelineQueueProtocolTemplateTests: XCTestCase {
 
         XCTAssertEqual(engine.transcribeCallCount, 0, "test premise: the restore resumed the notes only")
         XCTAssertEqual(protocolGen.capturedInstructions, ProtocolInstructions(template: boardText))
+    }
+}
+
+/// A flag set from any thread.
+private final class ManagedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var isSet: Bool {
+        lock.withLock { value }
+    }
+
+    func set() {
+        lock.withLock { value = true }
     }
 }
 

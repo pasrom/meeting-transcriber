@@ -1120,8 +1120,10 @@ extension PipelineQueue {
         let initialBasename = job.notesBasename ?? job.namingSlug
             ?? Self.namingSlug(title: title, jobID: jobID, startTime: Date())
         let meetingStartTime = job.meetingStartTime
-        let (instructions, template) = protocolInstructions(for: job)
         updateJobState(id: jobID, to: .generatingProtocol)
+        let (instructions, template) = await protocolInstructions(for: job)
+        // The read is a suspension: the job may have been cancelled meanwhile.
+        try ensureStillQueued(jobID)
         let protocolMD: String
         do {
             let diarized = transcript.range(
@@ -1231,11 +1233,16 @@ extension PipelineQueue {
     /// warning `saveGeneratedNotes` sets with the notes. Every job carries one
     /// from admission or restore (`loadSnapshot`); the current default only
     /// stands in for a job that somehow has none.
+    ///
+    /// The folder is listed and the file read off the main actor, as the
+    /// prompt file was read in the generator before templates: the folder can
+    /// sit on a slow volume.
     private func protocolInstructions(
         for job: PipelineJob,
-    ) -> (instructions: ProtocolInstructions, template: (id: ProtocolTemplateID, fellBack: Bool)) {
+    ) async -> (instructions: ProtocolInstructions, template: (id: ProtocolTemplateID, fellBack: Bool)) {
         let templateID = job.protocolTemplate ?? defaultProtocolTemplateProvider()
-        let (instructions, templateWarning) = protocolTemplateStore.instructions(for: templateID)
+        let store = protocolTemplateStore
+        let (instructions, templateWarning) = await Task.detached { store.instructions(for: templateID) }.value
         logger.info(
             "[\(job.shortID, privacy: .public)] protocol_template template=\(templateID.storedValue, privacy: .private) fallback=\(templateWarning != nil, privacy: .public)",
         )
