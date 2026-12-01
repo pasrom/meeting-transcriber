@@ -78,18 +78,18 @@ public enum ChromiumHelperFilter {
 
     /// `pids` with every Chromium child other than the audio service removed,
     /// and other than the renderers when `includeRenderers` is set, in the
-    /// original order, plus what was removed. Unchanged when no audio
-    /// service is among them.
+    /// original order, plus what was removed and which renderers were kept.
+    /// Unchanged when no audio service is among them.
     static func select(
         _ pids: [pid_t],
         includeRenderers: Bool = false,
         arguments: (pid_t) -> [String],
-    ) -> (kept: [pid_t], dropped: [pid_t]) {
+    ) -> (kept: [pid_t], dropped: [pid_t], keptRenderers: [pid_t]) {
         let roles = pids.map { (pid: $0, role: role(of: arguments($0))) }
         guard roles.contains(where: { $0.role == .audioService }) else {
-            return (kept: pids, dropped: [])
+            return (kept: pids, dropped: [], keptRenderers: [])
         }
-        var selection: (kept: [pid_t], dropped: [pid_t]) = ([], [])
+        var selection: (kept: [pid_t], dropped: [pid_t], keptRenderers: [pid_t]) = ([], [], [])
         for (pid, role) in roles {
             switch role {
             case .notAChild, .audioService:
@@ -97,6 +97,7 @@ public enum ChromiumHelperFilter {
 
             case .renderer where includeRenderers:
                 selection.kept.append(pid)
+                selection.keptRenderers.append(pid)
 
             case .renderer, .otherChild:
                 selection.dropped.append(pid)
@@ -106,13 +107,21 @@ public enum ChromiumHelperFilter {
     }
 
     /// The live form of `select`, reading each process's arguments from the
-    /// kernel and logging what it drops at the same level as the tap summary,
-    /// so a silent-track report shows which helpers the tap did not cover.
+    /// kernel and logging what it drops, and the renderers it keeps, at the
+    /// same level as the tap summary, so a silent-track report shows which
+    /// helpers the tap did and did not cover.
     public static func audioRelevantPIDs(_ pids: [pid_t], includeRenderers: Bool = false) -> [pid_t] {
         let selection = select(pids, includeRenderers: includeRenderers, arguments: ProcessArguments.live)
+        var parts: [String] = []
         if !selection.dropped.isEmpty {
+            parts.append("leaving out \(selection.dropped.count) other helper(s) [\(pidSummary(selection.dropped))]")
+        }
+        if !selection.keptRenderers.isEmpty {
+            parts.append("keeping \(selection.keptRenderers.count) renderer(s) [\(pidSummary(selection.keptRenderers))]")
+        }
+        if !parts.isEmpty {
             logger.info(
-                "App audio tap: tapping the Chromium audio service, leaving out \(selection.dropped.count, privacy: .public) other helper(s) [\(pidSummary(selection.dropped), privacy: .public)]",
+                "App audio tap: tapping the Chromium audio service, \(parts.joined(separator: ", "), privacy: .public)",
             )
         }
         return selection.kept
