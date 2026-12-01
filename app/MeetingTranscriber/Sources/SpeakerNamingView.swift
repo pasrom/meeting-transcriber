@@ -191,7 +191,9 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     /// expanded "More" list, opened the window several screens wide. Bounded,
     /// the rows are offered a width and wrap. No fixed ideal width: the content
     /// still sets it within these bounds, so the re-run row (a fixed 280 pt mode
-    /// picker, the stepper and the button) keeps the width it needs.
+    /// picker, the stepper and the button) keeps the width it needs. The
+    /// minimum is a floor only (`WidthFloor`): the re-run row, fixed at its
+    /// ideal width, raises the window's minimum above it (issue #1056).
     static let minWidth: CGFloat = 400
     static let maxWidth: CGFloat = 900
 
@@ -224,6 +226,10 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                 .accessibilityIdentifier(A11yID.rerunStepper)
                 rerunButton
             }
+            // The row never gives up width: squeezed, it truncated every label
+            // in it to a letter (issue #1056). Fixed at its ideal width, it
+            // sets the content's minimum width, and with it the window's.
+            .fixedSize(horizontal: true, vertical: false)
             if currentDiarizerMode != nil, rerunMode != .offline {
                 Text(Self.capHint(for: rerunMode, isDualSource: data.isDualSource))
                     .font(.caption2)
@@ -334,7 +340,8 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
             escapeDismissShortcut
         }
         .padding()
-        .frame(minWidth: Self.minWidth, maxWidth: Self.maxWidth, maxHeight: 700)
+        .frame(maxWidth: Self.maxWidth, maxHeight: 700)
+        .modifier(WidthFloor(width: Self.minWidth))
         .id(data.meetingTitle)
         .onAppear { resetForCurrentPresentation() }
         // After Re-run, lateDiarization replaces the SpeakerNamingData for
@@ -798,6 +805,23 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
             }
         }
         return mapping
+    }
+}
+
+/// Keeps the content at least `width` wide without capping what the content
+/// itself needs. A `.frame(minWidth:)` around the content cannot do this: asked
+/// for its minimum, it answers its own `minWidth` even when a child is fixed
+/// wider, so the window could shrink below that child and squeeze it (issue
+/// #1056). A zero-height sibling of that width sets the floor instead, and the
+/// stack is as wide as the wider of the two.
+private struct WidthFloor: ViewModifier {
+    let width: CGFloat
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .top) {
+            Color.clear.frame(width: width, height: 0)
+            content
+        }
     }
 }
 
