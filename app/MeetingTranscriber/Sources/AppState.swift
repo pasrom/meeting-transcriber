@@ -248,7 +248,7 @@ final class AppState {
         // simultaneous ANE / compiler peak that starves the system on a join).
         let warmupQueue = ModelWarmupQueue()
         self.engines = EngineController(settings: settings, warmupQueue: warmupQueue)
-        self.permissions = PermissionsController(notifier: notifier)
+        self.permissions = PermissionsController(notifier: notifier, settings: settings)
         self.updateChecker = updateChecker ?? Self.makeUpdateChecker()
         self.pipeline = PipelineController(
             settings: settings, notifier: notifier, queueEnvironment: pipelineEnvironment,

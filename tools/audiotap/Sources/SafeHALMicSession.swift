@@ -1,5 +1,5 @@
-@preconcurrency import AVFoundation
 import AudioToolbox
+@preconcurrency import AVFoundation
 import CoreAudio
 import Foundation
 import os.log
@@ -16,15 +16,19 @@ private enum SafeHALMicError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .audioStatus(operation, status):
-            return "Microphone \(operation) failed (OSStatus \(status))"
+            "Microphone \(operation) failed (OSStatus \(status))"
+
         case .componentUnavailable:
-            return "Microphone HAL audio unit is unavailable"
+            "Microphone HAL audio unit is unavailable"
+
         case let .invalidState(reason):
-            return "Microphone HAL session: \(reason)"
+            "Microphone HAL session: \(reason)"
+
         case let .deviceMismatch(expected, actual):
-            return "Microphone HAL device binding changed (expected \(expected), got \(actual))"
+            "Microphone HAL device binding changed (expected \(expected), got \(actual))"
+
         case .bufferAllocation:
-            return "Could not allocate microphone capture buffer"
+            "Could not allocate microphone capture buffer"
         }
     }
 }
@@ -79,8 +83,17 @@ private final class SafeHALMicCallback {
 /// Input-only AUHAL bound explicitly to a safe physical device before any
 /// stream format is queried. Constructing a session does not touch hardware.
 final class SafeHALMicSession: MicEngineSessionProviding {
+    private let exactUID: Bool
+
+    init(exactUID: Bool = false) {
+        self.exactUID = exactUID
+    }
+
     let followsSystemDefaultInput = true
-    var notificationObject: AnyObject { self }
+    var notificationObject: AnyObject {
+        self
+    }
+
     private(set) var boundInputDevice: MicInputDevice?
 
     private var unit: AudioUnit?
@@ -93,39 +106,14 @@ final class SafeHALMicSession: MicEngineSessionProviding {
 
     func hardwareFormat(deviceUID: String?) throws -> AVAudioFormat {
         guard unit == nil else { throw SafeHALMicError.invalidState("hardware format already requested") }
-        let selected = try SafeMicInput.resolve(preferredUID: deviceUID)
-        var description = AudioComponentDescription(
-            componentType: kAudioUnitType_Output,
-            componentSubType: kAudioUnitSubType_HALOutput,
-            componentManufacturer: kAudioUnitManufacturer_Apple,
-            componentFlags: 0,
-            componentFlagsMask: 0,
-        )
-        guard let component = AudioComponentFindNext(nil, &description) else {
-            throw SafeHALMicError.componentUnavailable
+        let selected: AudioDeviceID
+        if exactUID {
+            guard let deviceUID else { throw SafeMicInput.SelectionError.noSafeInput }
+            selected = try SafeMicInput.resolveExact(uid: deviceUID)
+        } else {
+            selected = try SafeMicInput.resolve(preferredUID: deviceUID)
         }
-        var instance: AudioComponentInstance?
-        try checkHALStatus(AudioComponentInstanceNew(component, &instance), "create audio unit")
-        guard let instance else { throw SafeHALMicError.componentUnavailable }
-        unit = instance
-
-        var enabled: UInt32 = 1
-        try checkHALStatus(AudioUnitSetProperty(
-            instance, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1,
-            &enabled, UInt32(MemoryLayout<UInt32>.size),
-        ), "enable input")
-        enabled = 0
-        try checkHALStatus(AudioUnitSetProperty(
-            instance, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0,
-            &enabled, UInt32(MemoryLayout<UInt32>.size),
-        ), "disable output")
-        var binding = selected
-        try checkHALStatus(AudioUnitSetProperty(
-            instance, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
-            &binding, UInt32(MemoryLayout<AudioDeviceID>.size),
-        ), "bind device")
-        try confirmBinding(instance, expected: selected)
-        try SafeMicInput.validate(selected, preferredUID: deviceUID)
+        let instance = try makeBoundUnit(device: selected, uid: deviceUID)
 
         var hardware = AudioStreamBasicDescription()
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
@@ -160,6 +148,42 @@ final class SafeHALMicSession: MicEngineSessionProviding {
             name: readCFStringAudioProperty(selected, kAudioObjectPropertyName),
         )
         return format
+    }
+
+    private func makeBoundUnit(device: AudioDeviceID, uid: String?) throws -> AudioUnit {
+        var description = AudioComponentDescription(
+            componentType: kAudioUnitType_Output,
+            componentSubType: kAudioUnitSubType_HALOutput,
+            componentManufacturer: kAudioUnitManufacturer_Apple,
+            componentFlags: 0,
+            componentFlagsMask: 0,
+        )
+        guard let component = AudioComponentFindNext(nil, &description) else {
+            throw SafeHALMicError.componentUnavailable
+        }
+        var instance: AudioComponentInstance?
+        try checkHALStatus(AudioComponentInstanceNew(component, &instance), "create audio unit")
+        guard let instance else { throw SafeHALMicError.componentUnavailable }
+        unit = instance
+
+        var enabled: UInt32 = 1
+        try checkHALStatus(AudioUnitSetProperty(
+            instance, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1,
+            &enabled, UInt32(MemoryLayout<UInt32>.size),
+        ), "enable input")
+        enabled = 0
+        try checkHALStatus(AudioUnitSetProperty(
+            instance, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0,
+            &enabled, UInt32(MemoryLayout<UInt32>.size),
+        ), "disable output")
+        var binding = device
+        try checkHALStatus(AudioUnitSetProperty(
+            instance, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+            &binding, UInt32(MemoryLayout<AudioDeviceID>.size),
+        ), "bind device")
+        try confirmBinding(instance, expected: device)
+        try validateBinding(device, uid: uid)
+        return instance
     }
 
     func installTap(format: AVAudioFormat, block: @escaping AVAudioNodeTapBlock) throws {
@@ -202,7 +226,7 @@ final class SafeHALMicSession: MicEngineSessionProviding {
         try checkHALStatus(AudioUnitInitialize(unit), "initialize audio unit")
         initialized = true
         try confirmBinding(unit, expected: deviceID)
-        try SafeMicInput.validate(deviceID, preferredUID: preferredUID)
+        try validateBinding(deviceID, uid: preferredUID)
         // Initialization may raise the maximum. Resize before starting, when
         // the HAL cannot yet be using the callback's buffer.
         let context = Unmanaged<SafeHALMicCallback>.fromOpaque(callbackPointer).takeUnretainedValue()
@@ -244,6 +268,15 @@ final class SafeHALMicSession: MicEngineSessionProviding {
 
     deinit {
         teardown()
+    }
+
+    private func validateBinding(_ device: AudioDeviceID, uid: String?) throws {
+        if exactUID {
+            guard let uid else { throw SafeMicInput.SelectionError.noSafeInput }
+            try SafeMicInput.validateExact(device, uid: uid)
+        } else {
+            try SafeMicInput.validate(device, preferredUID: uid)
+        }
     }
 
     private func confirmBinding(_ unit: AudioUnit, expected: AudioDeviceID) throws {

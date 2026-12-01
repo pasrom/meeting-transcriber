@@ -42,6 +42,9 @@ public struct AudioCaptureConfiguration: Sendable {
     public let channels: Int
 
     public let micDeviceUID: String?
+    /// Strict, ordered microphone UIDs. Nil retains the single-device behavior;
+    /// an empty list deliberately permits no microphone.
+    public let micDevicePriority: [String]? // swiftlint:disable:this discouraged_optional_collection
     public let debugLogging: Bool
 
     /// Rebuild the app tap when its track sits at exact zeros while a tapped
@@ -90,6 +93,8 @@ public struct AudioCaptureConfiguration: Sendable {
         sampleRate: Int,
         channels: Int,
         micDeviceUID: String? = nil,
+        // swiftlint:disable:next discouraged_optional_collection
+        micDevicePriority: [String]? = nil,
         debugLogging: Bool = false,
         silentTrackWatchdog: Bool = false,
         appLiveSink: LiveAudioSink? = nil,
@@ -102,6 +107,7 @@ public struct AudioCaptureConfiguration: Sendable {
         self.sampleRate = sampleRate
         self.channels = channels
         self.micDeviceUID = micDeviceUID
+        self.micDevicePriority = micDevicePriority
         self.debugLogging = debugLogging
         self.silentTrackWatchdog = silentTrackWatchdog
         self.appLiveSink = appLiveSink

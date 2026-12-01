@@ -44,6 +44,7 @@ class DualSourceRecorder: RecordingProvider {
     private(set) var isRecording = false
     private(set) var recordingStartDate: Date = .distantPast
     private var startTimestamp: String?
+    private(set) var usesMicPriority = false
 
     var appLevelDBFS: Double {
         captureSession?.appLevelDBFS ?? -120
@@ -440,6 +441,7 @@ class DualSourceRecorder: RecordingProvider {
     func start(
         source: RecordingSource,
         micDeviceUID: String? = nil,
+        micDevicePriority: MicPriorityOrder? = nil,
         debugLogging: Bool = false,
     ) throws {
         guard !isRecording else { return }
@@ -492,6 +494,7 @@ class DualSourceRecorder: RecordingProvider {
                 sampleRate: recordRate,
                 channels: appChannels,
                 micDeviceUID: (micDeviceUID?.isEmpty ?? true) ? nil : micDeviceUID,
+                micDevicePriority: micDevicePriority,
                 debugLogging: debugLogging,
                 silentTrackWatchdog: silentTrackWatchdogEnabled,
                 appLiveSink: appLiveSink,
@@ -509,6 +512,7 @@ class DualSourceRecorder: RecordingProvider {
             throw error
         }
         captureSession = session
+        usesMicPriority = source.capturesMicrophone && micDevicePriority != nil
         canMuteMic = session.hasOpenMic
         isMicMuted = false
         if micStartsMuted, source.capturesAppAudio { setMicMuted(true) }

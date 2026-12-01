@@ -205,7 +205,7 @@ final class MicEngineSession: MicEngineSessionProviding {
     private func pin(
         deviceUID: String?, deviceID: AudioDeviceID?, on inputNode: AVAudioInputNode,
     ) -> MicDevicePinOutcome {
-        guard let uid = deviceUID, var deviceID = deviceID else { return .notRequested }
+        guard let uid = deviceUID, var deviceID else { return .notRequested }
         let audioUnit = inputNode.audioUnit! // swiftlint:disable:this force_unwrapping
         let status = AudioUnitSetProperty(
             audioUnit,

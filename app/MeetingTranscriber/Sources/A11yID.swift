@@ -24,6 +24,22 @@ enum A11yID {
     static let launchAtLoginToggle = "launchAtLoginToggle"
     static let launchAtLoginHint = "launchAtLoginHint"
     static let startRecordingsMicMutedToggle = "startRecordingsMicMutedToggle"
+    static let micPriorityToggle = "micPriorityToggle"
+    static let micPriorityAdd = "micPriorityAdd"
+    static let micPriorityPicker = "micPriorityPicker"
+    static let micPriorityRefresh = "micPriorityRefresh"
+    static func micPriorityUp(_ index: Int) -> String {
+        "micPriorityUp.\(index)"
+    }
+
+    static func micPriorityDown(_ index: Int) -> String {
+        "micPriorityDown.\(index)"
+    }
+
+    static func micPriorityRemove(_ index: Int) -> String {
+        "micPriorityRemove.\(index)"
+    }
+
     static let micMuteHotkeyButton = "micMuteHotkeyButton"
     static let micMuteHotkeyConflict = "micMuteHotkeyConflict"
     static let watchBrowserToggle = "watchBrowserToggle"

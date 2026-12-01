@@ -67,6 +67,21 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.liveCaptionsSize, .medium)
     }
 
+    func testMicrophonePriorityPersistsOrderAndDisabledList() {
+        XCTAssertNil(settings.activeMicDevicePriority)
+        settings.micDevicePriority = ["usb", "built-in"]
+        settings.micDevicePriorityEnabled = true
+        let enabled = AppSettings(defaults: defaults, apiKeyAccount: apiKeyAccount)
+        XCTAssertEqual(enabled.activeMicDevicePriority, ["usb", "built-in"])
+        enabled.micDevicePriorityEnabled = false
+        let disabled = AppSettings(defaults: defaults, apiKeyAccount: apiKeyAccount)
+        XCTAssertNil(disabled.activeMicDevicePriority)
+        XCTAssertEqual(disabled.micDevicePriority, ["usb", "built-in"])
+        disabled.micDevicePriority = []
+        disabled.micDevicePriorityEnabled = true
+        XCTAssertEqual(AppSettings(defaults: defaults, apiKeyAccount: apiKeyAccount).activeMicDevicePriority, [])
+    }
+
     func test_activeEngineLanguageOrNil_followsWhisperKitLanguage() {
         settings.transcriptionEngine = .whisperKit
         settings.whisperLanguage = "de"

@@ -155,7 +155,7 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
         let capture = makeSession(withAppTrack: true, engine: primary, safeInput: ScriptedMicSession(), clock: clock)
         defer { primary.release() }
         try capture.start()
-        settleFallback(try XCTUnwrap(handler))
+        try settleFallback(XCTUnwrap(handler))
 
         clock.advance(by: MicCaptureProgressPolicy.firstBufferDeadline)
         XCTAssertTrue(capture.micCaptureGaveUp)
@@ -173,7 +173,8 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
         let handler = try XCTUnwrap(handler)
         primary.deliver(sample: -0.25)
         guard case let .launchAttempt(generation) = handler.arbiter.withLock({ $0.handle(.deviceChanged) }) else {
-            return XCTFail("expected a restart while the primary input was running")
+            XCTFail("expected a restart while the primary input was running")
+            return
         }
         handler.launchRestartAttempt(deviceUID: nil, generation: generation)
         settleFallback(handler)

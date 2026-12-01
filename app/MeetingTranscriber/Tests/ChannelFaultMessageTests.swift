@@ -12,6 +12,16 @@ import XCTest
 /// named without an address.
 @MainActor
 final class ChannelFaultMessageTests: XCTestCase {
+    func testPriorityGiveUpOffersPriorityRemedy() {
+        let alert = ChannelHealthController.captureAlert(
+            channel: .mic, fault: .gaveUp, everCarriedSignal: false, usesMicPriority: true,
+        )
+        XCTAssertTrue(alert.body.contains("Settings > Audio"))
+        XCTAssertTrue(alert.body.contains("Bluetooth"))
+        XCTAssertFalse(alert.body.contains("restart the app"))
+        XCTAssertEqual(alert.urgency, .timeSensitive)
+    }
+
     func testTheFaultMessageDistinguishesTheChannel() {
         let appMessage = ChannelHealthController.faultMessage(
             channel: .app, fault: .noBuffers, everCarriedSignal: true,

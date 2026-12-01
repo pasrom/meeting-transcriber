@@ -260,6 +260,7 @@ final class WatchingController {
                     endGracePeriod: settings.endGrace,
                     noMic: { [settings] in settings.noMic },
                     micDeviceUID: { [settings] in settings.micDeviceUIDOrNil },
+                    micDevicePriority: { [settings] in settings.activeMicDevicePriority },
                     verboseDiagnostics: { [settings] in settings.verboseDiagnostics },
                     recordOnly: { [settings] in settings.recordOnly },
                     // Decided per write, not per poll: the loop calls this once
@@ -275,9 +276,7 @@ final class WatchingController {
 
                 attachStateChangeHandler(to: loop, notifyOnRecording: true)
 
-                if let health = permissions.health {
-                    loop.permissionChecker = { health }
-                }
+                loop.permissionChecker = permissions.recordingHealthCheck(settings: settings)
 
                 watchLoop = loop
                 loop.start()
@@ -484,6 +483,7 @@ final class WatchingController {
             pollInterval: settings.pollInterval,
             noMic: { [settings] in settings.noMic },
             micDeviceUID: { [settings] in settings.micDeviceUIDOrNil },
+            micDevicePriority: { [settings] in settings.activeMicDevicePriority },
             verboseDiagnostics: { [settings] in settings.verboseDiagnostics },
             recordOnly: { [settings] in settings.recordOnly },
             // Same seam as the auto-watch loop above: per write, through the
@@ -502,10 +502,7 @@ final class WatchingController {
         // for manual recordings too.
         attachStateChangeHandler(to: loop, notifyOnRecording: false)
 
-        // Use cached health check result instead of live probe
-        if let health = permissions.health {
-            loop.permissionChecker = { health }
-        }
+        loop.permissionChecker = permissions.recordingHealthCheck(settings: settings)
 
         do {
             switch request {

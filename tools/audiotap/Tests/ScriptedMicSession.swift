@@ -34,6 +34,11 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
     private let engineMutex = NSLock()
     private var storedTapBlock: AVAudioNodeTapBlock?
     private var storedTeardowns = 0
+    private var storedUID: String?
+
+    var requestedUID: String? {
+        lock.withLock { storedUID }
+    }
 
     var teardowns: Int {
         lock.withLock { storedTeardowns }
@@ -51,7 +56,8 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
         return object
     }
 
-    func hardwareFormat(deviceUID _: String?) throws -> AVAudioFormat {
+    func hardwareFormat(deviceUID: String?) throws -> AVAudioFormat {
+        lock.withLock { storedUID = deviceUID }
         if shouldThrow { throw MicCaptureError.noInputDevice }
         if shouldWedge {
             engineMutex.lock()

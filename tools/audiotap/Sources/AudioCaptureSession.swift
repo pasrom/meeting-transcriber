@@ -10,11 +10,15 @@ public enum AudioCaptureSessionError: LocalizedError, Equatable {
     /// Neither an app-audio nor a mic output URL was supplied, so the session
     /// would run and record nothing.
     case noTracksRequested
+    case microphonePriorityExhausted
 
     public var errorDescription: String? {
         switch self {
         case .noTracksRequested:
             "Capture session needs at least one of an app-audio or a microphone output"
+
+        case .microphonePriorityExhausted:
+            "No microphone is available. Check Settings > Audio > Microphone priority."
         }
     }
 }
@@ -224,6 +228,9 @@ public class AudioCaptureSession {
     /// tap now comes up after this, so there is never one running here.
     private func startMicCapture() throws {
         guard let micURL = config.micOutputURL else { return }
+        if config.appOutputURL == nil, config.micDevicePriority?.isEmpty == true {
+            throw AudioCaptureSessionError.microphonePriorityExhausted
+        }
 
         micFileWasAbsentBeforeStart = !FileManager.default.fileExists(atPath: micURL.path)
         let mic = micHandlerFactory?(micURL)
@@ -239,7 +246,6 @@ public class AudioCaptureSession {
         // Before the engine starts, so not one buffer reaches the file unmuted.
         if config.micStartsMuted { mic.setMuted(true) }
         do {
-            try mic.start(deviceUID: config.micDeviceUID, allowDeferredRecovery: config.appOutputURL != nil)
             mic.onGiveUp = { [weak self, weak mic] in
                 guard let self, let mic else { return }
                 micCaptureStartTimedOut = mic.startupRecoveryFollowedTimeout
@@ -249,6 +255,11 @@ public class AudioCaptureSession {
             }
             mic.onStall = { [weak self] details in self?.micCaptureStall.noteStalled(details) }
             mic.onResume = { [weak self] in self?.micCaptureStall.noteResumed() }
+            if let priority = config.micDevicePriority {
+                mic.startPriorityCapture(priority)
+            } else {
+                try mic.start(deviceUID: config.micDeviceUID, allowDeferredRecovery: config.appOutputURL != nil)
+            }
         } catch {
             // `MicCaptureHandler` creates its WAV part-way through starting, so
             // a failure can leave one behind.
@@ -319,20 +330,23 @@ public class AudioCaptureSession {
         } else {
             nil
         }
+        let initialFactory: () -> any MicEngineSessionProviding = if let sessionFactory {
+            sessionFactory
+        } else if config.micDevicePriority != nil {
+            { SafeHALMicSession(exactUID: true) }
+        } else {
+            { MicEngineSession() }
+        }
+        let priorityFactory: () -> any MicEngineSessionProviding = sessionFactory
+            ?? { SafeHALMicSession(exactUID: true) }
         return MicCaptureHandler(
             outputURL: outputURL,
             debugLogging: config.debugLogging,
             liveSink: config.micLiveSink,
             debugFault: config.micDebugFault,
-            // `MicCaptureHandler`'s own convenience init builds the same
-            // session, and going through it would mean restating this call's
-            // four arguments in a second branch. The cost of not doing so: its
-            // default is no longer on any production path, so changing the
-            // session it builds would leave this line on the old one. It cannot
-            // be collapsed the other way either, since a public init may not
-            // name an internal protocol.
-            sessionFactory: sessionFactory ?? { MicEngineSession() },
+            sessionFactory: initialFactory,
             safeInputFactory: safeInputFactory,
+            priorityFactory: priorityFactory,
         )
     }
 
@@ -430,7 +444,8 @@ public class AudioCaptureSession {
     public func stop() -> AudioCaptureResult {
         appCapture?.stop()
         micCapture?.stop()
-        if let mic = micCapture, mic.usesSafeInput, mic.savedFramesGeneration.withLock({ $0 == nil }) {
+        if let mic = micCapture, mic.usesSafeInput || mic.priorityState != nil,
+           mic.savedFramesGeneration.withLock({ $0 == nil }) {
             micCapture = nil
             discardMicOutput()
         }

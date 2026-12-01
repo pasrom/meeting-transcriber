@@ -86,8 +86,10 @@ enum MicDevicePinOutcome: Equatable, Sendable {
         switch self {
         case .notRequested:
             systemDefault()
+
         case let .set(_, requested, _, _) where isConfirmed:
             requested
+
         default:
             nil
         }

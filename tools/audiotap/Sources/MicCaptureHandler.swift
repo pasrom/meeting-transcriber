@@ -14,15 +14,9 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 ///
 /// Public API (`start`/`stop`/`currentLevelDBFS`) is called from the main actor.
 ///
-/// Mutable state is split by owner. `session`, `configChangeObserver` and the
-/// retry counter are confined to the main queue: a restart attempt runs on
-/// `restartQueue`, builds a candidate session from locals, and publishes nothing
-/// until the main queue adopts it with the arbiter's approval, so a stop and an
-/// adoption are totally ordered rather than racing. File creation and stale
-/// first-start cleanup take `bridgeGate.lock`, never held during engine calls.
-/// Tap callbacks check their generation before reading the file.
-/// Per-buffer level state is guarded by `LevelPublisher`. `@unchecked Sendable` reflects
-/// that this discipline isn't expressible to the compiler.
+/// Sessions are adopted on main; the arbiter gates worker and render callbacks.
+/// File creation and strict-priority writes use `bridgeGate`, never across hardware calls.
+/// Per-buffer level state is guarded by `LevelPublisher`.
 public class MicCaptureHandler: @unchecked Sendable {
     /// Builds a fresh engine session. Injectable so tests can supply one that
     /// never touches audio hardware (the CI runner has no input device) and can
@@ -30,23 +24,16 @@ public class MicCaptureHandler: @unchecked Sendable {
     /// exercised without a Bluetooth headset.
     let sessionFactory: () -> any MicEngineSessionProviding
     let safeInputFactory: (() -> any MicEngineSessionProviding)?
+    var priorityFactory: (() -> any MicEngineSessionProviding)?
+    var priorityState: MicPriorityState?
+    let prioritySavedAt = OSAllocatedUnfairLock<TimeInterval?>(initialState: nil)
     let safeInputQueue = DispatchQueue(label: "com.meetingtranscriber.audiotap.safe-mic", qos: .userInitiated)
     // Main queue only. Once switched, never use the default-route backend again.
     var usesSafeInput = false
     var startupRecoveryFollowedTimeout = false
     let savedFramesGeneration = OSAllocatedUnfairLock<Int?>(initialState: nil)
     var session: any MicEngineSessionProviding
-    /// `internal` (not `private`) so the cross-file `+Timeline` extension can
-    /// write gap-fill silence to it.
-    ///
-    /// Lock-backed because three threads touch it: it is created on the restart
-    /// queue, which runs `startEngine`, nilled on the main queue by stop and give-up
-    /// (and on the restart queue by a stale first start), and read by
-    /// the render-thread tap block for every buffer. As a plain stored property
-    /// that is a load racing a store-and-release. The getter hands out a strong
-    /// reference and the write then happens outside the lock, so a buffer
-    /// already in flight finishes against a live object instead of one the main
-    /// queue just dropped.
+    /// Shared with the timeline writer; the lock keeps in-flight file references alive.
     var outputFile: AVAudioFile? {
         get {
             outputFileLock.lock()
@@ -201,6 +188,7 @@ public class MicCaptureHandler: @unchecked Sendable {
             debugFault: debugFault,
             sessionFactory: factory,
             safeInputFactory: { SafeHALMicSession() },
+            priorityFactory: { SafeHALMicSession(exactUID: true) },
         )
     }
 
@@ -215,6 +203,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         debugFault: DebugTapFault? = nil,
         sessionFactory: @escaping () -> any MicEngineSessionProviding,
         safeInputFactory: (() -> any MicEngineSessionProviding)? = nil,
+        priorityFactory: (() -> any MicEngineSessionProviding)? = nil,
         decideRetry: @escaping @Sendable (Int) -> CaptureRestartRetryAction
             = CaptureRestartRetryPolicy.decide,
         scheduleOnMain: @escaping @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
@@ -235,6 +224,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         self.debugFault = debugFault
         self.sessionFactory = sessionFactory
         self.safeInputFactory = safeInputFactory
+        self.priorityFactory = priorityFactory ?? safeInputFactory ?? sessionFactory
         session = sessionFactory()
     }
 
@@ -348,6 +338,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         // format (issue #379); Swift can't catch that. Build the tap block, then
         // install it through the ObjC shim so a raise becomes a recoverable throw.
         // swiftlint:disable closure_parameter_position closure_body_length
+        let strictPriority = priorityState != nil
         var hasSavedFrames = false
         let tapBlock: AVAudioNodeTapBlock = {
             [weak self] buffer, when in
@@ -355,6 +346,11 @@ public class MicCaptureHandler: @unchecked Sendable {
             guard let self, self.arbiter.withLock({ $0.permitsBuffer(generation: generation) }),
                   !self.debugFaultWithholdsBuffer()
             else { return }
+            if strictPriority { self.bridgeGate.lock.lock() }
+            defer { if strictPriority { self.bridgeGate.lock.unlock() } }
+            guard !strictPriority || self.arbiter.withLock({ $0.permitsBuffer(generation: generation) }) else {
+                return
+            }
             if self.firstFrameTime == 0 {
                 self.firstFrameTime = self.timelineOriginTicks != 0 ? self.timelineOriginTicks : mach_absolute_time()
             }
@@ -388,9 +384,12 @@ public class MicCaptureHandler: @unchecked Sendable {
                 } else {
                     saved = try self.writeCaptured(buffer, before: when, isMuted: isMuted)
                 }
-                if saved, !hasSavedFrames {
-                    hasSavedFrames = true
-                    self.savedFramesGeneration.withLock { $0 = generation }
+                if saved {
+                    self.prioritySavedAt.withLock { $0 = self.clock() }
+                    if !hasSavedFrames {
+                        hasSavedFrames = true
+                        self.savedFramesGeneration.withLock { $0 = generation }
+                    }
                 }
             } catch {
                 logger.warning("Mic write error: \(error.localizedDescription, privacy: .public)")
@@ -437,6 +436,10 @@ public class MicCaptureHandler: @unchecked Sendable {
     }
 
     public func stop() {
+        if priorityState != nil {
+            stopPriorityCapture()
+            return
+        }
         // Seal first, so any in-flight tap closure short-circuits before touching
         // the soon-released AVAudioFile. The arbiter also answers the question
         // that decides the rest of this method: is a restart attempt currently

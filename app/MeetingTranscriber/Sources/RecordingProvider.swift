@@ -1,10 +1,13 @@
 import AudioTapLib
 import Foundation
 
+/// Nil uses legacy selection; an empty order deliberately exhausts strict selection.
+typealias MicPriorityOrder = [String]
+
 /// Abstraction for recording, enabling mock injection in tests.
 @MainActor
 protocol RecordingProvider {
-    func start(source: RecordingSource, micDeviceUID: String?, debugLogging: Bool) throws
+    func start(source: RecordingSource, micDeviceUID: String?, micDevicePriority: MicPriorityOrder?, debugLogging: Bool) throws
     func stop() throws -> RecordingResult
 
     /// `stop()` with the file work (reading the tracks back, mixing, writing
@@ -33,6 +36,8 @@ protocol RecordingProvider {
     /// Default false so mocks that do not simulate capture failures stay quiet.
     var appCaptureGaveUp: Bool { get }
     var micCaptureGaveUp: Bool { get }
+    /// Whether this recording started with a strict microphone list.
+    var usesMicPriority: Bool { get }
 
     /// True when the microphone's give-up was a first start that did not
     /// return within its deadline (issue #778), not a failed restart. Only
@@ -104,6 +109,10 @@ extension RecordingProvider {
     }
 
     var micCaptureGaveUp: Bool {
+        false
+    }
+
+    var usesMicPriority: Bool {
         false
     }
 

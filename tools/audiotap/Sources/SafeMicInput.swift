@@ -26,9 +26,38 @@ enum SafeMicInput {
         return selected.id
     }
 
+    static func resolveExact(uid: String) throws -> AudioDeviceID {
+        let devices = try deviceIDs().compactMap { try? readDevice($0) }
+        guard let device = selectExact(devices, uid: uid) else {
+            throw SelectionError.noSafeInput
+        }
+        try validateExact(device.id, uid: uid)
+        return device.id
+    }
+
+    static func selectExact(_ devices: [Device], uid: String) -> Device? {
+        devices.first { $0.uid == uid && isAllowed($0, preferredUID: uid) }
+    }
+
+    static func catalog() -> [RankedMicDevice] {
+        guard let ids = try? deviceIDs() else { return [] }
+        return ids.compactMap { id in
+            guard let device = try? readDevice(id), isAllowed(device, preferredUID: device.uid),
+                  let name = readCFStringAudioProperty(id, kAudioObjectPropertyName) else { return nil }
+            return RankedMicDevice(uid: device.uid, name: name)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
     static func validate(_ deviceID: AudioDeviceID, preferredUID: String?) throws {
         guard deviceID != kAudioObjectUnknown,
-              isAllowed(try readDevice(deviceID), preferredUID: preferredUID) else {
+              try isAllowed(readDevice(deviceID), preferredUID: preferredUID) else {
+            throw SelectionError.noSafeInput
+        }
+    }
+
+    static func validateExact(_ deviceID: AudioDeviceID, uid: String) throws {
+        let device = try readDevice(deviceID)
+        guard device.uid == uid, isAllowed(device, preferredUID: uid) else {
             throw SelectionError.noSafeInput
         }
     }
@@ -40,8 +69,10 @@ enum SafeMicInput {
         switch device.transport {
         case kAudioDeviceTransportTypeBuiltIn:
             return true
+
         case kAudioDeviceTransportTypeUSB:
             return preferredUID == device.uid
+
         default:
             return false
         }
@@ -51,15 +82,11 @@ enum SafeMicInput {
         var preferred: Device?
         var builtIn: Device?
         for device in devices where isAllowed(device, preferredUID: preferredUID) {
-            if device.uid == preferredUID {
-                if preferred == nil || deviceOrder(device, preferred!) {
-                    preferred = device
-                }
+            if device.uid == preferredUID, preferred.map({ deviceOrder(device, $0) }) ?? true {
+                preferred = device
             }
-            if device.transport == kAudioDeviceTransportTypeBuiltIn {
-                if builtIn == nil || deviceOrder(device, builtIn!) {
-                    builtIn = device
-                }
+            if device.transport == kAudioDeviceTransportTypeBuiltIn, builtIn.map({ deviceOrder(device, $0) }) ?? true {
+                builtIn = device
             }
         }
         return preferred ?? builtIn
@@ -73,21 +100,22 @@ enum SafeMicInput {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
+            mElement: kAudioObjectPropertyElementMain,
         )
         let system = AudioObjectID(kAudioObjectSystemObject)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr,
-              size % UInt32(MemoryLayout<AudioDeviceID>.size) == 0 else {
+              size.isMultiple(of: UInt32(MemoryLayout<AudioDeviceID>.size)) else {
             throw SelectionError.propertyUnavailable
         }
         guard size > 0 else { return [] }
         var ids = [AudioDeviceID](repeating: kAudioObjectUnknown, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
         let status = ids.withUnsafeMutableBytes { bytes in
-            AudioObjectGetPropertyData(system, &address, 0, nil, &size, bytes.baseAddress!)
+            guard let baseAddress = bytes.baseAddress else { return kAudioHardwareUnspecifiedError }
+            return AudioObjectGetPropertyData(system, &address, 0, nil, &size, baseAddress)
         }
         guard status == noErr,
-              size % UInt32(MemoryLayout<AudioDeviceID>.size) == 0,
+              size.isMultiple(of: UInt32(MemoryLayout<AudioDeviceID>.size)),
               Int(size) <= ids.count * MemoryLayout<AudioDeviceID>.size else {
             throw SelectionError.propertyUnavailable
         }
@@ -103,11 +131,11 @@ enum SafeMicInput {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyStreams,
             mScope: kAudioObjectPropertyScopeInput,
-            mElement: kAudioObjectPropertyElementMain
+            mElement: kAudioObjectPropertyElementMain,
         )
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr,
-              size % UInt32(MemoryLayout<AudioStreamID>.size) == 0 else {
+              size.isMultiple(of: UInt32(MemoryLayout<AudioStreamID>.size)) else {
             throw SelectionError.propertyUnavailable
         }
         return Device(id: id, uid: uid, transport: transport, isAlive: alive != 0, hasInput: size > 0)
@@ -117,7 +145,7 @@ enum SafeMicInput {
         var address = AudioObjectPropertyAddress(
             mSelector: selector,
             mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
+            mElement: kAudioObjectPropertyElementMain,
         )
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)

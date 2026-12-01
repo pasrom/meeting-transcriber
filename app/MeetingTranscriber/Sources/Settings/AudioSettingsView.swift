@@ -1,31 +1,22 @@
+import AudioTapLib
 import AVFoundation
 import SwiftUI
 
 struct AudioSettingsView: View {
     @Bindable var settings: AppSettings
     @State private var audioDevices: [(id: String, name: String)] = []
+    @State private var rankedDevices: [RankedMicDevice] = []
+    @State private var catalogGeneration = 0
+    @State private var catalogLoaded = false
 
     var body: some View {
         Form {
             Section("Microphone") {
                 Toggle("No Microphone (app audio only)", isOn: $settings.noMic)
 
-                if !settings.noMic {
-                    Picker("Microphone", selection: $settings.micDeviceUID) {
-                        Text("System Default").tag("")
-                        ForEach(audioDevices, id: \.id) { device in
-                            Text(device.name).tag(device.id)
-                        }
-                    }
-                    .onAppear { refreshAudioDevices() }
-
-                    Toggle("Start Recordings with Mic Muted", isOn: $settings.startRecordingsMicMuted)
-                        .accessibilityIdentifier(A11yID.startRecordingsMicMutedToggle)
-                        .help("Your voice stays out of app recordings until you unmute. Microphone-only recordings always start unmuted.")
-
-                    MicMuteHotkeyRow(hotkey: $settings.micMuteHotkey)
-                }
+                microphoneControls
             }
+            .onAppear { refreshAudioDevices() }
 
             VoiceActivityDetectionSection(settings: settings)
 
@@ -36,6 +27,40 @@ struct AudioSettingsView: View {
         .formStyle(.grouped)
     }
 
+    @ViewBuilder private var microphoneControls: some View {
+        if !settings.noMic {
+            Toggle("Use microphone priority", isOn: $settings.micDevicePriorityEnabled)
+                .accessibilityIdentifier(A11yID.micPriorityToggle)
+                .disabled(!catalogLoaded && !settings.micDevicePriorityEnabled)
+                .onChange(of: settings.micDevicePriorityEnabled) { _, enabled in
+                    if enabled && settings.micDevicePriority == nil {
+                        let selected = settings.micDeviceUID
+                        settings.micDevicePriority = rankedDevices.contains { $0.uid == selected }
+                            ? [selected] : []
+                    }
+                }
+
+            if settings.micDevicePriorityEnabled {
+                MicPriorityControls(priority: Binding(
+                    get: { settings.micDevicePriority ?? [] },
+                    set: { settings.micDevicePriority = $0 },
+                ), devices: rankedDevices, refresh: refreshAudioDevices)
+            } else {
+                Picker("Microphone", selection: $settings.micDeviceUID) {
+                    Text("System Default").tag("")
+                    ForEach(audioDevices, id: \.id) { device in
+                        Text(device.name).tag(device.id)
+                    }
+                }
+            }
+
+            Toggle("Start Recordings with Mic Muted", isOn: $settings.startRecordingsMicMuted)
+                .accessibilityIdentifier(A11yID.startRecordingsMicMutedToggle)
+                .help("Your voice stays out of app recordings until you unmute. Microphone-only recordings always start unmuted.")
+            MicMuteHotkeyRow(hotkey: $settings.micMuteHotkey)
+        }
+    }
+
     private func refreshAudioDevices() {
         let session = AVCaptureDevice.DiscoverySession(
             deviceTypes: [.microphone, .external],
@@ -43,6 +68,84 @@ struct AudioSettingsView: View {
             position: .unspecified,
         )
         audioDevices = session.devices.map { (id: $0.uniqueID, name: $0.localizedName) }
+        catalogLoaded = false
+        catalogGeneration += 1
+        let generation = catalogGeneration
+        Task {
+            let devices = await Task.detached { RankedMicDevice.available() }.value
+            guard generation == catalogGeneration else { return }
+            rankedDevices = devices
+            catalogLoaded = true
+        }
+    }
+}
+
+/// Independent of discovery and persistence so it can be hosted without audio.
+struct MicPriorityControls: View {
+    @Binding var priority: [String]
+    let devices: [RankedMicDevice]
+    let refresh: () -> Void
+    @State private var deviceToAdd = ""
+
+    var body: some View {
+        Text("Only listed built-in or USB microphones can be used, in order. Bluetooth and System Default are not used.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        ForEach(Array(priority.enumerated()), id: \.offset) { index, uid in
+            let name = devices.first { $0.uid == uid }?.name ?? "\(uid) (disconnected)"
+            HStack {
+                Text("\(index + 1). \(name)")
+                Spacer()
+                Button("Move up") { move(uid, by: -1) }
+                    .disabled(index == 0)
+                    .accessibilityLabel("Move \(name) up")
+                    .accessibilityIdentifier(A11yID.micPriorityUp(index))
+                Button("Move down") { move(uid, by: 1) }
+                    .disabled(index == priority.count - 1)
+                    .accessibilityLabel("Move \(name) down")
+                    .accessibilityIdentifier(A11yID.micPriorityDown(index))
+                Button("Remove") {
+                    if let current = priority.firstIndex(of: uid) { priority.remove(at: current) }
+                }
+                .accessibilityLabel("Remove \(name)")
+                .accessibilityIdentifier(A11yID.micPriorityRemove(index))
+            }
+        }
+        HStack {
+            Picker("Add microphone", selection: $deviceToAdd) {
+                Text("Select a microphone").tag("")
+                ForEach(devices.filter { !priority.contains($0.uid) }, id: \.uid) { device in
+                    Text(device.name).tag(device.uid)
+                }
+            }
+            .accessibilityIdentifier(A11yID.micPriorityPicker)
+            Button("Add") {
+                guard !deviceToAdd.isEmpty, !priority.contains(deviceToAdd),
+                      devices.contains(where: { $0.uid == deviceToAdd }) else { return }
+                priority.append(deviceToAdd)
+                deviceToAdd = ""
+            }
+            .disabled(deviceToAdd.isEmpty || priority.contains(deviceToAdd)
+                || !devices.contains { $0.uid == deviceToAdd })
+            .accessibilityIdentifier(A11yID.micPriorityAdd)
+            Button("Refresh") {
+                refresh()
+                deviceToAdd = ""
+            }
+            .help("Refresh available microphones")
+            .accessibilityIdentifier(A11yID.micPriorityRefresh)
+        }
+        if priority.isEmpty {
+            Text("No microphones listed. Microphone capture cannot start in priority mode.")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func move(_ uid: String, by offset: Int) {
+        guard let current = priority.firstIndex(of: uid) else { return }
+        let target = current + offset
+        guard priority.indices.contains(target) else { return }
+        priority.swapAt(current, target)
     }
 }
 

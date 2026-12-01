@@ -10,7 +10,7 @@ final class StopCountingRecorder: RecordingProvider {
     private(set) var syncStops = 0
     private(set) var offMainStops = 0
 
-    func start(source _: RecordingSource, micDeviceUID _: String?, debugLogging _: Bool) {
+    func start(source _: RecordingSource, micDeviceUID _: String?, micDevicePriority _: MicPriorityOrder?, debugLogging _: Bool) {
         startCalled = true
     }
 
@@ -67,7 +67,7 @@ final class SlowMixRecorder: RecordingProvider {
     /// captured nothing.
     var stopError: RecorderError?
 
-    func start(source _: RecordingSource, micDeviceUID _: String?, debugLogging _: Bool) {}
+    func start(source _: RecordingSource, micDeviceUID _: String?, micDevicePriority _: MicPriorityOrder?, debugLogging _: Bool) {}
 
     func stop() throws -> RecordingResult {
         mixesStarted += 1

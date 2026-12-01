@@ -55,6 +55,22 @@ final class PermissionsController {
         self.probe = probe
     }
 
+    convenience init(notifier: any AppNotifying, settings: AppSettings) {
+        self.init(notifier: notifier) { [settings] in
+            await PermissionHealthCheck.runLive(probeMicrophone: !settings.micDevicePriorityEnabled)
+        }
+    }
+
+    func recordingHealthCheck(settings: AppSettings) -> () async -> HealthCheckResult {
+        { [self, settings] in
+            if settings.micDevicePriorityEnabled {
+                return await PermissionHealthCheck.runLive(probeMicrophone: false)
+            }
+            if let health { return health }
+            return await PermissionHealthCheck.runLive()
+        }
+    }
+
     /// Store the latest health result and notify on a newly-appeared problem
     /// set. A repeated identical problem set is deduped (no re-notify); a
     /// recovery to healthy clears the dedup memory so the next problem notifies.

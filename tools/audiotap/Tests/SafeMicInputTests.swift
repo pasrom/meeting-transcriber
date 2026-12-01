@@ -5,7 +5,7 @@ import XCTest
 final class SafeMicInputTests: XCTestCase {
     private func device(
         _ id: AudioDeviceID, _ uid: String, _ transport: UInt32,
-        alive: Bool = true, input: Bool = true
+        alive: Bool = true, input: Bool = true,
     ) -> SafeMicInput.Device {
         SafeMicInput.Device(id: id, uid: uid, transport: transport, isAlive: alive, hasInput: input)
     }
@@ -29,7 +29,7 @@ final class SafeMicInputTests: XCTestCase {
             device(1, "usb", kAudioDeviceTransportTypeUSB),
         ]
         XCTAssertEqual(SafeMicInput.select(devices, preferredUID: nil)?.id, 4)
-        XCTAssertEqual(SafeMicInput.select(devices.reversed().map { $0 }, preferredUID: "missing")?.id, 4)
+        XCTAssertEqual(SafeMicInput.select(devices.reversed().map(\.self), preferredUID: "missing")?.id, 4)
         XCTAssertNil(SafeMicInput.select([devices[3]], preferredUID: nil))
     }
 
@@ -49,6 +49,19 @@ final class SafeMicInputTests: XCTestCase {
             XCTAssertEqual(SafeMicInput.select([unsafe, builtIn], preferredUID: "preferred")?.id, 2)
             XCTAssertNil(SafeMicInput.select([unsafe], preferredUID: "preferred"))
         }
+    }
+
+    func testStrictSelectionNeverSubstitutesBuiltInOrBluetooth() {
+        let devices = [
+            device(1, "built-in", kAudioDeviceTransportTypeBuiltIn),
+            device(2, "bluetooth", kAudioDeviceTransportTypeBluetooth),
+            device(3, "usb", kAudioDeviceTransportTypeUSB),
+            device(4, "gone", kAudioDeviceTransportTypeUSB, alive: false),
+        ]
+        XCTAssertNil(SafeMicInput.selectExact(devices, uid: "missing"))
+        XCTAssertNil(SafeMicInput.selectExact(devices, uid: "bluetooth"))
+        XCTAssertNil(SafeMicInput.selectExact(devices, uid: "gone"))
+        XCTAssertEqual(SafeMicInput.selectExact(devices, uid: "usb")?.id, 3)
     }
 
     func testDeadOutputOnlyAndUnidentifiedDevicesAreRejected() {

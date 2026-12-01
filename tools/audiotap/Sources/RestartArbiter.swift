@@ -209,6 +209,21 @@ struct RestartArbiter: Equatable {
         return true
     }
 
+    /// Strict-priority attempts are independent hardware sessions. Superseding
+    /// one invalidates its callbacks before another worker is launched.
+    mutating func nextPriorityAttempt() -> Int? {
+        guard phase != .stopped else { return nil }
+        generation += 1
+        firstStart = false
+        recoverable = false
+        phase = .attemptInFlight(generation: generation)
+        return generation
+    }
+
+    mutating func finishPriority() {
+        if phase != .stopped { phase = .gaveUp }
+    }
+
     mutating func handle(_ event: Event) -> Action {
         switch (phase, event) {
         case (.idle, .startSucceeded), (.capturing, .startSucceeded):

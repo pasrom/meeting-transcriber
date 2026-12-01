@@ -34,6 +34,7 @@ class MockRecorder: RecordingProvider {
     /// dropped argument fails an equality assertion rather than passing silently.
     var capturedSource: RecordingSource?
     var capturedMicDeviceUID: String?
+    var capturedMicDevicePriority: MicPriorityOrder?
 
     /// Per-channel level overrides for asymmetric-silence tests. Both default to -120
     /// (silence) so existing tests that don't touch these see the same behavior as
@@ -43,6 +44,7 @@ class MockRecorder: RecordingProvider {
     /// Whether a channel's capture restart was abandoned (issue #588). Default
     /// false, matching the protocol's default, so existing tests are unaffected.
     var micCaptureGaveUp = false
+    var usesMicPriority = false
     var appCaptureGaveUp = false
     /// Whether the microphone's first start timed out (issue #778). Default
     /// false, matching the protocol's default.
@@ -91,10 +93,11 @@ class MockRecorder: RecordingProvider {
     var micDelay: TimeInterval = 0
     var micMuteIntervals: [MicMuteInterval] = []
 
-    func start(source: RecordingSource, micDeviceUID: String?, debugLogging _: Bool) {
+    func start(source: RecordingSource, micDeviceUID: String?, micDevicePriority: MicPriorityOrder?, debugLogging _: Bool) {
         startCalled = true
         capturedSource = source
         capturedMicDeviceUID = micDeviceUID
+        capturedMicDevicePriority = micDevicePriority
         startedMicMuted = muteFromStart
         if muteFromStart { isMicMuted = true }
     }
@@ -124,7 +127,7 @@ class MockRecorder: RecordingProvider {
 /// across into each other.
 @MainActor
 final class ThrowingRecorder: RecordingProvider {
-    func start(source _: RecordingSource, micDeviceUID _: String?, debugLogging _: Bool) throws {
+    func start(source _: RecordingSource, micDeviceUID _: String?, micDevicePriority _: MicPriorityOrder?, debugLogging _: Bool) throws {
         throw RecorderError.noAudioData
     }
 

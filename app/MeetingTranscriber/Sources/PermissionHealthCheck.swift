@@ -489,9 +489,27 @@ enum PermissionHealthCheck {
         )
     }
 
-    static func runLive() async -> HealthCheckResult {
+    static func microphoneHealth(
+        priorityMode: Bool,
+        authStatus: AVAuthorizationStatus,
+        probe: () async -> PermissionStatus,
+    ) async -> PermissionStatus {
+        if priorityMode {
+            return checkMicrophone(authStatus: authStatus, probeSucceeds: true)
+        }
+        return await probe()
+    }
+
+    static func runLive(probeMicrophone: Bool = true) async -> HealthCheckResult {
         let sr = checkScreenRecordingLive()
-        let mic = await checkMicrophoneLive()
+        // A default-device engine would defeat strict microphone selection.
+        // In that mode only check authorization; capture reports device failures.
+        let mic = await microphoneHealth(
+            priorityMode: !probeMicrophone,
+            authStatus: AVCaptureDevice.authorizationStatus(for: .audio),
+        ) {
+            await checkMicrophoneLive()
+        }
         let ax = checkAccessibilityLive()
         let result = overallHealth(screenRecording: sr, microphone: mic, accessibility: ax)
         if !result.isHealthy {
