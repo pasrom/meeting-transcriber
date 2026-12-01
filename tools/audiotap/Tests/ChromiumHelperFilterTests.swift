@@ -68,6 +68,7 @@ final class ChromiumHelperFilterTests: XCTestCase {
         let selection = ChromiumHelperFilter.select([100, 400, 300, 200, 500], includeRenderers: true, arguments: cometArguments)
         XCTAssertEqual(selection.kept, [100, 400, 200])
         XCTAssertEqual(selection.dropped, [300, 500])
+        XCTAssertEqual(selection.keptRenderers, [400], "the kept renderers are what the tap log line names")
     }
 
     func testLeavesTheSetAloneWithoutAnAudioService() {
