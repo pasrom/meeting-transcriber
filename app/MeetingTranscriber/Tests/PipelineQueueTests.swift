@@ -1934,7 +1934,9 @@ final class PipelineQueueTests: XCTestCase {
         )
     }
 
-    private func makeDualSourceJob(title: String, micDelay: TimeInterval = 0) throws -> PipelineJob {
+    private func makeDualSourceJob(
+        title: String, micDelay: TimeInterval = 0, participants: [String] = [],
+    ) throws -> PipelineJob {
         let audioPath = try createTestAudioFile(in: tmpDir)
         let appPath = tmpDir.appendingPathComponent("app_audio.wav")
         let micPath = tmpDir.appendingPathComponent("mic_audio.wav")
@@ -1945,6 +1947,7 @@ final class PipelineQueueTests: XCTestCase {
         return PipelineJob(
             meetingTitle: title, appName: "Teams",
             mixPath: audioPath, appPath: appPath, micPath: micPath, micDelay: micDelay,
+            participants: participants,
         )
     }
 
@@ -4452,6 +4455,67 @@ final class PipelineQueueTests: XCTestCase {
         XCTAssertTrue(finalTranscript.contains("] Bob: Second"), "Second remote speaker must survive into the transcript")
     }
 
+    // MARK: - Participant pre-match at both callers (issue #1063)
+
+    /// Drive a dual-source job with the roster ["Speaker B", "Speaker A"] to
+    /// `.speakerNamingPending`. Each track yields one 10 s cluster; the speaker
+    /// database knows the mic voice as Speaker B, so the app cluster is the
+    /// one unnamed cluster and Speaker A the one name left.
+    private func makeRosterJobAtNamingPending() async throws -> (PipelineQueue, UUID) {
+        let dbPath = tmpDir.appendingPathComponent("prematch-speakers.json")
+        SpeakerMatcher(dbPath: dbPath).saveDB([StoredSpeaker(name: "Speaker B", embeddings: [[0, 1, 0]])])
+        let matcherFactory = { SpeakerMatcher(dbPath: dbPath) }
+        let engine = MockEngine()
+        engine.segmentsToReturn = [TimestampedSegment(start: 0, end: 10, text: "Hello")]
+        let pQueue = PipelineQueue(
+            engine: engine,
+            diarizationFactory: { TrackAwareDiarization() },
+            protocolGeneratorFactory: { MockProtocolGen() },
+            outputDir: tmpDir,
+            logDir: tmpDir,
+            diarizeEnabled: true,
+            speakerMatcherFactory: matcherFactory,
+        )
+        try pQueue.enqueue(makeDualSourceJob(title: "Roster", participants: ["Speaker B", "Speaker A"]))
+        let jobID = try XCTUnwrap(pQueue.jobs.first?.id)
+        let pending = XCTestExpectation(description: "speakerNamingPending")
+        pQueue.onJobStateChange = { _, _, newState in
+            if newState == .speakerNamingPending { pending.fulfill() }
+        }
+        await pQueue.processNext()
+        await fulfillment(of: [pending], timeout: 10)
+        return (pQueue, jobID)
+    }
+
+    /// First pass (`resolveSpeakerNames`): the left-over roster name is
+    /// pre-filled for the one unnamed cluster.
+    func testFirstNamingPassPreFillsTheLeftOverParticipant() async throws {
+        let (pQueue, jobID) = try await makeRosterJobAtNamingPending()
+
+        let mapping = try XCTUnwrap(pQueue.speakerNamingDataByJob[jobID]?.mapping)
+        XCTAssertEqual(mapping, ["M_SPEAKER_0": "Speaker B", "R_SPEAKER_0": "Speaker A"])
+    }
+
+    /// Late re-run (`buildNamingData`): the naming data rebuilt from a fresh
+    /// diarization gets the same pre-fill.
+    func testLateRerunPreFillsTheLeftOverParticipant() async throws {
+        let (pQueue, jobID) = try await makeRosterJobAtNamingPending()
+
+        var rerunMapping: [String: String] = [:]
+        pQueue.speakerNamingHandler = { data in
+            rerunMapping = data.mapping
+            return .skipped
+        }
+        let done = XCTestExpectation(description: "done after rerun")
+        pQueue.onJobStateChange = { _, _, newState in
+            if newState == .done { done.fulfill() }
+        }
+        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(2))
+        await fulfillment(of: [done], timeout: 60)
+
+        XCTAssertEqual(rerunMapping, ["M_SPEAKER_0": "Speaker B", "R_SPEAKER_0": "Speaker A"])
+    }
+
     /// The re-run rewrite happens before the dialog result is known, so a
     /// re-run followed by SKIP (accept auto-names) must also carry the new
     /// segmentation into the saved transcript — the rewrite must not depend on
@@ -5735,6 +5799,25 @@ final class PipelineQueueTests: XCTestCase {
         XCTAssertTrue(
             slug.lowercased().contains("daily") && slug.lowercased().contains("standup"),
             "Slug should still encode the title for human-readable filenames",
+        )
+    }
+}
+
+/// One 10 s cluster per track, with a different voice on each so the two
+/// stay apart (the echo checks compare app and mic voices).
+private struct TrackAwareDiarization: DiarizationProvider {
+    let isAvailable = true
+    let mode: DiarizerMode = .offline
+
+    func run(audioPath: URL, numSpeakers _: Int?, meetingTitle _: String) -> DiarizationResult {
+        // The pipeline hands the diarizer `mic_16k.wav` (first pass) or
+        // `<slug>_mic_16k.wav` (re-run); a title holding "mic" must not count.
+        let isMic = audioPath.lastPathComponent.hasSuffix("mic_16k.wav")
+        return DiarizationResult(
+            segments: [.init(start: 0, end: 10, speaker: "SPEAKER_0")],
+            speakingTimes: ["SPEAKER_0": 10],
+            autoNames: [:],
+            embeddings: ["SPEAKER_0": isMic ? [0, 1, 0] : [1, 0, 0]],
         )
     }
 }

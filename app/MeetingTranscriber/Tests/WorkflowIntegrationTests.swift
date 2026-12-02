@@ -107,6 +107,7 @@ final class WorkflowIntegrationTests: XCTestCase {
         notionExportConfiguration: NotionExportConfiguration? = nil,
         notionExportResolution: NotionExportResolution? = nil,
         notionExportResolutionProvider: (() -> NotionExportResolution)? = nil,
+        speakerMatcherFactory: @escaping () -> SpeakerMatcher = PipelineQueue.throwawayMatcherFactory(),
     ) throws -> (Harness, TransitionCollector) {
         let engine = MockEngine()
         engine.segmentsToReturn = [
@@ -146,6 +147,7 @@ final class WorkflowIntegrationTests: XCTestCase {
             includeFullTranscriptInProtocol: includeFullTranscriptInProtocol,
             saveRawTranscriptSeparately: saveRawTranscriptSeparately,
             transcriptOutputOptionsProvider: transcriptOutputOptionsProvider,
+            speakerMatcherFactory: speakerMatcherFactory,
             notionExportConfigurationProvider: exportConfigurationProvider,
         )
 
@@ -930,14 +932,21 @@ final class WorkflowIntegrationTests: XCTestCase {
         XCTAssertEqual(exports.first?.tags, [], "No speaker or fixed tags are exported by default")
     }
 
+    /// In the headless run the names come from the matcher: the database
+    /// knows Alice's voice, and Bob is the one participant left for the one
+    /// unnamed speaker, so the pre-match fills him in.
     func testDirectDiarizationExportsStructuredSpeakerTagsWithoutNamingDialog() async throws {
         for headless in [false, true] {
             let exporter = StubNotionExporter(result: NotionPageResult(pageID: "page-1"))
+            let dbPath = tmpDir.appendingPathComponent("speakers-\(headless).json")
+            SpeakerMatcher(dbPath: dbPath).saveDB([StoredSpeaker(name: "Alice", embeddings: [[1, 0, 0]])])
+            let matcherFactory = { SpeakerMatcher(dbPath: dbPath) }
             let (harness, _) = try makeHarness(
                 diarizeEnabled: true,
                 notionExportConfiguration: NotionExportConfiguration(
                     exporter: exporter, databaseID: "database-1", speakerTagsEnabled: true,
                 ),
+                speakerMatcherFactory: matcherFactory,
             )
             harness.diarization.resultToReturn = DiarizationResult(
                 segments: [

@@ -483,10 +483,12 @@ final class AccidentalNamingAcceptTests: XCTestCase {
 
     // MARK: - Why the centroid quality filter does not contain the damage
 
-    /// The 3 s `minSpeakingTimeForCentroid` filter guards only the centroid.
-    /// The recent-samples FIFO is appended unconditionally, and matching takes
-    /// the *closer* of the two anchors — so a short, wrong-voice confirmation
-    /// still becomes a live match anchor for subsequent meetings.
+    /// In the speaker database the 3 s `minSpeakingTimeForCentroid` filter
+    /// guards only the centroid (it also gates the participant pre-match,
+    /// which writes nothing there). The recent-samples FIFO is appended
+    /// unconditionally, and matching takes the *closer* of the two anchors,
+    /// so a short, wrong-voice confirmation still becomes a live match anchor
+    /// for subsequent meetings.
     func testShortConfirmationStillEntersSampleFIFO() throws {
         let existing = StoredSpeaker(
             name: "Alice",

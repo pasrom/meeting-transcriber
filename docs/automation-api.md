@@ -676,14 +676,18 @@ prefix, and bleed that starts later is not seen.
     { "label": "Speaker 1", "suggested": "Alice", "speakingSeconds": 412.5 },
     { "label": "Speaker 2", "suggested": "Speaker 2", "speakingSeconds": 88.0 }
   ],
-  "participants": ["Alice", "Bob"]
+  "participants": ["Alice", "Bob", "Carol"]
 }
 ```
 
-`suggested` is the auto-name match (falling back to the label itself when no
-known voice matched). `participants` are the meeting attendees read via
-accessibility, when available. Embeddings and audio are deliberately excluded
-(they are large and carry PII).
+`suggested` is the auto-name match, falling back to the label itself when no
+known voice matched. It can also carry the one meeting participant left over:
+when exactly one unnamed speaker with at least 3 s of speech remains, exactly
+one participant is not yet assigned, and a participant name is already on a
+voice-matched speaker with at least 3 s of speech. In the example two
+participants are left, so Speaker 2 keeps its label. `participants` are the
+meeting attendees read via accessibility, when available. Embeddings and audio
+are deliberately excluded (they are large and carry PII).
 
 ### WatchStatusDTO
 
