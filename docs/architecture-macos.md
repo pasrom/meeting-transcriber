@@ -736,7 +736,7 @@ When dual-source recording (app + mic) is available:
 1. Transcribe app/mic tracks separately → "Remote" / micLabel segments
 2. Diarize app track and mic track separately via FluidAudio
 3. `mergeDualTrackDiarization()` — prefix speaker IDs (`R_` for remote, `M_` for local), merge segments by time
-4. `preMatchParticipants()` — heuristic assignment of Teams participants to unmatched speakers by speaking time
+4. `preMatchParticipants()`: pre-fills the one Teams participant name left over, only when a roster name is already on a voice-matched speaker with at least 3 s of speech and exactly one unnamed cluster with at least 3 s of speech meets exactly one unused name, on any track; shorter clusters are neither counted nor named (issue #1063)
 5. Speaker naming UI — all speakers editable with participant suggestions
 6. `assignSpeakersDualTrack()` — app segments matched against app diarization, mic segments against mic diarization
 

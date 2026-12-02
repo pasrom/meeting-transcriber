@@ -15,8 +15,10 @@ class SpeakerMatcher {
     /// fallback because the centroid is the primary anchor now).
     static let maxRecentSamples = 3
     /// Minimum total speaking time (seconds) for an embedding to be folded
-    /// into the centroid. Short snippets are still kept as fallback samples
-    /// but don't pollute the running average.
+    /// into the centroid; shorter snippets stay as fallback samples only. The
+    /// participant pre-match uses the same bar: a shorter cluster takes no
+    /// participant name, is not counted, and when voice-matched does not
+    /// vouch for the roster (`preMatchParticipants`).
     static let minSpeakingTimeForCentroid: TimeInterval = 3.0
     /// Process-wide lock for read-modify-write sequences against
     /// `speakers.json`. The RPC handlers, the pipeline-job confirmation
@@ -532,48 +534,49 @@ class SpeakerMatcher {
         }
     }
 
-    /// Pre-assign participant names to unmatched speakers by speaking time.
-    /// When unmatched remote speaker count == unmatched participant count,
-    /// assign by descending speaking time order.
-    /// This is a heuristic — the naming popup lets users correct mistakes.
+    /// Pre-fill the one participant name that is left over. Fills only when
+    /// a roster name is already on a voice-matched cluster with at least
+    /// `minSpeakingTimeForCentroid` of speech (a roster with none may be other
+    /// window text, and a shorter match is too weak to vouch for it) and
+    /// exactly one unnamed cluster with that much speech meets exactly one
+    /// unused name, on any track. Shorter unnamed clusters are neither
+    /// counted nor named; a label without a speaking time counts as 0.
+    /// Anything else is a guess, so the mapping comes back unchanged. The
+    /// naming dialog still offers every participant (issue #1063).
+    ///
+    /// Known residuals: the user's own roster entry spelled unlike their
+    /// voice profile, or an invitee who never spoke, can be the one name left
+    /// and go to a long noise or echo cluster; and a scraped two-row list
+    /// that happens to hold a matched colleague's name opens the guard.
     ///
     /// - Parameters:
     ///   - mapping: Current label → name mapping (from `match()`)
     ///   - speakingTimes: Speaking time per label
     ///   - participants: Meeting participant names (e.g. from Teams)
-    ///   - excludeLabels: Labels to exclude (e.g. mic speaker already identified)
-    /// - Returns: Updated mapping with participants pre-assigned
+    /// - Returns: The mapping, with at most one participant pre-filled
     static func preMatchParticipants(
         mapping: [String: String],
         speakingTimes: [String: TimeInterval],
         participants: [String],
-        excludeLabels: Set<String> = [],
     ) -> [String: String] {
-        // Find unmatched labels: name equals raw label (not yet named) and not excluded
-        let unmatchedLabels = mapping.keys.filter { label in
-            mapping[label] == label && !excludeLabels.contains(label)
-        }
-
-        // Find unused participants: not already assigned as a value in mapping
+        // Names a voice match put on a cluster long enough to trust.
+        let matchedNames = Set(mapping.filter { label, name in
+            label != name && (speakingTimes[label] ?? 0) >= minSpeakingTimeForCentroid
+        }.values)
+        guard participants.contains(where: matchedNames.contains) else { return mapping }
         let usedNames = Set(mapping.values)
-        let unusedParticipants = participants.filter { !usedNames.contains($0) }
 
-        // Only assign when counts match exactly
-        guard unmatchedLabels.count == unusedParticipants.count,
-              !unmatchedLabels.isEmpty else {
+        let unmatchedLabels = mapping.keys.filter { label in
+            mapping[label] == label && (speakingTimes[label] ?? 0) >= minSpeakingTimeForCentroid
+        }
+        let unusedParticipants = participants.filter { !usedNames.contains($0) }
+        guard unmatchedLabels.count == 1, unusedParticipants.count == 1,
+              let label = unmatchedLabels.first, let participant = unusedParticipants.first else {
             return mapping
         }
 
-        // Sort unmatched labels by speaking time descending
-        let sortedLabels = unmatchedLabels.sorted { a, b in
-            (speakingTimes[a] ?? 0) > (speakingTimes[b] ?? 0)
-        }
-
         var updated = mapping
-        for (label, participant) in zip(sortedLabels, unusedParticipants) {
-            updated[label] = participant
-        }
-
+        updated[label] = participant
         return updated
     }
 

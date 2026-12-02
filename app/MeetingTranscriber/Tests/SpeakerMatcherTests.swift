@@ -502,99 +502,181 @@ final class SpeakerMatcherTests: XCTestCase {
 
     // MARK: - Pre-match participants
 
-    func testPreMatchParticipants_exactMatch() {
-        // 2 unmatched speakers, 2 participants → assigns by speaking time
-        let mapping: [String: String] = [
-            "SPEAKER_0": "SPEAKER_0",
-            "SPEAKER_1": "SPEAKER_1",
-        ]
-        let speakingTimes: [String: TimeInterval] = [
-            "SPEAKER_0": 30.0,
-            "SPEAKER_1": 90.0,
-        ]
-        let participants = ["Alice", "Speaker C"]
+    /// One voice-matched roster name, one unnamed cluster, one name left:
+    /// the left-over name goes to the cluster.
+    func testPreMatchParticipants_fillsTheOneLeftOverName() {
+        let mapping = ["SPEAKER_0": "Speaker A", "SPEAKER_1": "SPEAKER_1"]
 
         let result = SpeakerMatcher.preMatchParticipants(
             mapping: mapping,
-            speakingTimes: speakingTimes,
-            participants: participants,
+            speakingTimes: ["SPEAKER_0": 60, "SPEAKER_1": 30],
+            participants: ["Speaker A", "Speaker C"],
         )
 
-        // SPEAKER_1 spoke more → gets first participant (Alice)
-        XCTAssertEqual(result["SPEAKER_1"], "Alice")
-        XCTAssertEqual(result["SPEAKER_0"], "Speaker C")
+        XCTAssertEqual(result, ["SPEAKER_0": "Speaker A", "SPEAKER_1": "Speaker C"])
     }
 
-    func testPreMatchParticipants_countMismatch() {
-        // 2 unmatched, 3 participants → no change
-        let mapping: [String: String] = [
-            "SPEAKER_0": "SPEAKER_0",
-            "SPEAKER_1": "SPEAKER_1",
-        ]
-        let speakingTimes: [String: TimeInterval] = [
-            "SPEAKER_0": 30.0,
-            "SPEAKER_1": 90.0,
-        ]
-        let participants = ["Alice", "Speaker C", "Speaker D"]
+    /// Two unnamed clusters and two names left: which is which is a guess,
+    /// so nothing is filled (the old rule paired them by speaking time).
+    func testPreMatchParticipants_twoLeftOverNamesForTwoClustersFillNothing() {
+        let mapping = ["SPEAKER_0": "Speaker A", "SPEAKER_1": "SPEAKER_1", "SPEAKER_2": "SPEAKER_2"]
 
         let result = SpeakerMatcher.preMatchParticipants(
             mapping: mapping,
-            speakingTimes: speakingTimes,
-            participants: participants,
+            speakingTimes: ["SPEAKER_0": 60, "SPEAKER_1": 90, "SPEAKER_2": 30],
+            participants: ["Speaker A", "Speaker C", "Speaker D"],
         )
 
-        XCTAssertEqual(result["SPEAKER_0"], "SPEAKER_0")
-        XCTAssertEqual(result["SPEAKER_1"], "SPEAKER_1")
+        XCTAssertEqual(result, mapping)
     }
 
-    func testPreMatchParticipants_excludeLabels() {
-        // Mic speaker excluded, remaining match → assigns
-        let mapping: [String: String] = [
-            "SPEAKER_0": "Speaker A", // already matched (mic speaker)
-            "SPEAKER_1": "SPEAKER_1",
-            "SPEAKER_2": "SPEAKER_2",
-        ]
-        let speakingTimes: [String: TimeInterval] = [
-            "SPEAKER_0": 50.0,
-            "SPEAKER_1": 80.0,
-            "SPEAKER_2": 20.0,
-        ]
-        let participants = ["Speaker A", "Alice", "Speaker C"]
+    /// One unnamed cluster but two names left: which one is a guess, so
+    /// nothing is filled. The name counts must both be exactly one.
+    func testPreMatchParticipants_oneClusterWithTwoLeftOverNamesFillsNothing() {
+        let mapping = ["SPEAKER_0": "Speaker A", "SPEAKER_1": "SPEAKER_1"]
 
         let result = SpeakerMatcher.preMatchParticipants(
             mapping: mapping,
-            speakingTimes: speakingTimes,
-            participants: participants,
-            excludeLabels: ["SPEAKER_0"],
+            speakingTimes: ["SPEAKER_0": 60, "SPEAKER_1": 30],
+            participants: ["Speaker A", "Speaker C", "Speaker D"],
         )
 
-        // Speaker A is already used, so unused = [Alice, Speaker C]
-        // SPEAKER_1 spoke more → Alice, SPEAKER_2 → Speaker C
-        XCTAssertEqual(result["SPEAKER_0"], "Speaker A")
-        XCTAssertEqual(result["SPEAKER_1"], "Alice")
-        XCTAssertEqual(result["SPEAKER_2"], "Speaker C")
+        XCTAssertEqual(result, mapping)
     }
 
-    func testPreMatchParticipants_noUnmatched() {
-        // All already named → no change
-        let mapping: [String: String] = [
-            "SPEAKER_0": "Speaker A",
-            "SPEAKER_1": "Speaker B",
-        ]
-        let speakingTimes: [String: TimeInterval] = [
-            "SPEAKER_0": 50.0,
-            "SPEAKER_1": 80.0,
-        ]
-        let participants = ["Speaker A", "Speaker B"]
+    /// The guard counts only names a voice match put on a cluster. An
+    /// unnamed cluster maps to its own label, so a roster entry that happens
+    /// to read like a label is not a matched name.
+    func testPreMatchParticipants_rosterEntryEqualToAnUnnamedLabelIsNotAMatch() {
+        let mapping = ["SPEAKER_0": "SPEAKER_0"]
 
         let result = SpeakerMatcher.preMatchParticipants(
             mapping: mapping,
-            speakingTimes: speakingTimes,
-            participants: participants,
+            speakingTimes: ["SPEAKER_0": 30],
+            participants: ["SPEAKER_0", "Speaker C"],
         )
 
-        XCTAssertEqual(result["SPEAKER_0"], "Speaker A")
-        XCTAssertEqual(result["SPEAKER_1"], "Speaker B")
+        XCTAssertEqual(result, mapping)
+    }
+
+    /// A voice match on a cluster under 3 s is too weak to vouch for the
+    /// roster: it does not open the guard, so the clean one-to-one next to
+    /// it is not filled.
+    func testPreMatchParticipants_shortMatchedClusterDoesNotOpenTheGuard() {
+        let mapping = ["SPEAKER_0": "Speaker A", "SPEAKER_1": "SPEAKER_1"]
+
+        let result = SpeakerMatcher.preMatchParticipants(
+            mapping: mapping,
+            speakingTimes: ["SPEAKER_0": 1, "SPEAKER_1": 30],
+            participants: ["Speaker A", "Speaker C"],
+        )
+
+        XCTAssertEqual(result, mapping)
+    }
+
+    /// The other side of that boundary: a match on exactly 3 s opens it.
+    func testPreMatchParticipants_matchedClusterOfThreeSecondsOpensTheGuard() {
+        let mapping = ["SPEAKER_0": "Speaker A", "SPEAKER_1": "SPEAKER_1"]
+
+        let result = SpeakerMatcher.preMatchParticipants(
+            mapping: mapping,
+            speakingTimes: ["SPEAKER_0": 3.0, "SPEAKER_1": 30],
+            participants: ["Speaker A", "Speaker C"],
+        )
+
+        XCTAssertEqual(result, ["SPEAKER_0": "Speaker A", "SPEAKER_1": "Speaker C"])
+    }
+
+    /// A roster none of whose names matched a voice may not be the roster at
+    /// all (the reader can pick up any list in the meeting window), so even a
+    /// clean one-to-one is not filled.
+    func testPreMatchParticipants_rosterWithNoMatchedNameFillsNothing() {
+        let mapping = ["SPEAKER_0": "Speaker X", "SPEAKER_1": "SPEAKER_1"]
+
+        let result = SpeakerMatcher.preMatchParticipants(
+            mapping: mapping,
+            speakingTimes: ["SPEAKER_0": 60, "SPEAKER_1": 30],
+            participants: ["Product and"],
+        )
+
+        XCTAssertEqual(result, mapping)
+    }
+
+    /// The case from issue #1063: two real speakers matched by voice to names
+    /// that are not on the scraped "roster", an app cluster with 31 s, a mic
+    /// cluster with 1 s, and two strings of window text as participants. The
+    /// old rule named both clusters after the strings; nothing is filled now.
+    func testPreMatchParticipants_issueCaseFillsNothing() {
+        let mapping: [String: String] = [
+            "R_SPEAKER_1": "Speaker A",
+            "M_SPEAKER_1": "Speaker B",
+            "R_SPEAKER_2": "R_SPEAKER_2",
+            "M_SPEAKER_2": "M_SPEAKER_2",
+        ]
+
+        let result = SpeakerMatcher.preMatchParticipants(
+            mapping: mapping,
+            speakingTimes: ["R_SPEAKER_1": 600, "M_SPEAKER_1": 500, "R_SPEAKER_2": 31, "M_SPEAKER_2": 1],
+            participants: ["Product and", "Shared notes"],
+        )
+
+        XCTAssertEqual(result, mapping)
+    }
+
+    /// A cluster with 2.9 s is not counted: the 31 s one is the only
+    /// candidate and takes the left-over name.
+    func testPreMatchParticipants_clusterUnderThreeSecondsIsNotCounted() {
+        let mapping = ["SPEAKER_0": "Speaker A", "SPEAKER_1": "SPEAKER_1", "SPEAKER_2": "SPEAKER_2"]
+
+        let result = SpeakerMatcher.preMatchParticipants(
+            mapping: mapping,
+            speakingTimes: ["SPEAKER_0": 60, "SPEAKER_1": 31, "SPEAKER_2": 2.9],
+            participants: ["Speaker A", "Speaker C"],
+        )
+
+        XCTAssertEqual(result, ["SPEAKER_0": "Speaker A", "SPEAKER_1": "Speaker C", "SPEAKER_2": "SPEAKER_2"])
+    }
+
+    /// A cluster with exactly 3 s counts, so two candidates face one name and
+    /// nothing is filled.
+    func testPreMatchParticipants_clusterOfThreeSecondsIsCounted() {
+        let mapping = ["SPEAKER_0": "Speaker A", "SPEAKER_1": "SPEAKER_1", "SPEAKER_2": "SPEAKER_2"]
+
+        let result = SpeakerMatcher.preMatchParticipants(
+            mapping: mapping,
+            speakingTimes: ["SPEAKER_0": 60, "SPEAKER_1": 31, "SPEAKER_2": 3.0],
+            participants: ["Speaker A", "Speaker C"],
+        )
+
+        XCTAssertEqual(result, mapping)
+    }
+
+    /// A short cluster is never named, even as the only candidate for the
+    /// only name left. A label without a speaking time counts as 0.
+    func testPreMatchParticipants_shortClusterIsNeverNamed() {
+        for speakingTimes in [["SPEAKER_0": 60.0, "SPEAKER_1": 1.0], ["SPEAKER_0": 60.0]] {
+            let mapping = ["SPEAKER_0": "Speaker A", "SPEAKER_1": "SPEAKER_1"]
+
+            let result = SpeakerMatcher.preMatchParticipants(
+                mapping: mapping, speakingTimes: speakingTimes, participants: ["Speaker A", "Speaker C"],
+            )
+
+            XCTAssertEqual(result, mapping, "speaking times: \(speakingTimes)")
+        }
+    }
+
+    /// A named cluster is never renamed, even when it would be the only
+    /// candidate for the one name left.
+    func testPreMatchParticipants_namedClusterIsNeverRenamed() {
+        let mapping = ["SPEAKER_0": "Speaker A"]
+
+        let result = SpeakerMatcher.preMatchParticipants(
+            mapping: mapping,
+            speakingTimes: ["SPEAKER_0": 50],
+            participants: ["Speaker A", "Speaker C"],
+        )
+
+        XCTAssertEqual(result, mapping)
     }
 
     // MARK: - Multi-Embedding
@@ -728,27 +810,6 @@ final class SpeakerMatcherTests: XCTestCase {
         XCTAssertTrue(speakers[0].embeddings.isEmpty)
     }
 
-    func testPreMatchParticipants_emptyParticipants() {
-        // No participants → no change
-        let mapping: [String: String] = [
-            "SPEAKER_0": "SPEAKER_0",
-            "SPEAKER_1": "SPEAKER_1",
-        ]
-        let speakingTimes: [String: TimeInterval] = [
-            "SPEAKER_0": 50.0,
-            "SPEAKER_1": 80.0,
-        ]
-
-        let result = SpeakerMatcher.preMatchParticipants(
-            mapping: mapping,
-            speakingTimes: speakingTimes,
-            participants: [],
-        )
-
-        XCTAssertEqual(result["SPEAKER_0"], "SPEAKER_0")
-        XCTAssertEqual(result["SPEAKER_1"], "SPEAKER_1")
-    }
-
     // MARK: - Additional Edge Cases
 
     func testMatchSingleSpeakerOneStored() {
@@ -761,19 +822,6 @@ final class SpeakerMatcherTests: XCTestCase {
         let result = matcher.match(embeddings: embeddings)
         // Single stored speaker → no confidence margin needed
         XCTAssertEqual(result["SPEAKER_0"], "Speaker A")
-    }
-
-    func testPreMatchParticipants_singleSpeakerSingleParticipant() {
-        let mapping = ["SPEAKER_0": "SPEAKER_0"]
-        let speakingTimes: [String: TimeInterval] = ["SPEAKER_0": 120.0]
-        let participants = ["Alice"]
-
-        let result = SpeakerMatcher.preMatchParticipants(
-            mapping: mapping,
-            speakingTimes: speakingTimes,
-            participants: participants,
-        )
-        XCTAssertEqual(result["SPEAKER_0"], "Alice")
     }
 
     func testUpdateDBDoesNotDuplicateExistingSpeaker() {
