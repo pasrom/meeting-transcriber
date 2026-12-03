@@ -175,6 +175,59 @@ final class PermissionsControllerTests: XCTestCase {
         await controller.check()
         XCTAssertEqual(counter.count, 2)
     }
+
+    // MARK: - checkOnActivation / skipHealthyMicProbe
+
+    func testCheckOnActivationSkipsLiveMicProbeOnceHealthy() async {
+        var observedProbeFlags: [Bool] = []
+        let controller = PermissionsController(notifier: RecordingNotifier()) { probeMic in
+            observedProbeFlags.append(probeMic)
+            return HealthCheckResult(screenRecording: .healthy, microphone: .healthy)
+        }
+
+        await controller.checkOnActivation(minimumInterval: nil)
+        await controller.checkOnActivation(minimumInterval: nil)
+        await controller.check()
+
+        XCTAssertEqual(observedProbeFlags, [true, false, true])
+    }
+
+    func testCheckOnActivationStillProbesWhenMicIsNotHealthy() async {
+        for status in [PermissionStatus.notDetermined, .denied, .broken] {
+            var observedProbeFlags: [Bool] = []
+            let controller = PermissionsController(notifier: RecordingNotifier()) { probeMic in
+                observedProbeFlags.append(probeMic)
+                return HealthCheckResult(screenRecording: .healthy, microphone: status)
+            }
+
+            await controller.checkOnActivation(minimumInterval: nil)
+            await controller.checkOnActivation(minimumInterval: nil)
+
+            XCTAssertEqual(
+                observedProbeFlags,
+                [true, true],
+                "checkOnActivation must still probe when microphone status is \(status)",
+            )
+        }
+    }
+
+    func testCheckOnActivationReprobesAfterRevocation() async {
+        var observedProbeFlags: [Bool] = []
+        var nextMicStatus: PermissionStatus = .healthy
+        let controller = PermissionsController(notifier: RecordingNotifier()) { probeMic in
+            observedProbeFlags.append(probeMic)
+            return HealthCheckResult(screenRecording: .healthy, microphone: nextMicStatus)
+        }
+
+        await controller.check()
+        nextMicStatus = .denied
+        await controller.checkOnActivation(minimumInterval: nil)
+        nextMicStatus = .healthy
+        await controller.checkOnActivation(minimumInterval: nil)
+
+        XCTAssertEqual(observedProbeFlags, [true, false, true])
+        XCTAssertEqual(controller.health?.microphone, .healthy)
+    }
 }
 
 /// Counts how many times the injected probe ran. `@MainActor` to match the

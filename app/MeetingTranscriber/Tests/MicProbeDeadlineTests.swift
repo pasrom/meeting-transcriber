@@ -57,6 +57,55 @@ final class MicProbeDeadlineTests: XCTestCase {
         )
     }
 
+    // MARK: - checkMicrophoneLive (skip when verified healthy)
+
+    func testCheckMicrophoneLiveSkipsProbeWhenAuthorizedAndPreviouslyHealthy() async {
+        let lastAnswered = OSAllocatedUnfairLock<PermissionStatus?>(initialState: .healthy)
+        let probeCalls = OSAllocatedUnfairLock(initialState: 0)
+        let status = await PermissionHealthCheck.checkMicrophoneLive(
+            probeIfAuthorized: false,
+            authorizationStatus: .authorized,
+            lastAnswered: lastAnswered,
+        ) {
+            probeCalls.withLock { $0 += 1 }
+            return .answered(bufferCount: 1)
+        }
+        XCTAssertEqual(status, .healthy)
+        XCTAssertEqual(probeCalls.withLock { $0 }, 0)
+    }
+
+    func testCheckMicrophoneLiveCatchesRevocationEvenWhenSkippingProbe() async {
+        let lastAnswered = OSAllocatedUnfairLock<PermissionStatus?>(initialState: .healthy)
+        let probeCalls = OSAllocatedUnfairLock(initialState: 0)
+        let status = await PermissionHealthCheck.checkMicrophoneLive(
+            probeIfAuthorized: false,
+            authorizationStatus: .denied,
+            lastAnswered: lastAnswered,
+        ) {
+            probeCalls.withLock { $0 += 1 }
+            return .answered(bufferCount: 1)
+        }
+        XCTAssertEqual(status, .denied)
+        XCTAssertEqual(probeCalls.withLock { $0 }, 0)
+        XCTAssertNil(lastAnswered.withLock { $0 })
+    }
+
+    func testCheckMicrophoneLiveDoesNotSkipWhenNoProbeHasAnsweredYet() async {
+        let lastAnswered = OSAllocatedUnfairLock<PermissionStatus?>(initialState: nil)
+        let probeCalls = OSAllocatedUnfairLock(initialState: 0)
+        let status = await PermissionHealthCheck.checkMicrophoneLive(
+            probeIfAuthorized: false,
+            authorizationStatus: .authorized,
+            lastAnswered: lastAnswered,
+        ) {
+            probeCalls.withLock { $0 += 1 }
+            return .answered(bufferCount: 0)
+        }
+        XCTAssertEqual(status, .broken)
+        XCTAssertEqual(probeCalls.withLock { $0 }, 1)
+        XCTAssertEqual(lastAnswered.withLock { $0 }, .broken)
+    }
+
     // MARK: - Bring-up kernel
 
     func testABringUpThatReturnsInTimeIsHandedBack() async {

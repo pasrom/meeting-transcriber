@@ -2,12 +2,12 @@
 //
 // `probeMicrophone` brings an `AVAudioEngine` up on the input through
 // `-[AVAudioEngine inputNode]`, the call that can loop inside AVFAudio and
-// never return (issue #588). It runs at launch, on every app activation, on
-// the first `/v1/record` and before a manual recording while the startup
-// check has not reported. Unbounded, a wedge there parked the awaiting check
-// for good. The recording's own first start is bounded for the same wedge
-// (`MicCaptureHandler+FirstStart`); this bounds the probe on the same number,
-// in the async shape the probe needs.
+// never return (issue #588). It runs at launch, on app activation while not
+// yet verified `.healthy`, on the first `/v1/record` and before a manual
+// recording while the startup check has not reported. Unbounded, a wedge there
+// parked the awaiting check for good. The recording's own first start is
+// bounded for the same wedge (`MicCaptureHandler+FirstStart`); this bounds the
+// probe on the same number, in the async shape the probe needs.
 import AudioTapLib
 @preconcurrency import AVFoundation
 import Foundation
