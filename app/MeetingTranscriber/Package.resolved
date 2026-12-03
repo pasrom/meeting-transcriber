@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/FluidInference/FluidAudio.git",
       "state" : {
-        "revision" : "e0c6103bc87a88d25276cad491c86e757f58c865",
-        "version" : "0.18.4"
+        "revision" : "84f3724aa6fd7b53cb90360270acdf0276665fb4",
+        "version" : "0.18.5"
       }
     },
     {
