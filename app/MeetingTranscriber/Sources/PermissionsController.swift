@@ -21,8 +21,8 @@ final class PermissionsController {
     private(set) var health: HealthCheckResult?
 
     /// Timestamp of the last completed `check()` run. Used to debounce repeated
-    /// calls triggered by `NSApplication.didBecomeActiveNotification` so the
-    /// 500 ms mic probe doesn't churn the audio HAL on every Cmd-Tab.
+    /// calls triggered by `NSApplication.didBecomeActiveNotification`; once the
+    /// microphone is verified healthy, those calls skip the mic probe anyway.
     private(set) var lastCheckAt: Date?
 
     /// Latest notification visibility, refreshed by `check()`. Deliberately
@@ -36,7 +36,7 @@ final class PermissionsController {
     private(set) var notificationVisibility: NotificationVisibility?
 
     private let notifier: any AppNotifying
-    private let probe: () async -> HealthCheckResult
+    private let probe: (_ probeHealthyMicrophone: Bool) async -> HealthCheckResult
 
     /// A second `check()` joins the check that is out rather than opening a
     /// second engine on the same microphone. The debounce below cannot do
@@ -49,7 +49,9 @@ final class PermissionsController {
 
     init(
         notifier: any AppNotifying,
-        probe: @escaping () async -> HealthCheckResult = { await PermissionHealthCheck.runLive() },
+        probe: @escaping (_ probeHealthyMicrophone: Bool) async -> HealthCheckResult = { probeHealthyMicrophone in
+            await PermissionHealthCheck.runLive(probeHealthyMicrophone: probeHealthyMicrophone)
+        },
     ) {
         self.notifier = notifier
         self.probe = probe
@@ -75,22 +77,37 @@ final class PermissionsController {
         }
     }
 
+    /// Debounced check for `NSApplication.didBecomeActiveNotification`, so a permission
+    /// toggled in System Settings shows up when the user returns to the app.
+    /// Skips the live `AVAudioEngine` probe while the microphone is verified `.healthy`
+    /// and an input device exists, so opening Settings or Cmd-Tabbing does not force
+    /// Bluetooth headsets into HFP.
+    func checkOnActivation(minimumInterval: TimeInterval? = 3) async {
+        await check(minimumInterval: minimumInterval, skipHealthyMicProbe: true)
+    }
+
     /// Run the live permission health check.
     ///
-    /// - Parameter minimumInterval: if non-nil, skip the run when the last completed check
-    ///   happened less than `minimumInterval` seconds ago. The initial startup call passes
-    ///   `nil` so it always runs; the `didBecomeActive` handler passes a small value to
-    ///   avoid HAL churn on rapid re-activations.
-    func check(minimumInterval: TimeInterval? = nil) async {
+    /// - Parameters:
+    ///   - minimumInterval: if non-nil, skip the run when the last completed check
+    ///     happened less than `minimumInterval` seconds ago.
+    ///   - skipHealthyMicProbe: when true, `PermissionHealthCheck.checkMicrophoneLive` skips
+    ///     bringing up `AVAudioEngine` while the last answered probe said `.healthy` and an
+    ///     input device exists; TCC status, Screen Recording, Accessibility and notifications
+    ///     are still checked.
+    ///
+    /// A call that joins a check already in flight gets that check's result, including
+    /// its skipped probe.
+    func check(minimumInterval: TimeInterval? = nil, skipHealthyMicProbe: Bool = false) async {
         if let minimumInterval, let last = lastCheckAt,
            Date().timeIntervalSince(last) < minimumInterval {
             return
         }
-        await checkFlight.run { [self] in await runCheck() }
+        await checkFlight.run { [self] in await runCheck(probeHealthyMicrophone: !skipHealthyMicProbe) }
     }
 
-    private func runCheck() async {
-        let result = await probe()
+    private func runCheck(probeHealthyMicrophone: Bool) async {
+        let result = await probe(probeHealthyMicrophone)
         // Cheap query, no HAL churn, so it rides along with the debounced TCC
         // probe rather than needing its own schedule.
         notificationVisibility = await notifier.notificationVisibility()
