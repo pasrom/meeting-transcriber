@@ -353,7 +353,7 @@ final class SettingsInteractionTests: XCTestCase {
         let settings = makeSettings()
         settings.liveTranscriptionEnabled = true
         XCTAssertTrue(settings.liveCaptionsOverlayEnabled, "precondition: overlay defaults on")
-        let view = TranscriptionSettingsView(
+        let view = CaptionsSettingsView(
             settings: settings,
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
@@ -368,17 +368,18 @@ final class SettingsInteractionTests: XCTestCase {
         )
     }
 
-    func testShowCaptionOverlayToggleDisabledWhenLiveTranscriptionOff() throws {
+    /// The overlay serves standalone captions too, so `liveTranscriptionEnabled` off leaves it enabled.
+    func testShowCaptionOverlayToggleStaysEnabledWhenRecordingsAreNotCaptioned() throws {
         let settings = makeSettings()
         settings.liveTranscriptionEnabled = false
-        let view = TranscriptionSettingsView(
+        let view = CaptionsSettingsView(
             settings: settings,
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
         )
         let toggle = try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.liveCaptionsOverlayToggle)
-        XCTAssertTrue(toggle.isDisabled())
+        XCTAssertFalse(toggle.isDisabled())
     }
 
     // MARK: - Caption backend footnote and download consent
@@ -389,35 +390,35 @@ final class SettingsInteractionTests: XCTestCase {
         let settings = makeSettings()
         settings.transcriptionEngine = .whisperKit
         settings.whisperLanguage = "id"
-        let strategy = TranscriptionSettingsView.captionStrategy(for: settings)
+        let strategy = CaptionsSettingsView.captionStrategy(for: settings)
         XCTAssertEqual(strategy, .reTranscribe)
-        XCTAssertFalse(TranscriptionSettingsView.needsCaptionModelConsent(strategy: strategy, modelDownloaded: false))
-        let view = TranscriptionSettingsView(
+        XCTAssertFalse(CaptionsSettingsView.needsCaptionModelConsent(strategy: strategy, modelDownloaded: false))
+        let view = CaptionsSettingsView(
             settings: settings,
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
         )
-        let footnote = TranscriptionSettingsView.captionBackendFootnote(strategy: .reTranscribe, languageIsSet: true, detectsLanguage: true)
+        let footnote = CaptionsSettingsView.captionBackendFootnote(strategy: .reTranscribe, languageIsSet: true, detectsLanguage: true)
         XCTAssertFalse(footnote.contains("Nemotron"))
-        XCTAssertNoThrow(try view.inspect().find(text: footnote))
+        XCTAssertEqual(try view.captionModeHelp(), CaptionModeSettings.modeHelp + footnote)
     }
 
     func testTrainedLanguageShowsNemotronFootnoteAndNeedsConsentUntilDownloaded() throws {
         let settings = makeSettings()
         settings.transcriptionEngine = .whisperKit
         settings.whisperLanguage = "de"
-        let strategy = TranscriptionSettingsView.captionStrategy(for: settings)
+        let strategy = CaptionsSettingsView.captionStrategy(for: settings)
         XCTAssertEqual(strategy, .nemotronStreaming)
-        XCTAssertTrue(TranscriptionSettingsView.needsCaptionModelConsent(strategy: strategy, modelDownloaded: false))
-        XCTAssertFalse(TranscriptionSettingsView.needsCaptionModelConsent(strategy: strategy, modelDownloaded: true))
-        let view = TranscriptionSettingsView(
+        XCTAssertTrue(CaptionsSettingsView.needsCaptionModelConsent(strategy: strategy, modelDownloaded: false))
+        XCTAssertFalse(CaptionsSettingsView.needsCaptionModelConsent(strategy: strategy, modelDownloaded: true))
+        let view = CaptionsSettingsView(
             settings: settings,
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
         )
-        let footnote = TranscriptionSettingsView.captionBackendFootnote(strategy: .nemotronStreaming, languageIsSet: true, detectsLanguage: true)
+        let footnote = CaptionsSettingsView.captionBackendFootnote(strategy: .nemotronStreaming, languageIsSet: true, detectsLanguage: true)
         XCTAssertTrue(footnote.contains("Nemotron"))
-        XCTAssertNoThrow(try view.inspect().find(text: footnote))
+        XCTAssertEqual(try view.captionModeHelp(), CaptionModeSettings.modeHelp + footnote)
     }
 
     // MARK: - Caption size picker
@@ -426,7 +427,7 @@ final class SettingsInteractionTests: XCTestCase {
         let settings = makeSettings()
         settings.liveTranscriptionEnabled = true
         XCTAssertEqual(settings.liveCaptionsSize, .medium, "precondition: default preset")
-        let view = TranscriptionSettingsView(
+        let view = CaptionsSettingsView(
             settings: settings,
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
@@ -446,7 +447,7 @@ final class SettingsInteractionTests: XCTestCase {
         let settings = makeSettings()
         settings.liveTranscriptionEnabled = true
         settings.liveCaptionsOverlayEnabled = false
-        let view = TranscriptionSettingsView(
+        let view = CaptionsSettingsView(
             settings: settings,
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
@@ -461,7 +462,7 @@ final class SettingsInteractionTests: XCTestCase {
     private func warmupStatusText(_ warmup: LiveCaptionsWarmup, enabled: Bool = true) throws -> String {
         let settings = makeSettings()
         settings.liveTranscriptionEnabled = enabled
-        let view = TranscriptionSettingsView(
+        let view = CaptionsSettingsView(
             settings: settings,
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
@@ -507,9 +508,11 @@ final class SettingsInteractionTests: XCTestCase {
         XCTAssertThrowsError(try CaptionWarmupStatus(warmup: .preparing(since: Date())).inspect().find(ViewType.Label.self))
     }
 
-    func testCaptionWarmupStatusHiddenWithoutAWarmupOrWithCaptionsOff() {
+    /// It shows for standalone captions too; with no captions on the coordinator drops
+    /// its controller, which takes the warm-up back to idle.
+    func testCaptionWarmupStatusHiddenWithoutAWarmup() throws {
         XCTAssertThrowsError(try warmupStatusText(.idle))
-        XCTAssertThrowsError(try warmupStatusText(.ready, enabled: false))
+        XCTAssertNoThrow(try warmupStatusText(.ready, enabled: false))
     }
 
     // MARK: - LiveCaptionsOverlay render

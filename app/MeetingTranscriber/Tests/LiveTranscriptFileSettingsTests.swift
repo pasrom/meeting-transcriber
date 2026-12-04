@@ -28,8 +28,8 @@ final class LiveTranscriptFileSettingsTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func makeView(_ settings: AppSettings) -> TranscriptionSettingsView {
-        TranscriptionSettingsView(settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine())
+    private func makeView(_ settings: AppSettings) -> CaptionsSettingsView {
+        CaptionsSettingsView(settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine())
     }
 
     func testSettingIsOffByDefaultAndPersists() {
@@ -53,16 +53,15 @@ final class LiveTranscriptFileSettingsTests: XCTestCase {
         XCTAssertTrue(settings.liveTranscriptFileEnabled)
     }
 
-    /// Without captions there are no finals to write, so the toggle follows the
-    /// live-captions toggle as the overlay toggle does.
-    func testToggleIsDisabledWhileLiveCaptionsAreOff() throws {
+    /// Standalone captions write the file too, so it does not follow `liveTranscriptionEnabled`.
+    func testToggleStaysEnabledWhileRecordingsAreNotCaptioned() throws {
         let settings = AppSettings(defaults: defaults)
         settings.liveTranscriptionEnabled = false
 
         let toggle = try makeView(settings).inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.liveTranscriptFileToggle)
 
-        XCTAssertTrue(toggle.isDisabled())
+        XCTAssertFalse(toggle.isDisabled())
     }
 
     func testFolderButtonCreatesTheFolderOwnerOnlyAndRevealsIt() throws {
