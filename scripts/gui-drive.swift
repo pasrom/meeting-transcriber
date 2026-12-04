@@ -41,11 +41,24 @@
 //   key    --key K [--mods cmd,shift,option,ctrl] [--front] [--global]
 //                                   post a real key event to the app's pid
 //                                   (--global: through the HID tap, see deliver)
-//   wait   (--id X | --title T [--role R] | --window-title W) [--gone] [--timeout S]
-//                                   W as for --window below
+//   wait-window W [--gone]          until a window matching W (as for --window
+//                                   below) exists, or until none does
+//   wait-element (--id X | --title T [--role R]) [--window W] [--gone]
+//                                   until the element exists, or is gone
+//   wait-value (--id X | --title T [--role R]) [--window W]
+//              (--value V | --enabled true|false) [--not]
+//                                   until the element's AXValue (or its enabled
+//                                   state) equals V, or with --not differs from V
+//   wait   (--id X | --title T [--role R] | --window-title W) [--gone]
+//                                   older spelling of wait-element / wait-window
+//     Every wait takes --timeout S (default 10), polls every 0.1 s, exits 6 on
+//     timeout and names what it waited for and what it saw last. Waits poll rather than use an AXObserver: an observer needs a
+//     run loop and an element that already exists, and most waits are for an
+//     element that does not exist yet.
 //   dialogs                         list open sheets/dialogs with their texts and buttons
 //   answer --button T [--window W]  press button T in an open sheet or dialog
-//   type   (--id X | ...) --text T  focus the field, post one key event per character
+//   type   (--id X | ...) --text T  focus the field, post one key event per character,
+//                                   each once the field shows the one before
 //
 // Window selector W: AXIdentifier (`settings`, `speaker-naming`, `record-app`)
 // or window title; omitted means every window. Sheets are searched as part of
@@ -276,13 +289,93 @@ func openMenuItems(under parent: AXUIElement) -> [AXUIElement] {
         .filter { role($0) == kAXMenuItemRole as String }
 }
 
+// MARK: - Waits
+
+/// The poll period of every wait.
+let pollInterval = 0.1
+
+/// Polls `condition` until it holds or `timeout` seconds pass. It checks once
+/// more at the deadline, so a zero timeout is a single check.
 func awaitCondition(timeout: Double, _ condition: () -> Bool) -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
-    repeat {
+    while Date() < deadline {
         if condition() { return true }
-        Thread.sleep(forTimeInterval: 0.1)
-    } while Date() < deadline
-    return false
+        Thread.sleep(forTimeInterval: pollInterval)
+    }
+    return condition()
+}
+
+func waitTimeout() -> Double {
+    guard let raw = argument("--timeout") else { return 10 }
+    guard let seconds = Double(raw), seconds >= 0 else { usage() }
+    return seconds
+}
+
+/// The element locator, for messages: `id=X` or `title=T role=R`, plus the
+/// window searched.
+func locatorText() -> String {
+    var parts: [String] = []
+    if let id = argument("--id") { parts.append("id=\(id)") }
+    if let title = argument("--title") { parts.append("title=\(title)") }
+    if let wantedRole = argument("--role") { parts.append("role=\(wantedRole)") }
+    if let window = argument("--window") { parts.append("in window \(window)") }
+    return parts.joined(separator: " ")
+}
+
+/// The first argument after the command, unless it is an option.
+func positional() -> String? {
+    let args = CommandLine.arguments
+    guard args.count > 2, !args[2].hasPrefix("--") else { return nil }
+    return args[2]
+}
+
+/// Ends a wait: prints waited=..., or exits 6 naming what was awaited and
+/// what was seen last.
+func finishWait(_ ok: Bool, _ what: String, timeout: Double, lastSeen: () -> String) -> Never {
+    guard ok else { fail(6, "timed out after \(timeout)s waiting for \(what); last seen: \(lastSeen())") }
+    print("waited=\(what)")
+    exit(0)
+}
+
+func waitWindow(_ selector: String, gone: Bool) -> Never {
+    let timeout = waitTimeout()
+    let ok = awaitCondition(timeout: timeout) {
+        appWindows().contains { windowMatches($0, selector) } != gone
+    }
+    finishWait(ok, "window \(selector) to \(gone ? "close" : "appear")", timeout: timeout) {
+        let names = appWindows().map { string($0, kAXIdentifierAttribute) ?? string($0, kAXTitleAttribute) ?? "?" }
+        return "windows [\(names.joined(separator: ", "))]"
+    }
+}
+
+func waitElement(gone: Bool) -> Never {
+    let timeout = waitTimeout()
+    let ok = awaitCondition(timeout: timeout) { (findTarget(in: selectedWindows()) != nil) != gone }
+    finishWait(ok, "element \(locatorText()) to \(gone ? "disappear" : "appear")", timeout: timeout) {
+        findTarget(in: selectedWindows()).map(describe) ?? "no such element"
+    }
+}
+
+/// The element's enabled state as "true"/"false", or its AXValue as text.
+func observed(_ e: AXUIElement, enabled: Bool) -> String {
+    enabled ? String((attribute(e, kAXEnabledAttribute) as? Bool) ?? false) : (valueText(e) ?? "")
+}
+
+func waitValue() -> Never {
+    let enabledWanted = argument("--enabled")
+    guard let want = enabledWanted ?? argument("--value") else { usage() }
+    if let enabledWanted, enabledWanted != "true", enabledWanted != "false" { usage() }
+    let isEnabled = enabledWanted != nil
+    let negate = flag("--not")
+    let timeout = waitTimeout()
+    var last = "no such element"
+    let ok = awaitCondition(timeout: timeout) {
+        guard let target = findTarget(in: selectedWindows()) else { return false }
+        last = observed(target, enabled: isEnabled)
+        return (last == want) != negate
+    }
+    let what = "\(isEnabled ? "enabled state" : "value") of \(locatorText()) to \(negate ? "differ from" : "be") '\(want)'"
+    finishWait(ok, what, timeout: timeout) { "'\(last)'" }
 }
 
 /// Sheets and dialogs: an AXSheet under a window, or a window whose subrole is
@@ -325,6 +418,8 @@ func press(_ e: AXUIElement, what: String) {
     print("pressed=\(what) ax=\(result.rawValue)")
 }
 
+// MARK: - Input events
+
 let keyCodes: [String: CGKeyCode] = [
     "return": 36, "tab": 48, "space": 49, "delete": 51, "escape": 53,
     "left": 123, "right": 124, "down": 125, "up": 126,
@@ -355,6 +450,8 @@ func postKey(_ code: CGKeyCode, flags: CGEventFlags) {
     down.flags = flags
     up.flags = flags
     deliver(down)
+    // A press is two events; nothing observable happens between them, so a
+    // short fixed gap keeps them from arriving as one coalesced event.
     usleep(20000)
     deliver(up)
 }
@@ -369,8 +466,12 @@ func bringToFront() {
 }
 
 /// Each character as a unicode key event, so no keyboard layout is involved.
-func postText(_ text: String) {
+/// The next character goes out once the field's value ends with everything
+/// typed so far (a focused field may have selected its old text, so the value
+/// is checked for its end, not compared whole).
+func postText(_ text: String, into field: AXUIElement) {
     let source = CGEventSource(stateID: .combinedSessionState)
+    var typed = ""
     for character in text {
         var units = Array(String(character).utf16)
         guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
@@ -379,9 +480,13 @@ func postText(_ text: String) {
         down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
         up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
         deliver(down)
+        // As in postKey: no observable state between the two halves of a press.
         usleep(15000)
         deliver(up)
-        usleep(40000)
+        typed.append(character)
+        guard awaitCondition(timeout: 2, { (valueText(field) ?? "").hasSuffix(typed) }) else {
+            fail(6, "timed out after 2.0s waiting for the field to show '\(typed)'; last seen: '\(valueText(field) ?? "")'")
+        }
     }
 }
 
@@ -521,18 +626,21 @@ case "key":
     postKey(code, flags: flags)
     print("key=\(name) frontmost=\(isFrontmost())")
 
+case "wait-window":
+    guard let selector = positional() ?? argument("--window-title") else { usage() }
+    waitWindow(selector, gone: flag("--gone"))
+
+case "wait-element":
+    waitElement(gone: flag("--gone"))
+
+case "wait-value":
+    waitValue()
+
 case "wait":
-    let timeout = argument("--timeout").flatMap(Double.init) ?? 10
-    let gone = flag("--gone")
-    let ok: Bool = if let wt = argument("--window-title") {
-        awaitCondition(timeout: timeout) {
-            appWindows().contains { windowMatches($0, wt) } != gone
-        }
-    } else {
-        awaitCondition(timeout: timeout) { (findTarget(in: selectedWindows()) != nil) != gone }
+    if let selector = argument("--window-title") {
+        waitWindow(selector, gone: flag("--gone"))
     }
-    guard ok else { fail(6, "timed out after \(timeout)s") }
-    print("waited=ok")
+    waitElement(gone: flag("--gone"))
 
 case "dialogs":
     for d in dialogs() {
@@ -562,9 +670,10 @@ case "type":
     if flag("--front") { bringToFront() }
     let r = AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     guard r == .success else { fail(8, "could not focus: \(r.rawValue)") }
-    usleep(200_000)
-    postText(text)
-    usleep(300_000)
+    guard awaitCondition(timeout: 2, { (attribute(target, kAXFocusedAttribute) as? Bool) == true }) else {
+        fail(6, "timed out after 2.0s waiting for \(locatorText()) to take focus")
+    }
+    postText(text, into: target)
     print("value=\(valueText(target) ?? "")")
 
 default:
