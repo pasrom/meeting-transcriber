@@ -257,6 +257,7 @@ SELF_HOSTED_PR_JOBS="e2e-app.yml:e2e-app
 e2e-browser.yml:e2e-browser
 e2e-channel-fault.yml:e2e-channel-fault
 e2e-crash-recovery.yml:e2e-crash-recovery
+e2e-vm.yml:gui-vm
 e2e.yml:e2e
 quality-and-safety.yml:test-asan
 quality-and-safety.yml:test-tsan"
@@ -279,7 +280,8 @@ fi
 
 # The label-gated E2E lanes. A person applies `run-e2e`, but without the
 # actor clause the label would release every later Dependabot push to the
-# branch. All five carry the identical condition, so it is compared whole.
+# branch. All of them carry the identical condition, compared whole; the VM
+# lane has its own label (`run-e2e-vm`) in the same shape.
 expected_e2e="github.event_name != 'pull_request' ||
 (
   contains(github.event.pull_request.labels.*.name, 'run-e2e') &&
@@ -291,12 +293,14 @@ for entry in $SELF_HOSTED_PR_JOBS; do
     wf="${entry%%:*}"; job="${entry#*:}"
     case "$wf" in quality-and-safety.yml) continue ;; esac
     cond="$(ci_job_condition_text "$ROOT/.github/workflows/$wf" "$job")"
-    if [ "$cond" = "$expected_e2e" ]; then
+    expected="$expected_e2e"
+    [ "$wf" = e2e-vm.yml ] && expected="$(printf '%s' "$expected_e2e" | sed "s/'run-e2e'/'run-e2e-vm'/g")"
+    if [ "$cond" = "$expected" ]; then
         ok "$wf:$job is held for a Dependabot push"
     else
         bad "$wf:$job" "its condition is not the guarded one, so a Dependabot push to a labelled branch starts it on a self-hosted runner.
     expected:
-$expected_e2e
+$expected
     actual:
 $cond"
     fi
