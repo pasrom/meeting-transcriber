@@ -1,0 +1,44 @@
+name: VM runner proof
+
+# Spike: proves that the self-hosted runner service itself can boot a throwaway
+# Tart VM from the golden image (scripts/vm/golden-build.sh). So far the VMs
+# were only started from an SSH session of the runner user. Triggered by a push
+# to its own branch only, so it never runs for a pull request.
+on:
+  push:
+    branches: [ci/vm-runner-proof]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vm-runner-proof
+  cancel-in-progress: false
+
+jobs:
+  boot:
+    runs-on: [self-hosted, macOS, ARM64, audio]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Boot a throwaway VM and run a command in it
+        env:
+          # This job is the CI job, so the idle-CI wait would wait for itself.
+          MT_VM_IGNORE_CI: "1"
+        run: |
+          set -euo pipefail
+          source scripts/vm/lib.sh
+          log "user $(id -un), uid $(id -u)"
+          if launchctl print "gui/$(id -u)" >/dev/null 2>&1; then log "GUI session domain present"; else log "no GUI session domain"; fi
+          "$TART" --version
+          "$TART" list
+          refuse_if_vm_running
+          NAME="mt-ci-proof-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          "$TART" clone "$GOLDEN" "$NAME"
+          trap 'stop_vm "$NAME"; "$TART" delete "$NAME" >/dev/null 2>&1 || true; log "deleted $NAME"' EXIT
+          start_vm "$NAME"
+          wait_for_guest "$NAME" 300
+          gexec "$NAME" sw_vers
+          gexec "$NAME" /bin/bash -c 'echo "guest user: $(id -un)"; system_profiler SPAudioDataType | grep -i -m1 blackhole'
+          log "VM booted from the runner service"
