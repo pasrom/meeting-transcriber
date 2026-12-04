@@ -83,7 +83,14 @@ stop_vm() {
     if [ -n "${VM_PID:-}" ]; then wait "$VM_PID" 2>/dev/null || true; fi
 }
 
-# The designated requirement of a signed bundle, read on the host.
+# The designated requirement of a signed bundle, read on the host. An ad hoc
+# signature has only the implicit one, which codesign prints commented out
+# ("# designated => cdhash H\"...\"").
 designated_requirement() {
-    codesign -d -r- "$1" 2>/dev/null | sed -n 's/^designated => //p'
+    codesign -d -r- "$1" 2>/dev/null | sed -n 's/^\(# \)\{0,1\}designated => //p'
+}
+
+# The bundle identifier of an app bundle.
+bundle_id() {
+    /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist"
 }
