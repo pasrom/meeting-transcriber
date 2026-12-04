@@ -16,6 +16,10 @@
 #   --lane   gui (default): scripts/e2e-gui-scenario.sh
 #            live: scripts/e2e-app.sh --no-build (meeting simulator through
 #            BlackHole); needs network in the VM for the speech models
+#            unless the golden image was built with --models
+#   --models-out DIR
+#            after the lane, copy the app's model caches out of the VM into
+#            DIR, as input for golden-build.sh --models
 #
 # Exit: the scenario's exit code; 1 when the VM or the app did not come up.
 set -euo pipefail
@@ -24,7 +28,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$HERE/lib.sh"
 
-APP="" REPO="" OUT="$PWD/vm-e2e-out" KEEP=false LANE=gui
+APP="" REPO="" OUT="$PWD/vm-e2e-out" KEEP=false LANE=gui MODELS_OUT=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --app) APP="$2"; shift 2 ;;
@@ -32,6 +36,7 @@ while [ $# -gt 0 ]; do
         --out) OUT="$2"; shift 2 ;;
         --keep) KEEP=true; shift ;;
         --lane) LANE="$2"; shift 2 ;;
+        --models-out) MODELS_OUT="$2"; shift 2 ;;
         --) shift; break ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
@@ -63,7 +68,12 @@ refuse_if_vm_running
 log "cloning $GOLDEN -> $NAME"
 "$TART" clone "$GOLDEN" "$NAME"
 trap cleanup EXIT
-start_vm "$NAME" --dir "payload:$STAGE:ro"
+SHARES=(--dir "payload:$STAGE:ro")
+if [ -n "$MODELS_OUT" ]; then
+    mkdir -p "$MODELS_OUT"
+    SHARES+=(--dir "models-out:$(cd "$MODELS_OUT" && pwd)")
+fi
+start_vm "$NAME" "${SHARES[@]}"
 wait_for_guest "$NAME"
 
 G() { gexec "$NAME" "$@"; }
@@ -119,6 +129,13 @@ case "$LANE" in
     *) echo "unknown lane: $LANE" >&2; rc=2 ;;
 esac
 G /bin/bash -c "$RPC/state" >"$OUT/state-after-run.json" || true
+if [ -n "$MODELS_OUT" ]; then
+    log "copying the model caches out to $MODELS_OUT"
+    # shellcheck disable=SC2016  # expanded by the guest's shell
+    G /bin/bash -c 'A="$HOME/Library/Application Support"; cd "$A" && for d in MeetingTranscriber/huggingface FluidAudio; do
+        [ -d "$d" ] && mkdir -p "/Volumes/My Shared Files/models-out/$(dirname "$d")" \
+            && rsync -a --delete "$d/" "/Volumes/My Shared Files/models-out/$d/"; done; du -sh "/Volumes/My Shared Files/models-out"/*'
+fi
 G /bin/bash -c 'screencapture -x /tmp/vm-screen.png && base64 -i /tmp/vm-screen.png' 2>/dev/null \
     | base64 -d >"$OUT/screen-after-run.png" 2>/dev/null || true
 log "lane $LANE exit $rc; evidence in $OUT"

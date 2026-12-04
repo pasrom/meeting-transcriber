@@ -17,10 +17,13 @@
 #      output into BlackHole itself when it wants that.
 #   2. TCC rows for the dev app (keyed on its bundle id and designated
 #      requirement) and for the processes the driver runs under.
-#   3. Screen lock and screen saver off, so a locked session never hides the
+#   3. Speech models (with --models): the app's WhisperKit and FluidAudio
+#      caches, so a live-lane run loads them from disk instead of downloading.
+#   4. Screen lock and screen saver off, so a locked session never hides the
 #      app's windows from the Accessibility API.
 #
 # Usage: guest-provision.sh --app-req 'designated requirement' [--bundle-id ID]
+#                           [--models DIR]
 # The requirement is the one `codesign -d -r-` prints for the bundle that will
 # be installed later (read on the host, so no signing material enters the VM).
 set -euo pipefail
@@ -28,10 +31,12 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_REQ=""
 BUNDLE_ID="app.meetingtranscriber.dev"
+MODELS=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --app-req) APP_REQ="$2"; shift 2 ;;
         --bundle-id) BUNDLE_ID="$2"; shift 2 ;;
+        --models) MODELS="$2"; shift 2 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -77,7 +82,17 @@ for agent in /usr/libexec/sshd-keygen-wrapper /opt/homebrew/bin/tart-guest-agent
         Accessibility PostEvent ListenEvent ScreenCapture SystemPolicyAllFiles SystemPolicyDownloadsFolder
 done
 
-echo "== 3. screen lock and screen saver off"
+echo "== 3. speech models"
+if [ -n "$MODELS" ]; then
+    mkdir -p "$HOME/Library/Application Support"
+    rsync -a "$MODELS/" "$HOME/Library/Application Support/"
+    du -sh "$HOME/Library/Application Support/MeetingTranscriber/huggingface" \
+        "$HOME/Library/Application Support/FluidAudio" 2>/dev/null || true
+else
+    echo "none (--models not given); live-lane runs download them"
+fi
+
+echo "== 4. screen lock and screen saver off"
 defaults -currentHost write com.apple.screensaver idleTime -int 0
 sudo sysadminctl -screenLock off -password admin 2>&1 || true
 sudo pmset -a displaysleep 0 sleep 0 2>&1 || true
