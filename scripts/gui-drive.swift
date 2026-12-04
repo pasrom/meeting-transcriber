@@ -38,9 +38,11 @@
 //   pick   --title T                press an item of the open menu bar extra menu
 //                                   (title or identifier; "Parent>Child" for submenus)
 //   cancel-menu                     close the open menu bar extra menu
-//   key    --key K [--mods cmd,shift,option,ctrl] [--front]
+//   key    --key K [--mods cmd,shift,option,ctrl] [--front] [--global]
 //                                   post a real key event to the app's pid
-//   wait   (--id X | --title T [--role R] | --window-title T) [--gone] [--timeout S]
+//                                   (--global: through the HID tap, see deliver)
+//   wait   (--id X | --title T [--role R] | --window-title W) [--gone] [--timeout S]
+//                                   W as for --window below
 //   dialogs                         list open sheets/dialogs with their texts and buttons
 //   answer --button T [--window W]  press button T in an open sheet or dialog
 //   type   (--id X | ...) --text T  focus the field, post one key event per character
@@ -240,6 +242,11 @@ func findTarget(in roots: [AXUIElement]) -> AXUIElement? {
     return nil
 }
 
+func requireTarget() -> AXUIElement {
+    guard let target = findTarget(in: selectedWindows()) else { fail(5, "no matching element") }
+    return target
+}
+
 func describe(_ e: AXUIElement) -> String {
     let id = string(e, kAXIdentifierAttribute) ?? ""
     let sub = string(e, kAXSubroleAttribute) ?? ""
@@ -254,6 +261,11 @@ func describe(_ e: AXUIElement) -> String {
 func statusItem() -> AXUIElement? {
     guard let bar = attribute(app, "AXExtrasMenuBar").flatMap(asElement) else { return nil }
     return children(bar).first
+}
+
+func requireStatusItem() -> AXUIElement {
+    guard let item = statusItem() else { fail(5, "the app exposes no menu bar extra") }
+    return item
 }
 
 /// Items of the menu open under `parent` (empty while it is closed).
@@ -288,10 +300,15 @@ func dialogs() -> [AXUIElement] {
     return result
 }
 
-func buttons(in root: AXUIElement) -> [AXUIElement] {
-    var found: [AXUIElement] = []
+/// First button labelled `title` under `root`; stops at the match, since an
+/// open panel's file browser alone holds thousands of elements.
+func button(_ title: String, in root: AXUIElement) -> AXUIElement? {
+    var found: AXUIElement?
     bfs(root, maxDepth: 14) { e, _ in
-        if role(e) == kAXButtonRole as String { found.append(e) }
+        if role(e) == kAXButtonRole as String, label(e) == title {
+            found = e
+            return false
+        }
         return true
     }
     return found
@@ -346,6 +363,28 @@ func isFrontmost() -> Bool {
     (attribute(app, kAXFrontmostAttribute) as? Bool) ?? false
 }
 
+func bringToFront() {
+    AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    _ = awaitCondition(timeout: 2) { isFrontmost() }
+}
+
+/// Each character as a unicode key event, so no keyboard layout is involved.
+func postText(_ text: String) {
+    let source = CGEventSource(stateID: .combinedSessionState)
+    for character in text {
+        var units = Array(String(character).utf16)
+        guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
+        else { fail(8, "could not create key events") }
+        down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
+        up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
+        deliver(down)
+        usleep(15000)
+        deliver(up)
+        usleep(40000)
+    }
+}
+
 // MARK: - Commands
 
 switch command {
@@ -376,17 +415,17 @@ case "tree":
     }
 
 case "press":
-    guard let target = findTarget(in: selectedWindows()) else { fail(5, "no matching element") }
+    let target = requireTarget()
     press(target, what: argument("--id") ?? argument("--title") ?? "?")
 
 case "value":
-    guard let target = findTarget(in: selectedWindows()) else { fail(5, "no matching element") }
+    let target = requireTarget()
     print("value=\(valueText(target) ?? "")")
     print("enabled=\((attribute(target, kAXEnabledAttribute) as? Bool) ?? false)")
 
 case "set-value":
     guard let v = argument("--value") else { usage() }
-    guard let target = findTarget(in: selectedWindows()) else { fail(5, "no matching element") }
+    let target = requireTarget()
     let r = AXUIElementSetAttributeValue(target, kAXValueAttribute as CFString, v as CFString)
     guard r == .success else { fail(8, "set AXValue failed: \(r.rawValue)") }
     print("value=\(valueText(target) ?? "")")
@@ -424,14 +463,11 @@ case "menubar":
     // A MenuBarExtra's NSMenu stays in the AX tree while closed, so its items
     // can be pressed without opening it (see `pick`). This command opens it
     // on screen, for a human watching or a screenshot.
-    guard let item = statusItem() else { fail(5, "the app exposes no menu bar extra") }
-    let started = Date()
+    let item = requireStatusItem()
     press(item, what: "menubar")
-    print("pressSeconds=\(String(format: "%.2f", Date().timeIntervalSince(started)))")
-    print("menuItems=\(openMenuItems(under: item).count)")
 
 case "menu":
-    guard let item = statusItem() else { fail(5, "the app exposes no menu bar extra") }
+    let item = requireStatusItem()
     func list(_ parent: AXUIElement, _ indent: String) {
         for mi in openMenuItems(under: parent) {
             let enabled = (attribute(mi, kAXEnabledAttribute) as? Bool) ?? false
@@ -446,7 +482,7 @@ case "menu":
 
 case "pick":
     guard let path = argument("--title") else { usage() }
-    guard let item = statusItem() else { fail(5, "the app exposes no menu bar extra") }
+    let item = requireStatusItem()
     var parent = item
     let parts = path.components(separatedBy: ">")
     for (i, part) in parts.enumerated() {
@@ -463,7 +499,7 @@ case "pick":
     }
 
 case "cancel-menu":
-    guard let item = statusItem() else { fail(5, "the app exposes no menu bar extra") }
+    let item = requireStatusItem()
     if let first = openMenuItems(under: item).first {
         _ = AXUIElementPerformAction(first, kAXCancelAction as CFString)
     }
@@ -481,10 +517,7 @@ case "key":
         default: usage()
         }
     }
-    if flag("--front") {
-        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-        _ = awaitCondition(timeout: 2) { isFrontmost() }
-    }
+    if flag("--front") { bringToFront() }
     postKey(code, flags: flags)
     print("key=\(name) frontmost=\(isFrontmost())")
 
@@ -493,7 +526,7 @@ case "wait":
     let gone = flag("--gone")
     let ok: Bool = if let wt = argument("--window-title") {
         awaitCondition(timeout: timeout) {
-            appWindows().contains { string($0, kAXTitleAttribute) == wt || string($0, kAXIdentifierAttribute) == wt } != gone
+            appWindows().contains { windowMatches($0, wt) } != gone
         }
     } else {
         awaitCondition(timeout: timeout) { (findTarget(in: selectedWindows()) != nil) != gone }
@@ -515,55 +548,22 @@ case "dialogs":
 case "answer":
     guard let title = argument("--button") else { usage() }
     let candidates = argument("--window") == nil ? dialogs() : selectedWindows()
-    guard let button = candidates.lazy.flatMap(buttons(in:)).first(where: { label($0) == title })
+    guard let button = candidates.lazy.compactMap({ button(title, in: $0) }).first
     else { fail(5, "no button \(title) in any open dialog") }
     press(button, what: title)
 
-case "text":
-    // Characters to whatever the app has focused (a panel's Go to Folder
-    // field has no identifier, but holds focus once it opens).
-    guard let text = argument("--text") else { usage() }
-    let source = CGEventSource(stateID: .combinedSessionState)
-    for character in text {
-        var units = Array(String(character).utf16)
-        guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
-        else { fail(8, "could not create key events") }
-        down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
-        up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
-        deliver(down)
-        usleep(15000)
-        deliver(up)
-        usleep(30000)
-    }
-    print("typed=\(text.count) chars")
-
 case "type":
     guard let text = argument("--text") else { usage() }
-    guard let target = findTarget(in: selectedWindows()) else { fail(5, "no matching element") }
+    let target = requireTarget()
     // --front raises the app first. Without it the key events still go to the
     // app's pid; measured on macOS 27.2 with Finder frontmost, a focused field
     // in a sheet of the background Settings window took them and read back the
     // typed text, so fronting is optional.
-    if flag("--front") {
-        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-    }
+    if flag("--front") { bringToFront() }
     let r = AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     guard r == .success else { fail(8, "could not focus: \(r.rawValue)") }
     usleep(200_000)
-    let source = CGEventSource(stateID: .combinedSessionState)
-    for character in text {
-        var units = Array(String(character).utf16)
-        guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
-        else { fail(8, "could not create key events") }
-        down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
-        up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
-        deliver(down)
-        usleep(15000)
-        deliver(up)
-        usleep(40000)
-    }
+    postText(text)
     usleep(300_000)
     print("value=\(valueText(target) ?? "")")
 

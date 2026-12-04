@@ -56,13 +56,15 @@ FIXTURE="$ROOT/app/MeetingTranscriber/Tests/Fixtures/two_speakers_de.wav"
 TOKEN_FILE="$HOME/Library/Application Support/MeetingTranscriber/.rpc-token"
 BASE="http://127.0.0.1:9876"
 CACHE="${TMPDIR:-/tmp}/meetingtranscriber-gui-drive"
-G="$CACHE/gui-drive"
+# Keyed on the source, so another checkout's build is never picked up.
+G="$CACHE/gui-drive-$(shasum -a 256 "$ROOT/scripts/gui-drive.swift" | cut -c1-16)"
 
 # Compiled once per source change: `swift script.swift` pays a few seconds of
-# startup per call, and a scenario makes dozens of calls.
+# startup per call, and a scenario makes dozens of calls. No -O: the driver
+# waits on AX round trips, and in a fresh VM the compile itself is the cost.
 mkdir -p "$CACHE"
-if [ ! -x "$G" ] || [ "$ROOT/scripts/gui-drive.swift" -nt "$G" ]; then
-    swiftc -O -o "$G" "$ROOT/scripts/gui-drive.swift"
+if [ ! -x "$G" ]; then
+    swiftc -o "$G.$$" "$ROOT/scripts/gui-drive.swift" && mv -f "$G.$$" "$G"
 fi
 gd() { "$G" "$@" --bundle-id "$BUNDLE_ID"; }
 
@@ -204,12 +206,11 @@ else fail "sheet did not open"; fi
 step "Delete confirmation: open, read, cancel"
 if [ "$ROWS0" -gt 0 ]; then
     gd press --id protocolTemplateDelete.0 --window settings >/dev/null
-    sleep 0.5
-    if gd dialogs | grep 'button=Move to Trash' >/dev/null; then
+    if gd wait --title 'Move to Trash' --role AXButton --timeout 5 >/dev/null; then
         pass "confirmation shows 'Move to Trash' / 'Cancel'"
         gd answer --button Cancel >/dev/null
-        sleep 0.5
-        gd dialogs | grep 'button=Move to Trash' >/dev/null && fail "dialog still open" || pass "dialog cancelled"
+        gd wait --title 'Move to Trash' --role AXButton --gone --timeout 5 >/dev/null \
+            && pass "dialog cancelled" || fail "dialog still open"
     else fail "confirmation did not appear"; gd key --key escape >/dev/null; fi
     [ "$(template_rows)" = "$ROWS0" ] && pass "template kept" || fail "template rows changed"
 else echo "  skipped: no template row to open the confirmation from"; fi
@@ -226,7 +227,7 @@ if gd wait --window-title open-panel --timeout 5 >/dev/null; then
     if gd wait --id PathTextField --window open-panel --timeout 5 >/dev/null; then
         gd set-value --id PathTextField --window open-panel --value "$FIXTURE" >/dev/null
         sleep 0.3
-        gd key --key return --global >/dev/null
+        gd key --key return --front --global >/dev/null
         sleep 1.5
         [ "$(ax_enabled --id OKButton --window open-panel)" = "true" ] \
             && pass "fixture selected, Open enabled" || fail "Open not enabled after Go to Folder"
