@@ -62,10 +62,7 @@ import Core
             if host.isEmpty { return true }
             let allowedNoPort: Set = ["127.0.0.1", "localhost"]
             if allowedNoPort.contains(host) { return true }
-            let allowedWithPort: Set = [
-                "127.0.0.1:\(port)",
-                "localhost:\(port)",
-            ]
+            let allowedWithPort: Set = ["127.0.0.1:\(port)", "localhost:\(port)"]
             return allowedWithPort.contains(host)
         }
 
@@ -102,6 +99,7 @@ import Core
         let recordStatus: () -> RecordStatusDTO // GET /v1/record
         let recordControl: (RecordAction) async -> RecordControlOutcome // POST /v1/record
         let micMute: (MicMuteAction) -> MicMuteStatusDTO // GET/POST /v1/mic-mute
+        let captions: CaptionsRPCActions // GET/POST /v1/captions
         let meetingNotes: MeetingNotesActions // POST /v1/jobs/<id>/notes/retry, /v1/jobs/notes/retry
         var idempotency = IdempotencyStore() // Idempotency-Key -> job IDs; internal for the +V1 extension
         let uploadActions: UploadActions // POST /v1/upload; internal for the +Upload extension
@@ -148,6 +146,7 @@ import Core
             recordStatus: @escaping () -> RecordStatusDTO = { .notRecording },
             recordControl: @escaping (RecordAction) async -> RecordControlOutcome = { _ in .failed },
             micMute: @escaping (MicMuteAction) -> MicMuteStatusDTO = { _ in .unavailable },
+            captions: CaptionsRPCActions = CaptionsRPCActions(),
             meetingNotes: MeetingNotesActions = MeetingNotesActions(),
             uploads: UploadActions = UploadActions(),
             logReader: @escaping LogReader = DebugRPCServer.osLogStoreReader,
@@ -175,6 +174,7 @@ import Core
             self.recordStatus = recordStatus
             self.recordControl = recordControl
             self.micMute = micMute
+            self.captions = captions
             self.meetingNotes = meetingNotes
             uploadActions = uploads
             self.logReader = logReader

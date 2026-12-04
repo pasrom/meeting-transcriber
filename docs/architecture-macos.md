@@ -398,6 +398,7 @@ belongs lower, or the part that needs it belongs higher.
 | `SerialWorkQueue.swift` | Main-actor jobs run one after another; the coordinator queues a recording's caption reset there when it starts without waiting for standalone captions' flush |
 | `StandaloneCaptionsController.swift` | Live captions without a recording: a live-only capture of one chosen app, handed to a recording and back (see `architecture/transcription.md`) |
 | `StandaloneCaptionsController+Health.swift` | Reader observation, session give-up / raw-array health polling, and app-PID/name lookups for `StandaloneCaptionsController` (type-body cap) |
+| `StandaloneCaptionsController+RPC.swift` | `/v1/captions` control action + `CaptionsStatusDTO` status snapshot for `StandaloneCaptionsController` (type-body cap) |
 | `StandaloneCaptionsMenuItem.swift` | The menu's standalone-captions item and status line, from plain values |
 | `Settings/CaptionModeSettings.swift` | Settings → Captions "Show captions" picker: Off, During recordings (`liveTranscriptionEnabled`) or Always (standalone captions, the runtime toggle the menu also has) |
 | `Settings/StandaloneCaptionsSourceSettings.swift` | Settings → Captions "Live captions source" section: what standalone captions hear (source app, microphone) |
@@ -434,6 +435,7 @@ belongs lower, or the part that needs it belongs higher.
 | `WatchStatusDTO.swift` | Wire shape for `GET`/`POST /v1/watch` — the meeting-watching lifecycle as a small, stable projection |
 | `RecordStatusDTO.swift` | Wire shape for `GET`/`POST /v1/record` — the microphone-recording lifecycle, same audience as `WatchStatusDTO` (Stream Deck key, Shortcut, shell script) |
 | `MicMuteStatusDTO.swift` | Request action and status for `GET`/`POST /v1/mic-mute`, including whether the recording can be muted |
+| `CaptionsStatusDTO.swift` | Request action, outcome and status for `GET`/`POST /v1/captions`, also `/state`'s `liveCaptions.standalone` |
 | `WavHeaderRepair.swift` | Repairs unfinalized WAV files from crash-interrupted recordings (RIFF/data chunk size fix) |
 | `FluidDiarizer.swift` | On-device speaker diarization via FluidAudio CoreML/ANE |
 | `FluidDiarizer+SortformerEmbeddings.swift` | Post-hoc WeSpeaker embedding extraction for the Sortformer and Nemotron 3 modes — overlap-excluded masks feed `SpeakerMatcher` (DiariZen-style hybrid) |
@@ -590,7 +592,7 @@ belongs lower, or the part that needs it belongs higher.
 | `NotificationVisibility.swift` | What the notification centre will actually *do* with a posted notification (alert style, Time Sensitive, scheduled delivery) — authorisation alone can read `.authorized` while the prompt never shows |
 | `ParticipantReader.swift` | Teams participant extraction via Accessibility API |
 | `DebugRPCServer.swift` | Embedded HTTP RPC server core (routing, auth) for shell-driven inspection. `#if !APPSTORE`, opt-in via Settings → Advanced → Local Automation API or `MEETINGTRANSCRIBER_DEBUG_RPC=1`. Bearer-token + Origin reject; binds 127.0.0.1 only. Endpoint handlers split into companion files below (line-cap) |
-| `DebugRPCServer+V1.swift` | `/v1` versioned automation API routing + response envelopes (`POST /v1/transcribe`, `/v1/jobs`, naming, `/v1/watch`, `/v1/record`, `/v1/mic-mute`) |
+| `DebugRPCServer+V1.swift` | `/v1` versioned automation API routing + response envelopes (`POST /v1/transcribe`, `/v1/jobs`, naming, `/v1/watch`, `/v1/record`, `/v1/mic-mute`, `/v1/captions`) |
 | `DebugRPCServer+Metrics.swift` | `GET /metrics` handler — cumulative CPU/RAM/instruction counters via `proc_pid_rusage` |
 | `DebugRPCServer+Screenshot.swift` | `GET /screenshot` handler (PNG of the largest visible window via ScreenCaptureKit) |
 | `DebugRPCServer+UITree.swift` | `GET /ui/tree` handler — read-only accessibility tree of an allowlisted window |
@@ -599,6 +601,7 @@ belongs lower, or the part that needs it belongs higher.
 | `DebugRPCServer+AXElement.swift` | Shared self-pid `AXUIElement` tree walk backing `/ui/tree` and `/ui/press` |
 | `DebugRPCServer+Log.swift` | `GET /log` handler: the app's own recent unified-log entries via `OSLogStore(scope: .currentProcessIdentifier)`, read off the main actor, one read at a time |
 | `DebugRPCServer+MeetingNotes.swift` | `POST /v1/jobs/<id>/notes/retry`, `POST /v1/jobs/notes/retry` and `POST /v1/jobs/notes/generate`, wired through `MeetingNotesActions` |
+| `CaptionsRPCActions.swift` | What the `/v1/captions` routes do, wired to `StandaloneCaptionsController` in `AppState+RPC.swift` |
 | `SpeakerDBActions.swift` | Outcome and closure types of the speaker-DB `/action/*` routes (line-cap split from `DebugRPCServer.swift`) |
 | `KeyboardInjection.swift` | Types text into the app's own UI via posted key events (not an AX set-value, which wouldn't fire a SwiftUI `TextField` binding) — backs `POST /ui/type` |
 | `MouseInjection.swift` | Clicks a point in the app's own UI via posted mouse events (real hit-testing, unlike some `kAXPressAction` controls that report success without effect) — backs `POST /ui/press` `"via":"click"` |

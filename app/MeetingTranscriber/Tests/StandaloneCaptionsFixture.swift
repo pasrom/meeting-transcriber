@@ -105,6 +105,7 @@ final class StandaloneCaptionsFixture {
         notifier: any AppNotifying = SilentNotifier(),
         silenceHintDelay: Duration = .seconds(20),
         healthCheckInterval: Duration = .seconds(1),
+        applyTimeout: Duration = .seconds(20),
         beginFinishingCaptions: (@MainActor () -> Task<Void, Never>)? = nil,
     ) -> (StandaloneCaptionsController, AppSettings) {
         let settings = settings ?? makeSettings()
@@ -137,6 +138,7 @@ final class StandaloneCaptionsFixture {
             workspaceCenter: workspaceCenter,
             silenceHintDelay: silenceHintDelay,
             healthCheckInterval: healthCheckInterval,
+            applyTimeout: applyTimeout,
             beginFinishingCaptions: beginFinishingCaptions,
         )
         stage.holdsCaptions = { [weak controller] in controller?.holdsCaptions == true }
