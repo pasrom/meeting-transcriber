@@ -67,7 +67,7 @@ extension AudioCaptureResult {
         mic: MicReadings,
     ) -> AudioCaptureResult {
         var micDelay: TimeInterval = 0
-        if mic.recorded, app.firstFrameTicks > 0, mic.firstFrameTicks > 0 {
+        if appOutputURL != nil, micOutputURL != nil, mic.recorded, app.firstFrameTicks > 0, mic.firstFrameTicks > 0 {
             micDelay = machTicksToSeconds(mic.firstFrameTicks) - machTicksToSeconds(app.firstFrameTicks)
         }
         return AudioCaptureResult(

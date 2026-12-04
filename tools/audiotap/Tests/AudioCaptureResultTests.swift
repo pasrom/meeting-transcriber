@@ -150,4 +150,17 @@ final class AudioCaptureResultTests: XCTestCase {
         // must stay 0 rather than becoming the mic's own absolute timestamp.
         XCTAssertEqual(make(appURL: nil, appTicks: 0, micTicks: 5000).micDelay, 0)
     }
+
+    func testMakeReportsNoMicDelayWhenEitherOutputURLIsNil() {
+        XCTAssertEqual(make(appURL: nil, appTicks: 1000, micTicks: 5000).micDelay, 0)
+        let micNilResult = AudioCaptureResult.make(
+            appOutputURL: Self.appURL,
+            micOutputURL: nil,
+            configured: (sampleRate: 48000, channels: 2),
+            app: .init(firstFrameTicks: 1000, sampleRate: 16000, channels: 1),
+            mic: .init(recorded: true, firstFrameTicks: 5000),
+        )
+        XCTAssertEqual(micNilResult.micDelay, 0)
+        XCTAssertNil(micNilResult.micAudioFileURL)
+    }
 }

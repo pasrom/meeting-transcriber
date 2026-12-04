@@ -32,7 +32,7 @@ final class AppAudioCapturePIDTranslationTests: XCTestCase {
         // would yield a silent tap).
         let capture = AppAudioCapture(
             pids: [999_998, 999_999],
-            outputFileDescriptor: -1,
+            outputFileDescriptor: nil,
         )
         XCTAssertThrowsError(try capture.translatePIDs()) { error in
             let ns = error as NSError
@@ -48,7 +48,7 @@ final class AppAudioCapturePIDTranslationTests: XCTestCase {
     func testTranslatePIDsEmptyPidsListThrows() {
         // Defensive — production callers always pass at least one PID via
         // `resolveTapPIDs`, but the throw guards against future regressions.
-        let capture = AppAudioCapture(pids: [], outputFileDescriptor: -1)
+        let capture = AppAudioCapture(pids: [], outputFileDescriptor: nil)
         XCTAssertThrowsError(try capture.translatePIDs())
     }
 }

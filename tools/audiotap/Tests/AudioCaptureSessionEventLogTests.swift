@@ -90,7 +90,7 @@ final class AudioCaptureSessionEventLogTests: XCTestCase {
         let clock = harness.clock
         let makeEngine: () -> any MicEngineSessionProviding = { factory.make() }
         var built: MicCaptureHandler?
-        let makeHandler: (URL, CaptureEventLog) -> MicCaptureHandler = { outputURL, eventLog in
+        let makeHandler: (URL?, CaptureEventLog) -> MicCaptureHandler = { outputURL, eventLog in
             let handler = MicCaptureHandler(
                 outputURL: outputURL, sessionFactory: makeEngine,
                 scheduleOnMain: clock.scheduler, clock: clock.reading, eventLog: eventLog,
@@ -138,7 +138,7 @@ final class AudioCaptureSessionEventLogTests: XCTestCase {
         let engine = ScriptedMicSession()
         let makeEngine: () -> any MicEngineSessionProviding = { engine }
         var built: MicCaptureHandler?
-        let makeHandler: (URL, CaptureEventLog) -> MicCaptureHandler = { outputURL, eventLog in
+        let makeHandler: (URL?, CaptureEventLog) -> MicCaptureHandler = { outputURL, eventLog in
             let handler = MicCaptureHandler(outputURL: outputURL, sessionFactory: makeEngine, eventLog: eventLog)
             built = handler
             return handler
@@ -164,7 +164,7 @@ final class AudioCaptureSessionEventLogTests: XCTestCase {
     }
 
     private typealias AppCaptureMaker = (AudioCaptureConfiguration, @escaping () throws -> AppTapSession?)
-        -> (Int32, CaptureEventLog) -> AppAudioCapture
+        -> (Int32?, CaptureEventLog) -> AppAudioCapture
 
     private func makeTwoChannels(
         engine: ScriptedMicSession = ScriptedMicSession(),
@@ -187,7 +187,7 @@ final class AudioCaptureSessionEventLogTests: XCTestCase {
         )
         let makeEngine: () -> any MicEngineSessionProviding = { engine }
         var mic: MicCaptureHandler?
-        let makeHandler: (URL, CaptureEventLog) -> MicCaptureHandler = { url, eventLog in
+        let makeHandler: (URL?, CaptureEventLog) -> MicCaptureHandler = { url, eventLog in
             let handler = MicCaptureHandler(
                 outputURL: url, sessionFactory: makeEngine, awaitFirstStart: awaitFirstStart,
                 inputListenerRegistrar: registrar, eventLog: eventLog,
@@ -200,7 +200,7 @@ final class AudioCaptureSessionEventLogTests: XCTestCase {
         let production: AppCaptureMaker = { config, body in AudioCaptureSession.productionAppCapture(config, attemptBody: body) }
         let inner = (app ?? production)(config, appAttemptBody)
         var built: AppAudioCapture?
-        let makeCapture: (Int32, CaptureEventLog) -> AppAudioCapture = { fd, eventLog in
+        let makeCapture: (Int32?, CaptureEventLog) -> AppAudioCapture = { fd, eventLog in
             let capture = inner(fd, eventLog)
             built = capture
             return capture
