@@ -168,10 +168,12 @@
             let warmupFailure: String?
             /// True while auto-detect holds captions to detect the recording's language.
             let detectingLanguage: Bool
+            /// Live captions without a recording, as `/v1/captions` reports them.
+            let standalone: CaptionsStatusDTO
 
             static let empty = Self(
                 hypothesisMic: "", hypothesisApp: "", recentFinals: [], warmup: "none", warmupFailure: nil,
-                detectingLanguage: false,
+                detectingLanguage: false, standalone: .off,
             )
         }
 
