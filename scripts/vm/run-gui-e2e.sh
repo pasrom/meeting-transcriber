@@ -6,7 +6,8 @@
 # audio devices and dev app are never touched.
 #
 # Usage: run-gui-e2e.sh --app PATH_TO_BUNDLE --repo PATH_TO_CHECKOUT
-#                       [--out DIR] [--keep] [--lane gui|live]
+#                       [--out DIR] [--keep] [--lane gui|live|permissions]
+#                       [--deny SERVICE[,SERVICE...]]
 #                       [--models-out DIR] [-- LANE_ARGS...]
 #   --app    the dev app to test; it must satisfy the requirement the golden
 #            image was seeded with (any signature by default, the same
@@ -19,6 +20,14 @@
 #            live: scripts/e2e-app.sh --no-build (meeting simulator through
 #            BlackHole); needs network in the VM for the speech models
 #            unless the golden image was built with --models
+#            permissions: scripts/e2e-permission-scenario.sh, which asserts
+#            the degraded behaviour its --expect-denied list implies; pair it
+#            with the same --deny list (a different one is a counter-test)
+#   --deny   start the app with these permissions denied, in this clone only:
+#            microphone, screen-capture, audio-capture (TCC rows rewritten with
+#            auth_value 0 over the golden image's grants) and notifications
+#            (the per-app switch written off instead of on). Written after the
+#            app is installed and before it starts, so it never sees a grant
 #   --models-out DIR
 #            after the lane, copy the app's model caches out of the VM into
 #            DIR, as input for golden-build.sh --models
@@ -30,7 +39,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$HERE/lib.sh"
 
-APP="" REPO="" OUT="$PWD/vm-e2e-out" KEEP=false LANE=gui MODELS_OUT=""
+APP="" REPO="" OUT="$PWD/vm-e2e-out" KEEP=false LANE=gui MODELS_OUT="" DENY=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --app) APP="$2"; shift 2 ;;
@@ -39,6 +48,7 @@ while [ $# -gt 0 ]; do
         --keep) KEEP=true; shift ;;
         --lane) LANE="$2"; shift 2 ;;
         --models-out) MODELS_OUT="$2"; shift 2 ;;
+        --deny) DENY="$2"; shift 2 ;;
         --) shift; break ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
@@ -57,7 +67,19 @@ codesign --verify --strict -R="identifier \"$BUNDLE_ID\"" "$APP" 2>/dev/null || 
 # The lane's own arguments, quoted for the guest shell that parses them again.
 LANE_ARGS=""
 [ $# -eq 0 ] || LANE_ARGS="$(printf ' %q' "$@")"
-case "$LANE" in gui|live) ;; *) echo "unknown lane: $LANE (gui or live)" >&2; exit 2 ;; esac
+case "$LANE" in gui|live|permissions) ;; *) echo "unknown lane: $LANE (gui, live or permissions)" >&2; exit 2 ;; esac
+# --deny names, mapped to the TCC services they rewrite; notifications is not a
+# TCC service and goes through the notification seed instead.
+DENY_TCC=() DENY_NOTIFICATIONS=false
+for service in ${DENY//,/ }; do
+    case "$service" in
+        microphone) DENY_TCC+=(Microphone) ;;
+        screen-capture) DENY_TCC+=(ScreenCapture) ;;
+        audio-capture) DENY_TCC+=(AudioCapture) ;;
+        notifications) DENY_NOTIFICATIONS=true ;;
+        *) echo "unknown --deny service: $service (microphone, screen-capture, audio-capture, notifications)" >&2; exit 2 ;;
+    esac
+done
 mkdir -p "$OUT"
 
 NAME="$RUN_PREFIX$(date +%Y%m%d-%H%M%S)-$$"
@@ -75,7 +97,7 @@ trap 'rm -rf "$STAGE"' EXIT
 # Only what the run needs goes in: the bundle and the scripts plus fixtures.
 ditto "$APP" "$STAGE/MeetingTranscriber-Dev.app"
 # This script's own copy, not the one in --repo, which may be an older checkout.
-cp "$HERE/guest-seed-notifications.sh" "$STAGE/"
+cp "$HERE/guest-seed-notifications.sh" "$HERE/guest-seed-tcc.sh" "$STAGE/"
 rsync -a --copy-links --exclude .git --exclude .build --exclude node_modules \
     --exclude .claude --exclude docs/plans/.local "$REPO/" "$STAGE/repo/"
 
@@ -106,8 +128,21 @@ G /bin/bash -c 'S=/opt/homebrew/bin/SwitchAudioSource; echo "input: $($S -t inpu
 
 # Notifications are allowed per run rather than in the golden image: usernoted
 # drops the entry of an app that is not installed yet (guest-seed-notifications.sh).
+NOTIFY_ARGS=()
+$DENY_NOTIFICATIONS && NOTIFY_ARGS+=(--deny)
 G /bin/bash "$SHARE/guest-seed-notifications.sh" --bundle-id "$BUNDLE_ID" \
-    --path "$GUEST_APP" --req "$APP_REQ"
+    --path "$GUEST_APP" --req "$APP_REQ" ${NOTIFY_ARGS[@]+"${NOTIFY_ARGS[@]}"}
+if [ ${#DENY_TCC[@]} -gt 0 ]; then
+    # Keyed on the bundle id like the golden image's rows, so these replace
+    # them. The requirement is the bundle's own, which it always satisfies:
+    # a row whose requirement fails is ignored, and the app would read
+    # notDetermined instead of denied.
+    log "denying ${DENY_TCC[*]} for $BUNDLE_ID"
+    # shellcheck disable=SC2016  # expanded by the guest's shell
+    G /bin/bash -c 'sudo bash "$0" --user "$(stat -f %Su /dev/console)" "$@"' "$SHARE/guest-seed-tcc.sh" \
+        --client "$BUNDLE_ID" --type bundle --req "$APP_REQ" --auth denied "${DENY_TCC[@]}" \
+        | tee "$OUT/tcc-denied.txt"
+fi
 
 log "launching the dev app with the debug RPC server"
 G /usr/bin/open -n "$GUEST_APP" --env MEETINGTRANSCRIBER_DEBUG_RPC=1
@@ -137,6 +172,10 @@ case "$LANE" in
     gui)
         log "running scripts/e2e-gui-scenario.sh $LANE_ARGS"
         G /bin/bash -lc "cd ~/repo && bash scripts/e2e-gui-scenario.sh $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
+        ;;
+    permissions)
+        log "running scripts/e2e-permission-scenario.sh $LANE_ARGS"
+        G /bin/bash -lc "cd ~/repo && bash scripts/e2e-permission-scenario.sh $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
         ;;
     live)
         # e2e-app.sh launches the app itself; the instance started above for
