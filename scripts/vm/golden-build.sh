@@ -37,8 +37,9 @@
 # Run it as the user that will start the VMs, in that user's logged-in GUI
 # session context (see lib.sh for why).
 #
-# Environment: TART (path to the tart binary), MT_VM_GOLDEN (image name,
-# default mt-e2e-golden), MT_VM_CPU / MT_VM_MEMORY_MB.
+# Environment: MT_VM_ROOT (default /Users/Shared/mt-e2e-tart), TART (path to
+# the tart binary), TART_HOME, MT_VM_GOLDEN (image name, default
+# mt-e2e-golden), MT_VM_CPU / MT_VM_MEMORY_MB, MT_VM_IGNORE_CI (see lib.sh).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -57,11 +58,12 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -d "$APP" ] || { echo "--app must name an .app bundle" >&2; exit 2; }
+BUNDLE_ID="$(bundle_id "$APP")"
 if $DESIGNATED; then
     APP_REQ="$(designated_requirement "$APP")"
     [ -n "$APP_REQ" ] || { echo "no designated requirement in $APP (unsigned?)" >&2; exit 1; }
 else
-    APP_REQ="identifier \"$(bundle_id "$APP")\""
+    APP_REQ="identifier \"$BUNDLE_ID\""
 fi
 log "app requirement: $APP_REQ"
 
@@ -76,20 +78,20 @@ log "cloning $BASE -> $WIP"
 
 trap 'stop_vm "$WIP"' EXIT
 SHARES=(--dir "vm:$HERE:ro")
-PROVISION_ARGS=(--app-req "$APP_REQ")
+PROVISION_ARGS=(--bundle-id "$BUNDLE_ID" --app-req "$APP_REQ")
 if [ -n "$MODELS" ]; then
     [ -d "$MODELS" ] || { echo "--models must name a folder" >&2; exit 2; }
     SHARES+=(--dir "models:$(cd "$MODELS" && pwd):ro")
-    PROVISION_ARGS+=(--models "/Volumes/My Shared Files/models")
+    PROVISION_ARGS+=(--models "$GUEST_SHARES/models")
 fi
 start_vm "$WIP" "${SHARES[@]}"
 wait_for_guest "$WIP"
 
-SHARE="/Volumes/My Shared Files/vm"
+SHARE="$GUEST_SHARES/vm"
 gexec "$WIP" /bin/bash "$SHARE/guest-provision.sh" "${PROVISION_ARGS[@]}"
 
 log "verifying TCC rows"
-gexec "$WIP" /bin/bash -c "sudo sqlite3 '/Library/Application Support/com.apple.TCC/TCC.db' \"SELECT service, client, auth_value FROM access WHERE client LIKE 'app.meetingtranscriber%' OR client LIKE '%sshd-keygen%' OR client LIKE '%guest-agent%'\""
+gexec "$WIP" /bin/bash -c "sudo sqlite3 '/Library/Application Support/com.apple.TCC/TCC.db' \"SELECT service, client, auth_value FROM access WHERE client = '$BUNDLE_ID' OR client LIKE '%sshd-keygen%' OR client LIKE '%guest-agent%'\""
 
 log "shutting down"
 gexec "$WIP" /usr/bin/sudo /sbin/shutdown -h now >/dev/null 2>&1 || true

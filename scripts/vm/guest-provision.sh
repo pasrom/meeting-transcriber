@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs INSIDE the disposable test VM while its golden image is being built
-# (scripts/vm/golden-build.sh copies it in and runs it once). Never run it on a
+# (scripts/vm/golden-build.sh runs it once from a read-only shared folder). Never run it on a
 # real Mac: it installs an audio driver, changes the default input device and
 # writes the TCC databases.
 #
@@ -15,22 +15,24 @@
 #      BlackHole too, every simulator word reached the microphone and the app
 #      flagged 100 % speaker bleed (measured); the --mic-only lane routes the
 #      output into BlackHole itself when it wants that.
-#   2. TCC rows for the dev app (keyed on its bundle id and designated
-#      requirement) and for the processes the driver runs under.
+#   2. TCC rows for the dev app (keyed on its bundle id, with the code
+#      requirement golden-build.sh passes) and for the processes the driver
+#      runs under.
 #   3. Speech models (with --models): the app's WhisperKit and FluidAudio
 #      caches, so a live-lane run loads them from disk instead of downloading.
 #   4. Screen lock and screen saver off, so a locked session never hides the
 #      app's windows from the Accessibility API.
 #
-# Usage: guest-provision.sh --app-req 'designated requirement' [--bundle-id ID]
+# Usage: guest-provision.sh --bundle-id ID --app-req 'code requirement'
 #                           [--models DIR]
-# The requirement is the one `codesign -d -r-` prints for the bundle that will
-# be installed later (read on the host, so no signing material enters the VM).
+# The requirement comes from the host: `identifier "<bundle id>"` by default,
+# or the bundle's designated requirement (golden-build.sh --designated), so no
+# signing material enters the VM.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_REQ=""
-BUNDLE_ID="app.meetingtranscriber.dev"
+BUNDLE_ID=""
 MODELS=""
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -40,7 +42,7 @@ while [ $# -gt 0 ]; do
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
-[ -n "$APP_REQ" ] || { echo "--app-req is required" >&2; exit 2; }
+[ -n "$APP_REQ" ] && [ -n "$BUNDLE_ID" ] || { echo "--bundle-id and --app-req are required" >&2; exit 2; }
 USER_NAME="$(stat -f %Su /dev/console)"
 [ "$USER_NAME" != root ] || { echo "nobody is logged in at the console" >&2; exit 1; }
 export PATH="/opt/homebrew/bin:$PATH" HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1

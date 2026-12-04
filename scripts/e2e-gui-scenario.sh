@@ -36,7 +36,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUNDLE_ID="app.meetingtranscriber.dev"
+# shellcheck source=lib/bundle-ids.sh
+source "$ROOT/scripts/lib/bundle-ids.sh"
+BUNDLE_ID="$DEV_BUNDLE_ID"
 EXTRA_TOGGLE=""
 VISUAL=false
 while [ $# -gt 0 ]; do
@@ -111,9 +113,11 @@ gd windows | grep -q '^statusItem=true' || { echo "no menu bar extra found for $
 pass "Accessibility trusted, RPC healthy, status item present"
 
 AUTO0="$(jstate .settings.detection.autoWatch)"
-SETTINGS0="$(jstate '[.windows[] | select(.id=="settings") | .isVisible] | first // false')"
+SETTINGS_VISIBLE='[.windows[] | select(.id=="settings") | .isVisible] | first // false'
+JOBS='.pipeline.activeJobCount + .pipeline.waitingJobCount'
+SETTINGS0="$(jstate "$SETTINGS_VISIBLE")"
 EXTRA0=""
-JOBS0="$(jstate '.pipeline.activeJobCount + .pipeline.waitingJobCount')"
+JOBS0="$(jstate "$JOBS")"
 echo "  initial: autoWatch=$AUTO0 settingsVisible=$SETTINGS0 jobs=$JOBS0"
 
 restore() {
@@ -124,7 +128,7 @@ restore() {
         gd press --id autoWatchToggle --window settings >/dev/null 2>&1 || true
         await_state .settings.detection.autoWatch "$AUTO0" 5 || echo "WARN autoWatch NOT restored (was $AUTO0)"
     fi
-    if [ -n "$EXTRA_TOGGLE" ] && [ -n "$EXTRA0" ] && [ "$(ax_value --id "$EXTRA_TOGGLE" --window settings 2>/dev/null)" != "$EXTRA0" ]; then
+    if [ -n "$EXTRA0" ] && [ "$(ax_value --id "$EXTRA_TOGGLE" --window settings 2>/dev/null)" != "$EXTRA0" ]; then
         gd press --id "$EXTRA_TOGGLE" --window settings >/dev/null 2>&1 || true
     fi
     if [ "$SETTINGS0" != "true" ]; then rpc POST /action/closeSettings >/dev/null || true; fi
@@ -135,11 +139,11 @@ trap restore EXIT
 
 step "open Settings through the menu bar extra"
 rpc POST /action/closeSettings >/dev/null
-await_state '[.windows[] | select(.id=="settings") | .isVisible] | first // false' false 5 || true
+await_state "$SETTINGS_VISIBLE" false 5 || true
 # The MenuBarExtra's menu items stay in the AX tree while the menu is closed,
 # so the item is pressed directly; --visual below shows the menu itself.
 gd pick --title 'Settings...' >/dev/null
-if await_state '[.windows[] | select(.id=="settings") | .isVisible] | first' true 5; then
+if await_state "$SETTINGS_VISIBLE" true 5; then
     pass "Settings... menu item opened the Settings window (/state.windows)"
 else fail "Settings window did not open"; fi
 
@@ -221,7 +225,7 @@ if gd wait --window-title open-panel --timeout 5 >/dev/null; then
     gd answer --button Cancel --window open-panel >/dev/null
     gd wait --window-title open-panel --gone --timeout 5 >/dev/null && pass "picker cancelled" || fail "picker still open"
 else fail "open panel did not appear"; fi
-await_state '.pipeline.activeJobCount + .pipeline.waitingJobCount' "$JOBS0" 3 \
+await_state "$JOBS" "$JOBS0" 3 \
     && pass "nothing enqueued" || fail "job count changed"
 
 # ---- 6. the Record App window ----------------------------------------------
