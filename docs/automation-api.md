@@ -882,9 +882,10 @@ as `null` when they have no value. Read them as "absent means none".
 - `state`: `idle`, `watching`, `recording`, or `error`. Absent when no watch loop
   exists at all (the app is not watching).
 - `badge`: what the menu bar icon is showing: `inactive`, `recording`,
-  `transcribing`, `diarizing`, `processing`, `userAction`, `done`, `error`, or
-  `updateAvailable`. This is the single richest field for a physical button or
-  status display, since it folds the whole pipeline into one glanceable value.
+  `captioning`, `transcribing`, `diarizing`, `processing`, `userAction`, `done`,
+  `error`, or `updateAvailable`. This is the single richest field for a physical
+  button or status display, since it folds the whole pipeline into one glanceable
+  value.
 - `manualRecording`: an app-picker recording owns the loop. Watch control is
   refused (`409`) while this is true.
 - `pendingConsentApp`: the app name awaiting a browser-meeting consent answer.

@@ -3,9 +3,9 @@ import ViewInspector
 import XCTest
 
 /// Settings → Transcription with Cohere selected: the variant and language
-/// pickers, the stale-language warning, the vocabulary note, the load
-/// failure and the caption footnote. One test per control, each through the
-/// pane the app builds.
+/// pickers, the stale-language warning, the vocabulary note and the load
+/// failure; and the caption footnote, which Settings → Captions shows. One
+/// test per control, each through the pane the app builds.
 @MainActor
 final class CohereSettingsViewTests: XCTestCase {
     private func makeSettings(engine: TranscriptionEngineSetting = .cohere) throws -> AppSettings {
@@ -148,16 +148,43 @@ final class CohereSettingsViewTests: XCTestCase {
     // MARK: - Captions
 
     /// With Cohere on auto-detect there are no captions, and the footnote says
-    /// so instead of naming a re-transcribe engine that does not run.
+    /// so instead of naming a re-transcribe engine that does not run. The
+    /// Captions pane shows it as text, not only as the picker's hover help.
     func testTheCaptionFootnoteSaysCohereHasNoCaptionPathOfItsOwn() throws {
         let settings = try makeSettings()
         settings.cohereLanguage = ""
-        let footnote = TranscriptionSettingsView.captionBackendFootnote(
+        let footnote = CaptionsSettingsView.captionBackendFootnote(
             strategy: .none, languageIsSet: false, detectsLanguage: false,
+        )
+        let view = CaptionsSettingsView(
+            settings: settings,
+            whisperKitEngine: WhisperKitEngine(),
+            parakeetEngine: ParakeetEngine(),
+            cohereEngine: CohereEngine(),
         )
 
         XCTAssertTrue(footnote.contains("no live captions"), footnote)
         XCTAssertFalse(footnote.contains("re-transcribe"), footnote)
-        XCTAssertNoThrow(try makeView(settings: settings).inspect().find(text: footnote))
+        XCTAssertEqual(try view.captionModeHelp(), CaptionModeSettings.modeHelp + footnote)
+        XCTAssertNoThrow(try view.inspect().find(text: footnote))
+    }
+
+    /// A language with a streaming caption model keeps the backend text in the
+    /// hover help only.
+    func testTheCaptionFootnoteIsHoverOnlyWhileCohereHasCaptions() throws {
+        let settings = try makeSettings()
+        settings.cohereLanguage = "en"
+        let footnote = CaptionsSettingsView.captionBackendFootnote(
+            strategy: .englishStreaming, languageIsSet: true, detectsLanguage: false,
+        )
+        let view = CaptionsSettingsView(
+            settings: settings,
+            whisperKitEngine: WhisperKitEngine(),
+            parakeetEngine: ParakeetEngine(),
+            cohereEngine: CohereEngine(),
+        )
+
+        XCTAssertEqual(try view.captionModeHelp(), CaptionModeSettings.modeHelp + footnote)
+        XCTAssertThrowsError(try view.inspect().find(text: footnote))
     }
 }

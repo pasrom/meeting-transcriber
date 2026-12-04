@@ -171,7 +171,7 @@ never has to guess or re-fetch:
 ```
 
 `watching` is the on/off answer. `badge` is what the menu bar icon is showing
-(`inactive`, `recording`, `transcribing`, `diarizing`, `processing`,
+(`inactive`, `recording`, `captioning`, `transcribing`, `diarizing`, `processing`,
 `userAction`, `done`, `error`, `updateAvailable`) — the field to render if you
 want more than a binary light. `permissionsHealthy` is worth surfacing
 somewhere: watching can be *on* while a missing permission means nothing is

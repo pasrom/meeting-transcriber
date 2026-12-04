@@ -11,9 +11,10 @@ than the transcript you get after the meeting.
 
 ## Turning it on
 
-1. **Settings → Transcription → Enable live transcription during recording.**
-   The file is written from the live captions, so they must be on.
-2. **Write live transcript to a file**, right below it. Off by default.
+1. **Settings → Captions → Show captions**: During
+   recordings, or Always for captions without a recording too. The file is
+   written from the live captions, so they must be on.
+2. **Save captions to a file** in the Save captions section. Off by default.
 
 The setting is read when a recording starts, so switching it during a meeting
 takes effect from the next recording.
@@ -28,7 +29,9 @@ takes effect from the next recording.
 ## Where the files are
 
 One file per recording, named `<yyyyMMdd_HHmmss>_live.jsonl` after the local
-time the recording started. A second recording in the same second gets a `-2`
+time the recording started. Live captions started without a recording (Start
+Live Captions in the menu) get a file of their own the same way, from start to
+stop; a recording that takes them over ends that file and opens its own. A second recording in the same second gets a `-2`
 suffix (`20261127_143005-2_live.jsonl`).
 
 | Build | Folder |
@@ -40,7 +43,7 @@ The App Store path is where macOS puts a sandboxed app's Application Support
 folder for this app's bundle identifier; it was not checked on an installed App
 Store build.
 
-**Open Live Transcripts Folder** under the toggle opens the folder in Finder in
+**Open Captions Folder** under the toggle opens the folder in Finder in
 either build, and creates it if no recording has written a file yet.
 
 ## File format
