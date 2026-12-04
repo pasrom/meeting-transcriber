@@ -337,12 +337,11 @@ enum PermissionHealthCheck {
 
     static func checkMicrophoneLive(
         probeIfAuthorized: Bool = true,
-        authorizationStatus: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .audio),
+        authorizationStatus status: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .audio),
         lastAnswered: OSAllocatedUnfairLock<PermissionStatus?> = lastAnsweredMicrophoneVerdict,
         hasInputDevice: @Sendable () -> Bool = { AVCaptureDevice.default(for: .audio) != nil },
         probe: @Sendable () async -> MicProbeOutcome = { await probeMicrophone() },
     ) async -> PermissionStatus {
-        let status = authorizationStatus
         if status != .authorized {
             lastAnswered.withLock { $0 = nil }
             let r = checkMicrophone(authStatus: status, probeSucceeds: false)

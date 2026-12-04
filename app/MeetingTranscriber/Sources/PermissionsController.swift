@@ -77,7 +77,8 @@ final class PermissionsController {
         }
     }
 
-    /// Debounced check for `NSApplication.didBecomeActiveNotification`.
+    /// Debounced check for `NSApplication.didBecomeActiveNotification`, so a permission
+    /// toggled in System Settings shows up when the user returns to the app.
     /// Skips the live `AVAudioEngine` probe while the microphone is verified `.healthy`
     /// and an input device exists, so opening Settings or Cmd-Tabbing does not force
     /// Bluetooth headsets into HFP.

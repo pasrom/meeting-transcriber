@@ -193,6 +193,14 @@ final class PermissionsControllerTests: XCTestCase {
 
         XCTAssertEqual(observedProbeFlags, [false, false, true])
     }
+
+    func testCheckOnActivationIsDebounced() async {
+        let counter = ProbeCounter()
+        let controller = PermissionsController(notifier: RecordingNotifier(), probe: counter.probe)
+        await controller.checkOnActivation()
+        await controller.checkOnActivation()
+        XCTAssertEqual(counter.count, 1)
+    }
 }
 
 extension PermissionsController {
