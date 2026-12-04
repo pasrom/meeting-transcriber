@@ -306,6 +306,7 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `SerialWorkQueue.swift` | Main-actor jobs run one after another; the coordinator queues a recording's caption reset there when it starts without waiting for standalone captions' flush |
 | `StandaloneCaptionsController.swift` | Live captions without a recording: a live-only capture of one chosen app, handed to a recording and back (see `architecture/transcription.md`) |
 | `StandaloneCaptionsController+Health.swift` | Reader observation, session give-up / raw-array health polling, and app-PID/name lookups for `StandaloneCaptionsController` (type-body cap) |
+| `StandaloneCaptionsController+RPC.swift` | `/v1/captions` control action + `CaptionsStatusDTO` status snapshot for `StandaloneCaptionsController` (type-body cap) |
 | `StandaloneCaptionsMenuItem.swift` | The menu's standalone-captions item and status line, from plain values |
 | `Settings/CaptionModeSettings.swift` | Settings → Captions "Show captions" picker: Off, During recordings (`liveTranscriptionEnabled`) or Always (standalone captions, the runtime toggle the menu also has) |
 | `Settings/StandaloneCaptionsSourceSettings.swift` | Settings → Captions "Live captions source" section: what standalone captions hear (source app, microphone) |
@@ -517,6 +518,7 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `RPCStateSnapshot.swift` | JSON-serializable RPC state snapshot type (`#if !APPSTORE`) |
 | `RPCStateSnapshot+ChannelHealth.swift` | Its `channelHealth` object: capture faults, levels, signal ages, stall and give-up counts (`#if !APPSTORE`) |
 | `RPCStateSnapshot+CaptureEvents.swift` | One entry of `channelHealth.events`, the recording's capture event log flattened for JSON (`#if !APPSTORE`) |
+| `RPCStateSnapshot+LiveCaptions.swift` | `/state.liveCaptions`, split from `RPCStateSnapshot.swift` (line cap; `#if !APPSTORE`) |
 | `Bundle+AppVersion.swift` | Bundle extension: `appVersion` + `gitCommitHash` from `Info.plist` |
 | `DiagnosticExporter.swift` | Reads log entries and writes shareable `.log` file (Settings → Advanced → Export Diagnostics) |
 | `PersistentDiagnosticLog.swift` | Persistent `log stream` subprocess with sliding-window restart policy for long-term log retention |

@@ -25,7 +25,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Standal
 @Observable
 final class StandaloneCaptionsController {
     /// Capturable configuration inputs that require restarting an active session when changed.
-    private struct CaptureInputs: Equatable {
+    struct CaptureInputs: Equatable {
         let bundleID: String
         let includeMic: Bool
         let micDeviceUID: String?
@@ -44,7 +44,7 @@ final class StandaloneCaptionsController {
     private var flushCount = 0
     /// Why the toggle went off on its own or refused; cleared at the next toggle,
     /// or when its cause (no app chosen, no captions) ends.
-    private(set) var failure: String?
+    var failure: String?
     /// Set when the capture has heard only zeros (grant hint, #524) or when the
     /// microphone gave up / entered raw-array mode.
     private(set) var silenceHint: String?
@@ -70,10 +70,11 @@ final class StandaloneCaptionsController {
         "No sound heard yet. If audio is playing, allow this app under System Settings \u{203A} "
             + "Privacy & Security \u{203A} Screen & System Audio Recording."
     nonisolated static let quittingMessage = "The app is quitting."
+    nonisolated static let startFailedPrefix = "Live captions could not start: "
     nonisolated static let downloadMessage =
         "Live captions need a one-time 0.6 GB download. Turn them on in Settings \u{203A} Captions."
 
-    private let settings: AppSettings
+    let settings: AppSettings
     let coordinator: LiveTranscriptionCoordinator
     private let isRecording: () -> Bool
     let captionsAvailable: () -> Bool
@@ -90,9 +91,9 @@ final class StandaloneCaptionsController {
     /// Set when the running capture must stop and start again to pick up a change.
     private var needsRestart = false
     /// Inputs used by the currently running capture, nil when no capture is active.
-    private var activeCaptureInputs: CaptureInputs?
+    var activeCaptureInputs: CaptureInputs?
     /// Set by the quit's stop, so nothing turns them back on before the exit.
-    private var isQuitting = false
+    var isQuitting = false
     private var terminationObserver: (any NSObjectProtocol)?
     /// Counts captures, so a silence check only judges the one it was started for.
     private var captureCount = 0
@@ -183,7 +184,7 @@ final class StandaloneCaptionsController {
         coordinator.recordingHasCaptions
     }
 
-    private var includesMic: Bool {
+    var includesMic: Bool {
         settings.standaloneCaptionsIncludeMic && !settings.noMic
     }
 
@@ -407,7 +408,7 @@ final class StandaloneCaptionsController {
             startHealthMonitor(for: session, includeMic: includeMic)
             logger.notice("Standalone live captions started (mic: \(includeMic, privacy: .public))")
         } catch {
-            failStart("Live captions could not start: \(error.localizedDescription)")
+            failStart(Self.startFailedPrefix + error.localizedDescription)
         }
     }
 
