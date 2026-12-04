@@ -4,13 +4,15 @@ import os
 private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", category: "ChromiumHelperFilter")
 
 /// Keeps a Chromium-based app's audio service in the tap set and drops its
-/// other helpers (issue #791).
+/// other helpers (issue #791), keeping renderers too when the caller asks.
 ///
-/// A Chromium browser (Chrome, Brave, Edge, Comet) or Electron app renders
-/// every output stream in one utility process, `--utility-sub-type=
-/// audio.mojom.AudioService`. The bundle-rooted enumeration also returns the
-/// helpers that merely talked to CoreAudio, and on macOS 14.6.1 the reporter
-/// of #791 measured that a `stereoMixdownOfProcesses` tap over the audio
+/// A Chromium browser (Chrome, Brave, Edge, Comet) renders every output
+/// stream in one utility process, `--utility-sub-type=
+/// audio.mojom.AudioService`. Electron apps are not all alike: Discord's
+/// renderer was measured running output (below), and other Electron apps are
+/// not measured. The bundle-rooted enumeration also returns the helpers that
+/// merely talked to CoreAudio, and on macOS 14.6.1 the reporter of #791
+/// measured that a `stereoMixdownOfProcesses` tap over the audio
 /// service *and* the video-capture service (`video_capture.mojom.
 /// VideoCaptureService`) never runs its first IO cycle: tap, aggregate and
 /// `AudioDeviceStart` all succeed, the aggregate stays not running, the app
@@ -20,8 +22,18 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 /// one helper measured: every `--type=` child other than the audio service
 /// goes, including ones not yet seen to stall. What that trades away: a child
 /// that renders through a native add-on instead of the audio service (an
-/// Electron app with node integration could) would be dropped too; no such
-/// app has been measured.
+/// Electron app with node integration could) would be dropped too.
+///
+/// Discord is the reason for `includeRenderers`. Measured with Discord
+/// 0.0.423 on macOS 27.2.1 during a voice call of about 16 minutes, polling
+/// the Core Audio process objects each second: the renderer
+/// (`com.hnc.Discord.helper.Renderer`) ran input and output for the whole
+/// call, while the audio service ran output only in blips of about a second
+/// (presumably interface sounds) and for about 12 s after leaving
+/// (presumably the leave sound). So the renderer presumably carries the call
+/// audio, and a tap over the audio service alone presumably misses it. Not
+/// measured: the tap's own signal with or without the renderers, including
+/// whether a set that holds them delivers its first buffer, given #791.
 ///
 /// Rejected: selecting by `kAudioProcessPropertyIsRunningOutput`. It says
 /// whether the process has an output stream running at the moment of the read
@@ -32,8 +44,8 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 ///
 /// The filter only acts when it has found an audio service, so an app with no
 /// such helper (a native app, a WebKit app, a Chromium with in-process audio)
-/// keeps its set untouched. A process whose arguments cannot be read has no
-/// `--type=` either and is kept as well.
+/// keeps its set untouched, with or without `includeRenderers`. A process
+/// whose arguments cannot be read has no `--type=` either and is kept as well.
 public enum ChromiumHelperFilter {
     /// What a process's arguments say it is, as far as this filter cares.
     enum Role {
@@ -42,7 +54,10 @@ public enum ChromiumHelperFilter {
         case notAChild
         /// `--type=utility --utility-sub-type=audio.mojom.AudioService`.
         case audioService
-        /// Any other Chromium child: renderer, GPU, network, video capture.
+        /// `--type=renderer`, kept only with `includeRenderers` (Discord's
+        /// renderer ran input and output for a whole call, see the type comment).
+        case renderer
+        /// Any other Chromium child: GPU, network, video capture.
         case otherChild
     }
 
@@ -52,7 +67,7 @@ public enum ChromiumHelperFilter {
            value(of: "--utility-sub-type", in: arguments) == "audio.mojom.AudioService" {
             return .audioService
         }
-        return .otherChild
+        return type == "renderer" ? .renderer : .otherChild
     }
 
     private static func value(of flag: String, in arguments: [String]) -> String? {
@@ -62,30 +77,51 @@ public enum ChromiumHelperFilter {
     }
 
     /// `pids` with every Chromium child other than the audio service removed,
-    /// in the original order, plus what was removed. Unchanged when no audio
-    /// service is among them.
+    /// and other than the renderers when `includeRenderers` is set, in the
+    /// original order, plus what was removed and which renderers were kept.
+    /// Unchanged when no audio service is among them.
     static func select(
         _ pids: [pid_t],
+        includeRenderers: Bool = false,
         arguments: (pid_t) -> [String],
-    ) -> (kept: [pid_t], dropped: [pid_t]) {
+    ) -> (kept: [pid_t], dropped: [pid_t], keptRenderers: [pid_t]) {
         let roles = pids.map { (pid: $0, role: role(of: arguments($0))) }
         guard roles.contains(where: { $0.role == .audioService }) else {
-            return (kept: pids, dropped: [])
+            return (kept: pids, dropped: [], keptRenderers: [])
         }
-        return (
-            kept: roles.filter { $0.role != .otherChild }.map(\.pid),
-            dropped: roles.filter { $0.role == .otherChild }.map(\.pid),
-        )
+        var selection: (kept: [pid_t], dropped: [pid_t], keptRenderers: [pid_t]) = ([], [], [])
+        for (pid, role) in roles {
+            switch role {
+            case .notAChild, .audioService:
+                selection.kept.append(pid)
+
+            case .renderer where includeRenderers:
+                selection.kept.append(pid)
+                selection.keptRenderers.append(pid)
+
+            case .renderer, .otherChild:
+                selection.dropped.append(pid)
+            }
+        }
+        return selection
     }
 
     /// The live form of `select`, reading each process's arguments from the
-    /// kernel and logging what it drops at the same level as the tap summary,
-    /// so a silent-track report shows which helpers the tap did not cover.
-    public static func audioRelevantPIDs(_ pids: [pid_t]) -> [pid_t] {
-        let selection = select(pids, arguments: ProcessArguments.live)
+    /// kernel and logging what it drops, and the renderers it keeps, at the
+    /// same level as the tap summary, so a silent-track report shows which
+    /// helpers the tap did and did not cover.
+    public static func audioRelevantPIDs(_ pids: [pid_t], includeRenderers: Bool = false) -> [pid_t] {
+        let selection = select(pids, includeRenderers: includeRenderers, arguments: ProcessArguments.live)
+        var parts: [String] = []
         if !selection.dropped.isEmpty {
+            parts.append("leaving out \(selection.dropped.count) other helper(s) [\(pidSummary(selection.dropped))]")
+        }
+        if !selection.keptRenderers.isEmpty {
+            parts.append("keeping \(selection.keptRenderers.count) renderer(s) [\(pidSummary(selection.keptRenderers))]")
+        }
+        if !parts.isEmpty {
             logger.info(
-                "App audio tap: tapping the Chromium audio service, leaving out \(selection.dropped.count, privacy: .public) other helper(s) [\(pidSummary(selection.dropped), privacy: .public)]",
+                "App audio tap: tapping the Chromium audio service, \(parts.joined(separator: ", "), privacy: .public)",
             )
         }
         return selection.kept

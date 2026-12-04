@@ -36,7 +36,7 @@ final class ChromiumHelperFilterTests: XCTestCase {
     func testAudioServiceRoleNeedsBothFlags() {
         XCTAssertEqual(ChromiumHelperFilter.role(of: cometArguments(200)), .audioService)
         XCTAssertEqual(ChromiumHelperFilter.role(of: cometArguments(300)), .otherChild)
-        XCTAssertEqual(ChromiumHelperFilter.role(of: cometArguments(400)), .otherChild)
+        XCTAssertEqual(ChromiumHelperFilter.role(of: cometArguments(400)), .renderer)
         XCTAssertEqual(ChromiumHelperFilter.role(of: cometArguments(500)), .otherChild)
         XCTAssertEqual(
             ChromiumHelperFilter.role(of: ["Helper", "--utility-sub-type=audio.mojom.AudioService"]),
@@ -45,7 +45,7 @@ final class ChromiumHelperFilterTests: XCTestCase {
         )
         XCTAssertEqual(
             ChromiumHelperFilter.role(of: ["Helper", "--type=renderer", "--utility-sub-type=audio.mojom.AudioService"]),
-            .otherChild,
+            .renderer,
         )
     }
 
@@ -64,12 +64,22 @@ final class ChromiumHelperFilterTests: XCTestCase {
         XCTAssertEqual(selection.dropped, [400, 300, 500])
     }
 
+    func testOptedInRendererStaysBesideAudioServiceButVideoAndGPUDrop() {
+        let selection = ChromiumHelperFilter.select([100, 400, 300, 200, 500], includeRenderers: true, arguments: cometArguments)
+        XCTAssertEqual(selection.kept, [100, 400, 200])
+        XCTAssertEqual(selection.dropped, [300, 500])
+        XCTAssertEqual(selection.keptRenderers, [400], "the kept renderers are what the tap log line names")
+    }
+
     func testLeavesTheSetAloneWithoutAnAudioService() {
         // A Chromium that has not spawned its audio service yet, or runs audio
-        // in-process: no helper is known to be the renderer, so none is dropped.
-        let selection = ChromiumHelperFilter.select([100, 300, 400], arguments: cometArguments)
-        XCTAssertEqual(selection.kept, [100, 300, 400])
-        XCTAssertTrue(selection.dropped.isEmpty)
+        // in-process: no helper is known to be the renderer, so none is dropped,
+        // with or without the renderer opt-in.
+        for includeRenderers in [false, true] {
+            let selection = ChromiumHelperFilter.select([100, 300, 400], includeRenderers: includeRenderers, arguments: cometArguments)
+            XCTAssertEqual(selection.kept, [100, 300, 400], "includeRenderers: \(includeRenderers)")
+            XCTAssertTrue(selection.dropped.isEmpty, "includeRenderers: \(includeRenderers)")
+        }
     }
 
     func testLeavesNativeAndWebKitProcessesAlone() {
@@ -109,6 +119,67 @@ final class ChromiumHelperFilterTests: XCTestCase {
         tree[600] = ["Helper", "--type=utility", "--utility-sub-type=audio.mojom.AudioService"]
         let selection = ChromiumHelperFilter.select([100, 200, 300, 600]) { tree[$0] ?? [] }
         XCTAssertEqual(selection.kept, [100, 200, 600])
+    }
+
+    // MARK: - audioRelevantPIDs, the live form
+
+    /// Children whose argv carries the given Chromium flags after `bash -c`'s
+    /// script, returned once the kernel reports exactly those argvs. `bash`
+    /// rather than `/bin/sh`, which is a shim that execs the real shell: one
+    /// run with `/bin/sh` saw no audio service in the live read, the cause not
+    /// pinned down. `sleep` runs in the background and `bash` waits for it
+    /// rather than exec'ing it, which would replace the argv being read; the
+    /// trap takes `sleep` down with `bash` at teardown instead of orphaning it.
+    private func spawnChildren(flags: [[String]]) throws -> [pid_t] {
+        var expected: [pid_t: [String]] = [:]
+        var pids: [pid_t] = []
+        for childFlags in flags {
+            let arguments = ["-c", "trap 'kill $!; exit' TERM; sleep 30 & wait"] + childFlags
+            let child = Process()
+            child.executableURL = URL(fileURLWithPath: "/bin/bash")
+            child.arguments = arguments
+            child.standardOutput = FileHandle.nullDevice
+            child.standardError = FileHandle.nullDevice
+            try child.run()
+            addTeardownBlock {
+                child.terminate()
+                child.waitUntilExit()
+            }
+            expected[child.processIdentifier] = ["/bin/bash"] + arguments
+            pids.append(child.processIdentifier)
+        }
+        let deadline = Date().addingTimeInterval(5)
+        var pending = pids
+        repeat {
+            pending = pending.filter { ProcessArguments.live($0) != expected[$0] }
+            if !pending.isEmpty { usleep(10000) }
+        } while !pending.isEmpty && Date() < deadline
+        XCTAssertTrue(pending.isEmpty, "the argv of \(pending) never became readable")
+        return pids
+    }
+
+    func testTheLiveFormPassesTheRendererOptInOn() throws {
+        // Real processes, so the public entry point is covered as the recorder
+        // calls it, argv read from the kernel and all. This test process has no
+        // `--type=` and stands in for the app root.
+        let children = try spawnChildren(flags: [
+            ["--type=utility", "--utility-sub-type=audio.mojom.AudioService"],
+            ["--type=renderer"],
+            ["--type=gpu-process"],
+        ])
+        let (audio, renderer) = (children[0], children[1])
+        let pids = [getpid()] + children
+
+        XCTAssertEqual(
+            ChromiumHelperFilter.audioRelevantPIDs(pids, includeRenderers: true),
+            [getpid(), audio, renderer],
+            "with the opt-in the renderer must stay beside the audio service",
+        )
+        XCTAssertEqual(
+            ChromiumHelperFilter.audioRelevantPIDs(pids),
+            [getpid(), audio],
+            "without it the renderer goes like any other helper",
+        )
     }
 
     // MARK: - KERN_PROCARGS2 layout

@@ -14,7 +14,7 @@ What the audio-capture path logs, verbose and unconditional, and how to read it.
 
 **Unconditional** (not behind the toggle), because a silent-track report cannot be triaged by asking the user to have enabled logging beforehand, and because these are bounded rather than per-buffer (issue #672):
 
-- `App audio tap: N PID(s) [names]` at start
+- `App audio tap: N PID(s) [names]` at start, preceded for a Chromium-based app (the filter runs before the capture session starts) by `App audio tap: tapping the Chromium audio service, leaving out N other helper(s) [names]` when `ChromiumHelperFilter` dropped helpers, with `keeping N renderer(s) [names]` added (or alone after the comma) when it kept renderers, which only stable Discord asks for (see `recording.md`)
 - `System output device: … transport=…` at start
 - `Aggregate input layout: anchorInputs=… inputStreams=…, tap is the last stream` at every tap build (start and each restart), a warning instead when the counts do not add up to "the anchor's inputs, then one tap stream" (issue #803, the mechanism behind #712 and #699; see `recording.md`). Read before the device starts, from the device the aggregate was bound to by UID.
 - `App audio process state (start|zero run started|stop): exe=… pid=… object=… isRunningOutput=… outputDevices=…` — one line per tapped process. `isRunningOutput` separates a dead tap from a process that rendered nothing; it does **not** separate a silent far end from a dead tap, because a stream rendering zeroes still reports true. `outputDevices` says whether the process's output went to the output device or into some other device (a voice-processing aggregate, say) that the tap does not follow.
