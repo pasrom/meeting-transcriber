@@ -46,13 +46,21 @@ done
 [ -d "$APP" ] && [ -d "$REPO/scripts" ] || { echo "usage: $0 --app BUNDLE --repo CHECKOUT" >&2; exit 2; }
 APP_REQ="$(designated_requirement "$APP")"
 [ -n "$APP_REQ" ] || { echo "$APP is not signed (an ad hoc signature will do)" >&2; exit 2; }
+BUNDLE_ID="$(bundle_id "$APP")"
+# What the golden image's grants need by default: the bundle sealed under its
+# own identifier. A bundle with only the linker's signature passes the check
+# above but carries the executable name as identifier, and no grant matches.
+codesign --verify --strict -R="identifier \"$BUNDLE_ID\"" "$APP" 2>/dev/null || {
+    echo "$APP is not sealed as $BUNDLE_ID; re-sign the bundle (codesign --force --sign - works)" >&2
+    exit 2
+}
 # The lane's own arguments, quoted for the guest shell that parses them again.
 LANE_ARGS=""
 [ $# -eq 0 ] || LANE_ARGS="$(printf ' %q' "$@")"
 case "$LANE" in gui|live) ;; *) echo "unknown lane: $LANE (gui or live)" >&2; exit 2 ;; esac
 mkdir -p "$OUT"
 
-NAME="mt-e2e-run-$(date +%Y%m%d-%H%M%S)-$$"
+NAME="$RUN_PREFIX$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$MT_VM_ROOT/runs"
 STAGE="$(mktemp -d "$MT_VM_ROOT/runs/$NAME.XXXX")"
 # shellcheck disable=SC2329  # run by the EXIT trap
@@ -68,7 +76,6 @@ trap 'rm -rf "$STAGE"' EXIT
 ditto "$APP" "$STAGE/MeetingTranscriber-Dev.app"
 # This script's own copy, not the one in --repo, which may be an older checkout.
 cp "$HERE/guest-seed-notifications.sh" "$STAGE/"
-BUNDLE_ID="$(bundle_id "$APP")"
 rsync -a --copy-links --exclude .git --exclude .build --exclude node_modules \
     --exclude .claude --exclude docs/plans/.local "$REPO/" "$STAGE/repo/"
 

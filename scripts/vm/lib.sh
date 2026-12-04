@@ -14,6 +14,9 @@ MT_VM_ROOT="${MT_VM_ROOT:-/Users/Shared/mt-e2e-tart}"
 TART="${TART:-$MT_VM_ROOT/tart.app/Contents/MacOS/tart}"
 export TART_HOME="${TART_HOME:-$MT_VM_ROOT/home}"
 GOLDEN="${MT_VM_GOLDEN:-mt-e2e-golden}"
+# Every per-run clone carries this prefix, so a sweep can find what a killed
+# run left behind (sweep_run_clones).
+RUN_PREFIX="mt-e2e-run-"
 # Modest on purpose: the VM shares the host with the CI runners.
 VM_CPU="${MT_VM_CPU:-4}"
 VM_MEMORY_MB="${MT_VM_MEMORY_MB:-8192}"
@@ -98,4 +101,15 @@ designated_requirement() {
 # The bundle identifier of an app bundle.
 bundle_id() {
     /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist"
+}
+
+# Stops and deletes every per-run clone and its staging folder. For a job's
+# cleanup: a step timeout kills run-gui-e2e.sh before its EXIT trap runs.
+sweep_run_clones() {
+    local vm
+    for vm in $("$TART" list --format json | python3 -c 'import json,sys; print("\n".join(v["Name"] for v in json.load(sys.stdin)))' | grep "^$RUN_PREFIX" || true); do
+        stop_vm "$vm" 0
+        "$TART" delete "$vm" && log "deleted leftover $vm"
+    done
+    rm -rf "${MT_VM_ROOT:?}/runs/$RUN_PREFIX"*
 }
