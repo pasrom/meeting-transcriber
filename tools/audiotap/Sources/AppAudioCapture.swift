@@ -25,6 +25,8 @@ public class AppAudioCapture: @unchecked Sendable {
     let sampleRate: Int
     private let channels: Int
     private let outputFileDescriptor: Int32
+    /// The descriptor of a live-only capture, which writes no file.
+    public static let noOutputFile: Int32 = -1
     /// `internal` (not `private`) so the cross-file `+DebugLogging` extension
     /// can drive the throttled dBFS log line.
     let debugLogging: Bool
@@ -178,7 +180,8 @@ public class AppAudioCapture: @unchecked Sendable {
     ///     apps (Teams 2.x, Slack, Discord); pass a single-element array
     ///     for native Cocoa apps. Helpers whose `translatePIDToProcessObject`
     ///     lookup fails (no audio-object entry) are skipped silently.
-    ///   - outputFileDescriptor: File descriptor to write raw PCM data to.
+    ///   - outputFileDescriptor: File descriptor to write raw PCM data to, or
+    ///     `noOutputFile` to feed only the live sink.
     ///   - sampleRate: Desired sample rate (default 48000).
     ///   - channels: Number of audio channels (default 2).
     ///   - debugLogging: When true, emit verbose forensic logs (process identity,
