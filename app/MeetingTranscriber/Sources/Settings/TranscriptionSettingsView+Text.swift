@@ -25,42 +25,4 @@ extension TranscriptionSettingsView {
                 + "while Cohere is selected. Canonical terminology below still applies."
         }
     }
-
-    /// Describes the backend `LiveCaptionsGate` selects for the current transcription
-    /// language: English → Parakeet EOU, a language Nemotron was trained on → Nemotron
-    /// streaming, any other language → the standard re-transcribe engine; auto-detect too, unless the engine detects English first.
-    static func captionBackendFootnote(
-        strategy: LiveCaptionsGate.Strategy,
-        languageIsSet: Bool,
-        detectsLanguage: Bool,
-    ) -> String {
-        switch strategy {
-        case .englishStreaming:
-            "Caption backend follows your transcription language. English uses the "
-                + "low-latency Parakeet streaming model."
-
-        case .nemotronStreaming:
-            "Caption backend follows your transcription language. It uses the low-latency "
-                + "Nemotron multilingual streaming model (~0.6-0.7 GB, downloads on first use)."
-
-        // Only an engine without the re-transcribe hook (Cohere) gets here, with
-        // auto-detect or a language that has no streaming caption model.
-        case .none:
-            "Caption backend follows your transcription language. Cohere Transcribe has no live caption "
-                + "path of its own, so with auto-detect or this language there are no live captions. "
-                + "English and the languages of the Nemotron streaming model still get captions."
-
-        case .reTranscribe:
-            if languageIsSet {
-                "Caption backend follows your transcription language. This language has no "
-                    + "low-latency streaming model, so captions use the standard re-transcribe engine."
-            } else if detectsLanguage {
-                "Caption backend follows your transcription language. Auto-detect listens to the first few seconds of speech: "
-                    + "English then streams through the low-latency Parakeet model; other languages use the standard re-transcribe engine."
-            } else {
-                "Caption backend follows your transcription language. Auto-detect uses the "
-                    + "standard re-transcribe engine; set a specific language for low-latency streaming captions."
-            }
-        }
-    }
 }

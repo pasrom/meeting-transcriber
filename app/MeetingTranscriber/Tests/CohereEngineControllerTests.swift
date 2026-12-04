@@ -165,17 +165,17 @@ final class CohereEngineControllerTests: XCTestCase {
 
     /// Cohere has no re-transcribe hook, so auto-detect captions are off, and
     /// a set language still streams through its own caption model, never
-    /// through Cohere. `TranscriptionSettingsView.captionStrategy` reads the
+    /// through Cohere. `CaptionsSettingsView.captionStrategy` reads the
     /// same settings the coordinator gets in `AppState`.
     func testCaptionsNeverRouteToCohere() throws {
         let settings = try makeIsolatedSettings()
         settings.transcriptionEngine = .cohere
 
         settings.cohereLanguage = ""
-        XCTAssertEqual(TranscriptionSettingsView.captionStrategy(for: settings), LiveCaptionsGate.Strategy.none)
+        XCTAssertEqual(CaptionsSettingsView.captionStrategy(for: settings), LiveCaptionsGate.Strategy.none)
         settings.cohereLanguage = "en"
-        XCTAssertEqual(TranscriptionSettingsView.captionStrategy(for: settings), .englishStreaming)
+        XCTAssertEqual(CaptionsSettingsView.captionStrategy(for: settings), .englishStreaming)
         settings.cohereLanguage = "de"
-        XCTAssertEqual(TranscriptionSettingsView.captionStrategy(for: settings), .nemotronStreaming)
+        XCTAssertEqual(CaptionsSettingsView.captionStrategy(for: settings), .nemotronStreaming)
     }
 }
