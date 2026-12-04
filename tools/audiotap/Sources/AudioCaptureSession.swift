@@ -31,7 +31,7 @@ public class AudioCaptureSession {
     /// The two handlers' hardware seams, nil in production. See the internal init.
     let appAttemptBody: (() throws -> AppTapSession?)?
     let micSessionFactory: (() -> any MicEngineSessionProviding)?
-    let micHandlerFactory: ((URL) -> MicCaptureHandler)?
+    let micHandlerFactory: ((URL?) -> MicCaptureHandler)?
 
     private var appCapture: AppAudioCapture?
     private var micCapture: MicCaptureHandler?
@@ -90,7 +90,7 @@ public class AudioCaptureSession {
         _ configuration: AudioCaptureConfiguration,
         appAttemptBody: (() throws -> AppTapSession?)?,
         micSessionFactory: (() -> any MicEngineSessionProviding)?,
-        micHandlerFactory: ((URL) -> MicCaptureHandler)? = nil,
+        micHandlerFactory: ((URL?) -> MicCaptureHandler)? = nil,
     ) {
         config = configuration
         self.appAttemptBody = appAttemptBody
@@ -164,7 +164,7 @@ public class AudioCaptureSession {
     /// probe that finds a tapped process rendering rebuilds the tap, see
     /// `AppAudioCapture+SilentTrackWatchdog.swift`.
     public func start() throws {
-        guard config.appOutputURL != nil || config.micOutputURL != nil else {
+        guard config.capturesApp || config.capturesMic else {
             throw AudioCaptureSessionError.noTracksRequested
         }
 
@@ -225,9 +225,10 @@ public class AudioCaptureSession {
     /// running". Those were the same question while the tap came up first; the
     /// tap now comes up after this, so there is never one running here.
     private func startMicCapture() throws {
-        guard let micURL = config.micOutputURL else { return }
+        guard config.capturesMic else { return }
 
-        micFileWasAbsentBeforeStart = !FileManager.default.fileExists(atPath: micURL.path)
+        let micURL = config.micOutputURL
+        micFileWasAbsentBeforeStart = micURL.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false
         let mic = micHandlerFactory?(micURL)
             ?? Self.makeMicCapture(config, outputURL: micURL, sessionFactory: micSessionFactory)
         // Stored before the start rather than after it, so that both ways out of
@@ -252,7 +253,7 @@ public class AudioCaptureSession {
             // `MicCaptureHandler` creates its WAV part-way through starting, so
             // a failure can leave one behind.
             discardMicCapture()
-            guard config.appOutputURL != nil else { throw error }
+            guard config.capturesApp else { throw error }
             // A start that did not return within its deadline is not a missing
             // microphone, whose advice is to check the device, and the user
             // needs to hear why the track is gone. Reported as a give-up too, so it is told at once and once, like the restart
@@ -272,9 +273,10 @@ public class AudioCaptureSession {
     /// the primary one, so a tap that cannot start fails the session rather than
     /// degrading it.
     private func startAppCapture(writingTo handle: FileHandle?) throws {
-        guard let handle else { return }
+        guard config.capturesApp else { return }
 
-        let capture = Self.makeAppCapture(config, fileDescriptor: handle.fileDescriptor, attemptBody: appAttemptBody)
+        let fileDescriptor = handle?.fileDescriptor ?? AppAudioCapture.noOutputFile
+        let capture = Self.makeAppCapture(config, fileDescriptor: fileDescriptor, attemptBody: appAttemptBody)
         try capture.start()
         appFileHandle = handle
         capture.onGiveUp = { [weak self] in self?.appCaptureGaveUp = true }
@@ -301,6 +303,7 @@ public class AudioCaptureSession {
             liveSink: config.appLiveSink,
             attemptBody: attemptBody,
             silentTrackWatchdog: config.silentTrackWatchdog,
+            tapScope: config.appTapScope,
         )
     }
 
@@ -310,7 +313,7 @@ public class AudioCaptureSession {
     /// device changes is assertable without opening an input.
     static func makeMicCapture(
         _ config: AudioCaptureConfiguration,
-        outputURL: URL,
+        outputURL: URL?,
         sessionFactory: (() -> any MicEngineSessionProviding)?,
     ) -> MicCaptureHandler {
         MicCaptureHandler(

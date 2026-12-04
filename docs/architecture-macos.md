@@ -384,6 +384,9 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `tools/audiotap/Sources/AppAudioCapture+AggregateDescription.swift` | The CFDictionary describing the private aggregate device wrapping a process tap (line-cap split from `AppAudioCapture`) |
 | `tools/audiotap/Sources/AppAudioCapture+Restart.swift` | Output-device-change restart path: off-main-queue, generation-tagged, deadline-bounded attempts (issue #588; line-cap split) |
 | `tools/audiotap/Sources/AppAudioCapture+RateQueries.swift` | The sample-rate property queries and the priority ladder between them, split out of `AppAudioCapture` (line cap) |
+| `tools/audiotap/Sources/AppAudioCapture+TapScope.swift` | The tap description for each `AppTapScope`: a PID list, or every process but this one |
+| `tools/audiotap/Sources/AppTapScope.swift` | Whether the app tap hears the configured PIDs or all system audio |
+| `tools/audiotap/Sources/LiveOnlyChannels.swift` | The channels a caption-only capture opens for its live sinks, writing no file |
 | `tools/audiotap/Sources/AppAudioCapture+TapBuffer.swift` | Which buffer of the aggregate device's input carries the process tap (issue #803) |
 | `tools/audiotap/Sources/AppAudioCapture+SilentTrackDiagnostics.swift` | Log call sites for the silent-track instrumentation (issue #672), split from `AppAudioCapture` (line cap) |
 | `tools/audiotap/Sources/AppAudioCapture+SilentTrackWatchdog.swift` | The opt-in silent-track watchdog (issue #672 part 2): rebuilds the tap once the app track has sat at exact zeros past `SilentTrackWatchdogPolicy`'s trigger |
