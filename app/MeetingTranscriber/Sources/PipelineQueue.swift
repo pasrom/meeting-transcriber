@@ -971,12 +971,15 @@ class PipelineQueue {
                 jobs[index].warnings.append(warning)
             }
         }
+        if newState.isTerminal, jobs[index].finishedAt == nil {
+            jobs[index].finishedAt = Date().ISO8601Format(.init(includingFractionalSeconds: true))
+        }
         recordStageTransition(from: oldState, to: newState, jobID: id)
         eventLog.append(jobID: id, event: "state_change", from: oldState, to: newState)
         saveSnapshot()
         onJobStateChange?(jobs[index], oldState, newState)
 
-        if newState == .done || newState == .error {
+        if newState.isTerminal {
             processedLedger.markProcessed(mixPath: jobs[index].mixPath)
             recordTerminalJob(jobs[index])
         }
