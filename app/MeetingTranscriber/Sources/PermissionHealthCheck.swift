@@ -339,6 +339,7 @@ enum PermissionHealthCheck {
         probeIfAuthorized: Bool = true,
         authorizationStatus: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .audio),
         lastAnswered: OSAllocatedUnfairLock<PermissionStatus?> = lastAnsweredMicrophoneVerdict,
+        hasInputDevice: @Sendable () -> Bool = { AVCaptureDevice.default(for: .audio) != nil },
         probe: @Sendable () async -> MicProbeOutcome = { await probeMicrophone() },
     ) async -> PermissionStatus {
         let status = authorizationStatus
@@ -348,7 +349,9 @@ enum PermissionHealthCheck {
             debugLog("checkMicrophoneLive: authStatus=\(status.rawValue) probe=skipped → \(r)")
             return r
         }
-        if !probeIfAuthorized, lastAnswered.withLock({ $0 }) == .healthy {
+        // With no input device the probe fails without opening an engine, so a
+        // healthy verdict does not outlive an unplugged microphone.
+        if !probeIfAuthorized, lastAnswered.withLock({ $0 }) == .healthy, hasInputDevice() {
             debugLog("checkMicrophoneLive: authStatus=authorized probe=skipped(alreadyHealthy) → healthy")
             return .healthy
         }
@@ -498,9 +501,14 @@ enum PermissionHealthCheck {
         )
     }
 
-    static func runLive(probeMicrophone: Bool = true) async -> HealthCheckResult {
+    static func runLive(
+        probeHealthyMicrophone: Bool = true,
+        microphoneCheck: @Sendable (_ probeIfAuthorized: Bool) async -> PermissionStatus = { probeIfAuthorized in
+            await checkMicrophoneLive(probeIfAuthorized: probeIfAuthorized)
+        },
+    ) async -> HealthCheckResult {
         let sr = checkScreenRecordingLive()
-        let mic = await checkMicrophoneLive(probeIfAuthorized: probeMicrophone)
+        let mic = await microphoneCheck(probeHealthyMicrophone)
         let ax = checkAccessibilityLive()
         let result = overallHealth(screenRecording: sr, microphone: mic, accessibility: ax)
         if !result.isHealthy {

@@ -178,10 +178,12 @@ final class PermissionsControllerTests: XCTestCase {
 
     // MARK: - checkOnActivation / skipHealthyMicProbe
 
-    func testCheckOnActivationSkipsLiveMicProbeOnceHealthy() async {
+    /// The controller only forwards the flag; whether the probe then runs is
+    /// decided and tested in `checkMicrophoneLive` (MicProbeDeadlineTests).
+    func testCheckOnActivationAsksToSkipAHealthyMicProbe() async {
         var observedProbeFlags: [Bool] = []
-        let controller = PermissionsController(notifier: RecordingNotifier()) { probeMic in
-            observedProbeFlags.append(probeMic)
+        let controller = PermissionsController(notifier: RecordingNotifier()) { probeHealthyMic in
+            observedProbeFlags.append(probeHealthyMic)
             return HealthCheckResult(screenRecording: .healthy, microphone: .healthy)
         }
 
@@ -189,44 +191,14 @@ final class PermissionsControllerTests: XCTestCase {
         await controller.checkOnActivation(minimumInterval: nil)
         await controller.check()
 
-        XCTAssertEqual(observedProbeFlags, [true, false, true])
+        XCTAssertEqual(observedProbeFlags, [false, false, true])
     }
+}
 
-    func testCheckOnActivationStillProbesWhenMicIsNotHealthy() async {
-        for status in [PermissionStatus.notDetermined, .denied, .broken] {
-            var observedProbeFlags: [Bool] = []
-            let controller = PermissionsController(notifier: RecordingNotifier()) { probeMic in
-                observedProbeFlags.append(probeMic)
-                return HealthCheckResult(screenRecording: .healthy, microphone: status)
-            }
-
-            await controller.checkOnActivation(minimumInterval: nil)
-            await controller.checkOnActivation(minimumInterval: nil)
-
-            XCTAssertEqual(
-                observedProbeFlags,
-                [true, true],
-                "checkOnActivation must still probe when microphone status is \(status)",
-            )
-        }
-    }
-
-    func testCheckOnActivationReprobesAfterRevocation() async {
-        var observedProbeFlags: [Bool] = []
-        var nextMicStatus: PermissionStatus = .healthy
-        let controller = PermissionsController(notifier: RecordingNotifier()) { probeMic in
-            observedProbeFlags.append(probeMic)
-            return HealthCheckResult(screenRecording: .healthy, microphone: nextMicStatus)
-        }
-
-        await controller.check()
-        nextMicStatus = .denied
-        await controller.checkOnActivation(minimumInterval: nil)
-        nextMicStatus = .healthy
-        await controller.checkOnActivation(minimumInterval: nil)
-
-        XCTAssertEqual(observedProbeFlags, [true, false, true])
-        XCTAssertEqual(controller.health?.microphone, .healthy)
+extension PermissionsController {
+    /// For tests that do not care about the microphone flag.
+    convenience init(notifier: any AppNotifying, probe: @escaping () async -> HealthCheckResult) {
+        self.init(notifier: notifier) { _ in await probe() }
     }
 }
 

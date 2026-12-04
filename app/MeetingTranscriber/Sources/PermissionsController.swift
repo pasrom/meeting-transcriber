@@ -21,8 +21,8 @@ final class PermissionsController {
     private(set) var health: HealthCheckResult?
 
     /// Timestamp of the last completed `check()` run. Used to debounce repeated
-    /// calls triggered by `NSApplication.didBecomeActiveNotification` so the
-    /// 500 ms mic probe doesn't churn the audio HAL on every Cmd-Tab.
+    /// calls triggered by `NSApplication.didBecomeActiveNotification`; once the
+    /// microphone is verified healthy, those calls skip the mic probe anyway.
     private(set) var lastCheckAt: Date?
 
     /// Latest notification visibility, refreshed by `check()`. Deliberately
@@ -36,7 +36,7 @@ final class PermissionsController {
     private(set) var notificationVisibility: NotificationVisibility?
 
     private let notifier: any AppNotifying
-    private let probe: (_ probeMicrophone: Bool) async -> HealthCheckResult
+    private let probe: (_ probeHealthyMicrophone: Bool) async -> HealthCheckResult
 
     /// A second `check()` joins the check that is out rather than opening a
     /// second engine on the same microphone. The debounce below cannot do
@@ -49,19 +49,12 @@ final class PermissionsController {
 
     init(
         notifier: any AppNotifying,
-        probe: @escaping (_ probeMicrophone: Bool) async -> HealthCheckResult = { probeMic in
-            await PermissionHealthCheck.runLive(probeMicrophone: probeMic)
+        probe: @escaping (_ probeHealthyMicrophone: Bool) async -> HealthCheckResult = { probeHealthyMicrophone in
+            await PermissionHealthCheck.runLive(probeHealthyMicrophone: probeHealthyMicrophone)
         },
     ) {
         self.notifier = notifier
         self.probe = probe
-    }
-
-    convenience init(
-        notifier: any AppNotifying,
-        probe: @escaping () async -> HealthCheckResult,
-    ) {
-        self.init(notifier: notifier) { _ in await probe() }
     }
 
     /// Store the latest health result and notify on a newly-appeared problem
@@ -85,8 +78,9 @@ final class PermissionsController {
     }
 
     /// Debounced check for `NSApplication.didBecomeActiveNotification`.
-    /// Skips the live `AVAudioEngine` probe once the microphone is verified `.healthy`
-    /// so opening Settings or Cmd-Tabbing does not force Bluetooth headsets into HFP.
+    /// Skips the live `AVAudioEngine` probe while the microphone is verified `.healthy`
+    /// and an input device exists, so opening Settings or Cmd-Tabbing does not force
+    /// Bluetooth headsets into HFP.
     func checkOnActivation(minimumInterval: TimeInterval? = 3) async {
         await check(minimumInterval: minimumInterval, skipHealthyMicProbe: true)
     }
@@ -96,22 +90,23 @@ final class PermissionsController {
     /// - Parameters:
     ///   - minimumInterval: if non-nil, skip the run when the last completed check
     ///     happened less than `minimumInterval` seconds ago.
-    ///   - skipHealthyMicProbe: when true and the last check already verified the microphone
-    ///     as `.healthy`, skip bringing up `AVAudioEngine` while still checking TCC
-    ///     authorization status, Screen Recording, Accessibility, and notifications.
+    ///   - skipHealthyMicProbe: when true, `PermissionHealthCheck.checkMicrophoneLive` skips
+    ///     bringing up `AVAudioEngine` while the last answered probe said `.healthy` and an
+    ///     input device exists; TCC status, Screen Recording, Accessibility and notifications
+    ///     are still checked.
+    ///
+    /// A call that joins a check already in flight gets that check's result, including
+    /// its skipped probe.
     func check(minimumInterval: TimeInterval? = nil, skipHealthyMicProbe: Bool = false) async {
         if let minimumInterval, let last = lastCheckAt,
            Date().timeIntervalSince(last) < minimumInterval {
             return
         }
-        await checkFlight.run { [self] in
-            let shouldProbeMic = !(skipHealthyMicProbe && health?.microphone == .healthy)
-            await runCheck(probeMicrophone: shouldProbeMic)
-        }
+        await checkFlight.run { [self] in await runCheck(probeHealthyMicrophone: !skipHealthyMicProbe) }
     }
 
-    private func runCheck(probeMicrophone: Bool) async {
-        let result = await probe(probeMicrophone)
+    private func runCheck(probeHealthyMicrophone: Bool) async {
+        let result = await probe(probeHealthyMicrophone)
         // Cheap query, no HAL churn, so it rides along with the debounced TCC
         // probe rather than needing its own schedule.
         notificationVisibility = await notifier.notificationVisibility()
