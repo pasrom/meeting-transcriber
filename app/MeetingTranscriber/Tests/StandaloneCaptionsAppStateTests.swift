@@ -14,6 +14,10 @@ final class StandaloneCaptionsAppStateTests: XCTestCase {
     private var suiteName: String!
     /// What the next capture runs when stopped.
     private var nextOnStop: (() -> Void)?
+    /// What the next capture's start throws.
+    private var nextStartError: (any Error)?
+    /// Runs as the capture is made, mid-start.
+    private var onMakeCapture: (() -> Void)?
 
     override func setUp() async throws {
         try await super.setUp()
@@ -35,8 +39,10 @@ final class StandaloneCaptionsAppStateTests: XCTestCase {
         settings.parakeetLanguage = "en"
         settings.liveTranscriptionEnabled = false
         let capture: CaptureSessionFactory = { [weak self] _ in
+            self?.onMakeCapture?()
             let session = FakeLiveCaptureSession()
             session.onStop = self?.nextOnStop
+            session.startError = self?.nextStartError
             return session
         }
         return try AppState(
@@ -93,6 +99,152 @@ final class StandaloneCaptionsAppStateTests: XCTestCase {
         XCTAssertTrue(state.standaloneCaptions.isCapturing)
         XCTAssertFalse(state.keepsEngineForCaptions)
     }
+
+    #if !APPSTORE
+        /// Automation reaches them: `/v1/captions` drives them, `/state` reports them.
+        func testRPCControlsThemAndStateReportsThem() async throws {
+            let state = try makeState()
+
+            let outcome = await state.captionsRPCActions().control(.start)
+
+            XCTAssertEqual(outcome, .changed)
+            XCTAssertTrue(state.captionsRPCActions().status().capturing)
+            XCTAssertTrue(state.rpcStateSnapshot().liveCaptions.standalone.capturing)
+        }
+
+        /// `POST /v1/captions`: what each action achieved, read once it settled.
+        func testRPCActionsReportWhatTheyAchieved() async throws {
+            let state = try makeState()
+            let controller = state.standaloneCaptions
+            let settings = state.settings
+
+            let started = await controller.apply(.start)
+            XCTAssertEqual(started, .changed)
+            XCTAssertTrue(controller.status.capturing)
+            let again = await controller.apply(.start)
+            XCTAssertEqual(again, .unchanged)
+            let stopped = await controller.apply(.toggle)
+            XCTAssertEqual(stopped, .changed)
+            XCTAssertFalse(controller.status.on)
+
+            settings.standaloneCaptionsAppBundleID = "com.example.gone"
+            let refused = await controller.apply(.start)
+            XCTAssertEqual(refused, .refused, "the app is not running")
+            XCTAssertNotNil(controller.status.failure)
+
+            settings.standaloneCaptionsAppBundleID = nil
+            nextStartError = FakeLiveCaptureSession.StartFailed()
+            let failed = await controller.apply(.start)
+            XCTAssertEqual(failed, .failed, "the capture itself did not start")
+        }
+
+        /// The status shows the source the capture opened until a restart applies a change.
+        func testTheStatusShowsTheRunningCapturesSource() async throws {
+            let state = try makeState()
+            state.standaloneCaptions.setEnabled(true)
+            await state.standaloneCaptions.settled()
+
+            state.settings.standaloneCaptionsAppBundleID = "com.example.player"
+            XCTAssertNil(state.standaloneCaptions.status.source, "still all system audio")
+            XCTAssertTrue(state.standaloneCaptions.status.capturing)
+
+            // That app is not running, so its restart turns them off; back to all system audio.
+            await state.standaloneCaptions.settled()
+            state.settings.standaloneCaptionsAppBundleID = nil
+            state.standaloneCaptions.setEnabled(true)
+            await state.standaloneCaptions.settled()
+            XCTAssertTrue(state.standaloneCaptions.status.capturing)
+
+            state.settings.standaloneCaptionsIncludeMic = true
+            state.settings.standaloneCaptionsIncludeMic = false
+            XCTAssertFalse(state.standaloneCaptions.status.includeMic, "still without the mic")
+            state.settings.standaloneCaptionsIncludeMic = true
+            XCTAssertFalse(state.standaloneCaptions.status.includeMic, "the restart has not applied")
+            for _ in 0 ..< 50 where !state.standaloneCaptions.status.includeMic {
+                await Task.yield()
+                await state.standaloneCaptions.settled()
+            }
+            XCTAssertTrue(state.standaloneCaptions.status.includeMic)
+            XCTAssertTrue(state.standaloneCaptions.status.capturing, "read off the restarted capture")
+        }
+
+        func testTheStatusWhileARecordingHoldsTheAudio() async throws {
+            let state = try makeState()
+            let controller = state.standaloneCaptions
+            controller.setEnabled(true)
+            await controller.settled()
+            await controller.yieldToRecording(1)
+
+            XCTAssertTrue(controller.status.on)
+            XCTAssertFalse(controller.status.capturing)
+            XCTAssertTrue(controller.status.waitingForRecording)
+
+            controller.setEnabled(false)
+            await controller.settled()
+            state.settings.standaloneCaptionsAppBundleID = "com.example.player"
+            XCTAssertFalse(controller.status.waitingForRecording)
+            XCTAssertEqual(controller.status.source, "com.example.player", "no capture open, so the settings")
+        }
+
+        /// A start that a stop reverses before it applies says so, rather than claiming a refusal.
+        func testAStartOvertakenByAStopSaysSo() async throws {
+            let state = try makeState()
+            let controller = state.standaloneCaptions
+            var stoppedMidStart = false
+            onMakeCapture = {
+                stoppedMidStart = true
+                controller.setEnabled(false)
+            }
+
+            let outcome = await controller.apply(.start)
+            XCTAssertTrue(stoppedMidStart)
+            XCTAssertEqual(outcome, .superseded)
+            XCTAssertNil(controller.status.failure)
+        }
+
+        /// A quit that stops a start still applying refuses it, as a start after the quit.
+        func testAStartAQuitStopsIsRefused() async throws {
+            let state = try makeState()
+            let controller = state.standaloneCaptions
+            var quit: Task<Void, Never>?
+            onMakeCapture = { quit = Task { await state.finishRecordingBeforeQuit() } }
+
+            let outcome = await controller.apply(.start)
+            await quit?.value
+            XCTAssertNotNil(quit, "the quit landed mid-start")
+            XCTAssertEqual(outcome, .refused)
+            XCTAssertEqual(controller.status.failure, StandaloneCaptionsController.quittingMessage)
+        }
+
+        /// A start while the app quits, after the quit stopped them, is refused.
+        func testRPCStartDuringAQuitIsRefused() async throws {
+            let state = try makeState()
+            await state.finishRecordingBeforeQuit()
+
+            let outcome = await state.captionsRPCActions().control(.start)
+
+            XCTAssertEqual(outcome, .refused)
+            XCTAssertFalse(state.standaloneCaptions.isCapturing)
+        }
+
+        /// A repeat of a start or stop still applying answers with its outcome, not at once.
+        func testARepeatedActionWaitsForTheOneStillApplying() async throws {
+            let state = try makeState()
+            let controller = state.standaloneCaptions
+            nextStartError = FakeLiveCaptureSession.StartFailed()
+            controller.setEnabled(true)
+            let failed = await controller.apply(.start)
+            XCTAssertEqual(failed, .failed)
+
+            nextStartError = nil
+            controller.setEnabled(true)
+            await controller.settled()
+            controller.setEnabled(false)
+            let stopped = await controller.apply(.stop)
+            XCTAssertEqual(stopped, .unchanged)
+            XCTAssertFalse(controller.status.capturing)
+        }
+    #endif
 
     func testAQuitWaitsForThemAndStopsThemFirst() async throws {
         let state = try makeState()

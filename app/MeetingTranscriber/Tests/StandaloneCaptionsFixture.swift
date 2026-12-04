@@ -36,15 +36,17 @@ final class StandaloneCaptionsFixture {
 
     /// `recorderStarted` says whether a recording's start went through,
     /// `captionRecordings` is `liveTranscriptionEnabled`, `onBuild` runs as the
-    /// caption controller is built, `transcriptFile` saves captions to a file there.
+    /// caption controller is built, `transcriptFile` saves captions to a file there,
+    /// and `engineSupportsLive` false leaves no caption backend to build.
     func makeCoordinator(
-        recorderStarted: Bool = true, captionRecordings: Bool = true, engineLanguage: @escaping () -> String? = { nil },
+        recorderStarted: Bool = true, captionRecordings: Bool = true, engineSupportsLive: Bool = true,
+        engineLanguage: @escaping () -> String? = { nil },
         transcriptFile: URL? = nil, onBuild: @escaping @MainActor () -> Void = {},
     ) -> LiveTranscriptionCoordinator {
         let coordinator = LiveTranscriptionCoordinator(
             captions: LiveCaptionsState(),
             liveEnabled: { captionRecordings },
-            engineSupportsLive: { true },
+            engineSupportsLive: { engineSupportsLive },
             engineLanguage: engineLanguage,
             verboseDiagnostics: { false },
             transcriptFileEnabled: { transcriptFile != nil },

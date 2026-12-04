@@ -46,6 +46,7 @@ final class StandaloneCaptionsController {
         "No sound heard yet. If audio is playing, allow this app under System Settings \u{203A} "
             + "Privacy & Security \u{203A} Screen & System Audio Recording."
     nonisolated static let quittingMessage = "The app is quitting."
+    nonisolated static let startFailedPrefix = "Live captions could not start: "
     nonisolated static let downloadMessage =
         "Live captions need a one-time 0.6 GB download. Turn them on in Settings \u{203A} Captions."
 
@@ -63,6 +64,8 @@ final class StandaloneCaptionsController {
     private var work: Task<Void, Never>?
     /// Set when the running capture must stop and start again to pick up a change.
     private var needsRestart = false
+    /// What the running capture opened, nil while none runs.
+    private var openedSource: (bundleID: String?, mic: Bool)?
     /// Set by the quit's stop, so nothing turns them back on before the exit.
     private var isQuitting = false
     private var terminationObserver: (any NSObjectProtocol)?
@@ -155,6 +158,41 @@ final class StandaloneCaptionsController {
         reconcile()
     }
 
+    /// `POST /v1/captions`: applies `action` and says what it achieved once settled.
+    func apply(_ action: CaptionsAction) async -> CaptionsControlOutcome {
+        let wanted = action == .toggle ? !isEnabled : action == .start
+        let changes = wanted != isEnabled
+        if changes { setEnabled(wanted) }
+        // Also when already as asked: an earlier start or stop may still be applying.
+        await settled()
+        if isEnabled == wanted { return changes ? .changed : .unchanged }
+        // A quit stopping a start still applying is the quit's refusal, not a conflict.
+        if isQuitting {
+            failure = Self.quittingMessage
+            return .refused
+        }
+        // A later start or stop reversed this one before it applied.
+        guard failure != nil else { return .superseded }
+        let couldNotStart = failure == Self.notReadyMessage || failure?.hasPrefix(Self.startFailedPrefix) == true
+        return couldNotStart ? .failed : .refused
+    }
+
+    /// The status `/v1/captions` and `/state` report.
+    /// The source and microphone are the running capture's, so a change still
+    /// restarting it does not show before it applies.
+    var status: CaptionsStatusDTO {
+        let opened = openedSource ?? (settings.standaloneCaptionsAppBundleID, includesMic)
+        return CaptionsStatusDTO(
+            on: isEnabled, capturing: isCapturing, waitingForRecording: isWaitingForRecording,
+            source: opened.bundleID, includeMic: opened.mic,
+            failure: failure, silenceHint: silenceHint,
+        )
+    }
+
+    private var includesMic: Bool {
+        settings.standaloneCaptionsIncludeMic && !settings.noMic
+    }
+
     /// Stops the capture before a quit, so no audio device stays open.
     /// Returns the stop's work, so the caller can stop other work meanwhile.
     @discardableResult
@@ -237,6 +275,7 @@ final class StandaloneCaptionsController {
     private func stopCapture(_ session: any AudioCapturing) -> Task<Void, Never> {
         _ = session.stop()
         self.session = nil
+        openedSource = nil
         isCapturing = false
         silenceHint = nil
         logger.notice("Standalone live captions stopped")
@@ -257,7 +296,8 @@ final class StandaloneCaptionsController {
         // Read after the wait: a source change during it found no capture to restart.
         let scope: AppTapScope
         var pids: [pid_t] = []
-        if let bundleID = settings.standaloneCaptionsAppBundleID {
+        let chosenApp = settings.standaloneCaptionsAppBundleID
+        if let bundleID = chosenApp {
             pids = resolveAppPIDs(bundleID)
             guard !pids.isEmpty else {
                 failStart("\(Self.appName(bundleID: bundleID)) is not running.")
@@ -268,7 +308,7 @@ final class StandaloneCaptionsController {
             scope = .systemWide
         }
 
-        let includeMic = settings.standaloneCaptionsIncludeMic && !settings.noMic
+        let includeMic = includesMic
         let configuration = AudioCaptureConfiguration(
             pids: pids, appOutputURL: nil, micOutputURL: nil,
             sampleRate: DualSourceRecorder.defaultRecordRate,
@@ -284,12 +324,13 @@ final class StandaloneCaptionsController {
             let session = try makeCaptureSession(configuration)
             try session.start()
             self.session = session
+            openedSource = (chosenApp, includeMic)
             isCapturing = true
             checkForSilence(capture: captureCount)
             let source = scope == .systemWide ? "system audio" : "one app"
             logger.notice("Standalone live captions started (\(source, privacy: .public), mic: \(includeMic, privacy: .public))")
         } catch {
-            failStart("Live captions could not start: \(error.localizedDescription)")
+            failStart(Self.startFailedPrefix + error.localizedDescription)
         }
     }
 

@@ -511,4 +511,29 @@ extension StandaloneCaptionsControllerTests {
         }
         XCTAssertFalse(controller.isFlushing)
     }
+
+    /// `/v1/captions` reports the silence hint, and a start the caption models were
+    /// not ready for as `.failed` (503) with its reason.
+    func testTheStatusCarriesTheSilenceHint() async throws {
+        let (controller, _) = make(silenceHintDelay: .milliseconds(20))
+        controller.setEnabled(true)
+        await controller.settled()
+        let sink = try XCTUnwrap(configurations.first?.appLiveSink)
+
+        sink(LiveAudioBuffer(samples: [0, 0, 0], channelCount: 1, sampleRate: 16000, hostTime: 0))
+        for _ in 0 ..< 500 where controller.status.silenceHint == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(controller.status.silenceHint, StandaloneCaptionsController.silenceMessage)
+    }
+
+    func testAStartBeforeTheCaptionModelsAreReadyFails() async {
+        let (controller, _) = make(coordinator: fixture.makeCoordinator(engineSupportsLive: false))
+
+        let outcome = await controller.apply(.start)
+
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertEqual(controller.status.failure, StandaloneCaptionsController.notReadyMessage)
+        XCTAssertTrue(sessions.isEmpty)
+    }
 }

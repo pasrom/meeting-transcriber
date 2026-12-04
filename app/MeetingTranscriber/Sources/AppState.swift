@@ -422,9 +422,7 @@ final class AppState {
             let enqueueReturningIDs: ([URL]) -> [UUID] = { [weak self] urls in
                 self?.pipeline.enqueueExistingFilesReturningIDs(urls) ?? []
             }
-            let jobStatus: (UUID) -> JobStatusDTO? = { [weak self] id in
-                self?.pipeline.jobStatus(forID: id)
-            }
+            let jobStatus: (UUID) -> JobStatusDTO? = { [weak self] in self?.pipeline.jobStatus(forID: $0) }
             // Per-job speaker-naming over the API: read the pending choice, then
             // confirm names or skip (accept auto-names) for that one job.
             let naming = namingRPCClosures()
@@ -456,6 +454,7 @@ final class AppState {
                 watchControl: watch.control,
                 recordStatus: record.status,
                 recordControl: record.control,
+                captions: captionsRPCActions(),
                 meetingNotes: meetingNotesRPCActions(),
             )
         }
