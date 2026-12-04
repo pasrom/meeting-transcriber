@@ -114,26 +114,25 @@ G /usr/bin/open -n "$GUEST_APP" --env MEETINGTRANSCRIBER_DEBUG_RPC=1
 # Expanded by the guest's shell, not here.
 # shellcheck disable=SC2016
 RPC='TOKEN="$(cat ~/Library/Application\ Support/MeetingTranscriber/.rpc-token 2>/dev/null)"; curl -s -m 10 -H "Authorization: Bearer $TOKEN" http://127.0.0.1:9876'
-up=false
-for _ in $(seq 1 60); do
-    if [ "$(G /bin/bash -c "$RPC/healthz" 2>/dev/null)" = ok ]; then up=true; break; fi
-    sleep 2
-done
-$up || { log "RPC did not come up"; G /bin/bash -c 'pgrep -fl MeetingTranscriber' || true; exit 1; }
+# shellcheck disable=SC2329  # called through poll
+rpc_healthy() { [ "$(G /bin/bash -c "$RPC/healthz" 2>/dev/null)" = ok ]; }
+poll 120 0.5 "the app's RPC /healthz" rpc_healthy \
+    || { G /bin/bash -c 'pgrep -fl MeetingTranscriber' || true; exit 1; }
 log "RPC healthy"
 # The permission health check runs shortly after launch; until then every
 # field reads "unknown".
-for _ in $(seq 1 30); do
-    G /bin/bash -c "$RPC/state" >"$OUT/state-after-launch.json" || true
+# shellcheck disable=SC2329  # called through poll
+permissions_checked() {
+    G /bin/bash -c "$RPC/state" >"$OUT/state-after-launch.json" || return 1
     python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("permissionHealth", {}).get("microphone", "unknown") == "unknown")' \
-        "$OUT/state-after-launch.json" 2>/dev/null && break
-    sleep 1
-done
+        "$OUT/state-after-launch.json" 2>/dev/null
+}
+poll 30 0.5 "the permission health check" permissions_checked || true
 python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(json.dumps(s.get("permissionHealth"), indent=2))' \
     "$OUT/state-after-launch.json" | tee "$OUT/permission-health.json" || log "no readable /state after launch"
 
 # pipefail is on, so the pipeline's status is the lane's unless tee fails.
-rc=0
+rc=0 lane_start=$SECONDS
 case "$LANE" in
     gui)
         log "running scripts/e2e-gui-scenario.sh $LANE_ARGS"
@@ -146,6 +145,7 @@ case "$LANE" in
         G /bin/bash -lc "cd ~/repo && bash scripts/e2e-app.sh --no-build --quit-foreign-app $LANE_ARGS" 2>&1 | tee "$OUT/live.log" || rc=$?
         ;;
 esac
+lane_secs=$((SECONDS - lane_start))
 G /bin/bash -c "$RPC/state" >"$OUT/state-after-run.json" || true
 if [ -n "$MODELS_OUT" ]; then
     log "copying the model caches out to $MODELS_OUT"
@@ -156,5 +156,5 @@ if [ -n "$MODELS_OUT" ]; then
 fi
 G /bin/bash -c 'screencapture -x /tmp/vm-screen.png && base64 -i /tmp/vm-screen.png' 2>/dev/null \
     | base64 -d >"$OUT/screen-after-run.png" 2>/dev/null || true
-log "lane $LANE exit $rc; evidence in $OUT"
+log "lane $LANE exit $rc after ${lane_secs}s; evidence in $OUT"
 exit "$rc"

@@ -29,6 +29,21 @@ GUEST_SHARES="/Volumes/My Shared Files"
 
 log() { printf '[vm %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 
+# Runs CMD... every INTERVAL seconds until it succeeds; after TIMEOUT seconds
+# logs WHAT it waited for and returns 1. For a state that can be checked; a
+# fixed sleep only where there is none.
+poll() {
+    local timeout="$1" interval="$2" what="$3" start=$SECONDS
+    shift 3
+    while :; do
+        "$@" && return 0
+        [ $((SECONDS - start)) -lt "$timeout" ] || break
+        sleep "$interval"
+    done
+    log "timed out after ${timeout}s waiting for $what"
+    return 1
+}
+
 # Waits while a GitHub Actions job runs on this host, so a test VM never
 # competes with CI for CPU, memory or the audio stack. MT_VM_IGNORE_CI=1 skips
 # the wait (for a host without runners, or for a job that IS the CI job).
