@@ -175,6 +175,9 @@ final class AppState {
     /// installation to it.
     let liveTranscription: LiveTranscriptionCoordinator
 
+    /// Live captions without a recording.
+    let standaloneCaptions: StandaloneCaptionsController
+
     #if !APPSTORE
         /// Debug RPC server lifecycle (launch gate, settings-driven start/stop,
         /// token rotation), extracted into its own controller. `AppState` supplies
@@ -231,6 +234,8 @@ final class AppState {
         notifier: any AppNotifying = SilentNotifier(), updateChecker: UpdateChecker? = nil,
         liveTranscriptDirectory: URL = AppPaths.liveTranscriptsDir,
         liveControllerFactory: @escaping LiveTranscriptionCoordinator.ControllerFactory = LiveTranscriptionCoordinator.makeDefaultController,
+        standaloneCaptureFactory: @escaping CaptureSessionFactory = { try LiveCaptureSession.make($0) },
+        recorderStarted: @escaping @MainActor (DualSourceRecorder) -> Bool = LiveTranscriptionCoordinator.isRunning,
     ) {
         // Dependency defaults are resolved through explicitly-typed factory
         // helpers (above) rather than inline `?? SomeType()` expressions (and an
@@ -266,7 +271,7 @@ final class AppState {
             verboseDiagnostics: { [settings] in settings.verboseDiagnostics },
             echoCancellationEnabled: { [settings] in settings.echoCancellationEnabled },
             transcriptFileEnabled: { [settings] in settings.liveTranscriptFileEnabled }, transcriptDirectory: liveTranscriptDirectory,
-            makeController: liveControllerFactory, warmupQueue: warmupQueue,
+            recorderStarted: recorderStarted, makeController: liveControllerFactory, warmupQueue: warmupQueue,
         )
         self.watching = WatchingController(
             settings: settings,
@@ -275,6 +280,9 @@ final class AppState {
             channelHealth: channelHealth,
             permissions: permissions,
             liveTranscription: liveTranscription,
+        )
+        self.standaloneCaptions = Self.makeStandaloneCaptions(
+            settings: settings, coordinator: liveTranscription, watching: watching, makeCaptureSession: standaloneCaptureFactory,
         )
 
         #if !APPSTORE
@@ -288,13 +296,13 @@ final class AppState {
         // The lifetime probe includes the caption tail after recording stops.
         liveTranscription.beginPrewarm(
             engineProvider: { [weak self] in self?.engines.activeTranscriptionEngine },
-            isRecording: { [weak self] in self?.watching.isRecording == true },
+            isRecording: { [weak self] in self?.capturesForCaptions == true },
         )
         pipeline.activate { [weak self] in self?.engines.activeTranscriptionEngine }
         watching.activate { [weak self] in self?.engines.syncEngineSettings() }
         engines.activateModelLifetime(
             queue: { [weak self] in self?.pipeline.queue },
-            isRecording: { [weak self] in self?.watching.isRecording == true || (self?.watching.captionFlushesInFlight ?? 0) > 0 },
+            isRecording: { [weak self] in self?.keepsEngineForCaptions == true },
             captionsUseEngine: { [weak self] in self?.liveTranscription.captionsUseEngine == true },
         )
 
@@ -462,21 +470,6 @@ final class AppState {
         watching.isWatching
     }
 
-    /// True when the caption-bar overlay should be visible: captions are
-    /// available per the shared gate (master toggle on, and either the engine
-    /// implements `transcribeSamples` or a language-driven streaming backend
-    /// is selected) AND an actual recording is in progress AND the overlay
-    /// toggle is on. Overlay visibility is UI-only; the pipeline still runs.
-    var shouldShowLiveCaptions: Bool {
-        LiveCaptionsGate.overlayVisible(
-            liveEnabled: settings.liveTranscriptionEnabled,
-            engineLanguage: settings.activeEngineLanguageOrNil,
-            engineSupportsLive: settings.transcriptionEngine.supportsLiveTranscription,
-            isRecording: watching.isRecording,
-            overlayEnabled: settings.liveCaptionsOverlayEnabled,
-        )
-    }
-
     var currentBadge: BadgeKind {
         let loop = watching.watchLoop
         return BadgeKind.compute(
@@ -487,6 +480,7 @@ final class AppState {
             updateAvailable: updateChecker.availableUpdate != nil,
             permissionProblem: permissions.health?.isHealthy == false,
             consentPending: loop?.pendingConsentApp != nil,
+            standaloneCaptions: standaloneCaptions.isCapturing,
         )
     }
 
@@ -494,7 +488,7 @@ final class AppState {
         if let loop = watching.watchLoop, loop.isActive {
             return loop.transcriberState.label
         }
-        return "Idle"
+        return standaloneCaptions.isCapturing ? "Live Captions" : "Idle"
     }
 
     /// Whether the live permission health check currently reports a problem.

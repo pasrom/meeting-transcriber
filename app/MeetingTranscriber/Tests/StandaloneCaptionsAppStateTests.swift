@@ -1,0 +1,153 @@
+import AudioTapLib
+import Foundation
+@testable import MeetingTranscriber
+import XCTest
+
+/// How `AppState` reads standalone live captions: the badge, the
+/// status label, the overlay, the engine lifetime and the quit. Built on a
+/// real `AppState` whose capture is a fake, so each line of wiring is pinned.
+@MainActor
+final class StandaloneCaptionsAppStateTests: XCTestCase {
+    // swiftlint:disable:next implicitly_unwrapped_optional
+    private var defaults: UserDefaults!
+    // swiftlint:disable:next implicitly_unwrapped_optional
+    private var suiteName: String!
+    /// What the next capture runs when stopped.
+    private var nextOnStop: (() -> Void)?
+
+    override func setUp() async throws {
+        try await super.setUp()
+        suiteName = "StandaloneCaptionsAppStateTests-\(getpid())-\(UUID().uuidString)"
+        defaults = try XCTUnwrap(DefaultsSuite.open(suiteName))
+    }
+
+    override func tearDown() async throws {
+        if let suiteName { DefaultsSuite.remove(suiteName) }
+        defaults = nil
+        suiteName = nil
+        try await super.tearDown()
+    }
+
+    /// English Parakeet captions, so no model download is asked for; recordings uncaptioned.
+    private func makeState(recorderStarted: Bool = false) throws -> AppState {
+        let settings = AppSettings(defaults: defaults)
+        settings.transcriptionEngine = .parakeet
+        settings.parakeetLanguage = "en"
+        settings.liveTranscriptionEnabled = false
+        let capture: CaptureSessionFactory = { [weak self] _ in
+            let session = FakeLiveCaptureSession()
+            session.onStop = self?.nextOnStop
+            return session
+        }
+        return try AppState(
+            pipelineEnvironment: makeIsolatedPipelineEnvironment(),
+            settings: settings,
+            liveControllerFactory: inertLiveControllerFactory(),
+            standaloneCaptureFactory: capture,
+        ) { _ in recorderStarted }
+    }
+
+    func testCapturingShowsInTheBadgeTheLabelAndTheOverlay() async throws {
+        let state = try makeState()
+        XCTAssertFalse(state.shouldShowLiveCaptions)
+
+        state.standaloneCaptions.setEnabled(true)
+        await state.standaloneCaptions.settled()
+
+        XCTAssertTrue(state.standaloneCaptions.isCapturing)
+        XCTAssertEqual(state.currentBadge, .captioning)
+        XCTAssertEqual(state.currentStateLabel, "Live Captions")
+        XCTAssertTrue(state.shouldShowLiveCaptions, "with recordings uncaptioned")
+        XCTAssertTrue(state.capturesForCaptions, "a settings change waits for the capture")
+    }
+
+    /// A recording captioned only because they are on still shows its captions,
+    /// though their own capture yielded to it.
+    func testARecordingTheyCaptionShowsTheOverlay() async throws {
+        // The loop starts a mock recorder, so the captioned one must count as started.
+        let state = try makeState(recorderStarted: true)
+        state.standaloneCaptions.setEnabled(true)
+        await state.standaloneCaptions.settled()
+        let (loop, _) = makeTestWatchLoop()
+        state.watching.watchLoop = loop
+
+        await state.liveTranscription.attachSinks(to: DualSourceRecorder())
+        try await loop.startManualRecording(pid: 1234, appName: "Chrome", title: "Meeting")
+        defer { loop.stop() }
+
+        XCTAssertFalse(state.standaloneCaptions.isCapturing)
+        XCTAssertTrue(state.shouldShowLiveCaptions)
+        // Past the failed-start check `attachSinks` queued, which a started recorder passes.
+        for _ in 0 ..< 20 {
+            await Task.yield()
+        }
+        XCTAssertTrue(state.standaloneCaptions.recordingIsCaptioned)
+    }
+
+    /// Standalone captions queue no job, so the batch engine may unload meanwhile.
+    func testCapturingDoesNotKeepTheBatchEngineLoaded() async throws {
+        let state = try makeState()
+        state.standaloneCaptions.setEnabled(true)
+        await state.standaloneCaptions.settled()
+
+        XCTAssertTrue(state.standaloneCaptions.isCapturing)
+        XCTAssertFalse(state.keepsEngineForCaptions)
+    }
+
+    func testAQuitWaitsForThemAndStopsThemFirst() async throws {
+        let state = try makeState()
+        state.standaloneCaptions.setEnabled(true)
+        await state.standaloneCaptions.settled()
+        XCTAssertTrue(state.hasWorkBeforeQuit)
+
+        await state.finishRecordingBeforeQuit()
+
+        XCTAssertFalse(state.standaloneCaptions.isEnabled)
+        XCTAssertFalse(state.standaloneCaptions.isCapturing)
+    }
+
+    /// A slow caption stop must not hold recording admission open during the quit.
+    func testAQuitClosesRecordingAdmissionBeforeStoppingTheirCapture() async throws {
+        let state = try makeState()
+        var admissionClosedAtStops: [Bool] = []
+        nextOnStop = { admissionClosedAtStops.append(state.watching.isQuitting) }
+        state.standaloneCaptions.setEnabled(true)
+        await state.standaloneCaptions.settled()
+
+        await state.finishRecordingBeforeQuit()
+
+        XCTAssertEqual(admissionClosedAtStops, [true])
+    }
+
+    /// The menu cannot show the download alert, so a Nemotron language whose model
+    /// is not on disk refuses with a pointer to Settings; once it is, the toggle turns on.
+    func testTheMenuRefusesUntilTheNemotronModelIsOnDisk() throws {
+        let state = try makeState()
+        state.settings.parakeetLanguage = "de"
+        var onDisk = false
+        let controller = AppState.makeStandaloneCaptions(
+            settings: state.settings, coordinator: state.liveTranscription, watching: state.watching,
+            makeCaptureSession: { _ in FakeLiveCaptureSession() }, captionModelDownloaded: { onDisk },
+        )
+
+        controller.setEnabled(true)
+        XCTAssertFalse(controller.isEnabled)
+        XCTAssertEqual(controller.failure, StandaloneCaptionsController.downloadMessage)
+
+        onDisk = true
+        controller.setEnabled(true)
+        XCTAssertTrue(controller.isEnabled)
+        controller.setEnabled(false)
+    }
+
+    func testTheMenuToggleTurnsThemOnAndOff() async throws {
+        let state = try makeState()
+        state.toggleStandaloneCaptions()
+        await state.standaloneCaptions.settled()
+        XCTAssertTrue(state.standaloneCaptions.isCapturing)
+
+        state.toggleStandaloneCaptions()
+        await state.standaloneCaptions.settled()
+        XCTAssertFalse(state.standaloneCaptions.isEnabled)
+    }
+}

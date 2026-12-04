@@ -1,0 +1,226 @@
+@testable import MeetingTranscriber
+import ViewInspector
+import XCTest
+
+/// Standalone live captions: the menu item's wording, one wiring
+/// test per control, and the settings' defaults.
+@MainActor
+final class StandaloneCaptionsSettingsTests: XCTestCase {
+    // swiftlint:disable:next implicitly_unwrapped_optional
+    private var defaults: UserDefaults!
+    // swiftlint:disable:next implicitly_unwrapped_optional
+    private var suiteName: String!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        suiteName = "StandaloneCaptionsSettingsTests-\(getpid())-\(UUID().uuidString)"
+        defaults = try XCTUnwrap(DefaultsSuite.open(suiteName))
+    }
+
+    override func tearDown() async throws {
+        if let suiteName { DefaultsSuite.remove(suiteName) }
+        defaults = nil
+        suiteName = nil
+        try await super.tearDown()
+    }
+
+    private func makeSettings() -> AppSettings {
+        let settings = AppSettings(defaults: defaults)
+        settings.liveTranscriptionEnabled = true
+        return settings
+    }
+
+    private func makeController(_ settings: AppSettings) -> StandaloneCaptionsController {
+        StandaloneCaptionsController(
+            settings: settings,
+            coordinator: LiveTranscriptionCoordinator(
+                captions: LiveCaptionsState(), liveEnabled: { false }, engineSupportsLive: { false }, verboseDiagnostics: { false },
+            ),
+            isRecording: { true },
+            captionsAvailable: { true },
+            makeCaptureSession: { _ in throw RecorderError.unsupportedOS },
+        )
+    }
+
+    private func makeView(
+        _ settings: AppSettings, controller: StandaloneCaptionsController? = nil, needsModelConsent: Bool = false,
+    ) -> CaptionModeSettings {
+        CaptionModeSettings(settings: settings, needsModelConsent: needsModelConsent, controller: controller)
+    }
+
+    private func select(_ mode: CaptionMode, in view: CaptionModeSettings) throws {
+        try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.captionModePicker).picker().select(value: mode)
+    }
+
+    private func makeSourceView(_ settings: AppSettings) -> StandaloneCaptionsSourceSettings {
+        StandaloneCaptionsSourceSettings(settings: settings) {
+            [CaptionSourceApp(bundleID: "com.example.player", name: "Player")]
+        }
+    }
+
+    // MARK: - Settings
+
+    /// The mic is opt-in: opening a Bluetooth headset's mic drops its sound to call quality.
+    func testSettingsDefaultToAllSystemAudioWithoutTheMicAndPersist() {
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertNil(settings.standaloneCaptionsAppBundleID)
+        XCTAssertFalse(settings.standaloneCaptionsIncludeMic)
+
+        settings.standaloneCaptionsAppBundleID = "com.example.player"
+        settings.standaloneCaptionsIncludeMic = true
+
+        let reread = AppSettings(defaults: defaults)
+        XCTAssertEqual(reread.standaloneCaptionsAppBundleID, "com.example.player")
+        XCTAssertTrue(reread.standaloneCaptionsIncludeMic)
+    }
+
+    /// Standalone captions caption recordings too, so they read as Always on their own.
+    func testModeReadsBothSwitches() {
+        XCTAssertEqual(CaptionMode(captionRecordings: false, standalone: false), .off)
+        XCTAssertEqual(CaptionMode(captionRecordings: true, standalone: false), .recordings)
+        XCTAssertEqual(CaptionMode(captionRecordings: true, standalone: true), .always)
+        XCTAssertEqual(CaptionMode(captionRecordings: false, standalone: true), .always)
+    }
+
+    func testPickerSetsBothSwitches() throws {
+        let settings = AppSettings(defaults: defaults)
+        let controller = makeController(settings)
+        let view = makeView(settings, controller: controller)
+
+        try select(.always, in: view)
+        XCTAssertTrue(settings.liveTranscriptionEnabled)
+        XCTAssertTrue(controller.isEnabled)
+
+        try select(.recordings, in: view)
+        XCTAssertTrue(settings.liveTranscriptionEnabled)
+        XCTAssertFalse(controller.isEnabled)
+
+        try select(.off, in: view)
+        XCTAssertFalse(settings.liveTranscriptionEnabled)
+        XCTAssertFalse(controller.isEnabled)
+    }
+
+    func testSourcePickerWritesTheChosenApp() throws {
+        let settings = makeSettings()
+
+        try makeSourceView(settings).inspect()
+            .find(viewWithAccessibilityIdentifier: A11yID.standaloneCaptionsSourcePicker)
+            .picker()
+            .select(value: Optional("com.example.player"))
+
+        XCTAssertEqual(settings.standaloneCaptionsAppBundleID, "com.example.player")
+    }
+
+    func testMicToggleWritesTheSetting() throws {
+        let settings = makeSettings()
+
+        try makeSourceView(settings).inspect()
+            .find(viewWithAccessibilityIdentifier: A11yID.standaloneCaptionsMicToggle)
+            .find(ViewType.Toggle.self)
+            .tap()
+
+        XCTAssertTrue(settings.standaloneCaptionsIncludeMic)
+    }
+
+    /// The source rows stay enabled with captions off; only No Microphone disables the mic row.
+    func testSourceRowsStayEnabledWithCaptionsOff() throws {
+        let settings = AppSettings(defaults: defaults)
+        let source = try makeSourceView(settings).inspect()
+
+        XCTAssertFalse(try source.find(viewWithAccessibilityIdentifier: A11yID.standaloneCaptionsSourcePicker).isDisabled())
+        XCTAssertFalse(try source.find(viewWithAccessibilityIdentifier: A11yID.standaloneCaptionsMicToggle).isDisabled())
+
+        settings.noMic = true
+        let noMic = try makeSourceView(settings).inspect()
+        XCTAssertTrue(try noMic.find(viewWithAccessibilityIdentifier: A11yID.standaloneCaptionsMicToggle).isDisabled())
+    }
+
+    func testLeavingOffAsksBeforeTheModelDownload() throws {
+        let settings = AppSettings(defaults: defaults)
+        let controller = makeController(settings)
+
+        try select(.always, in: makeView(settings, controller: controller, needsModelConsent: true))
+
+        XCTAssertFalse(settings.liveTranscriptionEnabled, "waits for the alert")
+        XCTAssertFalse(controller.isEnabled, "waits for the alert")
+    }
+
+    /// Captions run in record-only mode too, during recordings and without one, so
+    /// the tab stays usable there, as the menu item does.
+    func testTheCaptionsTabStaysEnabledInRecordOnlyMode() throws {
+        let settings = makeSettings()
+        settings.recordOnly = true
+        let view = CaptionsSettingsView(settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine())
+
+        for id in [A11yID.captionModePicker, A11yID.standaloneCaptionsSourcePicker, A11yID.liveCaptionsOverlayToggle] {
+            XCTAssertFalse(try view.inspect().find(viewWithAccessibilityIdentifier: id).isDisabled(), id)
+        }
+    }
+
+    /// Live captions have their own tab, so the Transcription tab no longer holds them.
+    func testCaptionsHaveTheirOwnTab() throws {
+        let settings = makeSettings()
+        let window = SettingsView(
+            settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
+            recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
+        )
+        let transcription = TranscriptionSettingsView(
+            settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
+        )
+
+        XCTAssertNoThrow(try window.inspect().find(viewWithAccessibilityIdentifier: A11yID.settingsTab("captions")))
+        XCTAssertThrowsError(try transcription.inspect().find(viewWithAccessibilityIdentifier: A11yID.captionModePicker))
+    }
+
+    func testTheCaptionsPaneShowsTheRows() throws {
+        let view = CaptionsSettingsView(
+            settings: makeSettings(), whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
+        )
+
+        XCTAssertNoThrow(try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.standaloneCaptionsSourcePicker))
+    }
+
+    // MARK: - Menu
+
+    func testMenuItemWording() {
+        XCTAssertEqual(StandaloneCaptionsMenuItem(available: true).title, "Start Live Captions")
+        XCTAssertNil(StandaloneCaptionsMenuItem(available: true).statusLine)
+        XCTAssertEqual(StandaloneCaptionsMenuItem(isOn: true).title, "Stop Live Captions")
+        XCTAssertEqual(StandaloneCaptionsMenuItem(isOn: true).statusLine, "Live captions on, not recording")
+        XCTAssertEqual(
+            StandaloneCaptionsMenuItem(isOn: true, isWaitingForRecording: true).statusLine,
+            "Live captions continue after this recording",
+        )
+        XCTAssertEqual(
+            StandaloneCaptionsMenuItem(isOn: true, isWaitingForRecording: true, recordingIsCaptioned: false).statusLine,
+            "Live captions start after this recording",
+        )
+        XCTAssertEqual(StandaloneCaptionsMenuItem(failure: "Player is not running.").statusLine, "Player is not running.")
+        XCTAssertEqual(StandaloneCaptionsMenuItem(isOn: true, silenceHint: "No sound").statusLine, "No sound")
+    }
+
+    func testMenuItemIsDisabledOnlyWhileCaptionsCannotRunAndItIsOff() {
+        XCTAssertEqual(StandaloneCaptionsMenuItem(available: false).disabledReason, StandaloneCaptionsController.unavailableMessage)
+        XCTAssertNil(StandaloneCaptionsMenuItem(available: true).disabledReason)
+        XCTAssertNil(StandaloneCaptionsMenuItem(isOn: true, available: false).disabledReason, "a running toggle can always stop")
+    }
+
+    func testMenuButtonCallsTheToggle() throws {
+        var toggles = 0
+        var sut = try MenuBarView(
+            status: nil, isWatching: false, pipelineQueue: makeIsolatedQueue(),
+            onStartStop: {}, onRecordApp: {}, onRecordMicrophone: {}, noMic: false,
+            manualRecordingPendingOrActive: false, onStopManualRecording: nil,
+            onOpenProtocol: { _ in }, onOpenProtocolsFolder: {}, onOpenSettings: {}, onNameSpeakers: nil,
+            onProcessFiles: {}, onDismissJob: { _ in }, onQuit: {},
+        )
+        sut.standaloneCaptions = StandaloneCaptionsMenuItem(isOn: true)
+        sut.onToggleStandaloneCaptions = { toggles += 1 }
+
+        let body = try sut.inspect()
+        try body.find(viewWithAccessibilityIdentifier: A11yID.menuStandaloneCaptionsToggle).button().tap()
+
+        XCTAssertEqual(toggles, 1)
+        XCTAssertNoThrow(try body.find(text: "Live captions on, not recording"))
+    }
+}
