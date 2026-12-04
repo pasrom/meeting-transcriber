@@ -1,9 +1,9 @@
 #!/bin/bash
 # Runs the GUI e2e scenario against the dev app inside a throwaway clone of the
 # golden image (golden-build.sh), on the Mac that hosts the VMs. Host side; no
-# sudo, no admin. Clone, boot, install, launch, drive, collect, delete: nothing
-# the run does survives it, and the host's own TCC, audio devices and dev app
-# are never touched.
+# sudo, no admin. Clone, boot, install, allow notifications, launch, drive,
+# collect, delete: nothing the run does survives it, and the host's own TCC,
+# audio devices and dev app are never touched.
 #
 # Usage: run-gui-e2e.sh --app PATH_TO_SIGNED_BUNDLE --repo PATH_TO_CHECKOUT
 #                       [--out DIR] [--keep] [-- SCENARIO_ARGS...]
@@ -53,6 +53,9 @@ trap 'rm -rf "$STAGE"' EXIT
 
 # Only what the run needs goes in: the bundle and the scripts plus fixtures.
 ditto "$APP" "$STAGE/MeetingTranscriber-Dev.app"
+cp "$HERE/guest-seed-notifications.sh" "$STAGE/"
+APP_REQ="$(designated_requirement "$APP")"
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
 rsync -a --copy-links --exclude .git --exclude .build --exclude node_modules "$REPO/" "$STAGE/repo/"
 
 wait_for_idle_ci
@@ -73,6 +76,11 @@ G /bin/bash -c 'codesign -dv ~/Applications/MeetingTranscriber-Dev.app 2>&1 | gr
 G /bin/bash -c 'S=/opt/homebrew/bin/SwitchAudioSource; echo "input: $($S -t input -c)"; echo "output: $($S -t output -c)"' \
     | tee "$OUT/audio-devices.txt"
 
+# Notifications are allowed per run rather than in the golden image: usernoted
+# drops the entry of an app that is not installed yet (guest-seed-notifications.sh).
+G /bin/bash "$SHARE/guest-seed-notifications.sh" --bundle-id "$BUNDLE_ID" \
+    --path /Users/admin/Applications/MeetingTranscriber-Dev.app --req "$APP_REQ"
+
 log "launching the dev app with the debug RPC server"
 G /usr/bin/open -n "/Users/admin/Applications/MeetingTranscriber-Dev.app" --env MEETINGTRANSCRIBER_DEBUG_RPC=1
 # Expanded by the guest's shell, not here.
@@ -85,8 +93,13 @@ for _ in $(seq 1 60); do
 done
 $up || { log "RPC did not come up"; G /bin/bash -c 'pgrep -fl MeetingTranscriber' || true; exit 1; }
 log "RPC healthy"
-sleep 5
-G /bin/bash -c "$RPC/state" >"$OUT/state-after-launch.json"
+# The permission health check runs shortly after launch; until then every
+# field reads "unknown".
+for _ in $(seq 1 30); do
+    G /bin/bash -c "$RPC/state" >"$OUT/state-after-launch.json"
+    grep -q '"microphone" *: *"unknown"' "$OUT/state-after-launch.json" || break
+    sleep 1
+done
 python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(json.dumps(s.get("permissionHealth"), indent=2))' \
     "$OUT/state-after-launch.json" | tee "$OUT/permission-health.json"
 
