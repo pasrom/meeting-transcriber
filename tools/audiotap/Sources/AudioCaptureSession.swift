@@ -8,14 +8,19 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 /// hardware is touched. Deliberately not `@available`-gated so a caller can
 /// match on it without the OS check the session class carries.
 public enum AudioCaptureSessionError: LocalizedError, Equatable {
-    /// Neither an app-audio nor a mic output URL was supplied, so the session
-    /// would run and record nothing.
+    /// Neither an app-audio nor a mic track was requested (no output URL
+    /// and no live-only channel with a sink), so the session would capture nothing.
     case noTracksRequested
+    /// One channel keeps an output URL while `liveOnlyChannels` requests live-only capture.
+    case mixedRecordedAndLiveOnlyTracks
 
     public var errorDescription: String? {
         switch self {
         case .noTracksRequested:
-            "Capture session needs at least one of an app-audio or a microphone output"
+            "Capture session needs at least one app-audio or microphone track"
+
+        case .mixedRecordedAndLiveOnlyTracks:
+            "Capture session cannot mix recorded and live-only tracks"
         }
     }
 }
@@ -32,17 +37,17 @@ public class AudioCaptureSession {
     /// The two handlers' hardware seams, nil in production. See the internal init.
     let appAttemptBody: (() throws -> AppTapSession?)?
     let micSessionFactory: (() -> any MicEngineSessionProviding)?
-    let micHandlerFactory: ((URL, CaptureEventLog) -> MicCaptureHandler)?
+    let micHandlerFactory: ((URL?, CaptureEventLog) -> MicCaptureHandler)?
     /// Builds the app capture from the descriptor and the session's log:
     /// `productionAppCapture` unless a test hands in its own, which can wrap
     /// that same closure to see the capture it builds.
-    private let appCaptureFactory: (Int32, CaptureEventLog) -> AppAudioCapture
+    private let appCaptureFactory: (Int32?, CaptureEventLog) -> AppAudioCapture
 
     /// What both channels did during this recording (issue #1108). Its
     /// clock starts at `start()`, which opens it (`begin()`).
     private let eventLog = CaptureEventLog()
 
-    private var appCapture: AppAudioCapture?
+    private(set) var appCapture: AppAudioCapture?
     private var micCapture: MicCaptureHandler?
 
     /// Set when a channel's capture was abandoned (issue #588), either because a
@@ -105,8 +110,8 @@ public class AudioCaptureSession {
         _ configuration: AudioCaptureConfiguration,
         appAttemptBody: (() throws -> AppTapSession?)?,
         micSessionFactory: (() -> any MicEngineSessionProviding)?,
-        micHandlerFactory: ((URL, CaptureEventLog) -> MicCaptureHandler)? = nil,
-        appCaptureFactory: ((Int32, CaptureEventLog) -> AppAudioCapture)? = nil,
+        micHandlerFactory: ((URL?, CaptureEventLog) -> MicCaptureHandler)? = nil,
+        appCaptureFactory: ((Int32?, CaptureEventLog) -> AppAudioCapture)? = nil,
     ) {
         config = configuration
         self.appAttemptBody = appAttemptBody
@@ -116,8 +121,8 @@ public class AudioCaptureSession {
             ?? Self.productionAppCapture(configuration, attemptBody: appAttemptBody)
     }
 
-    /// Start capturing app audio, mic audio, or both — whichever output URLs
-    /// were supplied. At least one is required.
+    /// Start capturing app audio, mic audio, or both — whichever tracks were
+    /// requested (by output URL or live-only sink). At least one is required.
     ///
     /// The microphone goes first, and that order is load-bearing (issue #693).
     /// Opening the input flips a Bluetooth headset out of A2DP into the call
@@ -182,7 +187,10 @@ public class AudioCaptureSession {
     /// probe that finds a tapped process rendering rebuilds the tap, see
     /// `AppAudioCapture+SilentTrackWatchdog.swift`.
     public func start() throws {
-        guard config.appOutputURL != nil || config.micOutputURL != nil else {
+        guard !config.hasMixedRecordedAndLiveOnly else {
+            throw AudioCaptureSessionError.mixedRecordedAndLiveOnlyTracks
+        }
+        guard config.capturesApp || config.capturesMic else {
             throw AudioCaptureSessionError.noTracksRequested
         }
         eventLog.begin()
@@ -244,9 +252,10 @@ public class AudioCaptureSession {
     /// running". Those were the same question while the tap came up first; the
     /// tap now comes up after this, so there is never one running here.
     private func startMicCapture() throws {
-        guard let micURL = config.micOutputURL else { return }
+        guard config.capturesMic else { return }
 
-        micFileWasAbsentBeforeStart = !FileManager.default.fileExists(atPath: micURL.path)
+        let micURL = config.micOutputURL
+        micFileWasAbsentBeforeStart = micURL.map { !FileManager.default.fileExists(atPath: $0.path) } ?? false
         let mic = micHandlerFactory?(micURL, eventLog)
             ?? Self.makeMicCapture(config, outputURL: micURL, sessionFactory: micSessionFactory, eventLog: eventLog)
         // Only for a handler that follows the system default input, the one
@@ -278,7 +287,7 @@ public class AudioCaptureSession {
             // `MicCaptureHandler` creates its WAV part-way through starting, so
             // a failure can leave one behind.
             discardMicCapture()
-            guard config.appOutputURL != nil else { throw error }
+            guard config.capturesApp else { throw error }
             // A start that did not return within its deadline is not a missing
             // microphone, whose advice is to check the device, and the user
             // needs to hear why the track is gone. Reported as a give-up too, so it is told at once and once, like the restart
@@ -299,9 +308,9 @@ public class AudioCaptureSession {
     /// the primary one, so a tap that cannot start fails the session rather than
     /// degrading it.
     private func startAppCapture(writingTo handle: FileHandle?) throws {
-        guard let handle else { return }
+        guard config.capturesApp else { return }
 
-        let capture = appCaptureFactory(handle.fileDescriptor, eventLog)
+        let capture = appCaptureFactory(handle?.fileDescriptor, eventLog)
         // Only for a capture that follows the system default output; one on a
         // stand-in tap reads nothing of the host. Through the capture's own
         // seam and the recording's guard: after a microphone first start that
@@ -323,7 +332,7 @@ public class AudioCaptureSession {
     /// make visible.
     static func makeAppCapture(
         _ config: AudioCaptureConfiguration,
-        fileDescriptor: Int32,
+        fileDescriptor: Int32?,
         attemptBody: (() throws -> AppTapSession?)?,
         eventLog: CaptureEventLog,
     ) -> AppAudioCapture {
@@ -346,7 +355,7 @@ public class AudioCaptureSession {
     static func productionAppCapture(
         _ config: AudioCaptureConfiguration,
         attemptBody: (() throws -> AppTapSession?)?,
-    ) -> (Int32, CaptureEventLog) -> AppAudioCapture {
+    ) -> (Int32?, CaptureEventLog) -> AppAudioCapture {
         { fd, eventLog in makeAppCapture(config, fileDescriptor: fd, attemptBody: attemptBody, eventLog: eventLog) }
     }
 
@@ -356,7 +365,7 @@ public class AudioCaptureSession {
     /// device changes is assertable without opening an input.
     static func makeMicCapture(
         _ config: AudioCaptureConfiguration,
-        outputURL: URL,
+        outputURL: URL?,
         sessionFactory: (() -> any MicEngineSessionProviding)?,
         eventLog: CaptureEventLog,
     ) -> MicCaptureHandler {
@@ -502,21 +511,23 @@ public class AudioCaptureSession {
         // arithmetic to a pure, unit-tested builder. The app file is what
         // `AppAudioCapture` actually WROTE — 16 kHz mono after the in-IOProc
         // resample, not the device's raw capture format.
+        let appRecorded = config.appOutputURL != nil && appCapture != nil
+        let micRecorded = config.micOutputURL != nil && micCapture != nil
         var result = AudioCaptureResult.make(
             appOutputURL: config.appOutputURL,
             micOutputURL: config.micOutputURL,
             configured: (sampleRate: config.sampleRate, channels: config.channels),
             app: .init(
-                firstFrameTicks: appCapture?.appFirstFrameTime ?? 0,
-                sampleRate: appCapture?.outputSampleRate ?? 0,
-                channels: appCapture?.outputChannels ?? 0,
+                firstFrameTicks: appRecorded ? (appCapture?.appFirstFrameTime ?? 0) : 0,
+                sampleRate: appRecorded ? (appCapture?.outputSampleRate ?? 0) : 0,
+                channels: appRecorded ? (appCapture?.outputChannels ?? 0) : 0,
             ),
             mic: .init(
-                recorded: micCapture != nil,
-                firstFrameTicks: micCapture?.firstFrameTime ?? 0,
+                recorded: micRecorded,
+                firstFrameTicks: micRecorded ? (micCapture?.firstFrameTime ?? 0) : 0,
             ),
         )
-        result.micMuteIntervals = micCapture?.muteIntervals ?? []
+        result.micMuteIntervals = micRecorded ? (micCapture?.muteIntervals ?? []) : []
 
         try? appFileHandle?.close()
         appFileHandle = nil

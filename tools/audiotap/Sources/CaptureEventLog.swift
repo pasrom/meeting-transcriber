@@ -116,7 +116,8 @@ public struct CaptureEvent: Equatable, Sendable {
     /// Seconds of audio written to the channel's track when the event was
     /// recorded, where the channel knows it (the microphone). Differs from
     /// `wallSeconds` once a stall or a restart gap was bridged late, and is
-    /// the clock mute times and padding are measured on.
+    /// the clock mute times and padding are measured on. Stays 0 for a
+    /// live-only microphone, which writes no file; `wallSeconds` is still set.
     public let trackSeconds: Double?
 
     public init(channel: CaptureEventChannel, detail: CaptureEventDetail, wallSeconds: Double, trackSeconds: Double?) {
