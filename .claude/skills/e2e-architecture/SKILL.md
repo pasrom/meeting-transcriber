@@ -1,6 +1,6 @@
 ---
 name: e2e-architecture
-description: Reference for the E2E approaches (fixture-based xctest e2e.yml, live-recording e2e-app.yml/e2e-app.sh, browser-meeting e2e-browser.yml incl. the Jitsi variant), the CI trigger labels (run-e2e/run-quality), which to pick, why the live-recording variant exists, and the one-time self-hosted Mac mini runner setup. Read before changing e2e.yml, e2e-app.yml, e2e-browser.yml, scripts/e2e-app.sh, scripts/e2e-browser.sh, the naming-confirm lane, or the runner configuration.
+description: Reference for the E2E approaches (fixture-based xctest e2e.yml, live-recording e2e-app.yml/e2e-app.sh, browser-meeting e2e-browser.yml incl. the Jitsi variant), the VM lane e2e-vm.yml, the CI trigger labels (run-e2e/run-quality/run-e2e-vm), which to pick, why the live-recording variant exists, and the one-time self-hosted Mac mini runner setup. Read before changing e2e.yml, e2e-app.yml, e2e-browser.yml, scripts/e2e-app.sh, scripts/e2e-browser.sh, e2e-vm.yml, scripts/vm/, the naming-confirm lane, or the runner configuration.
 ---
 
 # E2E Architecture
@@ -13,7 +13,9 @@ you're validating:
 labels start them pre-merge, on same-repo branches only (fork PRs never run on
 the Mac mini): `run-e2e` gates `e2e.yml`, `e2e-app.yml`, and
 `e2e-crash-recovery.yml`; `run-quality` gates `quality-and-safety.yml` (TSan/ASan
-plus WER/DER). Apply with `gh pr edit <n> --add-label run-e2e`. Each lane's
+plus WER/DER); `run-e2e-vm` gates `e2e-vm.yml`, and only its `labeled` event
+triggers, so it runs once per label and a later push never re-runs it. Apply with
+`gh pr edit <n> --add-label run-e2e`. Each lane's
 job-level `if:` guard checks `head.repo.full_name == github.repository`, so fork
 PRs are excluded from the self-hosted runner. Dependabot PRs are same-repo
 branches, so they get a guard of their own: a label releases a Dependabot PR
@@ -361,6 +363,21 @@ another PR would run them unlabelled.
 - Limitations: needs one-time runner setup (see below); can't run on
   GitHub-hosted runners — only on a self-hosted Mac with an interactive
   GUI session and a stable code-signing identity.
+
+**VM E2E (`e2e-vm.yml`, `scripts/vm/run-gui-e2e.sh`)**
+- Runs the unattended GUI scenario (`scripts/e2e-gui-scenario.sh`, menus,
+  dialogs, sheets and the file picker through `scripts/gui-drive.swift`) and
+  the live-recording lane in a throwaway macOS VM on the Mac mini. The VM
+  carries its own BlackHole and TCC grants, so a missing host grant, a
+  leftover prompt or the host's audio routing cannot fail it.
+- Pick it for GUI flows the host lane cannot drive (anything modal) and to
+  tell a product failure from host drift. It does not replace `e2e-app.yml`:
+  that one exercises the real host signing identity and grants a user has.
+- Triggered by `workflow_dispatch` and the `run-e2e-vm` label (same-repo
+  PRs only). Needs the golden image built once by hand; setup, mechanics
+  and the macOS 27 findings it rests on are in
+  `docs/architecture/gui-testing.md` (Out-of-process GUI driver and the VM
+  lane).
 
 **Browser-meeting E2E (`e2e-browser.yml`, `scripts/e2e-browser.sh`)**
 - Proves the issue #503 chain end-to-end without a real meeting service:

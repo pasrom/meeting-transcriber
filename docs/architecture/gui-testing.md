@@ -93,9 +93,9 @@ fires); build an `NSOpenPanel` or `NSSavePanel` in a test: when `CFFIXED_USER_HO
 past 1.5 GB within seconds in `_CFURLIsProtectedDirectory` (issue #1024, macOS 27.3; measured
 for `NSOpenPanel`, inferred for `NSSavePanel` from `-[NSRemoteSavePanel _initContentView]` in the
 sampled stack). Set a panel's options through a protocol the test fakes, as
-`VoiceEnrollmentView.makeFilePanel` does. **Manual-QA-only, accepted:** menu-bar dropdown interaction, modal panels
-(NSOpenPanel/NSAlert), TCC prompts, drag/focus order, visual appearance beyond dev-only
-snapshots.
+`VoiceEnrollmentView.makeFilePanel` does. **Manual-QA-only, accepted:** TCC prompts, drag/focus order, visual appearance beyond dev-only
+snapshots. Menu-bar menus, alerts, sheets and the open panel are out of xctest's reach but
+drivable from outside the process (Out-of-process GUI driver, below).
 
 **A self-pid accessibility tree is not a unit-test locator: it is empty behind
 the lock screen.** Measured on macOS 26: with the screen locked, HIServices
@@ -139,3 +139,18 @@ refused (the list is in `docs/architecture/debug-rpc.md`). Reaching a control
 outside the General tab needs a tab switch first, and only `POST /ui/press` with
 `"via": "click"` performs one — the AX press reports success on a sidebar row
 without selecting it.
+
+## Out-of-process GUI driver and the VM lane
+
+**What the in-process `/ui/*` routes cannot reach, `scripts/gui-drive.swift` drives from outside.** It is a separate process speaking the Accessibility API to the running dev app: any window, the menu bar extra's menu, SwiftUI alerts, confirmation dialogs, sheets and the `NSOpenPanel`. The `/ui/*` routes stay limited to the Settings window and their allowlist on purpose (a press there runs on the app's main actor, so a modal it opens would wedge the server); out of process, a modal only blocks the driver's own AX call, bounded by a messaging timeout. It needs only the Accessibility grant for the responsible process, no Automation or Screen Recording; exit code 3 means that grant is missing. Its commands are listed in the script header.
+
+**`scripts/e2e-gui-scenario.sh` is the unattended scenario on top of it**: it drives the app the way a person would (menu bar extra, Settings, a sheet, a confirmation dialog, the file picker, the Record App window) and asserts every effect through `/state`, never through a press's return value. It restores what it flips, records nothing and opens no microphone. Every step works with the app in the background except the file picker's Go to Folder, which needs the app frontmost: the open panel is drawn by a separate view-service process that key events posted to the app's pid do not reach.
+
+**The VM lane runs that scenario, and the live-recording lane, in a throwaway macOS VM** (Tart) on the self-hosted Mac mini, so no TCC prompt, host audio device or screen state can disturb it: `.github/workflows/e2e-vm.yml`, label `run-e2e-vm` (when to pick it: the e2e-architecture skill). Per job: clone the golden image (APFS copy on write), boot it headless, install the build under test, allow its notifications, launch, drive, collect evidence, delete the clone (`scripts/vm/run-gui-e2e.sh`). Measured on macOS 27.2: GUI scenario 17 of 17 in about 76 s, live lane in about 223 s.
+
+**One-time host setup, by hand, as the runner user**, which owns the Mini's auto-login GUI session that Virtualization.framework needs to boot a macOS guest: build the golden image with `scripts/vm/golden-build.sh`, and rebuild it when the base image, BlackHole or the grant list changes. Why that user, where the VMs live and the one-VM limit: `scripts/vm/lib.sh`. Booting VMs does not change that user's keychains (measured before and during a boot).
+
+**Facts that cost a measurement each live in the script that depends on them:**
+- the per-user TCC database location on macOS 27 and the identifier-only grants: `scripts/vm/guest-seed-tcc.sh`, `golden-build.sh --designated`;
+- notification permission per app, written on every run rather than in the image: `scripts/vm/guest-seed-notifications.sh`;
+- speech models baked into the image, since a per-run download failed the lane: `golden-build.sh --models`.
