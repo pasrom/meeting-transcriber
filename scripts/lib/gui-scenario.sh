@@ -39,6 +39,12 @@ rpc_json() {
     curl -s -m 30 -X "$1" -H "Authorization: Bearer $(cat "$TOKEN_FILE" 2>/dev/null)" \
         -H "Content-Type: application/json" -d "$3" "$BASE$2"
 }
+# rpc_json_status METHOD PATH BODY OUT: the same, the response body into OUT
+# and the HTTP status printed, for a check on a refusal's code.
+rpc_json_status() {
+    curl -s -m 30 -o "$4" -w '%{http_code}' -X "$1" -H "Authorization: Bearer $(cat "$TOKEN_FILE" 2>/dev/null)" \
+        -H "Content-Type: application/json" -d "$3" "$BASE$2"
+}
 state() { rpc GET /state; }
 jstate() { state | jq -r "$1"; }
 
