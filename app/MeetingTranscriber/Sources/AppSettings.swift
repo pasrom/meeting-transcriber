@@ -329,7 +329,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(silentTrackWatchdogEnabled, forKey: "silentTrackWatchdogEnabled") }
     }
 
-    /// PoC: when on, recording audio is also fed to a live caption pipeline,
+    /// When on, recording audio is also fed to a live caption pipeline,
     /// shown in the caption overlay. Which backend runs is `LiveCaptionsGate`'s
     /// decision from the engine's configured language; both engines support it.
     /// Default: off.

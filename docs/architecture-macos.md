@@ -677,7 +677,7 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 
 ---
 
-## Live Captions (PoC)
+## Live Captions
 
 Optional in-meeting caption overlay, "Show captions" in Settings → Captions: Off, During
 recordings (`AppSettings.liveTranscriptionEnabled`, off by default) or Always (standalone captions
