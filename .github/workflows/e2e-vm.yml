@@ -1,0 +1,98 @@
+# GUI scenario and live-recording lane in a throwaway macOS VM (Tart) on the
+# self-hosted Mac mini. The VM carries its own BlackHole and TCC grants, so the
+# host's grants, audio devices and screen state do not matter.
+#
+# Needs the golden image, built once by hand on the host as the runner user
+# with scripts/vm/golden-build.sh (see its header); without it every job fails
+# at the clone step.
+name: e2e-vm
+
+on:
+  workflow_dispatch:
+  # Label-gated PR runs, same-repo branches only, for the same reasons as
+  # e2e-app.yml: the job executes the PR head on the self-hosted Mac mini, so
+  # fork PRs never reach it (the job `if:` checks head.repo). Only `labeled`:
+  # a later push does not re-run, so the label is never a standing approval;
+  # remove and re-add it to run again.
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  gui-vm:
+    # The guard every label-gated self-hosted lane carries, with this lane's
+    # label (e2e-app.yml explains each clause; the Dependabot clause is checked
+    # by scripts/tests/test_dependabot_self_hosted_hold.sh).
+    if: |
+      github.event_name != 'pull_request' ||
+      (
+        contains(github.event.pull_request.labels.*.name, 'run-e2e-vm') &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        (github.event.pull_request.user.login != 'dependabot[bot]' || github.triggering_actor != 'dependabot[bot]') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'run-e2e-vm')
+      )
+    # One VM at a time on the host (scripts/vm/lib.sh). On the job, not the
+    # workflow: every `labeled` event of any label starts this workflow, and a
+    # workflow-level group would let such a run replace a pending one whose
+    # label is run-e2e-vm. The `audio` runner is single, which also keeps
+    # this job apart from e2e-app.yml.
+    concurrency:
+      group: tart-vm-mac-mini
+      cancel-in-progress: false
+    runs-on: [self-hosted, macOS, ARM64, audio]
+    # A cold release build (~10 min) plus both lane budgets below.
+    timeout-minutes: 40
+    env:
+      MT_VM_ROOT: /Users/Shared/mt-e2e-tart
+      # wait_for_idle_ci would otherwise wait for this job's own Runner.Worker.
+      MT_VM_IGNORE_CI: "1"
+      APP: app/MeetingTranscriber/.build/MeetingTranscriber-Dev.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: ./.github/actions/verify-xcode
+
+      # Ad hoc: the golden image grants by bundle identifier, so any signature
+      # of the dev app works, and the runner's keychain is locked in the job
+      # context (e2e-app.yml unlocks a temporary one from secrets instead).
+      - id: build
+        name: Build the dev app, signed ad hoc
+        env:
+          MT_SIGN_ADHOC: "1"
+        run: ./scripts/run_app.sh --build-only
+
+      - name: GUI scenario in a throwaway clone
+        if: ${{ steps.build.outcome == 'success' }}
+        timeout-minutes: 10
+        run: >
+          bash scripts/vm/run-gui-e2e.sh
+          --app "$APP" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/vm-e2e-gui"
+
+      # A GUI step killed by its timeout may leave its clone running, which
+      # would make the live lane refuse to start.
+      - name: Delete clones the GUI lane left
+        if: ${{ !cancelled() }}
+        run: source scripts/vm/lib.sh && sweep_run_clones
+
+      # Runs after a failed GUI lane too, but never without a fresh build.
+      - name: Live lane in a throwaway clone
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 12
+        run: >
+          bash scripts/vm/run-gui-e2e.sh --lane live
+          --app "$APP" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/vm-e2e-live"
+
+      # run-gui-e2e.sh deletes its clone on exit; a step timeout kills it
+      # before its trap runs, so sweep here.
+      - name: Delete leftover clones
+        if: always()
+        run: source scripts/vm/lib.sh && sweep_run_clones
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: vm-e2e
+          path: ${{ runner.temp }}/vm-e2e-*
+          if-no-files-found: ignore
