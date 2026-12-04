@@ -29,34 +29,44 @@
 #
 # Usage (as root):
 #   guest-seed-tcc.sh --user NAME --client ID --type bundle|path \
-#       --req 'designated requirement' SERVICE...
+#       --req 'designated requirement' [--auth allowed|denied] SERVICE...
 #   SERVICE: TCC service name without the kTCCService prefix, e.g.
 #            Microphone AudioCapture ScreenCapture Accessibility PostEvent
 #
 # --req '' writes the row without a requirement (for an unsigned or ad-hoc
 # client; tccd then trusts the path or bundle id alone).
+# --auth denied writes auth_value 0, the value TCC keeps for a denied service,
+# so a test VM can run the app with a real denial; the default, allowed,
+# writes 2. A row replaces the one already there for the
+# same service and client, so a denied row overrides the golden image's grant.
 #
 # Exit: 0 every row written, 1 a write failed, 2 usage error.
 set -euo pipefail
 
-user="" client="" ctype="" req="__unset__"
+user="" client="" ctype="" req="__unset__" auth=allowed
 while [ $# -gt 0 ]; do
     case "$1" in
         --user) user="$2"; shift 2 ;;
         --client) client="$2"; shift 2 ;;
         --type) ctype="$2"; shift 2 ;;
         --req) req="$2"; shift 2 ;;
+        --auth) auth="$2"; shift 2 ;;
         --) shift; break ;;
         -*) echo "unknown option: $1" >&2; exit 2 ;;
         *) break ;;
     esac
 done
 [ -n "$user" ] && [ -n "$client" ] && [ "$req" != "__unset__" ] && [ $# -gt 0 ] \
-    || { echo "usage: $0 --user NAME --client ID --type bundle|path --req REQ SERVICE..." >&2; exit 2; }
+    || { echo "usage: $0 --user NAME --client ID --type bundle|path --req REQ [--auth allowed|denied] SERVICE..." >&2; exit 2; }
 case "$ctype" in
     bundle) client_type=0 ;;
     path) client_type=1 ;;
     *) echo "--type must be bundle or path" >&2; exit 2 ;;
+esac
+case "$auth" in
+    allowed) auth_value=2 ;;
+    denied) auth_value=0 ;;
+    *) echo "--auth must be allowed or denied" >&2; exit 2 ;;
 esac
 [ "$(id -u)" = 0 ] || { echo "must run as root" >&2; exit 2; }
 if csrutil status 2>/dev/null | grep -q 'enabled\.$'; then
@@ -96,14 +106,14 @@ insert_row() {
     sqlite3 -cmd '.timeout 5000' "$db" "INSERT OR REPLACE INTO access
         (service, client, client_type, auth_value, auth_reason, auth_version, csreq, flags,
          indirect_object_identifier_type, indirect_object_identifier, last_modified)
-        VALUES ('kTCCService$service', '$client', $client_type, 2, 3, 1, $csreq_hex, 0,
+        VALUES ('kTCCService$service', '$client', $client_type, $auth_value, 3, 1, $csreq_hex, 0,
          0, 'UNUSED', CAST(strftime('%s','now') AS INTEGER));"
 }
 
 for service in "$@"; do
     insert_row "$user_db" "$service"
     insert_row "$system_db" "$service"
-    echo "seeded kTCCService$service for $client ($ctype)"
+    echo "seeded kTCCService$service $auth for $client ($ctype)"
 done
 echo "user database: $user_db"
 # tccd caches decisions; restart both so the rows count from now, not from the
