@@ -354,6 +354,7 @@ final class AppState {
                 enqueueFile: enqueueFile,
                 enqueueFiles: enqueueFilesRPC,
                 enqueueReturningIDs: enqueueReturningIDs,
+                finishedJobs: { [weak self] in self?.pipeline.finishedJobs() ?? [] },
                 jobStatus: jobStatus,
                 namingStatus: naming.status,
                 confirmNaming: naming.confirm,
