@@ -49,8 +49,6 @@
 //              (--value V | --enabled true|false) [--not]
 //                                   until the element's AXValue (or its enabled
 //                                   state) equals V, or with --not differs from V
-//   wait   (--id X | --title T [--role R] | --window-title W) [--gone]
-//                                   older spelling of wait-element / wait-window
 //     Every wait takes --timeout S (default 10), polls every 0.1 s, exits 6 on
 //     timeout and names what it waited for and what it saw last. Waits poll rather than use an AXObserver: an observer needs a
 //     run loop and an element that already exists, and most waits are for an
@@ -627,7 +625,7 @@ case "key":
     print("key=\(name) frontmost=\(isFrontmost())")
 
 case "wait-window":
-    guard let selector = positional() ?? argument("--window-title") else { usage() }
+    guard let selector = positional() else { usage() }
     waitWindow(selector, gone: flag("--gone"))
 
 case "wait-element":
@@ -635,12 +633,6 @@ case "wait-element":
 
 case "wait-value":
     waitValue()
-
-case "wait":
-    if let selector = argument("--window-title") {
-        waitWindow(selector, gone: flag("--gone"))
-    }
-    waitElement(gone: flag("--gone"))
 
 case "dialogs":
     for d in dialogs() {
