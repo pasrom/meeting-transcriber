@@ -92,6 +92,9 @@ for attempt in 1 2 3; do
     edit seed
     defaults import "$domain" "$work/prefs.plist"
     killall usernoted usernotificationsd NotificationCenter 2>/dev/null || true
+    # A fixed settle time: no state says the write-back is over. Waiting
+    # instead for the killed daemons to exit and usernoted to be back still
+    # lost the entry in two of five runs, and the retry then cost 12 to 17 s.
     sleep 3
     defaults export "$domain" "$work/prefs.plist"
     if edit check; then
