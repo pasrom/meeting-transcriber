@@ -24,7 +24,7 @@ extension StandaloneCaptionsController {
                 if self.captionsAvailable() {
                     self.clearFailure(ifAny: [Self.unavailableMessage, Self.turnedOffMessage])
                 } else if self.isEnabled {
-                    self.fail(Self.turnedOffMessage)
+                    self.fail(Self.turnedOffMessage, remedy: .change)
                     self.reconcile()
                 }
                 self.observeAvailability()
@@ -74,7 +74,7 @@ extension StandaloneCaptionsController {
     /// Reads terminal app/mic give-up and raw-array flags from `session`.
     func evaluateSessionHealth(_ session: any AudioCapturing, includeMic: Bool) {
         if session.appCaptureGaveUp {
-            fail(Self.appGaveUpMessage)
+            fail(Self.appGaveUpMessage, remedy: .retry)
             reconcile()
             return
         }
