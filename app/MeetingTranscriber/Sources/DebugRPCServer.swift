@@ -84,6 +84,7 @@
         // `/v1` automation closures — internal (not private) so the
         // `DebugRPCServer+V1` routing extension can reach them. nil/false → 404.
         let enqueueReturningIDs: ([URL]) -> [UUID] // POST /v1/jobs → job IDs
+        let finishedJobs: () -> [JobStatusDTO] // GET /v1/jobs
         let jobStatus: (UUID) -> JobStatusDTO? // GET /v1/jobs/<id>
         let namingStatus: (UUID) -> NamingStatusDTO? // GET /v1/jobs/<id>/naming
         let confirmNaming: (UUID, [String: String]) -> Bool // POST .../naming
@@ -124,6 +125,7 @@
             enqueueFile: @escaping (URL) -> Bool = { _ in false },
             enqueueFiles: @escaping ([URL]) -> Int = { _ in 0 },
             enqueueReturningIDs: @escaping ([URL]) -> [UUID] = { _ in [] },
+            finishedJobs: @escaping () -> [JobStatusDTO] = { [] },
             jobStatus: @escaping (UUID) -> JobStatusDTO? = { _ in nil },
             namingStatus: @escaping (UUID) -> NamingStatusDTO? = { _ in nil },
             confirmNaming: @escaping (UUID, [String: String]) -> Bool = { _, _ in false },
@@ -147,6 +149,7 @@
             self.enqueueFile = enqueueFile
             self.enqueueFiles = enqueueFiles
             self.enqueueReturningIDs = enqueueReturningIDs
+            self.finishedJobs = finishedJobs
             self.jobStatus = jobStatus
             self.namingStatus = namingStatus
             self.confirmNaming = confirmNaming

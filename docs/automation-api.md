@@ -67,6 +67,7 @@ per connection; exceeding it closes the connection without sending a response.
 |--------|------|---------|
 | `POST` | `/v1/transcribe` | Enqueue one file and block until it finishes (or the wait elapses). |
 | `POST` | `/v1/jobs` | Enqueue one or more files, return immediately with the created job IDs. |
+| `GET`  | `/v1/jobs` | Discover recently finished jobs, including watch-loop recordings and finished jobs still in the queue. |
 | `GET`  | `/v1/jobs/<id>` | Read a job's status and result paths (live or finished). |
 | `GET`  | `/v1/jobs/<id>/naming` | Read the pending speaker-naming choice for a job. |
 | `POST` | `/v1/jobs/<id>/naming` | Confirm speaker names for a job. |
@@ -165,6 +166,26 @@ curl -sS -X POST "$BASE/v1/jobs" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"paths":["/Users/me/Recordings/standup.wav"]}'
+```
+
+### GET /v1/jobs
+
+Returns `200 OK` with `{"jobs": [...]}`. Each entry is a
+[JobStatusDTO](#jobstatusdto) in a terminal state (`done` or `error`), including
+jobs from watch-loop recordings. The list combines the persisted store of up
+to 200 finished jobs with finished jobs still in the queue. A finished job in
+the queue remains discoverable after its store record is evicted. If a job is
+running again, it returns to the list when it finishes.
+
+Entries are sorted newest first by `finishedAt`. Older store records that
+predate the timestamp are listed after dated entries, in their stored order.
+Finished jobs still in the queue with neither a `finishedAt` timestamp nor a
+store record are listed last, after the undated store records.
+An empty list is `{"jobs":[]}`. To retrieve inline transcript text, use the
+individual job's `GET /v1/jobs/<id>?include=transcript`.
+
+```bash
+curl -sS "$BASE/v1/jobs" -H "Authorization: Bearer $TOKEN"
 ```
 
 ### GET /v1/jobs/&lt;id&gt;
@@ -512,6 +533,7 @@ Scope and limits:
 {
   "jobID": "1B4E28BA-2FA1-11D2-883F-0016D3CCA427",
   "state": "done",
+  "finishedAt": "2026-11-25T17:01:22.125Z",
   "meetingTitle": "Daily Standup",
   "transcriptPath": "/Users/me/.../standup.md",
   "protocolPath": "/Users/me/.../standup-protocol.md",
@@ -539,6 +561,11 @@ Scope and limits:
   `speakerNamingPending`, `done`, `error`. The terminal states are `done` and
   `error`; a user retry can move an `error` job back to `waiting` under the same
   id (see `GET /v1/jobs/<id>` above).
+- `finishedAt`: UTC ISO 8601 string set when the job first reaches a terminal
+  state for that run. A notes-only retry or an export update keeps the original
+  time. A full retry of a job in `error` clears it and records a new time when
+  that run finishes. The field is absent before a finish time has been recorded,
+  including for older persisted records.
 - `transcriptPath` / `protocolPath`: absolute paths, present once produced
   (`protocolPath` stays absent when protocol generation is disabled or skipped).
 - `export`: absent when no export was attempted, including export switched on but
@@ -769,7 +796,7 @@ as `null`, following the same convention as the other DTOs.
 
 | Code | Meaning |
 |------|---------|
-| `200` | Success. Body is the relevant DTO (or `{"jobIDs":[...]}` for `POST /v1/jobs`). |
+| `200` | Success. Body is the relevant DTO, `{"jobIDs":[...]}` for `POST /v1/jobs`, or `{"jobs":[...]}` for `GET /v1/jobs`. |
 | `202` | `POST /v1/transcribe` only: job still running after the wait. Poll `GET /v1/jobs/<id>`. |
 | `400` | Missing/empty required field, undecodable JSON body, or a `path` that does not exist. |
 | `401` | Missing or wrong bearer token. |
@@ -860,7 +887,8 @@ side.
   improve its own speaker DB through this API. An opt-in auto-enroll mode is a
   possible follow-up.
 - **Polling only.** There is no push/webhook/SSE callback in v1; clients poll
-  `GET /v1/jobs/<id>`, or `GET /v1/watch` for the watching state. Push delivery
+  `GET /v1/jobs` for discovery, `GET /v1/jobs/<id>` for a known job, or
+  `GET /v1/watch` for the watching state. Push delivery
   is a known deferred item. On loopback a 3–5 s poll costs effectively nothing.
 - **No file upload.** The `path` must already be readable on the host running the
   app. Cross-host submission (multipart upload, no shared filesystem) is not part

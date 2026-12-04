@@ -68,6 +68,7 @@
         /// stripped from `path` by the caller. Resources:
         /// - `POST /v1/transcribe` — enqueue one file, block until terminal
         /// - `POST /v1/jobs` — enqueue file paths, returns created job IDs
+        /// - `GET  /v1/jobs` — discover finished jobs
         /// - `GET  /v1/jobs/<id>` — job status (live or persisted terminal record)
         /// - `GET  /v1/jobs/<id>/naming` — pending speaker-naming choice
         /// - `POST /v1/jobs/<id>/naming` — confirm speaker names `{mapping}`
@@ -97,6 +98,9 @@
             // below just keep indexing safe.
             let comps = path.split(separator: "/").map(String.init)
 
+            if request.method == "GET", comps.count == 2 {
+                return jsonResponse(["jobs": finishedJobs()])
+            }
             if request.method == "POST", comps.count == 2 {
                 return enqueueResponse(body: request.body, idempotencyKey: idempotencyKey)
             }

@@ -94,15 +94,18 @@ final class PipelineQueueRetryTests: XCTestCase {
         let engine = makeFailingEngine()
         let queue = makeQueue(engine: engine)
         let jobID = try await failOneJob(on: queue, mixPath: createTestAudioFile(in: tmpDir))
+        XCTAssertNotNil(queue.jobs.first { $0.id == jobID }?.finishedAt)
 
         // Whatever broke the first run is gone now, say an app update fixed it.
         engine.shouldThrow = false
         XCTAssertTrue(queue.retryJob(id: jobID))
+        XCTAssertNil(queue.jobs.first { $0.id == jobID }?.finishedAt, "a full retry starts a new run")
         await queue.awaitProcessing()
 
         let retried = try XCTUnwrap(queue.jobs.first { $0.id == jobID })
         XCTAssertEqual(retried.state, .done, "the retry did not run the job to completion")
         XCTAssertNil(retried.error, "the first run's error outlived the retry that succeeded")
+        XCTAssertNotNil(retried.finishedAt)
         XCTAssertEqual(engine.transcribeCallCount, 2, "the audio was not transcribed a second time")
     }
 

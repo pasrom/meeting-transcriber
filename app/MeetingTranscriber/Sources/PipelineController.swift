@@ -548,6 +548,24 @@ final class PipelineController {
         return terminalJobStore.lookup(jobID: id)
     }
 
+    /// Finished jobs available for discovery, including queued jobs whose store
+    /// records were evicted. Prefer the queue as with the single-job lookup.
+    func finishedJobs() -> [JobStatusDTO] {
+        let liveJobs = Dictionary(queue.jobs.map { ($0.id.uuidString, $0) }) { first, _ in first }
+        let records = terminalJobStore.records
+        let storedIDs = Set(records.map(\.jobID))
+        let stored = records.compactMap { record -> JobStatusDTO? in
+            guard let job = liveJobs[record.jobID] else { return record }
+            return job.state.isTerminal ? JobStatusDTO(job: job) : nil
+        }
+        let finishedInQueue = queue.jobs
+            .filter { $0.state.isTerminal && !storedIDs.contains($0.id.uuidString) }
+            .map(JobStatusDTO.init(job:))
+        // Timestamps are normalized UTC strings with fixed precision. A stable
+        // sort keeps undated store records ahead of undated queue-only jobs.
+        return (stored + finishedInQueue).sorted { ($0.finishedAt ?? "") > ($1.finishedAt ?? "") }
+    }
+
     // MARK: - Speaker naming (automation API)
 
     /// Naming data for a job that is *actually* awaiting resolution — both in

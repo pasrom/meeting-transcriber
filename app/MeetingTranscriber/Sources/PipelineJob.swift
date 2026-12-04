@@ -84,6 +84,8 @@ struct PipelineJob: Identifiable, Codable {
     private(set) var micMuteIntervals: [MicMuteInterval]? // swiftlint:disable:this discouraged_optional_collection
     let participants: [String]
     let enqueuedAt: Date
+    /// First terminal transition of this pipeline run, also kept across a notes-only retry.
+    var finishedAt: String?
     /// Wall-clock time the recording started (meeting start), captured directly
     /// by the recorder at start (`RecordingResult.recordingStartDate`), not
     /// derived from `systemUptime` (which freezes during sleep). Used to anchor
@@ -468,6 +470,7 @@ struct PipelineJob: Identifiable, Codable {
     /// which the user chose rather than the run.
     mutating func prepareForRetry() {
         error = nil
+        finishedAt = nil
         warnings = []
         trackViability = nil
         echo = nil

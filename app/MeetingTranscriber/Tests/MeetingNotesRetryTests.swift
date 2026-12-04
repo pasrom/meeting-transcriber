@@ -60,6 +60,25 @@ final class MeetingNotesRetryTests: XCTestCase {
         XCTAssertEqual(engine.transcribeCallCount, 0, "the retry transcribed the meeting again")
     }
 
+    func testNotesRetryPreservesTheFinishTimeAcrossRestore() async throws {
+        let original = makeQueue()
+        let finishedAt = "2026-11-25T14:30:00.000Z"
+        let id = try insertFailedNotesJob(into: original, finishedAt: finishedAt)
+        original.saveSnapshot()
+        await original.awaitSnapshotFlush()
+
+        let restored = makeQueue()
+        restored.loadSnapshot()
+        XCTAssertEqual(restored.jobs.first?.finishedAt, finishedAt)
+        XCTAssertTrue(restored.retryMeetingNotes(id: id))
+        await restored.awaitProcessing()
+        await restored.awaitSnapshotFlush()
+
+        let job = try XCTUnwrap(restored.jobs.first)
+        XCTAssertNotNil(job.protocolPath)
+        XCTAssertEqual(job.finishedAt, finishedAt)
+    }
+
     func testRetryNeverOverwritesExistingNotes() throws {
         let queue = makeQueue()
         let id = try insertFailedNotesJob(into: queue)
@@ -436,6 +455,7 @@ final class MeetingNotesRetryTests: XCTestCase {
     @discardableResult
     private func insertFailedNotesJob(
         into queue: PipelineQueue, stem: String = "20261030_0900_sprint", withAudio: Bool = false,
+        finishedAt: String? = nil,
     ) throws -> UUID {
         let transcript = dir.appendingPathComponent("\(stem).txt")
         try "[Me] Hello".write(to: transcript, atomically: true, encoding: .utf8)
@@ -446,6 +466,7 @@ final class MeetingNotesRetryTests: XCTestCase {
         }
         var job = PipelineJob(meetingTitle: "Sprint", appName: "Teams", mixPath: mixPath, appPath: nil, micPath: nil, micDelay: 0)
         job.state = .done
+        job.finishedAt = finishedAt
         job.namingSlug = stem
         job.transcriptPath = transcript
         job.warnings = [PipelineQueue.protocolGenerationFailedWarning]

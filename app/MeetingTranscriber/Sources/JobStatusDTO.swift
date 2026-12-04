@@ -1,7 +1,7 @@
 import Foundation
 
 /// A job's status plus its result paths, for either a live (in-flight) job or a
-/// finished job already reaped from the queue. Served by `GET /v1/jobs/<id>` and
+/// finished job already reaped from the queue. Served by the `/v1/jobs` reads and
 /// persisted in `TerminalJobStore` (the wire shape and the stored shape are the
 /// same; if they ever need to diverge, split then).
 struct JobStatusDTO: Codable, Equatable {
@@ -15,13 +15,14 @@ struct JobStatusDTO: Codable, Equatable {
     let export: JobExportDTO?
     let error: String?
     let warnings: [String]
+    /// UTC ISO 8601. Absent for legacy records with no recorded finish time.
+    let finishedAt: String?
     /// Absent when the job was not dual-source, or when no honest verdict was
     /// possible (a silent track, or less than one analysis window).
     let echo: EchoDetectionDTO?
 
-    /// Spelled out rather than left to the memberwise init so `echo` can default
-    /// to nil: it is an addition to an existing wire shape, and every caller
-    /// that predates it means exactly "no verdict".
+    /// Spelled out so `echo` and `finishedAt` can default to nil for callers
+    /// without an echo verdict or a recorded finish time.
     init(
         jobID: String,
         state: JobState,
@@ -32,6 +33,7 @@ struct JobStatusDTO: Codable, Equatable {
         warnings: [String],
         echo: EchoDetectionDTO? = nil,
         export: JobExportDTO? = nil,
+        finishedAt: String? = nil,
     ) {
         self.jobID = jobID
         self.state = state
@@ -42,6 +44,7 @@ struct JobStatusDTO: Codable, Equatable {
         self.warnings = warnings
         self.echo = echo
         self.export = export
+        self.finishedAt = finishedAt
     }
 }
 
@@ -204,6 +207,7 @@ extension JobStatusDTO {
             warnings: job.warnings,
             echo: job.echo,
             export: JobExportDTO(job: job),
+            finishedAt: job.finishedAt,
         )
     }
 }
