@@ -92,7 +92,7 @@ stop_vm() {
 # signature has only the implicit one, which codesign prints commented out
 # ("# designated => cdhash H\"...\"").
 designated_requirement() {
-    codesign -d -r- "$1" 2>/dev/null | sed -n 's/^\(# \)\{0,1\}designated => //p'
+    { codesign -d -r- "$1" 2>/dev/null || true; } | sed -n 's/^\(# \)\{0,1\}designated => //p'
 }
 
 # The bundle identifier of an app bundle.

@@ -44,6 +44,11 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -d "$APP" ] && [ -d "$REPO/scripts" ] || { echo "usage: $0 --app BUNDLE --repo CHECKOUT" >&2; exit 2; }
+APP_REQ="$(designated_requirement "$APP")"
+[ -n "$APP_REQ" ] || { echo "$APP is not signed (an ad hoc signature will do)" >&2; exit 2; }
+# The lane's own arguments, quoted for the guest shell that parses them again.
+LANE_ARGS=""
+[ $# -eq 0 ] || LANE_ARGS="$(printf ' %q' "$@")"
 case "$LANE" in gui|live) ;; *) echo "unknown lane: $LANE (gui or live)" >&2; exit 2 ;; esac
 mkdir -p "$OUT"
 
@@ -63,7 +68,6 @@ trap 'rm -rf "$STAGE"' EXIT
 ditto "$APP" "$STAGE/MeetingTranscriber-Dev.app"
 # This script's own copy, not the one in --repo, which may be an older checkout.
 cp "$HERE/guest-seed-notifications.sh" "$STAGE/"
-APP_REQ="$(designated_requirement "$APP")"
 BUNDLE_ID="$(bundle_id "$APP")"
 rsync -a --copy-links --exclude .git --exclude .build --exclude node_modules \
     --exclude .claude --exclude docs/plans/.local "$REPO/" "$STAGE/repo/"
@@ -113,26 +117,26 @@ log "RPC healthy"
 # The permission health check runs shortly after launch; until then every
 # field reads "unknown".
 for _ in $(seq 1 30); do
-    G /bin/bash -c "$RPC/state" >"$OUT/state-after-launch.json"
+    G /bin/bash -c "$RPC/state" >"$OUT/state-after-launch.json" || true
     python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("permissionHealth", {}).get("microphone", "unknown") == "unknown")' \
         "$OUT/state-after-launch.json" 2>/dev/null && break
     sleep 1
 done
 python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(json.dumps(s.get("permissionHealth"), indent=2))' \
-    "$OUT/state-after-launch.json" | tee "$OUT/permission-health.json"
+    "$OUT/state-after-launch.json" | tee "$OUT/permission-health.json" || log "no readable /state after launch"
 
 # pipefail is on, so the pipeline's status is the lane's unless tee fails.
 rc=0
 case "$LANE" in
     gui)
-        log "running scripts/e2e-gui-scenario.sh $*"
-        G /bin/bash -lc "cd ~/repo && bash scripts/e2e-gui-scenario.sh $*" 2>&1 | tee "$OUT/scenario.log" || rc=$?
+        log "running scripts/e2e-gui-scenario.sh $LANE_ARGS"
+        G /bin/bash -lc "cd ~/repo && bash scripts/e2e-gui-scenario.sh $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
         ;;
     live)
         # e2e-app.sh launches the app itself; the instance started above for
         # the permission check is quit by it (--quit-foreign-app).
-        log "running scripts/e2e-app.sh --no-build --quit-foreign-app $*"
-        G /bin/bash -lc "cd ~/repo && bash scripts/e2e-app.sh --no-build --quit-foreign-app $*" 2>&1 | tee "$OUT/live.log" || rc=$?
+        log "running scripts/e2e-app.sh --no-build --quit-foreign-app $LANE_ARGS"
+        G /bin/bash -lc "cd ~/repo && bash scripts/e2e-app.sh --no-build --quit-foreign-app $LANE_ARGS" 2>&1 | tee "$OUT/live.log" || rc=$?
         ;;
 esac
 G /bin/bash -c "$RPC/state" >"$OUT/state-after-run.json" || true
