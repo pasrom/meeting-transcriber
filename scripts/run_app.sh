@@ -6,6 +6,13 @@
 #   E2E driver (scripts/e2e-app.sh) which deploys the bundle to a stable
 #   path and launches it itself; opening the in-tree bundle there would
 #   confuse macOS LaunchServices about which one to use for TCC.
+#
+# MT_SIGN_ADHOC=1: sign ad hoc (identity "-") with the same entitlements and no
+#   provisioning profile, instead of a keychain certificate. For the VM lane
+#   (.github/workflows/e2e-vm.yml), whose golden image grants by bundle
+#   identifier, so any signature works, and whose job context cannot use the
+#   runner's locked keychain. Grants made on a host to an ad hoc build do not
+#   survive the next rebuild, so leave it unset everywhere else.
 
 set -euo pipefail
 
@@ -51,7 +58,17 @@ swift build "${SWIFT_BUILD_FLAGS[@]}"
 # feeds.
 # shellcheck source=lib/signing.sh
 source "$SCRIPT_DIR/lib/signing.sh"
-choose_signing_identity "$APP_BUNDLE"
+if [ "${MT_SIGN_ADHOC:-0}" = 1 ]; then
+    CHOSEN_IDENTITY="-"
+    CHOSEN_IDENTITY_REASON="ad hoc, MT_SIGN_ADHOC=1"
+    CHOSEN_IDENTITY_LISTING=""
+    # No profile: its restricted entitlement on an ad hoc signature makes
+    # macOS refuse to launch the app (lib/signing.sh).
+    # shellcheck disable=SC2034  # read by profile_for in lib/signing.sh
+    PROFILE_DIR=/var/empty
+else
+    choose_signing_identity "$APP_BUNDLE"
+fi
 
 # Assemble .app bundle
 mkdir -p "$APP_MACOS"
