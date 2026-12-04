@@ -70,6 +70,13 @@ public struct AudioCaptureConfiguration: Sendable {
     /// Silence the microphone track from its first buffer, until the user unmutes.
     public let micStartsMuted: Bool
 
+    /// Channels opened for the live sinks alone, with no file written: their
+    /// output URL is dropped, and one without a live sink stays closed.
+    ///
+    /// Mixing a live-only channel with a recorded output URL in the same
+    /// session is unsupported and rejected by `AudioCaptureSession.start()`.
+    public let liveOnlyChannels: LiveOnlyChannels
+
     /// Set after the configuration is built, never at construction, because it
     /// is not the caller's decision: the e2e build's composition root injects it
     /// into a configuration the recording path assembled, and every shipped
@@ -102,11 +109,12 @@ public struct AudioCaptureConfiguration: Sendable {
         appLiveSink: LiveAudioSink? = nil,
         micLiveSink: LiveAudioSink? = nil,
         micStartsMuted: Bool = false,
+        liveOnlyChannels: LiveOnlyChannels = [],
     ) {
         self.pids = pids
         self.droppedHelpers = droppedHelpers
-        self.appOutputURL = appOutputURL
-        self.micOutputURL = micOutputURL
+        self.appOutputURL = liveOnlyChannels.contains(.app) ? nil : appOutputURL
+        self.micOutputURL = liveOnlyChannels.contains(.mic) ? nil : micOutputURL
         self.sampleRate = sampleRate
         self.channels = channels
         self.micDeviceUID = micDeviceUID
@@ -115,5 +123,22 @@ public struct AudioCaptureConfiguration: Sendable {
         self.appLiveSink = appLiveSink
         self.micLiveSink = micLiveSink
         self.micStartsMuted = micStartsMuted
+        self.liveOnlyChannels = liveOnlyChannels
+    }
+
+    /// Whether the session opens an app tap: for a track file or for the live sink alone.
+    var capturesApp: Bool {
+        appOutputURL != nil || liveOnlyChannels.contains(.app) && appLiveSink != nil
+    }
+
+    /// Whether the session opens the microphone: for a track file or for the live sink alone.
+    var capturesMic: Bool {
+        micOutputURL != nil || liveOnlyChannels.contains(.mic) && micLiveSink != nil
+    }
+
+    /// Whether one channel keeps an output URL while `liveOnlyChannels` requests
+    /// live-only capture, which `AudioCaptureSession.start()` rejects.
+    var hasMixedRecordedAndLiveOnly: Bool {
+        !liveOnlyChannels.isEmpty && (appOutputURL != nil || micOutputURL != nil)
     }
 }
