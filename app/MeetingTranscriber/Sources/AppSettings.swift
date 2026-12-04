@@ -343,9 +343,20 @@ final class AppSettings { // swiftlint:disable:this type_body_length
 
     /// When on, each recording with live captions also writes its finalized lines
     /// to a JSON Lines file under `AppPaths.liveTranscriptsDir`, for a local agent
-    /// to follow. Settings → Transcription, under live captions. Default: off.
+    /// to follow. Settings → Captions. Default: off.
     var liveTranscriptFileEnabled: Bool {
         didSet { defaults.set(liveTranscriptFileEnabled, forKey: "liveTranscriptFileEnabled") }
+    }
+
+    /// The bundle ID of the app standalone live captions hear, nil until one is
+    /// chosen. Settings → Captions.
+    var standaloneCaptionsAppBundleID: String? {
+        didSet { defaults.set(standaloneCaptionsAppBundleID, forKey: "standaloneCaptionsAppBundleID") }
+    }
+
+    /// Whether standalone live captions also hear the microphone. Default: off.
+    var standaloneCaptionsIncludeMic: Bool {
+        didSet { defaults.set(standaloneCaptionsIncludeMic, forKey: "standaloneCaptionsIncludeMic") }
     }
 
     /// Overlay-window visibility only. Live transcription still runs when the
@@ -1016,6 +1027,9 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         liveTranscriptionEnabled = defaults.bool(forKey: "liveTranscriptionEnabled", default: false)
         liveTranscriptFileEnabled = defaults.bool(forKey: "liveTranscriptFileEnabled", default: false)
         liveCaptionsOverlayEnabled = defaults.bool(forKey: "liveCaptionsOverlayEnabled", default: true)
+        standaloneCaptionsAppBundleID = defaults.string(forKey: "standaloneCaptionsAppBundleID")
+            .flatMap { $0.isEmpty ? nil : $0 }
+        standaloneCaptionsIncludeMic = defaults.bool(forKey: "standaloneCaptionsIncludeMic", default: false)
         liveCaptionsSize = defaults.string(forKey: "liveCaptionsSize")
             .flatMap(LiveCaptionsSize.init(rawValue:)) ?? .medium
         asymmetricSilenceWarningSeconds = max(30, min(300, defaults.object(forKey: "asymmetricSilenceWarningSeconds") as? Double ?? 90))
