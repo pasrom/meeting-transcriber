@@ -20,7 +20,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Termina
 package final class TerminalJobStore {
     private let path: URL
     private let cap: Int
-    private(set) var records: [JobStatusDTO]
+    package private(set) var records: [JobStatusDTO]
 
     package init(path: URL, cap: Int = 200) {
         self.path = path

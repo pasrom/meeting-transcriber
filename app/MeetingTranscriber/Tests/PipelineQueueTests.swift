@@ -95,8 +95,9 @@ final class PipelineQueueTests: XCTestCase {
 
     // MARK: - Terminal job record (durable readback)
 
-    func testTerminalRecordWrittenOnDone() {
-        let store = TerminalJobStore(path: tmpDir.appendingPathComponent("terminal_jobs.json"))
+    func testTerminalRecordWrittenOnDone() throws {
+        let path = tmpDir.appendingPathComponent("terminal_jobs.json")
+        let store = TerminalJobStore(path: path)
         let q = PipelineQueue(logDir: tmpDir, terminalJobStore: store)
         var job = makeJob(title: "Synced Call")
         job.transcriptPath = URL(fileURLWithPath: "/out/call.txt")
@@ -110,6 +111,12 @@ final class PipelineQueueTests: XCTestCase {
         XCTAssertEqual(rec?.meetingTitle, "Synced Call")
         XCTAssertEqual(rec?.transcriptPath, "/out/call.txt")
         XCTAssertEqual(rec?.protocolPath, "/out/call.md")
+        let finishedAt = try XCTUnwrap(rec?.finishedAt)
+        let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        XCTAssertNoThrow(try format.parse(finishedAt))
+        XCTAssertTrue(finishedAt.hasSuffix("Z"))
+        XCTAssertEqual(q.jobs.first?.finishedAt, finishedAt)
+        XCTAssertEqual(TerminalJobStore(path: path).lookup(jobID: job.id)?.finishedAt, finishedAt)
     }
 
     func testTerminalRecordWrittenOnError() {
@@ -155,6 +162,7 @@ final class PipelineQueueTests: XCTestCase {
         q.updateJobState(id: job.id, to: .transcribing)
 
         XCTAssertNil(store.lookup(jobID: job.id), "Only terminal states should be recorded")
+        XCTAssertNil(q.jobs.first?.finishedAt)
     }
 
     func testConsecutiveSnapshotsPersistLastStateOnDisk() async throws {
