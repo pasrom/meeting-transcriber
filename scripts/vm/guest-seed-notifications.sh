@@ -1,8 +1,10 @@
 #!/bin/bash
 # Runs INSIDE a disposable macOS test VM, as the console user (not root).
 # Pre-allows notifications for one app, so its first requestAuthorization call
-# returns authorized instead of raising the "Notifications" prompt. Never run
-# this on a real Mac: it edits the user's notification settings.
+# returns authorized instead of raising the "Notifications" prompt; with --deny
+# it writes the same entry with the switch off, so the app starts with
+# notifications denied and no prompt either. Never run this on a real Mac: it
+# edits the user's notification settings.
 #
 # On macOS 27 the per-app notification settings (the old com.apple.ncprefs
 # "apps" array) live in the usernoted group container:
@@ -23,16 +25,17 @@
 # run-gui-e2e.sh does that on every run.
 #
 # Usage: guest-seed-notifications.sh --bundle-id ID --path /abs/App.app \
-#            --req 'designated requirement'
+#            --req 'designated requirement' [--deny]
 # Exit: 0 written, 1 failed, 2 usage error.
 set -euo pipefail
 
-bundle_id="" app_path="" req=""
+bundle_id="" app_path="" req="" mode=allow
 while [ $# -gt 0 ]; do
     case "$1" in
         --bundle-id) bundle_id="$2"; shift 2 ;;
         --path) app_path="$2"; shift 2 ;;
         --req) req="$2"; shift 2 ;;
+        --deny) mode=deny; shift ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -49,9 +52,9 @@ csreq -r- -b "$work/req.bin" <<<"$req"
 
 # Edits (seed) or checks (check) the exported settings in $work/prefs.plist.
 edit() {
-    /usr/bin/python3 - "$1" "$work/prefs.plist" "$bundle_id" "$app_path" "$work/req.bin" <<'PY'
+    /usr/bin/python3 - "$1" "$work/prefs.plist" "$bundle_id" "$app_path" "$work/req.bin" "$mode" <<'PY'
 import plistlib, sys
-mode, path, bundle_id, app_path, blob = sys.argv[1:6]
+mode, path, bundle_id, app_path, blob, want = sys.argv[1:7]
 ALLOW = 0x02000000
 FIRST_LAUNCH_FLAGS = 0x1080200E  # observed on the first launch, macOS 27.2
 with open(path, "rb") as f:
@@ -59,7 +62,7 @@ with open(path, "rb") as f:
 apps = prefs.get("apps", [])
 if mode == "check":
     ok = any(a.get("bundle-id") == bundle_id and a.get("auth") == 7
-             and a.get("flags", 0) & ALLOW for a in apps)
+             and bool(a.get("flags", 0) & ALLOW) == (want == "allow") for a in apps)
     sys.exit(0 if ok else 1)
 with open(blob, "rb") as f:
     req = f.read()
@@ -70,7 +73,8 @@ apps.append({
     "auth": 7,
     "bundle-id": bundle_id,
     "content_visibility": 0,
-    "flags": flags | ALLOW,
+    # The switch alone decides: auth stays 7 either way (see above).
+    "flags": flags | ALLOW if want == "allow" else flags & ~ALLOW,
     "grouping": 0,
     "path": app_path,
     "src": [{"flags": 0, "path": app_path, "req": req}],
@@ -98,10 +102,10 @@ for attempt in 1 2 3; do
     sleep 3
     defaults export "$domain" "$work/prefs.plist"
     if edit check; then
-        echo "notifications allowed for $bundle_id ($app_path), attempt $attempt"
+        echo "notifications $([ "$mode" = allow ] && echo allowed || echo denied) for $bundle_id ($app_path), attempt $attempt"
         exit 0
     fi
     echo "entry lost after attempt $attempt; retrying" >&2
 done
-echo "could not allow notifications for $bundle_id" >&2
+echo "could not $mode notifications for $bundle_id" >&2
 exit 1
