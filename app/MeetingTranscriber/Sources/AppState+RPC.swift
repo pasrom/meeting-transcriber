@@ -187,6 +187,14 @@
             return (status, control)
         }
 
+        /// The `/v1/captions` seams: live captions without a recording.
+        func captionsRPCActions() -> CaptionsRPCActions {
+            CaptionsRPCActions(
+                status: { [weak self] in self?.standaloneCaptions.status ?? .off },
+                control: { [weak self] action in await self?.standaloneCaptions.apply(action) ?? .failed },
+            )
+        }
+
         /// Small, stable projection of the microphone-recording lifecycle for
         /// `/v1/record`, the sibling of `watchStatusDTO()` and kept separate from
         /// `rpcStateSnapshot` for the same reason.
@@ -365,6 +373,7 @@
                 warmupFailure: liveTranscription.warmup.failureReason,
                 detectingLanguage: liveCaptions.isDetectingLanguage,
                 paused: liveTranscription.captionsPaused,
+                standalone: standaloneCaptions.status,
             )
         }
 

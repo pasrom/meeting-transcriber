@@ -158,25 +158,6 @@
             let namingSlug: String?
         }
 
-        struct LiveCaptions: Codable {
-            let hypothesisMic: String
-            let hypothesisApp: String
-            let recentFinals: [LiveCaptionLine]
-            /// The caption model warm-up: "none", "preparing", "ready" or "failed".
-            let warmup: String
-            /// The load error when `warmup` is "failed".
-            let warmupFailure: String?
-            /// True while auto-detect holds captions to detect the recording's language.
-            let detectingLanguage: Bool
-            /// True while a recording's captions are paused: the bar is hidden and no live transcript file is open.
-            let paused: Bool
-
-            static let empty = Self(
-                hypothesisMic: "", hypothesisApp: "", recentFinals: [], warmup: "none", warmupFailure: nil,
-                detectingLanguage: false, paused: false,
-            )
-        }
-
         struct PermissionHealth: Codable {
             let screenRecording: String
             let microphone: String
