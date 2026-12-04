@@ -13,9 +13,20 @@
 # Every job then clones the golden image (APFS copy on write, a second or
 # two), runs, and deletes the clone (run-gui-e2e.sh).
 #
-# Usage: golden-build.sh --app PATH_TO_SIGNED_BUNDLE [--base IMAGE] [--models DIR]
-#   --app   any build signed with the identity the jobs will use; only its
-#           designated requirement is read, the bundle itself is not copied in.
+# Usage: golden-build.sh --app PATH_TO_BUNDLE [--base IMAGE] [--models DIR]
+#                        [--designated]
+#   --app   a build of the dev app; only its bundle id (and with --designated
+#           its designated requirement) is read, the bundle is not copied in.
+#   --designated
+#           seed the TCC rows with the app's designated requirement, so only
+#           builds signed by the same identity get the grants. By default the
+#           rows require only the bundle identifier, which any signature
+#           satisfies: measured, a Developer ID build and an ad hoc build of
+#           the same app were both healthy against such rows, while the ad hoc
+#           build against designated-requirement rows was denied. One image
+#           then serves a Developer ID build, a self-hosted CI identity and an
+#           ad hoc build alike; acceptable because the VM is thrown away and
+#           runs nothing but the build under test.
 #   --base  an OCI reference (default; about 32 GB to download the first time)
 #           or the name of a local, never-booted clone of it
 #   --models a folder with the app's speech model caches, laid out as under
@@ -35,18 +46,23 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/lib.sh"
 
 BASE="ghcr.io/cirruslabs/macos-golden-gate-base:latest"
-APP="" MODELS=""
+APP="" MODELS="" DESIGNATED=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --app) APP="$2"; shift 2 ;;
         --base) BASE="$2"; shift 2 ;;
         --models) MODELS="$2"; shift 2 ;;
+        --designated) DESIGNATED=true; shift ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
-[ -d "$APP" ] || { echo "--app must name a signed .app bundle" >&2; exit 2; }
-APP_REQ="$(designated_requirement "$APP")"
-[ -n "$APP_REQ" ] || { echo "no designated requirement in $APP (unsigned?)" >&2; exit 1; }
+[ -d "$APP" ] || { echo "--app must name an .app bundle" >&2; exit 2; }
+if $DESIGNATED; then
+    APP_REQ="$(designated_requirement "$APP")"
+    [ -n "$APP_REQ" ] || { echo "no designated requirement in $APP (unsigned?)" >&2; exit 1; }
+else
+    APP_REQ="identifier \"$(bundle_id "$APP")\""
+fi
 log "app requirement: $APP_REQ"
 
 WIP="$GOLDEN-wip"

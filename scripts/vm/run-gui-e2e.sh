@@ -8,8 +8,9 @@
 # Usage: run-gui-e2e.sh --app PATH_TO_SIGNED_BUNDLE --repo PATH_TO_CHECKOUT
 #                       [--out DIR] [--keep] [-- SCENARIO_ARGS...]
 #   --app    the dev app to test; it must satisfy the requirement the golden
-#            image was seeded with (same signing identity), or every TCC
-#            row is ignored and the permission check reports it
+#            image was seeded with (any signature by default, the same
+#            identity with golden-build.sh --designated), or every TCC row is
+#            ignored and the permission check reports it
 #   --repo   a checkout with scripts/ and the test fixtures; copied into the VM
 #   --out    where the run's evidence goes (default ./vm-e2e-out)
 #   --keep   leave the clone stopped instead of deleting it (for debugging)
@@ -60,7 +61,7 @@ trap 'rm -rf "$STAGE"' EXIT
 ditto "$APP" "$STAGE/MeetingTranscriber-Dev.app"
 cp "$HERE/guest-seed-notifications.sh" "$STAGE/"
 APP_REQ="$(designated_requirement "$APP")"
-BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
+BUNDLE_ID="$(bundle_id "$APP")"
 rsync -a --copy-links --exclude .git --exclude .build --exclude node_modules "$REPO/" "$STAGE/repo/"
 
 wait_for_idle_ci
