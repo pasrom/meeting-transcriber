@@ -109,7 +109,7 @@ for _ in $(seq 1 50); do
     sleep 0.2
 done
 [ "$(rpc GET /healthz)" = "ok" ] || { echo "RPC not answering on $BASE"; exit 1; }
-gd windows | grep -q '^statusItem=true' || { echo "no menu bar extra found for $BUNDLE_ID"; exit 1; }
+gd windows | grep '^statusItem=true' >/dev/null || { echo "no menu bar extra found for $BUNDLE_ID"; exit 1; }
 pass "Accessibility trusted, RPC healthy, status item present"
 
 AUTO0="$(jstate .settings.detection.autoWatch)"
@@ -128,12 +128,21 @@ restore() {
         gd press --id autoWatchToggle --window settings >/dev/null 2>&1 || true
         await_state .settings.detection.autoWatch "$AUTO0" 5 || echo "WARN autoWatch NOT restored (was $AUTO0)"
     fi
+    if [ -n "$EXTRA0" ]; then
+        gd select-row --title General --window settings >/dev/null 2>&1 || true
+    fi
     if [ -n "$EXTRA0" ] && [ "$(ax_value --id "$EXTRA_TOGGLE" --window settings 2>/dev/null)" != "$EXTRA0" ]; then
         gd press --id "$EXTRA_TOGGLE" --window settings >/dev/null 2>&1 || true
     fi
     if [ "$SETTINGS0" != "true" ]; then rpc POST /action/closeSettings >/dev/null || true; fi
 }
 trap restore EXIT
+
+# From here on a failed driver call is a failed step, reported by the check
+# that follows it, not the end of the run: under -e it would exit with
+# gui-drive's own code (3 reads as "no Accessibility grant") and skip the
+# remaining steps and the summary.
+set +e
 
 # ---- 1. Settings from the status item's menu --------------------------------
 
@@ -196,11 +205,11 @@ step "Delete confirmation: open, read, cancel"
 if [ "$ROWS0" -gt 0 ]; then
     gd press --id protocolTemplateDelete.0 --window settings >/dev/null
     sleep 0.5
-    if gd dialogs | grep -q 'button=Move to Trash'; then
+    if gd dialogs | grep 'button=Move to Trash' >/dev/null; then
         pass "confirmation shows 'Move to Trash' / 'Cancel'"
         gd answer --button Cancel >/dev/null
         sleep 0.5
-        gd dialogs | grep -q 'button=Move to Trash' && fail "dialog still open" || pass "dialog cancelled"
+        gd dialogs | grep 'button=Move to Trash' >/dev/null && fail "dialog still open" || pass "dialog cancelled"
     else fail "confirmation did not appear"; gd key --key escape >/dev/null; fi
     [ "$(template_rows)" = "$ROWS0" ] && pass "template kept" || fail "template rows changed"
 else echo "  skipped: no template row to open the confirmation from"; fi

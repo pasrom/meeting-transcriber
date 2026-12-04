@@ -95,7 +95,11 @@ gexec "$WIP" /bin/bash -c "sudo sqlite3 '/Library/Application Support/com.apple.
 
 log "shutting down"
 gexec "$WIP" /usr/bin/sudo /sbin/shutdown -h now >/dev/null 2>&1 || true
-wait "$VM_PID" 2>/dev/null || true
+# Let the guest finish its own shutdown (it flushes the provisioned files);
+# force it off only after two minutes, so a guest that never powers off cannot
+# hold the host's VM slot.
+for _ in $(seq 1 120); do kill -0 "$VM_PID" 2>/dev/null || break; sleep 1; done
+stop_vm "$WIP" 0
 trap - EXIT
 
 "$TART" delete "$GOLDEN" >/dev/null 2>&1 || true

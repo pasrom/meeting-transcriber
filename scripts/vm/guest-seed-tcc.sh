@@ -92,7 +92,8 @@ fi
 # Only the columns every recent macOS has; the later ones have defaults.
 insert_row() {
     local db="$1" service="$2"
-    sqlite3 "$db" "INSERT OR REPLACE INTO access
+    # tccd has the databases open; wait out its lock instead of failing.
+    sqlite3 -cmd '.timeout 5000' "$db" "INSERT OR REPLACE INTO access
         (service, client, client_type, auth_value, auth_reason, auth_version, csreq, flags,
          indirect_object_identifier_type, indirect_object_identifier, last_modified)
         VALUES ('kTCCService$service', '$client', $client_type, 2, 3, 1, $csreq_hex, 0,
