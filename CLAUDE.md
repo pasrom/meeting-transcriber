@@ -179,11 +179,12 @@ Read the matching doc before changing or debugging that area. Each holds the are
 
 Two complementary E2E approaches (fixture-based xctest `e2e.yml`, live-recording
 `e2e-app.yml`/`scripts/e2e-app.sh`, and browser-meeting `e2e-browser.yml` incl. the
-`--jitsi` real-meeting variant), the CI trigger labels (`run-e2e`/`run-quality`), when
+`--jitsi` real-meeting variant, and the throwaway-VM lane `e2e-vm.yml`), the CI trigger
+labels (`run-e2e`/`run-quality`/`run-e2e-vm`), when
 to pick each, why the live-recording variant exists, and the one-time self-hosted Mac
 mini runner setup → see the `e2e-architecture` skill (`.claude/skills/e2e-architecture/`).
 Read it before touching the E2E workflows, `scripts/e2e-app.sh`, `scripts/e2e-browser.sh`,
-the naming-confirm lane, or runner configuration.
+`scripts/vm/`, the naming-confirm lane, or runner configuration.
 
 ## Build Variants
 
