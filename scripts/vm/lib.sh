@@ -21,6 +21,9 @@ VM_MEMORY_MB="${MT_VM_MEMORY_MB:-8192}"
 # start a second one.
 MAX_RUNNING=1
 
+# Where a `tart run --dir NAME:PATH` share appears inside a macOS guest.
+GUEST_SHARES="/Volumes/My Shared Files"
+
 log() { printf '[vm %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 
 # Waits while a GitHub Actions job runs on this host, so a test VM never
@@ -61,14 +64,14 @@ start_vm() {
 
 # Waits until the guest agent answers in VM $1.
 wait_for_guest() {
-    local name="$1" timeout="${2:-300}" start=$SECONDS
+    local name="$1" timeout=300 start=$SECONDS
     while [ $((SECONDS - start)) -lt "$timeout" ]; do
         if "$TART" exec "$name" /usr/bin/true >/dev/null 2>&1; then
             log "guest agent up after $((SECONDS - start))s"
             return 0
         fi
         kill -0 "$VM_PID" 2>/dev/null || { log "tart run exited"; cat "$VM_LOG"; return 1; }
-        sleep 5
+        sleep 1
     done
     log "guest agent did not answer within ${timeout}s"
     return 1
@@ -76,10 +79,12 @@ wait_for_guest() {
 
 gexec() { local name="$1"; shift; "$TART" exec "$name" "$@"; }
 
-# Stops VM $1 and waits for its `tart run` to exit.
+# Stops VM $1 and waits for its `tart run` to exit. A second argument is the
+# shutdown timeout in seconds: 0 cuts the power, for a clone that is deleted
+# next anyway.
 stop_vm() {
-    local name="$1"
-    "$TART" stop "$name" --timeout 60 >/dev/null 2>&1 || true
+    local name="$1" timeout="${2:-60}"
+    "$TART" stop "$name" --timeout "$timeout" >/dev/null 2>&1 || true
     if [ -n "${VM_PID:-}" ]; then wait "$VM_PID" 2>/dev/null || true; fi
 }
 

@@ -14,8 +14,9 @@
 #     with it clear, UNUserNotificationCenter reports denied whatever "auth"
 #     holds (auth = 7 alone stayed denied), with it set and auth = 7 it
 #     reports authorized.
-#   - the rest of "flags" (banner alert style, sounds, badges) is what
-#     usernoted writes for this app on its first launch.
+#   - the rest of "flags" (alert style, sounds, badges) is kept from an
+#     existing entry; a new entry gets what usernoted wrote for this app on
+#     its first launch on macOS 27.2 (banner style).
 # An entry written into the golden image before the app was installed was gone
 # after the next boot (measured; presumably usernoted drops entries whose app
 # is missing). So seed after installing the app and before launching it;
@@ -52,7 +53,7 @@ edit() {
 import plistlib, sys
 mode, path, bundle_id, app_path, blob = sys.argv[1:6]
 ALLOW = 0x02000000
-FIRST_LAUNCH_FLAGS = 0x1080200E  # what usernoted writes on the first launch
+FIRST_LAUNCH_FLAGS = 0x1080200E  # observed on the first launch, macOS 27.2
 with open(path, "rb") as f:
     prefs = plistlib.load(f)
 apps = prefs.get("apps", [])
@@ -62,12 +63,14 @@ if mode == "check":
     sys.exit(0 if ok else 1)
 with open(blob, "rb") as f:
     req = f.read()
+flags = next((a.get("flags", FIRST_LAUNCH_FLAGS) for a in apps
+              if a.get("bundle-id") == bundle_id), FIRST_LAUNCH_FLAGS)
 apps = [a for a in apps if a.get("bundle-id") != bundle_id]
 apps.append({
     "auth": 7,
     "bundle-id": bundle_id,
     "content_visibility": 0,
-    "flags": FIRST_LAUNCH_FLAGS | ALLOW,
+    "flags": flags | ALLOW,
     "grouping": 0,
     "path": app_path,
     "src": [{"flags": 0, "path": app_path, "req": req}],
