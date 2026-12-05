@@ -378,6 +378,10 @@ another PR would run them unlabelled.
   and the macOS 27 findings it rests on are in
   `docs/architecture/gui-testing.md` (Out-of-process GUI driver and the VM
   lane).
+- The other VM lanes (`permissions`, `device-change`, `crash-recovery`,
+  `settings-persist`, `import-formats`, `watch-switches`) have no workflow
+  step: run them by hand with `scripts/vm/run-gui-e2e.sh --lane <name>` on
+  the Mac mini.
 
 **Browser-meeting E2E (`e2e-browser.yml`, `scripts/e2e-browser.sh`)**
 - Proves the issue #503 chain end-to-end without a real meeting service:
