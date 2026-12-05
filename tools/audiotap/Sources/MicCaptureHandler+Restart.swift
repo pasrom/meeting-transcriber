@@ -66,10 +66,14 @@ extension MicCaptureHandler {
     /// loop forever inside AVFAudio and cannot be cancelled, so the only way to
     /// find out is to stop waiting. `CaptureRestartRetryPolicy` still governs
     /// attempts that come back with an error; it never sees one that hangs.
-    func launchRestartAttempt(deviceUID: String?, generation: Int, outgoingReleased: Bool = false) {
-        if deviceUID == nil, let uid = selectedDeviceUID {
-            logger.warning("Mic: selected device '\(uid)' no longer available, falling back to system default")
+    func launchRestartAttempt(
+        deviceUID: String?, generation: Int, outgoingReleased: Bool = false, starting: Bool = false,
+    ) {
+        if deviceUID == nil, selectedDeviceUID != nil, !usesSafeInput {
+            usesSafeInput = safeInputFactory != nil
         }
+        let target = usesSafeInput ? selectedDeviceUID : deviceUID
+        let safeInput = usesSafeInput
 
         // Everything that owns the OUTGOING session happens here, on the main
         // queue, including its teardown. An AVAudioEngine must be released on the
@@ -84,17 +88,18 @@ extension MicCaptureHandler {
         // cannot interleave with an adoption.
         removeConfigChangeObserver()
         if !outgoingReleased { session.teardown() }
-        anchorTimelineIfNothingDelivered()
+        if !starting { anchorTimelineIfNothingDelivered() }
 
-        restartQueue.async { [weak self] in
-            self?.runRestartAttempt(deviceUID: deviceUID, generation: generation)
+        let queue = safeInput ? safeInputQueue : restartQueue
+        queue.async { [weak self] in
+            self?.runRestartAttempt(deviceUID: target, generation: generation, safeInput: safeInput)
         }
     }
 
     /// Builds a fresh session and brings it up. Everything it produces stays
     /// local until the arbiter agrees this attempt is still the current one, so
     /// an attempt that returns after its deadline cannot adopt anything.
-    private func runRestartAttempt(deviceUID: String?, generation: Int) {
+    private func runRestartAttempt(deviceUID: String?, generation: Int, safeInput: Bool) {
         writePendingTimelineBridge(generation: generation)
         // A stop while the bridge was written ended it at the next chunk, and
         // nothing after it may open a microphone the recording no longer
@@ -117,7 +122,8 @@ extension MicCaptureHandler {
         }
         // AVAudioEngine can be in a bad state after a config change, so an
         // attempt always builds a new session rather than reusing the engine.
-        let candidate = sessionFactory()
+        let factory = safeInput ? safeInputFactory : sessionFactory
+        guard let candidate = factory?() else { return }
         var rate: Double?
         var thrown: (any Error)?
         do {
@@ -127,6 +133,14 @@ extension MicCaptureHandler {
         }
         let failure = thrown
         let succeeded = failure == nil
+        if safeInput, let failure {
+            logger.error("Mic: explicitly bound input failed: \(failure.localizedDescription, privacy: .public)")
+            if arbiter.withLock({ $0.abandonSafeInput(generation: generation) }) {
+                DispatchQueue.main.async { [weak self] in self?.notifySafeInputFailure() }
+            }
+            candidate.teardown()
+            return
+        }
 
         let outcome = arbiter.withLock { state in
             state.handle(.attemptReturned(generation: generation, succeeded: succeeded))
@@ -149,7 +163,7 @@ extension MicCaptureHandler {
             )
             candidate.teardown()
             DispatchQueue.main.async { [weak self] in
-                self?.scheduleRestartRetry(deviceUID: deviceUID)
+                self?.scheduleRestartRetry()
             }
 
         default:
@@ -178,9 +192,12 @@ extension MicCaptureHandler {
         session = candidate
         restartRetryCount = 0
         installConfigChangeObserver()
-        logger.info(
-            "Mic: engine restarted on \(deviceUID != nil ? "selected" : "default") device (\(Int(rate ?? 0)) Hz)",
-        )
+        if usesSafeInput {
+            observeSafeInputWrites(generation: generation)
+        }
+        installDeviceChangeListener()
+        let input = usesSafeInput ? "explicitly bound safe" : (deviceUID != nil ? "selected" : "default")
+        logger.info("Mic: engine restarted on \(input) device (\(Int(rate ?? 0)) Hz)")
         if let rate, rate <= 0 {
             logger.warning("Mic: hardware format rate is \(rate) after restart — may produce incorrect audio")
         }
@@ -193,6 +210,7 @@ extension MicCaptureHandler {
     private func handleAttemptTimeout(generation: Int) {
         guard case .giveUp = arbiter.withLock({ $0.handle(.attemptTimedOut(generation: generation)) })
         else { return }
+        if beginRestartRecovery() { return }
 
         logger.error(
             "Mic: restart attempt did not return within \(RestartArbiter.attemptTimeout, privacy: .public)s — giving up on the microphone track",
@@ -249,6 +267,7 @@ extension MicCaptureHandler {
     /// Only while capturing: a stalled capture or a pending attempt has no
     /// engine left to judge, and a change of the input is what they wait for.
     func handleDefaultInputDeviceChanged() {
+        if usesSafeInput, isRecording { return }
         if isRecording,
            MicConfigurationChangePolicy.decide(session.configurationChangeReading()) == .ignore {
             logger.info("Mic: default input device changed; the pinned engine is not on it, keeping it")
@@ -272,7 +291,7 @@ extension MicCaptureHandler {
     /// No `isRecording` guard anywhere in here: during the backoff the phase is
     /// `.backingOff`, so capture is deliberately not "running". The arbiter is the
     /// guard, and it answers `.ignore` for both events once the session is sealed.
-    private func scheduleRestartRetry(deviceUID: String?) {
+    private func scheduleRestartRetry() {
         switch restartRetryAction() {
         case .giveUp:
             let outcome = arbiter.withLock { $0.handle(.retryBudgetExhausted) }
@@ -311,7 +330,7 @@ extension MicCaptureHandler {
                 // The attempt that failed already released the session, or the
                 // stall did before a revival.
                 self.launchRestartAttempt(
-                    deviceUID: self.currentRestartTarget() ?? deviceUID,
+                    deviceUID: self.currentRestartTarget(),
                     generation: generation,
                     outgoingReleased: true,
                 )
