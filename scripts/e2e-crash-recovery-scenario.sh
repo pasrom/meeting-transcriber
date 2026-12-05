@@ -71,9 +71,19 @@ NOTICE_TITLE="Meeting Transcriber was not running"
 source "$ROOT/scripts/lib/gui-scenario.sh"
 WORK="$(mktemp -d)"
 PLAYER_PID=""
+# The player is a subshell looping afplay; killing the subshell alone leaves
+# the current afplay playing. Stopped first, so it cannot start another.
+stop_player() {
+    [ -n "$PLAYER_PID" ] || return 0
+    kill -STOP "$PLAYER_PID" 2>/dev/null
+    pkill -P "$PLAYER_PID" afplay 2>/dev/null
+    kill "$PLAYER_PID" 2>/dev/null
+    kill -CONT "$PLAYER_PID" 2>/dev/null
+    PLAYER_PID=""
+}
 
 restore() {
-    [ -z "$PLAYER_PID" ] || kill "$PLAYER_PID" 2>/dev/null || true
+    stop_player
     restore_output
     if [ -n "$(app_pids)" ] && [ "$(jstate .isManualRecording 2>/dev/null)" = true ]; then
         rpc_json POST /v1/record '{"action":"stop"}' >/dev/null 2>&1 || true
@@ -237,7 +247,7 @@ python3 -c 'import sys; g, w = map(float, sys.argv[1:]); sys.exit(0 if w - 2 <= 
     && pass "the track holds ${GOT}s of the ${WALL}s from start request to kill" \
     || fail "the track holds ${GOT}s of ${WALL}s"
 CRASH_STEM="$STEM"
-kill "$PLAYER_PID" 2>/dev/null; PLAYER_PID=""
+stop_player
 
 # ---- sidecar: seeded recordings whose job was lost ----------------------------------
 #
