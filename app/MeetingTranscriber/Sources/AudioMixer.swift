@@ -249,10 +249,13 @@ enum AudioMixer {
     ///
     /// Uses a 3-tier fallback: AVAudioFile → AVAsset → ffmpeg CLI.
     /// Known ffmpeg-only formats (MKV, WebM) skip Apple frameworks entirely.
-    static func loadAudioAsFloat32(url: URL) async throws -> (samples: [Float], sampleRate: Int) {
+    /// `ffmpegBinary` is the detected ffmpeg in production.
+    static func loadAudioAsFloat32(
+        url: URL, ffmpegBinary: String? = FFmpegHelper.ffmpegPath,
+    ) async throws -> (samples: [Float], sampleRate: Int) {
         // Short-circuit: known ffmpeg-only formats skip AVAudioFile + AVAsset
         if FFmpegHelper.ffmpegOnlyExtensions.contains(url.pathExtension.lowercased()) {
-            return try await FFmpegHelper.loadAudioWithFFmpeg(url: url)
+            return try await FFmpegHelper.loadAudioWithFFmpeg(url: url, binary: ffmpegBinary)
         }
 
         // Fast path: AVAudioFile opens every type the import picker offers on
@@ -273,13 +276,24 @@ enum AudioMixer {
             logger.info("AVAudioFile failed for \(url.lastPathComponent, privacy: .private): \(audioFileError.localizedDescription), trying AVAsset fallback")
             do {
                 return try await loadAudioFromAVAsset(url: url)
-            } catch {
-                // Fallback 2: ffmpeg for unsupported formats
+            } catch let assetError {
+                // Fallback 2: ffmpeg, for files neither native tier could
+                // read: a format only ffmpeg reads that the MKV/WebM
+                // short-circuit above did not catch by extension (a misnamed
+                // MKV, a path given over the API), or a broken file.
                 logger
                     .info(
-                        "AVAsset failed for \(url.lastPathComponent, privacy: .private): \(error.localizedDescription, privacy: .public), trying ffmpeg fallback",
+                        "AVAsset failed for \(url.lastPathComponent, privacy: .private): \(assetError.localizedDescription, privacy: .public), trying ffmpeg fallback",
                     )
-                return try await FFmpegHelper.loadAudioWithFFmpeg(url: url)
+                do {
+                    return try await FFmpegHelper.loadAudioWithFFmpeg(url: url, binary: ffmpegBinary)
+                } catch AudioMixerError.ffmpegNotAvailable {
+                    // Which of the two it is cannot be told here, so the
+                    // native reason leads and ffmpeg follows as a hint rather
+                    // than as the cause. Only a missing ffmpeg is caught: its
+                    // own failure (`ffmpegFailed`) passes through unchanged.
+                    throw AudioMixerError.undecodable(assetError.localizedDescription)
+                }
             }
         }
     }
@@ -541,8 +555,25 @@ enum AudioMixerError: LocalizedError {
     case formatCreationFailed
     case noAudioTrack
     case audioExtractionFailed(String)
+    /// No decoder could read the file: both native tiers failed and ffmpeg is
+    /// not installed or could not be started. Carries the last native tier's
+    /// reason.
+    case undecodable(String)
     case ffmpegNotAvailable
     case ffmpegFailed(String)
+
+    /// Appended to `undecodable`: the chain cannot tell a broken file from a
+    /// format only ffmpeg reads.
+    private static let ffmpegHint = "If the file is intact, its format may need ffmpeg (brew install ffmpeg)."
+
+    /// `reason` trimmed and ended with a period, unless it already ends a
+    /// sentence, so the hint after it does not run on or double the stop. The
+    /// stock NSError text ends in ".)" ("... (OSStatus error -12848.)").
+    private static func sentence(_ reason: String) -> String {
+        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let stops = [".", "!", "?", ".)", "!)", "?)"]
+        return stops.contains { trimmed.hasSuffix($0) } ? trimmed : trimmed + "."
+    }
 
     var errorDescription: String? {
         switch self {
@@ -551,6 +582,7 @@ enum AudioMixerError: LocalizedError {
         case .formatCreationFailed: "Failed to create audio format"
         case .noAudioTrack: "File contains no audio track"
         case let .audioExtractionFailed(detail): "Audio extraction failed: \(detail)"
+        case let .undecodable(reason): "Could not decode the audio file: \(Self.sentence(reason)) \(Self.ffmpegHint)"
         case .ffmpegNotAvailable: "ffmpeg not found. Install: brew install ffmpeg"
         case let .ffmpegFailed(detail): "ffmpeg failed: \(detail)"
         }

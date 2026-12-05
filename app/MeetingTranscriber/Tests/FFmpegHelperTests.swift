@@ -32,6 +32,82 @@ final class FFmpegHelperTests: XCTestCase {
         XCTAssertEqual(error.errorDescription, "ffmpeg failed: No such file")
     }
 
+    /// The native reason becomes one sentence before the hint: a period is
+    /// added, but not after a stop it already has, and trailing whitespace goes.
+    func testUndecodableErrorEndsTheReasonOnceBeforeTheHint() {
+        let hint = " If the file is intact, its format may need ffmpeg (brew install ffmpeg)."
+        let cases: [(reason: String, sentence: String)] = [
+            ("Cannot Open", "Cannot Open."),
+            ("The file is damaged.", "The file is damaged."),
+            ("Cannot Open \n", "Cannot Open."),
+            ("Is it audio?", "Is it audio?"),
+            (
+                "The operation couldn't be completed. (OSStatus error -12848.)",
+                "The operation couldn't be completed. (OSStatus error -12848.)",
+            ),
+        ]
+        for (reason, sentence) in cases {
+            XCTAssertEqual(
+                AudioMixerError.undecodable(reason).errorDescription,
+                "Could not decode the audio file: " + sentence + hint,
+                reason,
+            )
+        }
+    }
+
+    // MARK: - Error when ffmpeg is missing
+
+    /// Bytes no decoder reads as audio, written under an audio name.
+    private static let undecodableBytes = Data(repeating: 0x5A, count: 64000)
+
+    /// A file under an audio name that no tier can read, on a machine without
+    /// ffmpeg, leads with the native decoder's failure; ffmpeg follows only as
+    /// a hint. Whether the file is broken or in a format only ffmpeg reads
+    /// cannot be told apart there, so "ffmpeg not found" alone would claim a
+    /// cause it does not know. The native reason itself ("Cannot Open" on
+    /// macOS 26) is AVFoundation's localised text and is not pinned.
+    func testCorruptAudioWithoutFFmpegReportsDecodeFailure() async throws {
+        let corrupt = makeTempFile(suffix: ".m4a")
+        try Self.undecodableBytes.write(to: corrupt)
+        do {
+            _ = try await AudioMixer.loadAudioAsFloat32(url: corrupt, ffmpegBinary: nil)
+            XCTFail("Expected a decode error for a file no tier can read")
+        } catch let AudioMixerError.undecodable(reason) {
+            XCTAssertFalse(reason.isEmpty, "the native reason is missing")
+        }
+    }
+
+    /// A failing ffmpeg's own error reaches the job unchanged: only a missing
+    /// ffmpeg turns into `undecodable`.
+    func testFailingFFmpegKeepsItsOwnErrorThroughTheChain() async throws {
+        let folder = try makeTempDirectory(prefix: "ffmpeg-chain")
+        let corrupt = folder.appendingPathComponent("corrupt.m4a")
+        try Self.undecodableBytes.write(to: corrupt)
+        let script = try makeExecutableScript(in: folder, name: "fake-ffmpeg.sh", body: """
+        echo 'Invalid data found when processing input' >&2
+        exit 1
+        """)
+        do {
+            _ = try await AudioMixer.loadAudioAsFloat32(url: corrupt, ffmpegBinary: script)
+            XCTFail("Expected ffmpegFailed from a failing ffmpeg")
+        } catch let AudioMixerError.ffmpegFailed(detail) {
+            XCTAssertEqual(detail, "Invalid data found when processing input")
+        }
+    }
+
+    /// MKV/WebM skip the native tiers, so there ffmpeg is the only decoder and
+    /// its absence is the reason worth naming. Guards that the catch for a
+    /// missing ffmpeg stays on the native tiers' path and does not swallow the
+    /// short-circuit's `ffmpegNotAvailable`.
+    func testFFmpegOnlyFormatWithoutFFmpegStillNamesFFmpeg() async throws {
+        let mkv = makeTempFile(suffix: ".mkv")
+        try Self.undecodableBytes.write(to: mkv)
+        do {
+            _ = try await AudioMixer.loadAudioAsFloat32(url: mkv, ffmpegBinary: nil)
+            XCTFail("Expected ffmpegNotAvailable for an MKV without ffmpeg")
+        } catch AudioMixerError.ffmpegNotAvailable {}
+    }
+
     // MARK: - detectFFmpegPath
 
     func testDetectFFmpegPathReturnsEnvVarWhenSet() {
