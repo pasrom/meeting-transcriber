@@ -66,6 +66,10 @@ enum A11yID {
     static let menuRecordPendingConsent = "menuRecordPendingConsent"
     static let menuDeclinePendingConsent = "menuDeclinePendingConsent"
 
+    /// Menu bar item and status line of standalone live captions.
+    static let menuStandaloneCaptionsToggle = "menuStandaloneCaptionsToggle"
+    static let menuStandaloneCaptionsStatus = "menuStandaloneCaptionsStatus"
+
     static let recordOnlyBanner = "recordOnlyBanner"
     /// Settings → Advanced: the line saying where the diagnostics export went.
     static let diagnosticExportStatus = "diagnosticExportStatus"
@@ -191,11 +195,14 @@ enum A11yID {
     static let echoDedupToggle = "echoDedupToggle"
     static let diarizationSection = "diarizationSection"
     static let autoOpenSpeakerNamingToggle = "autoOpenSpeakerNamingToggle"
-    static let liveTranscriptionSection = "liveTranscriptionSection"
+    static let captionsSection = "captionsSection"
+    static let captionModePicker = "captionModePicker"
     static let liveCaptionsOverlayToggle = "liveCaptionsOverlayToggle"
     static let liveCaptionsSizePicker = "liveCaptionsSizePicker"
     static let liveTranscriptFileToggle = "liveTranscriptFileToggle"
     static let liveTranscriptFolderButton = "liveTranscriptFolderButton"
+    static let standaloneCaptionsSourcePicker = "standaloneCaptionsSourcePicker"
+    static let standaloneCaptionsMicToggle = "standaloneCaptionsMicToggle"
     static let liveCaptionsWarmupStatus = "liveCaptionsWarmupStatus"
     static let liveCaptionsWarmupElapsed = "liveCaptionsWarmupElapsed"
     static let channelIndicatorSection = "channelIndicatorSection"

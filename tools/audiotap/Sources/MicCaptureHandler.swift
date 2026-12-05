@@ -61,7 +61,8 @@ public class MicCaptureHandler: @unchecked Sendable {
 
     private let outputFileLock = NSLock()
     private var storedOutputFile: AVAudioFile?
-    let outputURL: URL
+    /// Nil for a live-only capture, which feeds the live sink and writes no file.
+    let outputURL: URL?
     private let debugLogging: Bool
     private let liveSink: LiveAudioSink?
     // Debug fault injection (issues #379, #724/#706 repros): nil in
@@ -184,7 +185,7 @@ public class MicCaptureHandler: @unchecked Sendable {
     }
 
     public convenience init(
-        outputURL: URL,
+        outputURL: URL?,
         debugLogging: Bool = false,
         liveSink: LiveAudioSink? = nil,
         debugFault: DebugTapFault? = nil,
@@ -207,7 +208,7 @@ public class MicCaptureHandler: @unchecked Sendable {
     /// while same-module tests can substitute a session that never touches audio
     /// hardware.
     init(
-        outputURL: URL,
+        outputURL: URL?,
         debugLogging: Bool = false,
         liveSink: LiveAudioSink? = nil,
         debugFault: DebugTapFault? = nil,
@@ -308,7 +309,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         // Always the speech rate; it was a stored property whose only value was
         // this constant, which made it look like per-session state.
         let fileSampleRate = speechSampleRate
-        if outputFile == nil, arbiter.withLock({ $0.mayCreateOutputFile }) {
+        if outputFile == nil, let outputURL, arbiter.withLock({ $0.mayCreateOutputFile }) {
             startSeams.beforeOutputFile()
             let wavSettings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatLinearPCM,
@@ -404,7 +405,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         try session.installTap(format: installFormat, block: tapBlock)
         try ensureAttemptIsCurrent(generation)
         try session.start()
-        logger.info("Mic recording started: \(self.outputURL.lastPathComponent)")
+        logger.info("Mic recording started: \(self.outputURL?.lastPathComponent ?? "live only, no file")")
 
         armDebugFaultIfNeeded()
         return hwFormat.sampleRate

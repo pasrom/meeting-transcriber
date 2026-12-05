@@ -25,6 +25,10 @@ public class AppAudioCapture: @unchecked Sendable {
     let sampleRate: Int
     private let channels: Int
     private let outputFileDescriptor: Int32
+    /// The descriptor of a live-only capture, which writes no file.
+    public static let noOutputFile: Int32 = -1
+    /// Whether the tap hears `pids` or every process but this one.
+    let tapScope: AppTapScope
     /// `internal` (not `private`) so the cross-file `+DebugLogging` extension
     /// can drive the throttled dBFS log line.
     let debugLogging: Bool
@@ -178,7 +182,8 @@ public class AppAudioCapture: @unchecked Sendable {
     ///     apps (Teams 2.x, Slack, Discord); pass a single-element array
     ///     for native Cocoa apps. Helpers whose `translatePIDToProcessObject`
     ///     lookup fails (no audio-object entry) are skipped silently.
-    ///   - outputFileDescriptor: File descriptor to write raw PCM data to.
+    ///   - outputFileDescriptor: File descriptor to write raw PCM data to, or
+    ///     `noOutputFile` to feed only the live sink.
     ///   - sampleRate: Desired sample rate (default 48000).
     ///   - channels: Number of audio channels (default 2).
     ///   - debugLogging: When true, emit verbose forensic logs (process identity,
@@ -193,6 +198,7 @@ public class AppAudioCapture: @unchecked Sendable {
         channels: Int = 2,
         debugLogging: Bool = false,
         liveSink: LiveAudioSink? = nil,
+        tapScope: AppTapScope = .processes,
     ) {
         self.init(
             pids: pids,
@@ -202,6 +208,7 @@ public class AppAudioCapture: @unchecked Sendable {
             debugLogging: debugLogging,
             liveSink: liveSink,
             attemptBody: nil,
+            tapScope: tapScope,
         )
     }
 
@@ -222,8 +229,10 @@ public class AppAudioCapture: @unchecked Sendable {
         silentTrackWatchdog: Bool = false,
         signalAgesOverride: (@Sendable () -> ChannelSignalAges)? = nil,
         clockOverride: (@Sendable () -> TimeInterval)? = nil,
+        tapScope: AppTapScope = .processes,
     ) {
         self.pids = pids
+        self.tapScope = tapScope
         self.outputFileDescriptor = outputFileDescriptor
         self.sampleRate = sampleRate
         self.channels = channels
@@ -307,16 +316,7 @@ public class AppAudioCapture: @unchecked Sendable {
 
     // swiftlint:disable:next function_body_length
     private func startCapture() throws -> AppTapSession {
-        let translated = try translatePIDs()
-        let processObjectIDs = translated.map(\.audioObjectID)
-
-        // Always log at info level with exe names so a "silent _app.wav"
-        // report can be triaged without the user toggling Verbose Audio
-        // Logging first — process names like "MSTeams Helper (Renderer)"
-        // make issue-#84-style failures actionable.
-        logger.info(
-            "App audio tap: \(translated.count) PID(s) [\(pidSummary(translated.map(\.pid)), privacy: .public)]",
-        )
+        let translated = try tapTargets()
 
         if debugLogging {
             for entry in translated {
@@ -350,10 +350,9 @@ public class AppAudioCapture: @unchecked Sendable {
             )
         }
 
-        // Create CATapDescription for the target process(es). For Electron
-        // apps this covers the helper tree so the renderer holding the audio
-        // handle is included; for native apps the array is a single PID.
-        let tap = CATapDescription(stereoMixdownOfProcesses: processObjectIDs)
+        // For Electron apps the PIDs cover the helper tree, so the renderer
+        // holding the audio handle is included; a native app is one PID.
+        let tap = try makeTapDescription(for: translated)
         tap.uuid = UUID()
         tap.name = "MeetingTranscriber-tap"
         tap.isPrivate = true
