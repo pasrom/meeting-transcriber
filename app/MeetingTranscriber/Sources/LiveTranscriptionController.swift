@@ -84,6 +84,7 @@ final class LiveTranscriptionController {
     var languageDecision = CaptionLanguageProbeDecision()
     let speechDetector: CaptionLanguageProbe.SpeechDetector?
     var detectionArmed = false
+    var isPaused = false
     var recordingStartedAt = Date()
     let micProbeFeed: CaptionChannelFeed
     let appProbeFeed: CaptionChannelFeed

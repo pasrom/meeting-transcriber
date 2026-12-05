@@ -323,6 +323,14 @@ final class LiveCaptionsState {
         }
     }
 
+    func clearHypotheses() {
+        let hadHypothesis = !hypothesisMic.isEmpty || !hypothesisApp.isEmpty
+        hypothesisMic = ""
+        hypothesisApp = ""
+        voiceHints.removeAll()
+        if hadHypothesis { scheduleSilence() }
+    }
+
     func clear() {
         silenceTask?.cancel()
         silenceTask = nil

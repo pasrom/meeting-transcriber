@@ -68,7 +68,9 @@ extension LiveTranscriptionController {
     ) -> StreamingTranscriber.EventSink {
         let generation = generation
         let transcriptFileSlot = transcriptFileSlot
-        return { [weak self] event in
+        let feed = channel == .mic ? micFeed : appFeed
+        return { [weak self, weak feed] event in
+            guard let feed, let eventEpoch = feed.captureActiveEventEpoch() else { return }
             // Counted inside the lock: a file detached for its end either sees this
             // event counted or is no longer there to be read.
             let transcript = transcriptFileSlot.withLock { slot in
@@ -77,7 +79,7 @@ extension LiveTranscriptionController {
             }
             Task { @MainActor in
                 defer { transcript?.eventsInFlight.leave() }
-                guard let self, generation == self.generation else { return }
+                guard let self, generation == self.generation, feed.isActiveEventEpoch(eventEpoch) else { return }
                 switch event {
                 case let .partial(text):
                     if self.verboseDiagnostics() {

@@ -78,4 +78,19 @@ final class TranscriptionSettingsCaptionFootnoteTests: XCTestCase {
         XCTAssertTrue(footnote.contains("Caption text is not logged by default"))
         XCTAssertFalse(footnote.contains("**"))
     }
+
+    func testLiveTranscriptionFootnoteStatesHiddenOverlayPauseRule() throws {
+        let view = TranscriptionSettingsView(
+            settings: makeSettings(),
+            whisperKitEngine: WhisperKitEngine(),
+            parakeetEngine: ParakeetEngine(),
+        )
+        let footnote = try view.inspect().find(ViewType.Text.self) { text in
+            try text.string().contains("Show caption overlay")
+        }.string()
+
+        XCTAssertTrue(footnote.contains("transcript file"))
+        XCTAssertTrue(footnote.contains("pauses live transcription"))
+        XCTAssertFalse(footnote.contains("without stopping transcription"))
+    }
 }
