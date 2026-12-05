@@ -49,44 +49,55 @@ struct ProcessedRecordingsLedger {
         var paths = load()
         paths.insert(mixPath.standardizedFileURL.path)
         do {
-            ensureLogDir()
-            let data = try JSONEncoder().encode(Array(paths))
-            try data.write(to: path, options: .atomic)
-            try? FileManager.default.restrictToOwner(path)
+            try save(Array(paths))
         } catch {
             logger.error("Failed to write processed recordings: \(error.localizedDescription, privacy: .public)")
         }
     }
 
-    /// One-time migration: if no processed_recordings.json exists yet, seed it with
-    /// all existing `_mix.wav` files so they don't get recovered on first launch after update.
+    /// One-time migration: with no ledger yet, seed it with every `_mix.wav`
+    /// already in `recordingsDir`, so recordings from before the ledger existed
+    /// are not recovered as orphans on the first launch after an update.
     ///
-    /// Dir scan + JSON encode + atomic write run on a detached task. The
-    /// existence guard makes it a no-op (no detached task spawned) when the
-    /// processed file already exists — which is the steady-state case.
-    func migrate(recordingsDir: URL) async {
-        guard !FileManager.default.fileExists(atPath: path.path) else { return }
+    /// It must run before the crash re-mix (`StagingRecoveryGate.recover` says
+    /// why). A folder that holds no mix, or does not exist yet, still gets a
+    /// ledger, an empty one, so a later launch cannot take the next mix to
+    /// appear there for one from before the ledger. A listing
+    /// that fails for any other reason writes nothing and is tried again on the
+    /// next recovery: an empty ledger then would expose the folder's earlier
+    /// mixes to adoption.
+    ///
+    /// Synchronous file work, for the gate's own queue; a no-op once the
+    /// ledger exists, the steady state.
+    func migrate(recordingsDir: URL) {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: path.path) else { return }
+        let entries: [URL]
+        do {
+            entries = try fm.contentsOfDirectory(at: recordingsDir, includingPropertiesForKeys: nil)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            entries = []
+        } catch {
+            let code = (error as NSError).code
+            logger.error("Migration skipped, the recordings folder could not be listed (code \(code, privacy: .public))")
+            return
+        }
+        let paths = entries.filter { $0.lastPathComponent.hasSuffix(RecordingFileSuffix.mix) }
+            .map(\.standardizedFileURL.path)
+        do {
+            try save(paths)
+            logger.info("Migration: seeded \(paths.count) existing recordings as processed")
+        } catch {
+            logger.error("Migration failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Write `paths` as the ledger: atomically, owner-only (0600).
+    private func save(_ paths: [String]) throws {
         ensureLogDir()
-        let path = self.path
-        await Task.detached(priority: .utility) {
-            let fm = FileManager.default
-            guard let entries = try? fm.contentsOfDirectory(
-                at: recordingsDir, includingPropertiesForKeys: nil,
-            ) else { return }
-            var paths = Set<String>()
-            for file in entries where file.lastPathComponent.hasSuffix(RecordingFileSuffix.mix) {
-                paths.insert(file.standardizedFileURL.path)
-            }
-            guard !paths.isEmpty else { return }
-            do {
-                let data = try JSONEncoder().encode(Array(paths))
-                try data.write(to: path, options: .atomic)
-                try? FileManager.default.restrictToOwner(path)
-                logger.info("Migration: seeded \(paths.count) existing recordings as processed")
-            } catch {
-                logger.error("Migration failed: \(error.localizedDescription, privacy: .public)")
-            }
-        }.value
+        let data = try JSONEncoder().encode(paths)
+        try data.write(to: path, options: .atomic)
+        try? FileManager.default.restrictToOwner(path)
     }
 
     /// Ensure `logDir` exists before a write. Skips the `createDirectory`

@@ -239,7 +239,7 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `Settings/NotionExportSettingsView.swift`, `Settings/NotionExportSettingsModel.swift` | Notion settings UI and its connection and schema state |
 | `PipelineQueue+Recovery.swift` | Snapshot restore for `PipelineQueue` |
 | `PipelineSnapshotStore.swift` | The one writer of a pipeline snapshot file per directory, so a replaced queue's late write can't race a new queue's and put older state back on disk |
-| `StagingRecoveryGate.swift` | One staging recovery at a time per process (header repair, crash re-mix, temp cleanup), so two overlapping recoveries on one crashed stem can't corrupt it |
+| `StagingRecoveryGate.swift` | One staging recovery at a time per process (processed-recordings ledger seeding, header repair, crash re-mix, temp cleanup), so two overlapping recoveries on one crashed stem can't corrupt it |
 | `PipelineQueue+MeetingNotes.swift` | Retrying meeting notes that failed, from the saved transcript (per job and all at once), and notes-only jobs for transcripts the user picks |
 | `PipelineQueue+Retention.swift` | The queue's side of recording retention: records what stage 3 moved, marks a recording due once its output is written, runs passes with the tracks its unfinished jobs hold |
 | `PipelineController+Retention.swift` | When retention passes run (launch, hourly, after a rebuild, once the settings settle), and the pass before a queue is built; the compactor's launch run and the explicit "Compress Existing Recordings" run (`compressExistingRecordings`, `compressibleRecordingCount`) |

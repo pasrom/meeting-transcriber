@@ -33,15 +33,17 @@ extension PipelineController {
             // main actor, through `StagingRecoveryGate` (one recovery at a time
             // in this process), so the dir scans + per-file rewrites/re-mixes
             // don't block startup. Order matters, and `recover` keeps it:
-            //   1. repair unfinalized WAV headers so a crashed mic track reads,
-            //   2. re-mix crashed recordings (raw app .tmp + mic) into a _mix.wav,
-            //   3. delete any temp the re-mix couldn't use.
-            // The staging folder comes from the queue, not from `AppPaths`: the
-            // three steps repair, re-mix and delete files, so a controller
-            // built against another staging folder would otherwise reach into the
-            // real one, which is exactly what injecting the folder was meant to
-            // prevent.
-            await StagingRecoveryGate.recover(in: q.stagingDir, requestedAt: requestedAt)
+            //   1. create the processed-recordings ledger if there is none, so
+            //      its one-time seeding never sees the mix step 3 writes,
+            //   2. repair unfinalized WAV headers so a crashed mic track reads,
+            //   3. re-mix crashed recordings (raw app .tmp + mic) into a _mix.wav,
+            //   4. delete any temp the re-mix couldn't use.
+            // The staging folder and the ledger come from the queue, not from
+            // `AppPaths`: the steps repair, re-mix and delete files, so a
+            // controller built against another staging folder would otherwise
+            // reach into the real one, which is exactly what injecting the
+            // folder was meant to prevent.
+            await StagingRecoveryGate.recover(in: q.stagingDir, seeding: q.processedLedger, requestedAt: requestedAt)
             await q.recoverOrphanedRecordings(recordingsDir: q.stagingDir)
         }
     }

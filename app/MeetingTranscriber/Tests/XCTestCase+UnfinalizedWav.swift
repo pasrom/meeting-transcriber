@@ -38,6 +38,18 @@ extension XCTestCase {
         }
     }
 
+    /// A recording whose writer was killed, as the staging recovery finds it:
+    /// the raw app temp, the mic track and the in-progress marker of `stem`,
+    /// aged past the age guard unless `backdated` is false.
+    func makeCrashedRecording(stem: String, in dir: URL, backdated: Bool = true) throws {
+        let appTmp = dir.appendingPathComponent(stem + RecordingFileSuffix.appRaw)
+        try writeRawFloat32([Float](repeating: 0.3, count: 16000 * 2), to: appTmp)
+        let micWav = dir.appendingPathComponent(stem + RecordingFileSuffix.mic)
+        try AudioMixer.saveWAV(samples: [Float](repeating: 0.2, count: 16000), sampleRate: 16000, url: micWav)
+        try Data().write(to: DualSourceRecorder.inProgressMarker(stem: stem, in: dir))
+        if backdated { try backdate([appTmp, micWav]) }
+    }
+
     /// The `data` chunk size a repair is expected to have written back.
     func dataChunkSize(at url: URL) throws -> UInt32 {
         let data = try Data(contentsOf: url)
