@@ -159,6 +159,7 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `CaptionBarPlacement.swift` | Where the live-caption bar is placed on screen each time it is shown or resized |
 | `CaptionDragSession.swift` | Tracks an Option-drag of the caption panel into the placement that gets saved |
 | `LiveCaptionsSize.swift` | Caption-bar size presets (Small/Medium/Large): font size paired with the fixed panel dimensions that fit it; `AppSettings.liveCaptionsSize` |
+| `LiveCaptionsStyle.swift` | Caption-bar look apart from size: color theme, font design, background opacity, speaker-name and engine labels; `AppSettings.liveCaptionsStyle` |
 | `ProcessingStatsView.swift` | Read-only average per-stage processing durations from `stage_timing.jsonl` (Settings → Speakers) |
 
 ### Core Pipeline
@@ -298,6 +299,8 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `StandaloneCaptionsMenuItem.swift` | The menu's standalone-captions item and status line, from plain values |
 | `Settings/CaptionModeSettings.swift` | Settings → Captions "Show captions" picker: Off, During recordings (`liveTranscriptionEnabled`) or Always (standalone captions, the runtime toggle the menu also has) |
 | `Settings/StandaloneCaptionsSourceSettings.swift` | Settings → Captions "Live captions source" section: what standalone captions hear (source app, microphone) |
+| `Settings/CaptionStyleSettings.swift` | Settings → Captions "Caption overlay" style rows: colors, font, background opacity, speaker names, caption engine label |
+| `Settings/CaptionStylePreview.swift` | Sample caption bar under the style rows, drawn with `LiveCaptionsBar` in the chosen size and style |
 | `LiveCaptionPipeline.swift` | Per-channel live captioning strategy protocol (English EOU streaming \| Nemotron streaming \| WhisperKit/Parakeet re-transcribe) |
 | `LiveCaptionsGate.swift` | Pure decision logic for live captions routing: master toggle + explicit engine language (`en` → English EOU streaming, a language in `LiveCaptionLanguages` → Nemotron streaming, auto-detect or any other language → re-transcribe or none) — shared by `AppState`, coordinator, and controller. Overlay visibility is a separate UI AND (`overlayVisible`); it is not a strategy input |
 | `LiveCaptionLanguages.swift` | The language tags the Nemotron tokenizer was trained on, which decide live-caption coverage (prompt-dictionary keys are spellings and do not count). The region is dropped where the tokenizer has one dialect, because the pickers produce bare codes, and kept where it has several (`pt-BR`, `en-GB`) |

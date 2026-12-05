@@ -43,36 +43,19 @@ struct LiveCaptionsOverlay: View {
     }
 
     private var content: some View {
-        let rows = Self.rows(
-            finals: state.recentFinals,
-            awaiting: state.awaitsSpeaker(lineAt:),
-            voiceHint: state.voiceHint(for:),
-            hypotheses: [(.app, state.hypothesisApp), (.mic, state.hypothesisMic)],
-            label: state.label(for:),
+        LiveCaptionsBar(
+            rows: Self.rows(
+                finals: state.recentFinals,
+                awaiting: state.awaitsSpeaker(lineAt:),
+                voiceHint: state.voiceHint(for:),
+                hypotheses: [(.app, state.hypothesisApp), (.mic, state.hypothesisMic)],
+                label: state.label(for:),
+            ),
+            backend: state.activeBackend,
+            isDetectingLanguage: state.isDetectingLanguage,
+            size: state.size,
+            style: state.style,
         )
-        return VStack(alignment: .leading, spacing: 4) {
-            if state.isDetectingLanguage {
-                Text("Detecting language…")
-                    .foregroundStyle(.white.opacity(0.85))
-            }
-            if let backend = state.activeBackend {
-                Text(backend)
-                    .font(.system(size: state.size.labelFontSize, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.45))
-                    .accessibilityIdentifier(A11yID.liveCaptionBackend)
-            }
-            // Keyed by position: a row that grows or is relabelled keeps its view, so its text does not cross-fade.
-            ForEach(rows.indices, id: \.self) { index in
-                row(speaker: rows[index].speaker, text: rows[index].text)
-            }
-        }
-        .font(.system(size: state.size.fontSize, weight: .medium, design: .rounded))
-        .multilineTextAlignment(.leading)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 14)
-        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.25), radius: 12, x: 0, y: 4)
         .background(GeometryReader { proxy in
             Color.clear.preference(key: LiveCaptionsContentFrameKey.self, value: proxy.frame(in: .global))
         })
@@ -124,21 +107,6 @@ struct LiveCaptionsOverlay: View {
         return rows
     }
 
-    private func row(speaker: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Text(speaker + ":")
-                .foregroundStyle(.white.opacity(0.85))
-                .fontWeight(.semibold)
-                .lineLimit(1)
-                .layoutPriority(1)
-            // Bound each row too, so a long mic row cannot push the app row out of the bar.
-            LiveCaptionRowText(
-                text: text,
-                maxHeight: 2 * Self.lineHeight(fontSize: state.size.fontSize),
-            )
-        }
-    }
-
     /// How long a full row takes to slide its top line out. At 0.2 s easing out, most of the travel
     /// finished in the first three frames of a 30 fps recording and read as a jump.
     private static let lineScrollDuration: TimeInterval = 0.3
@@ -152,24 +120,90 @@ struct LiveCaptionsOverlay: View {
         return .easeInOut(duration: lineScrollDuration)
     }
 
-    /// Line pitch of the row font, which SwiftUI rounds up to whole points (19 / 26 / 33 pt at
-    /// small / medium / large). A clip off this pitch shows a strip of the hidden line's descenders.
-    static func lineHeight(fontSize: CGFloat) -> CGFloat {
-        let medium = NSFont.systemFont(ofSize: fontSize, weight: .medium)
-        let font = medium.fontDescriptor.withDesign(.rounded)
-            .flatMap { NSFont(descriptor: $0, size: fontSize) } ?? medium
-        return (font.ascender - font.descender + font.leading).rounded(.up)
+    /// Line pitch of the row font, as SwiftUI lays it out (19 / 26 / 33 pt at small / medium / large,
+    /// rounded design). Measured rather than derived from `NSFont` metrics, which match no single
+    /// rounding: rounded 16 pt lays out at 19 pt, New York 22 pt at 26 pt but 28 pt at 34 pt.
+    /// A clip off this pitch shows a strip of the hidden line's descenders.
+    static func lineHeight(fontSize: CGFloat, design: LiveCaptionsFontDesign = .rounded) -> CGFloat {
+        let key = "\(design.rawValue)-\(fontSize)"
+        if let cached = lineHeights[key] { return cached }
+        let line = Text("Ag").font(.system(size: fontSize, weight: .medium, design: design.design))
+        let height = NSHostingController(rootView: line).sizeThatFits(in: CGSize(width: 1000, height: 1000)).height
+        lineHeights[key] = height
+        return height
+    }
+
+    private static var lineHeights: [String: CGFloat] = [:]
+}
+
+/// The caption box itself, drawn from plain values so Settings can preview a
+/// style without a running caption state (`CaptionStylePreview`).
+struct LiveCaptionsBar: View {
+    let rows: [LiveCaptionsOverlay.Row]
+    let backend: String?
+    var isDetectingLanguage = false
+    let size: LiveCaptionsSize
+    let style: LiveCaptionsStyle
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        VStack(alignment: .leading, spacing: 4) {
+            if isDetectingLanguage {
+                Text("Detecting language…")
+                    .foregroundStyle(style.theme.secondary)
+            }
+            if style.showsEngine, let backend {
+                Text(backend)
+                    .font(.system(size: size.labelFontSize, weight: .semibold, design: style.fontDesign.design))
+                    .foregroundStyle(style.theme.faint)
+                    .accessibilityIdentifier(A11yID.liveCaptionBackend)
+            }
+            // Keyed by position: a row that grows or is relabelled keeps its view, so its text does not cross-fade.
+            ForEach(rows.indices, id: \.self) { index in
+                row(speaker: rows[index].speaker, text: rows[index].text)
+            }
+        }
+        .font(.system(size: size.fontSize, weight: .medium, design: style.fontDesign.design))
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 14)
+        .background(style.theme.backing.opacity(style.backgroundOpacity), in: shape)
+        .background(.ultraThinMaterial, in: shape)
+        .transformEnvironment(\.colorScheme) { scheme in
+            if let pinned = style.theme.pinnedColorScheme { scheme = pinned }
+        }
+        .shadow(color: .black.opacity(0.25), radius: 12, x: 0, y: 4)
+    }
+
+    private func row(speaker: String, text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            if style.showsSpeakerNames {
+                Text(speaker + ":")
+                    .foregroundStyle(style.theme.secondary)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+            // Bound each row too, so a long mic row cannot push the app row out of the bar.
+            LiveCaptionRowText(
+                text: text,
+                color: style.theme.text,
+                maxHeight: 2 * LiveCaptionsOverlay.lineHeight(fontSize: size.fontSize, design: style.fontDesign),
+            )
+        }
     }
 }
 
 /// Clipped caption text for one row that slides only when new words extend its previous text.
 private struct LiveCaptionRowText: View {
     let text: String
+    let color: Color
     let maxHeight: CGFloat
     @State private var previousText: String
 
-    init(text: String, maxHeight: CGFloat) {
+    init(text: String, color: Color, maxHeight: CGFloat) {
         self.text = text
+        self.color = color
         self.maxHeight = maxHeight
         _previousText = State(initialValue: text)
     }
@@ -178,7 +212,7 @@ private struct LiveCaptionRowText: View {
         let animation = LiveCaptionsOverlay.lineScrollAnimation(from: previousText, to: text)
         LiveCaptionTextClip(maxHeight: maxHeight) {
             Text(text)
-                .foregroundStyle(.white)
+                .foregroundStyle(color)
                 // Words on the current line swap in at once (no cross-fade); only the position
                 // eases when a new line opens, sliding the top line out and the new line in.
                 .contentTransition(.identity)

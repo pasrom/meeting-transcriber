@@ -31,6 +31,7 @@ struct CaptionsSettingsView: View {
         Section("Caption overlay") {
             captionOverlayToggle
             captionSizePicker
+            CaptionStyleSettings(settings: settings)
         }
         Section("Save captions") {
             LiveTranscriptFileSettings(settings: settings)

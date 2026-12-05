@@ -370,6 +370,43 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(liveCaptionsSize.rawValue, forKey: "liveCaptionsSize") }
     }
 
+    /// Caption bar colours, typeface, backing opacity and labels (see `LiveCaptionsStyle`).
+    /// Defaults reproduce the bar as it shipped before these options existed.
+    var liveCaptionsTheme: LiveCaptionsTheme {
+        didSet { defaults.set(liveCaptionsTheme.rawValue, forKey: "liveCaptionsTheme") }
+    }
+
+    var liveCaptionsFontDesign: LiveCaptionsFontDesign {
+        didSet { defaults.set(liveCaptionsFontDesign.rawValue, forKey: "liveCaptionsFontDesign") }
+    }
+
+    /// Clamped to `LiveCaptionsStyle.backgroundOpacityRange` on write.
+    var liveCaptionsBackgroundOpacity: Double {
+        didSet {
+            let clamped = LiveCaptionsStyle.clampedOpacity(liveCaptionsBackgroundOpacity)
+            if clamped != liveCaptionsBackgroundOpacity { liveCaptionsBackgroundOpacity = clamped }
+            defaults.set(clamped, forKey: "liveCaptionsBackgroundOpacity")
+        }
+    }
+
+    var liveCaptionsShowsSpeakerNames: Bool {
+        didSet { defaults.set(liveCaptionsShowsSpeakerNames, forKey: "liveCaptionsShowsSpeakerNames") }
+    }
+
+    var liveCaptionsShowsEngine: Bool {
+        didSet { defaults.set(liveCaptionsShowsEngine, forKey: "liveCaptionsShowsEngine") }
+    }
+
+    var liveCaptionsStyle: LiveCaptionsStyle {
+        LiveCaptionsStyle(
+            theme: liveCaptionsTheme,
+            fontDesign: liveCaptionsFontDesign,
+            backgroundOpacity: liveCaptionsBackgroundOpacity,
+            showsSpeakerNames: liveCaptionsShowsSpeakerNames,
+            showsEngine: liveCaptionsShowsEngine,
+        )
+    }
+
     /// Seconds of continuous asymmetric silence before the indicator + notification
     /// fire. Clamped to [30, 300] on write — short enough to surface a dead channel
     /// inside a meeting, long enough not to trigger on normal speaking pauses.
@@ -1026,6 +1063,15 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         standaloneCaptionsIncludeMic = defaults.bool(forKey: "standaloneCaptionsIncludeMic", default: false)
         liveCaptionsSize = defaults.string(forKey: "liveCaptionsSize")
             .flatMap(LiveCaptionsSize.init(rawValue:)) ?? .medium
+        liveCaptionsTheme = defaults.string(forKey: "liveCaptionsTheme")
+            .flatMap(LiveCaptionsTheme.init(rawValue:)) ?? .whiteOnDark
+        liveCaptionsFontDesign = defaults.string(forKey: "liveCaptionsFontDesign")
+            .flatMap(LiveCaptionsFontDesign.init(rawValue:)) ?? .rounded
+        liveCaptionsBackgroundOpacity = LiveCaptionsStyle.clampedOpacity(
+            defaults.object(forKey: "liveCaptionsBackgroundOpacity") as? Double ?? LiveCaptionsStyle.defaultBackgroundOpacity,
+        )
+        liveCaptionsShowsSpeakerNames = defaults.bool(forKey: "liveCaptionsShowsSpeakerNames", default: true)
+        liveCaptionsShowsEngine = defaults.bool(forKey: "liveCaptionsShowsEngine", default: true)
         asymmetricSilenceWarningSeconds = max(30, min(300, defaults.object(forKey: "asymmetricSilenceWarningSeconds") as? Double ?? 90))
 
         unloadModelsWhenIdle = defaults.bool(forKey: "unloadModelsWhenIdle", default: true)

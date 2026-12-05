@@ -397,6 +397,13 @@
                 let liveCaptionsOverlayEnabled: Bool
                 /// `LiveCaptionsSize` raw value ("small" | "medium" | "large").
                 let liveCaptionsSize: String
+                /// `LiveCaptionsTheme` raw value ("whiteOnDark" | "yellowOnDark" | "darkOnLight").
+                let liveCaptionsTheme: String
+                /// `LiveCaptionsFontDesign` raw value ("rounded" | "standard" | "serif" | "monospaced").
+                let liveCaptionsFontDesign: String
+                let liveCaptionsBackgroundOpacity: Double
+                let liveCaptionsShowsSpeakerNames: Bool
+                let liveCaptionsShowsEngine: Bool
                 let liveTranscriptFileEnabled: Bool
                 let asymmetricSilenceWarningSeconds: Double
 
@@ -404,7 +411,9 @@
                     endGraceSeconds: 0, noMic: false, recordOnly: false,
                     micDeviceUID: "", micName: "", perChannelIndicatorEnabled: false,
                     liveTranscriptionEnabled: false, liveCaptionsOverlayEnabled: false,
-                    liveCaptionsSize: "", liveTranscriptFileEnabled: false, asymmetricSilenceWarningSeconds: 0,
+                    liveCaptionsSize: "", liveCaptionsTheme: "", liveCaptionsFontDesign: "",
+                    liveCaptionsBackgroundOpacity: 0, liveCaptionsShowsSpeakerNames: false, liveCaptionsShowsEngine: false,
+                    liveTranscriptFileEnabled: false, asymmetricSilenceWarningSeconds: 0,
                 )
             }
 

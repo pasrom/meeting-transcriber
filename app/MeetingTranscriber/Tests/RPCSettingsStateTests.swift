@@ -51,6 +51,11 @@
             XCTAssertTrue(s.recording.perChannelIndicatorEnabled)
             XCTAssertTrue(s.recording.liveCaptionsOverlayEnabled)
             XCTAssertEqual(s.recording.liveCaptionsSize, "medium")
+            XCTAssertEqual(s.recording.liveCaptionsTheme, "whiteOnDark")
+            XCTAssertEqual(s.recording.liveCaptionsFontDesign, "rounded")
+            XCTAssertEqual(s.recording.liveCaptionsBackgroundOpacity, 0.55)
+            XCTAssertTrue(s.recording.liveCaptionsShowsSpeakerNames)
+            XCTAssertTrue(s.recording.liveCaptionsShowsEngine)
             XCTAssertFalse(s.recording.liveTranscriptFileEnabled)
             XCTAssertEqual(s.recording.asymmetricSilenceWarningSeconds, 90.0)
             XCTAssertEqual(s.transcription.engine, "whisperKit")
@@ -74,6 +79,11 @@
             settings.liveTranscriptionEnabled = true
             settings.liveCaptionsOverlayEnabled = false
             settings.liveCaptionsSize = .small
+            settings.liveCaptionsTheme = .darkOnLight
+            settings.liveCaptionsFontDesign = .serif
+            settings.liveCaptionsBackgroundOpacity = 0.8
+            settings.liveCaptionsShowsSpeakerNames = false
+            settings.liveCaptionsShowsEngine = false
             settings.liveTranscriptFileEnabled = true
             settings.noMic = true
             settings.endGrace = 42
@@ -95,6 +105,11 @@
             XCTAssertTrue(s.recording.liveTranscriptionEnabled)
             XCTAssertFalse(s.recording.liveCaptionsOverlayEnabled)
             XCTAssertEqual(s.recording.liveCaptionsSize, "small")
+            XCTAssertEqual(s.recording.liveCaptionsTheme, "darkOnLight")
+            XCTAssertEqual(s.recording.liveCaptionsFontDesign, "serif")
+            XCTAssertEqual(s.recording.liveCaptionsBackgroundOpacity, 0.8)
+            XCTAssertFalse(s.recording.liveCaptionsShowsSpeakerNames)
+            XCTAssertFalse(s.recording.liveCaptionsShowsEngine)
             XCTAssertTrue(s.recording.liveTranscriptFileEnabled)
             XCTAssertTrue(s.recording.noMic)
             XCTAssertEqual(s.recording.endGraceSeconds, 42)
@@ -280,6 +295,9 @@
                 "recording.micDeviceUID", "recording.micName",
                 "recording.perChannelIndicatorEnabled", "recording.liveTranscriptionEnabled",
                 "recording.liveCaptionsOverlayEnabled", "recording.liveCaptionsSize",
+                "recording.liveCaptionsTheme", "recording.liveCaptionsFontDesign",
+                "recording.liveCaptionsBackgroundOpacity", "recording.liveCaptionsShowsSpeakerNames",
+                "recording.liveCaptionsShowsEngine",
                 "recording.liveTranscriptFileEnabled",
                 "recording.asymmetricSilenceWarningSeconds",
                 "transcription.engine", "transcription.whisperKitModel",

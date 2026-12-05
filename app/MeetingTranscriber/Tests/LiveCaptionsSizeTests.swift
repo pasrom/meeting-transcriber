@@ -24,13 +24,15 @@ final class LiveCaptionsSizeTests: XCTestCase {
 
     /// The fit relation the doc comments promise, so a preset cannot pair a
     /// font with a panel that clips it: five single-line rows (backend label
-    /// plus two finals plus two hypotheses) at the overlay's real line heights
-    /// (about 1.2 × font size, the label at half that), the 4 pt row spacing
+    /// plus two finals plus two hypotheses) at the tallest row pitch of any
+    /// caption font (the label at about 1.2 × its size), the 4 pt row spacing
     /// and the 2 × 14 pt vertical padding must fit with one wrapped row of
     /// headroom.
-    func testEveryPresetFitsFiveRowsPlusOneWrappedLine() {
+    @MainActor
+    func testEveryPresetFitsFiveRowsPlusOneWrappedLine() throws {
         for size in LiveCaptionsSize.allCases {
-            let row = size.fontSize * 1.2
+            let row = try XCTUnwrap(LiveCaptionsFontDesign.allCases
+                .map { LiveCaptionsOverlay.lineHeight(fontSize: size.fontSize, design: $0) }.max())
             let label = size.labelFontSize * 1.2
             let fiveRows = label + 4 * row + 4 * 4 + 2 * 14
             XCTAssertGreaterThanOrEqual(
