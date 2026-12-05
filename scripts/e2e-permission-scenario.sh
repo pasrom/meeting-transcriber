@@ -60,8 +60,6 @@ RECORDINGS="$HOME/Library/Application Support/MeetingTranscriber/recordings"
 # shellcheck source=lib/gui-scenario.sh
 source "$ROOT/scripts/lib/gui-scenario.sh"
 
-# The bodies of every notification with this title, newest last.
-bodies() { printf '[.notifications[] | select(.title == "%s") | .body]' "$1"; }
 
 # Audio files under the recordings folder newer than the marker.
 new_audio() { find "$RECORDINGS" -newer "$MARK" \( -name '*.wav' -o -name '*.flac' -o -name '*.caf' \) 2>/dev/null; }
@@ -71,8 +69,7 @@ preflight
 echo "  expecting denied: $DENIED; meeting=$MEETING consent=$CONSENT"
 SETTINGS0="$(jstate "$SETTINGS_VISIBLE")"
 WATCH0="$(rpc GET /v1/watch | jq -r .watching)"
-BROWSER0="" OUTPUT0="" SIM_PID="" HOLDER_PID=""
-SWITCH=/opt/homebrew/bin/SwitchAudioSource
+BROWSER0="" SIM_PID="" HOLDER_PID=""
 
 restore() {
     [ -z "$SIM_PID" ] || kill "$SIM_PID" 2>/dev/null || true
@@ -89,7 +86,7 @@ restore() {
         [ "$(ax_value --id watchBrowserToggle --window settings 2>/dev/null)" = "$BROWSER0" ] \
             || gd press --id watchBrowserToggle --window settings >/dev/null 2>&1 || true
     fi
-    [ -z "$OUTPUT0" ] || "$SWITCH" -t output -s "$OUTPUT0" >/dev/null 2>&1 || true
+    restore_output
     if [ "$SETTINGS0" != "true" ]; then rpc POST /action/closeSettings >/dev/null 2>&1 || true; fi
     rm -f "$MARK"
 }
@@ -133,7 +130,7 @@ health_is notifications "$(denied notifications && echo denied || echo authorize
 # buffer on /state records the decision whether or not macOS shows it.
 
 step "'Permission Problem' notification"
-PROBLEM_BODIES="$(bodies "Permission Problem") | join(\"\\n\")"
+PROBLEM_BODIES="$(notification_bodies "Permission Problem") | join(\"\\n\")"
 for pair in "microphone:Microphone" "screen-capture:Screen Recording"; do
     service="${pair%%:*}" name="${pair#*:}"
     if denied "$service"; then
@@ -205,7 +202,7 @@ fi
 step "Record Microphone from the menu"
 gd pick --title 'Record Microphone' >/dev/null
 if denied microphone; then
-    await_pred "$(bodies Error) | any(contains(\"Permission problem: Microphone permission denied\"))" 10 \
+    await_pred "$(notification_bodies Error) | any(contains(\"Permission problem: Microphone permission denied\"))" 10 \
         && pass "refused: 'Permission problem: Microphone permission denied'" || fail "no refusal notification"
     [ "$(jstate .isManualRecording)" = false ] && [ "$(jstate .watchState)" != recording ] \
         && pass "no recording running" || fail "a recording is running"
@@ -224,7 +221,7 @@ else
         rpc_json POST /v1/record '{"action":"stop"}' >/dev/null
         await_state .isManualRecording false 30 && pass "stopped" || fail "did not stop"
     else
-        fail "no recording started; notifications: $(jstate "$(bodies Error) | last")"
+        fail "no recording started; notifications: $(jstate "$(notification_bodies Error) | last")"
     fi
 fi
 rpc POST /action/closeSettings >/dev/null
@@ -255,8 +252,7 @@ if $MEETING; then
         (cd "$ROOT/tools/meeting-simulator" && swift build -c release >"${TMPDIR:-/tmp}/meeting-simulator-build.log" 2>&1) \
             || { tail -20 "${TMPDIR:-/tmp}/meeting-simulator-build.log"; fail "meeting-simulator did not build"; }
     fi
-    OUTPUT0="$("$SWITCH" -t output -c)"
-    "$SWITCH" -t output -s "BlackHole 2ch" >/dev/null
+    route_output_to_blackhole
     rpc_json POST /v1/watch '{"action":"start"}' >/dev/null
     await_state .watchState watching 20 || fail "watching did not start"
     WINDOW="$(jstate .settings.recording.asymmetricSilenceWarningSeconds | cut -d. -f1)"
@@ -269,9 +265,9 @@ if $MEETING; then
     fi
     if denied screen-capture; then WANT_TITLE="Recording: MeetingSimulator Call"
     else WANT_TITLE="Recording: Simulator Meeting | MeetingSimulator"; fi
-    await_pred "$(bodies "Meeting Detected") | last == \"$WANT_TITLE\"" 10 \
+    await_pred "$(notification_bodies "Meeting Detected") | last == \"$WANT_TITLE\"" 10 \
         && pass "Meeting Detected: $WANT_TITLE" \
-        || fail "Meeting Detected: '$(jstate "$(bodies "Meeting Detected") | last")', expected '$WANT_TITLE'"
+        || fail "Meeting Detected: '$(jstate "$(notification_bodies "Meeting Detected") | last")', expected '$WANT_TITLE'"
 
     step "simulated meeting: what the app track hears"
     await_pred '.channelHealth.micSecondsSinceLastEnergy != null' 20 \
@@ -286,7 +282,7 @@ if $MEETING; then
         state_matches '.channelHealth.appSecondsSinceLastBuffer != null and .channelHealth.appSecondsSinceLastEnergy == null' \
             && pass "app buffers arrive and never carried signal" \
             || fail "app channel: $(jstate '.channelHealth | {appSecondsSinceLastBuffer, appSecondsSinceLastEnergy}' | tr -d '\n ')"
-        await_pred "$(bodies "Capture Channel Silent") | length > 0" 10 \
+        await_pred "$(notification_bodies "Capture Channel Silent") | length > 0" 10 \
             && pass "'Capture Channel Silent' posted" || fail "no 'Capture Channel Silent' notification"
     else
         await_pred '.channelHealth.appSecondsSinceLastEnergy != null' 20 \

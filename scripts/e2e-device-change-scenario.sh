@@ -62,7 +62,6 @@ RECORDINGS="$HOME/Library/Application Support/MeetingTranscriber/recordings"
 # shellcheck source=lib/gui-scenario.sh
 source "$ROOT/scripts/lib/gui-scenario.sh"
 AD="$(swift_tool "$ROOT/scripts/audio-device.swift")" || { echo "audio-device.swift did not build"; exit 1; }
-SWITCH=/opt/homebrew/bin/SwitchAudioSource
 BLACKHOLE=BlackHole2ch_UID
 INPUT_A=mt-e2e-input-a INPUT_B=mt-e2e-input-b
 # Seconds of track between two changes: further apart than twice the window
@@ -70,7 +69,7 @@ INPUT_A=mt-e2e-input-a INPUT_B=mt-e2e-input-b
 SPACING=8 WINDOW=2
 WORK="$(mktemp -d)"
 TONE="$WORK/tone.wav"
-PLAYER_PID="" OUTPUT0="" INPUT0="" PINNED_SET=false
+PLAYER_PID="" INPUT0="" PINNED_SET=false
 
 # A 440 Hz tone, 48 kHz stereo 16-bit, long enough for the whole scenario:
 # every exact-zero run in the recorded track is then a capture gap, never a
@@ -117,7 +116,7 @@ restore() {
         "$AD" destroy --uid "$uid" >/dev/null 2>&1 || true
     done
     [ -z "$INPUT0" ] || "$AD" set-default-input --uid "$INPUT0" >/dev/null 2>&1 || true
-    [ -z "$OUTPUT0" ] || "$SWITCH" -t output -s "$OUTPUT0" >/dev/null 2>&1 || true
+    restore_output
     # Takes effect at the next launch; the scenario relaunches before it ends.
     if $PINNED_SET; then defaults delete "$BUNDLE_ID" micDeviceUID >/dev/null 2>&1 || true; fi
     rm -rf "$WORK"
@@ -128,7 +127,6 @@ set +e
 
 preflight
 INPUT0="$("$AD" default-input | sed -n 's/^uid=\([^ ]*\) .*/\1/p')"
-OUTPUT0="$("$SWITCH" -t output -c)"
 step "preconditions"
 [ "$INPUT0" = "$BLACKHOLE" ] && pass "default input is BlackHole 2ch" || fail "default input is '$INPUT0', not BlackHole 2ch"
 # Listed once and checked for content: a failed listing is no absence.
@@ -136,36 +134,24 @@ devs="$("$AD" list)" && grep -qF "uid=$BLACKHOLE " <<<"$devs" && ! grep -qE "uid
     && pass "no test input yet" || fail "a test input is already there, or the devices did not list"
 await_state .settings.recording.micDeviceUID "" 5 && pass "the microphone follows the system default (micDeviceUID empty)" \
     || fail "micDeviceUID is set; the follow part needs it empty"
-"$SWITCH" -t output -s "BlackHole 2ch" >/dev/null
+route_output_to_blackhole
 afplay "$TONE" &
 PLAYER_PID=$!
 
 # Starts a microphone recording and waits until its track carries the tone.
 # Sets STEM (the recording's file stem), MIC (its track) and T_START.
 start_recording() {
-    local mark="$WORK/mark.$1"
-    touch "$mark"
-    T_START="$(now)"
-    rpc_json POST /v1/record '{"action":"start"}' >/dev/null
-    await_state .isManualRecording true 15 || { fail "no recording started"; return 1; }
+    start_mic_recording "$WORK/mark.$1" || return 1
+    pass "recording stem $STEM"
     await_pred '.channelHealth.micSecondsSinceLastEnergy != null and .channelHealth.micSecondsSinceLastEnergy < 1' 15 \
-        && pass "recording, and the microphone hears the tone" || fail "the microphone does not hear the tone"
-    MIC="$(find "$RECORDINGS" -maxdepth 1 -name '*_mic.wav' -newer "$mark" | head -1)"
-    STEM="$(basename "${MIC%_mic.wav}")"
-    [ -n "$STEM" ] && pass "recording stem $STEM" || fail "no _mic.wav appeared in staging"
+        && pass "the microphone hears the tone" || fail "the microphone does not hear the tone"
 }
 
-# Waits until the live track holds SECS seconds: 16 kHz mono 16-bit after the
-# 4 KB header AVAudioFile writes (MicCaptureHandler converts to 16 kHz mono;
-# DualSourceRecorder.emptyTrackBytes). Spaces the changes by audio written,
-# not by a sleep.
+# Waits until the live track holds SECS seconds (track_holds). Spaces the
+# changes by audio written, not by a sleep.
 await_track() {
     poll $(($1 + 30)) "${1}s of audio in the track" track_holds "$1" || fail "the track did not reach ${1}s"
 }
-track_holds() { [ "$(stat -f %z "$MIC")" -ge $((4096 + 32000 * $1)) ]; }
-
-# Seconds since T_START, for the change times track_gaps.py places gaps at.
-since_start() { python3 -c 'import sys; print("%.2f" % (float(sys.argv[1]) - float(sys.argv[2])))' "$(now)" "$T_START"; }
 
 # After a change: the capture is back on a device and delivering, nothing
 # gave up. ChannelSignalAges report seconds since the last buffer and the
@@ -200,7 +186,7 @@ stop_and_take_track() {
     poll 30 "${STEM}_mix.wav in staging" test -f "$RECORDINGS/${STEM}_mix.wav" \
         && cp "$MIC" "$WORK/$1.wav" \
         && pass "took the finished track ${STEM}_mic.wav" || fail "no finished track to check"
-    WALL="$(python3 -c 'import sys; print("%.2f" % (float(sys.argv[1]) - float(sys.argv[2])))' "$T_STOP" "$T_START")"
+    WALL="$(elapsed "$T_START" "$T_STOP")"
 }
 
 # check_track NAME EVENTS: the track lasts WALL within 1 s, the latency of the
@@ -231,7 +217,7 @@ start_recording follow
 add_input "$INPUT_A" && pass "input $INPUT_A added" || fail "input $INPUT_A did not appear"
 await_track "$SPACING"
 mark="$(log_mark)"
-SWITCHED_AT="$(since_start)"
+SWITCHED_AT="$(elapsed "$T_START")"
 set_default_input "$INPUT_A"
 await_log "Mic: default input device changed" "$mark" \
     && pass "logged: Mic: default input device changed" || fail "no default-input change logged"
@@ -252,7 +238,7 @@ expect_capture_continues "$mark"
 step "follow: remove the active input"
 await_track $((SPACING * 2))
 mark="$(log_mark)"
-REMOVED_AT="$(since_start)"
+REMOVED_AT="$(elapsed "$T_START")"
 remove_input "$INPUT_A" && pass "input $INPUT_A destroyed" || fail "input $INPUT_A was not destroyed: $(cat "$WORK/$INPUT_A.log")"
 poll 10 "the default input to fall back to BlackHole" default_input_is "$BLACKHOLE" \
     && pass "default input fell back to BlackHole 2ch" || fail "default input: $("$AD" default-input)"
@@ -323,7 +309,7 @@ if $PINNED; then
     step "pinned: the default input changes"
     await_track "$SPACING"
     mark="$(log_mark)"
-    P_SWITCH1="$(since_start)"
+    P_SWITCH1="$(elapsed "$T_START")"
     set_default_input "$INPUT_B"
     await_log "the pinned engine is not on it, keeping it" "$mark" \
         && pass "logged: kept the pinned engine" || fail "no keep logged for the pinned engine"
@@ -337,7 +323,7 @@ if $PINNED; then
     if $STRICT; then
         step "pinned (strict): a second change, and the track"
         mark2="$(log_mark)"
-        P_SWITCH2="$(since_start)"
+        P_SWITCH2="$(elapsed "$T_START")"
         set_default_input "$BLACKHOLE"
         await_log "the pinned engine is not on it, keeping it" "$mark2" \
             && pass "the second change was kept as well" || fail "the second change was not kept"
