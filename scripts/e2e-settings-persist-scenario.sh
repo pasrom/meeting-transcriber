@@ -2,11 +2,11 @@
 # `check && pass || fail` is safe throughout: pass only prints and returns 0.
 # shellcheck disable=SC2015
 # Unattended scenario against the RUNNING dev app: settings changed through the
-# Settings window survive a restart. One or two controls per tab, of each kind
-# Settings has (switch, menu picker, text field), are changed the way a person
-# changes them, the app is quit from its menu and started again, and every
-# value is read back twice: on /state (the setting the app acts on) and on the
-# control itself (what Settings shows after the relaunch).
+# Settings window survive a restart. One to three controls per tab, of each
+# kind Settings has (switch, menu picker, text field), are changed the way a
+# person changes them, the app is quit from its menu and started again, and
+# every value is read back twice: on /state (the setting the app acts on) and
+# on the control itself (what Settings shows after the relaunch).
 #
 # Made for a throwaway VM (scripts/vm/run-gui-e2e.sh --lane settings-persist):
 # it changes settings and does not put them back.
@@ -14,11 +14,13 @@
 # The changes, each from its default (AppSettings init) to another value:
 #   General        Microsoft Teams switch        /state detection.watchTeams
 #   Audio          Microphone picker             recording.micDeviceUID (BlackHole 2ch)
+#                  Detect Silent Capture Channel recording.perChannelIndicatorEnabled
 #   Transcription  Language picker (WhisperKit)  transcription.whisperLanguage
 #   Speakers       Mic Speaker Name text field   recording.micName
 #                  Keep unnamed meetings for     no /state field: the picker's value
 #   Output         Notes Language picker         protocolGeneration.language
 #                  Include full transcript       output.includeFullTranscriptInProtocol
+#                  AI meeting title switch       output.useAITitleForFilenames
 #   Advanced       Verbose Diagnostic Logging    diagnostics.verboseDiagnostics
 # Persistence: every AppSettings property writes UserDefaults in its didSet
 # (AppSettings.swift), and AppKit's termination path flushes the domain, so a
@@ -29,11 +31,9 @@
 #
 # Controls SwiftUI exposes without a title of their own are found by the label
 # before them (gui-drive.swift --after): an identifier set on a Section is
-# reported on every control inside it, so several of these share one. None of
-# the switches drawn by HelpfulToggle (the ones with a Help badge, such as
-# "Detect Silent Capture Channel") is used: AXPress on them returns success and
-# changes nothing (measured on macOS 27.2 for three of them), so they cannot be
-# driven from outside the process.
+# reported on every control inside it, so several of these share one. The two
+# switches drawn by HelpfulToggle (the ones with a Help badge) are found by
+# their own title instead (--title); docs/architecture/gui-testing.md says why.
 #
 # Usage: bash scripts/e2e-settings-persist-scenario.sh --app PATH [--bundle-id ID]
 #   --app  the installed dev app, relaunched after the quit;
@@ -71,11 +71,13 @@ S=.settings
 # text (AXTextField, typed).
 CHANGES="teams;General;--after;Microsoft Teams;switch;$S.detection.watchTeams;false;0
 microphone;Audio;--after;Microphone;popup;$S.recording.micDeviceUID | startswith(\"BlackHole\");true;BlackHole 2ch
+silentchannel;Audio;--title;Detect Silent Capture Channel;switch;$S.recording.perChannelIndicatorEnabled;false;0
 language;Transcription;--after;Language;popup;$S.transcription.whisperLanguage;en;English
 micname;Speakers;--id;micNameField;text;$S.recording.micName;Speaker B;Speaker B
 stale;Speakers;--id;staleNamingTimeoutPicker;popup;;7 days;7 days
 notes;Output;--after;Notes Language;popup;$S.protocolGeneration.language;English;English
 fulltext;Output;--after;Include full transcript;switch;$S.output.includeFullTranscriptInProtocol;false;0
+aititle;Output;--title;Name files with AI meeting title;switch;$S.output.useAITitleForFilenames;true;1
 verbose;Advanced;--after;Verbose Diagnostic Logging;switch;$S.diagnostics.verboseDiagnostics;true;1"
 UNCHANGED="$S.output.saveRawTranscriptSeparately"
 
