@@ -2,6 +2,13 @@ import AudioTapLib
 
 /// Recording audio sinks forwarding each channel to its caption and language-probe feeds.
 extension LiveTranscriptionController {
+    /// Drops capture before every feed, so no caption model runs while paused.
+    func setPaused(_ paused: Bool) {
+        for feed in [micFeed, appFeed, micProbeFeed, appProbeFeed] {
+            feed.setPaused(paused)
+        }
+    }
+
     /// Mic-channel live sink. Hand this to `DualSourceRecorder.micLiveSink`
     /// before `recorder.start(...)`. Buffers arrive on the AVAudioEngine tap
     /// thread; the closure yields into the channel's bounded feed and returns

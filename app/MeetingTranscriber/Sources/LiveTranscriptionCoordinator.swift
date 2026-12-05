@@ -32,6 +32,9 @@ final class LiveTranscriptionCoordinator {
     /// Where the current controller's model warm-up stands; `.idle` without one.
     private(set) var warmup: LiveCaptionsWarmup = .idle
 
+    /// Whether the current controller drops its caption audio (`applyPause`).
+    private(set) var captionsPaused = false
+
     /// Whether the prepared controller's captions run on the active engine.
     private(set) var captionsUseEngine = false
 
@@ -64,6 +67,9 @@ final class LiveTranscriptionCoordinator {
     private let echoCancellationEnabled: () -> Bool
     /// Read at each recording start: whether to write that recording's live transcript file.
     private let transcriptFileEnabled: () -> Bool
+    /// Whether the caption bar may show; with it hidden and no transcript file open,
+    /// nothing reads the captions, so the recording's caption audio is paused.
+    private let overlayEnabled: () -> Bool
     private let transcriptDirectory: URL
     /// Whether a recorder `attachSinks` prepared for is running, read once its start ran.
     private let recorderStarted: @MainActor (DualSourceRecorder) -> Bool
@@ -103,6 +109,7 @@ final class LiveTranscriptionCoordinator {
         echoCancellationEnabled: @escaping () -> Bool = { false },
         transcriptFileEnabled: @escaping () -> Bool = { false },
         transcriptDirectory: URL = AppPaths.liveTranscriptsDir,
+        overlayEnabled: @escaping () -> Bool = { true },
         recorderStarted: @escaping @MainActor (DualSourceRecorder) -> Bool = LiveTranscriptionCoordinator.isRunning,
         makeController: @escaping ControllerFactory = LiveTranscriptionCoordinator.makeDefaultController,
         warmupQueue: ModelWarmupQueue = ModelWarmupQueue(),
@@ -114,6 +121,7 @@ final class LiveTranscriptionCoordinator {
         self.verboseDiagnostics = verboseDiagnostics
         self.echoCancellationEnabled = echoCancellationEnabled
         self.transcriptFileEnabled = transcriptFileEnabled
+        self.overlayEnabled = overlayEnabled
         self.transcriptDirectory = transcriptDirectory
         self.recorderStarted = recorderStarted
         self.makeController = makeController
@@ -169,6 +177,7 @@ final class LiveTranscriptionCoordinator {
         self.engineProvider = engineProvider
         self.isRecording = isRecording
         prewarmAndObserve()
+        observeOverlay()
     }
 
     /// Install mic + app live sinks onto `recorder` when captions are eligible.
@@ -199,6 +208,8 @@ final class LiveTranscriptionCoordinator {
         attachInFlight = true
         defer { attachInFlight = false }
         await controller.prepareForNextRecording()
+        // After the reset, which opens this recording's transcript file.
+        applyPause()
         recorder.micLiveSink = controller.micSink
         recorder.appLiveSink = controller.appSink
         // A recorder whose start throws never reaches `.recording`, so no stop-time
@@ -255,6 +266,30 @@ final class LiveTranscriptionCoordinator {
     private func prewarmAndObserve() {
         prewarmIfEligible()
         observeSettings()
+    }
+
+    /// Pause the current controller's caption audio while nothing reads it. Also called
+    /// between recordings, where no audio flows; the next `attachSinks` decides again.
+    private func applyPause() {
+        guard let controller else { return }
+        let paused = !overlayEnabled() && controller.transcriptFile == nil
+        controller.setPaused(paused)
+        guard paused != captionsPaused else { return }
+        captionsPaused = paused
+        logger.notice("Live captions \(paused ? "paused: overlay hidden, no transcript file" : "resumed", privacy: .public)")
+    }
+
+    /// Re-apply the pause on each overlay toggle, kept apart from `observeSettings`,
+    /// whose changes rebuild the controller.
+    private func observeOverlay() {
+        withObservationTracking {
+            _ = overlayEnabled()
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.applyPause()
+                self?.observeOverlay()
+            }
+        }
     }
 
     /// Arm a one-shot `withObservationTracking` watcher on the toggle + engine

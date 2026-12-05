@@ -266,7 +266,7 @@ final class AppState {
             verboseDiagnostics: { [settings] in settings.verboseDiagnostics },
             echoCancellationEnabled: { [settings] in settings.echoCancellationEnabled },
             transcriptFileEnabled: { [settings] in settings.liveTranscriptFileEnabled }, transcriptDirectory: liveTranscriptDirectory,
-            makeController: liveControllerFactory, warmupQueue: warmupQueue,
+            overlayEnabled: { [settings] in settings.liveCaptionsOverlayEnabled }, makeController: liveControllerFactory, warmupQueue: warmupQueue,
         )
         self.watching = WatchingController(
             settings: settings,
@@ -466,7 +466,7 @@ final class AppState {
     /// available per the shared gate (master toggle on, and either the engine
     /// implements `transcribeSamples` or a language-driven streaming backend
     /// is selected) AND an actual recording is in progress AND the overlay
-    /// toggle is on. Overlay visibility is UI-only; the pipeline still runs.
+    /// toggle is on. A hidden bar can also pause the captions (`LiveTranscriptionCoordinator.applyPause`).
     var shouldShowLiveCaptions: Bool {
         LiveCaptionsGate.overlayVisible(
             liveEnabled: settings.liveTranscriptionEnabled,

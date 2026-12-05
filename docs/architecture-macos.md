@@ -672,8 +672,9 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 Optional in-meeting caption overlay, "Enable live transcription during recording" in Settings →
 Transcription (`AppSettings.liveTranscriptionEnabled`, off by default; enabling downloads a ~0.6 GB
 model on first use behind a consent alert). Nested "Show caption overlay"
-(`AppSettings.liveCaptionsOverlayEnabled`, default on) hides `LiveCaptionsOverlay` without
-stopping the pipeline; `LiveCaptionsState` and `/state.liveCaptions` keep updating.
+(`AppSettings.liveCaptionsOverlayEnabled`, default on) hides `LiveCaptionsOverlay`; with no live
+transcript file open as well, the recording's caption audio is paused before any model runs
+(see `docs/architecture/transcription.md`).
 
 `LiveCaptionsGate.strategy(liveEnabled:engineLanguage:engineSupportsLive:)` is the pure decision
 function — shared by `AppState`, `LiveTranscriptionCoordinator`, and `LiveTranscriptionController`
