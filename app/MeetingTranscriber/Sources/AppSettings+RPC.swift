@@ -34,6 +34,13 @@
                 watchTeams: watchTeams,
                 watchZoom: watchZoom,
                 watchWebex: watchWebex,
+                watchWeChat: watchWeChat,
+                watchTencentMeeting: watchTencentMeeting,
+                watchFaceTime: watchFaceTime,
+                watchWhatsApp: watchWhatsApp,
+                watchSlack: watchSlack,
+                watchBrowserMeetings: watchBrowserMeetings,
+                watchCustomApps: watchCustomApps,
                 autoWatch: autoWatch,
                 pollIntervalSeconds: pollInterval,
             )

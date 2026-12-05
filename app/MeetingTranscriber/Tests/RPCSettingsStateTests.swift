@@ -110,6 +110,52 @@
             XCTAssertFalse(s.transcription.unloadModelsWhenIdle)
         }
 
+        // MARK: - Every watch switch is reported
+
+        /// Every Apps to Watch switch in Settings > General reaches the wire
+        /// with the value the user set, so a driver can assert a toggle through
+        /// `/state` instead of the toggle's own AX value. Read from the encoded
+        /// JSON, the shape a client sees. All of these default to off, and the
+        /// custom list to empty. Each switch is turned on alone and checked
+        /// against all the others, then turned off again: a projection that
+        /// hardcodes the default fails, and so does one that reads a switch
+        /// from another switch's setting.
+        func test_snapshot_detection_reportsEveryWatchSwitch() throws {
+            let switches: [(key: String, path: ReferenceWritableKeyPath<AppSettings, Bool>)] = [
+                ("watchWeChat", \.watchWeChat),
+                ("watchTencentMeeting", \.watchTencentMeeting),
+                ("watchFaceTime", \.watchFaceTime),
+                ("watchWhatsApp", \.watchWhatsApp),
+                ("watchSlack", \.watchSlack),
+                ("watchBrowserMeetings", \.watchBrowserMeetings),
+            ]
+            func detection() throws -> [String: Any] {
+                let data = try JSONEncoder().encode(settings.rpcSettingsSnapshot())
+                let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                return try XCTUnwrap(object["detection"] as? [String: Any])
+            }
+
+            let before = try detection()
+            for (key, _) in switches {
+                XCTAssertEqual(before[key] as? Bool, false, key)
+            }
+            XCTAssertEqual(before["watchCustomApps"] as? [String], [])
+
+            let s: AppSettings = try XCTUnwrap(settings)
+            for (onKey, path) in switches {
+                s[keyPath: path] = true
+                let reported = try detection()
+                for (key, _) in switches {
+                    XCTAssertEqual(reported[key] as? Bool, key == onKey, "\(key) with only \(onKey) on")
+                }
+                s[keyPath: path] = false
+                XCTAssertEqual(try detection()[onKey] as? Bool, false, "\(onKey) turned off again")
+            }
+
+            settings.watchCustomApps = ["com.example.callapp", "com.example.other"]
+            XCTAssertEqual(try detection()["watchCustomApps"] as? [String], ["com.example.callapp", "com.example.other"])
+        }
+
         // MARK: - Enum raw-value mapping is pinned
 
         func test_snapshot_enumRawValuesMatchSourceEnums() {
@@ -275,6 +321,9 @@
 
             let allowlist: Set = [
                 "detection.watchTeams", "detection.watchZoom", "detection.watchWebex",
+                "detection.watchWeChat", "detection.watchTencentMeeting", "detection.watchFaceTime",
+                "detection.watchWhatsApp", "detection.watchSlack", "detection.watchBrowserMeetings",
+                "detection.watchCustomApps",
                 "detection.autoWatch", "detection.pollIntervalSeconds",
                 "recording.endGraceSeconds", "recording.noMic", "recording.recordOnly",
                 "recording.micDeviceUID", "recording.micName",
