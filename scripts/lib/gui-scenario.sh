@@ -151,6 +151,36 @@ now() { python3 -c 'import time; print("%.3f" % time.time())'; }
 
 ax_value() { gd value "$@" | sed -n 's/^value=//p'; }
 
+# shellcheck disable=SC2034  # read by the scenarios
+SETTINGS_VISIBLE='[.windows[] | select(.id=="settings") | .isVisible] | first // false'
+# Opens Settings from the menu bar extra's menu and waits for its window.
+open_settings() {
+    gd pick --title 'Settings...' >/dev/null && gd wait-window settings --timeout 10 >/dev/null
+}
+
+# panel_go_to PATH: in the open panel on screen, Go to Folder to PATH and wait
+# until Open is enabled. The one step that needs HID key events and the app
+# frontmost: the panel takes Cmd-Shift-G only through the HID tap. Prints why
+# and returns 1 when the sheet or Open does not come.
+panel_go_to() {
+    gd key --key g --mods cmd,shift --front --global >/dev/null
+    gd wait-element --id PathTextField --window open-panel --timeout 5 >/dev/null \
+        || { echo "  no Go to Folder sheet"; return 1; }
+    gd set-value --id PathTextField --window open-panel --value "$1" >/dev/null
+    gd wait-value --id PathTextField --window open-panel --value "$1" --timeout 5 >/dev/null
+    # Return closes the sheet and selects the item, which enables Open.
+    gd key --key return --front --global >/dev/null
+    gd wait-element --id PathTextField --window open-panel --gone --timeout 5 >/dev/null
+    gd wait-value --id OKButton --window open-panel --enabled true --timeout 5 >/dev/null \
+        || { echo "  Open never enabled for $1"; return 1; }
+}
+# panel_choose PATH: panel_go_to, then Open, and the wait for the panel to close.
+panel_choose() {
+    panel_go_to "$1" || return 1
+    gd press --id OKButton --window open-panel >/dev/null
+    gd wait-window open-panel --gone --timeout 10 >/dev/null || { echo "  the panel stayed open"; return 1; }
+}
+
 # Exits 3 unless this process may use Accessibility, 1 unless the app answers
 # and shows its menu bar extra.
 preflight() {

@@ -63,7 +63,6 @@ template_rows() { gd tree --window settings | grep -c 'id=protocolTemplateEdit\.
 preflight
 
 AUTO0="$(jstate .settings.detection.autoWatch)"
-SETTINGS_VISIBLE='[.windows[] | select(.id=="settings") | .isVisible] | first // false'
 JOBS='.pipeline.activeJobCount + .pipeline.waitingJobCount'
 SETTINGS0="$(jstate "$SETTINGS_VISIBLE")"
 EXTRA0=""
@@ -175,18 +174,7 @@ gd pick --title 'Process Audio/Video Files...' >/dev/null
 if gd wait-window open-panel --timeout 5 >/dev/null; then
     pass "open panel shown (modal AXDialog)"
     [ "$(rpc GET /healthz)" = "ok" ] && pass "RPC still answers during runModal" || fail "RPC blocked during runModal"
-    # The one step that needs the app frontmost and HID key events.
-    gd key --key g --mods cmd,shift --front --global >/dev/null
-    if gd wait-element --id PathTextField --window open-panel --timeout 5 >/dev/null; then
-        gd set-value --id PathTextField --window open-panel --value "$FIXTURE" >/dev/null
-        gd wait-value --id PathTextField --window open-panel --value "$FIXTURE" --timeout 5 >/dev/null
-        gd key --key return --front --global >/dev/null
-        # Return closes the Go to Folder sheet and selects the file, which
-        # enables Open.
-        gd wait-element --id PathTextField --window open-panel --gone --timeout 5 >/dev/null
-        gd wait-value --id OKButton --window open-panel --enabled true --timeout 5 \
-            && pass "fixture selected, Open enabled" || fail "Open not enabled after Go to Folder"
-    else fail "Go to Folder sheet did not open"; fi
+    panel_go_to "$FIXTURE" && pass "fixture selected, Open enabled" || fail "Go to Folder did not select the fixture"
     gd answer --button Cancel --window open-panel >/dev/null
     gd wait-window open-panel --gone --timeout 5 >/dev/null && pass "picker cancelled" || fail "picker still open"
 else fail "open panel did not appear"; fi

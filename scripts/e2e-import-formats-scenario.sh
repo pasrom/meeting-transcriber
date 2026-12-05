@@ -75,23 +75,11 @@ job_terminal() {
     [ "$JOB_STATE" = "done" ] || [ "$JOB_STATE" = error ]
 }
 
-# Imports PATH through the menu and the open panel: Go to Folder (the one
-# step that needs HID key events and the app frontmost, see
-# scripts/e2e-gui-scenario.sh) to the file, then Open.
+# Imports PATH through the menu and the open panel (panel_choose).
 import_via_panel() {
-    local path="$1"
     gd pick --title 'Process Audio/Video Files...' >/dev/null
     gd wait-window open-panel --timeout 10 >/dev/null || { echo "  no open panel"; return 1; }
-    gd key --key g --mods cmd,shift --front --global >/dev/null
-    gd wait-element --id PathTextField --window open-panel --timeout 5 >/dev/null || { echo "  no Go to Folder sheet"; return 1; }
-    gd set-value --id PathTextField --window open-panel --value "$path" >/dev/null
-    gd wait-value --id PathTextField --window open-panel --value "$path" --timeout 5 >/dev/null
-    gd key --key return --front --global >/dev/null
-    gd wait-element --id PathTextField --window open-panel --gone --timeout 5 >/dev/null
-    gd wait-value --id OKButton --window open-panel --enabled true --timeout 5 >/dev/null \
-        || { echo "  Open never enabled for $path"; return 1; }
-    gd press --id OKButton --window open-panel >/dev/null
-    gd wait-window open-panel --gone --timeout 10 >/dev/null || { echo "  the panel stayed open"; return 1; }
+    panel_choose "$1"
 }
 
 preflight
