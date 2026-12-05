@@ -80,10 +80,12 @@ restore() {
     if [ "$(rpc GET /v1/watch 2>/dev/null | jq -r .watching 2>/dev/null)" != "$WATCH0" ]; then
         rpc_json POST /v1/watch "{\"action\":\"$([ "$WATCH0" = true ] && echo start || echo stop)\"}" >/dev/null 2>&1 || true
     fi
-    if [ -n "$BROWSER0" ]; then
+    if [ "$BROWSER0" = true ] || [ "$BROWSER0" = false ]; then
+        # Step 7 closed Settings after turning the switch on.
+        open_settings >/dev/null 2>&1 || true
         gd select-row --title General --window settings >/dev/null 2>&1 || true
         gd wait-element --id watchBrowserToggle --window settings --timeout 5 >/dev/null 2>&1 || true
-        [ "$(ax_value --id watchBrowserToggle --window settings 2>/dev/null)" = "$BROWSER0" ] \
+        [ "$(jstate .settings.detection.watchBrowserMeetings 2>/dev/null)" = "$BROWSER0" ] \
             || gd press --id watchBrowserToggle --window settings >/dev/null 2>&1 || true
     fi
     restore_output
@@ -310,8 +312,11 @@ if $CONSENT; then
     open_settings || fail "Settings window did not open"
     gd select-row --title General --window settings >/dev/null
     gd wait-element --id watchBrowserToggle --window settings --timeout 5 >/dev/null
-    BROWSER0="$(ax_value --id watchBrowserToggle --window settings)"
-    [ "$BROWSER0" = 1 ] || gd press --id watchBrowserToggle --window settings >/dev/null
+    # The setting itself, not the control: a failed AX read would leave the
+    # starting value empty, and the switch pressed but never put back.
+    BROWSER0="$(jstate .settings.detection.watchBrowserMeetings)"
+    [ "$BROWSER0" = true ] || [ "$BROWSER0" = false ] || fail "/state did not report watchBrowserMeetings"
+    [ "$BROWSER0" = false ] && gd press --id watchBrowserToggle --window settings >/dev/null
     gd wait-value --id watchBrowserToggle --window settings --value 1 --timeout 5 >/dev/null \
         && pass "Browser Web Meetings on" || fail "Browser Web Meetings did not turn on"
     HEADLINE="Browser meetings cannot be recorded."
