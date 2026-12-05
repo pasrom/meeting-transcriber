@@ -148,6 +148,63 @@ quit_app_from_menu() {
 }
 # A float clock for durations; bash 3.2 counts whole seconds only.
 now() { python3 -c 'import time; print("%.3f" % time.time())'; }
+# elapsed FROM [TO]: seconds from one now() reading to another, or to now.
+elapsed() { awk -v a="$1" -v b="${2:-$(now)}" 'BEGIN { printf "%.2f\n", b - a }'; }
+
+# The notification bodies posted with TITLE since this launch, as a jq
+# expression on /state, newest last.
+notification_bodies() { printf '[.notifications[] | select(.title == "%s") | .body]' "$1"; }
+
+# shellcheck disable=SC2034  # read by the scenarios
+PIPELINE_IDLE='.pipeline.activeJobCount == 0 and .pipeline.waitingJobCount == 0 and .pipeline.pendingNamingJobCount == 0'
+# Skips speaker naming when a job waits for it (/action/skipNaming), so a
+# scenario drives the jobs it causes to their end unattended.
+skip_pending_naming() {
+    if state_matches '.pipeline.pendingNamingJobCount > 0'; then rpc POST /action/skipNaming >/dev/null; fi
+}
+
+# A microphone track is 16 kHz mono 16-bit (MicCaptureHandler converts to
+# 16 kHz mono): 32000 bytes a second after the 4 KB header AVAudioFile writes
+# (DualSourceRecorder.emptyTrackBytes).
+TRACK_HEADER_BYTES=4096 TRACK_BYTES_PER_SECOND=32000
+# start_mic_recording MARK: starts a microphone recording and waits for its
+# _mic.wav in $RECORDINGS (newer than the file MARK, which it creates). Sets
+# T_START, MIC and STEM; the caller waits for what the track has to hold.
+# shellcheck disable=SC2034  # T_START and STEM are read by the scenarios
+start_mic_recording() {
+    STEM="" MIC=""
+    touch "$1"
+    T_START="$(now)"
+    rpc_json POST /v1/record '{"action":"start"}' >/dev/null
+    await_state .isManualRecording true 15 || { fail "no recording started"; return 1; }
+    poll 10 "the recording's _mic.wav" new_mic_track "$1" || { fail "no _mic.wav appeared in staging"; return 1; }
+    STEM="$(basename "${MIC%_mic.wav}")"
+}
+new_mic_track() { MIC="$(find "$RECORDINGS" -maxdepth 1 -name '*_mic.wav' -newer "$1" | head -1)"; [ -n "$MIC" ]; }
+# track_holds SECS: the track at MIC holds SECS seconds of audio.
+track_holds() { [ "$(stat -f %z "$MIC")" -ge $((TRACK_HEADER_BYTES + TRACK_BYTES_PER_SECOND * $1)) ]; }
+
+# wav_head SRC DST SECS: the first SECS seconds of the WAV SRC, as DST.
+wav_head() {
+    python3 -c '
+import sys, wave
+with wave.open(sys.argv[1], "rb") as r:
+    p = r.getparams(); f = r.readframes(int(p.framerate * float(sys.argv[3])))
+with wave.open(sys.argv[2], "wb") as w:
+    w.setparams(p); w.writeframes(f)
+' "$1" "$2" "$3"
+}
+
+# The guest's output into BlackHole 2ch, whose input is the microphone the app
+# records, so what a scenario plays is what the microphone hears.
+# restore_output, from the scenario's EXIT trap, puts the device back.
+SWITCH=/opt/homebrew/bin/SwitchAudioSource
+OUTPUT0=""
+route_output_to_blackhole() {
+    OUTPUT0="$("$SWITCH" -t output -c)"
+    "$SWITCH" -t output -s "BlackHole 2ch" >/dev/null
+}
+restore_output() { [ -z "$OUTPUT0" ] || "$SWITCH" -t output -s "$OUTPUT0" >/dev/null 2>&1 || true; }
 
 ax_value() { gd value "$@" | sed -n 's/^value=//p'; }
 

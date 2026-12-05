@@ -66,11 +66,11 @@ has_job() { [ -n "$(job_id "$1")" ]; }
 words() { wc -w <"$1" | tr -d ' '; }
 job() { rpc GET "/v1/jobs/$1"; }
 
-# Speaker naming is skipped as it comes up (/action/skipNaming); the job's
-# own state on GET /v1/jobs/<id> is the end condition (done or error).
+# Speaker naming is skipped as it comes up; the job's own state on
+# GET /v1/jobs/<id> is the end condition (done or error).
 JOB_STATE=""
 job_terminal() {
-    if state_matches '.pipeline.pendingNamingJobCount > 0'; then rpc POST /action/skipNaming >/dev/null; fi
+    skip_pending_naming
     JOB_STATE="$(job "$1" | jq -r '.state // empty' 2>/dev/null)"
     [ "$JOB_STATE" = "done" ] || [ "$JOB_STATE" = error ]
 }
@@ -84,7 +84,7 @@ import_via_panel() {
 
 preflight
 step "preconditions"
-await_pred '.pipeline.activeJobCount == 0 and .pipeline.waitingJobCount == 0 and .pipeline.pendingNamingJobCount == 0' 10 \
+await_pred "$PIPELINE_IDLE" 10 \
     && pass "the pipeline is idle" || fail "the pipeline is busy before the scenario"
 command -v afconvert >/dev/null && pass "afconvert present" || fail "no afconvert in the guest"
 if command -v ffmpeg >/dev/null; then echo "  note: ffmpeg is present ($(command -v ffmpeg)); the error case may read differently"; fi
@@ -96,13 +96,7 @@ if command -v ffmpeg >/dev/null; then echo "  note: ffmpeg is present ($(command
 # after its file's stem, PipelineController.enqueueFiles).
 
 step "make the fixtures"
-python3 -c '
-import sys, wave
-with wave.open(sys.argv[1], "rb") as r:
-    p = r.getparams(); f = r.readframes(p.framerate * int(sys.argv[3]))
-with wave.open(sys.argv[2], "wb") as w:
-    w.setparams(p); w.writeframes(f)
-' "$FIXTURE" "$WORK/import_wav_16k_mono.wav" "$SECS"
+wav_head "$FIXTURE" "$WORK/import_wav_16k_mono.wav" "$SECS"
 # name<TAB>afconvert arguments: container, data format, channels
 FORMATS="import_wav_44k_stereo.wav	-f WAVE -d LEI16@44100 -c 2
 import_wav_48k_float.wav	-f WAVE -d LEF32@48000 -c 2

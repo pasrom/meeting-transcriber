@@ -68,13 +68,12 @@ FIXTURE="$ROOT/app/MeetingTranscriber/Tests/Fixtures/two_speakers_de.wav"
 NOTICE_TITLE="Meeting Transcriber was not running"
 # shellcheck source=lib/gui-scenario.sh
 source "$ROOT/scripts/lib/gui-scenario.sh"
-SWITCH=/opt/homebrew/bin/SwitchAudioSource
 WORK="$(mktemp -d)"
-PLAYER_PID="" OUTPUT0=""
+PLAYER_PID=""
 
 restore() {
     [ -z "$PLAYER_PID" ] || kill "$PLAYER_PID" 2>/dev/null || true
-    [ -z "$OUTPUT0" ] || "$SWITCH" -t output -s "$OUTPUT0" >/dev/null 2>&1 || true
+    restore_output
     if [ -n "$(app_pids)" ] && [ "$(jstate .isManualRecording 2>/dev/null)" = true ]; then
         rpc_json POST /v1/record '{"action":"stop"}' >/dev/null 2>&1 || true
     fi
@@ -91,35 +90,23 @@ snapshot_has() { snapshot_jobs | grep -q "^$1	"; }
 job_field() { snapshot_jobs | awk -F'\t' -v t="$1" -v f="$2" '$1 == t { print $f; exit }'; }
 # The staged files of one recording, for a failure message.
 staged() { (cd "$RECORDINGS" && echo "$1"*); }
-# The notification bodies posted with TITLE since this launch.
-notice_bodies() { printf '[.notifications[] | select(.title == "%s") | .body]' "$1"; }
-
-# Drives every job of the queue to its end: speaker naming is skipped
-# (/action/skipNaming), the rest is the pipeline's own work.
+# Drives every job of the queue to its end: speaker naming is skipped, the
+# rest is the pipeline's own work.
 pipeline_idle() {
-    if state_matches '.pipeline.pendingNamingJobCount > 0'; then rpc POST /action/skipNaming >/dev/null; fi
-    state_matches '.pipeline.isProcessing == false and .pipeline.activeJobCount == 0 and .pipeline.waitingJobCount == 0 and .pipeline.pendingNamingJobCount == 0'
+    skip_pending_naming
+    state_matches ".pipeline.isProcessing == false and $PIPELINE_IDLE"
 }
 # A wait of minutes: polled once a second, not at POLL_INTERVAL.
 drain() { POLL_INTERVAL=1 poll "${1:-300}" "the pipeline to finish every job" pipeline_idle; }
 
-# Starts a microphone recording and waits until its track holds SECS seconds:
-# 16 kHz mono 16-bit (MicCaptureHandler converts to 16 kHz mono), so
-# 32000 bytes a second after the 4 KB header AVAudioFile writes
-# (DualSourceRecorder.emptyTrackBytes). Sets STEM and T_START.
+# Starts a microphone recording and waits until its track holds SECS seconds
+# (track_holds). Sets STEM, MIC and T_START.
 record_for() {
-    local secs="$1" mark="$WORK/mark.$RANDOM"
-    touch "$mark"
-    T_START="$(now)"
-    rpc_json POST /v1/record '{"action":"start"}' >/dev/null
-    await_state .isManualRecording true 15 || { fail "no recording started"; return 1; }
-    poll 10 "the recording's _mic.wav" new_mic_track "$mark" || { fail "no _mic.wav appeared"; return 1; }
-    STEM="$(basename "${MIC%_mic.wav}")"
+    local secs="$1"
+    start_mic_recording "$WORK/mark.$RANDOM" || return 1
     poll $((secs + 20)) "${secs}s of audio in ${STEM}_mic.wav" track_holds "$secs" \
         && pass "recording $STEM holds ${secs}s" || fail "the track did not grow to ${secs}s"
 }
-new_mic_track() { MIC="$(find "$RECORDINGS" -maxdepth 1 -name '*_mic.wav' -newer "$1" | head -1)"; [ -n "$MIC" ]; }
-track_holds() { [ "$(stat -f %z "$MIC")" -ge $((4096 + 32000 * $1)) ]; }
 
 # Seconds of PCM in a WAV whose header a crash may have left unfinalized: from
 # the start of its data chunk to the end of the file, at the rate and frame
@@ -144,7 +131,7 @@ sys.exit(1)
 
 preflight
 step "preconditions"
-await_pred '.pipeline.activeJobCount == 0 and .pipeline.waitingJobCount == 0 and .pipeline.pendingNamingJobCount == 0' 10 \
+await_pred "$PIPELINE_IDLE" 10 \
     && pass "the pipeline is idle" || fail "the pipeline is busy before the scenario"
 [ -f "$LIVENESS" ] && pass "liveness marker present while running (LivenessMarker.arm)" \
     || fail "no liveness marker at $LIVENESS"
@@ -152,8 +139,7 @@ if $FIRST; then
     [ ! -f "$LEDGER" ] && pass "no processed-recordings ledger yet: a fresh install" \
         || fail "--first-recording needs a clone where no job ever finished"
 fi
-OUTPUT0="$("$SWITCH" -t output -c)"
-"$SWITCH" -t output -s "BlackHole 2ch" >/dev/null
+route_output_to_blackhole
 ( while :; do afplay "$FIXTURE"; done ) &
 PLAYER_PID=$!
 
@@ -188,7 +174,7 @@ if ! $FIRST; then
     # The permission check runs after launch, well after the notice would be
     # posted (in MeetingTranscriberApp.init): the barrier for "nothing posted".
     await_pred '.permissionHealth.microphone != "unknown"' 30
-    state_matches "$(notice_bodies "$NOTICE_TITLE") | length == 0" \
+    state_matches "$(notification_bodies "$NOTICE_TITLE") | length == 0" \
         && pass "no '$NOTICE_TITLE' notice" || fail "a clean quit was reported as an unclean exit"
     mark="$(log_mark)"
     rpc_json POST /v1/watch '{"action":"start"}' >/dev/null
@@ -242,7 +228,7 @@ fi
     || fail "staging: $(staged "$STEM")"
 [ -f "$LIVENESS" ] && pass "the liveness marker survived the kill" || fail "no liveness marker after a kill"
 GOT="$(pcm_seconds "$RECORDINGS/${STEM}_mic.wav")"
-WALL="$(python3 -c 'import sys; print("%.2f" % (float(sys.argv[1]) - float(sys.argv[2])))' "$T_KILL" "$T_START")"
+WALL="$(elapsed "$T_START" "$T_KILL")"
 python3 -c 'import sys; g, w = map(float, sys.argv[1:]); sys.exit(0 if w - 2 <= g <= w + 0.5 else 1)' "$GOT" "$WALL" \
     && pass "the track holds ${GOT}s of the ${WALL}s from start request to kill" \
     || fail "the track holds ${GOT}s of ${WALL}s"
@@ -258,13 +244,7 @@ kill "$PLAYER_PID" 2>/dev/null; PLAYER_PID=""
 # finish fast.
 
 if ! $FIRST; then
-    python3 -c '
-import sys, wave
-with wave.open(sys.argv[1], "rb") as r:
-    p = r.getparams(); f = r.readframes(p.framerate * 6)
-with wave.open(sys.argv[2], "wb") as w:
-    w.setparams(p); w.writeframes(f)
-' "$FIXTURE" "$WORK/cut.wav"
+    wav_head "$FIXTURE" "$WORK/cut.wav" 6
     for s in 19990101_000001 19990101_000002; do
         for t in app mic mix; do cp "$WORK/cut.wav" "$RECORDINGS/${s}_$t.wav"; done
     done
@@ -291,8 +271,8 @@ fi
 step "relaunch after the kill"
 mark="$(log_mark)"
 launch_app && pass "relaunched" || fail "the app does not answer"
-await_pred "$(notice_bodies "$NOTICE_TITLE") | any(startswith(\"It stopped without quitting at about \"))" 10 \
-    && pass "notice: $NOTICE_TITLE: $(jstate "$(notice_bodies "$NOTICE_TITLE") | last")" \
+await_pred "$(notification_bodies "$NOTICE_TITLE") | any(startswith(\"It stopped without quitting at about \"))" 10 \
+    && pass "notice: $NOTICE_TITLE: $(jstate "$(notification_bodies "$NOTICE_TITLE") | last")" \
     || fail "no '$NOTICE_TITLE' notice"
 log_has "previous_run_ended_without_quit" "$mark" && pass "logged: previous_run_ended_without_quit" \
     || fail "previous_run_ended_without_quit not logged"
