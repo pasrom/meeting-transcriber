@@ -32,6 +32,12 @@ final class LiveTranscriptionCoordinator {
     /// Where the current controller's model warm-up stands; `.idle` without one.
     private(set) var warmup: LiveCaptionsWarmup = .idle
 
+    /// Whether the current recording's captions are paused (`applyPause`); false between recordings.
+    private(set) var captionsPaused = false
+
+    /// Whether sinks are attached to a recording: set by `attachSinks`, cleared by `endRecordingPause()`.
+    private var isRecordingActive = false
+
     /// Whether the prepared controller's captions run on the active engine.
     private(set) var captionsUseEngine = false
 
@@ -64,6 +70,9 @@ final class LiveTranscriptionCoordinator {
     private let echoCancellationEnabled: () -> Bool
     /// Read at each recording start: whether to write that recording's live transcript file.
     private let transcriptFileEnabled: () -> Bool
+    /// Whether the caption bar may show; with it hidden and no transcript file open,
+    /// nothing reads the captions, so the recording's caption audio is paused.
+    private let overlayEnabled: () -> Bool
     private let transcriptDirectory: URL
     /// Whether a recorder `attachSinks` prepared for is running, read once its start ran.
     private let recorderStarted: @MainActor (DualSourceRecorder) -> Bool
@@ -103,6 +112,7 @@ final class LiveTranscriptionCoordinator {
         echoCancellationEnabled: @escaping () -> Bool = { false },
         transcriptFileEnabled: @escaping () -> Bool = { false },
         transcriptDirectory: URL = AppPaths.liveTranscriptsDir,
+        overlayEnabled: @escaping () -> Bool = { true },
         recorderStarted: @escaping @MainActor (DualSourceRecorder) -> Bool = LiveTranscriptionCoordinator.isRunning,
         makeController: @escaping ControllerFactory = LiveTranscriptionCoordinator.makeDefaultController,
         warmupQueue: ModelWarmupQueue = ModelWarmupQueue(),
@@ -114,6 +124,7 @@ final class LiveTranscriptionCoordinator {
         self.verboseDiagnostics = verboseDiagnostics
         self.echoCancellationEnabled = echoCancellationEnabled
         self.transcriptFileEnabled = transcriptFileEnabled
+        self.overlayEnabled = overlayEnabled
         self.transcriptDirectory = transcriptDirectory
         self.recorderStarted = recorderStarted
         self.makeController = makeController
@@ -169,6 +180,7 @@ final class LiveTranscriptionCoordinator {
         self.engineProvider = engineProvider
         self.isRecording = isRecording
         prewarmAndObserve()
+        observeOverlay()
     }
 
     /// Install mic + app live sinks onto `recorder` when captions are eligible.
@@ -194,11 +206,15 @@ final class LiveTranscriptionCoordinator {
             // `prepareForNextRecording()`, so the previous call's file ends here, unless
             // a stop-time flush started, which ends it after the tail finals it emits.
             if controller?.pendingFlush == nil { controller?.endTranscriptFile() }
+            endRecordingPause()
             return
         }
         attachInFlight = true
         defer { attachInFlight = false }
         await controller.prepareForNextRecording()
+        // After the reset, which opens this recording's transcript file.
+        isRecordingActive = true
+        applyPause()
         recorder.micLiveSink = controller.micSink
         recorder.appLiveSink = controller.appSink
         // A recorder whose start throws never reaches `.recording`, so no stop-time
@@ -208,6 +224,7 @@ final class LiveTranscriptionCoordinator {
         Task { @MainActor [weak self, weak controller] in
             guard let self, let controller, self.controller === controller, !self.recorderStarted(recorder) else { return }
             controller.discardTranscriptFile()
+            self.endRecordingPause()
         }
     }
 
@@ -237,6 +254,7 @@ final class LiveTranscriptionCoordinator {
     /// applies any re-warm deferred by a mid-recording settings change (see
     /// `handleSettingsChange`), now that we are idle.
     func flush() async {
+        endRecordingPause()
         await controller?.flush()
         // Now idle: apply any re-warm deferred by a mid-recording settings change.
         // Skip while an `attachSinks` is mid-flight — swapping the controller then
@@ -255,6 +273,40 @@ final class LiveTranscriptionCoordinator {
     private func prewarmAndObserve() {
         prewarmIfEligible()
         observeSettings()
+    }
+
+    /// Pause the current controller's caption audio while an active recording
+    /// has nothing displaying it (overlay hidden and no live transcript file).
+    private func applyPause() {
+        guard isRecordingActive, let controller else { return }
+        let paused = LiveCaptionsGate.captionsPaused(
+            overlayEnabled: overlayEnabled(), transcriptFileOpen: controller.transcriptFile != nil,
+        )
+        controller.setPaused(paused)
+        guard paused != captionsPaused else { return }
+        captionsPaused = paused
+        logger.notice("Live captions \(paused ? "paused: overlay hidden, no transcript file" : "resumed", privacy: .public)")
+    }
+
+    /// Clears recording-scoped pause state when a recording ends, fails to
+    /// start, or switches away without captions. The controller may stay paused
+    /// while idle: the next `attachSinks` sets its pause before audio reaches it.
+    private func endRecordingPause() {
+        isRecordingActive = false
+        captionsPaused = false
+    }
+
+    /// Re-apply the pause on each overlay toggle, kept apart from `observeSettings`,
+    /// whose changes rebuild the controller.
+    private func observeOverlay() {
+        withObservationTracking {
+            _ = overlayEnabled()
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.applyPause()
+                self?.observeOverlay()
+            }
+        }
     }
 
     /// Arm a one-shot `withObservationTracking` watcher on the toggle + engine
@@ -299,6 +351,7 @@ final class LiveTranscriptionCoordinator {
         // still emits; ending it here would drop them.
         if controller?.pendingFlush == nil { controller?.endTranscriptFile() }
         controller?.cancelPrepare()
+        endRecordingPause()
         controller = nil
         captionsUseEngine = false
         warmup = .idle

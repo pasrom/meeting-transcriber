@@ -103,7 +103,7 @@ extension LiveTranscriptionController {
             return
         }
         captions.setActiveBackend(nil)
-        captions.setDetectingLanguage(recording)
+        captions.setDetectingLanguage(recording && !isPaused)
     }
 
     private func makeLanguageProbe(generation: Int) -> CaptionLanguageProbe {

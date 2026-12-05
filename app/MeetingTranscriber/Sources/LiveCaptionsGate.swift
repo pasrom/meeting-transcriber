@@ -7,8 +7,8 @@
 /// constructing the actors.
 ///
 /// **Master toggle (`liveEnabled`) still gates the pipeline** — off means no
-/// captions, regardless of the other inputs. `overlayEnabled` only gates the
-/// overlay window (`overlayVisible`); it is not a strategy input.
+/// captions, regardless of the other inputs. `overlayEnabled` only gates
+/// `overlayVisible` and `captionsPaused` here, never the backend strategy.
 ///
 /// **The backend follows the active engine's EXPLICITLY configured language**
 /// (not auto-detect): trained non-English languages → Nemotron, English → Parakeet
@@ -72,8 +72,7 @@ enum LiveCaptionsGate {
 
     /// Whether the click-through caption bar should be on screen. Calls
     /// `captionsAvailable` (pipeline gate unchanged), then ANDs recording and
-    /// the overlay toggle. `overlayEnabled` is UI-only: it never feeds
-    /// `strategy` / coordinator arming.
+    /// the overlay toggle; `overlayEnabled` never changes the backend `strategy`.
     static func overlayVisible(
         liveEnabled: Bool,
         engineLanguage: String?,
@@ -86,5 +85,11 @@ enum LiveCaptionsGate {
             engineLanguage: engineLanguage,
             engineSupportsLive: engineSupportsLive,
         ) && isRecording && overlayEnabled
+    }
+
+    /// Whether a recording's captions pause: they run only while something shows
+    /// them, the caption bar or the recording's live transcript file.
+    static func captionsPaused(overlayEnabled: Bool, transcriptFileOpen: Bool) -> Bool {
+        !overlayEnabled && !transcriptFileOpen
     }
 }

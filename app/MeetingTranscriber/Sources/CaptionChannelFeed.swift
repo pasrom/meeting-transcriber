@@ -14,7 +14,14 @@ final class CaptionChannelFeed {
         self.maxQueuedSeconds = maxQueuedSeconds
     }
 
-    private let slot = OSAllocatedUnfairLock<CaptionAudioQueue?>(initialState: nil)
+    private struct SlotState {
+        var paused = false
+        var epoch: UInt64 = 0
+        var inFlightEpoch: UInt64 = 0
+        var queue: CaptionAudioQueue?
+    }
+
+    private let slot = OSAllocatedUnfairLock<SlotState>(initialState: SlotState())
     /// Lock-boxed for nonisolated deinit and retire-before-rebind ownership.
     private let consumerBox = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
 
@@ -24,9 +31,40 @@ final class CaptionChannelFeed {
             task?.cancel()
             task = nil
         }
-        slot.withLock { queue in
-            queue?.finish()
-            queue = nil
+        slot.withLock { state in
+            state.queue?.finish()
+            state.queue = nil
+        }
+    }
+
+    /// Paused capture discards anything already queued and never reaches the
+    /// queue; advancing `epoch` drops any decode still in flight when the pause
+    /// lands, and the first buffer after it starts with a pipeline reset.
+    func setPaused(_ paused: Bool) {
+        slot.withLock { state in
+            guard state.paused != paused else { return }
+            state.paused = paused
+            if paused {
+                state.epoch &+= 1
+                state.queue?.discardAllAndMarkGap()
+            }
+        }
+    }
+
+    /// Current epoch while capture is active and the consumer's current ingest
+    /// belongs to it; nil when paused or an older pre-pause decode is unwinding.
+    nonisolated func captureActiveEventEpoch() -> UInt64? {
+        slot.withLock { state in
+            guard !state.paused, state.inFlightEpoch == state.epoch else { return nil }
+            return state.epoch
+        }
+    }
+
+    /// Re-checked on `@MainActor` so a pause landing while the actor hop was
+    /// queued drops that event too, even if resumed before it runs.
+    func isActiveEventEpoch(_ eventEpoch: UInt64) -> Bool {
+        slot.withLock { state in
+            !state.paused && state.epoch == eventEpoch
         }
     }
 
@@ -34,7 +72,13 @@ final class CaptionChannelFeed {
     var sink: LiveAudioSink {
         let slot = slot
         return { buffer in
-            slot.withLock { $0?.push(buffer) }
+            slot.withLock { state in
+                if state.paused {
+                    state.queue?.markGap()
+                    return
+                }
+                state.queue?.push(buffer)
+            }
         }
     }
 
@@ -45,7 +89,7 @@ final class CaptionChannelFeed {
     ) async {
         await retire()
         let queue = CaptionAudioQueue(capacitySeconds: maxQueuedSeconds)
-        slot.withLock { $0 = queue }
+        slot.withLock { $0.queue = queue }
         startConsumer(queue: queue, pipeline: pipeline, makeTransform: makeTransform)
     }
 
@@ -54,7 +98,7 @@ final class CaptionChannelFeed {
     func hold() async {
         await retire()
         let queue = CaptionAudioQueue(capacitySeconds: maxQueuedSeconds, initialCapacitySeconds: 60)
-        slot.withLock { $0 = queue }
+        slot.withLock { $0.queue = queue }
     }
 
     /// Start the consumer on the held queue, replaying all of it (`replayLast` nil)
@@ -66,9 +110,9 @@ final class CaptionChannelFeed {
         makeTransform: @escaping @Sendable () -> Transform = { \.self },
     ) {
         guard consumerBox.withLock({ $0 == nil }) else { return }
-        let held = slot.withLock { queue -> CaptionAudioQueue? in
-            if let replayLast { queue?.keepNewest(seconds: replayLast) }
-            return queue
+        let held = slot.withLock { state -> CaptionAudioQueue? in
+            if let replayLast { state.queue?.keepNewest(seconds: replayLast) }
+            return state.queue
         }
         guard let held else { return }
         startConsumer(queue: held, pipeline: pipeline, makeTransform: makeTransform)
@@ -86,12 +130,12 @@ final class CaptionChannelFeed {
 
     /// Stop accepting capture synchronously, before any caller suspends.
     func closeAcceptance() {
-        let drops = slot.withLock { queue -> CaptionQueueDrops? in
+        let drops = slot.withLock { state -> CaptionQueueDrops? in
             defer {
-                queue?.finish()
-                queue = nil
+                state.queue?.finish()
+                state.queue = nil
             }
-            return queue?.drops
+            return state.queue?.drops
         }
         if let drops { closedDrops = drops }
     }
@@ -101,10 +145,18 @@ final class CaptionChannelFeed {
         pipeline: any LiveCaptionPipeline,
         makeTransform: @escaping @Sendable () -> Transform,
     ) {
+        let slot = slot
         let consumer = Task.detached(priority: .userInitiated) {
             var transform = makeTransform()
             for await _ in queue.wakeups {
-                while !Task.isCancelled, let delivery = queue.pop() {
+                while !Task.isCancelled {
+                    let delivery: CaptionAudioQueue.Delivery? = slot.withLock { state in
+                        // A queue `closeAcceptance()` detached escapes the pause's discard; don't decode it.
+                        guard !state.paused, let next = queue.pop() else { return nil }
+                        state.inFlightEpoch = state.epoch
+                        return next
+                    }
+                    guard let delivery else { break }
                     if delivery.discontinuity {
                         transform = makeTransform()
                         await pipeline.reset()
@@ -112,6 +164,9 @@ final class CaptionChannelFeed {
                     guard let normalized = transform(delivery.buffer) else { continue }
                     await pipeline.ingest(normalized) { queue.queuedSeconds }
                 }
+            }
+            if queue.takePendingGap(), !Task.isCancelled {
+                await pipeline.reset()
             }
         }
         consumerBox.withLock { $0 = consumer }
@@ -167,6 +222,7 @@ private final class CaptionAudioQueue: Sendable {
         var tail: Node?
         var queuedSeconds: TimeInterval = 0
         var discontinuity = false
+        var gapPending = false
         var finished = false
         var drops = CaptionQueueDrops()
 
@@ -240,8 +296,9 @@ private final class CaptionAudioQueue: Sendable {
             if state.queuedSeconds <= capacitySeconds {
                 state.capacitySeconds = capacitySeconds
             }
-            let delivery = Delivery(buffer: first.buffer, discontinuity: state.discontinuity)
+            let delivery = Delivery(buffer: first.buffer, discontinuity: state.discontinuity || state.gapPending)
             state.discontinuity = false
+            state.gapPending = false
             return delivery
         }
     }
@@ -253,6 +310,30 @@ private final class CaptionAudioQueue: Sendable {
             while state.queuedSeconds > seconds, state.removeFirst() != nil {
                 state.discontinuity = true
             }
+        }
+    }
+
+    /// Audio skipped on purpose while paused: not counted as a drop, and the next
+    /// post-resume delivery (or `retire()`) resets the pipeline.
+    func markGap() {
+        storage.withLock { $0.gapPending = true }
+    }
+
+    /// Discards every buffered node (including held pre-detection audio) on pause
+    /// and marks a pending gap so the next post-resume delivery resets first.
+    func discardAllAndMarkGap() {
+        storage.withLock { state in
+            while state.removeFirst() != nil {}
+            // So a post-resume overflow counts as its own gap in `drops`.
+            state.discontinuity = false
+            state.gapPending = true
+        }
+    }
+
+    func takePendingGap() -> Bool {
+        storage.withLock { state in
+            defer { state.gapPending = false }
+            return state.gapPending
         }
     }
 
