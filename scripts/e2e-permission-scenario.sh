@@ -62,7 +62,6 @@ source "$ROOT/scripts/lib/gui-scenario.sh"
 
 # The bodies of every notification with this title, newest last.
 bodies() { printf '[.notifications[] | select(.title == "%s") | .body]' "$1"; }
-SETTINGS_VISIBLE='[.windows[] | select(.id=="settings") | .isVisible] | first // false'
 
 # Audio files under the recordings folder newer than the marker.
 new_audio() { find "$RECORDINGS" -newer "$MARK" \( -name '*.wav' -o -name '*.flac' -o -name '*.caf' \) 2>/dev/null; }
@@ -168,9 +167,10 @@ GOT="$(rpc GET /v1/record | jq -r .microphoneHealthy)"
 # fixed texts).
 
 step "Settings > Advanced shows the microphone's state"
-settings_text() { gd tree --window settings | grep -Eq "label=$1( value=|$)"; }
-gd pick --title 'Settings...' >/dev/null
-await_pred "$SETTINGS_VISIBLE" 5 || fail "Settings window did not open"
+# Read once, then matched: piped straight into grep -q under pipefail, a tree
+# print past one pipe buffer dies of SIGPIPE when the match comes early.
+settings_text() { local t; t="$(gd tree --window settings)" && grep -Eq "label=$1( value=|$)" <<<"$t"; }
+open_settings || fail "Settings window did not open"
 gd select-row --title Advanced --window settings >/dev/null
 gd wait-element --title Refresh --role AXButton --window settings --timeout 5 >/dev/null \
     || fail "the Advanced tab did not show"
@@ -311,8 +311,7 @@ fi
 
 if $CONSENT; then
     step "Browser Web Meetings on: the notification warning"
-    gd pick --title 'Settings...' >/dev/null
-    await_pred "$SETTINGS_VISIBLE" 5 || fail "Settings window did not open"
+    open_settings || fail "Settings window did not open"
     gd select-row --title General --window settings >/dev/null
     gd wait-element --id watchBrowserToggle --window settings --timeout 5 >/dev/null
     BROWSER0="$(ax_value --id watchBrowserToggle --window settings)"

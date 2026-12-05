@@ -20,7 +20,7 @@
 # Calculator (/System/Applications/Calculator.app, com.apple.calculator): no
 # built-in pattern claims it and it is no browser, so the panel's refusal rules
 # (GeneralSettingsView.watchRefusal) let it in. Its Go to Folder needs the app
-# frontmost, as in scripts/e2e-gui-scenario.sh.
+# frontmost (panel_choose).
 #
 # Usage: bash scripts/e2e-watch-switches-scenario.sh [--bundle-id ID]
 #
@@ -66,8 +66,7 @@ others() { state | jq -c --arg f "$1" "$D | del(.[\$f])"; }
 
 preflight
 step "open Settings > General"
-gd pick --title 'Settings...' >/dev/null
-gd wait-window settings --timeout 10 >/dev/null && pass "Settings open" || fail "Settings did not open"
+open_settings && pass "Settings open" || fail "Settings did not open"
 gd select-row --title General --window settings >/dev/null
 gd wait-element --after "Microsoft Teams" --role AXCheckBox --window settings --timeout 5 >/dev/null \
     && pass "General tab shown" || fail "no Microsoft Teams switch"
@@ -95,15 +94,7 @@ await_state "$D.watchCustomApps | length" 0 5 && pass "no custom app yet" || fai
 rest="$(others watchCustomApps)"
 gd press --title 'Add App…' --role AXButton --window settings >/dev/null
 if gd wait-window open-panel --timeout 10 >/dev/null; then
-    gd key --key g --mods cmd,shift --front --global >/dev/null
-    gd wait-element --id PathTextField --window open-panel --timeout 5 >/dev/null
-    gd set-value --id PathTextField --window open-panel --value "$ADDED_APP" >/dev/null
-    gd wait-value --id PathTextField --window open-panel --value "$ADDED_APP" --timeout 5 >/dev/null
-    gd key --key return --front --global >/dev/null
-    gd wait-element --id PathTextField --window open-panel --gone --timeout 5 >/dev/null
-    gd wait-value --id OKButton --window open-panel --enabled true --timeout 5 >/dev/null \
-        && gd press --id OKButton --window open-panel >/dev/null || fail "Open not enabled for $ADDED_APP"
-    gd wait-window open-panel --gone --timeout 10 >/dev/null || fail "the panel stayed open"
+    panel_choose "$ADDED_APP" || fail "the panel did not choose $ADDED_APP"
 else fail "no open panel"; fi
 await_state "$D.watchCustomApps | join(\",\")" "$ADDED_ID" 5 \
     && pass "watchCustomApps = [$ADDED_ID]" || fail "watchCustomApps is $(state | jq -c "$D.watchCustomApps")"

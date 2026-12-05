@@ -107,11 +107,6 @@ open_menu_for() {
     return 1
 }
 
-open_settings() {
-    gd pick --title 'Settings...' >/dev/null
-    gd wait-window settings --timeout 10 >/dev/null
-}
-
 preflight
 step "open Settings"
 open_settings && pass "Settings window open" || fail "Settings did not open"
