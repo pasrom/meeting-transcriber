@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Shared by the unattended scenarios that drive the RUNNING dev app
-# (scripts/e2e-gui-scenario.sh, scripts/e2e-permission-scenario.sh,
-# scripts/e2e-device-change-scenario.sh):
-# the out-of-process driver, the debug RPC client, the app's own log, quitting
+# (scripts/e2e-*-scenario.sh, run by scripts/vm/run-gui-e2e.sh): the
+# out-of-process driver, the debug RPC client, the app's own log, quitting
 # and relaunching the app, the step report and the polls every step waits
 # through.
 #

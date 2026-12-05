@@ -7,7 +7,7 @@
 #
 # Usage: run-gui-e2e.sh --app PATH_TO_BUNDLE --repo PATH_TO_CHECKOUT
 #                       [--out DIR] [--keep]
-#                       [--lane gui|live|permissions|device-change]
+#                       [--lane gui|live|permissions|device-change|crash-recovery]
 #                       [--deny SERVICE[,SERVICE...]]
 #                       [--models-out DIR] [-- LANE_ARGS...]
 #   --app    the dev app to test; it must satisfy the requirement the golden
@@ -25,8 +25,10 @@
 #            the degraded behaviour its --expect-denied list implies; pair it
 #            with the same --deny list (a different one is a counter-test)
 #            device-change: scripts/e2e-device-change-scenario.sh, input
-#            devices added, switched and removed under a microphone recording;
-#            it relaunches the app and gets its guest path as --app
+#            devices added, switched and removed under a microphone recording
+#            crash-recovery: scripts/e2e-crash-recovery-scenario.sh, a
+#            recording ended by a clean quit and by SIGKILL, and the relaunch
+#            Both relaunch the app and get its guest path as --app.
 #   --deny   start the app with these permissions denied, in this clone only:
 #            microphone, screen-capture, audio-capture (TCC rows rewritten with
 #            auth_value 0 over the golden image's grants) and notifications
@@ -72,8 +74,8 @@ codesign --verify --strict -R="identifier \"$BUNDLE_ID\"" "$APP" 2>/dev/null || 
 LANE_ARGS=""
 [ $# -eq 0 ] || LANE_ARGS="$(printf ' %q' "$@")"
 case "$LANE" in
-    gui | live | permissions | device-change) ;;
-    *) echo "unknown lane: $LANE (gui, live, permissions or device-change)" >&2; exit 2 ;;
+    gui | live | permissions | device-change | crash-recovery) ;;
+    *) echo "unknown lane: $LANE (gui, live, permissions, device-change or crash-recovery)" >&2; exit 2 ;;
 esac
 # --deny names, mapped to the TCC services they rewrite; notifications is not a
 # TCC service and goes through the notification seed instead.
@@ -184,7 +186,7 @@ case "$LANE" in
         log "running scripts/e2e-permission-scenario.sh $LANE_ARGS"
         G /bin/bash -lc "cd ~/repo && bash scripts/e2e-permission-scenario.sh $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
         ;;
-    device-change)
+    device-change | crash-recovery)
         log "running scripts/e2e-$LANE-scenario.sh --app $GUEST_APP $LANE_ARGS"
         G /bin/bash -lc "cd ~/repo && bash scripts/e2e-$LANE-scenario.sh --app '$GUEST_APP' $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
         ;;
