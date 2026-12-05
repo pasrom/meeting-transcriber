@@ -30,10 +30,24 @@ final class CaptionChannelFeed {
         }
     }
 
+    /// Read on the capture callback; survives `bind`, so a paused feed stays paused.
+    private let pausedBox = OSAllocatedUnfairLock(initialState: false)
+
+    /// Paused capture never reaches the queue, and the first buffer after it
+    /// starts with a pipeline reset, so no decoder state spans the gap.
+    func setPaused(_ paused: Bool) {
+        pausedBox.withLock { $0 = paused }
+    }
+
     /// No task spawn or actor hop on the capture callback.
     var sink: LiveAudioSink {
         let slot = slot
+        let pausedBox = pausedBox
         return { buffer in
+            if pausedBox.withLock({ $0 }) {
+                slot.withLock { $0?.markGap() }
+                return
+            }
             slot.withLock { $0?.push(buffer) }
         }
     }
@@ -147,6 +161,8 @@ private final class CaptionAudioQueue: Sendable {
     private final class Node {
         let buffer: LiveAudioBuffer
         let duration: TimeInterval
+        /// First buffer after a `markGap`, which resets the pipeline before it.
+        var afterGap = false
         var next: Node?
 
         init(buffer: LiveAudioBuffer, duration: TimeInterval) {
@@ -167,6 +183,7 @@ private final class CaptionAudioQueue: Sendable {
         var tail: Node?
         var queuedSeconds: TimeInterval = 0
         var discontinuity = false
+        var gapPending = false
         var finished = false
         var drops = CaptionQueueDrops()
 
@@ -218,6 +235,8 @@ private final class CaptionAudioQueue: Sendable {
         storage.withLock { state in
             guard !state.finished else { return }
             let node = Node(buffer: buffer, duration: duration)
+            node.afterGap = state.gapPending
+            state.gapPending = false
             if let tail = state.tail { tail.next = node } else { state.head = node }
             state.tail = node
             state.queuedSeconds += duration
@@ -240,7 +259,7 @@ private final class CaptionAudioQueue: Sendable {
             if state.queuedSeconds <= capacitySeconds {
                 state.capacitySeconds = capacitySeconds
             }
-            let delivery = Delivery(buffer: first.buffer, discontinuity: state.discontinuity)
+            let delivery = Delivery(buffer: first.buffer, discontinuity: state.discontinuity || first.afterGap)
             state.discontinuity = false
             return delivery
         }
@@ -254,6 +273,12 @@ private final class CaptionAudioQueue: Sendable {
                 state.discontinuity = true
             }
         }
+    }
+
+    /// Audio skipped on purpose: not counted as a drop, but the next pushed buffer
+    /// resets, after everything queued before the gap.
+    func markGap() {
+        storage.withLock { $0.gapPending = true }
     }
 
     func finish() {

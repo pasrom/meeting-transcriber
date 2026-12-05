@@ -55,6 +55,20 @@ final class LiveTranscriptionGatingTests: XCTestCase {
         XCTAssertTrue(TranscriptionEngineSetting.whisperKit.supportsLiveTranscription)
     }
 
+    // MARK: - Hidden overlay
+
+    func testHiddenOverlayPausesTheRecordingsCaptions() async throws {
+        settings.transcriptionEngine = .parakeet
+        settings.liveTranscriptionEnabled = true
+        settings.liveCaptionsOverlayEnabled = false
+        let state = try makeState()
+        await waitFor(!state.liveTranscription.warmup.isPreparing, timeout: .seconds(10))
+
+        await state.liveTranscription.attachSinks(to: DualSourceRecorder())
+
+        XCTAssertTrue(state.liveTranscription.captionsPaused)
+    }
+
     // MARK: - shouldShowLiveCaptions (watchLoop nil branch)
 
     func testShouldShowFalseWhenToggleOff() throws {
