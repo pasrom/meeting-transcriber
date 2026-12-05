@@ -10,6 +10,16 @@ extension AppSettings {
         whisperLanguage.isEmpty ? nil : whisperLanguage
     }
 
+    /// Whether the engine and language have a caption backend, with
+    /// `liveTranscriptionEnabled` on or off: what live captions without a recording need.
+    var liveCaptionsRoutable: Bool {
+        LiveCaptionsGate.captionsAvailable(
+            liveEnabled: true,
+            engineLanguage: activeEngineLanguageOrNil,
+            engineSupportsLive: transcriptionEngine.supportsLiveTranscription,
+        )
+    }
+
     /// Pinned microphone as an optional value. Empty string means the system
     /// default input device.
     var micDeviceUIDOrNil: String? {

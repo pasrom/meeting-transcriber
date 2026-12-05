@@ -48,7 +48,8 @@ public struct AudioCaptureConfiguration: Sendable {
     /// process still reports output (issue #672). Opt-in and off by default:
     /// whether a rebuild restores a dying tap is unmeasured, and each rebuild
     /// is exposed to the restart wedge of issue #588. See
-    /// `SilentTrackWatchdogPolicy`.
+    /// `SilentTrackWatchdogPolicy`. Off for a system-wide tap, which has no
+    /// tapped processes to read.
     public let silentTrackWatchdog: Bool
 
     /// Optional real-time buffer callback for the app audio track (CATap
@@ -63,6 +64,13 @@ public struct AudioCaptureConfiguration: Sendable {
 
     /// Silence the microphone track from its first buffer, until the user unmutes.
     public let micStartsMuted: Bool
+
+    /// Channels opened for the live sinks alone, with no file written: their
+    /// output URL is dropped, and one without a live sink stays closed.
+    public let liveOnlyChannels: LiveOnlyChannels
+
+    /// Whether the app tap hears `pids` or every process but this one.
+    public let appTapScope: AppTapScope
 
     /// Set after the configuration is built, never at construction, because it
     /// is not the caller's decision: the e2e build's composition root injects it
@@ -95,17 +103,31 @@ public struct AudioCaptureConfiguration: Sendable {
         appLiveSink: LiveAudioSink? = nil,
         micLiveSink: LiveAudioSink? = nil,
         micStartsMuted: Bool = false,
+        liveOnlyChannels: LiveOnlyChannels = [],
+        appTapScope: AppTapScope = .processes,
     ) {
         self.pids = pids
-        self.appOutputURL = appOutputURL
-        self.micOutputURL = micOutputURL
+        self.appOutputURL = liveOnlyChannels.contains(.app) ? nil : appOutputURL
+        self.micOutputURL = liveOnlyChannels.contains(.mic) ? nil : micOutputURL
         self.sampleRate = sampleRate
         self.channels = channels
         self.micDeviceUID = micDeviceUID
         self.debugLogging = debugLogging
-        self.silentTrackWatchdog = silentTrackWatchdog
+        self.silentTrackWatchdog = silentTrackWatchdog && appTapScope == .processes
         self.appLiveSink = appLiveSink
         self.micLiveSink = micLiveSink
         self.micStartsMuted = micStartsMuted
+        self.liveOnlyChannels = liveOnlyChannels
+        self.appTapScope = appTapScope
+    }
+
+    /// Whether the session opens an app tap: for a track file or for the live sink alone.
+    var capturesApp: Bool {
+        appOutputURL != nil || liveOnlyChannels.contains(.app) && appLiveSink != nil
+    }
+
+    /// Whether the session opens the microphone: for a track file or for the live sink alone.
+    var capturesMic: Bool {
+        micOutputURL != nil || liveOnlyChannels.contains(.mic) && micLiveSink != nil
     }
 }

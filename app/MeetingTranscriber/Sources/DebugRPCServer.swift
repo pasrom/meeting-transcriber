@@ -93,6 +93,7 @@
         let watchControl: (WatchAction) async -> WatchControlOutcome // POST /v1/watch
         let recordStatus: () -> RecordStatusDTO // GET /v1/record
         let recordControl: (RecordAction) async -> RecordControlOutcome // POST /v1/record
+        let captions: CaptionsRPCActions // GET/POST /v1/captions
         let meetingNotes: MeetingNotesActions // POST /v1/jobs/<id>/notes/retry, /v1/jobs/notes/retry
         var idempotency = IdempotencyStore() // Idempotency-Key -> job IDs; internal for the +V1 extension
         let logReader: LogReader // GET /log; internal for the +Log extension
@@ -133,6 +134,7 @@
             watchControl: @escaping (WatchAction) async -> WatchControlOutcome = { _ in .failed },
             recordStatus: @escaping () -> RecordStatusDTO = { .notRecording },
             recordControl: @escaping (RecordAction) async -> RecordControlOutcome = { _ in .failed },
+            captions: CaptionsRPCActions = CaptionsRPCActions(),
             meetingNotes: MeetingNotesActions = MeetingNotesActions(),
             logReader: @escaping LogReader = DebugRPCServer.osLogStoreReader,
         ) {
@@ -156,6 +158,7 @@
             self.watchControl = watchControl
             self.recordStatus = recordStatus
             self.recordControl = recordControl
+            self.captions = captions
             self.meetingNotes = meetingNotes
             self.logReader = logReader
         }

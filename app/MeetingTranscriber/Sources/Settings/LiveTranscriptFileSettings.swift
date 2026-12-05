@@ -1,19 +1,18 @@
 import AppKit
 import SwiftUI
 
-/// Settings → Transcription rows for the live transcript file (`LiveTranscriptFile`):
-/// the toggle, what writing it means, and a button that opens the folder. Nested
-/// under live captions like the overlay toggle, and disabled while they are off,
-/// because without captions there are no finals to write.
+/// Settings → Captions rows for the live transcript file (`LiveTranscriptFile`):
+/// the toggle, what writing it means on hover, and a button that opens the folder.
+/// Applies to recordings and standalone captions alike.
 struct LiveTranscriptFileSettings: View {
     @Bindable var settings: AppSettings
     var directory: URL = AppPaths.liveTranscriptsDir
     /// Opens the folder in Finder. View tests replace it, so a tap opens no Finder window.
     var reveal: @MainActor (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
 
-    static let footnote =
-        "While a recording runs, its finalized captions are written as plain text to a "
-            + "new JSON Lines file, so a local tool can follow the meeting. " + readersNote
+    static let help =
+        "Finalized captions are written as plain text to a new JSON Lines file per recording or "
+            + "caption session, so a local tool can follow along. " + readersNote
             + " They are not deleted automatically."
 
     /// The App Store build keeps the files in its sandbox container, where macOS may
@@ -25,16 +24,12 @@ struct LiveTranscriptFileSettings: View {
     #endif
 
     var body: some View {
-        Toggle("Write live transcript to a file", isOn: $settings.liveTranscriptFileEnabled)
-            .disabled(!settings.liveTranscriptionEnabled)
+        Toggle("Save captions to a file", isOn: $settings.liveTranscriptFileEnabled)
+            .help(Self.help)
             .accessibilityIdentifier(A11yID.liveTranscriptFileToggle)
-        Text(Self.footnote)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
         // The folder appears with the first file; creating it here means the
         // button opens the folder even before that.
-        Button("Open Live Transcripts Folder") {
+        Button("Open Captions Folder") {
             if LiveTranscriptFile.createDirectory(directory) { reveal(directory) }
         }
         .accessibilityIdentifier(A11yID.liveTranscriptFolderButton)
