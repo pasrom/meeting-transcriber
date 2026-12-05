@@ -43,7 +43,7 @@
 
         func testGetReturnsTheStatus() async throws {
             let on = CaptionsStatusDTO(
-                on: true, capturing: true, waitingForRecording: false, source: nil, includeMic: false,
+                on: true, capturing: true, waitingForRecording: false, paused: false, source: nil, includeMic: false,
                 failure: nil, silenceHint: nil,
             )
             let url = try await startServer(CaptionsRPCActions { on })
@@ -61,7 +61,7 @@
             let url = try await startServer(CaptionsRPCActions(
                 status: {
                     CaptionsStatusDTO(
-                        on: on, capturing: on, waitingForRecording: false, source: nil, includeMic: false,
+                        on: on, capturing: on, waitingForRecording: false, paused: false, source: nil, includeMic: false,
                         failure: nil, silenceHint: nil,
                     )
                 },

@@ -682,8 +682,9 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 Optional in-meeting caption overlay, "Show captions" in Settings → Captions: Off, During
 recordings (`AppSettings.liveTranscriptionEnabled`, off by default) or Always (standalone captions
 too); leaving Off downloads a ~0.6 GB model on first use behind a consent alert. "Show caption overlay", in its own section,
-(`AppSettings.liveCaptionsOverlayEnabled`, default on) hides `LiveCaptionsOverlay` without
-stopping the pipeline; `LiveCaptionsState` and `/state.liveCaptions` keep updating.
+(`AppSettings.liveCaptionsOverlayEnabled`, default on) hides `LiveCaptionsOverlay`; a recording's
+pipeline keeps running, while standalone captions with no caption file as well capture nothing
+until the bar or the file comes back (see `docs/architecture/transcription.md`).
 
 `LiveCaptionsGate.strategy(liveEnabled:engineLanguage:engineSupportsLive:)` is the pure decision
 function — shared by `AppState`, `LiveTranscriptionCoordinator`, and `LiveTranscriptionController`

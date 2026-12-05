@@ -17,8 +17,9 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Standal
 /// across launches.
 ///
 /// Every change runs through `reconcile()`, one pass at a time, which brings the
-/// capture in line with the toggle and the recording, so a quick off-on or a
-/// recording start during a start cannot leave two captures or a stray one.
+/// capture in line with the toggle, the recording and whether anything reads the
+/// captions (`hasReader`), so a quick off-on or a recording start during a
+/// start cannot leave two captures or a stray one.
 @MainActor
 @Observable
 final class StandaloneCaptionsController {
@@ -108,6 +109,7 @@ final class StandaloneCaptionsController {
         coordinator.settingsChangeDeferred = { [weak self] in self?.restartIfCapturing() }
         observeAvailability()
         observeCaptureSettings()
+        observeReaders()
         terminationObserver = workspaceCenter.addObserver(
             forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main,
         ) { [weak self] note in
@@ -121,6 +123,17 @@ final class StandaloneCaptionsController {
     /// Whether captions run on this controller's audio, or are still flushing it.
     var holdsCaptions: Bool {
         isCapturing || isFlushing
+    }
+
+    /// Whether the toggle is on with nothing to show or save the captions: no caption
+    /// bar and no caption file. The capture waits for either, so no audio is tapped.
+    /// Not before a running capture has stopped.
+    var isPaused: Bool {
+        isEnabled && yieldedTo == nil && !hasReader && !isCapturing
+    }
+
+    private var hasReader: Bool {
+        settings.liveCaptionsOverlayEnabled || settings.liveTranscriptFileEnabled
     }
 
     /// Whether the toggle is on while a recording supplies the audio.
@@ -183,7 +196,7 @@ final class StandaloneCaptionsController {
     var status: CaptionsStatusDTO {
         let opened = openedSource ?? (settings.standaloneCaptionsAppBundleID, includesMic)
         return CaptionsStatusDTO(
-            on: isEnabled, capturing: isCapturing, waitingForRecording: isWaitingForRecording,
+            on: isEnabled, capturing: isCapturing, waitingForRecording: isWaitingForRecording, paused: isPaused,
             source: opened.bundleID, includeMic: opened.mic,
             failure: failure, silenceHint: silenceHint,
         )
@@ -241,7 +254,7 @@ final class StandaloneCaptionsController {
     }
 
     private var wantsCapture: Bool {
-        isEnabled && yieldedTo == nil && !isRecording()
+        isEnabled && yieldedTo == nil && !isRecording() && hasReader
     }
 
     /// Stops and starts the running capture, so a changed source, microphone or
@@ -418,6 +431,29 @@ final class StandaloneCaptionsController {
                 self?.restartIfCapturing()
                 self?.observeCaptureSettings()
             }
+        }
+    }
+
+    /// Stops the capture when the bar is hidden with no caption file, and starts it
+    /// again when either comes back.
+    private func observeReaders() {
+        withObservationTracking {
+            _ = hasReader
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.readersChanged()
+                self?.observeReaders()
+            }
+        }
+    }
+
+    /// A caption file turned on mid-capture opens only at a start, so hiding the bar
+    /// then restarts the capture to open it; with no reader left, the restart only stops.
+    private func readersChanged() {
+        if !coordinator.hasOpenTranscriptFile {
+            restartIfCapturing()
+        } else {
+            reconcile()
         }
     }
 

@@ -10,6 +10,9 @@ struct CaptionsStatusDTO: Codable, Equatable {
     let capturing: Bool
     /// On, while a recording supplies the audio; they resume when it ends.
     let waitingForRecording: Bool
+    /// On, with no caption bar and no caption file to show or save them, so nothing
+    /// is captured until either comes back.
+    let paused: Bool
     /// Bundle ID of the app they hear, nil for all system audio.
     let source: String?
     let includeMic: Bool
@@ -20,7 +23,7 @@ struct CaptionsStatusDTO: Codable, Equatable {
     let silenceHint: String?
 
     static let off = Self(
-        on: false, capturing: false, waitingForRecording: false, source: nil, includeMic: false,
+        on: false, capturing: false, waitingForRecording: false, paused: false, source: nil, includeMic: false,
         failure: nil, silenceHint: nil,
     )
 }

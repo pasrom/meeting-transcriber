@@ -819,6 +819,7 @@ as `null`, following the same convention as the other DTOs.
   "on": true,
   "capturing": true,
   "waitingForRecording": false,
+  "paused": false,
   "source": "com.google.Chrome",
   "includeMic": false
 }
@@ -829,6 +830,10 @@ as `null`, following the same convention as the other DTOs.
 - `on`: they are switched on (*Always*), also while a recording holds the audio.
 - `capturing`: their own capture runs now.
 - `waitingForRecording`: on, while a recording supplies the audio.
+- `paused`: on, but the caption bar is hidden and "Save captions to a file" is
+  off, so nothing would show or save them and no audio is captured. Showing the
+  bar or turning the file on starts the capture, or once a running recording
+  ends. It reads true only after a running capture has stopped.
 - `source`: bundle ID of the app they hear; absent for all system audio.
 - `includeMic`: the microphone is captioned too (off under No Microphone).
 

@@ -3,6 +3,7 @@
 struct StandaloneCaptionsMenuItem: Equatable {
     var isOn = false
     var isWaitingForRecording = false
+    var isPaused = false
     /// Whether that recording is captioned.
     var recordingIsCaptioned = true
     /// Whether live captions can run at all (`AppSettings.liveCaptionsRoutable`).
@@ -14,6 +15,7 @@ struct StandaloneCaptionsMenuItem: Equatable {
     init(_ controller: StandaloneCaptionsController, available: Bool) {
         isOn = controller.isEnabled
         isWaitingForRecording = controller.isWaitingForRecording
+        isPaused = controller.isPaused
         recordingIsCaptioned = controller.recordingIsCaptioned
         self.available = available
         failure = controller.failure
@@ -21,11 +23,12 @@ struct StandaloneCaptionsMenuItem: Equatable {
     }
 
     init(
-        isOn: Bool = false, isWaitingForRecording: Bool = false, recordingIsCaptioned: Bool = true,
+        isOn: Bool = false, isWaitingForRecording: Bool = false, isPaused: Bool = false, recordingIsCaptioned: Bool = true,
         available: Bool = false, failure: String? = nil, silenceHint: String? = nil,
     ) {
         self.isOn = isOn
         self.isWaitingForRecording = isWaitingForRecording
+        self.isPaused = isPaused
         self.recordingIsCaptioned = recordingIsCaptioned
         self.available = available
         self.failure = failure
@@ -44,9 +47,12 @@ struct StandaloneCaptionsMenuItem: Equatable {
             return recordingIsCaptioned
                 ? "Live captions continue after this recording" : "Live captions start after this recording"
         }
+        if isPaused { return Self.pausedLine }
         if isOn { return "Live captions on, not recording" }
         return nil
     }
+
+    static let pausedLine = "Live captions paused: the caption bar is hidden"
 
     /// Why the item is disabled, nil when it is enabled. A running toggle can always stop.
     var disabledReason: String? {
