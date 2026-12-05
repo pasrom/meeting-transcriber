@@ -2,12 +2,14 @@
 //
 // `probeMicrophone` brings an `AVAudioEngine` up on the input through
 // `-[AVAudioEngine inputNode]`, the call that can loop inside AVFAudio and
-// never return (issue #588). It runs at launch, on every app activation, on
-// the first `/v1/record` and before a manual recording while the startup
-// check has not reported. Unbounded, a wedge there parked the awaiting check
-// for good. The recording's own first start is bounded for the same wedge
-// (`MicCaptureHandler+FirstStart`); this bounds the probe on the same number,
-// in the async shape the probe needs.
+// never return (issue #588). It runs at launch, on app activation unless the
+// last answered probe said `.healthy` and an input device exists, on the first
+// `/v1/record` and before a manual recording while the startup check has not
+// reported. A device that is present but delivers nothing is therefore only
+// noticed at the next launch or recording. Unbounded, a wedge in the probe
+// parked the awaiting check for good. The recording's own first start is
+// bounded for the same wedge (`MicCaptureHandler+FirstStart`); this bounds the
+// probe on the same number, in the async shape the probe needs.
 import AudioTapLib
 @preconcurrency import AVFoundation
 import Foundation
@@ -69,8 +71,10 @@ extension PermissionHealthCheck {
     }
 
     /// What the last probe that answered said about an authorized microphone,
-    /// for the probes after it that do not. Cleared when TCC stops saying yes,
-    /// so a grant toggled off and on starts from no evidence again.
+    /// for the probes after it that do not, and whether an activation check
+    /// probes at all (`.healthy` skips it while an input device exists).
+    /// Cleared when a check sees TCC not saying yes, so a grant toggled off and
+    /// on starts from no evidence again only if a check ran in between.
     static let lastAnsweredMicrophoneVerdict = OSAllocatedUnfairLock<PermissionStatus?>(initialState: nil)
 
     /// Runs `bringUp` on `lane` and hands back what it built, or nil when it

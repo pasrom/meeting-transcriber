@@ -1,4 +1,5 @@
 import AudioTapLib
+import AVFoundation
 @testable import MeetingTranscriber
 import os
 import XCTest
@@ -55,6 +56,91 @@ final class MicProbeDeadlineTests: XCTestCase {
             PermissionHealthCheck.microphoneVerdict(afterAuthorizedProbe: .answered(bufferCount: 3), lastAnswered: .broken),
             .healthy,
         )
+    }
+
+    // MARK: - checkMicrophoneLive (skip when verified healthy)
+
+    /// Runs `checkMicrophoneLive` with every input injected and a probe that
+    /// answers `probeBuffers`; returns the verdict and how often the probe ran.
+    private func checkMicrophone(
+        lastAnswered: OSAllocatedUnfairLock<PermissionStatus?>,
+        probeIfAuthorized: Bool = false,
+        authorizationStatus: AVAuthorizationStatus = .authorized,
+        hasInputDevice: Bool = true,
+        probeBuffers: Int = 1,
+    ) async -> (status: PermissionStatus, probeCalls: Int) {
+        let probeCalls = OSAllocatedUnfairLock(initialState: 0)
+        let status = await PermissionHealthCheck.checkMicrophoneLive(
+            probeIfAuthorized: probeIfAuthorized,
+            authorizationStatus: authorizationStatus,
+            lastAnswered: lastAnswered,
+            hasInputDevice: { hasInputDevice },
+            probe: {
+                probeCalls.withLock { $0 += 1 }
+                return .answered(bufferCount: probeBuffers)
+            },
+        )
+        return (status, probeCalls.withLock { $0 })
+    }
+
+    func testCheckMicrophoneLiveSkipsProbeWhenAuthorizedAndPreviouslyHealthy() async {
+        let lastAnswered = OSAllocatedUnfairLock<PermissionStatus?>(initialState: .healthy)
+        let r = await checkMicrophone(lastAnswered: lastAnswered, probeBuffers: 0)
+        XCTAssertEqual(r.status, .healthy)
+        XCTAssertEqual(r.probeCalls, 0)
+    }
+
+    func testCheckMicrophoneLiveCatchesRevocationEvenWhenSkippingProbe() async {
+        let lastAnswered = OSAllocatedUnfairLock<PermissionStatus?>(initialState: .healthy)
+        let r = await checkMicrophone(lastAnswered: lastAnswered, authorizationStatus: .denied)
+        XCTAssertEqual(r.status, .denied)
+        XCTAssertEqual(r.probeCalls, 0)
+        XCTAssertNil(lastAnswered.withLock { $0 })
+    }
+
+    func testCheckMicrophoneLiveDoesNotSkipWhenNoProbeHasAnsweredYet() async {
+        let lastAnswered = OSAllocatedUnfairLock<PermissionStatus?>(initialState: nil)
+        let r = await checkMicrophone(lastAnswered: lastAnswered, probeBuffers: 0)
+        XCTAssertEqual(r.status, .broken)
+        XCTAssertEqual(r.probeCalls, 1)
+        XCTAssertEqual(lastAnswered.withLock { $0 }, .broken)
+    }
+
+    func testCheckMicrophoneLiveKeepsProbingABrokenMicrophone() async {
+        let lastAnswered = OSAllocatedUnfairLock<PermissionStatus?>(initialState: .broken)
+        let r = await checkMicrophone(lastAnswered: lastAnswered)
+        XCTAssertEqual(r.status, .healthy)
+        XCTAssertEqual(r.probeCalls, 1)
+    }
+
+    func testCheckMicrophoneLiveProbesAHealthyMicrophoneWhenAskedForAFullCheck() async {
+        let lastAnswered = OSAllocatedUnfairLock<PermissionStatus?>(initialState: .healthy)
+        let r = await checkMicrophone(lastAnswered: lastAnswered, probeIfAuthorized: true, probeBuffers: 0)
+        XCTAssertEqual(r.status, .broken)
+        XCTAssertEqual(r.probeCalls, 1)
+    }
+
+    /// An unplugged only microphone must not stay healthy: the probe then
+    /// fails without opening an engine, as before the skip existed.
+    func testCheckMicrophoneLiveProbesAHealthyMicrophoneWithNoInputDevice() async {
+        let lastAnswered = OSAllocatedUnfairLock<PermissionStatus?>(initialState: .healthy)
+        let r = await checkMicrophone(lastAnswered: lastAnswered, hasInputDevice: false, probeBuffers: 0)
+        XCTAssertEqual(r.status, .broken)
+        XCTAssertEqual(r.probeCalls, 1)
+        XCTAssertEqual(lastAnswered.withLock { $0 }, .broken)
+    }
+
+    // MARK: - runLive
+
+    func testRunLiveForwardsTheHealthyMicrophoneFlag() async {
+        let observed = OSAllocatedUnfairLock<[Bool]>(initialState: [])
+        let record: @Sendable (Bool) async -> PermissionStatus = { probeIfAuthorized in
+            observed.withLock { $0.append(probeIfAuthorized) }
+            return .healthy
+        }
+        _ = await PermissionHealthCheck.runLive(probeHealthyMicrophone: false, microphoneCheck: record)
+        _ = await PermissionHealthCheck.runLive(microphoneCheck: record)
+        XCTAssertEqual(observed.withLock { $0 }, [false, true])
     }
 
     // MARK: - Bring-up kernel

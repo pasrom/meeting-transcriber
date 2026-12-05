@@ -175,6 +175,39 @@ final class PermissionsControllerTests: XCTestCase {
         await controller.check()
         XCTAssertEqual(counter.count, 2)
     }
+
+    // MARK: - checkOnActivation / skipHealthyMicProbe
+
+    /// The controller only forwards the flag; whether the probe then runs is
+    /// decided and tested in `checkMicrophoneLive` (MicProbeDeadlineTests).
+    func testCheckOnActivationAsksToSkipAHealthyMicProbe() async {
+        var observedProbeFlags: [Bool] = []
+        let controller = PermissionsController(notifier: RecordingNotifier()) { probeHealthyMic in
+            observedProbeFlags.append(probeHealthyMic)
+            return HealthCheckResult(screenRecording: .healthy, microphone: .healthy)
+        }
+
+        await controller.checkOnActivation(minimumInterval: nil)
+        await controller.checkOnActivation(minimumInterval: nil)
+        await controller.check()
+
+        XCTAssertEqual(observedProbeFlags, [false, false, true])
+    }
+
+    func testCheckOnActivationIsDebounced() async {
+        let counter = ProbeCounter()
+        let controller = PermissionsController(notifier: RecordingNotifier(), probe: counter.probe)
+        await controller.checkOnActivation()
+        await controller.checkOnActivation()
+        XCTAssertEqual(counter.count, 1)
+    }
+}
+
+extension PermissionsController {
+    /// For tests that do not care about the microphone flag.
+    convenience init(notifier: any AppNotifying, probe: @escaping () async -> HealthCheckResult) {
+        self.init(notifier: notifier) { _ in await probe() }
+    }
 }
 
 /// Counts how many times the injected probe ran. `@MainActor` to match the
