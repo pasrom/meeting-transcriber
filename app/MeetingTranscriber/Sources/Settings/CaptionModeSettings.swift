@@ -67,6 +67,11 @@ struct CaptionModeSettings: View {
                 .font(.caption)
                 .foregroundStyle(.red)
         }
+        if activeController?.isPaused == true {
+            Text(StandaloneCaptionsMenuItem.pausedLine)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         if let hint = activeController?.silenceHint {
             Text(hint)
                 .font(.caption)
