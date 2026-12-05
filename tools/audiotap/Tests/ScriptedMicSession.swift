@@ -20,6 +20,7 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
     /// With `shouldWedge`: once released, throw instead of coming up, as an
     /// attempt does that spends seconds inside the engine and then fails.
     var throwAfterRelease = false
+    var shouldWedgeInStart = false
     /// Deliver one buffer the first time the handler reads the notification
     /// object, which it does right after adopting this session and before it
     /// judges the epoch that adoption ended.
@@ -33,9 +34,18 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
     private let engineMutex = NSLock()
     private var storedTapBlock: AVAudioNodeTapBlock?
     private var storedTeardowns = 0
+    private var storedUID: String?
+
+    var requestedUID: String? {
+        lock.withLock { storedUID }
+    }
 
     var teardowns: Int {
         lock.withLock { storedTeardowns }
+    }
+
+    var tapBlock: AVAudioNodeTapBlock? {
+        lock.withLock { storedTapBlock }
     }
 
     var notificationObject: AnyObject {
@@ -46,7 +56,8 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
         return object
     }
 
-    func hardwareFormat(deviceUID _: String?) throws -> AVAudioFormat {
+    func hardwareFormat(deviceUID: String?) throws -> AVAudioFormat {
+        lock.withLock { storedUID = deviceUID }
         if shouldThrow { throw MicCaptureError.noInputDevice }
         if shouldWedge {
             engineMutex.lock()
@@ -62,7 +73,13 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
         lock.withLock { storedTapBlock = block }
     }
 
-    func start() {}
+    func start() {
+        guard shouldWedgeInStart else { return }
+        engineMutex.lock()
+        defer { engineMutex.unlock() }
+        entered.fulfill()
+        _ = wedge.wait(timeout: .now() + 2)
+    }
 
     func configurationChangeReading() -> MicConfigurationChangeReading? {
         configurationReading
@@ -83,10 +100,10 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
 
     /// One buffer through the handler's real tap block. A released engine
     /// delivers nothing, as a real one does.
-    func deliver(hostTime: UInt64 = mach_absolute_time()) {
-        guard let block = lock.withLock({ storedTapBlock }),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480) else { return }
+    func deliver(hostTime: UInt64 = mach_absolute_time(), sample: Float = 0) {
+        guard let block = tapBlock, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480) else { return }
         buffer.frameLength = 480
+        buffer.floatChannelData?[0].update(repeating: sample, count: 480)
         block(buffer, AVAudioTime(hostTime: hostTime))
     }
 }

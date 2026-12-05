@@ -254,12 +254,18 @@ Open Settings via the menu bar item or ⌘,.
 | Tab | What's in it |
 |---|---|
 | **General** | Startup (launch at login, start watching on open), record-only mode, apps to watch (Teams/Zoom/Webex/Browser/WeChat/Tencent Meeting/FaceTime/WhatsApp/Slack), detection timing |
-| **Audio** | Microphone device, voice activity detection (VAD), per-channel silence indicator, echo cancellation (off by default), start recordings muted, mute mic shortcut |
+| **Audio** | Microphone device or priority order, voice activity detection (VAD), per-channel silence indicator, echo cancellation (off by default), start recordings muted, mute mic shortcut |
 | **Transcription** | ASR engine (WhisperKit / Parakeet) and per-engine options (model incl. a custom WhisperKit model, language, custom vocabulary), terminology normalization rules, live caption overlay (PoC) |
 | **Speakers** | Diarization, whether the naming window opens by itself, how long unnamed meetings wait before they get the automatic names, mic speaker name, known voices, recognition stats |
 | **Output** | LLM provider (Claude CLI / OpenAI-compatible / none), saved OpenAI-compatible connections (each with its own endpoint, model and API key), transcript-retention options, notes language, a notification when meeting notes fail (on by default; the menu then offers Retry Meeting Notes), output folder, meeting notes templates (default, create, edit in the app you choose, delete, open the folder), Notion export |
 | **Advanced** | Permissions status, diagnostics, Local Automation API |
 | **About** | Version and build info, ffmpeg status, update checks |
+
+### Microphone priority
+
+Turn on **Use microphone priority** in **Settings → Audio** and rank the built-in and USB microphones you want Meeting Transcriber to use. Put your usual microphone first and a wired backup next. The order applies to the next recording and does not change the macOS input setting.
+
+If a listed mic is disconnected, fails to start, or stops delivering audio, Meeting Transcriber tries another eligible mic in your order. It never substitutes Bluetooth, an unlisted device, or the system default in this mode. If none works, it alerts you. A meeting recording can still keep the app audio and any mic audio already recorded.
 
 ### Start at login
 

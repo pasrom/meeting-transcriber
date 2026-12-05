@@ -62,6 +62,7 @@ class WatchLoop {
     /// start: a loop lives as long as watching does, so snapshots went stale (issue #706).
     let noMic: () -> Bool
     let micDeviceUID: () -> String?
+    let micDevicePriority: () -> MicPriorityOrder?
     /// The running recording's source, nil once it ended; see `activeRecordingSource`.
     private(set) var recordingSource: RecordingSource?
     /// Dynamic accessor — read at recording-start time so toggling the setting
@@ -148,6 +149,7 @@ class WatchLoop {
         maxDuration: TimeInterval = 14400,
         noMic: @escaping () -> Bool = { false },
         micDeviceUID: @escaping () -> String? = { nil },
+        micDevicePriority: @escaping () -> MicPriorityOrder? = { nil },
         verboseDiagnostics: @escaping () -> Bool = { false },
         recordOnly: @escaping () -> Bool = { false },
         recordOnlyDestination: @escaping () -> RecordOnlyDestination = {
@@ -173,6 +175,7 @@ class WatchLoop {
         self.maxDuration = maxDuration
         self.noMic = noMic
         self.micDeviceUID = micDeviceUID
+        self.micDevicePriority = micDevicePriority
         self.verboseDiagnostics = verboseDiagnostics
         self.recordOnly = recordOnly
         self.recordOnlyDestination = recordOnlyDestination
@@ -288,6 +291,7 @@ class WatchLoop {
         }
         // Read before the awaits, like the `noMic` behind `source`.
         let micDeviceUID = micDeviceUID()
+        let micDevicePriority = micDevicePriority()
 
         // Gate on what this path needs, not on overall health (see `blocksRecording`).
         let health = await permissionChecker()
@@ -306,7 +310,7 @@ class WatchLoop {
         // The quit may have begun while the recorder was being built.
         guard !finishingForQuit else { throw CancellationError() }
         try recorder.start(
-            source: source, micDeviceUID: micDeviceUID,
+            source: source, micDeviceUID: micDeviceUID, micDevicePriority: micDevicePriority,
             debugLogging: verboseDiagnostics(),
         )
 
@@ -471,6 +475,7 @@ class WatchLoop {
         // --- Recording ---
         let source = RecordingSource.forApp(pid: meeting.windowPID, noMic: noMic())
         let micDeviceUID = micDeviceUID()
+        let micDevicePriority = micDevicePriority()
         recordingSource = source
         update { next in
             next.phase = .recording
@@ -486,6 +491,7 @@ class WatchLoop {
         try recorder.start(
             source: source,
             micDeviceUID: micDeviceUID,
+            micDevicePriority: micDevicePriority,
             debugLogging: verboseDiagnostics(),
         )
         // Only now: a start that failed leaves the carry for the retry.

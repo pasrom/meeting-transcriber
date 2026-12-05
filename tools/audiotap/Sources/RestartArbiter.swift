@@ -183,6 +183,47 @@ struct RestartArbiter: Equatable {
         phase == .capturing
     }
 
+    func permitsBuffer(generation: Int) -> Bool {
+        isCapturing && self.generation == generation
+    }
+
+    /// Microphone-only handoff to a different backend and queue. The caller
+    /// must not touch a primary engine that timed out.
+    mutating func beginSafeInputFallback(firstStart: Bool) -> Int? {
+        guard phase == .idle || phase == .gaveUp else { return nil }
+        self.firstStart = firstStart
+        recoverable = false
+        generation += 1
+        phase = .attemptInFlight(generation: generation)
+        return generation
+    }
+
+    func isLatestAttempt(generation: Int) -> Bool {
+        self.generation == generation
+    }
+
+    mutating func abandonSafeInput(generation: Int) -> Bool {
+        guard permitsBuffer(generation: generation) || phase == .attemptInFlight(generation: generation)
+        else { return false }
+        phase = .gaveUp
+        return true
+    }
+
+    /// Strict-priority attempts are independent hardware sessions. Superseding
+    /// one invalidates its callbacks before another worker is launched.
+    mutating func nextPriorityAttempt() -> Int? {
+        guard phase != .stopped else { return nil }
+        generation += 1
+        firstStart = false
+        recoverable = false
+        phase = .attemptInFlight(generation: generation)
+        return generation
+    }
+
+    mutating func finishPriority() {
+        if phase != .stopped { phase = .gaveUp }
+    }
+
     mutating func handle(_ event: Event) -> Action {
         switch (phase, event) {
         case (.idle, .startSucceeded), (.capturing, .startSucceeded):

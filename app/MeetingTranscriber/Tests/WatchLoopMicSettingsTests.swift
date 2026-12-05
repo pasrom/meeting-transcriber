@@ -12,6 +12,7 @@ final class WatchLoopMicSettingsTests: XCTestCase {
     private final class MicSettings {
         var noMic = false
         var micDeviceUID: String?
+        var micDevicePriority: MicPriorityOrder?
     }
 
     /// `whileBuildingRecorder` runs inside the recorder factory, which both
@@ -25,6 +26,7 @@ final class WatchLoopMicSettingsTests: XCTestCase {
         let recorder = makeMockRecorder()
         let noMic: () -> Bool = { settings.noMic }
         let micDeviceUID: () -> String? = { settings.micDeviceUID }
+        let micDevicePriority: () -> MicPriorityOrder? = { settings.micDevicePriority }
         let loop = WatchLoop(
             detector: detector,
             recorderFactory: {
@@ -35,6 +37,7 @@ final class WatchLoopMicSettingsTests: XCTestCase {
             endGracePeriod: 0.1,
             noMic: noMic,
             micDeviceUID: micDeviceUID,
+            micDevicePriority: micDevicePriority,
         )
         loop.permissionChecker = { .allHealthy }
         return (loop, recorder)
@@ -79,6 +82,16 @@ final class WatchLoopMicSettingsTests: XCTestCase {
         XCTAssertNil(recorder.capturedMicDeviceUID, "switching back to the system default must reach the next recording")
     }
 
+    func testMicrophoneOnlyRecordingReceivesStrictPriority() async throws {
+        let settings = MicSettings()
+        settings.micDevicePriority = ["usb", "built-in"]
+        let (loop, recorder) = makeLoop(settings)
+        try await loop.startMicrophoneRecording()
+        defer { loop.stop() }
+        XCTAssertEqual(recorder.capturedSource, .micOnly)
+        XCTAssertEqual(recorder.capturedMicDevicePriority, ["usb", "built-in"])
+    }
+
     /// Reading the setting live must not reach into a recording that is
     /// already running: its channels were opened with the old value, and the
     /// channel-health wiring has to keep describing those.
@@ -115,9 +128,11 @@ final class WatchLoopMicSettingsTests: XCTestCase {
     func testManualRecordingReadsBothMicSettingsBeforeItAwaits() async throws {
         let settings = MicSettings()
         settings.micDeviceUID = "first-mic"
+        settings.micDevicePriority = ["usb", "built-in"]
         let (loop, recorder) = makeLoop(settings) {
             settings.noMic = true
             settings.micDeviceUID = "second-mic"
+            settings.micDevicePriority = []
         }
 
         try await loop.startManualRecording(pid: 42, appName: "Chrome", title: "Meeting")
@@ -125,20 +140,24 @@ final class WatchLoopMicSettingsTests: XCTestCase {
 
         XCTAssertEqual(recorder.capturedSource, .appAndMic(pid: 42))
         XCTAssertEqual(recorder.capturedMicDeviceUID, "first-mic")
+        XCTAssertEqual(recorder.capturedMicDevicePriority, ["usb", "built-in"])
     }
 
     func testDetectedMeetingReadsBothMicSettingsBeforeItAwaits() async throws {
         let settings = MicSettings()
         settings.micDeviceUID = "first-mic"
+        settings.micDevicePriority = []
         let (loop, recorder) = makeLoop(settings, detector: ImmediatelyInactiveDetector()) {
             settings.noMic = true
             settings.micDeviceUID = "second-mic"
+            settings.micDevicePriority = ["later"]
         }
 
         try await loop.handleMeeting(makeTestMeeting(pid: 4242))
 
         XCTAssertEqual(recorder.capturedSource, .appAndMic(pid: 4242))
         XCTAssertEqual(recorder.capturedMicDeviceUID, "first-mic")
+        XCTAssertEqual(recorder.capturedMicDevicePriority, [])
     }
 
     /// The stored source is dropped when the recording ends, so a later start

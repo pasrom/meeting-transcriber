@@ -34,7 +34,17 @@ extension ChannelHealthController {
         everCarriedSignal: Bool,
         stall: MicStallDetails = MicStallDetails(),
         startTimedOut: Bool = false,
+        usesMicPriority: Bool = false,
     ) -> (title: String, body: String, urgency: NotificationUrgency) {
+        if channel == .mic && fault == .gaveUp && usesMicPriority {
+            return (
+                "Microphone Capture Lost",
+                "The microphone is no longer being recorded. Check the built-in or USB microphones in "
+                    + "Settings > Audio > Microphone priority, then start a new recording. "
+                    + "System Default and Bluetooth are not used in priority mode.",
+                .timeSensitive,
+            )
+        }
         if fault == .gaveUp {
             return gaveUpAlert(channel: channel, startTimedOut: startTimedOut)
         }

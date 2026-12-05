@@ -3,6 +3,26 @@ import AVFoundation
 import XCTest
 
 final class PermissionHealthCheckTests: XCTestCase {
+    func testStrictPriorityChecksAuthorizationWithoutProbingDefaultDevice() async {
+        var probed = false
+        let status = await PermissionHealthCheck.microphoneHealth(
+            priorityMode: true, authStatus: .authorized,
+        ) {
+            probed = true
+            return .broken
+        }
+        XCTAssertEqual(status, .healthy)
+        XCTAssertFalse(probed)
+        let denied = await PermissionHealthCheck.microphoneHealth(
+            priorityMode: true, authStatus: .denied,
+        ) {
+            probed = true
+            return .healthy
+        }
+        XCTAssertEqual(denied, .denied)
+        XCTAssertFalse(probed)
+    }
+
     // MARK: - Screen Recording (trusts the system TCC verdict)
 
     func testScreenRecordingHealthyWhenSystemAllows() {

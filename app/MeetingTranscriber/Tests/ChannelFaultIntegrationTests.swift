@@ -27,7 +27,7 @@ final class ChannelFaultIntegrationTests: XCTestCase {
     /// A recorder double that implements none of the optional reporting, i.e.
     /// takes every `RecordingProvider` default.
     private final class BareRecorder: RecordingProvider {
-        func start(source _: RecordingSource, micDeviceUID _: String?, debugLogging _: Bool) {}
+        func start(source _: RecordingSource, micDeviceUID _: String?, micDevicePriority _: MicPriorityOrder?, debugLogging _: Bool) {}
         func stop() -> RecordingResult {
             RecordingResult(
                 mixPath: URL(fileURLWithPath: "/tmp/bare_mix.wav"),
@@ -132,6 +132,20 @@ final class ChannelFaultIntegrationTests: XCTestCase {
 
         XCTAssertEqual(controller.micFault, .gaveUp)
         XCTAssertEqual(notifier.calls.filter { $0.title == "Capture Channel Lost" }.count, 1)
+    }
+
+    func testPriorityGiveUpNotifiesForBothRecordingTopologies() {
+        for channels in [CapturedChannels.micAndApp, .micOnly] {
+            let (controller, recorder, notifier, _) = makeController()
+            controller.simulateStartForTests(channels: channels)
+            recorder.usesMicPriority = true
+            recorder.micCaptureGaveUp = true
+            controller.applyTick(recorder: recorder, now: t0)
+            XCTAssertEqual(controller.micFault, .gaveUp)
+            XCTAssertTrue(notifier.calls.contains { call in
+                call.title == "Microphone Capture Lost" && call.body.contains("Settings > Audio")
+            })
+        }
     }
 
     /// The microphone went without audio for the capture layer's whole budget

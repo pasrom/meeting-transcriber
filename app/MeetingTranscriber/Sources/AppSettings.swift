@@ -301,6 +301,19 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(micDeviceUID, forKey: "micDeviceUID") }
     }
 
+    /// Nil means priority mode has never been configured; an empty list is intentional.
+    var micDevicePriority: MicPriorityOrder? {
+        didSet { defaults.set(micDevicePriority, forKey: "micDevicePriority") }
+    }
+
+    var micDevicePriorityEnabled: Bool {
+        didSet { defaults.set(micDevicePriorityEnabled, forKey: "micDevicePriorityEnabled") }
+    }
+
+    var activeMicDevicePriority: MicPriorityOrder? {
+        micDevicePriorityEnabled ? (micDevicePriority ?? []) : nil
+    }
+
     /// Switch for the per-channel menu-bar tint, and for nothing else. The
     /// ~10 Hz poller runs while recording either way, because the capture-failure
     /// notifications it feeds must not depend on a preference about an icon.
@@ -1003,6 +1016,8 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         noMic = defaults.bool(forKey: "noMic", default: false)
         recordOnly = defaults.bool(forKey: "recordOnly", default: false)
         micDeviceUID = defaults.object(forKey: "micDeviceUID") as? String ?? ""
+        micDevicePriority = defaults.stringArray(forKey: "micDevicePriority")
+        micDevicePriorityEnabled = defaults.bool(forKey: "micDevicePriorityEnabled", default: false)
         micName = defaults.object(forKey: "micName") as? String ?? "Me"
         perChannelIndicatorEnabled = defaults.bool(forKey: "perChannelIndicatorEnabled", default: true)
         startRecordingsMicMuted = defaults.bool(forKey: "startRecordingsMicMuted", default: false)

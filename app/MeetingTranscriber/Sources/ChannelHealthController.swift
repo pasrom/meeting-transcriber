@@ -398,6 +398,7 @@ final class ChannelHealthController {
                 everCarriedSignal: ages.secondsSinceLastEnergy != nil,
                 stall: recorder.micCaptureStall.details,
                 startTimedOut: channel == .mic && recorder.micCaptureStartTimedOut,
+                usesMicPriority: channel == .mic && recorder.usesMicPriority,
             )
             // Whether it was then posted is logged by the notifier, which decides that.
             log.notice(Self.faultLogLine(channel: channel, fault: fault, ages: ages, elapsed: elapsed, window: faultWindow))

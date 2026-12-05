@@ -151,11 +151,7 @@ final class MicDeviceDiagnosticsTests: XCTestCase {
         XCTAssertEqual(MicDevicePinOutcome.notRequested.deviceToReport(systemDefault: 104), 104)
     }
 
-    /// Every pin that demonstrably did not put the unit on the configured
-    /// device lands on the system default, because that is where the unit
-    /// actually is in each of them: nothing was attempted, the set was refused
-    /// so the unit never moved, or the unit answered with another device.
-    func testEveryDisprovenPinReportsTheSystemDefault() {
+    func testEveryDisprovenPinReportsNoRecordingDevice() {
         let disproven: [MicDevicePinOutcome] = [
             .unresolvedUID(builtIn),
             .set(uid: builtIn, requested: 42, status: kAudioUnitErr_InvalidPropertyValue, actual: 104),
@@ -163,57 +159,20 @@ final class MicDeviceDiagnosticsTests: XCTestCase {
         ]
 
         for outcome in disproven {
-            XCTAssertEqual(
-                outcome.deviceToReport(systemDefault: 104), 104,
-                "must not claim the configured device for \(outcome)",
-            )
+            XCTAssertNil(outcome.deviceToReport(systemDefault: 104), "must not report a fallback for \(outcome)")
         }
     }
 
-    /// The arm the second review round added. A set that was accepted and could
-    /// not be read back is not evidence that the unit is on the default: the
-    /// acceptance is the only evidence there is, and it points at the
-    /// configured device. Naming the default here would state the opposite of
-    /// what was measured, which is the failure this whole type exists to end.
-    func testAnUnconfirmedPinStillNamesTheConfiguredDevice() {
+    func testAnUnconfirmedPinReportsNoRecordingDevice() {
         let outcome = MicDevicePinOutcome.set(
             uid: builtIn, requested: 42, status: noErr, actual: nil,
         )
 
-        XCTAssertEqual(outcome.deviceToReport(systemDefault: 104), 42)
+        XCTAssertNil(outcome.deviceToReport(systemDefault: 104))
     }
 
     func testNoDefaultAndNoPinLeavesNothingToName() {
         XCTAssertNil(MicDevicePinOutcome.notRequested.deviceToReport(systemDefault: nil))
-    }
-
-    // MARK: - Which side of the input node the tap format comes from
-
-    /// After any accepted set the node's output side is stale and the tap has
-    /// to come from the input side (issue #724). Weaker than `isConfirmed` on
-    /// purpose: an unconfirmed or unadopted set is judged the same way, since
-    /// the input side answers whichever device the unit is on.
-    func testAnyAcceptedSetReadsTheInputSide() {
-        for actual: AudioDeviceID? in [42, 104, nil] {
-            let outcome = MicDevicePinOutcome.set(
-                uid: builtIn, requested: 42, status: noErr, actual: actual,
-            )
-            XCTAssertTrue(outcome.wasAccepted, "accepted with read-back \(String(describing: actual))")
-        }
-    }
-
-    /// Without a pin, or after a refused one, the unit never moved and the
-    /// read stays the one it always was.
-    func testNoPinAndARefusedPinLeftTheUnitWhereItWas() {
-        let unmoved: [MicDevicePinOutcome] = [
-            .notRequested,
-            .unresolvedUID("GoneWithTheHeadset"),
-            .set(uid: builtIn, requested: 42, status: kAudioUnitErr_InvalidPropertyValue, actual: 104),
-        ]
-
-        for outcome in unmoved {
-            XCTAssertFalse(outcome.wasAccepted, "\(outcome)")
-        }
     }
 
     // MARK: - What the line reads like
