@@ -24,7 +24,7 @@
 //   windows                         list the app's windows and sheets
 //   tree   [--window W] [--depth N] role/subrole/id/label/value per element
 //                                   (--window menubar: the open menu bar extra menu)
-//   press  (--id X | --title T [--role R]) [--window W]
+//   press  (--id X | --title T [--role R] | --after L --role R) [--window W]
 //                                   AXPress the first match
 //   select-row --title T [--window W]
 //                                   select an outline/list row whose text is T
@@ -55,8 +55,18 @@
 //     element that does not exist yet.
 //   dialogs                         list open sheets/dialogs with their texts and buttons
 //   answer --button T [--window W]  press button T in an open sheet or dialog
-//   type   (--id X | ...) --text T  focus the field, post one key event per character,
-//                                   each once the field shows the one before
+//   type   (--id X | ...) --text T [--clear]
+//                                   focus the field, post one key event per character,
+//                                   each once the field shows the one before;
+//                                   --clear selects the field's text first, so the
+//                                   typing replaces it
+//
+// Locator --after L --role R: the first element of role R that follows, in
+// document order, a static text reading L. For the controls SwiftUI exposes
+// without a title or identifier of their own: a Form row's Toggle or Picker is
+// an unlabelled AXCheckBox or AXPopUpButton right after its label's static
+// text, and an identifier set on an enclosing Section is reported on every
+// control inside it, so --id cannot tell them apart.
 //
 // Window selector W: AXIdentifier (`settings`, `speaker-naming`, `record-app`)
 // or window title; omitted means every window. Sheets are searched as part of
@@ -229,11 +239,36 @@ func selectedWindows() -> [AXUIElement] {
     appWindows().filter { windowMatches($0, argument("--window")) }
 }
 
-/// First element under `roots` matching --id, or --title (and --role).
+/// First element of role `wantedRole` after the static text `text`, in
+/// document order (depth first, children in order), under `root`.
+func elementAfter(text: String, role wantedRole: String, in root: AXUIElement) -> AXUIElement? {
+    var seen = false
+    var found: AXUIElement?
+    walk(root) { e, _ in
+        let r = role(e)
+        if !seen {
+            if r == kAXStaticTextRole as String, label(e) == text { seen = true }
+            return true
+        }
+        if r == wantedRole {
+            found = e
+            return false
+        }
+        return true
+    }
+    return found
+}
+
+/// First element under `roots` matching --id, or --title (and --role), or
+/// --after (and --role).
 func findTarget(in roots: [AXUIElement]) -> AXUIElement? {
     let id = argument("--id")
     let title = argument("--title")
     let wantedRole = argument("--role")
+    if let after = argument("--after") {
+        guard let wantedRole else { usage() }
+        return roots.lazy.compactMap { elementAfter(text: after, role: wantedRole, in: $0) }.first
+    }
     guard id != nil || title != nil else { usage() }
     for root in roots {
         var found: AXUIElement?
@@ -315,6 +350,7 @@ func locatorText() -> String {
     var parts: [String] = []
     if let id = argument("--id") { parts.append("id=\(id)") }
     if let title = argument("--title") { parts.append("title=\(title)") }
+    if let after = argument("--after") { parts.append("after=\(after)") }
     if let wantedRole = argument("--role") { parts.append("role=\(wantedRole)") }
     if let window = argument("--window") { parts.append("in window \(window)") }
     return parts.joined(separator: " ")
@@ -519,7 +555,7 @@ case "tree":
 
 case "press":
     let target = requireTarget()
-    press(target, what: argument("--id") ?? argument("--title") ?? "?")
+    press(target, what: argument("--id") ?? argument("--title") ?? argument("--after").map { "after \($0)" } ?? "?")
 
 case "value":
     let target = requireTarget()
@@ -664,6 +700,14 @@ case "type":
     guard r == .success else { fail(8, "could not focus: \(r.rawValue)") }
     guard awaitCondition(timeout: 2, { (attribute(target, kAXFocusedAttribute) as? Bool) == true }) else {
         fail(6, "timed out after 2.0s waiting for \(locatorText()) to take focus")
+    }
+    if flag("--clear") {
+        // Selecting the whole text through AX, so the first typed character
+        // replaces it; no Cmd-A, which a field may route to its window.
+        var all = CFRange(location: 0, length: (valueText(target) ?? "").utf16.count)
+        guard let range = AXValueCreate(.cfRange, &all),
+              AXUIElementSetAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, range) == .success
+        else { fail(8, "could not select the text of \(locatorText())") }
     }
     postText(text, into: target)
     print("value=\(valueText(target) ?? "")")
