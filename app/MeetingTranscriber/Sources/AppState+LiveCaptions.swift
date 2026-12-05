@@ -1,0 +1,61 @@
+import Foundation
+
+/// What the live captions read off the recording and standalone captions.
+extension AppState {
+    /// True when the caption-bar overlay should be visible: captions are
+    /// available per the shared gate (a captioned recording or standalone captions,
+    /// and a backend for the engine and language) AND that audio runs AND the
+    /// overlay toggle is on. Overlay visibility is UI-only; the pipeline still runs.
+    var shouldShowLiveCaptions: Bool {
+        LiveCaptionsGate.overlayVisible(
+            // Capturing or captioning the recording, not just on: standalone captions
+            // waiting for a recording that started uncaptioned have nothing to show.
+            liveEnabled: settings.liveTranscriptionEnabled || standaloneCaptions.isCapturing
+                || standaloneCaptions.recordingIsCaptioned,
+            engineLanguage: settings.activeEngineLanguageOrNil,
+            engineSupportsLive: settings.transcriptionEngine.supportsLiveTranscription,
+            isRecording: watching.isRecording || standaloneCaptions.isCapturing,
+            overlayEnabled: settings.liveCaptionsOverlayEnabled,
+        )
+    }
+
+    /// Whether audio feeds the captions now, which defers a caption re-warm.
+    var capturesForCaptions: Bool {
+        watching.isRecording || standaloneCaptions.holdsCaptions
+    }
+
+    /// Whether the engine must stay loaded: a recording or its caption tail. Not
+    /// standalone captions, which queue no job: captions that transcribe with the
+    /// engine keep it through `captionsUseEngine`, others leave it free to unload.
+    var keepsEngineForCaptions: Bool {
+        watching.isRecording || watching.captionFlushesInFlight > 0
+    }
+
+    /// The menu's standalone captions item, hoisted out of the menu body.
+    var standaloneCaptionsMenuItem: StandaloneCaptionsMenuItem {
+        StandaloneCaptionsMenuItem(standaloneCaptions, available: settings.liveCaptionsRoutable)
+    }
+
+    func toggleStandaloneCaptions() {
+        standaloneCaptions.setEnabled(!standaloneCaptions.isEnabled)
+    }
+
+    /// Kept out of `init` for its type-check budget. `captionModelDownloaded` says
+    /// whether the Nemotron model is on disk; a test supplies it.
+    static func makeStandaloneCaptions(
+        settings: AppSettings, coordinator: LiveTranscriptionCoordinator, watching: WatchingController,
+        makeCaptureSession: @escaping CaptureSessionFactory,
+        captionModelDownloaded: @escaping () -> Bool = { CaptionsSettingsView.nemotronModelDownloaded },
+    ) -> StandaloneCaptionsController {
+        StandaloneCaptionsController(
+            settings: settings,
+            coordinator: coordinator,
+            isRecording: { [weak watching] in watching?.isRecording == true },
+            captionsAvailable: { [settings] in settings.liveCaptionsRoutable },
+            needsModelDownload: { [settings] in
+                CaptionsSettingsView.needsCaptionModelConsent(for: settings, modelDownloaded: captionModelDownloaded())
+            },
+            makeCaptureSession: makeCaptureSession,
+        )
+    }
+}

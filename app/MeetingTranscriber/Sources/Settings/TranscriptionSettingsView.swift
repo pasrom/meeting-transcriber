@@ -6,11 +6,6 @@ struct TranscriptionSettingsView: View {
     @Bindable var settings: AppSettings
     var whisperKitEngine: WhisperKitEngine
     var parakeetEngine: ParakeetEngine
-    var captionWarmup: LiveCaptionsWarmup = .idle
-
-    /// Set when the user flips live captions on while a first-use Nemotron model
-    /// download is pending — defers the actual enable to the consent alert.
-    @State private var pendingCaptionEnable = false
 
     /// What is being typed into the custom model fields. Kept out of `settings`
     /// until the field commits (see `DraftTextField`), because the engine observer
@@ -26,13 +21,11 @@ struct TranscriptionSettingsView: View {
         settings: AppSettings,
         whisperKitEngine: WhisperKitEngine,
         parakeetEngine: ParakeetEngine,
-        captionWarmup: LiveCaptionsWarmup = .idle,
         legacyModels: LegacyWhisperModelsState? = nil,
     ) {
         self.settings = settings
         self.whisperKitEngine = whisperKitEngine
         self.parakeetEngine = parakeetEngine
-        self.captionWarmup = captionWarmup
         // Created here, not as a default value: for an `@Observable` type the
         // default-value form creates the object only once the view is installed,
         // so a view inspected outside a hierarchy, as the view tests do, would get
@@ -57,7 +50,6 @@ struct TranscriptionSettingsView: View {
         Form {
             transcriptionSection
             vocabularySection
-            liveTranscriptionSection
             legacyModelsSection
         }
         .formStyle(.grouped)
@@ -164,8 +156,7 @@ struct TranscriptionSettingsView: View {
         )
     }
 
-    /// Hoisted out of `body` for the same type-check reason as
-    /// `liveTranscriptionSection`.
+    /// Hoisted out of `body` to keep it inside the type-check budget.
     ///
     /// The three text fields commit on Return or when they are left; the folder buttons
     /// write at once, since a picked or cleared folder is a finished decision.
@@ -229,99 +220,6 @@ struct TranscriptionSettingsView: View {
             + "tokenizer otherwise, so the folder can load without a network. "
             + "Use Choose\u{2026} to pick the folder; a typed path works only outside the sandbox."
 
-    /// Hoisted out of `body` into a named property so the section's nesting
-    /// doesn't grow the `body` type-check past the 300 ms hard limit on CI.
-    private var liveTranscriptionSection: some View {
-        Section("Live transcription (PoC)") { // swiftlint:disable:this closure_body_length
-            // The toggle stays enabled even for engines without the
-            // re-transcribe hook, because the language-driven streaming
-            // backends route captions through an engine-independent session.
-            // Enabling it for a language that routes to Nemotron, whose model isn't
-            // downloaded yet, defers to a consent alert (the ~0.6 GB first-use download).
-            Toggle("Enable live transcription during recording", isOn: Binding(
-                get: { settings.liveTranscriptionEnabled },
-                set: { enabled in
-                    if enabled, needsCaptionModelConsent {
-                        pendingCaptionEnable = true
-                    } else {
-                        settings.liveTranscriptionEnabled = enabled
-                    }
-                },
-            ))
-            .alert("Download caption model?", isPresented: $pendingCaptionEnable) {
-                Button("Cancel", role: .cancel) {}
-                Button("Enable") { settings.liveTranscriptionEnabled = true }
-            } message: {
-                Text(
-                    "Live captions in this language use a roughly 0.6 GB on-device model, "
-                        + "downloaded once on first use.",
-                )
-            }
-
-            if settings.liveTranscriptionEnabled { CaptionWarmupStatus(warmup: captionWarmup) }
-            captionOverlayToggle
-            captionSizePicker
-            LiveTranscriptFileSettings(settings: settings)
-            Text(captionBackendFootnote)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text(liveTranscriptionFootnote)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityIdentifier(A11yID.liveTranscriptionSection)
-        .recordOnlyDisabled(settings.recordOnly)
-    }
-
-    /// Nested under the master live-transcription toggle. Disabled when the
-    /// parent is off so the overlay cannot be flipped independently of the
-    /// pipeline. Visibility only: the coordinator still arms when the master
-    /// toggle is on.
-    private var captionOverlayToggle: some View {
-        Toggle("Show caption overlay", isOn: $settings.liveCaptionsOverlayEnabled)
-            .disabled(!settings.liveTranscriptionEnabled)
-            .accessibilityIdentifier(A11yID.liveCaptionsOverlayToggle)
-    }
-
-    /// Nested one level deeper than the overlay toggle: a hidden bar has no
-    /// size, so the picker is disabled whenever the toggle is off or disabled.
-    /// Segmented, since three named presets read better side by side than in
-    /// a menu.
-    private var captionSizePicker: some View {
-        Picker("Caption size", selection: $settings.liveCaptionsSize) {
-            ForEach(LiveCaptionsSize.allCases, id: \.self) { size in
-                Text(size.label).tag(size)
-            }
-        }
-        .pickerStyle(.segmented)
-        .disabled(!settings.liveTranscriptionEnabled || !settings.liveCaptionsOverlayEnabled)
-        .accessibilityIdentifier(A11yID.liveCaptionsSizePicker)
-    }
-
-    /// The backend live captions would use if enabled, from the one routing rule.
-    static func captionStrategy(for settings: AppSettings) -> LiveCaptionsGate.Strategy {
-        LiveCaptionsGate.strategy(
-            liveEnabled: true,
-            engineLanguage: settings.activeEngineLanguageOrNil,
-            engineSupportsLive: settings.transcriptionEngine.supportsLiveTranscription,
-        )
-    }
-
-    /// True when enabling captions would trigger the first-use Nemotron download:
-    /// the active language routes to Nemotron and no model variant is on disk yet.
-    static func needsCaptionModelConsent(strategy: LiveCaptionsGate.Strategy, modelDownloaded: Bool) -> Bool {
-        strategy == .nemotronStreaming && !modelDownloaded
-    }
-
-    private var needsCaptionModelConsent: Bool {
-        Self.needsCaptionModelConsent(
-            strategy: Self.captionStrategy(for: settings), modelDownloaded: nemotronModelDownloaded,
-        )
-    }
-
     /// Engine-specific terminology behaviour is deliberately explained next to
     /// the shared file picker: the two engines consume the same file but provide
     /// different levels of influence over recognition.
@@ -338,73 +236,6 @@ struct TranscriptionSettingsView: View {
                 + "It applies to live captions only when they use "
                 + "WhisperKit; language-specific live backends do not use it."
         }
-    }
-
-    /// Whether any Nemotron multilingual model variant is already on disk.
-    private var nemotronModelDownloaded: Bool {
-        guard let base = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask,
-        ).first else { return false }
-        let dir = base.appendingPathComponent("FluidAudio/Models/nemotron-multilingual")
-        return FileManager.default.fileExists(atPath: dir.path)
-    }
-
-    private var captionBackendFootnote: String {
-        Self.captionBackendFootnote(
-            strategy: Self.captionStrategy(for: settings),
-            languageIsSet: settings.activeEngineLanguageOrNil != nil,
-            detectsLanguage: activeEngine.supportsCaptionLanguageDetection,
-        )
-    }
-
-    /// Describes the backend `LiveCaptionsGate` selects for the current transcription
-    /// language: English → Parakeet EOU, a language Nemotron was trained on → Nemotron
-    /// streaming, any other language → the standard re-transcribe engine; auto-detect too, unless the engine detects English first.
-    static func captionBackendFootnote(
-        strategy: LiveCaptionsGate.Strategy,
-        languageIsSet: Bool,
-        detectsLanguage: Bool,
-    ) -> String {
-        switch strategy {
-        case .englishStreaming:
-            "Caption backend follows your transcription language. English uses the "
-                + "low-latency Parakeet streaming model."
-
-        case .nemotronStreaming:
-            "Caption backend follows your transcription language. It uses the low-latency "
-                + "Nemotron multilingual streaming model (~0.6-0.7 GB, downloads on first use)."
-
-        // `.none` cannot be reached with a language set: both engines support re-transcribe.
-        case .reTranscribe, .none:
-            if languageIsSet {
-                "Caption backend follows your transcription language. This language has no "
-                    + "low-latency streaming model, so captions use the standard re-transcribe engine."
-            } else if detectsLanguage {
-                "Caption backend follows your transcription language. Auto-detect listens to the first few seconds of speech: "
-                    + "English then streams through the low-latency Parakeet model; other languages use the standard re-transcribe engine."
-            } else {
-                "Caption backend follows your transcription language. Auto-detect uses the "
-                    + "standard re-transcribe engine; set a specific language for low-latency streaming captions."
-            }
-        }
-    }
-
-    private var liveTranscriptionFootnote: String {
-        // Both current engines support the re-transcribe caption path, so
-        // captions are always available; this just explains the overlay. If a
-        // future engine returns `supportsLiveTranscription == false`, reintroduce
-        // a conditional "unsupported" message gated on that + `englishStreaming`.
-        "Live transcription runs during recording whether or not the overlay "
-            + "is visible. With \"Show caption overlay\" on, captions appear in a "
-            + "click-through bar at the bottom of the screen; turn it off to hide "
-            + "the bar without stopping transcription. Hold ⌥ (Option) "
-            + "to drag it; the position is remembered across sessions. "
-            + "Caption text is not logged by default — enable "
-            + "\"Verbose Diagnostic Logging\" in Advanced to see "
-            + "partials + finals in Console.app (subsystem "
-            + "com.meetingtranscriber, category LiveTranscription). "
-            + "Engine changes take effect on the next recording — "
-            + "switching mid-recording is not supported."
     }
 
     private var activeEngine: any TranscribingEngine {

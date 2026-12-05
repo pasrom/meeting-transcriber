@@ -498,6 +498,22 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
             throw XCTestError(.timeoutWhileWaiting)
         }
 
+        /// `/v1/captions` reaches the app's standalone captions: a `stop` while they
+        /// are off is already satisfied (200), where an unwired server answers 503.
+        func testBuildDebugRPCServerWiresCaptions() async throws {
+            let (state, _) = makeState()
+            let token = "appstate-rpc-captions-token"
+            let baseURL = try await startWiredServer(state, token: token, tokenFile: nil).baseURL
+            var request = URLRequest(url: baseURL.appendingPathComponent("v1/captions"))
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+            let (data, response) = try await URLSession.shared.upload(for: request, from: Data(#"{"action":"stop"}"#.utf8))
+
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+            XCTAssertFalse(try JSONDecoder().decode(CaptionsStatusDTO.self, from: data).on)
+        }
+
         /// End-to-end over a real socket: every /v1 closure buildDebugRPCServer
         /// wires (enqueueReturningIDs, jobStatus, namingStatus, confirmNaming,
         /// skipJobNaming) is exercised through the actual AppState → pipeline path.
