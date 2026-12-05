@@ -88,6 +88,9 @@ set +e
 # The jobs of the saved queue as "title<TAB>state<TAB>micDelay<TAB>id".
 snapshot_jobs() { jq -r '.[] | "\(.meetingTitle)\t\(.state)\t\(.micDelay)\t\(.id)"' "$SNAPSHOT" 2>/dev/null; }
 snapshot_has() { snapshot_jobs | grep -q "^$1	"; }
+# The snapshot was read and holds no job titled $1; an unreadable file is no
+# absence.
+snapshot_lacks() { local jobs; jobs="$(snapshot_jobs)" || return 1; ! grep -q "^$1	" <<<"$jobs"; }
 job_field() { snapshot_jobs | awk -F'\t' -v t="$1" -v f="$2" '$1 == t { print $f; exit }'; }
 # The staged files of one recording, for a failure message.
 staged() { (cd "$RECORDINGS" && echo "$1"*); }
@@ -183,8 +186,8 @@ if ! $FIRST; then
         && pass "the queue build restored the job" || fail "the job was not restored"
     log_lacks "orphaned recording" "$mark" && pass "nothing recovered" \
         || fail "something was recovered, or the log did not answer: $(log_lines "$mark" | grep -F orphaned)"
-    snapshot_has "Recovered Recording ($CLEAN_STEM)" && fail "the quit recording was recovered as a crash" \
-        || pass "no 'Recovered Recording ($CLEAN_STEM)' job"
+    snapshot_lacks "Recovered Recording ($CLEAN_STEM)" && pass "no 'Recovered Recording ($CLEAN_STEM)' job" \
+        || fail "the quit recording was recovered as a crash, or the snapshot is unreadable"
 
     step "drive the restored job to its end"
     drain 300 && pass "the pipeline finished it" || fail "the restored job did not finish"
@@ -302,8 +305,12 @@ if ! $FIRST; then
     if [ "$AGE" -lt 25 ]; then
         await_log "Recovered 2 orphaned recording(s)" "$mark" 30 \
             && pass "the seeded recordings were queued (the scan ran)" || fail "the seeded recordings were not queued"
+        # The log line follows a snapshot save that is only scheduled, so the
+        # file is read once it holds the seeded jobs.
+        poll 10 "the seeded jobs in the saved queue" snapshot_has "Recovered Recording (19990101_000002)" \
+            || fail "the seeded jobs are not in the saved queue: $(snapshot_jobs | tr '\n' ';')"
         [ -f "$RECORDINGS/${CRASH_STEM}_recording.marker" ] && [ ! -f "$RECORDINGS/${CRASH_STEM}_mix.wav" ] \
-            && ! snapshot_has "Recovered Recording ($CRASH_STEM)" \
+            && snapshot_lacks "Recovered Recording ($CRASH_STEM)" \
             && pass "the ${AGE}s-old crashed recording was left alone" \
             || fail "a recording younger than the age guard was recovered"
     else
