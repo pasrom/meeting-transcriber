@@ -1,0 +1,55 @@
+/// What the menu shows for standalone live captions, from plain
+/// values so the wording is testable without the controller.
+struct StandaloneCaptionsMenuItem: Equatable {
+    var isOn = false
+    var isWaitingForRecording = false
+    /// Whether that recording is captioned.
+    var recordingIsCaptioned = true
+    /// Whether live captions can run at all (`AppSettings.liveCaptionsRoutable`).
+    var available = false
+    var failure: String?
+    var silenceHint: String?
+
+    @MainActor
+    init(_ controller: StandaloneCaptionsController, available: Bool) {
+        isOn = controller.isEnabled
+        isWaitingForRecording = controller.isWaitingForRecording
+        recordingIsCaptioned = controller.recordingIsCaptioned
+        self.available = available
+        failure = controller.failure
+        silenceHint = controller.silenceHint
+    }
+
+    init(
+        isOn: Bool = false, isWaitingForRecording: Bool = false, recordingIsCaptioned: Bool = true,
+        available: Bool = false, failure: String? = nil, silenceHint: String? = nil,
+    ) {
+        self.isOn = isOn
+        self.isWaitingForRecording = isWaitingForRecording
+        self.recordingIsCaptioned = recordingIsCaptioned
+        self.available = available
+        self.failure = failure
+        self.silenceHint = silenceHint
+    }
+
+    var title: String {
+        isOn ? "Stop Live Captions" : "Start Live Captions"
+    }
+
+    /// The line under the status header, nil when there is nothing to say.
+    var statusLine: String? {
+        if let failure { return failure }
+        if let silenceHint { return silenceHint }
+        if isWaitingForRecording {
+            return recordingIsCaptioned
+                ? "Live captions continue after this recording" : "Live captions start after this recording"
+        }
+        if isOn { return "Live captions on, not recording" }
+        return nil
+    }
+
+    /// Why the item is disabled, nil when it is enabled. A running toggle can always stop.
+    var disabledReason: String? {
+        isOn || available ? nil : StandaloneCaptionsController.unavailableMessage
+    }
+}

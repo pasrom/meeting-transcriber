@@ -29,7 +29,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "LiveCap
 /// trade-off: captions taller than the preset's panel height clip, the
 /// oldest lines at the top, while the newest stays visible (the overlay
 /// anchors its content to the bottom). The dimensions come from
-/// `LiveCaptionsSize` (Settings → Transcription → Caption size), which pairs
+/// `LiveCaptionsSize` (Settings → Captions → Caption size), which pairs
 /// each panel size with the font it was measured for; `apply(size:)` swaps
 /// both together.
 @MainActor

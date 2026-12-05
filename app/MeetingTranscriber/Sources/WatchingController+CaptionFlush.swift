@@ -23,10 +23,12 @@ extension WatchingController {
     /// it writes nothing to disk, and a quit does not wait for it.
     func flushLiveTranscriptionAfterRecording() {
         captionFlushesInFlight += 1
+        // Read now: the next recording may attach before this task runs.
+        let generation = liveTranscription.recordingGeneration
         let flush: @MainActor () async -> Void = { [weak self] in
             guard let self else { return }
             defer { self.captionFlushesInFlight -= 1 }
-            await self.liveTranscription.flush()
+            await self.liveTranscription.flush(endingRecording: generation)
         }
         if liveTranscription.hasOpenTranscriptFile {
             liveTranscription.transcriptEnds.track(flush)

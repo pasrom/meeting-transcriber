@@ -1,0 +1,261 @@
+import AudioTapLib
+import Foundation
+@testable import MeetingTranscriber
+import XCTest
+
+/// How standalone live captions hand their capture to a recording and take it
+/// back, through the coordinator hooks a recording calls.
+@MainActor
+final class StandaloneCaptionsHandoffTests: XCTestCase {
+    // swiftlint:disable:next implicitly_unwrapped_optional
+    private var fixture: StandaloneCaptionsFixture!
+    private var stage: StandaloneCaptionsFixture.Stage {
+        fixture.stage
+    }
+
+    private var sessions: [FakeLiveCaptureSession] {
+        stage.sessions
+    }
+
+    private var configurations: [AudioCaptureConfiguration] {
+        stage.configurations
+    }
+
+    override func setUp() async throws {
+        try await super.setUp()
+        fixture = try StandaloneCaptionsFixture("StandaloneCaptionsHandoffTests")
+    }
+
+    override func tearDown() async throws {
+        fixture?.remove()
+        fixture = nil
+        try await super.tearDown()
+    }
+
+    private func make(
+        settings: AppSettings? = nil, coordinator: LiveTranscriptionCoordinator? = nil,
+        silenceHintDelay: Duration = .seconds(20),
+    ) -> (StandaloneCaptionsController, AppSettings) {
+        fixture.make(settings: settings, coordinator: coordinator, silenceHintDelay: silenceHintDelay)
+    }
+
+    /// The coordinator calls the hooks; going through it pins that wiring too.
+    func testARecordingTakesTheCaptureOverAndHandsItBack() async throws {
+        let coordinator = fixture.makeCoordinator()
+        let (controller, _) = make(coordinator: coordinator)
+        controller.setEnabled(true)
+        await controller.settled()
+
+        await coordinator.attachSinks(to: DualSourceRecorder())
+        XCTAssertEqual(try XCTUnwrap(sessions.first).stops, 1, "stopped before the recording's sinks attach")
+        XCTAssertFalse(controller.isCapturing)
+        XCTAssertTrue(controller.isWaitingForRecording)
+
+        stage.recording = true
+        await coordinator.flush()
+        stage.recording = false
+        await coordinator.flush()
+        await controller.settled()
+
+        XCTAssertEqual(sessions.count, 2, "back once the recording's captions ended")
+        XCTAssertTrue(controller.isCapturing)
+    }
+
+    /// Recording 2 starts while recording 1's stop flush still runs: that flush
+    /// ending must not hand the capture back while recording 2 holds it.
+    func testAnEarlierRecordingsLateEndLeavesTheCaptureWithTheNextOne() async {
+        let coordinator = fixture.makeCoordinator()
+        let (controller, _) = make(coordinator: coordinator)
+        controller.setEnabled(true)
+        await controller.settled()
+
+        await coordinator.attachSinks(to: DualSourceRecorder())
+        let first = coordinator.recordingGeneration
+        await coordinator.attachSinks(to: DualSourceRecorder())
+        await coordinator.flush(endingRecording: first)
+        await controller.settled()
+        XCTAssertFalse(controller.isCapturing, "recording 2 still holds the capture")
+        XCTAssertTrue(controller.isWaitingForRecording)
+
+        await coordinator.flush()
+        await controller.settled()
+        XCTAssertTrue(controller.isCapturing, "back once recording 2 ended")
+    }
+
+    /// Off then on while a recording starts: the recording keeps the capture.
+    func testAnOffAndOnWhileARecordingStartsLeavesTheCaptureWithIt() async {
+        let (controller, _) = make()
+        controller.setEnabled(true)
+        await controller.settled()
+        await controller.yieldToRecording(1)
+
+        controller.setEnabled(false)
+        controller.setEnabled(true)
+        await controller.settled()
+        XCTAssertFalse(controller.isCapturing)
+        XCTAssertTrue(controller.isWaitingForRecording)
+
+        controller.recordingEnded(1)
+        await controller.settled()
+        XCTAssertTrue(controller.isCapturing)
+    }
+
+    /// A recording taking over does not wait for the caption tail: one that is
+    /// captioned waits for it while preparing, an uncaptioned one never needs it.
+    func testARecordingTakingOverDoesNotWaitForTheCaptionTail() async {
+        let (controller, _) = make()
+        controller.setEnabled(true)
+        await controller.settled()
+
+        await controller.yieldToRecording(1)
+
+        XCTAssertFalse(controller.isCapturing)
+        XCTAssertTrue(controller.isFlushing)
+    }
+
+    /// A restart still queued when a recording takes over does not wait for the tail either.
+    func testARecordingTakingOverDuringARestartDoesNotWaitForTheCaptionTail() async {
+        let (controller, _) = make()
+        controller.setEnabled(true)
+        await controller.settled()
+
+        controller.restartIfCapturing()
+        await controller.yieldToRecording(1)
+
+        XCTAssertFalse(controller.isCapturing)
+        XCTAssertTrue(controller.isFlushing)
+    }
+
+    /// A restart already waiting for its flush does not hold up a recording, also
+    /// after captions were turned off.
+    func testARecordingDuringARestartsFlushWaitDoesNotWaitForIt() async {
+        var releases: [CheckedContinuation<Void, Never>] = []
+        let (controller, _) = fixture.make {
+            Task { @MainActor in
+                await withCheckedContinuation { releases.append($0) }
+            }
+        }
+        controller.setEnabled(true)
+        await controller.settled()
+        controller.restartIfCapturing()
+        for _ in 0 ..< 50 where releases.isEmpty {
+            await Task.yield()
+        }
+        XCTAssertEqual(releases.count, 1, "the restart waits for its flush")
+
+        controller.setEnabled(false)
+        var yielded = false
+        let yield = Task {
+            await controller.yieldToRecording(1)
+            yielded = true
+        }
+        for _ in 0 ..< 50 where !yielded {
+            await Task.yield()
+        }
+        XCTAssertTrue(yielded, "returned with the flush still held")
+        XCTAssertFalse(controller.isCapturing)
+
+        releases[0].resume()
+        await yield.value
+        await controller.settled()
+        XCTAssertEqual(sessions.count, 1, "nothing restarted after the recording took over")
+
+        // Once that wait is over, a hand-off waits again for a stop still queued.
+        controller.recordingEnded(1)
+        controller.setEnabled(true)
+        await controller.settled()
+        XCTAssertEqual(sessions.count, 2)
+        controller.setEnabled(false)
+        await controller.yieldToRecording(2)
+        XCTAssertEqual(sessions.last?.stops, 1)
+        releases.dropFirst().forEach { $0.resume() }
+    }
+
+    /// Turned off just before a recording starts: the stop is done before its sinks attach.
+    func testARecordingRightAfterTurningOffFindsTheCaptureStopped() async throws {
+        let (controller, _) = make()
+        controller.setEnabled(true)
+        await controller.settled()
+
+        controller.setEnabled(false)
+        await controller.yieldToRecording(1)
+
+        XCTAssertEqual(try XCTUnwrap(sessions.first).stops, 1)
+        XCTAssertFalse(controller.isCapturing)
+    }
+
+    /// The menu says whether the recording it waits for is captioned.
+    func testTurningOnDuringAnUncaptionedRecordingSaysItIsNotCaptioned() async {
+        let coordinator = fixture.makeCoordinator(captionRecordings: false)
+        let (controller, _) = make(coordinator: coordinator)
+        await coordinator.attachSinks(to: DualSourceRecorder())
+        stage.recording = true
+
+        controller.setEnabled(true)
+        XCTAssertTrue(controller.isWaitingForRecording)
+        XCTAssertFalse(controller.recordingIsCaptioned)
+    }
+
+    func testARecordingThatFailsToStartHandsTheCaptureBack() async {
+        let coordinator = fixture.makeCoordinator(recorderStarted: false)
+        let (controller, _) = make(coordinator: coordinator)
+        controller.setEnabled(true)
+        await controller.settled()
+
+        await coordinator.attachSinks(to: DualSourceRecorder())
+        for _ in 0 ..< 20 where sessions.count < 2 {
+            await Task.yield()
+            await controller.settled()
+        }
+
+        XCTAssertEqual(sessions.count, 2)
+        XCTAssertTrue(controller.isCapturing)
+    }
+
+    /// Standalone captions' own stop flushes without resuming them.
+    func testOnlyTheRecordingFlushReportsTheEndOfARecording() async {
+        let coordinator = fixture.makeCoordinator()
+        var ends = 0
+        coordinator.recordingCaptionsEnded = { _ in ends += 1 }
+
+        await coordinator.finishCaptions()
+        XCTAssertEqual(ends, 0)
+        await coordinator.flush()
+        XCTAssertEqual(ends, 1)
+    }
+
+    func testTurningOnDuringARecordingWaitsForItsEnd() async {
+        let coordinator = fixture.makeCoordinator()
+        let (controller, _) = make(coordinator: coordinator)
+        stage.recording = true
+
+        controller.setEnabled(true)
+        await controller.settled()
+        XCTAssertTrue(configurations.isEmpty, "the recording already supplies the audio")
+        XCTAssertTrue(controller.isWaitingForRecording)
+
+        stage.recording = false
+        await coordinator.flush()
+        await controller.settled()
+
+        XCTAssertEqual(configurations.count, 1)
+    }
+
+    /// Standalone captions are "Always": a recording takes them over and is
+    /// captioned even with "During recordings" off, and they come back once it ends.
+    func testARecordingTakesThemOverAndHandsBack() async {
+        let coordinator = fixture.makeCoordinator(captionRecordings: false)
+        let (controller, _) = make(coordinator: coordinator)
+        controller.setEnabled(true)
+        await controller.settled()
+
+        let recorder = DualSourceRecorder()
+        await coordinator.attachSinks(to: recorder)
+        XCTAssertNotNil(recorder.appLiveSink, "the recording is captioned")
+        XCTAssertFalse(controller.isCapturing)
+
+        await coordinator.flush()
+        await controller.settled()
+        XCTAssertTrue(controller.isCapturing)
+    }
+}

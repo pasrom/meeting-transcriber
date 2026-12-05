@@ -263,7 +263,7 @@ final class LiveCaptionsOverlayTests: XCTestCase {
 
     private func opacity(of state: LiveCaptionsState) throws -> Double {
         try LiveCaptionsOverlay(state: state).inspect()
-            .find(ViewType.VStack.self) { (try? $0.opacity()) != nil }
+            .find(LiveCaptionsBar.self)
             .opacity()
     }
 }
