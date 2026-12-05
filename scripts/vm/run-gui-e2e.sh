@@ -32,7 +32,8 @@
 #            settings-persist: scripts/e2e-settings-persist-scenario.sh,
 #            settings changed in the Settings window, read back after a quit
 #            from the menu and a relaunch
-#            These three relaunch the app and get its guest path as --app.
+#            Every scenario lane gets the app's guest path as APP_PATH;
+#            these three use it to relaunch the app.
 #            import-formats: scripts/e2e-import-formats-scenario.sh, audio
 #            and video fixtures made in the guest, each imported through the
 #            open panel and driven to its end, and a corrupt file to its error
@@ -82,10 +83,23 @@ codesign --verify --strict -R="identifier \"$BUNDLE_ID\"" "$APP" 2>/dev/null || 
 # The lane's own arguments, quoted for the guest shell that parses them again.
 LANE_ARGS=""
 [ $# -eq 0 ] || LANE_ARGS="$(printf ' %q' "$@")"
+# Every lane but live is a scripts/e2e-<lane>-scenario.sh; permissions keeps
+# its plural name for the script e2e-permission-scenario.sh.
+SCENARIO=""
 case "$LANE" in
-    gui | live | permissions | device-change | crash-recovery | settings-persist | import-formats | watch-switches) ;;
-    *) echo "unknown lane: $LANE (gui, live, permissions, device-change, crash-recovery, settings-persist, import-formats or watch-switches)" >&2; exit 2 ;;
+    live) ;;
+    permissions) SCENARIO=scripts/e2e-permission-scenario.sh ;;
+    *) SCENARIO="scripts/e2e-$LANE-scenario.sh" ;;
 esac
+if [ -n "$SCENARIO" ] && [ ! -f "$REPO/$SCENARIO" ]; then
+    lanes=live
+    for f in "$REPO"/scripts/e2e-*-scenario.sh; do
+        f="${f##*/e2e-}" && f="${f%-scenario.sh}"
+        lanes="$lanes, $([ "$f" = permission ] && echo permissions || echo "$f")"
+    done
+    echo "unknown lane: $LANE ($lanes)" >&2
+    exit 2
+fi
 # --deny names, mapped to the TCC services they rewrite; notifications is not a
 # TCC service and goes through the notification seed instead.
 DENY_TCC=() DENY_NOTIFICATIONS=false
@@ -187,27 +201,17 @@ python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(json.dumps(s.
 # pipefail is on, so the pipeline's status is the lane's unless tee fails.
 rc=0 lane_start=$SECONDS
 case "$LANE" in
-    gui)
-        log "running scripts/e2e-gui-scenario.sh $LANE_ARGS"
-        G /bin/bash -lc "cd ~/repo && bash scripts/e2e-gui-scenario.sh $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
-        ;;
-    permissions)
-        log "running scripts/e2e-permission-scenario.sh $LANE_ARGS"
-        G /bin/bash -lc "cd ~/repo && bash scripts/e2e-permission-scenario.sh $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
-        ;;
-    import-formats | watch-switches)
-        log "running scripts/e2e-$LANE-scenario.sh $LANE_ARGS"
-        G /bin/bash -lc "cd ~/repo && bash scripts/e2e-$LANE-scenario.sh $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
-        ;;
-    device-change | crash-recovery | settings-persist)
-        log "running scripts/e2e-$LANE-scenario.sh --app $GUEST_APP $LANE_ARGS"
-        G /bin/bash -lc "cd ~/repo && bash scripts/e2e-$LANE-scenario.sh --app '$GUEST_APP' $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
-        ;;
     live)
         # e2e-app.sh launches the app itself; the instance started above for
         # the permission check is quit by it (--quit-foreign-app).
         log "running scripts/e2e-app.sh --no-build --quit-foreign-app $LANE_ARGS"
         G /bin/bash -lc "cd ~/repo && bash scripts/e2e-app.sh --no-build --quit-foreign-app $LANE_ARGS" 2>&1 | tee "$OUT/live.log" || rc=$?
+        ;;
+    *)
+        # APP_PATH for the scenarios that quit and relaunch the app; the
+        # others ignore it.
+        log "running $SCENARIO $LANE_ARGS (APP_PATH=$GUEST_APP)"
+        G /bin/bash -lc "cd ~/repo && APP_PATH='$GUEST_APP' bash $SCENARIO $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
         ;;
 esac
 lane_secs=$((SECONDS - lane_start))

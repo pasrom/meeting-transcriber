@@ -27,7 +27,8 @@
 #
 # Usage: bash scripts/e2e-device-change-scenario.sh --app PATH [--bundle-id ID]
 #            [--skip-pinned | --pinned-strict]
-#   --app            the installed dev app, relaunched for the pinned part
+#   --app            the installed dev app, relaunched for the pinned part;
+#   APP_PATH in the environment does the same
 #   --skip-pinned    run the follow part only
 #   --pinned-strict  also move the default a second time and check the pinned
 #                    track for holes at both changes. Fails on macOS 27.2 in
@@ -44,7 +45,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/bundle-ids.sh
 source "$ROOT/scripts/lib/bundle-ids.sh"
 BUNDLE_ID="$DEV_BUNDLE_ID"
-APP_PATH="" PINNED=true STRICT=false
+APP_PATH="${APP_PATH:-}" PINNED=true STRICT=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --app) APP_PATH="$2"; shift ;;
@@ -56,7 +57,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ -d "$APP_PATH" ] || { echo "--app PATH (the installed dev app) is required" >&2; exit 2; }
+[ -d "$APP_PATH" ] || { echo "--app PATH or APP_PATH (the installed dev app) is required" >&2; exit 2; }
 
 RECORDINGS="$HOME/Library/Application Support/MeetingTranscriber/recordings"
 # shellcheck source=lib/gui-scenario.sh

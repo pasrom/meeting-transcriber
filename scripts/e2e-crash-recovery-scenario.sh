@@ -30,7 +30,8 @@
 #
 # Usage: bash scripts/e2e-crash-recovery-scenario.sh --app PATH [--bundle-id ID]
 #            [--first-recording]
-#   --app              the installed dev app, relaunched after each end
+#   --app              the installed dev app, relaunched after each end;
+#   APP_PATH in the environment does the same
 #   --first-recording  skip the clean-quit part, so the crash happens to the
 #                      first recording of a fresh install, before any job ever
 #                      finished (no processed-recordings ledger yet), and expect
@@ -46,7 +47,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/bundle-ids.sh
 source "$ROOT/scripts/lib/bundle-ids.sh"
 BUNDLE_ID="$DEV_BUNDLE_ID"
-APP_PATH="" FIRST=false
+APP_PATH="${APP_PATH:-}" FIRST=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --app) APP_PATH="$2"; shift ;;
@@ -57,7 +58,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ -d "$APP_PATH" ] || { echo "--app PATH (the installed dev app) is required" >&2; exit 2; }
+[ -d "$APP_PATH" ] || { echo "--app PATH or APP_PATH (the installed dev app) is required" >&2; exit 2; }
 
 DATA="$HOME/Library/Application Support/MeetingTranscriber"
 RECORDINGS="$DATA/recordings"
