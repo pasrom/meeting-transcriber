@@ -8,7 +8,7 @@
 # Usage: run-gui-e2e.sh --app PATH_TO_BUNDLE --repo PATH_TO_CHECKOUT
 #                       [--out DIR] [--keep]
 #                       [--lane gui|live|permissions|device-change|crash-recovery|
-#                               settings-persist|import-formats]
+#                               settings-persist|import-formats|watch-switches]
 #                       [--deny SERVICE[,SERVICE...]]
 #                       [--models-out DIR] [-- LANE_ARGS...]
 #   --app    the dev app to test; it must satisfy the requirement the golden
@@ -36,6 +36,8 @@
 #            import-formats: scripts/e2e-import-formats-scenario.sh, audio
 #            and video fixtures made in the guest, each imported through the
 #            open panel and driven to its end, and a corrupt file to its error
+#            watch-switches: scripts/e2e-watch-switches-scenario.sh, every
+#            Apps to Watch switch and an added app, followed on /state
 #   --deny   start the app with these permissions denied, in this clone only:
 #            microphone, screen-capture, audio-capture (TCC rows rewritten with
 #            auth_value 0 over the golden image's grants) and notifications
@@ -81,8 +83,8 @@ codesign --verify --strict -R="identifier \"$BUNDLE_ID\"" "$APP" 2>/dev/null || 
 LANE_ARGS=""
 [ $# -eq 0 ] || LANE_ARGS="$(printf ' %q' "$@")"
 case "$LANE" in
-    gui | live | permissions | device-change | crash-recovery | settings-persist | import-formats) ;;
-    *) echo "unknown lane: $LANE (gui, live, permissions, device-change, crash-recovery, settings-persist or import-formats)" >&2; exit 2 ;;
+    gui | live | permissions | device-change | crash-recovery | settings-persist | import-formats | watch-switches) ;;
+    *) echo "unknown lane: $LANE (gui, live, permissions, device-change, crash-recovery, settings-persist, import-formats or watch-switches)" >&2; exit 2 ;;
 esac
 # --deny names, mapped to the TCC services they rewrite; notifications is not a
 # TCC service and goes through the notification seed instead.
@@ -193,7 +195,7 @@ case "$LANE" in
         log "running scripts/e2e-permission-scenario.sh $LANE_ARGS"
         G /bin/bash -lc "cd ~/repo && bash scripts/e2e-permission-scenario.sh $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
         ;;
-    import-formats)
+    import-formats | watch-switches)
         log "running scripts/e2e-$LANE-scenario.sh $LANE_ARGS"
         G /bin/bash -lc "cd ~/repo && bash scripts/e2e-$LANE-scenario.sh $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
         ;;
