@@ -36,7 +36,8 @@
 # driven from outside the process.
 #
 # Usage: bash scripts/e2e-settings-persist-scenario.sh --app PATH [--bundle-id ID]
-#   --app  the installed dev app, relaunched after the quit
+#   --app  the installed dev app, relaunched after the quit;
+#   APP_PATH in the environment does the same
 #
 # Exit: 0 all checks passed, 1 a check failed, 2 usage, 3 the host lacks the
 # Accessibility grant.
@@ -47,7 +48,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/bundle-ids.sh
 source "$ROOT/scripts/lib/bundle-ids.sh"
 BUNDLE_ID="$DEV_BUNDLE_ID"
-APP_PATH=""
+APP_PATH="${APP_PATH:-}"
 while [ $# -gt 0 ]; do
     case "$1" in
         --app) APP_PATH="$2"; shift ;;
@@ -57,7 +58,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ -d "$APP_PATH" ] || { echo "--app PATH (the installed dev app) is required" >&2; exit 2; }
+[ -d "$APP_PATH" ] || { echo "--app PATH or APP_PATH (the installed dev app) is required" >&2; exit 2; }
 
 # shellcheck source=lib/gui-scenario.sh
 source "$ROOT/scripts/lib/gui-scenario.sh"
