@@ -13,15 +13,6 @@ import XCTest
 final class StagingRecoveryGateTests: XCTestCase {
     private let stem = "20260311_140000"
 
-    private func makeCrashedStem(in dir: URL, backdated: Bool = true) throws {
-        let appTmp = dir.appendingPathComponent(stem + RecordingFileSuffix.appRaw)
-        try writeRawFloat32([Float](repeating: 0.3, count: 16000 * 2), to: appTmp)
-        let micWav = dir.appendingPathComponent(stem + RecordingFileSuffix.mic)
-        try AudioMixer.saveWAV(samples: [Float](repeating: 0.2, count: 16000), sampleRate: 16000, url: micWav)
-        try Data().write(to: DualSourceRecorder.inProgressMarker(stem: stem, in: dir))
-        if backdated { try backdate([appTmp, micWav]) }
-    }
-
     private func mixExists(in dir: URL) -> Bool {
         FileManager.default.fileExists(atPath: dir.appendingPathComponent(stem + RecordingFileSuffix.mix).path)
     }
@@ -45,10 +36,11 @@ final class StagingRecoveryGateTests: XCTestCase {
     /// the one already running before it scans.
     func testARecoveryWaitsForTheOneRunningInThisProcess() async throws {
         let dir = try makeTempDirectory(prefix: "staging_gate")
-        try makeCrashedStem(in: dir)
+        try makeCrashedRecording(stem: stem, in: dir)
+        let ledger = try ProcessedRecordingsLedger(logDir: makeTempDirectory(prefix: "staging_gate_log"))
         let (release, holder) = await holdTheGate(on: dir)
 
-        let second = Task.detached { await StagingRecoveryGate.recover(in: dir) }
+        let second = Task.detached { await StagingRecoveryGate.recover(in: dir, seeding: ledger) }
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertFalse(mixExists(in: dir), "the second recovery ran while the first held the gate")
 
@@ -65,13 +57,14 @@ final class StagingRecoveryGateTests: XCTestCase {
     /// deleted underneath its writer.
     func testAWaitingRecoveryLeavesARecordingThatBeganAfterTheRequestAlone() async throws {
         let dir = try makeTempDirectory(prefix: "staging_gate_cutoff")
+        let ledger = try ProcessedRecordingsLedger(logDir: makeTempDirectory(prefix: "staging_gate_cutoff_log"))
         let (release, holder) = await holdTheGate(on: dir)
         let requestedAt = Date()
         let recovery = Task.detached {
-            await StagingRecoveryGate.recover(in: dir, requestedAt: requestedAt, minAge: 0.2)
+            await StagingRecoveryGate.recover(in: dir, seeding: ledger, requestedAt: requestedAt, minAge: 0.2)
         }
         // The recording begins after the request and stalls at once.
-        try makeCrashedStem(in: dir, backdated: false)
+        try makeCrashedRecording(stem: stem, in: dir, backdated: false)
         try await Task.sleep(for: .milliseconds(600))
 
         release.signal()

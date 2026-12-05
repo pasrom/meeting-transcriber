@@ -58,7 +58,7 @@ final class ProcessedRecordingsLedgerTests: XCTestCase {
 
     // MARK: - migrate
 
-    func testMigrateSeedsProcessedFromExistingMixFiles() async throws {
+    func testMigrateSeedsProcessedFromExistingMixFiles() throws {
         let recDir = tmpDir.appendingPathComponent("recordings")
         try FileManager.default.createDirectory(at: recDir, withIntermediateDirectories: true)
         let mixA = recDir.appendingPathComponent("20260101_100000_mix.wav")
@@ -69,7 +69,7 @@ final class ProcessedRecordingsLedgerTests: XCTestCase {
         try Data(repeating: 0xFF, count: 100).write(to: recDir.appendingPathComponent("notes.txt"))
 
         let ledger = ProcessedRecordingsLedger(logDir: tmpDir)
-        await ledger.migrate(recordingsDir: recDir)
+        ledger.migrate(recordingsDir: recDir)
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: ledger.path.path))
         XCTAssertEqual(ledger.load(), Set([
@@ -78,7 +78,7 @@ final class ProcessedRecordingsLedgerTests: XCTestCase {
         ]))
     }
 
-    func testMigrateIsNoOpWhenFileAlreadyExists() async throws {
+    func testMigrateIsNoOpWhenFileAlreadyExists() throws {
         let recDir = tmpDir.appendingPathComponent("recordings")
         try FileManager.default.createDirectory(at: recDir, withIntermediateDirectories: true)
         try Data(repeating: 0xFF, count: 100).write(to: recDir.appendingPathComponent("20260101_mix.wav"))
@@ -88,33 +88,46 @@ final class ProcessedRecordingsLedgerTests: XCTestCase {
         let sentinel = try JSONEncoder().encode(["/preexisting/path/mix.wav"])
         try sentinel.write(to: ledger.path)
 
-        await ledger.migrate(recordingsDir: recDir)
+        ledger.migrate(recordingsDir: recDir)
 
         let paths = try JSONDecoder().decode([String].self, from: Data(contentsOf: ledger.path))
         XCTAssertEqual(paths, ["/preexisting/path/mix.wav"])
     }
 
-    func testMigrateRunsOffMainActor() async throws {
-        // Smoke test that the dir scan + JSON write don't starve main-actor
-        // work: kick off migrate with `async let`, do synchronous work
-        // concurrently, verify both complete.
+    /// A folder without a mix gets an empty ledger, so the migration is over:
+    /// without one, a later launch would seed whatever mix staging holds by
+    /// then, a recording to recover among them.
+    func testMigrateWritesAnEmptyLedgerWhenTheFolderHoldsNoMix() throws {
         let recDir = tmpDir.appendingPathComponent("recordings")
         try FileManager.default.createDirectory(at: recDir, withIntermediateDirectories: true)
-        for i in 0 ..< 50 {
-            let mixFile = recDir.appendingPathComponent("20260311_10000\(i)_mix.wav")
-            try Data(repeating: 0xFF, count: 100).write(to: mixFile)
-        }
+        try Data(repeating: 0xFF, count: 100).write(to: recDir.appendingPathComponent("20260101_100000_mic.wav"))
 
         let ledger = ProcessedRecordingsLedger(logDir: tmpDir)
-        async let migration: Void = ledger.migrate(recordingsDir: recDir)
+        ledger.migrate(recordingsDir: recDir)
 
-        var counter = 0
-        for _ in 0 ..< 10000 {
-            counter += 1
-        }
-        XCTAssertEqual(counter, 10000)
+        let paths = try JSONDecoder().decode([String].self, from: Data(contentsOf: ledger.path))
+        XCTAssertEqual(paths, [])
+    }
 
-        await migration
-        XCTAssertTrue(FileManager.default.fileExists(atPath: ledger.path.path))
+    /// A fresh install has no recordings folder until its first recording.
+    func testMigrateWritesAnEmptyLedgerWhenTheFolderDoesNotExistYet() throws {
+        let ledger = ProcessedRecordingsLedger(logDir: tmpDir.appendingPathComponent("ipc"))
+        ledger.migrate(recordingsDir: tmpDir.appendingPathComponent("recordings"))
+
+        let paths = try JSONDecoder().decode([String].self, from: Data(contentsOf: ledger.path))
+        XCTAssertEqual(paths, [])
+    }
+
+    /// A folder that exists and cannot be listed may hold mixes from before the
+    /// ledger; an empty ledger would let the orphan scan adopt them. A file in
+    /// place of the folder stands in for that failure.
+    func testMigrateWritesNothingWhenTheFolderCannotBeListed() throws {
+        let notAFolder = tmpDir.appendingPathComponent("recordings")
+        try Data("x".utf8).write(to: notAFolder)
+
+        let ledger = ProcessedRecordingsLedger(logDir: tmpDir)
+        ledger.migrate(recordingsDir: notAFolder)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ledger.path.path))
     }
 }

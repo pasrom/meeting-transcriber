@@ -1,8 +1,8 @@
 // One staging recovery at a time in this process, each judging file ages from
 // when it was asked for.
 //
-// Every queue rebuild starts a staging recovery (header repair, crash re-mix,
-// temp cleanup). Two that overlap on one crashed stem can end with a
+// Every queue rebuild starts a staging recovery (ledger seeding, header repair,
+// crash re-mix, temp cleanup). Two that overlap on one crashed stem can end with a
 // microphone-only mix over the complete one: the second finds the stem not yet
 // mixed, the first mixes it and consumes the raw app temp, and the second
 // rebuilds from the microphone track alone. The cleanup of one can also delete
@@ -24,12 +24,25 @@ import os.log
 enum StagingRecoveryGate {
     private static let queue = DispatchQueue(label: "com.meetingtranscriber.staging-recovery", qos: .utility)
 
-    /// The staging recovery production runs on each queue build: repair
-    /// unfinalized headers, re-mix crashed recordings, delete the temps the
-    /// re-mix could not use, in that order and through the gate. `minAge` is
-    /// the age guard of all three, measured back from `requestedAt`.
-    static func recover(in staging: URL, requestedAt: Date = Date(), minAge: TimeInterval = 30) async {
+    /// The staging recovery production runs on each queue build: create the
+    /// processed-recordings ledger if there is none yet, repair unfinalized
+    /// headers, re-mix crashed recordings, delete the temps the re-mix could
+    /// not use, in that order and through the gate. `minAge` is the age guard
+    /// of the last three, measured back from `requestedAt`.
+    ///
+    /// The ledger comes first because its one-time migration seeds every mix
+    /// in staging as processed: after the re-mix it would seed the recovered
+    /// mix too, and the orphan scan would never queue it. Inside the gate, so
+    /// an overlapping recovery cannot re-mix between this one's check for a
+    /// ledger and its listing of the folder.
+    static func recover(
+        in staging: URL,
+        seeding ledger: ProcessedRecordingsLedger,
+        requestedAt: Date = Date(),
+        minAge: TimeInterval = 30,
+    ) async {
         await run {
+            ledger.migrate(recordingsDir: staging)
             let repaired = WavHeaderRepair.repairUnfinalized(in: staging, minAge: minAge, now: requestedAt)
             if repaired > 0 { logger.info("Repaired \(repaired) unfinalized recording(s) on launch") }
             let recovered = DualSourceRecorder.recoverCrashedRecordings(in: staging, minAge: minAge, now: requestedAt)
