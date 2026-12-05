@@ -1,25 +1,31 @@
 #!/usr/bin/env bash
 # Shared by the unattended scenarios that drive the RUNNING dev app
-# (scripts/e2e-gui-scenario.sh, scripts/e2e-permission-scenario.sh): the
-# out-of-process driver, the debug RPC client, the step report and the polls
-# every step waits through.
+# (scripts/e2e-gui-scenario.sh, scripts/e2e-permission-scenario.sh,
+# scripts/e2e-device-change-scenario.sh):
+# the out-of-process driver, the debug RPC client, the app's own log, quitting
+# and relaunching the app, the step report and the polls every step waits
+# through.
 #
 # Source this, don't execute it. Expects ROOT (the checkout) to be set; gd
-# reads BUNDLE_ID at call time.
+# reads BUNDLE_ID and the app helpers APP_PATH at call time.
 
 TOKEN_FILE="$HOME/Library/Application Support/MeetingTranscriber/.rpc-token"
 BASE="http://127.0.0.1:9876"
 CACHE="${TMPDIR:-/tmp}/meetingtranscriber-gui-drive"
-# Keyed on the source, so another checkout's build is never picked up.
-G="$CACHE/gui-drive-$(shasum -a 256 "$ROOT/scripts/gui-drive.swift" | cut -c1-16)"
 
 # Compiled once per source change: `swift script.swift` pays a few seconds of
 # startup per call, and a scenario makes dozens of calls. No -O: the driver
 # waits on AX round trips, and in a fresh VM the compile itself is the cost.
 mkdir -p "$CACHE"
-if [ ! -x "$G" ]; then
-    swiftc -o "$G.$$" "$ROOT/scripts/gui-drive.swift" && mv -f "$G.$$" "$G"
-fi
+# swift_tool SRC: the path of SRC's binary in the cache, compiled if missing.
+# Keyed on the source, so another checkout's build is never picked up.
+swift_tool() {
+    local bin
+    bin="$CACHE/$(basename "$1" .swift)-$(shasum -a 256 "$1" | cut -c1-16)"
+    [ -x "$bin" ] || { swiftc -o "$bin.$$" "$1" && mv -f "$bin.$$" "$bin"; } || return 1
+    echo "$bin"
+}
+G="$(swift_tool "$ROOT/scripts/gui-drive.swift")"
 gd() { "$G" "$@" --bundle-id "$BUNDLE_ID"; }
 
 FAILS=0
@@ -89,6 +95,60 @@ await_pred() {
 }
 
 rpc_healthy() { [ "$(rpc GET /healthz)" = "ok" ]; }
+
+# A mark is now twice: whole epoch seconds, so a read asks the route for no
+# more than the seconds since the mark (it walks the store for all of them),
+# and the time as GET /log dates its entries (UTC, milliseconds), so a step
+# compares with them as text and reads only what it caused.
+log_mark() {
+    python3 -c 'import datetime as d, time; t = time.time(); print("%d %s" % (t, d.datetime.fromtimestamp(t, d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"))'
+}
+# The app's own unified-log lines (GET /log) since MARK, one
+# "category: message" per line. The route reads the current process only, so
+# a relaunch starts it empty. Fails when the route does not answer with
+# entries, so an absence or a count is never read from a silent app, and when
+# it cut the oldest entries (truncated), since those may hold the line.
+log_lines() {
+    local body
+    body="$(rpc GET "/log?since=$(($(date +%s) - ${1%% *} + 5))&limit=5000")"
+    jq -e '.entries and (.truncated != true)' >/dev/null 2>&1 <<<"$body" || return 1
+    jq -r --arg mark "${1#* }" '.entries[] | select(.date >= $mark) | "\(.category): \(.message)"' <<<"$body"
+}
+# Not `log_lines | grep -q`: under pipefail, grep quitting at the first match
+# can fail the pipeline through jq's SIGPIPE.
+log_has() { local lines; lines="$(log_lines "$2")" && grep -qF -- "$1" <<<"$lines"; }
+# The route answered and no line since MARK contains TEXT.
+log_lacks() { local lines; lines="$(log_lines "$2")" && ! grep -qF -- "$1" <<<"$lines"; }
+# How many lines since MARK contain TEXT, or "unanswered".
+log_count() {
+    local lines
+    lines="$(log_lines "$2")" || { echo unanswered; return; }
+    grep -cF -- "$1" <<<"$lines" || true
+}
+# Polls until a line since MARK contains TEXT. Every read walks the app's log
+# store, so it polls at half a second, not at POLL_INTERVAL.
+await_log() {
+    POLL_INTERVAL=0.5 poll "${3:-15}" "a log line containing '$1'" log_has "$1" "$2"
+}
+
+# The running instances of the dev app, by the executable inside APP_PATH.
+# A trailing slash on APP_PATH would put "//" in the pattern and match nothing.
+app_pids() { pgrep -f "${APP_PATH%/}/Contents/MacOS/" || true; }
+app_gone() { [ -z "$(app_pids)" ]; }
+# Starts APP_PATH with the debug RPC server, the way scripts/vm/run-gui-e2e.sh
+# does, and waits until it answers.
+launch_app() {
+    open -n "$APP_PATH" --env MEETINGTRANSCRIBER_DEBUG_RPC=1
+    poll 60 "the relaunched app's RPC /healthz" rpc_healthy
+}
+# A clean AppKit quit, the menu's own Quit item, and the wait until the
+# process is gone (a quit waits for a recording to be stopped and enqueued).
+quit_app_from_menu() {
+    gd menubar >/dev/null && gd pick --title Quit >/dev/null || return 1
+    poll 60 "the app to quit" app_gone
+}
+# A float clock for durations; bash 3.2 counts whole seconds only.
+now() { python3 -c 'import time; print("%.3f" % time.time())'; }
 
 ax_value() { gd value "$@" | sed -n 's/^value=//p'; }
 

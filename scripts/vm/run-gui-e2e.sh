@@ -6,7 +6,8 @@
 # audio devices and dev app are never touched.
 #
 # Usage: run-gui-e2e.sh --app PATH_TO_BUNDLE --repo PATH_TO_CHECKOUT
-#                       [--out DIR] [--keep] [--lane gui|live|permissions]
+#                       [--out DIR] [--keep]
+#                       [--lane gui|live|permissions|device-change]
 #                       [--deny SERVICE[,SERVICE...]]
 #                       [--models-out DIR] [-- LANE_ARGS...]
 #   --app    the dev app to test; it must satisfy the requirement the golden
@@ -23,6 +24,9 @@
 #            permissions: scripts/e2e-permission-scenario.sh, which asserts
 #            the degraded behaviour its --expect-denied list implies; pair it
 #            with the same --deny list (a different one is a counter-test)
+#            device-change: scripts/e2e-device-change-scenario.sh, input
+#            devices added, switched and removed under a microphone recording;
+#            it relaunches the app and gets its guest path as --app
 #   --deny   start the app with these permissions denied, in this clone only:
 #            microphone, screen-capture, audio-capture (TCC rows rewritten with
 #            auth_value 0 over the golden image's grants) and notifications
@@ -67,7 +71,10 @@ codesign --verify --strict -R="identifier \"$BUNDLE_ID\"" "$APP" 2>/dev/null || 
 # The lane's own arguments, quoted for the guest shell that parses them again.
 LANE_ARGS=""
 [ $# -eq 0 ] || LANE_ARGS="$(printf ' %q' "$@")"
-case "$LANE" in gui|live|permissions) ;; *) echo "unknown lane: $LANE (gui, live or permissions)" >&2; exit 2 ;; esac
+case "$LANE" in
+    gui | live | permissions | device-change) ;;
+    *) echo "unknown lane: $LANE (gui, live, permissions or device-change)" >&2; exit 2 ;;
+esac
 # --deny names, mapped to the TCC services they rewrite; notifications is not a
 # TCC service and goes through the notification seed instead.
 DENY_TCC=() DENY_NOTIFICATIONS=false
@@ -176,6 +183,10 @@ case "$LANE" in
     permissions)
         log "running scripts/e2e-permission-scenario.sh $LANE_ARGS"
         G /bin/bash -lc "cd ~/repo && bash scripts/e2e-permission-scenario.sh $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
+        ;;
+    device-change)
+        log "running scripts/e2e-$LANE-scenario.sh --app $GUEST_APP $LANE_ARGS"
+        G /bin/bash -lc "cd ~/repo && bash scripts/e2e-$LANE-scenario.sh --app '$GUEST_APP' $LANE_ARGS" 2>&1 | tee "$OUT/scenario.log" || rc=$?
         ;;
     live)
         # e2e-app.sh launches the app itself; the instance started above for
