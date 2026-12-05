@@ -81,6 +81,15 @@ struct HelpfulToggle: View {
             Spacer()
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
+                // A labels-hidden Toggle is exposed with no AX action, so an
+                // AXPress returns success and changes nothing (measured on
+                // macOS 27.2, also for a bare toggle without the badge). A
+                // visible label would have the action but would swallow the
+                // badge (see above). This supplies the action. On macOS 27.2
+                // it needs no check for a disabled row: an AXPress on a
+                // disabled row does not run the action (measured with the
+                // echo dedup, VAD and AI file name switches, each left off).
+                .accessibilityAction { isOn.toggle() }
         }
     }
 }
