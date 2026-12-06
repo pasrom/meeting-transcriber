@@ -1451,7 +1451,7 @@ extension PipelineQueue {
         let staged = job.audioPaths.filter { path in
             AudioPersistencePolicy.action(source: path, stagingDir: stagingDir, destinationDir: destination) == .move
         }
-        guard !staged.isEmpty, !otherJobHoldsAudio(of: job, in: \.audioPaths, includingFailed: true) else {
+        guard !staged.isEmpty, !otherJobHoldsAudio(of: job, in: \.audioPaths, holderCounts: { _ in true }) else {
             return
         }
         let ctx = Self.makeContext(for: job)

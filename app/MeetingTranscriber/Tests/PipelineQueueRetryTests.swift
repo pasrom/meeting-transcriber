@@ -4,14 +4,15 @@ import XCTest
 extension PipelineQueue {
     /// Insert a job for `mixPath` already in `state`, bypassing `enqueue()`
     /// and processing, and return its ID. For tests that need a job in a
-    /// given state without running the pipeline to get it there.
+    /// given state without running the pipeline to get it there. With an
+    /// `uploadID` the job owns its file, as one made from an upload does.
     @discardableResult
     func insertJobForTesting(
-        mixPath: URL, state: JobState, error: String? = nil, title: String = "Test Job",
+        mixPath: URL, state: JobState, error: String? = nil, title: String = "Test Job", uploadID: String? = nil,
     ) -> UUID {
         var job = PipelineJob(
             meetingTitle: title, appName: "Teams",
-            mixPath: mixPath, appPath: nil, micPath: nil, micDelay: 0,
+            mixPath: mixPath, appPath: nil, micPath: nil, micDelay: 0, uploadID: uploadID,
         )
         job.state = state
         job.error = error

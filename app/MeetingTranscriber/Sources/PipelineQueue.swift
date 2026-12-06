@@ -848,8 +848,8 @@ class PipelineQueue {
         guard !jobs.contains(where: { $0.id == id && $0.state == .done && $0.notionExportStatus == .inProgress }) else { return }
         expiredCompletedJobIDs.remove(id)
         completedJobRemovalTokens.removeValue(forKey: id)
+        let removed = jobs.first { $0.id == id }
         if let index = jobs.firstIndex(where: { $0.id == id }) {
-            processedLedger.markProcessed(mixPath: jobs[index].mixPath)
             // Unconditional, because removing a job has to remove what belongs
             // to it. A job dismissed while still awaiting speaker naming used to
             // strand its sidecars for good: only cancelling cleaned them up, and
@@ -872,6 +872,9 @@ class PipelineQueue {
         // that once it is gone.
         protocolResumeDispositions.removeValue(forKey: id)
         saveSnapshot()
+        // After the save, as in `updateJobState`: the saved list no longer
+        // names the job when its upload goes.
+        if let removed { releaseSourceAudio(of: removed) }
     }
 
     /// Stop what is still running for a job that is being dropped: its
@@ -976,8 +979,14 @@ class PipelineQueue {
         saveSnapshot()
         onJobStateChange?(jobs[index], oldState, newState)
 
+        // After the snapshot save, so the saved list already shows the state
+        // that no longer needs the file when the file goes. Parked for names,
+        // the job reads only the sidecars stage 3 wrote.
+        if newState == .speakerNamingPending {
+            deleteUploadIfUnused(of: jobs[index])
+        }
         if newState == .done || newState == .error {
-            processedLedger.markProcessed(mixPath: jobs[index].mixPath)
+            releaseSourceAudio(of: jobs[index])
             recordTerminalJob(jobs[index])
         }
         if newState == .done {
