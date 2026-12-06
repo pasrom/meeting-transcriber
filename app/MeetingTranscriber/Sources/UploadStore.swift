@@ -149,6 +149,15 @@
             let title: String
         }
 
+        /// What an upload ID stands for: an unused upload, the job already made
+        /// from it, or nothing (never issued, dropped as the oldest unused, or
+        /// from an earlier server start).
+        enum Resolution: Equatable {
+            case unused(Unused)
+            case used(jobID: UUID)
+            case unknown
+        }
+
         let directory: URL
         let limits: Limits
         /// Uploads being received. Shared with their sinks, which end on the
@@ -157,6 +166,9 @@
         let inFlight = OSAllocatedUnfairLock(initialState: 0)
         /// Unused uploads in arrival order, oldest first.
         private(set) var unused: [Unused] = []
+        /// Upload ID -> the job made from it, bounded like the idempotency
+        /// keys, so a repeated request returns that job instead of a second run.
+        private var used = IdempotencyStore()
         private let ffmpegAvailable: () -> Bool
         private let availableCapacity: (URL) -> Int64?
         private let randomBytes: (Int) throws -> [UInt8]
@@ -294,6 +306,24 @@
                 atRest -= 1
             }
             return id
+        }
+
+        // MARK: - Turning an upload into a job
+
+        /// Look up a well-formed ID; the caller checks the shape first
+        /// (`isWellFormedID`), so a malformed one is a 400, not a 404.
+        func resolve(_ id: String) -> Resolution {
+            if let jobID = used.lookup(id)?.first { return .used(jobID: jobID) }
+            return unused.first { $0.id == id }.map(Resolution.unused) ?? .unknown
+        }
+
+        /// The upload `id` is now `jobID`'s: it leaves the unused uploads, so
+        /// it is never dropped or turned into a second job. The caller enqueues
+        /// and records in one main-actor turn, with no `await` between, so two
+        /// requests naming one ID cannot both enqueue it.
+        func markUsed(_ id: String, jobID: UUID) {
+            unused.removeAll { $0.id == id }
+            used.remember(id, [jobID])
         }
 
         // MARK: - Folder

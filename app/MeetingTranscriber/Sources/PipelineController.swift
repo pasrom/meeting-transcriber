@@ -523,21 +523,39 @@ final class PipelineController {
         }
 
         for url in resolution.singletons {
-            let title = url.deletingPathExtension().lastPathComponent
-            let job = PipelineJob(
-                meetingTitle: title,
-                appName: "File",
-                mixPath: url,
-                appPath: nil,
-                micPath: nil,
-                micDelay: 0,
-                autoSkipNaming: autoSkipNaming,
-            )
-            ids.append(job.id)
-            queue.enqueue(job)
+            ids.append(enqueueSingleFile(url, title: url.deletingPathExtension().lastPathComponent, autoSkipNaming: autoSkipNaming))
         }
 
         return ids
+    }
+
+    /// Enqueue a file the automation API received (`POST /v1/upload`) as one
+    /// single-source job with `title`, the upload's original file name, that
+    /// owns the file (`uploadID`): the queue deletes it once the job no longer
+    /// reads it. The only place a job gets an upload ID. Never paired: a
+    /// stored upload is named `<id>.<ext>`, and two uploads are two jobs. Nil, with nothing enqueued, when the queue has no engine or no
+    /// output folder, so a job is never created where it cannot run; the
+    /// shipped app always has both once the queue is ensured, and the RPC
+    /// layer answers 503 and leaves the upload unused.
+    func enqueueUpload(_ file: URL, uploadID: String, title: String, autoSkipNaming: Bool) -> UUID? {
+        ensureQueue()
+        guard queue.engine != nil, queue.outputDir != nil else { return nil }
+        return enqueueSingleFile(file, title: title, autoSkipNaming: autoSkipNaming, uploadID: uploadID)
+    }
+
+    private func enqueueSingleFile(_ url: URL, title: String, autoSkipNaming: Bool, uploadID: String? = nil) -> UUID {
+        let job = PipelineJob(
+            meetingTitle: title,
+            appName: "File",
+            mixPath: url,
+            appPath: nil,
+            micPath: nil,
+            micDelay: 0,
+            autoSkipNaming: autoSkipNaming,
+            uploadID: uploadID,
+        )
+        queue.enqueue(job)
+        return job.id
     }
 
     // MARK: - Job status
@@ -626,6 +644,17 @@ final class PipelineController {
         guard let jobID = enqueueExistingFilesReturningIDs([path], autoSkipNaming: true).first
         else { return .noFile }
         onEnqueued(jobID)
+        return await waitForTerminal(jobID: jobID, maxWaitSeconds: maxWaitSeconds, pollInterval: pollInterval)
+    }
+
+    /// Wait until `jobID` reaches a terminal state or `maxWaitSeconds` elapse:
+    /// `.completed` with the terminal status, else `.timedOut` with the
+    /// in-flight one (nil when the job cannot be read). The wait of
+    /// `transcribeAndWait`, and of `POST /v1/transcribe` with an upload ID,
+    /// which enqueues on its own.
+    func waitForTerminal(
+        jobID: UUID, maxWaitSeconds: Double, pollInterval: Duration = .milliseconds(200),
+    ) async -> BlockingTranscribeResult {
         let deadline = ContinuousClock.now.advanced(by: .seconds(maxWaitSeconds))
         while ContinuousClock.now < deadline {
             if let job = queue.jobs.first(where: { $0.id == jobID }) {

@@ -43,9 +43,18 @@
             let mapping: [String: String]
         }
 
+        /// Exactly one of `path` and `uploadID`.
         private struct TranscribePayload: Decodable {
-            let path: String
+            let path: String?
+            let uploadID: String?
             let maxWaitSeconds: Double?
+        }
+
+        /// `POST /v1/jobs`: exactly one of `paths` and `uploadIDs`; nil tells
+        /// a missing field from an empty one.
+        private struct JobsPayload: Decodable {
+            let paths: [String]? // swiftlint:disable:this discouraged_optional_collection
+            let uploadIDs: [String]? // swiftlint:disable:this discouraged_optional_collection
         }
 
         /// Default / hard-cap blocking-transcribe wait (seconds).
@@ -222,19 +231,24 @@
         }
 
         private func enqueueResponse(body: Data, idempotencyKey: String?) -> HTTPResponse {
-            guard let p = try? JSONDecoder().decode(EnqueueFilesPayload.self, from: body),
-                  !p.paths.isEmpty
+            guard let p = try? JSONDecoder().decode(JobsPayload.self, from: body),
+                  (p.paths == nil) != (p.uploadIDs == nil), p.paths?.isEmpty != true, p.uploadIDs?.isEmpty != true,
+                  !(p.paths ?? []).contains(where: isInUploadsFolder)
             else { return HTTPResponse.badRequest() }
             // Repeat with a seen key → the original jobIDs, no new job.
             if let key = idempotencyKey, let existing = idempotency.lookup(key) {
                 return jobIDsResponse(existing)
             }
-            let ids = enqueueReturningIDs(p.paths.map { URL(fileURLWithPath: $0) })
+            if let uploadIDs = p.uploadIDs {
+                return enqueueUploadsResponse(uploadIDs, idempotencyKey: idempotencyKey)
+            }
+            let ids = enqueueReturningIDs((p.paths ?? []).map { URL(fileURLWithPath: $0) })
             if let key = idempotencyKey { idempotency.remember(key, ids) }
             return jobIDsResponse(ids)
         }
 
-        private func jobIDsResponse(_ ids: [UUID]) -> HTTPResponse {
+        /// Internal (not private) for the `+Upload` extension.
+        func jobIDsResponse(_ ids: [UUID]) -> HTTPResponse {
             guard let body = try? JSONEncoder().encode(["jobIDs": ids.map(\.uuidString)]) else {
                 return HTTPResponse.badRequest()
             }
@@ -244,7 +258,8 @@
         private func transcribeResponse(
             body: Data, idempotencyKey: String?, includeTranscript: Bool,
         ) async -> HTTPResponse {
-            guard let p = try? JSONDecoder().decode(TranscribePayload.self, from: body), !p.path.isEmpty
+            guard let p = try? JSONDecoder().decode(TranscribePayload.self, from: body),
+                  (p.path == nil) != (p.uploadID == nil), p.path?.isEmpty != true, p.path.map(isInUploadsFolder) != true
             else { return HTTPResponse.badRequest() }
             // Repeat with a seen key → the existing job's current status, no new
             // job. Falls through to a fresh run if that job has fully vanished.
@@ -254,10 +269,15 @@
             }
             let requested = p.maxWaitSeconds ?? Self.defaultTranscribeWaitSeconds
             let wait = min(max(0, requested), Self.maxTranscribeWaitSeconds)
+            if let uploadID = p.uploadID {
+                return await transcribeUploadResponse(
+                    uploadID, wait: wait, idempotencyKey: idempotencyKey, includeTranscript: includeTranscript,
+                )
+            }
             // The key is recorded once the job exists, not after the wait: a
             // client whose own timeout is shorter than the wait retries while
             // this handler is still waiting, and must get this job back.
-            let result = await transcribe(URL(fileURLWithPath: p.path), wait) { [weak self] jobID in
+            let result = await transcribe(URL(fileURLWithPath: p.path ?? ""), wait) { [weak self] jobID in
                 if let key = idempotencyKey { self?.idempotency.remember(key, [jobID]) }
             }
             switch result {
@@ -277,7 +297,8 @@
         /// 202 (still running; client polls GET /v1/jobs/<id>) otherwise. When the
         /// caller opted into `?include=transcript`, the terminal 200 carries the
         /// transcript text inline (the 202 path has no transcript yet).
-        private func statusResponse(for dto: JobStatusDTO, includeTranscript: Bool) -> HTTPResponse {
+        /// Internal (not private) for the `+Upload` extension.
+        func statusResponse(for dto: JobStatusDTO, includeTranscript: Bool) -> HTTPResponse {
             guard !dto.state.isTerminal else {
                 return encodedStatus(dto, includeTranscript: includeTranscript)
             }

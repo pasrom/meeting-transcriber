@@ -16,6 +16,12 @@
         /// newest snapshot: the start sweep keeps those. Throws when the
         /// snapshot cannot be read, and the sweep then deletes nothing.
         var filesInUse: () throws -> [URL] = { [] }
+        /// Enqueue an upload as one job that owns its file, with
+        /// `autoSkipNaming`. Nil when the pipeline cannot take a job now
+        /// (answered 503).
+        var enqueue: (UploadStore.Unused, Bool) -> UUID? = { _, _ in nil }
+        /// Wait for a job to reach a terminal state, at most the given seconds.
+        var wait: (UUID, Double) async -> BlockingTranscribeResult = { _, _ in .timedOut(nil) }
     }
 
     /// `POST /v1/upload?filename=<name>`: store one audio or video file and
@@ -80,6 +86,108 @@
                 .map(\.lastPathComponent)
             uploadStore.sweep(keeping: Set(names))
         }
+
+        // MARK: - Upload IDs in /v1/jobs and /v1/transcribe
+
+        /// `POST /v1/jobs` with `uploadIDs`. Every ID is checked before
+        /// anything is enqueued: 400 for a malformed one, 404 for an unknown
+        /// one or for one whose job can no longer be read. An ID given twice
+        /// counts once; an ID that already has a job returns that job and
+        /// starts nothing. `jobIDs` lists one job per distinct ID in
+        /// first-occurrence order. The enqueue and the record of each ID happen
+        /// in this one main-actor turn, with no `await` between them, so two
+        /// requests naming the same ID cannot both enqueue it.
+        func enqueueUploadsResponse(_ ids: [String], idempotencyKey: String?) -> HTTPResponse {
+            guard let uploadStore else { return .notFound() }
+            var seen = Set<String>()
+            let distinct = ids.filter { seen.insert($0).inserted }
+            guard distinct.allSatisfy(UploadStore.isWellFormedID) else { return .badRequest() }
+            // Each ID's existing job, or the unused upload still to enqueue.
+            var plan: [(id: String, existing: UUID?, upload: UploadStore.Unused?)] = []
+            for id in distinct {
+                switch uploadStore.resolve(id) {
+                case .unknown:
+                    return .notFound()
+
+                case let .used(jobID):
+                    guard jobStatus(jobID) != nil else { return .notFound() }
+                    plan.append((id, jobID, nil))
+
+                case let .unused(upload):
+                    plan.append((id, nil, upload))
+                }
+            }
+            var jobIDs: [UUID] = []
+            for step in plan {
+                if let existing = step.existing {
+                    jobIDs.append(existing)
+                } else if let upload = step.upload {
+                    guard let jobID = claim(upload, in: uploadStore, autoSkipNaming: false) else {
+                        return Self.pipelineNotReady
+                    }
+                    jobIDs.append(jobID)
+                }
+            }
+            if let key = idempotencyKey { idempotency.remember(key, jobIDs) }
+            return jobIDsResponse(jobIDs)
+        }
+
+        /// `POST /v1/transcribe` with `uploadID`: the same rules for one ID.
+        /// The ID is claimed and its job enqueued synchronously; only the wait
+        /// for the terminal state is awaited, so a second request with the same
+        /// ID, arriving while the first waits, gets the first job's status.
+        func transcribeUploadResponse(
+            _ id: String, wait: Double, idempotencyKey: String?, includeTranscript: Bool,
+        ) async -> HTTPResponse {
+            guard let uploadStore else { return .notFound() }
+            guard UploadStore.isWellFormedID(id) else { return .badRequest() }
+            switch uploadStore.resolve(id) {
+            case .unknown:
+                return .notFound()
+
+            case let .used(existing):
+                guard let dto = jobStatus(existing) else { return .notFound() }
+                return statusResponse(for: dto, includeTranscript: includeTranscript)
+
+            case let .unused(upload):
+                guard let jobID = claim(upload, in: uploadStore, autoSkipNaming: true) else {
+                    return Self.pipelineNotReady
+                }
+                if let key = idempotencyKey { idempotency.remember(key, [jobID]) }
+                switch await uploadActions.wait(jobID, wait) {
+                case let .completed(dto), let .timedOut(dto?):
+                    return statusResponse(for: dto, includeTranscript: includeTranscript)
+
+                case .timedOut(nil), .noFile:
+                    return .notFound()
+                }
+            }
+        }
+
+        /// Enqueue `upload` as one job and record its ID as used, in one step.
+        /// Nil, with the upload left unused, when the pipeline cannot take it.
+        private func claim(_ upload: UploadStore.Unused, in store: UploadStore, autoSkipNaming: Bool) -> UUID? {
+            guard let jobID = uploadActions.enqueue(upload, autoSkipNaming) else { return nil }
+            store.markUsed(upload.id, jobID: jobID)
+            return jobID
+        }
+
+        /// Whether `path` names the uploads folder or anything at any depth in
+        /// it, compared lexically. A path import of it is refused (400): the
+        /// folder belongs to the upload route. A path job could not delete a
+        /// file (only `PipelineJob.uploadID` makes a job own one), but it would
+        /// share the file with an unused upload the store may drop as the
+        /// oldest unused, and then fail on a missing file.
+        func isInUploadsFolder(_ path: String) -> Bool {
+            guard let folder = uploadStore?.directory.standardizedFileURL.path else { return false }
+            let candidate = URL(fileURLWithPath: path).standardizedFileURL.path
+            return candidate == folder || candidate.hasPrefix(folder + "/")
+        }
+
+        /// The queue has no engine or output folder yet. Not reachable in the
+        /// shipped app once the queue is ensured, so not documented for
+        /// clients; the upload stays unused.
+        private static let pipelineNotReady = HTTPResponse.serviceUnavailable("the pipeline is not ready\n")
 
         private static func response(for refusal: UploadStore.Refusal) -> HTTPResponse {
             switch refusal {

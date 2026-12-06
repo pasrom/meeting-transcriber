@@ -49,6 +49,20 @@ extension XCTestCase {
         )
     }
 
+    /// A controller on isolated folders, activated with `engine`, with no
+    /// meeting-notes provider and no diarization, so a job it runs never
+    /// reaches a command-line tool.
+    func makeActivatedPipelineController(engine: @escaping () -> MockEngine) throws -> PipelineController {
+        let settings = try makeIsolatedSettings()
+        settings.protocolProvider = .none
+        settings.diarize = false
+        let controller = try PipelineController(
+            settings: settings, notifier: SilentNotifier(), queueEnvironment: makeIsolatedPipelineEnvironment(),
+        )
+        controller.activate(engineProvider: engine)
+        return controller
+    }
+
     func makeIsolatedPipelineController(initialQueue: PipelineQueue? = nil) throws -> PipelineController {
         try PipelineController(
             settings: makeIsolatedSettings(),
