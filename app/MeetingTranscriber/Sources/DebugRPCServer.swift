@@ -23,6 +23,13 @@
         nonisolated static let envVar = "MEETINGTRANSCRIBER_DEBUG_RPC"
         nonisolated static let defaultPort: UInt16 = 9876
         nonisolated static let tokenFileURL = AppPaths.dataDir.appendingPathComponent(".rpc-token")
+        /// Target of every connection's serial callback queue: concurrent, so
+        /// one connection never waits for another, and not the main queue, so a
+        /// route that holds the main thread does not stop accepted connections
+        /// from being read and refused.
+        nonisolated private static let connectionQueue = DispatchQueue(
+            label: "com.meetingtranscriber.rpc-connections", attributes: .concurrent,
+        )
 
         /// Constant-time byte-wise equality. Used to compare incoming bearer
         /// tokens against the expected value so an attacker on a shared Mac
@@ -315,7 +322,7 @@
         /// Only a complete request comes back here, through `route`.
         private func handle(_ connection: NWConnection) {
             let guardContext = RPCGuardContext(expectedAuth: expectedAuth, port: listener?.port?.rawValue ?? port.rawValue)
-            let queue = DispatchQueue(label: "com.meetingtranscriber.rpc-connection", target: .main)
+            let queue = DispatchQueue(label: "com.meetingtranscriber.rpc-connection", target: Self.connectionQueue)
             let reader = RPCConnectionReader(
                 transport: NWConnectionTransport(connection: connection, queue: queue),
                 guardContext: guardContext,
