@@ -82,6 +82,10 @@ the response.
   status until its declared end or the client's close. A refused body is read
   up to 64 MiB; past that the connection is closed with the rest unread, and
   the client may see a reset instead of the status.
+- A connection that makes no progress for 30 seconds is closed: while the
+  request is being sent or a refused body drained, and while the response is
+  being read. The wait of a running request does not count, so a blocking
+  `POST /v1/transcribe` may take its full `maxWaitSeconds`.
 
 ## Endpoints
 

@@ -13,6 +13,10 @@
         /// read the status; closing earlier with unread bytes makes the kernel
         /// reset the connection, and the client sees a write error instead.
         var drainByteLimit = 64 * 1024 * 1024
+        /// A connection without progress for this long is closed, while a
+        /// request is received or drained and while a response is sent. Not
+        /// while a request is routed: `/v1/transcribe` may block for 30 minutes.
+        var idleTimeout: Duration = .seconds(30)
     }
 
     /// Guard inputs captured when a connection is accepted, so refusing a
@@ -89,10 +93,14 @@
     /// traps on macOS 14, the app's floor; a class confined to a queue leaves
     /// the confinement to convention.
     ///
-    /// The hops from the receive callback, the send completion and the state
-    /// handler are not ordered against each other. `finished` is therefore set
-    /// by the first of completion, refusal sent, or connection failure, and
-    /// checked on every entry, so nothing runs for a connection after its end.
+    /// The hops from the receive callback, the send completion, the idle timer
+    /// and the state handler are not ordered against each other, which the
+    /// compiler does not check. Two invariants cover it: the idle timer does not
+    /// cancel on arrival, it compares the progress stamp (bumped by every
+    /// received chunk and every completed send) with the one it was armed with
+    /// and cancels only when they are equal; and `finished`, set by the first of
+    /// completion, refusal sent, timeout or connection failure, is checked on
+    /// every entry, so nothing runs for a connection after its end.
     ///
     /// Reading rules (`RPCRequestFraming`): the head is collected up to
     /// 64 KiB, and a head that does not end there closes the connection
@@ -105,6 +113,17 @@
     /// end, the client's close, or `drainByteLimit`.
     actor RPCConnectionReader {
         typealias Router = @MainActor @Sendable (HTTPRequest) async -> HTTPResponse?
+        /// Runs the check after the delay unless the returned task is
+        /// cancelled. Injected so a test can fire it at a moment it chooses.
+        typealias TimerScheduler = @Sendable (Duration, @escaping @Sendable () async -> Void) -> Task<Void, Never>
+
+        static let sleepingTimer: TimerScheduler = { delay, check in
+            Task {
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled else { return }
+                await check()
+            }
+        }
 
         private static let readSize = 64 * 1024
         private static let sendChunkSize = 64 * 1024
@@ -127,6 +146,8 @@
         private let guardContext: RPCGuardContext
         private let limits: RPCConnectionLimits
         private let router: Router
+        private let scheduleTimer: TimerScheduler
+        private let now: @Sendable () -> ContinuousClock.Instant
 
         private var phase = Phase.head
         /// Every byte of a small request, head and body. Outside `phase` so an
@@ -138,16 +159,30 @@
         private var outbound = Data()
         private var outboundOffset = 0
         private var sendFinished = false
+        /// Bumped by every received chunk and every completed send.
+        private var progress = 0
+        /// When `progress` last moved, so a re-armed check covers only what is
+        /// left of the period since then.
+        private var lastProgress: ContinuousClock.Instant
+        /// Bumped by every arm and disarm, so a check of an older timer that
+        /// was already running when it was replaced does nothing.
+        private var timerGeneration = 0
+        private var timerTask: Task<Void, Never>?
 
         init(
             transport: any RPCConnectionTransport,
             guardContext: RPCGuardContext,
             limits: RPCConnectionLimits,
+            scheduleTimer: @escaping TimerScheduler = RPCConnectionReader.sleepingTimer,
+            now: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
             router: @escaping Router,
         ) {
             self.transport = transport
             self.guardContext = guardContext
             self.limits = limits
+            self.scheduleTimer = scheduleTimer
+            self.now = now
+            lastProgress = now()
             self.router = router
         }
 
@@ -155,6 +190,7 @@
             transport.start { [self] in
                 Task { await self.finish() }
             }
+            armIdleTimer()
             requestReceive()
         }
 
@@ -174,6 +210,7 @@
                 return
             }
             let chunk = data ?? Data()
+            if !chunk.isEmpty { noteProgress() }
             switch phase {
             case .head:
                 let outcome = accumulator.append(chunk)
@@ -228,6 +265,9 @@
                 finish()
                 return
             }
+            // A route may legitimately take long (`/v1/transcribe` blocks up to
+            // 30 minutes), so the connection is not idle while it runs.
+            disarmIdleTimer()
             let response = await router(request)
             guard !finished else { return }
             guard let response else {
@@ -235,6 +275,7 @@
                 finish()
                 return
             }
+            armIdleTimer()
             send(response)
         }
 
@@ -292,11 +333,47 @@
                 finish()
                 return
             }
+            noteProgress()
             if outboundOffset < outbound.count {
                 sendNextChunk()
             } else {
                 sendFinished = true
                 closeIfDone()
+            }
+        }
+
+        // MARK: - Idle timer
+
+        private func noteProgress() {
+            progress += 1
+            lastProgress = now()
+        }
+
+        private func armIdleTimer(after delay: Duration? = nil) {
+            timerTask?.cancel()
+            timerGeneration += 1
+            let generation = timerGeneration
+            let stamp = progress
+            timerTask = scheduleTimer(delay ?? limits.idleTimeout) { [weak self] in
+                await self?.idleTimerFired(generation: generation, stamp: stamp)
+            }
+        }
+
+        private func disarmIdleTimer() {
+            timerTask?.cancel()
+            timerTask = nil
+            timerGeneration += 1
+        }
+
+        private func idleTimerFired(generation: Int, stamp: Int) {
+            guard !finished, generation == timerGeneration else { return }
+            if progress == stamp {
+                logger.info("RPC connection closed after \(self.limits.idleTimeout, privacy: .public) without progress")
+                finish()
+            } else {
+                // Only the rest of the period since the last progress, so the
+                // timeout is the documented one and not up to twice that.
+                armIdleTimer(after: max(.zero, limits.idleTimeout - (now() - lastProgress)))
             }
         }
 
@@ -310,6 +387,7 @@
         private func finish() {
             guard !finished else { return }
             finished = true
+            disarmIdleTimer()
             transport.cancel()
         }
     }
