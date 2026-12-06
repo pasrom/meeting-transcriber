@@ -57,7 +57,7 @@ The app writes a 64-hex bearer token to
 | `POST /action/skipNaming` | (curl)         | Skip every pending speaker-naming job |
 | `POST /action/enqueueFile` / `enqueueFiles` | (curl) | Enqueue recorded file(s) into the pipeline |
 | `POST /action/seedSpeaker` / `renameSpeaker` / `deleteSpeaker` / `mergeSpeakers` | `mt-cli seed-speaker` / `rename-speaker` / `delete-speaker` / `merge-speakers` | Edit the speaker database |
-| `POST /v1/upload`   | (curl)              | Store one audio or video file sent as the raw body (`?filename=<name>`); `{"uploadID","bytes"}` |
+| `POST /v1/upload`   | (curl)              | Store one audio or video file sent as the raw body (`?filename=<name>`); `{"uploadID","bytes"}`, the ID taken by `POST /v1/transcribe` (`uploadID`) and `POST /v1/jobs` (`uploadIDs`) |
 | `GET /v1/watch`     | `mt-cli watch`      | Whether the app is watching for meetings (`WatchStatusDTO`) |
 | `POST /v1/watch`    | `mt-cli watch start\|stop\|toggle` | Control watching; returns the resulting `WatchStatusDTO` |
 | `GET /v1/record`    | `mt-cli record`     | Whether a microphone-only recording is running (`RecordStatusDTO`) |

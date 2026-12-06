@@ -95,5 +95,36 @@
             XCTAssertEqual(result.statusLine, "HTTP/1.1 200 OK", "got \(result)")
             XCTAssertEqual(names(in: dir).count, 2, "the upload was not stored in the pipeline's uploads folder")
         }
+
+        /// An upload's ID turned into a job through the built server lands in
+        /// the app's queue, on the stored file.
+        func testAnUploadIDBecomesAJobInTheAppsQueue() async throws {
+            let settings = try makeIsolatedSettings()
+            settings.protocolProvider = .none
+            let state = try AppState(
+                pipelineEnvironment: makeIsolatedPipelineEnvironment(), settings: settings, notifier: SilentNotifier(),
+            )
+            let server = state.buildDebugRPCServer(token: Self.token, tokenFile: nil, port: 0)
+            let port = try await start(server)
+            let client = RawHTTPConnection(port: port)
+            let opened = await client.open()
+            XCTAssertTrue(opened)
+            let request = "POST /v1/upload?filename=standup.wav HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\n"
+                + "Authorization: Bearer \(Self.token)\r\nContent-Length: 4\r\n\r\nRIFF"
+            _ = await client.send(Data(request.utf8))
+            _ = await client.readHead()
+            let upload = try XCTUnwrap(server.uploadStore?.unused.first, "test premise: the upload was stored")
+
+            let response = await server.route(HTTPRequest(
+                method: "POST", path: "/v1/jobs", headers: ["authorization": "Bearer \(Self.token)"],
+                body: Data(#"{"uploadIDs":["\#(upload.id)"]}"#.utf8),
+            ))
+
+            XCTAssertEqual(response.status, 200)
+            let jobs = state.pipeline.queue.jobs
+            XCTAssertEqual(jobs.count, 1)
+            XCTAssertEqual(jobs.first?.mixPath?.lastPathComponent, upload.url.lastPathComponent)
+            XCTAssertEqual(jobs.first?.meetingTitle, "standup")
+        }
     }
 #endif

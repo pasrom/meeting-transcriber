@@ -295,9 +295,10 @@ struct PipelineJob: Identifiable, Codable {
     // swiftlint:disable:next discouraged_optional_boolean
     var autoSkipNaming: Bool?
 
-    /// The automation API's upload this job was made from. A job with one
-    /// owns its audio file: the queue deletes the file once the job no longer
-    /// reads it (`PipelineQueue.deleteUploadIfUnused`). Nil for every other job,
+    /// The automation API's upload this job was made from, set only by
+    /// `PipelineController.enqueueUpload`. A job with one owns its audio file:
+    /// the queue deletes the file once the job no longer reads it
+    /// (`PipelineQueue.deleteUploadIfUnused`). Nil for every other job,
     /// imported by path or recorded, whose file is the user's and is never
     /// deleted, wherever it sits; and for a job from a snapshot written before
     /// the field existed, which decodes it as nil.

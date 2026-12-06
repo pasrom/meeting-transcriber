@@ -276,10 +276,11 @@
         }
 
         /// The `POST /v1/upload` seams: the pipeline environment's uploads
-        /// folder, and the files the start sweep keeps, read from the live
-        /// queue and the newest snapshot. The snapshot matters because the
-        /// server can start before the first queue is built, while an
-        /// interrupted run's jobs exist only in the file.
+        /// folder; the files the start sweep keeps, read from the live queue
+        /// and the newest snapshot (the server can start before the first
+        /// queue is built, while an interrupted run's jobs exist only in the
+        /// file); and the enqueue and wait behind `uploadID` in `/v1/jobs` and
+        /// `/v1/transcribe`, which marks the job as the file's owner.
         ///
         /// The sweep keeps the file of every job that may still read it, not
         /// only of jobs that own an upload: ownership decides who deletes a
@@ -287,12 +288,20 @@
         /// job imported by path through the import panel.
         func uploadRPCActions() -> UploadActions {
             let environment = pipeline.queueEnvironment
-            return UploadActions(store: UploadStore(directory: environment.uploadsDir)) { [weak self] in
+            var actions = UploadActions(store: UploadStore(directory: environment.uploadsDir))
+            actions.filesInUse = { [weak self] in
                 let saved = try PipelineSnapshotStore.latestJobs(in: environment.logDir) ?? []
                 return ((self?.pipeline.queue.jobs ?? []) + saved)
                     .filter { PipelineQueue.stillReadsSourceAudio($0.state) }
                     .compactMap(\.mixPath)
             }
+            actions.enqueue = { [weak self] upload, autoSkipNaming in
+                self?.pipeline.enqueueUpload(upload.url, uploadID: upload.id, title: upload.title, autoSkipNaming: autoSkipNaming)
+            }
+            actions.wait = { [weak self] jobID, seconds in
+                await self?.pipeline.waitForTerminal(jobID: jobID, maxWaitSeconds: seconds) ?? .timedOut(nil)
+            }
+            return actions
         }
 
         /// Project the pinning-relevant properties of each named scene window.

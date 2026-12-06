@@ -435,7 +435,7 @@
                 // record-only run with a re-import + transcript assertion.
                 // 400 on missing/empty path or undecodable JSON.
                 guard let p = try? JSONDecoder().decode(EnqueueFilePayload.self, from: request.body),
-                      !p.path.isEmpty
+                      !p.path.isEmpty, !isInUploadsFolder(p.path)
                 else { return HTTPResponse.badRequest() }
                 let url = URL(fileURLWithPath: p.path)
                 guard enqueueFile(url) else { return HTTPResponse.badRequest() }
@@ -448,7 +448,7 @@
                 // touching NSOpenPanel. Returns `{"enqueued": N}` for the
                 // count of URLs that existed on disk.
                 guard let p = try? JSONDecoder().decode(EnqueueFilesPayload.self, from: request.body),
-                      !p.paths.isEmpty
+                      !p.paths.isEmpty, !p.paths.contains(where: isInUploadsFolder)
                 else { return HTTPResponse.badRequest() }
                 let urls = p.paths.map { URL(fileURLWithPath: $0) }
                 let count = enqueueFiles(urls)

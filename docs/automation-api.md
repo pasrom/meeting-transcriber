@@ -165,8 +165,10 @@ curl -sS -X POST "$BASE/v1/upload?filename=standup.m4a" \
   a body over 64 KiB. A refused body of 64 KiB or less is read before the
   status is sent, so such a client waits out its own expect timeout first.
 - Response `200 OK`, `application/json`: `{"uploadID":"<32 hex>","bytes":<n>}`.
-  The ID is opaque. `Idempotency-Key` is not read: a repeated upload is a
-  second stored file.
+  The ID is opaque. Pass it as `uploadID` to
+  [POST /v1/transcribe](#post-v1transcribe) or in `uploadIDs` to
+  [POST /v1/jobs](#post-v1jobs), in place of a path. `Idempotency-Key` is not
+  read here: a repeated upload is a second stored file.
 
 The upload is checked from its head, after the token, before any body byte is
 stored, in this order: `400` for a missing or undecodable `filename`, one
@@ -194,7 +196,10 @@ Storage and lifetime:
   arrived, or another upload finished at the same moment and took it), the new upload is deleted and answered `429`, never stored behind a
   `200`. At most 16 GiB at rest, 18 GiB while two uploads arrive.
 - Unused uploads do not survive the server: the uploads folder is swept when
-  the server starts, keeping only files an unfinished job still reads.
+  the server starts, keeping only files an unfinished job still reads. An
+  upload ID is as short-lived as the token: after the app or the API restarts
+  it answers `404`, even while a job made from it still runs; follow the job
+  ID you were given instead.
 - A job made from an upload deletes the file once it no longer reads it: when
   it finishes, fails, waits for speaker names, or is removed. A failed upload
   job offers no Retry; upload the file again. One loss is known and accepted:
@@ -222,11 +227,20 @@ Request body:
 
 ```json
 { "path": "/absolute/path/to/audio.wav", "maxWaitSeconds": 600 }
+{ "uploadID": "3f0c...e9", "maxWaitSeconds": 600 }
 ```
 
-- `path` (required): absolute path to an audio/video file readable by the app.
+- `path` or `uploadID`, exactly one (`400` otherwise). `path`: absolute path to
+  an audio/video file readable by the app. `uploadID`: the ID
+  [POST /v1/upload](#post-v1upload) answered; the job is titled after the
+  upload's `filename`.
 - `maxWaitSeconds` (optional): how long to block. Default `600`, clamped to
   `[0, 1800]`. Use `0` to enqueue and return the current status without waiting.
+- An upload becomes a job once. A repeat with the same `uploadID` starts
+  nothing and answers that job's current status (`200` or `202`), the same as
+  an `Idempotency-Key` repeat, so a client whose HTTP timeout fired can send
+  the request again. A repeat while the first request still waits gets the
+  same job.
 
 Responses:
 
@@ -234,8 +248,15 @@ Responses:
   state (`done` or `error`).
 - `202 Accepted` with a JobStatusDTO if the wait elapsed while the job was still
   running. The job keeps running; poll `GET /v1/jobs/<id>` until it is terminal.
-- `400 Bad Request` if `path` is missing/empty, the body is undecodable, or the
-  file does not exist on disk.
+- `400 Bad Request` if neither or both of `path` and `uploadID` are given,
+  `path` is empty, the body is undecodable, the file does not exist on disk, or
+  `uploadID` is not 32 lowercase hex characters, or `path` lies in the
+  app's uploads folder (that folder belongs to `POST /v1/upload`; pass the
+  `uploadID` instead).
+- `404 Not Found` for a well-formed `uploadID` the server does not know (never
+  issued, dropped as the oldest unused upload, or from before a restart), or
+  whose job can no longer be read (cancelled, or aged out of the finished-job
+  records). A `path` that does not exist stays `400`.
 
 ```bash
 curl -sS -X POST "$BASE/v1/transcribe" \
@@ -277,16 +298,27 @@ tracks in), in any mix of the two. Where both spellings of one track are
 given, the `.wav` is used. A lone `_app` or `_mic` is a job of its own, like
 any other file.
 
-Request body:
+Request body, `paths` or `uploadIDs`, exactly one, non-empty:
 
 ```json
 { "paths": ["/abs/one.wav", "/abs/two.wav"] }
+{ "uploadIDs": ["3f0c...e9", "a1b2...77"] }
 ```
+
+Each upload is one single-source job titled after its `filename`; uploads are
+never grouped into a dual-source job. All IDs are checked before anything is
+enqueued. An ID given twice counts once, and an ID that already has a job
+returns that job and starts nothing, so `jobIDs` lists one job per distinct ID
+in first-occurrence order, existing jobs beside new ones.
 
 Responses:
 
 - `200 OK` with `{ "jobIDs": ["<uuid>", ...] }`.
-- `400 Bad Request` if `paths` is missing/empty or the body is undecodable.
+- `400 Bad Request` if neither or both of `paths` and `uploadIDs` are given,
+  either is empty, the body is undecodable, an ID is malformed, or a path
+  lies in the app's uploads folder.
+- `404 Not Found` if any upload ID is unknown, or names a job that can no
+  longer be read; nothing is enqueued then.
 
 ```bash
 curl -sS -X POST "$BASE/v1/jobs" \
@@ -611,6 +643,12 @@ header. A repeat request carrying a key already seen returns the original job(s)
 instead of enqueuing duplicates: `/v1/jobs` returns the original `jobIDs`, and
 `/v1/transcribe` returns the existing job's current status.
 
+An upload ID is an implicit key of its own: it becomes a job once, and a later
+request naming it gets that job back (see the two routes). Claiming the ID and
+enqueueing its job happen in one step on the server, so two requests with the
+same ID cannot both start a run, unlike two same-key requests below. An explicit
+`Idempotency-Key` is still checked first.
+
 ```bash
 curl -sS -X POST "$BASE/v1/transcribe" \
   -H "Authorization: Bearer $TOKEN" \
@@ -899,10 +937,10 @@ as `null`, following the same convention as the other DTOs.
 |------|---------|
 | `200` | Success. Body is the relevant DTO (or `{"jobIDs":[...]}` for `POST /v1/jobs`). |
 | `202` | `POST /v1/transcribe` only: job still running after the wait. Poll `GET /v1/jobs/<id>`. |
-| `400` | Missing/empty required field, undecodable JSON body, or a `path` that does not exist. `POST /v1/upload`: no usable `filename` or an empty body. |
+| `400` | Missing/empty required field, undecodable JSON body, or a `path` that does not exist or lies in the uploads folder. `POST /v1/upload`: no usable `filename` or an empty body. |
 | `401` | Missing or wrong bearer token. |
 | `403` | Rejected by the Origin or Host guard. |
-| `404` | Unknown job id. Also `GET /v1/jobs/<id>/naming` when the job is not awaiting naming (the GET folds wrong-state into `404`; the POST naming routes use `409` instead). |
+| `404` | Unknown job id, or an unknown `uploadID` (never issued, dropped, or from before a restart) or one whose job can no longer be read, on `POST /v1/transcribe` and `POST /v1/jobs`; a `path` that does not exist is `400` instead. Also `GET /v1/jobs/<id>/naming` when the job is not awaiting naming (the GET folds wrong-state into `404`; the POST naming routes use `409` instead). |
 | `409` | Confirm/skip naming on a job that exists but is not awaiting naming. Also `POST /v1/jobs/<id>/notes/retry` on a job with no failed notes to retry, or whose retry was refused, and `POST /v1/jobs/notes/generate` while the notes provider is None. Also `POST /v1/watch` while a manual recording owns the watch loop, and `POST /v1/record` while any other recording owns it. |
 | `411` | The request has a `Transfer-Encoding` (chunked) body; send a `Content-Length` instead. Also `POST /v1/upload` without a `Content-Length`. See [Request size](#request-size). |
 | `412` | `POST /v1/record` only: nothing would be captured ("No Microphone" is set, or the mic permission is denied/broken). Stable until a setting changes, so do not retry. |
@@ -937,6 +975,19 @@ while :; do
   case "$STATE" in done|error) break;; esac
   sleep 2
 done
+```
+
+**From another host, without a shared filesystem:**
+
+```bash
+ID=$(curl -sS -X POST "$BASE/v1/upload?filename=standup.m4a" \
+  -H "Authorization: Bearer $TOKEN" --data-binary @standup.m4a \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["uploadID"])')
+
+curl -sS -X POST "$BASE/v1/transcribe?include=transcript" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d "{\"uploadID\":\"$ID\"}"
+# The upload is deleted once the job no longer reads it.
 ```
 
 **Control watching from a script, hotkey or button:**
@@ -996,9 +1047,15 @@ side.
 - **Polling only.** There is no push/webhook/SSE callback in v1; clients poll
   `GET /v1/jobs/<id>`, or `GET /v1/watch` for the watching state. Push delivery
   is a known deferred item. On loopback a 3–5 s poll costs effectively nothing.
-- **No file upload.** The `path` must already be readable on the host running the
-  app. Cross-host submission (multipart upload, no shared filesystem) is not part
-  of v1.
+- **Upload, then transcribe: two requests.** A client without a shared
+  filesystem sends the file with `POST /v1/upload` and passes the answered
+  `uploadID` on; there is no multipart and no OpenAI-style transcription route.
+  An upload job waits its turn behind whatever the queue is running, like any
+  import, so a short clip can wait for a long meeting.
+- **Finished-job records are shared.** `GET /v1/jobs/<id>` answers a finished
+  job after the queue drops it from the list because its record is kept in a
+  store of the last 200 finished jobs, shared by every job. A client submitting
+  a clip every ten seconds leaves other jobs about half an hour of readback.
 - **A microphone recording has no end signal of its own.** An app recording ends
   when the app quits and a detected meeting ends when the meeting does, but a
   room has no process to watch, so `POST /v1/record` with `stop` is the only way
