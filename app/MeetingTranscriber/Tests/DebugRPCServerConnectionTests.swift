@@ -26,11 +26,12 @@
             limits: RPCConnectionLimits = RPCConnectionLimits(),
             enqueueReturningIDs: @escaping ([URL]) -> [UUID] = { _ in [] },
             jobStatus: @escaping (UUID) -> JobStatusDTO? = { _ in nil },
+            snapshot: @escaping () -> RPCStateSnapshot = { .empty },
         ) async throws -> UInt16 {
             let server = DebugRPCServer(
                 port: 0,
                 token: Self.token,
-                snapshot: { .empty },
+                snapshot: snapshot,
                 enqueueReturningIDs: enqueueReturningIDs,
                 jobStatus: jobStatus,
                 limits: limits,
@@ -182,6 +183,53 @@
             let read = await client.readToEnd(timeout: 10)
             let bytes = try XCTUnwrap(read, "the connection must end")
             XCTAssertLessThan(bytes, size, "a stalled send must be cut, not completed once the client reads")
+        }
+
+        // MARK: - Off the main thread
+
+        /// A route that holds the main thread does not stop another connection
+        /// from being read and refused. Accept runs on the main actor, so the
+        /// connection under test is accepted first; the main thread is then
+        /// held inside `route` by a blocking `snapshot` on a second connection.
+        func testOtherConnectionsAreRefusedWhileARouteHoldsTheMainThread() async throws {
+            let entered = DispatchSemaphore(value: 0)
+            let release = DispatchSemaphore(value: 0)
+            let blockingSnapshot: () -> RPCStateSnapshot = {
+                entered.signal()
+                _ = release.wait(timeout: .now() + 10)
+                return .empty
+            }
+            let port = try await startServer(snapshot: blockingSnapshot)
+            let held = try await connect(port)
+            let headStarted = await held.send(Data("POST /v1/jobs HTTP/1.1\r\n".utf8))
+            XCTAssertTrue(headStarted)
+            // Accepts are handled in order, so once a later connection has been
+            // answered, `held` has its reader.
+            let probe = try await connect(port)
+            _ = await probe.send(head("GET", "/healthz", port: port, token: Self.token))
+            let probeResult = await probe.readHead()
+            XCTAssertEqual(probeResult.statusLine, "HTTP/1.1 200 OK", "got \(probeResult)")
+
+            let blocker = try await connect(port)
+            let rest = Data(
+                "Host: 127.0.0.1:\(port)\r\nAuthorization: Bearer wrong\r\nContent-Length: \(200 * 1024)\r\n\r\n".utf8,
+            )
+            // Released from here, never from the test body, which cannot resume
+            // while the main thread is held.
+            let refusal = Task.detached { () -> RawHTTPConnection.HeadResult in
+                defer { release.signal() }
+                let didEnter = await withCheckedContinuation { continuation in
+                    DispatchQueue.global().async {
+                        continuation.resume(returning: entered.wait(timeout: .now() + 5) == .success)
+                    }
+                }
+                guard didEnter else { return .timedOut }
+                _ = await held.send(rest)
+                return await held.readHead(timeout: 3)
+            }
+            _ = await blocker.send(head("GET", "/state", port: port, token: Self.token))
+            let result = await refusal.value
+            XCTAssertEqual(result.statusLine, "HTTP/1.1 401 Unauthorized", "got \(result)")
         }
 
         // MARK: - Server gone
