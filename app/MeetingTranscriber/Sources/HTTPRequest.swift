@@ -8,12 +8,19 @@
         let path: String
         let headers: [String: String]
         let body: Data
+        /// Where the body was written instead of `body`, for a request the
+        /// connection reader streamed to a file (`POST /v1/upload`). Nil for
+        /// every other request, whose body is in `body`.
+        let spooledBody: URL?
 
-        init(method: String, path: String, headers: [String: String] = [:], body: Data = Data()) {
+        init(
+            method: String, path: String, headers: [String: String] = [:], body: Data = Data(), spooledBody: URL? = nil,
+        ) {
             self.method = method
             self.path = path
             self.headers = headers
             self.body = body
+            self.spooledBody = spooledBody
         }
 
         /// Request line and headers, without the body. Header names are

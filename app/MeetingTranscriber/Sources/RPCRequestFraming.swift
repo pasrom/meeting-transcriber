@@ -12,6 +12,10 @@
         /// connection without a response.
         static let maxRequestBytes = 64 * 1024
 
+        /// The one route whose body is streamed to a file instead of being
+        /// read into memory (`DebugRPCServer+Upload`).
+        static let uploadPath = "/v1/upload"
+
         private static let headTerminator = Data("\r\n\r\n".utf8)
 
         /// Collects bytes until the blank line that ends the head. Each append
@@ -57,10 +61,21 @@
             /// The request passed the guards: read `bodyLength` body bytes into
             /// memory, then route it.
             case small(bodyLength: Int)
+            /// `POST /v1/upload` that passed the guards: ask the server to
+            /// admit it, then stream `bodyLength` body bytes to a file.
+            case spool(bodyLength: Int)
             /// Answer `response` without routing. `declaredBodyLength` is nil
             /// when the body's length is unknown (chunked or a malformed
             /// `Content-Length`).
             case reject(HTTPResponse, declaredBodyLength: Int?)
+        }
+
+        /// Whether the client waits for `100 Continue` before it sends the
+        /// body. Sent only for an admitted upload: every other request is
+        /// refused or read within 64 KiB, and a refusal answers with the final
+        /// status instead.
+        static func expectsContinue(_ head: HTTPRequest.Head) -> Bool {
+            head.headers["expect"]?.lowercased() == "100-continue"
         }
 
         /// The body length a head declares: 0 without `Content-Length`, nil when
@@ -82,15 +97,23 @@
         /// `small`: a caller without the token never gets a body read for
         /// routing, which it could otherwise send slowly to hold the connection.
         /// `route` still runs the guards for its own callers.
+        ///
+        /// `POST /v1/upload` has its own limit, `uploadLimit`, instead of
+        /// `maxRequestBytes`, needs a `Content-Length` (411 without one) and is
+        /// `spool` once it passes: its body goes to a file, never into memory.
         static func decide(
             head: HTTPRequest.Head, headLength: Int, guardRejection: HTTPResponse?, overCapacity: HTTPResponse? = nil,
+            uploadLimit: Int = RPCConnectionLimits().uploadByteLimit,
         ) -> Decision {
             let declared = declaredBodyLength(head)
             if let guardRejection { return .reject(guardRejection, declaredBodyLength: declared) }
+            let isUpload = head.method == "POST" && head.path.prefix { $0 != "?" } == uploadPath
             let problem: HTTPResponse? = if let overCapacity {
                 overCapacity
-            } else if head.headers["transfer-encoding"] != nil {
+            } else if head.headers["transfer-encoding"] != nil || (isUpload && head.headers["content-length"] == nil) {
                 .lengthRequired()
+            } else if isUpload, let declared {
+                declared > uploadLimit ? .payloadTooLarge() : nil
             } else if let declared {
                 // Subtracted, not added: a declared length near `Int.max`
                 // would overflow the sum and trap.
@@ -98,7 +121,7 @@
             } else {
                 .badRequest()
             }
-            guard let problem else { return .small(bodyLength: declared ?? 0) }
+            guard let problem else { return isUpload ? .spool(bodyLength: declared ?? 0) : .small(bodyLength: declared ?? 0) }
             return .reject(problem, declaredBodyLength: declared)
         }
     }

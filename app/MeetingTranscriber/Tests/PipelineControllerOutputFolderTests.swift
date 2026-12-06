@@ -91,6 +91,7 @@ final class PipelineControllerOutputFolderTests: XCTestCase {
             queueEnvironment: .init(
                 logDir: logDir,
                 stagingDir: staging,
+                uploadsDir: logDir.appendingPathComponent("uploads", isDirectory: true),
                 speakersDB: logDir.appendingPathComponent("speakers.json"),
                 recognitionStatsLog: logDir.appendingPathComponent("recognition_log.jsonl"),
                 stageTimingLog: logDir.appendingPathComponent("stage_timing.jsonl"),

@@ -443,6 +443,7 @@ final class AppState {
                 recordStatus: record.status,
                 recordControl: record.control,
                 meetingNotes: meetingNotesRPCActions(),
+                uploads: uploadRPCActions(),
             )
         }
     #endif

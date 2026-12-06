@@ -16,6 +16,7 @@
             private var receives: [@Sendable (Data?, Bool, NWError?) -> Void] = []
             private var sends: [(data: Data, completion: @Sendable (NWError?) -> Void)] = []
             private var cancels = 0
+            private var onClose: (@Sendable () -> Void)?
 
             var receiveCount: Int {
                 lock.withLock { receives.count }
@@ -29,7 +30,15 @@
                 lock.withLock { cancels }
             }
 
-            func start(onClose _: @Sendable () -> Void) {}
+            func start(onClose: @escaping @Sendable () -> Void) {
+                lock.withLock { self.onClose = onClose }
+            }
+
+            /// The peer ends the connection, as the state handler reports it.
+            func closeByPeer() {
+                let onClose = lock.withLock { self.onClose }
+                onClose?()
+            }
 
             func receive(maximumLength _: Int, completion: @escaping @Sendable (Data?, Bool, NWError?) -> Void) {
                 lock.withLock { receives.append(completion) }
@@ -297,6 +306,107 @@
             clock.advance(by: .seconds(30))
             await timer.fireLatest()
             XCTAssertEqual(transport.cancelCount, 1, "a send without progress for the timeout must be cut")
+        }
+
+        /// The connection ends while the server is still admitting the
+        /// upload: the sink it hands back afterwards is discarded at once, so
+        /// its slot comes back and no `.part` file stays.
+        func testASinkAdmittedAfterTheConnectionEndedIsDiscarded() async throws {
+            let dir = try makeTempDirectory(prefix: "reader_upload_late")
+            let ends = ChunkCounter()
+            let sink = try XCTUnwrap(FileUploadSink(finalURL: dir.appendingPathComponent(String(repeating: "b", count: 32) + ".wav")) {
+                ends.increment()
+            })
+            let gate = MainActorGate()
+            let reader = RPCConnectionReader(
+                transport: transport,
+                guardContext: RPCGuardContext(expectedAuth: "Bearer t", port: 1),
+                limits: RPCConnectionLimits(),
+                scheduleTimer: timer.scheduler,
+                now: clock.now,
+                admitUpload: { _, _ in
+                    await gate.wait()
+                    return .accept(sink)
+                },
+                router: { _ in .ok() },
+            )
+            await reader.start()
+            transport.deliver("POST /v1/upload?filename=a.wav HTTP/1.1\r\nAuthorization: Bearer t\r\nContent-Length: 4\r\n\r\n", toReceive: 0)
+            await waitFor(gate.hasWaiter, timeout: .seconds(2))
+            XCTAssertTrue(gate.hasWaiter, "test premise: the server is admitting the upload")
+
+            transport.closeByPeer()
+            await waitFor { self.transport.cancelCount == 1 }
+            gate.open()
+            await waitFor { ends.count == 1 }
+
+            XCTAssertEqual(ends.count, 1, "the sink handed back after the end was not discarded")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [], "a .part file stayed")
+        }
+
+        /// The connection ends while the stored upload is being routed and the
+        /// route does not register it: the file goes all the same.
+        func testAnUnregisteredUploadIsRemovedWhenTheConnectionEndedDuringTheRoute() async throws {
+            let dir = try makeTempDirectory(prefix: "reader_upload_route")
+            let final = dir.appendingPathComponent(String(repeating: "c", count: 32) + ".wav")
+            let sink = try XCTUnwrap(FileUploadSink(finalURL: final) {})
+            let gate = MainActorGate()
+            let reader = RPCConnectionReader(
+                transport: transport,
+                guardContext: RPCGuardContext(expectedAuth: "Bearer t", port: 1),
+                limits: RPCConnectionLimits(),
+                scheduleTimer: timer.scheduler,
+                now: clock.now,
+                admitUpload: { _, _ in .accept(sink) },
+                router: { _ in
+                    await gate.wait()
+                    return nil
+                },
+            )
+            await reader.start()
+            transport.deliver(
+                "POST /v1/upload?filename=a.wav HTTP/1.1\r\nAuthorization: Bearer t\r\nContent-Length: 4\r\n\r\nRIFF",
+                toReceive: 0,
+            )
+            await waitFor(gate.hasWaiter, timeout: .seconds(2))
+            XCTAssertTrue(gate.hasWaiter, "test premise: the upload is being routed")
+
+            transport.closeByPeer()
+            await waitFor { self.transport.cancelCount == 1 }
+            gate.open()
+            await waitFor { !FileManager.default.fileExists(atPath: final.path) }
+
+            XCTAssertFalse(FileManager.default.fileExists(atPath: final.path), "an unregistered upload stayed after the connection ended")
+        }
+
+        /// A stored upload whose route answers anything but 200 was never
+        /// registered, so nothing would ever name or delete its file; the
+        /// reader removes it. Here the route refuses it (as the server's own
+        /// guard does when its bound port is gone).
+        func testAStoredUploadThatIsNotRegisteredIsRemoved() async throws {
+            let dir = try makeTempDirectory(prefix: "reader_upload")
+            let final = dir.appendingPathComponent(String(repeating: "a", count: 32) + ".wav")
+            let sink = try XCTUnwrap(FileUploadSink(finalURL: final) {})
+            let reader = RPCConnectionReader(
+                transport: transport,
+                guardContext: RPCGuardContext(expectedAuth: "Bearer t", port: 1),
+                limits: RPCConnectionLimits(),
+                scheduleTimer: timer.scheduler,
+                now: clock.now,
+                admitUpload: { _, _ in .accept(sink) },
+                router: { _ in .forbidden() },
+            )
+            await reader.start()
+
+            transport.deliver(
+                "POST /v1/upload?filename=a.wav HTTP/1.1\r\nAuthorization: Bearer t\r\nContent-Length: 4\r\n\r\nRIFF",
+                toReceive: 0,
+            )
+            await waitFor { self.transport.sent.count == 1 }
+
+            XCTAssertEqual(transport.sent.first.flatMap { String(data: $0, encoding: .utf8) }?.hasPrefix("HTTP/1.1 403"), true)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: final.path), "an unregistered upload stayed on disk")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [])
         }
     }
 #endif

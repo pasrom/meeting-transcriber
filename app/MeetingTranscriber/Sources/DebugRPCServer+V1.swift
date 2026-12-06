@@ -66,6 +66,7 @@
 
         /// Route the versioned automation surface. The query string is already
         /// stripped from `path` by the caller. Resources:
+        /// - `POST /v1/upload`: store one file, returns its upload ID (see `+Upload`)
         /// - `POST /v1/transcribe` — enqueue one file, block until terminal
         /// - `POST /v1/jobs` — enqueue file paths, returns created job IDs
         /// - `GET  /v1/jobs/<id>` — job status (live or persisted terminal record)
@@ -81,6 +82,7 @@
             let idempotencyKey = request.headers["idempotency-key"]
             // `path` is query-stripped; read the opt-in off the raw target.
             let includeTranscript = Self.wantsInlineTranscript(target: request.path)
+            if path == RPCRequestFraming.uploadPath { return uploadResponse(request) }
             if request.method == "POST", path == "/v1/transcribe" {
                 return await transcribeResponse(
                     body: request.body, idempotencyKey: idempotencyKey, includeTranscript: includeTranscript,

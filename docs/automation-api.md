@@ -60,9 +60,11 @@ BASE=http://127.0.0.1:9876
 
 ## Request size
 
-A request (request line, headers, and body together) may be up to 64 KiB. One
-request is served per connection, and the server closes the connection after
-the response.
+A request (request line, headers, and body together) may be up to 64 KiB,
+except `POST /v1/upload`, whose body may be up to 1 GiB and is written to a
+file as it arrives instead of being held in memory (see
+[POST /v1/upload](#post-v1upload)). One request is served per connection, and
+the server closes the connection after the response.
 
 - A head (request line and headers) that does not end within 64 KiB closes the
   connection without a response. Answering it with `431` is a possible later
@@ -76,12 +78,16 @@ the response.
   that is not a non-negative decimal integer; `413` when head and body exceed
   64 KiB. The `411` and `400` apply at any size: a chunked request was routed
   with an empty body before, and a non-numeric `Content-Length` was read as 0.
+  `POST /v1/upload` also gets `411` without a `Content-Length`, and `413` when
+  its body exceeds 1 GiB.
 - A refused request is still read, so the client can finish writing and then
   read the status instead of a connection reset: up to 64 KiB of declared body
   are read before the status is sent; a larger body is discarded after the
   status until its declared end or the client's close. A refused body is read
   up to 64 MiB; past that the connection is closed with the rest unread, and
-  the client may see a reset instead of the status.
+  the client may see a reset instead of the status. An upload refused at
+  admission (`400`, `415`, `429`, `507`, `500`) or after a failed write is
+  read up to 1 GiB instead, so its client can read the status.
 - A connection that makes no progress for 30 seconds is closed: while the
   request is being sent or a refused body drained, and while the response is
   being read. The wait of a running request does not count, so a blocking
@@ -99,12 +105,17 @@ the response.
 - The request line and headers must arrive within 10 seconds of connecting,
   and a refused request must be fully sent within that time too, else the
   connection is closed without a response or after the status. A client that
-  sends its request at once is not affected.
+  sends its request at once is not affected. An upload refused at admission
+  (`400`, `415`, `429`, `507`, `500`) or after a failed write is not under this
+  deadline: its body may take as long as it needs to arrive, as long as it
+  keeps arriving. Every other refusal, `411` and `413` included, keeps the
+  64 MiB bound and this deadline.
 
 ## Endpoints
 
 | Method | Path | Purpose |
 |--------|------|---------|
+| `POST` | `/v1/upload` | Store one audio or video file sent as the request body; returns an upload ID. |
 | `POST` | `/v1/transcribe` | Enqueue one file and block until it finishes (or the wait elapses). |
 | `POST` | `/v1/jobs` | Enqueue one or more files, return immediately with the created job IDs. |
 | `GET`  | `/v1/jobs/<id>` | Read a job's status and result paths (live or finished). |
@@ -120,8 +131,85 @@ the response.
 | `POST` | `/v1/record` | Start, stop or toggle a microphone-only recording. |
 
 A query string is stripped before routing, so `/v1/jobs/<id>?foo=bar` still
-resolves the id. The one query parameter with meaning is `include=transcript`
-on `POST /v1/transcribe` and `GET /v1/jobs/<id>` (see [Inline transcript](#inline-transcript)).
+resolves the id. Two query parameters have meaning: `filename` on
+`POST /v1/upload`, and `include=transcript` on `POST /v1/transcribe` and
+`GET /v1/jobs/<id>` (see [Inline transcript](#inline-transcript)).
+
+### POST /v1/upload
+
+Store one audio or video file in the app's own uploads folder, for a client on
+another host or in a container that cannot hand the app a path. The request
+body is the raw file, not multipart:
+
+```bash
+curl -sS -X POST "$BASE/v1/upload?filename=standup.m4a" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @standup.m4a
+# {"uploadID":"3f0c...e9","bytes":5242880}
+```
+
+- `filename` (required): the file's name. Its extension decides how the file is
+  decoded, and its stem becomes the job title. Percent-encode the value; `+` is
+  not read as a space. The extension is the text after the last `.` of the
+  decoded value, 1 to 5 letters or digits, case-insensitive, and must be one
+  the import panel accepts: `wav`, `mp3`, `m4a`, `aif`/`aiff`, `flac`, `amr`,
+  `opus`, `ogg`, `oga`, `3gp`, `3g2`, `mp4`, `m4v`, `mov`, plus `mkv` and `webm`
+  only when ffmpeg is installed. That is narrower than a `path` import, which
+  takes any existing file.
+- `Content-Length` (required): the body's size, at most 1 GiB. A chunked body
+  is refused with `411`.
+- `Content-Type` is not read.
+- `Expect: 100-continue` is answered with `100 Continue` once the upload is
+  admitted, so a client that sends it learns about a refusal before it sends
+  a body over 64 KiB. A refused body of 64 KiB or less is read before the
+  status is sent, so such a client waits out its own expect timeout first.
+- Response `200 OK`, `application/json`: `{"uploadID":"<32 hex>","bytes":<n>}`.
+  The ID is opaque. `Idempotency-Key` is not read: a repeated upload is a
+  second stored file.
+
+The upload is checked from its head, after the token, before any body byte is
+stored, in this order: `400` for a missing or undecodable `filename`, one
+without an extension, or an empty body; `415` for an extension not on the list;
+`429` while two uploads are already being received (retry shortly), or when the
+uploads folder holds 16 files and none of them is an unused upload (every one
+belongs to a job that still reads it; retry when jobs have finished); `507`
+when the body is larger than the volume's free space minus a 1 GiB reserve;
+`500` when the file cannot be created. A write that fails while the body
+arrives is answered `500` too, after the rest of the body is read, and the
+partial file is deleted. A client that stops sending before the declared
+length gets no response, and its partial file is deleted.
+
+Storage and lifetime:
+
+- Files are stored as `<id>.<ext>` in `~/Library/Application
+  Support/MeetingTranscriber/uploads` (folder mode 0700, file mode 0600). No
+  client text becomes part of a path.
+- At most 8 uploads are kept unused. When a 9th is stored completely, the
+  oldest unused one and its ID are dropped, so a client that uploads many
+  files before using them can find an ID gone (`404` later).
+- The folder holds at most 16 files at rest, unused uploads and files jobs
+  still read alike; when a new upload completes over that, the oldest unused
+  upload is dropped. If none is left to drop (a job took it while the new one
+  arrived, or another upload finished at the same moment and took it), the new upload is deleted and answered `429`, never stored behind a
+  `200`. At most 16 GiB at rest, 18 GiB while two uploads arrive.
+- Unused uploads do not survive the server: the uploads folder is swept when
+  the server starts, keeping only files an unfinished job still reads.
+- A job made from an upload deletes the file once it no longer reads it: when
+  it finishes, fails, waits for speaker names, or is removed. A failed upload
+  job offers no Retry; upload the file again. One loss is known and accepted:
+  any upload job whose speaker names were confirmed (in the dialog, over the
+  API, or by accepting the auto-names) and that a quit interrupts while its
+  meeting notes are generated, and likewise one re-diarized from the naming
+  dialog, may have to run again from its audio on the next launch; its upload
+  is already gone, so it ends as failed with that reason instead. Only a job
+  made from an upload ID owns the file: a job imported by path never deletes
+  one.
+
+From another host, forward the same port number (the `Host` header must name
+`127.0.0.1` or `localhost` with the server's port, see
+[Authentication](#authentication)), for example `ssh -L 9876:127.0.0.1:9876
+mac`, and read the token file again after the app or the API restarts.
 
 ### POST /v1/transcribe
 
@@ -811,15 +899,19 @@ as `null`, following the same convention as the other DTOs.
 |------|---------|
 | `200` | Success. Body is the relevant DTO (or `{"jobIDs":[...]}` for `POST /v1/jobs`). |
 | `202` | `POST /v1/transcribe` only: job still running after the wait. Poll `GET /v1/jobs/<id>`. |
-| `400` | Missing/empty required field, undecodable JSON body, or a `path` that does not exist. |
+| `400` | Missing/empty required field, undecodable JSON body, or a `path` that does not exist. `POST /v1/upload`: no usable `filename` or an empty body. |
 | `401` | Missing or wrong bearer token. |
 | `403` | Rejected by the Origin or Host guard. |
 | `404` | Unknown job id. Also `GET /v1/jobs/<id>/naming` when the job is not awaiting naming (the GET folds wrong-state into `404`; the POST naming routes use `409` instead). |
 | `409` | Confirm/skip naming on a job that exists but is not awaiting naming. Also `POST /v1/jobs/<id>/notes/retry` on a job with no failed notes to retry, or whose retry was refused, and `POST /v1/jobs/notes/generate` while the notes provider is None. Also `POST /v1/watch` while a manual recording owns the watch loop, and `POST /v1/record` while any other recording owns it. |
-| `411` | The request has a `Transfer-Encoding` (chunked) body; send a `Content-Length` instead. See [Request size](#request-size). |
+| `411` | The request has a `Transfer-Encoding` (chunked) body; send a `Content-Length` instead. Also `POST /v1/upload` without a `Content-Length`. See [Request size](#request-size). |
 | `412` | `POST /v1/record` only: nothing would be captured ("No Microphone" is set, or the mic permission is denied/broken). Stable until a setting changes, so do not retry. |
-| `413` | Head and body together exceed 64 KiB. See [Request size](#request-size). |
+| `413` | Head and body together exceed 64 KiB; for `POST /v1/upload`, a body over 1 GiB. See [Request size](#request-size). |
+| `415` | `POST /v1/upload` only: the `filename` extension is not a type the import panel accepts. |
+| `429` | `POST /v1/upload` only: two uploads are already being received (retry shortly), or the uploads folder is full of files jobs still read (retry when jobs have finished). |
+| `500` | A server-side fault: `POST /v1/upload` could not create or write its file. |
 | `503` | Any route: more than 32 connections are open (see [Request size](#request-size)); retry once one has finished. Also `POST /v1/watch` and `POST /v1/record`: the action was attempted and did not take. On `/v1/watch` that means the state did not settle within 20 seconds; on `/v1/record` also a recorder that would not start, or a stop whose audio could not be handed to the pipeline. Retryable, unlike `412`. On `/v1/watch` a *denied* microphone gives `200`, not this; on `/v1/record` it gives `412`. |
+| `507` | `POST /v1/upload` only: the body is larger than the free space on the app's volume minus a 1 GiB reserve. |
 
 ## Typical flows
 
