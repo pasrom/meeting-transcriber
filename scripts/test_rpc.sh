@@ -59,8 +59,10 @@ resign_deployed_bundle "$APP_BUNDLE" "$CHOSEN_IDENTITY" \
 ok "signed"
 
 # Cleanup on exit. Armed before the launch, so an app that never binds the
-# port is stopped too.
-trap 'pkill -f MeetingTranscriber-Dev 2>/dev/null || true' EXIT
+# port is stopped too. The upload step's temp folder goes with it, however
+# the run ends.
+upload_tmp=""
+trap 'pkill -f MeetingTranscriber-Dev 2>/dev/null || true; [ -z "$upload_tmp" ] || rm -rf "$upload_tmp"' EXIT
 
 # --- Launch with env var. ---
 step "Launching with MEETINGTRANSCRIBER_DEBUG_RPC=1"
@@ -292,5 +294,63 @@ names = d['speakerDB']['knownSpeakerNames']
 assert '$rename_target' not in names, f'delete not reflected: {names}'
 " || fail "delete not reflected in knownSpeakerNames"
 ok "delete → cache updated"
+
+step "Upload, transcribe by upload ID, upload deleted"
+
+# With real curl, the client this route is for. A one-second silent WAV keeps
+# the job small and leaves no meeting worth keeping in the output folder; it
+# may end in error (nothing to transcribe), and the upload must be gone either
+# way. A failed upload job offers no Retry and stays listed in the dev app,
+# across relaunches, until it is dismissed by hand; each run adds one. The
+# transcript itself is asserted by `e2e-app.sh --upload`, against the
+# production model.
+UPLOADS_DIR="$HOME/Library/Application Support/MeetingTranscriber/uploads"
+upload_tmp=$(mktemp -d /tmp/rpc-smoke-upload.XXXXXX)
+python3 - "$upload_tmp/silence.wav" <<'PY'
+import sys, wave
+with wave.open(sys.argv[1], "wb") as w:
+    w.setnchannels(1)
+    w.setsampwidth(2)
+    w.setframerate(16000)
+    w.writeframes(b"\0\0" * 16000)
+PY
+head -c $((2 * 1024 * 1024)) /dev/zero >"$upload_tmp/big.wav"
+
+code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer wrong" \
+    --data-binary @"$upload_tmp/big.wav" "http://127.0.0.1:9876/v1/upload?filename=big.wav")
+[ "$code" = "401" ] || fail "2 MiB upload with a wrong token: expected 401 got $code"
+ok "2 MiB upload, wrong token → 401 (the body was drained, not reset)"
+
+answer=$(curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/octet-stream" \
+    --data-binary @"$upload_tmp/silence.wav" "http://127.0.0.1:9876/v1/upload?filename=rpc-smoke.wav")
+upload_id=$(printf '%s' "$answer" | python3 -c "import json,sys; print(json.load(sys.stdin)['uploadID'])") \
+    || fail "upload: no uploadID in $answer"
+stored="$UPLOADS_DIR/$upload_id.wav"
+[ -f "$stored" ] || fail "upload: no stored file at $stored"
+[ "$(stat -f '%Lp' "$stored")" = "600" ] || fail "upload: stored file mode $(stat -f '%Lp' "$stored"), expected 600"
+[ "$(stat -f '%z' "$stored")" = "$(stat -f '%z' "$upload_tmp/silence.wav")" ] || fail "upload: stored size differs from the sent file"
+ok "upload → 200, stored as $upload_id.wav, mode 600"
+
+status=$(curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d "{\"uploadID\":\"$upload_id\",\"maxWaitSeconds\":0}" "http://127.0.0.1:9876/v1/transcribe")
+job_id=$(printf '%s' "$status" | python3 -c "import json,sys; print(json.load(sys.stdin)['jobID'])") \
+    || fail "transcribe by upload ID: no job in $status"
+ok "transcribe by upload ID → job $job_id"
+
+state=""
+for _ in $(seq 1 300); do
+    state=$(curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:9876/v1/jobs/$job_id" \
+        | python3 -c "import json,sys; print(json.load(sys.stdin)['state'])" 2>/dev/null || true)
+    case "$state" in done|error) break ;; esac
+    sleep 1
+done
+case "$state" in done|error) ;; *) fail "upload job $job_id did not finish within 300s (state: $state)" ;; esac
+[ ! -e "$stored" ] || fail "upload still stored after its job ended in $state: $stored"
+ok "job ended in $state, upload deleted"
+
+code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d "{\"uploadIDs\":[\"$(printf '%032d' 0)\"]}" "http://127.0.0.1:9876/v1/jobs")
+[ "$code" = "404" ] || fail "unknown upload ID: expected 404 got $code"
+ok "unknown upload ID → 404"
 
 step "All checks passed"

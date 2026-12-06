@@ -360,6 +360,14 @@ another PR would run them unlabelled.
   `e2e_write_diagnostics` in `scripts/lib/e2e-helpers.sh` lists what is kept,
   and `scripts/tests/test_e2e_diagnostics.sh` feeds it samples full of names.
   A field added to `/state` stays out of the bundle until it is added there.
+- The `--upload` lane (issue #718) drives the client without a shared
+  filesystem: it sends a copy of the two-speaker fixture as the raw body of
+  `POST /v1/upload`, transcribes it with `POST /v1/transcribe {"uploadID"}`
+  and `?include=transcript` against the production model, and asserts the
+  stored copy (byte count, mode 0600), a German inline transcript, and an
+  uploads folder with nothing left once the job is done. It never records, so
+  it is standalone like the other file-driven lanes; `scripts/test_rpc.sh`
+  covers the same route on a developer machine with a silent clip.
 - Limitations: needs one-time runner setup (see below); can't run on
   GitHub-hosted runners — only on a self-hosted Mac with an interactive
   GUI session and a stable code-signing identity.
