@@ -90,6 +90,40 @@
             XCTAssertEqual(decision, .reject(.payloadTooLarge(), declaredBodyLength: Int.max))
         }
 
+        // MARK: - Over the connection cap
+
+        private static let overCapacity = HTTPResponse.serviceUnavailable("too many connections\n")
+
+        func testOverCapacityRefusesEvenASmallRequest() {
+            let decision = Framing.decide(head: head([:]), headLength: 40, guardRejection: nil, overCapacity: Self.overCapacity)
+            XCTAssertEqual(decision, .reject(Self.overCapacity, declaredBodyLength: 0))
+        }
+
+        func testFailedGuardWinsOverOverCapacity() {
+            // A caller without the token learns nothing about the limits.
+            let decision = Framing.decide(
+                head: head([:]), headLength: 40, guardRejection: .unauthorized(), overCapacity: Self.overCapacity,
+            )
+            XCTAssertEqual(decision, .reject(.unauthorized(), declaredBodyLength: 0))
+        }
+
+        func testOverCapacityWinsOverTheSizeChecks() {
+            XCTAssertEqual(
+                Framing.decide(
+                    head: head(["transfer-encoding": "chunked"]), headLength: 40, guardRejection: nil,
+                    overCapacity: Self.overCapacity,
+                ),
+                .reject(Self.overCapacity, declaredBodyLength: nil),
+            )
+            XCTAssertEqual(
+                Framing.decide(
+                    head: head(["content-length": "\(8 << 20)"]), headLength: 40, guardRejection: nil,
+                    overCapacity: Self.overCapacity,
+                ),
+                .reject(Self.overCapacity, declaredBodyLength: 8 << 20),
+            )
+        }
+
         // MARK: - Head accumulator
 
         private static let request = Data(

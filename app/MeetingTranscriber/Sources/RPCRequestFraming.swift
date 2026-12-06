@@ -75,16 +75,21 @@
 
         /// What to do once the head is complete. Checked in this order, so a
         /// caller without a valid token learns nothing about the limits: the
-        /// guards (`guardRejection`, 403 or 401), `Transfer-Encoding` present
+        /// guards (`guardRejection`, 403 or 401), the connection over the
+        /// server's cap (`overCapacity`, 503), `Transfer-Encoding` present
         /// (411), `Content-Length` malformed (400), head plus body over
         /// `maxRequestBytes` (413). Only a request that passes all of them is
         /// `small`: a caller without the token never gets a body read for
         /// routing, which it could otherwise send slowly to hold the connection.
         /// `route` still runs the guards for its own callers.
-        static func decide(head: HTTPRequest.Head, headLength: Int, guardRejection: HTTPResponse?) -> Decision {
+        static func decide(
+            head: HTTPRequest.Head, headLength: Int, guardRejection: HTTPResponse?, overCapacity: HTTPResponse? = nil,
+        ) -> Decision {
             let declared = declaredBodyLength(head)
             if let guardRejection { return .reject(guardRejection, declaredBodyLength: declared) }
-            let problem: HTTPResponse? = if head.headers["transfer-encoding"] != nil {
+            let problem: HTTPResponse? = if let overCapacity {
+                overCapacity
+            } else if head.headers["transfer-encoding"] != nil {
                 .lengthRequired()
             } else if let declared {
                 // Subtracted, not added: a declared length near `Int.max`

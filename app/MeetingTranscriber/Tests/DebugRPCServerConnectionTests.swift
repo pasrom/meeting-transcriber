@@ -232,6 +232,150 @@
             XCTAssertEqual(result.statusLine, "HTTP/1.1 401 Unauthorized", "got \(result)")
         }
 
+        // MARK: - Connection cap
+
+        private func capOfTwo(idleTimeout: Duration = .seconds(30)) -> RPCConnectionLimits {
+            var limits = RPCConnectionLimits()
+            limits.maxConnections = 2
+            limits.hardConnectionCeiling = 4
+            limits.idleTimeout = idleTimeout
+            return limits
+        }
+
+        /// Open `count` connections that send nothing. Accepts are handled in
+        /// order, so a connection opened after these is counted after them.
+        private func openIdle(_ count: Int, port: UInt16) async throws -> [RawHTTPConnection] {
+            var clients: [RawHTTPConnection] = []
+            for _ in 0 ..< count {
+                try await clients.append(connect(port))
+            }
+            return clients
+        }
+
+        private func healthz(_ port: UInt16) async throws -> RawHTTPConnection.HeadResult {
+            let client = try await connect(port)
+            _ = await client.send(head("GET", "/healthz", port: port, token: Self.token))
+            let result = await client.readHead()
+            client.close()
+            return result
+        }
+
+        /// Poll `/healthz` until it answers 200 or the deadline passes.
+        private func healthzEventuallyOK(_ port: UInt16, within timeout: Duration = .seconds(6)) async throws -> Bool {
+            let deadline = ContinuousClock.now + timeout
+            while ContinuousClock.now < deadline {
+                if try await healthz(port).statusLine == "HTTP/1.1 200 OK" { return true }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return false
+        }
+
+        func testConnectionOverTheCapIsAnswered503() async throws {
+            let port = try await startServer(limits: capOfTwo())
+            let idle = try await openIdle(2, port: port)
+            let result = try await healthz(port)
+            XCTAssertEqual(result.statusLine, "HTTP/1.1 503 Service Unavailable", "got \(result)")
+            _ = idle
+        }
+
+        /// Over the cap, a caller without the token still gets 401, not the 503
+        /// that would tell it about the limit.
+        func testConnectionOverTheCapWithAWrongTokenGets401() async throws {
+            let port = try await startServer(limits: capOfTwo())
+            let idle = try await openIdle(2, port: port)
+            let client = try await connect(port)
+            _ = await client.send(head("GET", "/healthz", port: port))
+            let result = await client.readHead()
+            XCTAssertEqual(result.statusLine, "HTTP/1.1 401 Unauthorized", "got \(result)")
+            _ = idle
+        }
+
+        /// A client that drips its head a byte at a time keeps the idle timer
+        /// happy but is closed once the head deadline passes, so connections
+        /// without a token cannot hold the cap's slots for good.
+        func testHeadDrippedSlowerThanTheDeadlineIsClosed() async throws {
+            var limits = RPCConnectionLimits()
+            limits.headTimeout = .milliseconds(500)
+            let port = try await startServer(limits: limits)
+            let client = try await connect(port)
+            let drip = Task {
+                for byte in "GET /healthz HTTP/1.1\r\nX-Slow: ".utf8 {
+                    guard await client.send(Data([byte])) else { return }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+            }
+            let result = await client.readHead(timeout: 3)
+            drip.cancel()
+            XCTAssertEqual(result, .closed, "a head still arriving after the deadline must be closed")
+        }
+
+        private var shortDeadline: RPCConnectionLimits {
+            var limits = RPCConnectionLimits()
+            limits.headTimeout = .seconds(1)
+            return limits
+        }
+
+        /// A request without the token is refused from its head, so a body it
+        /// drips is a drain, and the deadline closes it like a dripped head.
+        func testTokenlessBodyDrippedPastTheDeadlineIsClosed() async throws {
+            let port = try await startServer(limits: shortDeadline)
+            let client = try await connect(port)
+            let headSent = await client.send(head(port: port, extra: ["Content-Length: 1000"]))
+            XCTAssertTrue(headSent)
+            let drip = Task { await client.sendFiller(1000, piece: 1, pause: .milliseconds(150)) }
+            let result = await client.readHead(timeout: 5)
+            drip.cancel()
+            XCTAssertEqual(result, .closed, "a dripped body without the token must be closed at the deadline")
+        }
+
+        /// The drain after a status sent first is bounded by the deadline too,
+        /// so a refused client cannot keep the connection by dripping its body.
+        func testRefusedDrainDrippedPastTheDeadlineIsClosed() async throws {
+            let port = try await startServer(limits: shortDeadline)
+            let client = try await connect(port)
+            let headSent = await client.send(head(port: port, extra: ["Content-Length: \(8 << 20)"]))
+            XCTAssertTrue(headSent)
+            let drip = Task { await client.sendFiller(1 << 20, piece: 1, pause: .milliseconds(150)) }
+            let read = await client.readToEnd(timeout: 5)
+            drip.cancel()
+            XCTAssertNotNil(read, "a dripped drain must be closed at the deadline")
+        }
+
+        func testConnectionOverTheCeilingIsClosedWithoutAResponse() async throws {
+            let port = try await startServer(limits: capOfTwo())
+            let idle = try await openIdle(4, port: port)
+            let result = try await healthz(port)
+            XCTAssertEqual(result, .closed)
+            _ = idle
+        }
+
+        func testSlotIsReleasedWhenTheClientCloses() async throws {
+            let port = try await startServer(limits: capOfTwo())
+            let idle = try await openIdle(2, port: port)
+            let refused = try await healthz(port)
+            XCTAssertEqual(refused.statusLine, "HTTP/1.1 503 Service Unavailable", "the cap must be full, got \(refused)")
+            idle[0].close()
+            let served = try await healthzEventuallyOK(port)
+            XCTAssertTrue(served, "a slot freed by the client's close must serve the next request")
+            // One more idle connection fills the cap again exactly: a slot
+            // released twice would leave room and serve this request. The
+            // probes just closed are released asynchronously; let that settle
+            // first, or one still counted would hide a double release.
+            try await Task.sleep(for: .milliseconds(500))
+            let refill = try await connect(port)
+            let refusedAgain = try await healthz(port)
+            XCTAssertEqual(refusedAgain.statusLine, "HTTP/1.1 503 Service Unavailable", "got \(refusedAgain)")
+            _ = (idle, refill)
+        }
+
+        func testSlotIsReleasedWhenTheIdleTimeoutCloses() async throws {
+            let port = try await startServer(limits: capOfTwo(idleTimeout: .seconds(1)))
+            let idle = try await openIdle(2, port: port)
+            let served = try await healthzEventuallyOK(port)
+            XCTAssertTrue(served, "slots freed by the idle timeout must serve the next request")
+            _ = idle
+        }
+
         // MARK: - Server gone
 
         /// A request completed after its server was stopped and released is

@@ -108,6 +108,8 @@
         /// the port, must not replace the token that instance is serving.
         private let tokenFile: URL?
         private let limits: RPCConnectionLimits
+        /// Connections from accept until their state handler reports the end.
+        private var openConnectionCount = 0
         private var listener: NWListener?
         /// OS-assigned port once the listener is `.ready`. Useful for tests
         /// that bind to port 0 and need to know where to connect back.
@@ -321,13 +323,26 @@
         /// the guard inputs captured now so a refusal needs no main-actor turn.
         /// Only a complete request comes back here, through `route`.
         private func handle(_ connection: NWConnection) {
+            // Over the ceiling a connection is dropped, so the 503 path stays
+            // bounded; below it, one over the cap is answered 503, not reset.
+            guard openConnectionCount < limits.hardConnectionCeiling else {
+                connection.cancel()
+                return
+            }
+            let overCapacity = openConnectionCount >= limits.maxConnections
+                ? HTTPResponse.serviceUnavailable("too many connections\n") : nil
+            openConnectionCount += 1
             let guardContext = RPCGuardContext(expectedAuth: expectedAuth, port: listener?.port?.rawValue ?? port.rawValue)
             let queue = DispatchQueue(label: "com.meetingtranscriber.rpc-connection", target: Self.connectionQueue)
             let reader = RPCConnectionReader(
                 transport: NWConnectionTransport(connection: connection, queue: queue),
                 guardContext: guardContext,
                 limits: limits,
-            ) { [weak self] request in await self?.route(request) }
+                overCapacity: overCapacity,
+                // Released from the state handler, so no way out can leak a slot.
+                onClose: { [weak self] in Task { @MainActor in self?.openConnectionCount -= 1 } },
+                router: { [weak self] request in await self?.route(request) },
+            )
             Task { await reader.start() }
         }
 
