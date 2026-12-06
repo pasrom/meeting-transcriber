@@ -1,5 +1,4 @@
 #if !APPSTORE
-    import AppKit
     import Foundation
     import Network
     import os.log
@@ -577,22 +576,6 @@
                 let body = Data(#"{"outcome":"\#(outcome.rawValue)"}"#.utf8)
                 return HTTPResponse.ok(body: body, contentType: "application/json")
             }
-        }
-
-        // MARK: - Actions
-
-        /// Open the Settings window. Mirrors the menu-bar path:
-        /// the @main scene listens for `.showSettings` and calls `bringWindowToFront`.
-        @MainActor
-        static func openSettings() {
-            NSApplication.shared.activate(ignoringOtherApps: true)
-            NotificationCenter.default.post(name: .showSettings, object: nil)
-        }
-
-        /// Fire-and-forget close. SwiftUI no-ops when the window isn't open.
-        @MainActor
-        static func closeSettings() {
-            NotificationCenter.default.post(name: .closeSettings, object: nil)
         }
     }
 

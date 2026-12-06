@@ -420,12 +420,6 @@ final class AppState {
             // Per-job speaker-naming over the API: read the pending choice, then
             // confirm names or skip (accept auto-names) for that one job.
             let naming = namingRPCClosures()
-            // Blocking one-call: enqueue + wait until terminal (auto-skipping
-            // the headless naming pause), returning the final status inline.
-            let transcribe: BlockingTranscribe = { [weak self] url, maxWait, onEnqueued in
-                guard let self else { return .noFile }
-                return await pipeline.transcribeAndWait(path: url, maxWaitSeconds: maxWait, onEnqueued: onEnqueued)
-            }
             let watch = watchRPCClosures()
             let record = recordRPCClosures()
             return DebugRPCServer(
@@ -443,7 +437,7 @@ final class AppState {
                 namingStatus: naming.status,
                 confirmNaming: naming.confirm,
                 skipJobNaming: naming.skip,
-                transcribe: transcribe,
+                transcribe: transcribeRPCClosure(),
                 watchStatus: watch.status,
                 watchControl: watch.control,
                 recordStatus: record.status,

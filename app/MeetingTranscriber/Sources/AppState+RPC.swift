@@ -256,6 +256,15 @@
             return (status, confirm, skip)
         }
 
+        /// `POST /v1/transcribe`: enqueue + wait until terminal (auto-skipping
+        /// the headless naming pause), returning the final status inline.
+        func transcribeRPCClosure() -> BlockingTranscribe {
+            { [weak self] url, maxWait, onEnqueued in
+                guard let self else { return .noFile }
+                return await pipeline.transcribeAndWait(path: url, maxWaitSeconds: maxWait, onEnqueued: onEnqueued)
+            }
+        }
+
         /// The `/v1` meeting-notes retry seams. Read the queue on every call:
         /// a rebuilt queue replaces the one the server was built next to.
         func meetingNotesRPCActions() -> MeetingNotesActions {
