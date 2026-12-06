@@ -16,17 +16,25 @@
             self.body = body
         }
 
-        static func parse(_ data: Data) -> Self? {
-            let separator = Data("\r\n\r\n".utf8)
-            guard let separatorRange = data.range(of: separator) else { return nil }
-            let headerData = data.subdata(in: 0 ..< separatorRange.lowerBound)
+        /// Request line and headers, without the body. Header names are
+        /// lowercased; a repeated header keeps its last value.
+        struct Head: Equatable {
+            let method: String
+            let path: String
+            let headers: [String: String]
+        }
+
+        /// Parse the bytes before the blank line that ends the head (the
+        /// `\r\n\r\n` itself excluded). nil for a head that is not UTF-8 or
+        /// whose request line has fewer than two tokens. The connection reader
+        /// calls this once, when the blank line has arrived, to decide how to
+        /// read the body; `parse` calls it for the whole request.
+        static func parseHead(_ headerData: Data) -> Head? {
             guard let headerString = String(data: headerData, encoding: .utf8) else { return nil }
             let lines = headerString.components(separatedBy: "\r\n")
             guard let requestLine = lines.first else { return nil }
             let parts = requestLine.split(separator: " ")
             guard parts.count >= 2 else { return nil }
-            let method = String(parts[0])
-            let path = String(parts[1])
 
             var headers: [String: String] = [:]
             for line in lines.dropFirst() {
@@ -36,8 +44,15 @@
                 let value = pieces[1].trimmingCharacters(in: .whitespaces)
                 headers[key] = value
             }
+            return Head(method: String(parts[0]), path: String(parts[1]), headers: headers)
+        }
 
-            let contentLength = headers["content-length"].flatMap(Int.init) ?? 0
+        static func parse(_ data: Data) -> Self? {
+            let separator = Data("\r\n\r\n".utf8)
+            guard let separatorRange = data.range(of: separator) else { return nil }
+            guard let head = parseHead(data.subdata(in: 0 ..< separatorRange.lowerBound)) else { return nil }
+
+            let contentLength = head.headers["content-length"].flatMap(Int.init) ?? 0
             // Reject a negative Content-Length before it reaches the body range:
             // `bodyStart ..< bodyStart + contentLength` would otherwise trap on
             // `lowerBound > upperBound`, aborting the process pre-auth.
@@ -46,7 +61,7 @@
             let availableBody = data.count - bodyStart
             guard availableBody >= contentLength else { return nil }
             let body = data.subdata(in: bodyStart ..< bodyStart + contentLength)
-            return Self(method: method, path: path, headers: headers, body: body)
+            return Self(method: head.method, path: head.path, headers: head.headers, body: body)
         }
 
         /// All values for a query-parameter key in a raw request target

@@ -1,0 +1,169 @@
+#if !APPSTORE
+    @testable import MeetingTranscriber
+    import XCTest
+
+    /// The connection reader over real sockets: how a request that is not
+    /// routed is answered, and that a refusal reads the body instead of
+    /// resetting the connection. The framing rules themselves are in
+    /// `RPCRequestFramingTests`.
+    @MainActor
+    final class DebugRPCServerConnectionTests: XCTestCase {
+        private static let token = "connection-token-cafe"
+        private var server: DebugRPCServer?
+
+        override func setUp() async throws {
+            try await super.setUp()
+            server = nil
+        }
+
+        override func tearDown() async throws {
+            server?.stop()
+            server = nil
+            try await super.tearDown()
+        }
+
+        private func startServer(
+            limits: RPCConnectionLimits = RPCConnectionLimits(),
+            enqueueReturningIDs: @escaping ([URL]) -> [UUID] = { _ in [] },
+        ) async throws -> UInt16 {
+            let server = DebugRPCServer(
+                port: 0,
+                token: Self.token,
+                snapshot: { .empty },
+                enqueueReturningIDs: enqueueReturningIDs,
+                limits: limits,
+            )
+            self.server = server
+            server.start()
+            await waitFor(server.boundPort != nil, timeout: .seconds(2))
+            return try XCTUnwrap(server.boundPort, "the listener never came up")
+        }
+
+        private func connect(_ port: UInt16) async throws -> RawHTTPConnection {
+            let client = RawHTTPConnection(port: port)
+            guard await client.open() else { throw XCTestError(.failureWhileWaiting) }
+            return client
+        }
+
+        private func head(
+            _ method: String = "POST", _ path: String = "/v1/jobs", port: UInt16? = nil,
+            token: String = "wrong", extra: [String] = [],
+        ) -> Data {
+            // Without `port`, the `Host` header names the running server's port.
+            let hostPort = port ?? server?.boundPort ?? 0
+            let lines = ["\(method) \(path) HTTP/1.1", "Host: 127.0.0.1:\(hostPort)", "Authorization: Bearer \(token)"] + extra
+            return Data((lines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
+        }
+
+        // MARK: - Refusals are answered
+
+        /// Head and a 200 KiB body in one write with a wrong token: the reader
+        /// refuses at the head with 401 instead of buffering to the old 64 KiB
+        /// whole-request cap and closing without a word.
+        func testOversizedRequestWithWrongTokenGets401() async throws {
+            let port = try await startServer()
+            let client = try await connect(port)
+            var bytes = head(port: port, extra: ["Content-Length: \(200 * 1024)"])
+            bytes.append(Data(repeating: UInt8(ascii: "B"), count: 200 * 1024))
+            _ = await client.send(bytes)
+            let result = await client.readHead()
+            XCTAssertEqual(result.statusLine, "HTTP/1.1 401 Unauthorized", "got \(result)")
+        }
+
+        /// A client that writes its whole 8 MiB body before reading must be
+        /// able to finish writing and then read the status: the refusal drains
+        /// the body instead of closing with unread bytes, which makes the kernel
+        /// reset the connection and the client's writes fail (measured on macOS
+        /// loopback: a client writing 8 MiB to a server that answers and closes
+        /// gets EPIPE after 1 to 2 MiB).
+        func testRefusalDrainsAnEightMebibyteBodySoTheClientCanFinishWriting() async throws {
+            let port = try await startServer()
+            let client = try await connect(port)
+            let size = 8 * 1024 * 1024
+            let headSent = await client.send(head(port: port, extra: ["Content-Length: \(size)"]))
+            XCTAssertTrue(headSent)
+            let accepted = await client.sendFiller(size)
+            XCTAssertEqual(accepted, size, "every write must be accepted while the server drains")
+            let result = await client.readHead()
+            XCTAssertEqual(result.statusLine, "HTTP/1.1 401 Unauthorized", "got \(result)")
+        }
+
+        /// With a drain bound below the body size the refusal closes once the
+        /// bound is reached, so the client's writes fail before the body ends.
+        func testRefusalStopsDrainingAtTheByteBound() async throws {
+            var limits = RPCConnectionLimits()
+            limits.drainByteLimit = 1024 * 1024
+            let port = try await startServer(limits: limits)
+            let client = try await connect(port)
+            let size = 8 * 1024 * 1024
+            let headSent = await client.send(head(port: port, extra: ["Content-Length: \(size)"]))
+            XCTAssertTrue(headSent)
+            let accepted = await client.sendFiller(size)
+            XCTAssertLessThan(accepted, size, "the drain bound must close the connection before the body ends")
+        }
+
+        /// An authenticated request over the cap is a 413, on a server bound to
+        /// port 0. This also pins that the guard compares the `Host` header with
+        /// the port the listener is bound to: with the configured port (0) it
+        /// would answer 403.
+        func testOversizedAuthenticatedRequestGets413OnAnOSAssignedPort() async throws {
+            var enqueued = false
+            let enqueue: ([URL]) -> [UUID] = { _ in
+                enqueued = true
+                return []
+            }
+            let port = try await startServer(enqueueReturningIDs: enqueue)
+            let client = try await connect(port)
+            var bytes = head(port: port, token: Self.token, extra: ["Content-Length: \(100 * 1024)"])
+            bytes.append(Data(repeating: UInt8(ascii: "B"), count: 100 * 1024))
+            _ = await client.send(bytes)
+            let result = await client.readHead()
+            XCTAssertEqual(result.statusLine, "HTTP/1.1 413 Payload Too Large", "got \(result)")
+            XCTAssertFalse(enqueued, "a refused request must not reach its route")
+        }
+
+        /// A negative `Content-Length` hung the connection until the client
+        /// closed; now it is answered 400.
+        func testNegativeContentLengthGets400() async throws {
+            let port = try await startServer()
+            let client = try await connect(port)
+            _ = await client.send(head("GET", "/healthz", port: port, token: Self.token, extra: ["Content-Length: -1"]))
+            let result = await client.readHead()
+            XCTAssertEqual(result.statusLine, "HTTP/1.1 400 Bad Request", "got \(result)")
+        }
+
+        /// A chunked request was routed with an empty body; now it is a 411.
+        func testChunkedRequestGets411() async throws {
+            let port = try await startServer()
+            let client = try await connect(port)
+            var bytes = head(port: port, token: Self.token, extra: ["Transfer-Encoding: chunked"])
+            bytes.append(Data("2\r\n{}\r\n0\r\n\r\n".utf8))
+            _ = await client.send(bytes)
+            let result = await client.readHead()
+            XCTAssertEqual(result.statusLine, "HTTP/1.1 411 Length Required", "got \(result)")
+        }
+
+        // MARK: - Server gone
+
+        /// A request completed after its server was stopped and released is
+        /// closed, not left open with nobody to answer it.
+        func testRequestCompletedAfterTheServerIsReleasedIsClosed() async throws {
+            let port = try await startServer()
+            let client = try await connect(port)
+            var first = head("POST", "/action/enqueueFile", port: port, token: Self.token, extra: ["Content-Length: 11"])
+            first.append(Data("{\"pa".utf8))
+            let firstSent = await client.send(first)
+            XCTAssertTrue(firstSent)
+            // Let the reader take the head before the server goes.
+            try await Task.sleep(for: .milliseconds(200))
+            weak let released = server
+            server?.stop()
+            server = nil
+            XCTAssertNil(released, "the test must release the last reference to the server")
+            let restSent = await client.send(Data("th\":\"\"}".utf8))
+            XCTAssertTrue(restSent)
+            let result = await client.readHead(timeout: 3)
+            XCTAssertEqual(result, .closed)
+        }
+    }
+#endif

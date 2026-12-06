@@ -1,0 +1,316 @@
+#if !APPSTORE
+    import Foundation
+    import Network
+    import os.log
+
+    private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "RPCConnectionReader")
+
+    /// Connection limits of `DebugRPCServer`. The defaults are the production
+    /// values; tests pass smaller ones.
+    struct RPCConnectionLimits {
+        /// Bytes a refused request may still push before the connection is
+        /// closed with them unread. Draining lets the client finish writing and
+        /// read the status; closing earlier with unread bytes makes the kernel
+        /// reset the connection, and the client sees a write error instead.
+        var drainByteLimit = 64 * 1024 * 1024
+    }
+
+    /// Guard inputs captured when a connection is accepted, so refusing a
+    /// request needs no turn on the main actor.
+    struct RPCGuardContext {
+        let expectedAuth: String
+        /// The port the listener is bound to, which the `Host` header must
+        /// name; never the configured port, which is 0 when the OS chooses.
+        let port: UInt16
+    }
+
+    /// The part of `NWConnection` the reader uses, so a test can drive it with
+    /// a fake.
+    protocol RPCConnectionTransport: Sendable {
+        /// Start the connection. `onClose` runs once, on the transport's queue,
+        /// when the connection has ended, however it ended.
+        func start(onClose: @escaping @Sendable () -> Void)
+        func receive(maximumLength: Int, completion: @escaping @Sendable (Data?, Bool, NWError?) -> Void)
+        func send(_ data: Data, completion: @escaping @Sendable (NWError?) -> Void)
+        func cancel()
+    }
+
+    /// `NWConnection` with the serial queue its callbacks run on.
+    struct NWConnectionTransport: RPCConnectionTransport {
+        let connection: NWConnection
+        let queue: DispatchQueue
+
+        func start(onClose: @escaping @Sendable () -> Void) {
+            connection.stateUpdateHandler = { [connection] state in
+                switch state {
+                case .failed:
+                    // Cancelled so it ends in `.cancelled`, the one state that
+                    // reports the end, whether it failed or was closed.
+                    connection.cancel()
+
+                case .cancelled:
+                    onClose()
+                    // The handler holds the reader; drop it once nothing more
+                    // can happen on this connection.
+                    connection.stateUpdateHandler = nil
+
+                default:
+                    break
+                }
+            }
+            connection.start(queue: queue)
+        }
+
+        func receive(maximumLength: Int, completion: @escaping @Sendable (Data?, Bool, NWError?) -> Void) {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: maximumLength) { data, _, isComplete, error in
+                completion(data, isComplete, error)
+            }
+        }
+
+        func send(_ data: Data, completion: @escaping @Sendable (NWError?) -> Void) {
+            connection.send(content: data, completion: .contentProcessed { completion($0) })
+        }
+
+        func cancel() {
+            connection.cancel()
+        }
+    }
+
+    /// Reads one request from one connection and answers it. Owns the
+    /// connection from accept to close, every cleanup included, and does not
+    /// need the server to stay alive: a request completed after its server was
+    /// released is closed without a response.
+    ///
+    /// A plain actor on the default executor, entered from each transport
+    /// callback with `Task { await ... }`. Order is kept because at most one
+    /// receive is outstanding and the next is asked for only from inside the
+    /// actor. Rejected alternatives: entering a queue-backed actor with
+    /// `assumeIsolated` needs the isolation check of the macOS 15 runtime and
+    /// traps on macOS 14, the app's floor; a class confined to a queue leaves
+    /// the confinement to convention.
+    ///
+    /// The hops from the receive callback, the send completion and the state
+    /// handler are not ordered against each other. `finished` is therefore set
+    /// by the first of completion, refusal sent, or connection failure, and
+    /// checked on every entry, so nothing runs for a connection after its end.
+    ///
+    /// Reading rules (`RPCRequestFraming`): the head is collected up to
+    /// 64 KiB, and a head that does not end there closes the connection
+    /// without a response. A request within 64 KiB that passes the guards is
+    /// read whole, parsed once and routed on the main actor. Anything else,
+    /// a request without the token included, is refused without routing,
+    /// and a refusal never closes with unread bytes it could still read: up to
+    /// 64 KiB of declared body are read before the status is sent; beyond
+    /// that the status is sent first and the body discarded until its declared
+    /// end, the client's close, or `drainByteLimit`.
+    actor RPCConnectionReader {
+        typealias Router = @MainActor @Sendable (HTTPRequest) async -> HTTPResponse?
+
+        private static let readSize = 64 * 1024
+        private static let sendChunkSize = 64 * 1024
+
+        private enum Phase {
+            case head
+            /// Reading a small request until the accumulated bytes reach
+            /// `total`.
+            case body(total: Int)
+            /// Discarding the body of a refused request. `remaining` is nil
+            /// when its length is unknown; `thenSend` is the response still to
+            /// send once the body is read, nil when it was sent first.
+            case draining(remaining: Int?, discarded: Int, thenSend: HTTPResponse?)
+            /// Nothing more is read: the request is being routed, or the
+            /// response is all that is left.
+            case notReading
+        }
+
+        private let transport: any RPCConnectionTransport
+        private let guardContext: RPCGuardContext
+        private let limits: RPCConnectionLimits
+        private let router: Router
+
+        private var phase = Phase.head
+        /// Every byte of a small request, head and body. Outside `phase` so an
+        /// append grows it in place: held in the enum, each append would copy
+        /// the whole buffer, and a client sending a byte at a time would cost a
+        /// full copy per byte.
+        private var accumulator = RPCRequestFraming.HeadAccumulator()
+        private var finished = false
+        private var outbound = Data()
+        private var outboundOffset = 0
+        private var sendFinished = false
+
+        init(
+            transport: any RPCConnectionTransport,
+            guardContext: RPCGuardContext,
+            limits: RPCConnectionLimits,
+            router: @escaping Router,
+        ) {
+            self.transport = transport
+            self.guardContext = guardContext
+            self.limits = limits
+            self.router = router
+        }
+
+        func start() {
+            transport.start { [self] in
+                Task { await self.finish() }
+            }
+            requestReceive()
+        }
+
+        // MARK: - Receiving
+
+        private func requestReceive() {
+            transport.receive(maximumLength: Self.readSize) { [self] data, isComplete, error in
+                Task { await self.received(data, isComplete: isComplete, error: error) }
+            }
+        }
+
+        private func received(_ data: Data?, isComplete: Bool, error: NWError?) async {
+            guard !finished else { return }
+            if let error {
+                logger.warning("RPC connection error: \(error.localizedDescription, privacy: .public)")
+                finish()
+                return
+            }
+            let chunk = data ?? Data()
+            switch phase {
+            case .head:
+                let outcome = accumulator.append(chunk)
+                await headProgressed(outcome, peerClosed: isComplete)
+
+            case .body:
+                accumulator.appendBody(chunk)
+                await bodyProgressed(peerClosed: isComplete)
+
+            case let .draining(remaining, discarded, thenSend):
+                drained(chunk.count, remaining: remaining, discarded: discarded, thenSend: thenSend, peerClosed: isComplete)
+
+            case .notReading:
+                break
+            }
+        }
+
+        private func headProgressed(
+            _ outcome: RPCRequestFraming.HeadAccumulator.Outcome, peerClosed: Bool,
+        ) async {
+            switch outcome {
+            case .needMore:
+                if peerClosed { finish() } else { requestReceive() }
+
+            case .overflow, .malformed:
+                finish()
+
+            case let .complete(head, headLength):
+                let rejection = DebugRPCServer.guardRejection(
+                    headers: head.headers, expectedAuth: guardContext.expectedAuth, port: guardContext.port,
+                )
+                switch RPCRequestFraming.decide(head: head, headLength: headLength, guardRejection: rejection) {
+                case let .small(bodyLength):
+                    phase = .body(total: headLength + bodyLength)
+                    await bodyProgressed(peerClosed: peerClosed)
+
+                case let .reject(response, declaredBodyLength):
+                    let bodyRead = accumulator.buffer.count - headLength
+                    refuse(response, outstanding: declaredBodyLength.map { max(0, $0 - bodyRead) }, peerClosed: peerClosed)
+                }
+            }
+        }
+
+        private func bodyProgressed(peerClosed: Bool) async {
+            guard case let .body(total) = phase else { return }
+            guard accumulator.buffer.count >= total else {
+                if peerClosed { finish() } else { requestReceive() }
+                return
+            }
+            phase = .notReading
+            guard let request = HTTPRequest.parse(accumulator.buffer) else {
+                finish()
+                return
+            }
+            let response = await router(request)
+            guard !finished else { return }
+            guard let response else {
+                // The server is gone: nobody is left to answer for it.
+                finish()
+                return
+            }
+            send(response)
+        }
+
+        // MARK: - Refusing
+
+        /// The one way a request is refused. `outstanding` is the declared body
+        /// not read yet, nil when unknown.
+        private func refuse(_ response: HTTPResponse, outstanding: Int?, peerClosed: Bool) {
+            if peerClosed || outstanding == 0 {
+                phase = .notReading
+                send(response)
+                return
+            }
+            let readFirst = outstanding.map { $0 <= RPCRequestFraming.maxRequestBytes } ?? false
+            phase = .draining(remaining: outstanding, discarded: 0, thenSend: readFirst ? response : nil)
+            if !readFirst { send(response) }
+            requestReceive()
+        }
+
+        private func drained(_ count: Int, remaining: Int?, discarded: Int, thenSend: HTTPResponse?, peerClosed: Bool) {
+            let left = remaining.map { $0 - count }
+            let total = discarded + count
+            if peerClosed || (left ?? 1) <= 0 {
+                phase = .notReading
+                if let thenSend { send(thenSend) } else { closeIfDone() }
+            } else if total >= limits.drainByteLimit {
+                finish()
+            } else {
+                phase = .draining(remaining: left, discarded: total, thenSend: thenSend)
+                requestReceive()
+            }
+        }
+
+        // MARK: - Sending
+
+        /// Sent in 64 KiB pieces, so each completed piece counts as progress.
+        private func send(_ response: HTTPResponse) {
+            outbound = response.serialize()
+            outboundOffset = 0
+            sendNextChunk()
+        }
+
+        private func sendNextChunk() {
+            let end = min(outboundOffset + Self.sendChunkSize, outbound.count)
+            let chunk = outbound[outboundOffset ..< end] // a slice shares the storage, no copy
+            outboundOffset = end
+            transport.send(chunk) { [self] error in
+                Task { await self.chunkSent(error: error) }
+            }
+        }
+
+        private func chunkSent(error: NWError?) {
+            guard !finished else { return }
+            if error != nil {
+                finish()
+                return
+            }
+            if outboundOffset < outbound.count {
+                sendNextChunk()
+            } else {
+                sendFinished = true
+                closeIfDone()
+            }
+        }
+
+        // MARK: - End
+
+        private func closeIfDone() {
+            guard sendFinished, case .notReading = phase else { return }
+            finish()
+        }
+
+        private func finish() {
+            guard !finished else { return }
+            finished = true
+            transport.cancel()
+        }
+    }
+#endif

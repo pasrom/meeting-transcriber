@@ -58,8 +58,30 @@ TOKEN=$(cat ~/Library/Application\ Support/MeetingTranscriber/.rpc-token)
 BASE=http://127.0.0.1:9876
 ```
 
-The whole request (request line, headers, and body together) is capped at 64 KiB
-per connection; exceeding it closes the connection without sending a response.
+## Request size
+
+A request (request line, headers, and body together) may be up to 64 KiB. One
+request is served per connection, and the server closes the connection after
+the response.
+
+- A head (request line and headers) that does not end within 64 KiB closes the
+  connection without a response. Answering it with `431` is a possible later
+  change.
+- A request that fails the Origin, Host or token check is answered `403` or
+  `401` from its head, whatever its size and before any other check, so a caller
+  without the token learns nothing about the limits.
+- A request that passes them is still answered without being routed, in this
+  order, when it has one of these problems: `411` for a `Transfer-Encoding`
+  (chunked) body, which the server does not decode; `400` for a `Content-Length`
+  that is not a non-negative decimal integer; `413` when head and body exceed
+  64 KiB. The `411` and `400` apply at any size: a chunked request was routed
+  with an empty body before, and a non-numeric `Content-Length` was read as 0.
+- A refused request is still read, so the client can finish writing and then
+  read the status instead of a connection reset: up to 64 KiB of declared body
+  are read before the status is sent; a larger body is discarded after the
+  status until its declared end or the client's close. A refused body is read
+  up to 64 MiB; past that the connection is closed with the rest unread, and
+  the client may see a reset instead of the status.
 
 ## Endpoints
 
@@ -776,7 +798,9 @@ as `null`, following the same convention as the other DTOs.
 | `403` | Rejected by the Origin or Host guard. |
 | `404` | Unknown job id. Also `GET /v1/jobs/<id>/naming` when the job is not awaiting naming (the GET folds wrong-state into `404`; the POST naming routes use `409` instead). |
 | `409` | Confirm/skip naming on a job that exists but is not awaiting naming. Also `POST /v1/jobs/<id>/notes/retry` on a job with no failed notes to retry, or whose retry was refused, and `POST /v1/jobs/notes/generate` while the notes provider is None. Also `POST /v1/watch` while a manual recording owns the watch loop, and `POST /v1/record` while any other recording owns it. |
+| `411` | The request has a `Transfer-Encoding` (chunked) body; send a `Content-Length` instead. See [Request size](#request-size). |
 | `412` | `POST /v1/record` only: nothing would be captured ("No Microphone" is set, or the mic permission is denied/broken). Stable until a setting changes, so do not retry. |
+| `413` | Head and body together exceed 64 KiB. See [Request size](#request-size). |
 | `503` | `POST /v1/watch` and `POST /v1/record`: the action was attempted and did not take. On `/v1/watch` that means the state did not settle within 20 seconds; on `/v1/record` also a recorder that would not start, or a stop whose audio could not be handed to the pipeline. Retryable, unlike `412`. On `/v1/watch` a *denied* microphone gives `200`, not this; on `/v1/record` it gives `412`. |
 
 ## Typical flows
