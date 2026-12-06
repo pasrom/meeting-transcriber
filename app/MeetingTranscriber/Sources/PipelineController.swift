@@ -75,6 +75,10 @@ final class PipelineController {
     struct QueueEnvironment {
         var logDir: URL
         var stagingDir: URL
+        /// Where the automation API's server stores uploads. The queues do not
+        /// read it: a job owns an upload by `PipelineJob.uploadID`, not by
+        /// location.
+        var uploadsDir: URL
         /// The speaker database and the two history logs a queue appends to as
         /// jobs run. Files, not folders; production names the app's own.
         var speakersDB: URL

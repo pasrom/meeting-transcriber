@@ -39,6 +39,11 @@ enum AppPaths {
     /// Recordings directory.
     static let recordingsDir = dataDir.appendingPathComponent("recordings", isDirectory: true)
 
+    /// Files received by the automation API's `POST /v1/upload`, one per
+    /// upload, kept until the job made from it no longer reads it. Nothing
+    /// writes here in the App Store build, which has no automation API.
+    static let uploadsDir = dataDir.appendingPathComponent("uploads", isDirectory: true)
+
     /// Protocols output directory (legacy, inside Application Support).
     static let protocolsDir = dataDir.appendingPathComponent("protocols", isDirectory: true)
 

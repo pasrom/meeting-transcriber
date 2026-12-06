@@ -97,6 +97,7 @@
         let recordControl: (RecordAction) async -> RecordControlOutcome // POST /v1/record
         let meetingNotes: MeetingNotesActions // POST /v1/jobs/<id>/notes/retry, /v1/jobs/notes/retry
         var idempotency = IdempotencyStore() // Idempotency-Key -> job IDs; internal for the +V1 extension
+        let uploadActions: UploadActions // POST /v1/upload; internal for the +Upload extension
         let logReader: LogReader // GET /log; internal for the +Log extension
         var logReadInFlight = false // GET /log serves one read at a time; internal for the +Log extension
         private let token: String
@@ -139,6 +140,7 @@
             recordStatus: @escaping () -> RecordStatusDTO = { .notRecording },
             recordControl: @escaping (RecordAction) async -> RecordControlOutcome = { _ in .failed },
             meetingNotes: MeetingNotesActions = MeetingNotesActions(),
+            uploads: UploadActions = UploadActions(),
             logReader: @escaping LogReader = DebugRPCServer.osLogStoreReader,
             limits: RPCConnectionLimits = RPCConnectionLimits(),
         ) {
@@ -163,6 +165,7 @@
             self.recordStatus = recordStatus
             self.recordControl = recordControl
             self.meetingNotes = meetingNotes
+            uploadActions = uploads
             self.logReader = logReader
             self.limits = limits
         }
@@ -289,6 +292,7 @@
                 return
             }
             boundPort = listener.port?.rawValue
+            sweepUploads()
         }
 
         /// Cancel the listener and free the port. Idempotent.
@@ -340,6 +344,7 @@
                 overCapacity: overCapacity,
                 // Released from the state handler, so no way out can leak a slot.
                 onClose: { [weak self] in Task { @MainActor in self?.openConnectionCount -= 1 } },
+                admitUpload: { [weak self] head, length in self?.admitUpload(head, declaredLength: length) },
                 router: { [weak self] request in await self?.route(request) },
             )
             Task { await reader.start() }
@@ -381,7 +386,7 @@
             // switch below, which compares against the raw `request.path`.
             let pathWithoutQuery = String(request.path.prefix { $0 != "?" })
             if pathWithoutQuery == "/v1/jobs" || pathWithoutQuery.hasPrefix("/v1/jobs/")
-                || pathWithoutQuery == "/v1/transcribe"
+                || pathWithoutQuery == "/v1/transcribe" || pathWithoutQuery == RPCRequestFraming.uploadPath
                 || Self.controlResourcePaths.contains(pathWithoutQuery) {
                 return await routeV1(request, path: pathWithoutQuery)
             }

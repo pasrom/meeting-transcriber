@@ -58,6 +58,23 @@
             Self(status: 413, reason: "Payload Too Large", body: Data(), contentType: "text/plain")
         }
 
+        /// 415: an upload whose file type the import panel does not accept.
+        static func unsupportedMediaType() -> Self {
+            Self(status: 415, reason: "Unsupported Media Type", body: Data(), contentType: "text/plain")
+        }
+
+        /// 429: the request is refused for now and may be sent again later
+        /// (one log read at a time, two uploads at a time, a full uploads
+        /// folder).
+        static func tooManyRequests() -> Self {
+            Self(status: 429, reason: "Too Many Requests", body: Data(), contentType: "text/plain")
+        }
+
+        /// 507: not enough free space on the volume to store the upload.
+        static func insufficientStorage() -> Self {
+            Self(status: 507, reason: "Insufficient Storage", body: Data(), contentType: "text/plain")
+        }
+
         /// 500: a server-side fault the request couldn't have prevented (e.g. a
         /// response failed to encode). Distinct from 400, which blames the caller.
         static func internalServerError() -> Self {

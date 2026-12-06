@@ -10,6 +10,7 @@ extension PipelineController.QueueEnvironment {
         Self(
             logDir: AppPaths.ipcDir,
             stagingDir: AppPaths.recordingsDir,
+            uploadsDir: AppPaths.uploadsDir,
             speakersDB: AppPaths.speakersDB,
             recognitionStatsLog: RecognitionStatsLog.defaultPath,
             stageTimingLog: StageTimingLog.defaultPath,

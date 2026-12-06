@@ -187,5 +187,61 @@
         func testUnparsableHeadIsMalformed() {
             XCTAssertEqual(feed([Data("GET\r\n\r\n".utf8)]).outcome, .malformed)
         }
+
+        // MARK: - Upload route
+
+        private func upload(_ headers: [String: String], path: String = "/v1/upload?filename=a.wav") -> HTTPRequest.Head {
+            HTTPRequest.Head(method: "POST", path: path, headers: headers)
+        }
+
+        /// Its body goes to a file whatever its size, so a body far over the
+        /// 64 KiB in-memory cap is spooled, not refused.
+        func testUploadThatPassesTheGuardsIsSpooled() {
+            let decision = Framing.decide(head: upload(["content-length": "\(8 << 20)"]), headLength: 60, guardRejection: nil)
+            XCTAssertEqual(decision, .spool(bodyLength: 8 << 20))
+        }
+
+        func testUploadWithFailedGuardsIsRefused() {
+            let decision = Framing.decide(
+                head: upload(["content-length": "\(8 << 20)"]), headLength: 60, guardRejection: .unauthorized(),
+            )
+            XCTAssertEqual(decision, .reject(.unauthorized(), declaredBodyLength: 8 << 20))
+        }
+
+        /// A limit other than the default, so the test fails if the reader's
+        /// limit is ignored.
+        func testUploadOverItsLimitIs413() {
+            let headers = ["content-length": "1001"]
+            XCTAssertEqual(
+                Framing.decide(head: upload(headers), headLength: 60, guardRejection: nil, uploadLimit: 1000),
+                .reject(.payloadTooLarge(), declaredBodyLength: 1001),
+            )
+            XCTAssertEqual(
+                Framing.decide(head: upload(["content-length": "1000"]), headLength: 60, guardRejection: nil, uploadLimit: 1000),
+                .spool(bodyLength: 1000),
+            )
+        }
+
+        /// Without `Content-Length` the stored size is unknown up front: 411,
+        /// where any other route reads an empty body.
+        func testUploadWithoutContentLengthIs411() {
+            XCTAssertEqual(
+                Framing.decide(head: upload([:]), headLength: 60, guardRejection: nil),
+                .reject(.lengthRequired(), declaredBodyLength: 0),
+            )
+            XCTAssertEqual(Framing.decide(head: head([:]), headLength: 40, guardRejection: nil), .small(bodyLength: 0))
+        }
+
+        func testOnlyAPostToTheUploadPathIsSpooled() {
+            let get = HTTPRequest.Head(method: "GET", path: "/v1/upload", headers: ["content-length": "10"])
+            XCTAssertEqual(Framing.decide(head: get, headLength: 40, guardRejection: nil), .small(bodyLength: 10))
+            let other = upload(["content-length": "10"], path: "/v1/uploads")
+            XCTAssertEqual(Framing.decide(head: other, headLength: 40, guardRejection: nil), .small(bodyLength: 10))
+        }
+
+        func testExpectContinueIsRecognised() {
+            XCTAssertTrue(Framing.expectsContinue(upload(["expect": "100-Continue"])))
+            XCTAssertFalse(Framing.expectsContinue(upload([:])))
+        }
     }
 #endif

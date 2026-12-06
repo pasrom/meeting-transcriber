@@ -275,6 +275,26 @@
             )
         }
 
+        /// The `POST /v1/upload` seams: the pipeline environment's uploads
+        /// folder, and the files the start sweep keeps, read from the live
+        /// queue and the newest snapshot. The snapshot matters because the
+        /// server can start before the first queue is built, while an
+        /// interrupted run's jobs exist only in the file.
+        ///
+        /// The sweep keeps the file of every job that may still read it, not
+        /// only of jobs that own an upload: ownership decides who deletes a
+        /// file, while the sweep must not take one from any reader, such as a
+        /// job imported by path through the import panel.
+        func uploadRPCActions() -> UploadActions {
+            let environment = pipeline.queueEnvironment
+            return UploadActions(store: UploadStore(directory: environment.uploadsDir)) { [weak self] in
+                let saved = try PipelineSnapshotStore.latestJobs(in: environment.logDir) ?? []
+                return ((self?.pipeline.queue.jobs ?? []) + saved)
+                    .filter { PipelineQueue.stillReadsSourceAudio($0.state) }
+                    .compactMap(\.mixPath)
+            }
+        }
+
         /// Project the pinning-relevant properties of each named scene window.
         /// Only windows carrying a scene identifier (settings, speaker-naming,
         /// record-app) are included; transient/system windows are skipped.

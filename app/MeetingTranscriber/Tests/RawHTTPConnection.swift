@@ -84,8 +84,29 @@
             }
         }
 
+        /// Read until the server ends the connection and return every byte of
+        /// the response, head and body, or nil when it was still open at the
+        /// deadline. The server closes after each response.
+        func readResponse(timeout: TimeInterval = 5) async -> Data? {
+            await Self.firstOf(timeout: timeout, timeoutValue: nil) { [self] resume in
+                receiveAll(accumulated: Data(), resume: resume)
+            }
+        }
+
         func close() {
             connection.cancel()
+        }
+
+        private func receiveAll(accumulated: Data, resume: @escaping @Sendable (Data?) -> Void) {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [self] data, _, isComplete, error in
+                var buffer = accumulated
+                if let data { buffer.append(data) }
+                if isComplete || error != nil {
+                    resume(buffer)
+                } else {
+                    receiveAll(accumulated: buffer, resume: resume)
+                }
+            }
         }
 
         private func receiveHead(accumulated: Data, resume: @escaping @Sendable (HeadResult) -> Void) {
