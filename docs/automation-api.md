@@ -86,6 +86,20 @@ the response.
   request is being sent or a refused body drained, and while the response is
   being read. The wait of a running request does not count, so a blocking
   `POST /v1/transcribe` may take its full `maxWaitSeconds`.
+- At most 32 connections are served at once. A blocking `POST /v1/transcribe`
+  holds its connection for its whole wait and counts toward that. A connection
+  over the limit is answered `503` (`too many connections`), after the Origin,
+  Host and token check, so a caller without the token still gets `401`; with 64
+  connections open, refused ones included, a new one is closed without a
+  response. The limit is shared by every local client: a local process without
+  the token that keeps opening connections can occupy it, and token holders
+  then see `503`. That is accepted for now. A client that disconnects while its
+  request runs keeps its connection counted until the request returns, which
+  for `POST /v1/transcribe` can be its full `maxWaitSeconds`.
+- The request line and headers must arrive within 10 seconds of connecting,
+  and a refused request must be fully sent within that time too, else the
+  connection is closed without a response or after the status. A client that
+  sends its request at once is not affected.
 
 ## Endpoints
 
@@ -805,7 +819,7 @@ as `null`, following the same convention as the other DTOs.
 | `411` | The request has a `Transfer-Encoding` (chunked) body; send a `Content-Length` instead. See [Request size](#request-size). |
 | `412` | `POST /v1/record` only: nothing would be captured ("No Microphone" is set, or the mic permission is denied/broken). Stable until a setting changes, so do not retry. |
 | `413` | Head and body together exceed 64 KiB. See [Request size](#request-size). |
-| `503` | `POST /v1/watch` and `POST /v1/record`: the action was attempted and did not take. On `/v1/watch` that means the state did not settle within 20 seconds; on `/v1/record` also a recorder that would not start, or a stop whose audio could not be handed to the pipeline. Retryable, unlike `412`. On `/v1/watch` a *denied* microphone gives `200`, not this; on `/v1/record` it gives `412`. |
+| `503` | Any route: more than 32 connections are open (see [Request size](#request-size)); retry once one has finished. Also `POST /v1/watch` and `POST /v1/record`: the action was attempted and did not take. On `/v1/watch` that means the state did not settle within 20 seconds; on `/v1/record` also a recorder that would not start, or a stop whose audio could not be handed to the pipeline. Retryable, unlike `412`. On `/v1/watch` a *denied* microphone gives `200`, not this; on `/v1/record` it gives `412`. |
 
 ## Typical flows
 

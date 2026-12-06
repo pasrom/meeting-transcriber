@@ -17,6 +17,19 @@
         /// request is received or drained and while a response is sent. Not
         /// while a request is routed: `/v1/transcribe` may block for 30 minutes.
         var idleTimeout: Duration = .seconds(30)
+        /// From accept, the head must be complete, and a refused request
+        /// drained, within this. Without it a client without the token could
+        /// keep one connection open for good by sending a byte just inside
+        /// every idle period. What it does not bound is in debug-rpc.md.
+        var headTimeout: Duration = .seconds(10)
+        /// Connections served at once. A blocking `/v1/transcribe` holds its
+        /// connection for its whole wait, so this is also how many such calls
+        /// can be open together. A connection over it is answered 503.
+        var maxConnections = 32
+        /// Connections open at once, refused ones included. Above it a new
+        /// connection is closed at once without a response, so the 503 path
+        /// itself stays bounded.
+        var hardConnectionCeiling = 64
     }
 
     /// Guard inputs captured when a connection is accepted, so refusing a
@@ -148,6 +161,12 @@
         private let router: Router
         private let scheduleTimer: TimerScheduler
         private let now: @Sendable () -> ContinuousClock.Instant
+        /// Set when the connection is over the server's cap: every request on
+        /// it is refused with this, after the guards.
+        private let overCapacity: HTTPResponse?
+        /// Runs from the transport's state handler when the connection ends,
+        /// whichever path ended it.
+        private let onClose: @Sendable () -> Void
 
         private var phase = Phase.head
         /// Every byte of a small request, head and body. Outside `phase` so an
@@ -168,6 +187,10 @@
         /// was already running when it was replaced does nothing.
         private var timerGeneration = 0
         private var timerTask: Task<Void, Never>?
+        private var headDeadline: Task<Void, Never>?
+        /// The deadline passed while the status of a refusal was still being
+        /// sent; the connection closes as soon as it is out.
+        private var deadlinePassed = false
 
         init(
             transport: any RPCConnectionTransport,
@@ -175,6 +198,8 @@
             limits: RPCConnectionLimits,
             scheduleTimer: @escaping TimerScheduler = RPCConnectionReader.sleepingTimer,
             now: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
+            overCapacity: HTTPResponse? = nil,
+            onClose: @escaping @Sendable () -> Void = {},
             router: @escaping Router,
         ) {
             self.transport = transport
@@ -183,15 +208,48 @@
             self.scheduleTimer = scheduleTimer
             self.now = now
             lastProgress = now()
+            self.overCapacity = overCapacity
+            self.onClose = onClose
             self.router = router
         }
 
         func start() {
+            let onClose = onClose
             transport.start { [self] in
+                onClose()
                 Task { await self.finish() }
             }
             armIdleTimer()
+            // A fixed deadline, not the injected scheduler: nothing re-arms it.
+            headDeadline = Self.sleepingTimer(limits.headTimeout) { [weak self] in await self?.headDeadlinePassed() }
             requestReceive()
+        }
+
+        /// A request that passes the guards cancels the deadline; only a head
+        /// still arriving or a refusal still draining is closed. A status that
+        /// is still going out is let finish first: cancelling with it unsent
+        /// would reset the connection and lose the status. When the body was to
+        /// be read before the status (a refusal of a request of 64 KiB or
+        /// less), the status has not been sent yet, so the cut loses it and the
+        /// client sees a bare close.
+        private func headDeadlinePassed() {
+            guard !finished else { return }
+            switch phase {
+            case .head:
+                logger.info("RPC connection closed: no complete head after \(self.limits.headTimeout, privacy: .public)")
+                finish()
+
+            case let .draining(_, _, thenSend):
+                logger.info("RPC connection closed: refused body still arriving after \(self.limits.headTimeout, privacy: .public)")
+                if thenSend == nil, !sendFinished {
+                    deadlinePassed = true // closed by `closeIfDone` once the status is out
+                } else {
+                    finish()
+                }
+
+            case .body, .notReading:
+                break
+            }
         }
 
         // MARK: - Receiving
@@ -242,8 +300,12 @@
                 let rejection = DebugRPCServer.guardRejection(
                     headers: head.headers, expectedAuth: guardContext.expectedAuth, port: guardContext.port,
                 )
-                switch RPCRequestFraming.decide(head: head, headLength: headLength, guardRejection: rejection) {
+                let decision = RPCRequestFraming.decide(
+                    head: head, headLength: headLength, guardRejection: rejection, overCapacity: overCapacity,
+                )
+                switch decision {
                 case let .small(bodyLength):
+                    headDeadline?.cancel() // admitted: the deadline no longer applies
                     phase = .body(total: headLength + bodyLength)
                     await bodyProgressed(peerClosed: peerClosed)
 
@@ -380,14 +442,19 @@
         // MARK: - End
 
         private func closeIfDone() {
-            guard sendFinished, case .notReading = phase else { return }
-            finish()
+            guard sendFinished else { return }
+            if deadlinePassed {
+                finish()
+            } else if case .notReading = phase {
+                finish()
+            }
         }
 
         private func finish() {
             guard !finished else { return }
             finished = true
             disarmIdleTimer()
+            headDeadline?.cancel()
             transport.cancel()
         }
     }

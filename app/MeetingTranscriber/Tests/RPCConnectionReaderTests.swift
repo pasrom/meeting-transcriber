@@ -106,13 +106,14 @@
         private let routes = ChunkCounter()
 
         private func makeReader(
+            limits: RPCConnectionLimits = RPCConnectionLimits(),
             route: @escaping @MainActor @Sendable () async -> HTTPResponse = { .ok() },
         ) -> RPCConnectionReader {
             let routes = routes
             return RPCConnectionReader(
                 transport: transport,
                 guardContext: RPCGuardContext(expectedAuth: "Bearer t", port: 1),
-                limits: RPCConnectionLimits(),
+                limits: limits,
                 scheduleTimer: timer.scheduler,
                 now: clock.now,
             ) { _ in
@@ -232,6 +233,45 @@
             clock.advance(by: .seconds(30))
             await timer.fireLatest()
             XCTAssertEqual(transport.cancelCount, 1, "a drain whose client stopped sending must be closed")
+        }
+
+        /// A request that passed the guards is not cut by the head deadline,
+        /// however long its route runs, and its response goes out.
+        func testHeadDeadlineSparesAnAdmittedRequest() async {
+            var limits = RPCConnectionLimits()
+            limits.headTimeout = .milliseconds(50)
+            let gate = MainActorGate()
+            let reader = makeReader(limits: limits) {
+                await gate.wait()
+                return .ok()
+            }
+            await reader.start()
+            transport.deliver(Self.validRequest, toReceive: 0)
+            await waitFor { self.routes.count == 1 }
+            try? await Task.sleep(for: .milliseconds(300))
+            XCTAssertEqual(transport.cancelCount, 0, "the head deadline must not cut an admitted request")
+
+            gate.open()
+            await waitFor { !self.transport.sent.isEmpty }
+            XCTAssertTrue(transport.sent.first.map { $0.starts(with: Data("HTTP/1.1 200".utf8)) } ?? false)
+        }
+
+        /// The deadline does not cut a status that is still going out: closing
+        /// then would reset the connection and the client would lose the status
+        /// it is meant to read. It closes the drain once the status is sent.
+        func testDeadlineDuringADrainWaitsForTheStatusToGoOut() async {
+            var limits = RPCConnectionLimits()
+            limits.headTimeout = .milliseconds(50)
+            let reader = makeReader(limits: limits)
+            await reader.start()
+            transport.deliver("POST /v1/jobs HTTP/1.1\r\nContent-Length: \(8 << 20)\r\n\r\n", toReceive: 0)
+            await waitFor { !self.transport.sent.isEmpty }
+            try? await Task.sleep(for: .milliseconds(300))
+            XCTAssertEqual(transport.cancelCount, 0, "the deadline must not cut a status still being sent")
+
+            transport.completeSend(0)
+            await waitFor { self.transport.cancelCount == 1 }
+            XCTAssertEqual(transport.cancelCount, 1, "once the status is out, the passed deadline must close the drain")
         }
 
         /// A client that does not take its response is closed once a send
