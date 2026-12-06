@@ -550,6 +550,21 @@ jobs:
         timeout-minutes: 10
         run: bash scripts/e2e-app.sh --no-build --echo-cancel
 
+      # Upload lane (issue #718): the client without a shared filesystem. Sends
+      # the default fixture as the body of POST /v1/upload, transcribes it by
+      # upload ID against the production model, asserts the inline transcript
+      # and that the stored upload is deleted once the job is done. What it
+      # asserts is written at `run_upload` in scripts/e2e-app.sh.
+      # PLACEMENT: no live audio, one transcribe cycle; with the other
+      # file-driven lanes.
+      - name: "Run upload E2E (issue #718)"
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          DEVELOPER_ID: ${{ secrets.DEVELOPER_ID }}
+        # One job on the 50 s fixture; the driver's own wait is 240 s.
+        timeout-minutes: 8
+        run: bash scripts/e2e-app.sh --no-build --upload
+
       # Protocol lane: every other lane leaves the protocol provider at its
       # default, the Claude CLI, which is not logged in for the runner account,
       # so each of them logs "Protocol generation failed — transcript saved" and

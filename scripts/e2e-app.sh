@@ -49,6 +49,7 @@ UPGRADE=false            # start the build on the data v0.8.1 leaves behind, in 
 PROTOCOL_LANE=false      # generate the protocol through a local OpenAI-compatible stub and assert request + file (see run_protocol_lane)
 PROTOCOL_REPAIR=false    # only finish what a killed --protocol run left on the host, then exit (see _pp_repair)
 FLAC=false               # one meeting with "Store recordings as FLAC" on for this launch; assert the conversion (see run_flac_meeting)
+UPLOAD=false             # upload the fixture over POST /v1/upload, transcribe it by ID, assert transcript and cleanup (see run_upload)
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -79,13 +80,14 @@ while [ $# -gt 0 ]; do
         --protocol)         PROTOCOL_LANE=true ;;
         --protocol-repair)  PROTOCOL_REPAIR=true ;;
         --flac)             FLAC=true ;;
+        --upload)           UPLOAD=true ;;
         -h|--help)
             cat <<'HELP'
 Usage: e2e-app.sh [--no-build] [--keep-app] [--two-meetings] [--record-only]
                   [--reimport-recorded | --reimport-latest] [--keep-recordings]
                   [--naming-escape] [--naming-switch] [--echo-bleed] [--echo-cancel]
                   [--naming-confirm] [--quit-flush] [--upgrade] [--protocol]
-                  [--flac] [--fixture path/to.wav]
+                  [--flac] [--upload] [--fixture path/to.wav]
 
   --no-build           Skip build/deploy/re-sign; use ~/Applications/MeetingTranscriber-Dev.app as-is.
   --keep-app           Leave the dev app running on exit. Default: quit it.
@@ -315,6 +317,11 @@ Usage: e2e-app.sh [--no-build] [--keep-app] [--two-meetings] [--record-only]
                        retention registry listing the FLAC names, the FLAC app
                        track carrying the fixture, and the FLAC pair importing
                        again as one job that finishes.
+  --upload             Send a copy of the default fixture as the raw body of
+                       POST /v1/upload, transcribe it with POST /v1/transcribe
+                       {"uploadID"} against the production model, and assert the
+                       inline transcript reads as German and that the stored
+                       upload is gone once the job is done. Never records.
   --fixture            Audio fixture for meeting-simulator. Default: two_speakers_de.wav.
   --quit-foreign-app   Outside CI the driver refuses to start while a dev app it did
                        not launch is running (someone may be using it). Pass this
@@ -448,6 +455,20 @@ if [ "$ECHO_CANCEL" = true ] && { [ "$NAMING_CONFIRM" = true ] || [ "$NAMING_ESC
     exit 2
 fi
 
+# --upload never records and always sends the default fixture; another lane in
+# the same run would only be masked by it, and --fixture would be ignored.
+if [ "$UPLOAD" = true ] && { [ "$NAMING_CONFIRM" = true ] || [ "$NAMING_ESCAPE" = true ] \
+    || [ "$NAMING_SWITCH" = true ] || [ "$RECORD_ONLY" = true ] || [ "$REIMPORT_RECORDED" = true ] \
+    || [ "$REIMPORT_LATEST" = true ] || [ "$MIC_DEVICE_CHANGE" = true ] || [ "$CRASH_RECOVERY" = true ] \
+    || [ "$REDEPLOY_ONLY" = true ] || [ "$TWO_MEETINGS" = true ] || [ "$MIC_ONLY" = true ] \
+    || [ "$TITLE_SOURCE" = true ] || [ "$ECHO_BLEED" = true ] || [ "$ECHO_CANCEL" = true ] \
+    || [ "$QUIT_FLUSH" = true ] || [ -n "$MIC_STALL" ] || [ "$UPGRADE" = true ] \
+    || [ "$PROTOCOL_LANE" = true ] || [ "$PROTOCOL_REPAIR" = true ] || [ "$FLAC" = true ] \
+    || [ -n "$SIMULATOR_FIXTURE" ]; }; then
+    echo "Error: --upload is a standalone lane; incompatible with the other lane flags and --fixture" >&2
+    exit 2
+fi
+
 # --mic-stall records its own long meeting with its own fault, home and
 # settings; sharing a run with another lane would put that lane's recording
 # under a withheld microphone or run this one against the host's real data.
@@ -529,6 +550,7 @@ _add_lane "$UPGRADE" --upgrade
 _add_lane "$PROTOCOL_LANE" --protocol
 _add_lane "$PROTOCOL_REPAIR" --protocol-repair
 _add_lane "$FLAC" --flac
+_add_lane "$UPLOAD" --upload
 case "$_LANES" in
     *" "*" "*)
         echo "Error: one lane per run; got$_LANES" >&2
@@ -1908,6 +1930,7 @@ _NE_FIXTURE_DIR=""
 # Temp dir holding the echo lane's synthesised dual-source pairs. Its own mktemp
 # dir, removed by on_exit; the shipped fixtures it is built from are read-only.
 _ECHO_FIXTURE_DIR=""
+_UP_DIR=""
 
 # True when any durable backup / absent marker exists on disk.
 _naming_confirm_backup_present() {
@@ -2292,6 +2315,11 @@ on_exit() {
     if [ -n "${_ECHO_FIXTURE_DIR:-}" ] && [ -d "$_ECHO_FIXTURE_DIR" ]; then
         rm -rf "$_ECHO_FIXTURE_DIR"
         _ECHO_FIXTURE_DIR=""
+    fi
+    # Upload lane: drop its fixture copy (our own mktemp dir).
+    if [ -n "${_UP_DIR:-}" ] && [ -d "$_UP_DIR" ]; then
+        rm -rf "$_UP_DIR"
+        _UP_DIR=""
     fi
     _qf_release_lock
     # A restore that did not match turns any run red, a passing one included.
@@ -2958,6 +2986,59 @@ run_flac_meeting() {
     fi
     _await_job_done "$label" "the re-import of the FLAC pair" "$job" 3 fail
     log "$label: the FLAC pair imported again as one job and finished"
+}
+
+# The client side of issue #718 against the live app and the production model:
+# a client without a shared filesystem sends the file as the body of
+# POST /v1/upload, passes the answered ID to POST /v1/transcribe, and gets the
+# transcript inline. Asserts the stored copy (byte count, mode 0600), the
+# transcript, and that the upload is deleted once its job is done. A copy of the
+# fixture is sent, so nothing here can touch the shared one.
+run_upload() {
+    local label="[upload]"
+    local uploads_dir="$_APP_SUPPORT_DIR/uploads"
+    _UP_DIR="$(mktemp -d /tmp/e2e-upload.XXXXXX)"
+    local copy="$_UP_DIR/standup.wav"
+    cp "$DEFAULT_FIXTURE" "$copy" || fail "$label: could not copy the fixture to $copy"
+    local size
+    size="$(wc -c <"$copy" | tr -d ' ')"
+
+    local answer id bytes stored mode
+    answer="$(curl --silent --show-error --max-time 120 -X POST \
+        --header "Authorization: Bearer $RPC_TOKEN" \
+        --header "Content-Type: application/octet-stream" \
+        --data-binary "@$copy" "$RPC_BASE/v1/upload?filename=standup.wav" 2>/dev/null || echo '{}')"
+    id="$(jq -r '.uploadID // empty' <<<"$answer" 2>/dev/null)"
+    bytes="$(jq -r '.bytes // 0' <<<"$answer" 2>/dev/null)"
+    [ -n "$id" ] || fail "$label: POST /v1/upload answered no uploadID (response: $answer)"
+    [ "$bytes" = "$size" ] || fail "$label: the upload reports $bytes bytes, the fixture has $size"
+    stored="$uploads_dir/$id.wav"
+    [ -f "$stored" ] || fail "$label: no stored upload at $stored"
+    mode="$(stat -f %Lp "$stored")"
+    [ "$mode" = 600 ] || fail "$label: the stored upload has mode $mode, expected 600"
+    log "$label: stored $size bytes as $(basename "$stored"), mode $mode"
+
+    local response code body
+    response="$(curl --silent --show-error --max-time $((PIPELINE_TIMEOUT_S + 30)) -X POST \
+        --header "Authorization: Bearer $RPC_TOKEN" \
+        --header "Content-Type: application/json" \
+        --data "$(jq -nc --arg id "$id" --argjson wait "$PIPELINE_TIMEOUT_S" '{uploadID: $id, maxWaitSeconds: $wait}')" \
+        -w '\n%{http_code}' "$RPC_BASE/v1/transcribe?include=transcript" 2>/dev/null || printf '{}\n000')"
+    code="${response##*$'\n'}"
+    body="${response%$'\n'*}"
+    [ "$code" = 200 ] || fail "$label: POST /v1/transcribe by upload ID answered $code within ${PIPELINE_TIMEOUT_S}s (body: $(head -c 500 <<<"$body"))"
+    jq -e '.state == "done"' <<<"$body" >/dev/null \
+        || fail "$label: the upload job ended in $(jq -r '.state' <<<"$body"): $(jq -r '.error // "no error"' <<<"$body")"
+    jq -e '(.transcript // "") | length > 100' <<<"$body" >/dev/null \
+        || fail "$label: no inline transcript of more than 100 characters (body: $(head -c 500 <<<"$body"))"
+    jq -r '.transcript' <<<"$body" >"$_UP_DIR/transcript.txt"
+    assert_transcript_is_german "$label" "$_UP_DIR/transcript.txt"
+
+    [ ! -e "$stored" ] || fail "$label: the upload is still stored after its job is done: $stored"
+    local left
+    left="$(find "$uploads_dir" -maxdepth 1 -type f -name '*.*' ! -name '.*' 2>/dev/null | head -5)"
+    [ -z "$left" ] || fail "$label: the uploads folder is not empty after the job: $left"
+    log "$label: transcribed by upload ID, transcript inline, upload deleted ✅"
 }
 
 # Record-only counterpart: trigger one meeting, wait for sidecar+WAV to
@@ -5726,6 +5807,8 @@ elif [ "$PROTOCOL_LANE" = true ]; then
     run_protocol_lane
 elif [ "$FLAC" = true ]; then
     run_flac_meeting
+elif [ "$UPLOAD" = true ]; then
+    run_upload
 elif [ "$TWO_MEETINGS" = true ]; then
     # Meeting 1 with a usable window title, meeting 2 without one: the two
     # halves of the title source (see run_title_source).
