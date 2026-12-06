@@ -25,12 +25,14 @@
         private func startServer(
             limits: RPCConnectionLimits = RPCConnectionLimits(),
             enqueueReturningIDs: @escaping ([URL]) -> [UUID] = { _ in [] },
+            jobStatus: @escaping (UUID) -> JobStatusDTO? = { _ in nil },
         ) async throws -> UInt16 {
             let server = DebugRPCServer(
                 port: 0,
                 token: Self.token,
                 snapshot: { .empty },
                 enqueueReturningIDs: enqueueReturningIDs,
+                jobStatus: jobStatus,
                 limits: limits,
             )
             self.server = server
@@ -141,6 +143,45 @@
             _ = await client.send(bytes)
             let result = await client.readHead()
             XCTAssertEqual(result.statusLine, "HTTP/1.1 411 Length Required", "got \(result)")
+        }
+
+        // MARK: - Idle timeout
+
+        private var shortIdle: RPCConnectionLimits {
+            var limits = RPCConnectionLimits()
+            limits.idleTimeout = .seconds(1)
+            return limits
+        }
+
+        func testConnectionThatStopsMidHeadIsClosed() async throws {
+            let port = try await startServer(limits: shortIdle)
+            let client = try await connect(port)
+            let sent = await client.send(Data("GET /healthz HTTP/1.1\r\n".utf8))
+            XCTAssertTrue(sent)
+            let result = await client.readHead(timeout: 6)
+            XCTAssertEqual(result, .closed, "a connection that stops sending must be closed by the idle timeout")
+        }
+
+        /// Over a real socket, a client that never reads its response is
+        /// closed once the send stalls: `.contentProcessed` stops completing
+        /// when the peer's buffers are full, which only a real connection
+        /// shows. The timer logic itself is in `RPCConnectionReaderTests`.
+        func testClientThatNeverReadsIsClosed() async throws {
+            // Larger than the loopback socket buffers, so the send stalls.
+            let size = 32 * 1024 * 1024
+            let id = UUID()
+            let dto = JobStatusDTO(
+                jobID: id.uuidString, state: .done, meetingTitle: "M", transcriptPath: nil, protocolPath: nil,
+                error: String(repeating: "x", count: size), warnings: [],
+            )
+            let status: (UUID) -> JobStatusDTO? = { _ in dto }
+            let port = try await startServer(limits: shortIdle, jobStatus: status)
+            let client = try await connect(port)
+            _ = await client.send(head("GET", "/v1/jobs/\(id.uuidString)", port: port, token: Self.token))
+            try await Task.sleep(for: .seconds(3))
+            let read = await client.readToEnd(timeout: 10)
+            let bytes = try XCTUnwrap(read, "the connection must end")
+            XCTAssertLessThan(bytes, size, "a stalled send must be cut, not completed once the client reads")
         }
 
         // MARK: - Server gone
