@@ -3,7 +3,7 @@
 
     /// Minimal HTTP/1.1 response serialization for `DebugRPCServer`.
     /// Line-cap split out of DebugRPCServer.swift — pure value type.
-    struct HTTPResponse {
+    struct HTTPResponse: Equatable {
         let status: Int
         let reason: String
         let body: Data
@@ -45,6 +45,17 @@
         /// right now (e.g. no qualifying window to screenshot or introspect).
         static func serviceUnavailable(_ message: String) -> Self {
             Self(status: 503, reason: "Service Unavailable", body: Data(message.utf8), contentType: "text/plain")
+        }
+
+        /// 411: the request announced a chunked body (`Transfer-Encoding`), which
+        /// the server does not decode; it needs a `Content-Length`.
+        static func lengthRequired() -> Self {
+            Self(status: 411, reason: "Length Required", body: Data(), contentType: "text/plain")
+        }
+
+        /// 413: the declared request is larger than the server reads.
+        static func payloadTooLarge() -> Self {
+            Self(status: 413, reason: "Payload Too Large", body: Data(), contentType: "text/plain")
         }
 
         /// 500: a server-side fault the request couldn't have prevented (e.g. a

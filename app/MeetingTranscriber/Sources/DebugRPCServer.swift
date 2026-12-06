@@ -60,10 +60,6 @@
             return allowedWithPort.contains(host)
         }
 
-        /// Cap accumulated bytes per connection so a misbehaving client
-        /// streaming bytes without `\r\n\r\n` can't OOM the app.
-        private static let maxRequestBytes = 64 * 1024
-
         private let port: NWEndpoint.Port
         private let snapshot: () -> RPCStateSnapshot
         private let speakerActions: SpeakerDBActions
@@ -104,6 +100,7 @@
         /// cannot bind, because another instance sharing the data folder holds
         /// the port, must not replace the token that instance is serving.
         private let tokenFile: URL?
+        private let limits: RPCConnectionLimits
         private var listener: NWListener?
         /// OS-assigned port once the listener is `.ready`. Useful for tests
         /// that bind to port 0 and need to know where to connect back.
@@ -135,6 +132,7 @@
             recordControl: @escaping (RecordAction) async -> RecordControlOutcome = { _ in .failed },
             meetingNotes: MeetingNotesActions = MeetingNotesActions(),
             logReader: @escaping LogReader = DebugRPCServer.osLogStoreReader,
+            limits: RPCConnectionLimits = RPCConnectionLimits(),
         ) {
             self.port = NWEndpoint.Port(rawValue: port) ?? NWEndpoint.Port.any
             self.token = token
@@ -158,6 +156,7 @@
             self.recordControl = recordControl
             self.meetingNotes = meetingNotes
             self.logReader = logReader
+            self.limits = limits
         }
 
         /// A fresh 32-byte hex token. `RPCServerController` makes one for every
@@ -311,57 +310,36 @@
 
         // MARK: - Connection handling
 
+        /// Hand the connection to its own reader (`RPCConnectionReader`), with
+        /// the guard inputs captured now so a refusal needs no main-actor turn.
+        /// Only a complete request comes back here, through `route`.
         private func handle(_ connection: NWConnection) {
-            connection.start(queue: .main)
-            receive(connection: connection, accumulated: Data())
-        }
-
-        private func receive(connection: NWConnection, accumulated: Data) {
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, isComplete, error in
-                Task { @MainActor in
-                    guard let self else { return }
-                    if let error {
-                        logger.warning("RPC connection error: \(error.localizedDescription, privacy: .public)")
-                        connection.cancel()
-                        return
-                    }
-                    var buffer = accumulated
-                    if let data { buffer.append(data) }
-                    if buffer.count > Self.maxRequestBytes {
-                        connection.cancel()
-                        return
-                    }
-                    if let request = HTTPRequest.parse(buffer) {
-                        let response = await self.route(request)
-                        connection.send(content: response.serialize(), completion: .contentProcessed { _ in
-                            connection.cancel()
-                        })
-                    } else if isComplete {
-                        connection.cancel()
-                    } else {
-                        self.receive(connection: connection, accumulated: buffer)
-                    }
-                }
-            }
+            let guardContext = RPCGuardContext(expectedAuth: expectedAuth, port: listener?.port?.rawValue ?? port.rawValue)
+            let queue = DispatchQueue(label: "com.meetingtranscriber.rpc-connection", target: .main)
+            let reader = RPCConnectionReader(
+                transport: NWConnectionTransport(connection: connection, queue: queue),
+                guardContext: guardContext,
+                limits: limits,
+            ) { [weak self] request in await self?.route(request) }
+            Task { await reader.start() }
         }
 
         // MARK: - Routing
 
-        /// Origin / Host / bearer-token pre-checks shared by every route.
-        /// Returns a rejection response (403/401) when a check fails, or nil
-        /// when the request may proceed.
-        private func rejectionForFailedGuards(_ request: HTTPRequest) -> HTTPResponse? {
+        /// Origin / Host / bearer-token pre-checks shared by every route and by
+        /// the connection reader's refusals. Returns a rejection response
+        /// (403/401) when a check fails, or nil when the request may proceed.
+        nonisolated static func guardRejection(headers: [String: String], expectedAuth: String, port: UInt16) -> HTTPResponse? {
             // Any non-empty Origin is a browser, including the literal "null" that
             // file://, data: and sandboxed-iframe pages send.
-            if let origin = request.headers["origin"], !origin.isEmpty {
+            if let origin = headers["origin"], !origin.isEmpty {
                 return HTTPResponse.forbidden()
             }
-            let hostPort = boundPort ?? port.rawValue
-            guard Self.isHostAllowed(request.headers["host"] ?? "", port: hostPort) else {
+            guard isHostAllowed(headers["host"] ?? "", port: port) else {
                 return HTTPResponse.forbidden()
             }
-            let provided = request.headers["authorization"] ?? ""
-            guard Self.constantTimeEquals(provided, expectedAuth) else {
+            let provided = headers["authorization"] ?? ""
+            guard constantTimeEquals(provided, expectedAuth) else {
                 return HTTPResponse.unauthorized()
             }
             return nil
@@ -369,7 +347,10 @@
 
         // swiftlint:disable:next cyclomatic_complexity
         func route(_ request: HTTPRequest) async -> HTTPResponse {
-            if let rejection = rejectionForFailedGuards(request) { return rejection }
+            let hostPort = boundPort ?? port.rawValue
+            if let rejection = Self.guardRejection(headers: request.headers, expectedAuth: expectedAuth, port: hostPort) {
+                return rejection
+            }
 
             // Versioned automation API — kept off the debug `/action/*` surface
             // so it can carry a stability contract independent of the debug

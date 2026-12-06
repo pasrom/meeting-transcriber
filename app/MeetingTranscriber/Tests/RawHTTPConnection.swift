@@ -1,0 +1,146 @@
+#if !APPSTORE
+    import Foundation
+    import Network
+
+    /// A raw TCP client for tests that need bytes URLSession would not send: a
+    /// chosen `Host` header, a body written in pieces, a request left half
+    /// sent, a connection that never reads. Every wait has a deadline and
+    /// reports running into it, so a server that hangs fails a test instead of
+    /// blocking it.
+    final class RawHTTPConnection: Sendable {
+        enum HeadResult: Equatable {
+            /// The status line and headers, up to the blank line.
+            case head(String)
+            /// The server closed (or reset) the connection before a full head.
+            case closed
+            case timedOut
+
+            var statusLine: String? {
+                guard case let .head(text) = self else { return nil }
+                return text.components(separatedBy: "\r\n").first
+            }
+        }
+
+        private let connection: NWConnection
+        private let queue = DispatchQueue(label: "test.raw-http-connection")
+
+        init(port: UInt16) {
+            connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port) ?? .any, using: .tcp)
+        }
+
+        deinit {
+            connection.cancel()
+        }
+
+        /// Connect; true once the TCP connection is established.
+        func open(timeout: TimeInterval = 5) async -> Bool {
+            await Self.firstOf(timeout: timeout, timeoutValue: false) { [connection, queue] resume in
+                connection.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready: resume(true)
+                    case .failed, .cancelled: resume(false)
+                    default: break
+                    }
+                }
+                connection.start(queue: queue)
+            }
+        }
+
+        /// Write `data`; true when the stack accepted all of it.
+        func send(_ data: Data, timeout: TimeInterval = 10) async -> Bool {
+            await Self.firstOf(timeout: timeout, timeoutValue: false) { [connection] resume in
+                connection.send(content: data, completion: .contentProcessed { resume($0 == nil) })
+            }
+        }
+
+        /// Write `count` filler bytes in pieces, each after the previous one
+        /// was accepted, optionally pausing between them. Returns how many bytes
+        /// were accepted before the first failed write; stops when the task
+        /// running it is cancelled.
+        func sendFiller(_ count: Int, piece: Int = 64 * 1024, pause: Duration? = nil) async -> Int {
+            var accepted = 0
+            while accepted < count, !Task.isCancelled {
+                let size = min(piece, count - accepted)
+                guard await send(Data(repeating: UInt8(ascii: "B"), count: size)) else { break }
+                accepted += size
+                if let pause { try? await Task.sleep(for: pause) }
+            }
+            return accepted
+        }
+
+        /// Read until the response head is in, the server closes, or the
+        /// deadline passes.
+        func readHead(timeout: TimeInterval = 5) async -> HeadResult {
+            await Self.firstOf(timeout: timeout, timeoutValue: .timedOut) { [self] resume in
+                receiveHead(accumulated: Data(), resume: resume)
+            }
+        }
+
+        /// Read until the server ends the connection. Returns the bytes read,
+        /// or nil when the connection was still open at the deadline.
+        func readToEnd(timeout: TimeInterval = 5) async -> Int? {
+            await Self.firstOf(timeout: timeout, timeoutValue: nil) { [self] resume in
+                receiveToEnd(count: 0, resume: resume)
+            }
+        }
+
+        func close() {
+            connection.cancel()
+        }
+
+        private func receiveHead(accumulated: Data, resume: @escaping @Sendable (HeadResult) -> Void) {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [self] data, _, isComplete, error in
+                var buffer = accumulated
+                if let data { buffer.append(data) }
+                if let end = buffer.range(of: Data("\r\n\r\n".utf8)) {
+                    resume(.head(String(bytes: buffer.prefix(upTo: end.lowerBound), encoding: .utf8) ?? ""))
+                } else if isComplete || error != nil {
+                    resume(.closed)
+                } else {
+                    receiveHead(accumulated: buffer, resume: resume)
+                }
+            }
+        }
+
+        private func receiveToEnd(count: Int, resume: @escaping @Sendable (Int?) -> Void) {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [self] data, _, isComplete, error in
+                let total = count + (data?.count ?? 0)
+                if isComplete || error != nil {
+                    resume(total)
+                } else {
+                    receiveToEnd(count: total, resume: resume)
+                }
+            }
+        }
+
+        /// Run `body`, resuming with the first value it reports or with
+        /// `timeoutValue` after `timeout`, whichever comes first.
+        private static func firstOf<T: Sendable>(
+            timeout: TimeInterval, timeoutValue: T, _ body: (@escaping @Sendable (T) -> Void) -> Void,
+        ) async -> T {
+            await withCheckedContinuation { continuation in
+                let once = OnceResumer(continuation)
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { once.resume(timeoutValue) }
+                body { once.resume($0) }
+            }
+        }
+    }
+
+    /// Resumes a continuation once; later calls are ignored.
+    private final class OnceResumer<T: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<T, Never>?
+
+        init(_ continuation: CheckedContinuation<T, Never>) {
+            self.continuation = continuation
+        }
+
+        func resume(_ value: T) {
+            lock.lock()
+            let pending = continuation
+            continuation = nil
+            lock.unlock()
+            pending?.resume(returning: value)
+        }
+    }
+#endif

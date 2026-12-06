@@ -95,5 +95,21 @@
             let req = HTTPRequest.parse(raw)
             XCTAssertEqual(req?.headers["x-dup"], "second", "duplicate headers must be last-wins")
         }
+
+        // MARK: - parseHead
+
+        func testParseHeadReadsRequestLineAndHeadersWithoutBody() {
+            let head = HTTPRequest.parseHead(Data("POST /v1/jobs HTTP/1.1\r\nContent-Length: 9\r\nHost: localhost".utf8))
+            XCTAssertEqual(
+                head, HTTPRequest.Head(method: "POST", path: "/v1/jobs", headers: ["content-length": "9", "host": "localhost"]),
+            )
+        }
+
+        func testParseHeadRefusesWhatParseRefuses() {
+            XCTAssertNil(HTTPRequest.parseHead(Data("GET".utf8)))
+            var nonUTF8 = Data("GET / HTTP/1.1\r\nX-Bad: ".utf8)
+            nonUTF8.append(0xFF)
+            XCTAssertNil(HTTPRequest.parseHead(nonUTF8))
+        }
     }
 #endif
