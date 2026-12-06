@@ -295,6 +295,14 @@ struct PipelineJob: Identifiable, Codable {
     // swiftlint:disable:next discouraged_optional_boolean
     var autoSkipNaming: Bool?
 
+    /// The automation API's upload this job was made from. A job with one
+    /// owns its audio file: the queue deletes the file once the job no longer
+    /// reads it (`PipelineQueue.deleteUploadIfUnused`). Nil for every other job,
+    /// imported by path or recorded, whose file is the user's and is never
+    /// deleted, wherever it sits; and for a job from a snapshot written before
+    /// the field existed, which decodes it as nil.
+    var uploadID: String?
+
     /// The output directory this job's naming sidecars were written under last,
     /// captured when they were written.
     ///
@@ -406,6 +414,7 @@ struct PipelineJob: Identifiable, Codable {
         participants: [String] = [],
         meetingStartTime: Date? = nil,
         autoSkipNaming: Bool = false,
+        uploadID: String? = nil,
         // swiftlint:disable:next discouraged_optional_boolean
         includeFullTranscriptInProtocol: Bool? = nil,
         // swiftlint:disable:next discouraged_optional_boolean
@@ -438,6 +447,7 @@ struct PipelineJob: Identifiable, Codable {
         self.protocolTemplate = protocolTemplate
         self.usedDiarizerMode = nil
         self.autoSkipNaming = autoSkipNaming
+        self.uploadID = uploadID
     }
 
     /// The muted stretches as the transcript times them: `mergeDualSourceSegments`

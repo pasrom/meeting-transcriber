@@ -386,6 +386,9 @@ extension PipelineQueue {
             if job.state == .done, job.isHeldAfterCompletion { return false }
             // A notes retry that was still waiting at the quit, likewise.
             if job.generatesNotesOnly == true { return false }
+            // A failed upload job deleted its file on purpose
+            // (`deleteUploadIfUnused`); its error stays listed like any other.
+            if job.state == .error, uploadedAudio(of: job) != nil { return false }
             guard let mixPath = job.mixPath else { return false }
             // Exempt, like `.speakerNamingPending`: a job the resume can finish
             // reads its transcript and nothing else, so discarding it for a
@@ -395,10 +398,12 @@ extension PipelineQueue {
             return job.state != .speakerNamingPending
                 && !FileManager.default.fileExists(atPath: mixPath.path)
         }
-        guard !missing.isEmpty else { return }
-        let missingIDs = Set(missing.map(\.id))
+        let failedUploads = failRestoredUploadJobs(among: missing, in: &loaded, interruptedIn: interruptedIn)
+        let dropped = missing.filter { !failedUploads.contains($0.id) }
+        guard !dropped.isEmpty else { return }
+        let missingIDs = Set(dropped.map(\.id))
         loaded.removeAll { missingIDs.contains($0.id) }
-        for job in missing {
+        for job in dropped {
             logger.warning("Discarded restored job \(job.shortID, privacy: .public): audio no longer at the recorded path")
             eventLog.append(
                 jobID: job.id, event: "discarded_missing_audio",
@@ -536,9 +541,12 @@ extension PipelineQueue {
     /// (stage 3 relocates a staged one into the output folder) the duplicate
     /// still names the staging path, so it is offered, and the click reports the
     /// file gone.
+    ///
+    /// Never for a job that owns an upload: its file was deleted when it
+    /// failed (`deleteUploadIfUnused`), so a retry could only report it gone.
     func canRetryJob(id: UUID) -> Bool {
         guard let job = jobs.first(where: { $0.id == id }), job.state == .error,
-              Self.sourceAudio(for: job) != nil else { return false }
+              Self.sourceAudio(for: job) != nil, uploadedAudio(of: job) == nil else { return false }
         return !audioIsHeldElsewhere(for: job)
     }
 
@@ -569,21 +577,23 @@ extension PipelineQueue {
     /// A failed holder does not count: it processes nothing any more, and this
     /// job is the way back to the recording.
     private func audioIsHeldElsewhere(for job: PipelineJob) -> Bool {
-        inFlightRuns.isInFlight(job) || otherJobHoldsAudio(of: job, in: \.mixPaths, includingFailed: false)
+        inFlightRuns.isInFlight(job) || otherJobHoldsAudio(of: job, in: \.mixPaths) { $0 != .error }
     }
 
     /// Whether a job of this queue other than `job` points at one of `job`'s
-    /// audio files, as `files` names them. `includingFailed` counts a failed
-    /// job too: it keeps its recording for Retry. The one rule behind
-    /// `audioIsHeldElsewhere` (Retry) and the move of a cancelled job's
-    /// recording; each says which files and which holders count.
+    /// audio files, as `files` names them, in a state `holderCounts` accepts.
+    /// The one rule behind `audioIsHeldElsewhere` (Retry: a failed job does
+    /// not count), the move of a cancelled job's recording (every job counts,
+    /// since a failed one keeps its recording for Retry) and the deletion of an
+    /// upload (only a job that may still read it counts); each says which
+    /// files and which holders count.
     func otherJobHoldsAudio(
-        of job: PipelineJob, in files: KeyPath<PipelineJob, [URL]>, includingFailed: Bool,
+        of job: PipelineJob, in files: KeyPath<PipelineJob, [URL]>, holderCounts: (JobState) -> Bool,
     ) -> Bool {
         let mine = Set(job[keyPath: files].map(\.standardizedFileURL.path))
         guard !mine.isEmpty else { return false }
         return jobs.contains { other in
-            other.id != job.id && (includingFailed || other.state != .error)
+            other.id != job.id && holderCounts(other.state)
                 && other[keyPath: files].contains { mine.contains($0.standardizedFileURL.path) }
         }
     }
