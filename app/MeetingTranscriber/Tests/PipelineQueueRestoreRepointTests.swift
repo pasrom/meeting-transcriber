@@ -116,8 +116,10 @@ final class PipelineQueueRestoreRepointTests: XCTestCase {
     }
 
     private func listedPaths(of jobID: UUID) -> Set<String> {
-        Set(fixture.retention.registry.entries.filter { $0.jobID == jobID }
-            .flatMap(\.paths).map(RecordingRetentionPolicy.pathKey))
+        Set(
+            fixture.retention.registry.entries.filter { $0.jobID == jobID }
+                .flatMap(\.paths).map(RecordingRetentionPolicy.pathKey),
+        )
     }
 
     private func assertRanOnBothTracks(_ restored: PipelineQueue, file: StaticString = #filePath, line: UInt = #line) {

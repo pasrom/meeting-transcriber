@@ -189,9 +189,11 @@ extension PermissionHealthCheck {
         // likely muted/virtual input — healthy, not broken, but a useful breadcrumb.
         let silentDespiteBuffers = micProbeSucceeds(bufferCount: stats.count)
             && stats.maxPeak <= Self.silentMicPeakThreshold
-        debugLog("probeMicrophone: buffers=\(stats.count) peak=\(stats.maxPeak) " +
-            "silentDespiteBuffers=\(silentDespiteBuffers) elapsed=\(elapsedMs)ms " +
-            "sampleRate=\(probe.format.sampleRate) channels=\(probe.format.channelCount)")
+        debugLog(
+            "probeMicrophone: buffers=\(stats.count) peak=\(stats.maxPeak) " +
+                "silentDespiteBuffers=\(silentDespiteBuffers) elapsed=\(elapsedMs)ms " +
+                "sampleRate=\(probe.format.sampleRate) channels=\(probe.format.channelCount)",
+        )
         return .answered(bufferCount: stats.count)
     }
 
@@ -213,8 +215,10 @@ extension PermissionHealthCheck {
         let format = inputNode.inputFormat(forBus: 0)
 
         guard format.sampleRate > 0, format.channelCount > 0 else {
-            debugLog("probeMicrophone: invalid format sampleRate=\(format.sampleRate) " +
-                "channels=\(format.channelCount)")
+            debugLog(
+                "probeMicrophone: invalid format sampleRate=\(format.sampleRate) " +
+                    "channels=\(format.channelCount)",
+            )
             return .failed
         }
 

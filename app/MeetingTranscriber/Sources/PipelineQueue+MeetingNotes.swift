@@ -235,8 +235,10 @@ extension PipelineQueue {
     @discardableResult
     func enqueueNotes(fromTranscripts urls: [URL]) -> NotesFromTranscriptOutcome {
         var outcome = NotesFromTranscriptOutcome()
-        var queuedPaths = Set(jobs.filter { $0.generatesNotesOnly == true && !$0.state.isTerminal }
-            .compactMap { $0.transcriptPath?.standardizedFileURL.path })
+        var queuedPaths = Set(
+            jobs.filter { $0.generatesNotesOnly == true && !$0.state.isTerminal }
+                .compactMap { $0.transcriptPath?.standardizedFileURL.path },
+        )
         for url in urls {
             guard url.pathExtension.lowercased() == "txt", Self.isTranscriptSized(url) else {
                 outcome.unreadable.append(url)

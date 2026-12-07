@@ -40,7 +40,9 @@ struct NemotronPromptFixture: Decodable {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         // swiftlint:disable:next force_try
-        return try! decoder.decode(Self.self, from: Data(contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent().appendingPathComponent("Fixtures/nemotron_prompt_metadata.json")))
+        return try! decoder.decode(Self.self, from: Data(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().appendingPathComponent("Fixtures/nemotron_prompt_metadata.json"),
+        ))
     }
 }

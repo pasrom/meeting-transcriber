@@ -206,12 +206,14 @@ enum ProtocolGenerator {
         .union(CharacterSet(charactersIn: "-_"))
 
     static func sanitizeSlug(_ title: String) -> String {
-        let slug = String(stripExistingTimestampPrefix(title)
-            .lowercased()
-            .replacingOccurrences(of: " ", with: "_")
-            .unicodeScalars
-            .filter { slugAllowed.contains($0) }
-            .map(Character.init))
+        let slug = String(
+            stripExistingTimestampPrefix(title)
+                .lowercased()
+                .replacingOccurrences(of: " ", with: "_")
+                .unicodeScalars
+                .filter { slugAllowed.contains($0) }
+                .map(Character.init),
+        )
         return slug.isEmpty ? "meeting" : slug
     }
 

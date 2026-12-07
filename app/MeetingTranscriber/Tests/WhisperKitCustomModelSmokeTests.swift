@@ -44,8 +44,10 @@ final class WhisperKitCustomModelSmokeTests: XCTestCase {
         XCTAssertFalse(segments.isEmpty, "The custom model must produce at least one segment")
         let text = segments.map(\.text).joined(separator: " ")
         XCTAssertFalse(text.contains("<|"), "Special tokens must be stripped: \(text)")
-        print("[CustomWhisperKitSmoke] \(label) load=\(String(format: "%.1f", loadSeconds))s "
-            + "transcribe=\(String(format: "%.1f", transcribeSeconds))s audio=\(audio.lastPathComponent)")
+        print(
+            "[CustomWhisperKitSmoke] \(label) load=\(String(format: "%.1f", loadSeconds))s "
+                + "transcribe=\(String(format: "%.1f", transcribeSeconds))s audio=\(audio.lastPathComponent)",
+        )
         print("[CustomWhisperKitSmoke] transcript: \(text)")
     }
 

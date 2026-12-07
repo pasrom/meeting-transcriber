@@ -97,8 +97,10 @@ extension PipelineQueue {
     /// policy compares paths in. Shared by the queue and by the pass that runs
     /// before a queue is built, which reads the jobs from the snapshot.
     static func heldTrackKeys(of jobs: [PipelineJob]) -> Set<String> {
-        Set(jobs.filter { $0.state != .done }
-            .flatMap(\.audioPaths)
-            .map(RecordingRetentionPolicy.pathKey))
+        Set(
+            jobs.filter { $0.state != .done }
+                .flatMap(\.audioPaths)
+                .map(RecordingRetentionPolicy.pathKey),
+        )
     }
 }
