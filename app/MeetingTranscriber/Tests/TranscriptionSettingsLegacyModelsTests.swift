@@ -551,8 +551,10 @@ extension TranscriptionSettingsLegacyModelsTests {
         XCTAssertTrue(toggleDisabled)
         XCTAssertTrue(buttonDisabled)
 
-        XCTAssertFalse(try makeView(state, settings: settings).inspect()
-            .find(viewWithAccessibilityIdentifier: A11yID.whisperKitModelPicker).isDisabled())
+        XCTAssertFalse(
+            try makeView(state, settings: settings).inspect()
+                .find(viewWithAccessibilityIdentifier: A11yID.whisperKitModelPicker).isDisabled(),
+        )
     }
 
     func testFailuresAreShownInTheRow() async throws {

@@ -76,8 +76,10 @@ extension RecordingCompaction {
     }
 
     nonisolated private static func stamp(of info: stat) -> RecordingCompactionPlan.TrackFacts.Stamp {
-        let modified = Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec)
-            + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000)
+        let modified = Date(
+            timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec)
+                + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000,
+        )
         return .init(size: Int64(info.st_size), modified: modified)
     }
 

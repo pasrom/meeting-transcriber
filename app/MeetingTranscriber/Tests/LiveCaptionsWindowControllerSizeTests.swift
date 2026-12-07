@@ -111,10 +111,12 @@ final class LiveCaptionsWindowControllerSizeTests: XCTestCase {
 
         let reported = ContentFrameBox()
         let size = LiveCaptionsSize.medium.panelSize
-        let host = NSHostingView(rootView: LiveCaptionsOverlay(state: state)
-            .onPreferenceChange(LiveCaptionsContentFrameKey.self) { frame in
-                MainActor.assumeIsolated { reported.frame = frame }
-            })
+        let host = NSHostingView(
+            rootView: LiveCaptionsOverlay(state: state)
+                .onPreferenceChange(LiveCaptionsContentFrameKey.self) { frame in
+                    MainActor.assumeIsolated { reported.frame = frame }
+                },
+        )
         host.sizingOptions = []
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),

@@ -446,9 +446,11 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                         Button {
                             playSpeakerSnippet(label: speaker.label)
                         } label: {
-                            Image(systemName: playingLabel == speaker.label
-                                ? "stop.circle.fill" : "play.circle.fill")
-                                .foregroundStyle(.blue)
+                            Image(
+                                systemName: playingLabel == speaker.label
+                                    ? "stop.circle.fill" : "play.circle.fill",
+                            )
+                            .foregroundStyle(.blue)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier(A11yID.play(speaker.label))

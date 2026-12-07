@@ -39,8 +39,7 @@ final class SpeakerMatcherRealRecordingBacktest: XCTestCase {
     private func loadConfigOrSkip() throws -> Config {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let recordings = home.appending(path: "Downloads/MeetingTranscriber/recordings")
-        let speakersDB = home.appending(path:
-            "Library/Application Support/MeetingTranscriber/speakers.json")
+        let speakersDB = home.appending(path: "Library/Application Support/MeetingTranscriber/speakers.json")
         guard FileManager.default.fileExists(atPath: recordings.path),
               FileManager.default.fileExists(atPath: speakersDB.path) else {
             throw XCTSkip("real recordings or speakers.json not present locally")

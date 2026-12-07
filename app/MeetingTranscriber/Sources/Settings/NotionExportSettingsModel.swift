@@ -185,9 +185,11 @@ final class NotionExportSettingsModel: ObservableObject {
             guard key == committedAPIKey else { return }
             let status = (error as? NotionClientError)?.httpStatusCode
             if status == 401 || status == 403 { isNotionConnected = false }
-            notionStatusResult = .failure(silent && isNotionConnected
-                ? "Could not refresh Notion. Your saved configuration is unchanged."
-                : error.localizedDescription)
+            notionStatusResult = .failure(
+                silent && isNotionConnected
+                    ? "Could not refresh Notion. Your saved configuration is unchanged."
+                    : error.localizedDescription,
+            )
         }
     }
 

@@ -228,8 +228,10 @@ enum QualityBaselineGate {
         }
         if delta < -improvementEpsilon {
             let label = qualityRowLabel(engine: entry.engine, fixture: entry.fixture, modelVariant: entry.modelVariant)
-            return .improvement("improvement: \(label) \(metric.rawValue) "
-                + "\(qualityMetricString(baseline)) → \(qualityMetricString(current))")
+            return .improvement(
+                "improvement: \(label) \(metric.rawValue) "
+                    + "\(qualityMetricString(baseline)) → \(qualityMetricString(current))",
+            )
         }
         return .ok
     }

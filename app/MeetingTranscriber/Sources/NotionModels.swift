@@ -375,8 +375,10 @@ enum NotionPropertyValue: Encodable {
         case let .multiSelect(tags):
             var seen = Set<String>()
             let selectArray: [[String: String]] = tags.compactMap { tag in
-                let name = String(tag.replacingOccurrences(of: ",", with: " ")
-                    .split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(100))
+                let name = String(
+                    tag.replacingOccurrences(of: ",", with: " ")
+                        .split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(100),
+                )
                 let genericNames = ["unknown", "remote", "local", "speaker"]
                 guard !name.isEmpty, !genericNames.contains(name.lowercased()),
                       name.range(of: #"^(S\d+|SPEAKER[_ ]?\d+)$"#, options: [.regularExpression, .caseInsensitive]) == nil,

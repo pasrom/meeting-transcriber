@@ -213,10 +213,12 @@ final class LiveCaptionsOverlayTests: XCTestCase {
         state.applyPartial(String(repeating: "a long hypothesis that keeps going ", count: 8), channel: .mic)
         let reported = FrameBox()
         let size = LiveCaptionsSize.medium
-        let host = NSHostingView(rootView: LiveCaptionsOverlay(state: state)
-            .onPreferenceChange(LiveCaptionsContentFrameKey.self) { frame in
-                MainActor.assumeIsolated { reported.frame = frame }
-            })
+        let host = NSHostingView(
+            rootView: LiveCaptionsOverlay(state: state)
+                .onPreferenceChange(LiveCaptionsContentFrameKey.self) { frame in
+                    MainActor.assumeIsolated { reported.frame = frame }
+                },
+        )
         host.sizingOptions = []
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size.panelSize),

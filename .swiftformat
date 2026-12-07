@@ -22,10 +22,10 @@
 # and `private(set)`, so we let SwiftLint handle order validation and keep
 # SwiftFormat focused on whitespace / commas / wrapping.
 --disable modifierOrder
-# On by default since 0.62.0. The committed style keeps a short guard-style
-# body on the `if` line (`if fed { return nil }`), and there are 473 of them,
-# so turning these on is a repo-wide reformat in exchange for nothing.
-# Disabling them is what lets the pin track the current release.
+# On by default from 0.62.0 until 0.64.8 made them opt-in. The committed style
+# keeps a short guard-style body on the `if` line (`if fed { return nil }`), and
+# there are 473 of them, so turning these on is a repo-wide reformat in exchange
+# for nothing. The disables stay so an older local binary agrees with CI.
 --disable wrapIfStatementBodies
 --disable wrapIfExpressionBodies
 # New in 0.64. It folds consecutive `guard`s with the same body into one

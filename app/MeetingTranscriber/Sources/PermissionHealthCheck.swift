@@ -237,8 +237,10 @@ enum PermissionHealthCheck {
         // `hasForeignTitle`/`foreignCount`/`windowCount` are no longer part of the
         // verdict (see `checkScreenRecording`); they stay for diagnostic logging.
         let result = checkScreenRecording(systemAllowed: systemAllowed)
-        debugLog("checkScreenRecordingLive: systemAllowed=\(systemAllowed) ownPID=\(ownPID) " +
-            "windows=\(windowCount) foreign=\(foreignCount) hasForeignTitle=\(hasForeignTitle) → \(result)")
+        debugLog(
+            "checkScreenRecordingLive: systemAllowed=\(systemAllowed) ownPID=\(ownPID) " +
+                "windows=\(windowCount) foreign=\(foreignCount) hasForeignTitle=\(hasForeignTitle) → \(result)",
+        )
         return result
     }
 
