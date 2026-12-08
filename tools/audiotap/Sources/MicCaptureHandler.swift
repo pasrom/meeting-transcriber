@@ -78,6 +78,14 @@ public class MicCaptureHandler: @unchecked Sendable {
     /// restart. Lock-guarded because the toggle arrives on main and the render
     /// thread reads it per buffer.
     let muteTimeline = OSAllocatedUnfairLock(initialState: MicMuteTimeline())
+    /// Whether this recording captured audio from the built-in mic's raw array
+    /// (`MicRawArrayDetector`, issue #1090). Latched from a raw-array
+    /// session's tap block, see `+ChannelDiagnostics`.
+    let rawArrayLatch = OSAllocatedUnfairLock(initialState: false)
+    /// Whether the adopted engine session is on the raw array; set at each
+    /// adoption, cleared when the session in use is torn down, see
+    /// `+ChannelDiagnostics`.
+    let rawArrayCurrent = OSAllocatedUnfairLock(initialState: false)
 
     /// Restart attempts run here, never on the main queue: the call that brings
     /// an engine up can block forever, and on the main queue that takes the whole
@@ -275,24 +283,32 @@ public class MicCaptureHandler: @unchecked Sendable {
 
     // swiftlint:disable function_body_length
     /// Runs for the attempt `generation`; a stale one stops at its checks (see `ensureAttemptIsCurrent`).
+    /// Whoever adopts the session applies its raw-array reading.
     @discardableResult
     func startEngine(
         deviceUID: String?, on session: any MicEngineSessionProviding, generation: Int,
         onOutputFileCreated: () -> Void = {},
-    ) throws -> Double {
+    ) throws -> MicEngineStart {
         try ensureAttemptIsCurrent(generation)
         // The one call in here that can block forever (issue #588).
         let hwFormat = try session.hardwareFormat(deviceUID: deviceUID)
         logger.info("Mic hardware format: \(hwFormat.sampleRate) Hz, \(hwFormat.channelCount)ch")
 
         let tapFormat = try validatedTapFormat(for: hwFormat)
+        // Read once, and only when something uses it: the debug line names it,
+        // and a channel-0 session needs its transport for the raw-array state
+        // and its line (issue #1090). Without verbose logging, mono and stereo
+        // starts never read it.
+        let takesChannelZero = MicChannelMap.downmixMap(for: tapFormat) != nil
+        let device = debugLogging || takesChannelZero ? session.boundInputDevice : nil
+        let onRawArray = MicRawArrayDetector.matches(format: tapFormat, device: device)
 
         if debugLogging {
             // The microphone the session says this recording comes from, which
             // with a device configured is not the system default this line used
             // to name (issue #724).
             let line = micInputDeviceLogLine(
-                device: session.boundInputDevice,
+                device: device,
                 hardwareRate: hwFormat.sampleRate,
                 hardwareChannels: hwFormat.channelCount,
             )
@@ -351,6 +367,10 @@ public class MicCaptureHandler: @unchecked Sendable {
                 "Mic: converting \(Int(tapFormat.sampleRate))Hz/\(tapFormat.channelCount)ch → \(Int(fileSampleRate))Hz/1ch",
             )
         }
+        // Per session, like the converter, and only on the channel-0 path.
+        let levelProbe = takesChannelZero
+            ? channelZeroDiagnostics(tapFormat: tapFormat, device: device, rawArray: onRawArray) : nil
+        let inputVolume = device?.inputVolume
 
         // Normally returns tapFormat unchanged; under an injected DebugTapFault
         // it returns an invalid format once to exercise the recovery path.
@@ -367,6 +387,10 @@ public class MicCaptureHandler: @unchecked Sendable {
                 self.firstFrameTime = self.timelineOriginTicks != 0 ? self.timelineOriginTicks : mach_absolute_time()
             }
             self.accumulateDebugRMS(buffer: buffer)
+            if let levels = levelProbe?.add(buffer), !levels.isEmpty {
+                self.noteRawChannelLevels(levels, inputVolume: inputVolume)
+                if onRawArray { self.latchRawArrayState() }
+            }
             self.publishCurrentLevel()
             self.maybeReportDebugRMS()
             // Read after the level is published and applied before anything is
@@ -407,7 +431,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         logger.info("Mic recording started: \(self.outputURL.lastPathComponent)")
 
         armDebugFaultIfNeeded()
-        return hwFormat.sampleRate
+        return MicEngineStart(sampleRate: hwFormat.sampleRate, onRawArray: onRawArray)
     }
 
     // swiftlint:enable function_body_length

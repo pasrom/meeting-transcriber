@@ -220,7 +220,9 @@ final class MicDeviceDiagnosticsTests: XCTestCase {
 
     func testTheLineNamesTheDeviceItWasGiven() {
         let line = micInputDeviceLogLine(
-            device: MicInputDevice(uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone"),
+            device: MicInputDevice(
+                uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone", transportType: nil, inputVolume: nil,
+            ),
             hardwareRate: 48000, hardwareChannels: 1,
         )
 
@@ -236,7 +238,8 @@ final class MicDeviceDiagnosticsTests: XCTestCase {
     /// `48000.0` and silently break every existing search.
     func testTheRateKeepsTheRenderingFieldReportsWereGreppedFor() {
         let line = micInputDeviceLogLine(
-            device: MicInputDevice(uid: "u", name: "n"), hardwareRate: 24000, hardwareChannels: 1,
+            device: MicInputDevice(uid: "u", name: "n", transportType: nil, inputVolume: nil),
+            hardwareRate: 24000, hardwareChannels: 1,
         )
 
         XCTAssertTrue(line.contains("hwRate=24000.000000"), line)

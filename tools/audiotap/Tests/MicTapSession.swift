@@ -9,6 +9,15 @@ final class MicTapSession: MicEngineSessionProviding {
     let notificationObject: AnyObject = NSObject()
     let format: AVAudioFormat
     var tapBlock: AVAudioNodeTapBlock?
+    /// What `boundInputDevice` reports; nil by default, as a session that
+    /// cannot identify its device reports.
+    var reportedInputDevice: MicInputDevice?
+    private(set) var boundInputDeviceReads = 0
+
+    var boundInputDevice: MicInputDevice? {
+        boundInputDeviceReads += 1
+        return reportedInputDevice
+    }
 
     init(format: AVAudioFormat) {
         self.format = format
@@ -25,4 +34,24 @@ final class MicTapSession: MicEngineSessionProviding {
 
     func start() {}
     func teardown() {}
+
+    /// `seconds` of audio through the installed tap block, in 100 ms buffers
+    /// with a constant level per channel (cycled when `levels` is shorter).
+    func deliver(levels: [Float], seconds: Double) throws {
+        let frames = AVAudioFrameCount(format.sampleRate / 10)
+        for _ in 0 ..< Int((seconds * 10).rounded()) {
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else {
+                throw MicTapSessionError.noBuffer
+            }
+            buffer.frameLength = frames
+            for channel in 0 ..< Int(format.channelCount) {
+                buffer.floatChannelData?[channel].update(repeating: levels[channel % levels.count], count: Int(frames))
+            }
+            tapBlock?(buffer, AVAudioTime(hostTime: mach_absolute_time()))
+        }
+    }
+}
+
+enum MicTapSessionError: Error {
+    case noBuffer
 }

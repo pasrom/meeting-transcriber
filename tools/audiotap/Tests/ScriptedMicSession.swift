@@ -7,8 +7,11 @@ import XCTest
 /// up, and deliver buffers only when told.
 final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
     let followsSystemDefaultInput = false
-    // swiftlint:disable:next force_unwrapping
-    let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
+    /// 48 kHz mono unless a factory script sets another before the handler
+    /// reads it, for a restart into a different layout.
+    var format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)! // swiftlint:disable:this force_unwrapping
+    /// What `boundInputDevice` reports.
+    var reportedInputDevice: MicInputDevice?
     private let object = NSObject()
     private let lock = NSLock()
 
@@ -56,6 +59,10 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
             if throwAfterRelease { throw MicCaptureError.noInputDevice }
         }
         return format
+    }
+
+    var boundInputDevice: MicInputDevice? {
+        reportedInputDevice
     }
 
     func installTap(format _: AVAudioFormat, block: @escaping AVAudioNodeTapBlock) {

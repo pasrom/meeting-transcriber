@@ -10,11 +10,21 @@ import Foundation
 /// not recording, so a field report built on it could not be resolved either
 /// way (issue #724).
 ///
-/// Both fields are optional separately: CoreAudio can answer one property and
+/// `uid` and `name` are optional separately: CoreAudio can answer one property and
 /// decline the other, and a name without a UID is still worth printing.
+///
+/// `transportType` is what `MicRawArrayDetector` keys on to tell the built-in mic
+/// apart from any other input; the debug line does not print it, nor the input
+/// volume, which only the channel-0 diagnostics read. No field has a default,
+/// so the memberwise initializer makes a reader that forgets one fail to
+/// compile.
 struct MicInputDevice: Equatable, Sendable {
     let uid: String?
     let name: String?
+    /// `kAudioDevicePropertyTransportType`, nil when CoreAudio declined it.
+    let transportType: UInt32?
+    /// The input volume scalar when the device was read, nil when it has none.
+    let inputVolume: Float?
 }
 
 /// The `[debug] Mic input device:` line.

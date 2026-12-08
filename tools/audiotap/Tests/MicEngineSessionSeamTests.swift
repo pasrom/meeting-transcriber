@@ -239,7 +239,7 @@ final class MicEngineSessionSeamTests: XCTestCase {
     func testTheDebugDiagnosticsAskTheSessionWhichDeviceIsBound() throws {
         let session = FakeSession()
         session.reportedInputDevice = MicInputDevice(
-            uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone",
+            uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone", transportType: nil, inputVolume: nil,
         )
         let (handler, url) = makeHandler(session, debugLogging: true)
         defer { try? FileManager.default.removeItem(at: url) }

@@ -397,6 +397,20 @@ public class AudioCaptureSession {
         appCapture?.carriesOnlyNoiseFloor ?? false
     }
 
+    /// Whether this recording captured audio from the built-in mic's raw array
+    /// (issue #1090, see `MicRawArrayDetector`). Latched for the recording:
+    /// the track already holds the quiet stretch, so it drives the notice.
+    public var micEnteredRawArrayState: Bool {
+        micCapture?.enteredRawArrayState ?? false
+    }
+
+    /// Whether the microphone session in use right now is on the raw array.
+    /// Live, unlike the latch: false again once a restart brought the mic back
+    /// to 1ch.
+    public var micOnRawArray: Bool {
+        micCapture?.isOnRawArray ?? false
+    }
+
     /// The microphone counterpart of `appSignalAges`.
     public var micSignalAges: ChannelSignalAges {
         micCapture?.currentSignalAges ?? .unknown
