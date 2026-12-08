@@ -50,29 +50,6 @@ final class MicMuteTimelineTests: XCTestCase {
 /// Drives real buffers through the production tap block, so what is asserted is
 /// what reaches the file and the live captions.
 final class MicCaptureHandlerMuteTests: XCTestCase {
-    private final class TapSession: MicEngineSessionProviding {
-        let followsSystemDefaultInput = false
-        let notificationObject: AnyObject = NSObject()
-        let format: AVAudioFormat
-        var tapBlock: AVAudioNodeTapBlock?
-
-        init(format: AVAudioFormat) {
-            self.format = format
-        }
-
-        // swiftlint:disable:next unneeded_throws_rethrows
-        func hardwareFormat(deviceUID _: String?) throws -> AVAudioFormat {
-            format
-        }
-
-        func installTap(format _: AVAudioFormat, block: @escaping AVAudioNodeTapBlock) {
-            tapBlock = block
-        }
-
-        func start() {}
-        func teardown() {}
-    }
-
     private final class SinkLog: @unchecked Sendable {
         private let lock = NSLock()
         private var stored: [Float] = []
@@ -111,9 +88,9 @@ final class MicCaptureHandlerMuteTests: XCTestCase {
 
     private func make(
         rate: Double, sink: SinkLog? = nil,
-    ) throws -> (MicCaptureHandler, TapSession) {
+    ) throws -> (MicCaptureHandler, MicTapSession) {
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1))
-        let session = TapSession(format: format)
+        let session = MicTapSession(format: format)
         var liveSink: LiveAudioSink?
         if let sink {
             liveSink = { buffer in sink.append(buffer.samples) }
@@ -125,7 +102,7 @@ final class MicCaptureHandlerMuteTests: XCTestCase {
         return (handler, session)
     }
 
-    private func deliver(_ session: TapSession, frames: AVAudioFrameCount) throws {
+    private func deliver(_ session: MicTapSession, frames: AVAudioFrameCount) throws {
         let when = AVAudioTime(hostTime: mach_absolute_time())
         try session.tapBlock?(loud(session.format, frames: frames), when)
     }
