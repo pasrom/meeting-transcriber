@@ -28,6 +28,10 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 ///    against an engine whose IO unit is already built, so it does not take the
 ///    path that loops. If it could block forever, running it on main would
 ///    reintroduce the freeze this whole design exists to prevent.
+///    The engine's final release is the exception and is kept off main
+///    (`holdThenRelease`): `-[AVAudioEngine dealloc]` waits synchronously on
+///    the IO unit's own queue, and that queue can be stuck in a property
+///    listener after a device change.
 ///
 /// The CI runner has no input device at all, so no test may ever construct a
 /// real session. That is a hard constraint, not a preference: reading
@@ -298,9 +302,41 @@ final class MicEngineSession: MicEngineSessionProviding {
         // object. Without this hold, dropping the last reference races those
         // blocks and crashes with EXC_BAD_ACCESS in `objc_msgSend` on the freed
         // engine.
-        let retained = engine
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            _ = retained
+        Self.holdThenRelease(engine)
+    }
+
+    /// Where held engines are finally released. Serial, so a release that
+    /// never returns holds back the ones queued after it instead of taking a
+    /// thread each.
+    static let engineReleaseQueue = DispatchQueue(
+        label: "com.meetingtranscriber.mic-engine-release", qos: .utility,
+    )
+
+    /// Keeps `object` alive for `delay`, then drops the reference on `queue`,
+    /// never on main by default.
+    ///
+    /// The last reference to an `AVAudioEngine` runs `-[AVAudioEngine dealloc]`,
+    /// whose `~AVAudioIOUnit` does a `dispatch_sync` onto the IO unit's own
+    /// serial queue. After an input device change that queue can sit in an
+    /// `IOUnitPropertyListener` block inside `_GetHWFormat`, waiting on
+    /// CoreAudio. Released on main, the dealloc then waits on it with the main
+    /// thread: the menu bar and every control stop answering while the capture
+    /// threads keep recording. Seen once, in a sample of a hung app after a
+    /// headset switch mid-call; how often it happens was not measured.
+    static func holdThenRelease(
+        _ object: AnyObject,
+        after delay: TimeInterval = 0.5,
+        on queue: DispatchQueue = engineReleaseQueue,
+    ) {
+        let held = Held(object: object)
+        queue.asyncAfter(deadline: .now() + delay) {
+            _ = held
         }
+    }
+
+    /// Unchecked: the closure only keeps the reference alive and drops it;
+    /// nothing reads or mutates the object across threads.
+    private struct Held: @unchecked Sendable {
+        let object: AnyObject
     }
 }
