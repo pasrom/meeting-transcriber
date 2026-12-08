@@ -83,9 +83,9 @@ protocol MicEngineSessionProviding: AnyObject {
 
 extension MicEngineSessionProviding {
     /// A session that does not track its device reports nothing, which the
-    /// diagnostics render exactly as CoreAudio declining to answer. Only the
-    /// real session can know, and only the diagnostics ask, so a fake that is
-    /// about something else does not have to care.
+    /// diagnostics render exactly as CoreAudio declining to answer, and which
+    /// never matches `MicRawArrayDetector`. Only the real session can know, so
+    /// a fake that is about something else does not have to care.
     var boundInputDevice: MicInputDevice? {
         nil
     }
@@ -109,12 +109,16 @@ final class MicEngineSession: MicEngineSessionProviding {
     /// unit answered afterwards. Both the log line and `boundInputDevice` are
     /// derived from it, so they cannot disagree.
     ///
-    /// The read it carries is taken eagerly, in `hardwareFormat`, even though
-    /// only the diagnostics consume it. That costs one property read per engine
-    /// start. Reading it inside the getter instead would have the getter reach
-    /// back into the engine at a time nothing here controls, including after
-    /// `teardown` has stopped and reset it, and one cheap read on a unit that
-    /// is known to be up buys that question away.
+    /// The unit read it carries is taken eagerly, in `hardwareFormat`, even
+    /// though only the diagnostics and the raw-array check consume it, and only
+    /// on some starts. That costs one property read per engine start. (The
+    /// device's description, its UID, name, transport and volume, is still read
+    /// by `boundInputDevice` when asked, and with nothing pinned it follows the
+    /// system default as of that moment.) Reading the unit inside the getter
+    /// instead would have the getter reach back into the engine at a time
+    /// nothing here controls, including after `teardown` has stopped and reset
+    /// it, and one cheap read on a unit that is known to be up buys that
+    /// question away.
     private var pinOutcome: MicDevicePinOutcome = .notRequested
 
     /// The input unit and its configuration once a pin was confirmed; nil
@@ -148,6 +152,8 @@ final class MicEngineSession: MicEngineSessionProviding {
         MicInputDevice(
             uid: readCFStringAudioProperty(deviceID, kAudioDevicePropertyDeviceUID),
             name: readCFStringAudioProperty(deviceID, kAudioObjectPropertyName),
+            transportType: readDeviceTransportType(deviceID),
+            inputVolume: readInputVolumeScalar(deviceID),
         )
     }
 

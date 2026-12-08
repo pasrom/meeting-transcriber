@@ -84,6 +84,7 @@ extension MicCaptureHandler {
         // cannot interleave with an adoption.
         removeConfigChangeObserver()
         if !outgoingReleased { session.teardown() }
+        noteSessionReleased()
         anchorTimelineIfNothingDelivered()
 
         restartQueue.async { [weak self] in
@@ -118,10 +119,10 @@ extension MicCaptureHandler {
         // AVAudioEngine can be in a bad state after a config change, so an
         // attempt always builds a new session rather than reusing the engine.
         let candidate = sessionFactory()
-        var rate: Double?
+        var started: MicEngineStart?
         var thrown: (any Error)?
         do {
-            rate = try startEngine(deviceUID: deviceUID, on: candidate, generation: generation)
+            started = try startEngine(deviceUID: deviceUID, on: candidate, generation: generation)
         } catch {
             thrown = error
         }
@@ -137,7 +138,7 @@ extension MicCaptureHandler {
             // Publication happens on the main queue, where stop() also runs, so
             // the two are totally ordered instead of racing on `session`.
             DispatchQueue.main.async { [weak self] in
-                self?.adopt(candidate, deviceUID: deviceUID, generation: generation, rate: rate)
+                self?.adopt(candidate, deviceUID: deviceUID, generation: generation, started: started)
             }
 
         case .retry:
@@ -166,8 +167,9 @@ extension MicCaptureHandler {
         _ candidate: any MicEngineSessionProviding,
         deviceUID: String?,
         generation: Int,
-        rate: Double?,
+        started: MicEngineStart?,
     ) {
+        let rate = started?.sampleRate
         // Before the phase flips back to capturing; see `MicEpochHandover`.
         let handover = endEpoch()
         guard case .adopt = arbiter.withLock({ $0.handle(.commitReady(generation: generation)) }) else {
@@ -176,6 +178,7 @@ extension MicCaptureHandler {
             return
         }
         session = candidate
+        if let started { noteAdopted(started) }
         restartRetryCount = 0
         installConfigChangeObserver()
         logger.info(

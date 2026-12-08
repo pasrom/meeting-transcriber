@@ -259,6 +259,7 @@ extension MicCaptureHandler {
         )
         removeConfigChangeObserver()
         session.teardown()
+        noteSessionReleased()
         onStall?(stallDetails)
     }
 }

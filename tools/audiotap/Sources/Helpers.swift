@@ -270,9 +270,38 @@ private func resolveDefaultDevice(selector: AudioObjectPropertySelector) -> Audi
 /// Transport type of the default output device as a short string
 /// (e.g. "Bluetooth", "USB", "Built-In", "AirPlay", "Aggregate").
 func getDefaultOutputDeviceTransportType() -> String? {
-    guard let deviceID = resolveDefaultDevice(selector: kAudioHardwarePropertyDefaultOutputDevice) else {
-        return nil
+    guard let deviceID = resolveDefaultDevice(selector: kAudioHardwarePropertyDefaultOutputDevice),
+          let raw = readDeviceTransportType(deviceID)
+    else { return nil }
+    return transportTypeName(raw)
+}
+
+/// A transport type as the log lines name it; `?` when it could not be read.
+func transportTypeName(_ raw: UInt32?) -> String {
+    guard let raw else { return "?" }
+    return transportTypeNames[raw] ?? "Unknown(\(raw))"
+}
+
+/// The input volume scalar (0...1) of a device, from its main element or, for
+/// a device that only has per-channel controls, channel 1. Nil when it has no
+/// such control or CoreAudio declines.
+func readInputVolumeScalar(_ deviceID: AudioObjectID) -> Float? {
+    for element in [kAudioObjectPropertyElementMain, 1] {
+        var addr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyVolumeScalar,
+            mScope: kAudioObjectPropertyScopeInput,
+            mElement: element,
+        )
+        guard AudioObjectHasProperty(deviceID, &addr) else { continue }
+        var value: Float32 = 0
+        var size = UInt32(MemoryLayout<Float32>.size)
+        if AudioObjectGetPropertyData(deviceID, &addr, 0, nil, &size, &value) == noErr { return value }
     }
+    return nil
+}
+
+/// `kAudioDevicePropertyTransportType` of a device, nil when CoreAudio declines.
+func readDeviceTransportType(_ deviceID: AudioObjectID) -> UInt32? {
     var addr = AudioObjectPropertyAddress(
         mSelector: kAudioDevicePropertyTransportType,
         mScope: kAudioObjectPropertyScopeGlobal,
@@ -281,7 +310,7 @@ func getDefaultOutputDeviceTransportType() -> String? {
     var raw: UInt32 = 0
     var size = UInt32(MemoryLayout<UInt32>.size)
     guard AudioObjectGetPropertyData(deviceID, &addr, 0, nil, &size, &raw) == noErr else { return nil }
-    return transportTypeNames[raw] ?? "Unknown(\(raw))"
+    return raw
 }
 
 private let transportTypeNames: [UInt32: String] = [

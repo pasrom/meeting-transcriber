@@ -50,7 +50,7 @@ extension MicCaptureHandler {
     /// block, instead of reading an outcome that may not be stored yet.
     func bringUpFirstEngine(deviceUID: String?, generation: Int) throws {
         let engine = FirstEngine(session: session)
-        let outcome = OSAllocatedUnfairLock<Result<Double, any Error>?>(initialState: nil)
+        let outcome = OSAllocatedUnfairLock<Result<MicEngineStart, any Error>?>(initialState: nil)
         let done = DispatchGroup()
         done.enter()
 
@@ -111,8 +111,13 @@ extension MicCaptureHandler {
         }
 
         let result = outcome.withLock { $0 } ?? .failure(MicCaptureError.firstStartTimedOut)
-        _ = try result.get()
-        _ = arbiter.withLock { $0.handle(.commitReady(generation: generation)) }
+        let started = try result.get()
+        // Like the restart path's `adopt`: only a session the arbiter adopts
+        // becomes the one in use. The other branch is defensive: nothing seals
+        // the arbiter between this attempt's report and here.
+        if case .adopt = arbiter.withLock({ $0.handle(.commitReady(generation: generation)) }) {
+            noteAdopted(started)
+        }
     }
 }
 
