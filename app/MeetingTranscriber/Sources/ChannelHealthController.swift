@@ -107,6 +107,26 @@ final class ChannelHealthController {
     /// like the ages: written every tick, read only by the RPC snapshot.
     @ObservationIgnored private(set) var appNoiseFloorOnly = false
 
+    /// Whether this recording told the user that the built-in mic records its
+    /// raw array (issue #1090). A third state beside quiet and broken (#614):
+    /// the channel delivers, far quieter and noisier, so it is neither a tint
+    /// nor a `ChannelFault`. Latched per recording, so it is told once.
+    @ObservationIgnored private var micRawArrayNoticed = false
+
+    /// Whether the microphone session in use is on the raw array as of the
+    /// last tick, for the RPC snapshot, like `appNoiseFloorOnly`. Live: false
+    /// again after a restart back to 1ch, while the notice follows the
+    /// capture layer's recording-long latch.
+    @ObservationIgnored private(set) var micRawArray = false
+
+    /// Whether this launch already spent its one time-sensitive raw-array
+    /// notice. Not per recording: for someone who calls on the built-in mic
+    /// and speakers the state is the normal case, and time-sensitive is
+    /// reserved for what needs acting on now (`NotificationUrgency`). Spent on
+    /// the attempt: whether macOS then showed it (authorisation, Focus) is the
+    /// notifier's business, and it logs that.
+    @ObservationIgnored private var micRawArrayPiercedFocus = false
+
     /// Per-channel "is this channel still delivering" decision, evaluated on
     /// every tick. Separate from `channelHealthMonitor`, which answers the
     /// louder-than-the-other question that drives the tint; see
@@ -277,6 +297,8 @@ final class ChannelHealthController {
         appLevelDBFS = nil
         micStallCount = nil
         appNoiseFloorOnly = false
+        micRawArrayNoticed = false
+        micRawArray = false
         firstTickAt = nil
         lastSpeechAt.removeAll()
     }
@@ -302,6 +324,7 @@ final class ChannelHealthController {
         appLevelDBFS = app
         micStallCount = recorder.micCaptureStall.count
         appNoiseFloorOnly = recorder.appCarriesOnlyNoiseFloor
+        micRawArray = channels.mic && recorder.micOnRawArray
         // The monitor's own threshold, not a copy of its default: the init
         // allows a different one, and a second constant could then disagree
         // with the episode the tint is drawn from.
@@ -312,6 +335,7 @@ final class ChannelHealthController {
         // Before the monitors, because a terminal capture failure does not
         // depend on either monitor having something to say about it.
         notifyChannelFaults(recorder: recorder, now: now)
+        notifyMicRawArray(recorder: recorder)
 
         let event = channelHealthMonitor.update(micDBFS: mic, appDBFS: app, now: now)
         switch event {
@@ -403,6 +427,20 @@ final class ChannelHealthController {
             log.notice(Self.faultLogLine(channel: channel, fault: fault, ages: ages, elapsed: elapsed, window: faultWindow))
             notifier.notify(title: alert.title, body: alert.body, urgency: alert.urgency)
         }
+    }
+
+    /// Tells the user once per recording that the microphone records the
+    /// built-in mic's raw array (issue #1090), from the capture layer's
+    /// recording-long latch, so a stretch that already ended is still told.
+    /// Time-sensitive only the first time in a launch, see
+    /// `micRawArrayPiercedFocus`.
+    private func notifyMicRawArray(recorder: any RecordingProvider) {
+        guard channels.mic, !micRawArrayNoticed, recorder.micEnteredRawArrayState else { return }
+        micRawArrayNoticed = true
+        let urgency: NotificationUrgency = micRawArrayPiercedFocus ? .standard : .timeSensitive
+        micRawArrayPiercedFocus = true
+        log.notice(Self.micRawArrayLogLine(urgency: urgency))
+        notifier.notify(title: Self.micRawArrayAlert.title, body: Self.micRawArrayAlert.body, urgency: urgency)
     }
 
     private func updateFaultMonitor(

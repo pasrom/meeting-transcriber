@@ -192,6 +192,12 @@
             /// this clears.
             let appNoiseFloorOnly: Bool
 
+            /// Live, as of the last tick (issue #1090): the microphone session
+            /// in use is on the built-in mic's raw array. False again after a
+            /// restart back to 1ch; the notice follows a recording-long latch
+            /// instead. Not a fault, so never in `micFault`.
+            let micRawArray: Bool
+
             /// The capture fault reported for each channel in this recording:
             /// "noBuffers", "digitalSilence", "gaveUp", "rebuildsExhausted"
             /// and "noiseFloor" (the app channel only), "stalled" (the
@@ -231,6 +237,7 @@
                 appSilent: false,
                 recordingSilent: false,
                 appNoiseFloorOnly: false,
+                micRawArray: false,
                 micFault: nil,
                 appFault: nil,
                 micLevelDBFS: nil,

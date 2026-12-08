@@ -33,6 +33,8 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         var micCaptureStartTimedOut = false
         var appSilentTrackWatchdogGaveUp = false
         var appCarriesOnlyNoiseFloor = false
+        var micEnteredRawArrayState = false
+        var micOnRawArray = false
         var micCaptureStall = MicCaptureStall()
         var appSignalAges: ChannelSignalAges = .unknown
         var micSignalAges: ChannelSignalAges = .unknown
@@ -309,6 +311,29 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         XCTAssertEqual(recorder.appSignalAges.secondsSinceLastEnergy, 2)
         XCTAssertEqual(recorder.micSignalAges.secondsSinceLastBuffer, 3)
         XCTAssertEqual(recorder.micSignalAges.secondsSinceLastEnergy, 4)
+    }
+
+    /// Both raw-array flags (issue #1090) come from the live session too, each
+    /// under its own name, and are false between recordings.
+    func testTheRecorderReportsTheLiveSessionsRawArrayState() throws {
+        let dir = try makeTempDirectory(prefix: "lifecycle_raw_array")
+        let (recorder, session) = makeRecorder(dir: dir)
+        session.micEnteredRawArrayState = true
+        session.micOnRawArray = true
+        XCTAssertFalse(recorder.micEnteredRawArrayState, "no session to ask")
+        XCTAssertFalse(recorder.micOnRawArray, "no session to ask")
+
+        try recorder.start(source: .micOnly)
+        XCTAssertTrue(recorder.micEnteredRawArrayState)
+        XCTAssertTrue(recorder.micOnRawArray)
+        // Apart, so a forwarder reading one under the other's name fails.
+        session.micOnRawArray = false
+        XCTAssertTrue(recorder.micEnteredRawArrayState)
+        XCTAssertFalse(recorder.micOnRawArray)
+        session.micEnteredRawArrayState = false
+        session.micOnRawArray = true
+        XCTAssertFalse(recorder.micEnteredRawArrayState)
+        XCTAssertTrue(recorder.micOnRawArray)
     }
 
     // MARK: - Silent-track watchdog option (issue #672)

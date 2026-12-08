@@ -130,6 +130,40 @@
             XCTAssertNil(health.appFault, "uncorroborated, so not reported")
         }
 
+        /// Live, as the capture layer reports the session in use (issue #1090):
+        /// true while it is on the raw array, false again after a restart back
+        /// to 1ch, even though the recording-long latch behind the notice stays.
+        func testTheSnapshotShowsTheRawArrayStateLive() throws {
+            let state = try makeRPCTestState()
+            XCTAssertFalse(state.rpcStateSnapshot().channelHealth.micRawArray)
+            let recorder = MockRecorder()
+            recorder.micOnRawArray = true
+            recorder.micEnteredRawArrayState = true
+            state.channelHealth.simulateStartForTests()
+
+            state.channelHealth.applyTick(recorder: recorder, now: t0)
+            XCTAssertTrue(state.rpcStateSnapshot().channelHealth.micRawArray)
+
+            recorder.micOnRawArray = false
+            state.channelHealth.applyTick(recorder: recorder, now: t0.addingTimeInterval(1))
+            XCTAssertFalse(state.rpcStateSnapshot().channelHealth.micRawArray, "back at 1ch")
+
+            XCTAssertFalse(RPCStateSnapshot.ChannelHealth.inactive.micRawArray)
+        }
+
+        /// The reading belongs to one recording and clears with its stop.
+        func testTheLiveReadingEndsWithTheRecording() throws {
+            let state = try makeRPCTestState()
+            let recorder = MockRecorder()
+            recorder.micOnRawArray = true
+            state.channelHealth.simulateStartForTests()
+            state.channelHealth.applyTick(recorder: recorder, now: t0)
+
+            state.channelHealth.stop()
+
+            XCTAssertFalse(state.rpcStateSnapshot().channelHealth.micRawArray)
+        }
+
         func testTheInactiveSnapshotCarriesNoFault() {
             let inactive = RPCStateSnapshot.ChannelHealth.inactive
             XCTAssertNil(inactive.micFault)

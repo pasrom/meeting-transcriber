@@ -25,6 +25,8 @@ protocol AudioCapturing: AnyObject {
     var micCaptureStartTimedOut: Bool { get }
     var appSilentTrackWatchdogGaveUp: Bool { get }
     var appCarriesOnlyNoiseFloor: Bool { get }
+    var micEnteredRawArrayState: Bool { get }
+    var micOnRawArray: Bool { get }
     var micCaptureStall: MicCaptureStall { get }
 
     /// How long each channel has gone without a buffer, and without one

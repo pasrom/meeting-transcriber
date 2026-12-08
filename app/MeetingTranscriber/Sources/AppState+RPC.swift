@@ -377,6 +377,7 @@
                 appSilent: channelHealth.appSilentActive,
                 recordingSilent: channelHealth.recordingSilentActive,
                 appNoiseFloorOnly: channelHealth.appNoiseFloorOnly,
+                micRawArray: channelHealth.micRawArray,
                 micFault: channelHealth.micFault?.rawValue,
                 appFault: channelHealth.appFault?.rawValue,
                 micLevelDBFS: channelHealth.micLevelDBFS,

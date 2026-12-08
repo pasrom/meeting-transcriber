@@ -18,6 +18,19 @@ extension ChannelHealthController {
         ("Capture Channel Lost", captureGaveUpMessage(for: channel, startTimedOut: startTimedOut), .timeSensitive)
     }
 
+    /// The notice for the built-in mic's raw array state (issue #1090). Not a
+    /// capture fault: the channel delivers, only far quieter and noisier, so
+    /// it has its own title and says what happened and what avoids it, without
+    /// claiming anything is fixed. Its urgency is decided by the controller:
+    /// time-sensitive once per launch, standard after that.
+    nonisolated static let micRawArrayAlert: (title: String, body: String) = (
+        "Microphone Recording Degraded",
+        "Your Mac's built-in microphone switched to its raw multi-channel mode, which happens when "
+            + "another app turns on voice processing. While it stays in that mode, your voice is recorded "
+            + "much quieter and noisier. To avoid it, switch to an output other than the built-in speakers, use an "
+            + "external microphone, or turn off voice processing in the meeting app if it has that setting.",
+    )
+
     /// Title, body and Focus behaviour for a channel that stopped delivering.
     ///
     /// The urgency split follows the same test as the give-up one: does this
