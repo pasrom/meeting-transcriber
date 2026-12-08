@@ -48,6 +48,17 @@ protocol RecordingProvider {
     /// `AppNoiseFloorSensor`. Default false.
     var appCarriesOnlyNoiseFloor: Bool { get }
 
+    /// Whether this recording captured audio from the built-in mic's raw array
+    /// (issue #1090), see `MicRawArrayDetector` in AudioTapLib. Latched for
+    /// the recording, it drives the notice. Not a fault: the channel still
+    /// delivers. Default false.
+    var micEnteredRawArrayState: Bool { get }
+
+    /// Whether the microphone session in use right now is on that array: live,
+    /// false again after a restart back to 1ch. What `/state` shows. Default
+    /// false.
+    var micOnRawArray: Bool { get }
+
     /// Whether the microphone is released because it went without audio for
     /// the capture layer's whole budget, and how many times it was (issues
     /// #724, #706). Unlike a give-up it can clear: a device change brings the
@@ -116,6 +127,14 @@ extension RecordingProvider {
     }
 
     var appCarriesOnlyNoiseFloor: Bool {
+        false
+    }
+
+    var micEnteredRawArrayState: Bool {
+        false
+    }
+
+    var micOnRawArray: Bool {
         false
     }
 

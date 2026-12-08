@@ -53,6 +53,11 @@ class MockRecorder: RecordingProvider {
     /// Whether the app tap carries only a sub-step noise floor (issue #699).
     /// Default false, matching the protocol's default.
     var appCarriesOnlyNoiseFloor = false
+    /// Whether the recording captured 3 s of audio from the built-in mic's raw
+    /// array (issue #1090). Default false, matching the protocol's default.
+    var micEnteredRawArrayState = false
+    /// Whether the microphone session in use is on that array right now.
+    var micOnRawArray = false
     /// Whether the microphone stalled for lack of audio (issues #724, #706).
     var micCaptureStall = MicCaptureStall()
 

@@ -81,6 +81,14 @@ class DualSourceRecorder: RecordingProvider {
         captureSession?.appCarriesOnlyNoiseFloor ?? false
     }
 
+    var micEnteredRawArrayState: Bool {
+        captureSession?.micEnteredRawArrayState ?? false
+    }
+
+    var micOnRawArray: Bool {
+        captureSession?.micOnRawArray ?? false
+    }
+
     var micCaptureStall: MicCaptureStall {
         captureSession?.micCaptureStall ?? MicCaptureStall()
     }

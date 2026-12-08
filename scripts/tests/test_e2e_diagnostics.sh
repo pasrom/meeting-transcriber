@@ -63,7 +63,7 @@ cat >"$TMP/state.json" <<'JSON'
               "error": "The file “2026-11-10 Weekly sync_mix.wav” couldn’t be opened in /Users/someone/Library/Application Support/x.",
               "warnings": ["Raw transcript could not be removed", "moved file:///Users/someone/x.wav"],
               "participants": ["Speaker C"]},
-  "channelHealth": {"micSilent": false, "appSilent": true, "recordingSilent": false, "appNoiseFloorOnly": false,
+  "channelHealth": {"micSilent": false, "appSilent": true, "recordingSilent": false, "appNoiseFloorOnly": false, "micRawArray": true,
                     "micFault": "stalled", "appLevelDBFS": -31.5, "micStallCount": 1},
   "permissionHealth": {"screenRecording": "healthy", "microphone": "healthy", "accessibility": "denied", "isHealthy": false,
                        "notifications": "authorized", "notificationsAlertStyle": "banner",
@@ -112,7 +112,7 @@ jq -e '.pipeline.activeJobCount == 1 and .pipeline.pendingNamingJobCount == 1
     and .lastJob.hasTranscript == true and .lastJob.hasProtocol == false and .lastJob.exportStatus == "failed"
     and .lastJob.hasError == true and .lastJob.warningCount == 2
     and .lastJob.participantCount == 1
-    and .channelHealth.micFault == "stalled" and .channelHealth.micStallCount == 1
+    and .channelHealth.micFault == "stalled" and .channelHealth.micStallCount == 1 and .channelHealth.micRawArray == true
     and .permissionHealth.accessibility == "denied" and .permissionHealth.notificationsAlertStyle == "banner"
     and .liveCaptions == {recentFinalsCount: 1}
     and .watchState == "recording" and .badge == "recording"

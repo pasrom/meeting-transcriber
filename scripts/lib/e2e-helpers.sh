@@ -2409,7 +2409,7 @@ e2e_redact_state() {
                 hasError: (.lastJob.error != null), warningCount: ((.lastJob.warnings // []) | length),
                 participantCount: ((.lastJob.participants // []) | length)
             } end),
-            channelHealth: pick(.channelHealth; ["micSilent", "appSilent", "recordingSilent", "appNoiseFloorOnly",
+            channelHealth: pick(.channelHealth; ["micSilent", "appSilent", "recordingSilent", "appNoiseFloorOnly", "micRawArray",
                 "micFault", "appFault", "micLevelDBFS", "appLevelDBFS", "micSecondsSinceLastBuffer",
                 "micSecondsSinceLastEnergy", "appSecondsSinceLastBuffer", "appSecondsSinceLastEnergy", "micStallCount"]),
             permissionHealth: pick(.permissionHealth; ["screenRecording", "microphone", "accessibility", "isHealthy",
