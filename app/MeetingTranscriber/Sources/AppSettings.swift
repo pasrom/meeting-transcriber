@@ -451,6 +451,12 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(parakeetLanguage, forKey: "parakeetLanguage") }
     }
 
+    /// Parakeet checkpoint (see `ParakeetModelSetting`). Default `.v3`; an
+    /// unknown stored value falls back to it too.
+    var parakeetModel: ParakeetModelSetting {
+        didSet { defaults.set(parakeetModel.rawValue, forKey: "parakeetModel") }
+    }
+
     private(set) var customVocabularyPath: String {
         didSet { defaults.set(customVocabularyPath, forKey: "customVocabularyPath") }
     }
@@ -1033,6 +1039,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         whisperKitCustomModelValidation = .notConfigured
         whisperLanguage = defaults.object(forKey: "whisperLanguage") as? String ?? "de"
         parakeetLanguage = defaults.object(forKey: "parakeetLanguage") as? String ?? ""
+        parakeetModel = defaults.string(forKey: "parakeetModel").flatMap(ParakeetModelSetting.init(rawValue:)) ?? .v3
         customVocabularyPath = defaults.string(forKey: "customVocabularyPath") ?? ""
         customVocabularyBookmark = defaults.data(forKey: "customVocabularyBookmark")
         if let stored = defaults.flag(forKey: "customVocabularyEnabled") {

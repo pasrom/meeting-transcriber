@@ -211,6 +211,7 @@ enum A11yID {
     static let customVocabularyPathField = "customVocabularyPathField"
     static let customVocabularyToggle = "customVocabularyToggle"
     static let whisperKitModelPicker = "whisperKitModelPicker"
+    static let parakeetModelPicker = "parakeetModelPicker"
     static let whisperKitCustomRepoField = "whisperKitCustomRepoField"
     static let whisperKitCustomVariantField = "whisperKitCustomVariantField"
     static let whisperKitCustomModelFolderField = "whisperKitCustomModelFolderField"
