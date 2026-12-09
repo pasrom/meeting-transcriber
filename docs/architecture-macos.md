@@ -234,7 +234,7 @@ belongs lower, or the part that needs it belongs higher.
 | `LoginItemController.swift` | Launch at login via `SMAppService.mainApp`, behind `LoginItemRegistering` so tests use a fake; the status is read from macOS and never stored in `AppSettings` |
 | `UpdateChecker.swift` | Checks GitHub releases for newer versions, drives the menu bar update badge |
 | `UpdateInstallRoute.swift` | Routes an available update to the right install path: a Homebrew-managed cask vs. a manually dragged `.app` |
-| `Settings/ParakeetPickers.swift` | Parakeet rows of Settings → Transcription, shown while Parakeet is the engine |
+| `Settings/ParakeetPickers.swift` | Parakeet rows of Settings → Transcription (model and language), shown while Parakeet is the engine |
 | `Settings/PickerLanguages.swift` | Language picker entries for the WhisperKit, Parakeet and Cohere language selectors |
 | `LiveCaptionsState.swift` | `@Observable` live-captions state (per-channel hypotheses + finalised utterances) |
 | `LiveCaptionChannel.swift` | Which capture source a caption came from; the raw values are the `/state` wire format |
@@ -307,7 +307,9 @@ belongs lower, or the part that needs it belongs higher.
 | `AppSettings+WhisperKitModel.swift` | The WhisperKit model the settings ask for: a variant and where it comes from |
 | `AppSettings+SpeechSupport.swift` | `SpeechSettingsSupport.live` (the engines' real checks) and the `AppSettings` init every caller above the settings layer uses, which passes it |
 | `WhisperKitCustomModelValidation.swift` | State of the custom WhisperKit model fields and the line Settings shows for it, held (not persisted) by `AppSettings` |
-| `ParakeetEngine.swift` | NVIDIA Parakeet TDT v3 via FluidAudio (25 EU languages, ~50 MB, ~10× faster) |
+| `ParakeetEngine.swift` | NVIDIA Parakeet TDT v3 (or its Ultra post-training) via FluidAudio (25 EU languages, ~50 MB, ~10× faster) |
+| `ParakeetModelSetting.swift` | The Parakeet checkpoint setting (v3 / Ultra), kept free of FluidAudio types |
+| `ParakeetCheckpointSwitch.swift` | Holds a Parakeet checkpoint switch until running decodes end |
 | `ParakeetTokenGrouping.swift` | Pure token-grouping logic extracted from `ParakeetEngine` (testable) |
 | `ParakeetRescoredTokens.swift` | Writes the CTC vocabulary replacements FluidAudio reports into the token timings, so they reach the segments `ParakeetTokenGrouping` builds |
 | `CohereEngine.swift` | Cohere Transcribe 2.0 via FluidAudio (14 languages, opt-in, Beta): download, load and release like Parakeet, `transcribeLong` with silent windows skipped |
@@ -767,7 +769,7 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 
 ### Parakeet Engine
 
-- **Model:** NVIDIA Parakeet TDT v3 via FluidAudio (CoreML/ANE)
+- **Model:** NVIDIA Parakeet TDT v3 via FluidAudio (CoreML/ANE), or Parakeet Ultra (`AppSettings.parakeetModel`, see `docs/architecture/transcription.md`)
 - **Pre-loading:** Model downloaded and loaded at app launch (when selected)
 - **Token grouping:** `groupTokensIntoSegments` groups per-token timings into sentence-level segments (split on `. ! ?` or 20 tokens)
 

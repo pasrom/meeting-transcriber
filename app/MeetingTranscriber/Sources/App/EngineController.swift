@@ -227,6 +227,7 @@ final class EngineController {
             }
 
         case .parakeet:
+            parakeetEngine.applyModelVersion(settings.parakeetModel)
             let vocabularyOn = settings.customVocabularyEnabled
             let nextVocab = vocabularyOn ? settings.customVocabularyPath : ""
             if parakeetEngine.customVocabularyPath != nextVocab { parakeetEngine.customVocabularyPath = nextVocab }
@@ -316,6 +317,7 @@ final class EngineController {
             _ = settings.customVocabularyBookmark
             _ = settings.customVocabularyEnabled
             _ = settings.parakeetLanguage
+            _ = settings.parakeetModel
             _ = settings.cohereModel
             _ = settings.cohereLanguage
         } onChange: { [weak self] in

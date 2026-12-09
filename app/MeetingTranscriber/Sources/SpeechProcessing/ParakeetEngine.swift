@@ -6,7 +6,8 @@ import os.log
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "ParakeetEngine")
 
-/// Transcription engine backed by NVIDIA Parakeet TDT v3 via FluidAudio CoreML.
+/// Transcription engine backed by NVIDIA Parakeet TDT (v3 or its Ultra
+/// post-training, `modelVersion`) via FluidAudio CoreML.
 ///
 /// Supports 25 European languages with ~10× faster transcription than Whisper Large v3
 /// and lower hallucination risk. Model download is ~50 MB (CoreML, same infrastructure
@@ -56,6 +57,14 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         guard let language, !language.isEmpty else { return nil }
         return Language(rawValue: language)
     }
+
+    /// Which checkpoint loads, downloads and is looked for on disk. Follows
+    /// `AppSettings.parakeetModel` through `applyModelVersion(_:)`.
+    var modelVersion: ParakeetModelSetting {
+        checkpoint.current
+    }
+
+    private var checkpoint = ParakeetCheckpointSwitch()
 
     private var asrManager: AsrManager?
     private let modelLoad = SingleFlight<Int>()
@@ -137,18 +146,19 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         }
         #if DEBUG
             if let modelLoadOverride {
+                // In flight like a real load, so a release can tell one is under way.
+                modelState = .downloading
                 asrManager = await modelLoadOverride()
-                if asrManager != nil {
-                    modelState = .loaded
-                    downloadProgress = 1
-                }
+                modelState = asrManager == nil ? .unloaded : .loaded
+                downloadProgress = asrManager == nil ? 0 : 1
                 return generation
             }
         #endif
         modelState = .downloading
         downloadProgress = 0
+        logger.info("Parakeet: loading the \(self.modelVersion.rawValue, privacy: .public) checkpoint")
         do {
-            let models = try await AsrModels.downloadAndLoad { [weak self] progress in
+            let models = try await AsrModels.downloadAndLoad(version: asrVersion) { [weak self] progress in
                 Task { @MainActor in self?.reportDownloadProgress(progress.fractionCompleted, generation: generation) }
             }
             modelState = .loading
@@ -183,6 +193,8 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     }
 
     package func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment] {
+        checkpoint.beginDecode()
+        defer { if checkpoint.endDecode() { releaseOtherCheckpoint() } }
         try await ensureModel()
         await ensureVocabularyConfiguration()
 
@@ -213,6 +225,8 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     /// partial/final caption. Each call gets a fresh decoder state so callers
     /// can be stateless across VAD segments.
     package func transcribeSamples(_ samples: [Float]) async throws -> String {
+        checkpoint.beginDecode()
+        defer { if checkpoint.endDecode() { releaseOtherCheckpoint() } }
         try await ensureModel()
         let result = try await decodeSamples(samples)
         return result.text.trimmingCharacters(in: .whitespaces)
@@ -294,6 +308,12 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
             onDisk: Bool, download: @escaping @MainActor (@escaping @MainActor (Double) -> Void) async throws -> Void,
         ) {
             modelDownloadOverride = (onDisk, download)
+        }
+
+        /// Replaces only the file decode, so `ensureModel()` still goes through
+        /// the model load (itself replaceable with `installModelManagerForTesting`).
+        func installFileTranscriptionForTesting(_ file: @escaping (URL) async throws -> ASRResult) {
+            fileTranscriptionOverride = file
         }
 
         /// Installs the final ASR decode boundary for focused lifecycle tests. It
@@ -527,6 +547,28 @@ extension ParakeetEngine {
     }
 }
 
+// MARK: - Checkpoint
+
+extension ParakeetEngine {
+    private var asrVersion: AsrModelVersion {
+        switch modelVersion {
+        case .v3: .v3
+        case .ultra: .ultra
+        }
+    }
+
+    /// Unchanged → no-op. A switch waits for running decodes (`ParakeetCheckpointSwitch`),
+    /// then releases the other checkpoint's model or preload; its files stay in FluidAudio's cache.
+    package func applyModelVersion(_ version: ParakeetModelSetting) {
+        if checkpoint.request(version) { releaseOtherCheckpoint() }
+    }
+
+    private func releaseOtherCheckpoint() {
+        guard asrManager != nil || modelState != .unloaded else { return }
+        releaseModel()
+    }
+}
+
 // MARK: - Download without load
 
 extension ParakeetEngine {
@@ -568,7 +610,7 @@ extension ParakeetEngine {
         #if DEBUG
             if let modelDownloadOverride { return modelDownloadOverride.onDisk }
         #endif
-        return AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(), version: .v3)
+        return AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: asrVersion), version: asrVersion)
     }
 
     private func downloadModels(_ report: @escaping @MainActor (Double) -> Void) async throws {
@@ -578,7 +620,7 @@ extension ParakeetEngine {
                 return
             }
         #endif
-        _ = try await AsrModels.download { progress in
+        _ = try await AsrModels.download(version: asrVersion) { progress in
             Task { @MainActor in report(progress.fractionCompleted) }
         }
     }

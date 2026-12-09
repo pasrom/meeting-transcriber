@@ -503,6 +503,12 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(parakeetLanguage, forKey: "parakeetLanguage") }
     }
 
+    /// Parakeet checkpoint (see `ParakeetModelSetting`). Default `.v3`; an
+    /// unknown stored value falls back to it too.
+    package var parakeetModel: ParakeetModelSetting {
+        didSet { defaults.set(parakeetModel.rawValue, forKey: "parakeetModel") }
+    }
+
     package private(set) var customVocabularyPath: String {
         didSet { defaults.set(customVocabularyPath, forKey: "customVocabularyPath") }
     }
@@ -1127,6 +1133,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         let storedWhisperLanguage = defaults.object(forKey: "whisperLanguage") as? String ?? "de"
         whisperLanguage = storedWhisperLanguage
         parakeetLanguage = defaults.object(forKey: "parakeetLanguage") as? String ?? ""
+        parakeetModel = defaults.string(forKey: "parakeetModel").flatMap(ParakeetModelSetting.init(rawValue:)) ?? .v3
         cohereModel = defaults.string(forKey: "cohereModel").flatMap(CohereModelVariant.init(rawValue:)) ?? .nano
         if let stored = defaults.string(forKey: "cohereLanguage") {
             cohereLanguage = stored
