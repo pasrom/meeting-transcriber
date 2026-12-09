@@ -85,7 +85,7 @@ struct TranscriptionSettingsView: View {
         Section("Transcription") {
             enginePicker
             whisperKitPickers
-            parakeetLanguagePicker
+            ParakeetPickers(settings: settings)
             engineStatusView
             Toggle("Unload models when idle", isOn: $settings.unloadModelsWhenIdle)
                 .accessibilityIdentifier(A11yID.unloadModelsWhenIdleToggle)
@@ -136,17 +136,6 @@ struct TranscriptionSettingsView: View {
 
         if settings.whisperKitCustomModelEnabled {
             customWhisperKitModelFields
-        }
-    }
-
-    @ViewBuilder
-    private var parakeetLanguagePicker: some View { // swiftlint:disable:this attributes
-        if settings.transcriptionEngine == .parakeet {
-            Picker("Language", selection: $settings.parakeetLanguage) {
-                ForEach(PickerLanguages.parakeet, id: \.code) { lang in
-                    Text(lang.label).tag(lang.code)
-                }
-            }
         }
     }
 
