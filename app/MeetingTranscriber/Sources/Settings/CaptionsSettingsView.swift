@@ -31,6 +31,7 @@ struct CaptionsSettingsView: View {
         Section("Caption overlay") {
             captionOverlayToggle
             captionSizePicker
+            CaptionStyleSettings(settings: settings)
             Self.footnote(Self.overlayHelp)
         }
         Section("Save captions") {
