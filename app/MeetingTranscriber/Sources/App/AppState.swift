@@ -213,6 +213,7 @@ final class AppState {
         )
         pipeline.activate { [weak self] in self?.engines.activeTranscriptionEngine }
         watching.activate { [weak self] in self?.engines.syncEngineSettings() }
+        observeLiveCaptionsStyle()
         engines.activateModelLifetime(
             queue: { [weak self] in self?.pipeline.queue },
             isRecording: { [weak self] in self?.keepsEngineForCaptions == true },
@@ -234,6 +235,19 @@ final class AppState {
             // entry point, not here: tests construct `AppState` too, and those
             // steps touch the user's diagnostics folder and spawn `log stream`.
         #endif
+    }
+
+    /// Keeps `liveCaptions.style` in sync with `settings.liveCaptionsStyle` from
+    /// launch and across every live edit. `withObservationTracking` is one-shot,
+    /// so each firing re-arms after applying the new style.
+    private func observeLiveCaptionsStyle() {
+        liveCaptions.style = withObservationTracking {
+            settings.liveCaptionsStyle
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.observeLiveCaptionsStyle()
+            }
+        }
     }
 
     #if !APPSTORE

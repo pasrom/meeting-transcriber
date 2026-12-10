@@ -60,6 +60,11 @@ import Core
                 liveTranscriptionEnabled: liveTranscriptionEnabled,
                 liveCaptionsOverlayEnabled: liveCaptionsOverlayEnabled,
                 liveCaptionsSize: liveCaptionsSize.rawValue,
+                liveCaptionsTheme: liveCaptionsTheme.rawValue,
+                liveCaptionsFontDesign: liveCaptionsFontDesign.rawValue,
+                liveCaptionsBackgroundOpacity: liveCaptionsBackgroundOpacity,
+                liveCaptionsShowsSpeakerNames: liveCaptionsShowsSpeakerNames,
+                liveCaptionsShowsEngine: liveCaptionsShowsEngine,
                 liveTranscriptFileEnabled: liveTranscriptFileEnabled,
                 asymmetricSilenceWarningSeconds: asymmetricSilenceWarningSeconds,
             )
