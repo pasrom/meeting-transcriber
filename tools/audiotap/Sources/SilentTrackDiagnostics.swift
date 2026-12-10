@@ -29,6 +29,10 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
         /// Nil when there is no aggregate to ask about, which is every probe
         /// taken while no tap is installed.
         let device: AggregateRunState?
+        /// The helpers the tap left out, empty unless the probe asked about
+        /// them and there were any (issue #1096). Never part of `processes`:
+        /// see `DroppedHelperState` for why the watchdog must not see them.
+        var droppedHelpers: [DroppedHelperState] = []
     }
 
     typealias Probe = @Sendable ([TappedProcess], AudioObjectID) -> ProbeSnapshot
@@ -65,6 +69,14 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
     )
     private let probe: Probe
     private let sink: Sink
+
+    /// The helpers `ChromiumHelperFilter` left out of this capture's tap, the
+    /// same for every tap the capture builds, since a restart taps the same pids.
+    let droppedHelpers: [DroppedHelper]
+
+    typealias DroppedHelperProbe = @Sendable ([DroppedHelper]) -> [DroppedHelperState]
+
+    private let droppedHelperProbe: DroppedHelperProbe
 
     /// The observer and the in-flight flag, behind one lock. Scoped access
     /// rather than a queue hop because `observe` is called from the IOProc's
@@ -125,10 +137,14 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
         probe: @escaping Probe = SilentTrackDiagnostics.readAll,
         sink: @escaping Sink,
         delayedWork: DelayedWork? = nil,
+        droppedHelpers: [DroppedHelper] = [],
+        droppedHelperProbe: @escaping DroppedHelperProbe = { DroppedHelperState.readAll($0) },
     ) {
         self.probe = probe
         self.sink = sink
         self.delayedWork = delayedWork
+        self.droppedHelpers = droppedHelpers
+        self.droppedHelperProbe = droppedHelperProbe
     }
 
     /// Arm one probe per offset, replacing anything a previous attempt armed.
@@ -170,7 +186,7 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
                         then(offset, snapshot)
                     }
                 }
-                probeAsync(processes, aggregateID: aggregateID, reason: reason, then: hook)
+                probeAsync(processes, aggregateID: aggregateID, reason: reason, readDroppedHelpers: true, then: hook)
             })
         }
         armedNoBufferProbes = items.map(\.1)
@@ -395,12 +411,17 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
     /// caller owns the skip line `Outcome` asks for. `then` hears the snapshot
     /// on the diagnostics queue after the sink, and is how the watchdog acts on
     /// the same read the log shows rather than taking a second one.
+    ///
+    /// `readDroppedHelpers` adds the left-out helpers to the snapshot. Only
+    /// the probes taken while the track is not delivering signal ask: at start
+    /// and at stop nothing is expected to render (`NoFirstBufferProbeSchedule`).
     @discardableResult
     func probeAsync(
         _ processes: [TappedProcess],
         aggregateID: AudioObjectID,
         reason: String,
         reportToSink: Bool = true,
+        readDroppedHelpers: Bool = false,
         then: (@Sendable (ProbeSnapshot) -> Void)? = nil,
     ) -> Bool {
         let started = state.withLock { state -> Bool in
@@ -421,8 +442,20 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
         // the block: with a weak reference the stop reading was lost almost every
         // time. Holding self here costs a queue, two closures and a lock until
         // the read returns, which is the same lifetime a wedged read already has.
+        let dropped = readDroppedHelpers ? droppedHelpers : []
         queue.async {
-            let snapshot = self.probe(processes, aggregateID)
+            var snapshot = self.probe(processes, aggregateID)
+            // Before the guard is cleared, so a read wedged on a helper is
+            // covered by it just as one wedged on a tapped process is. Also
+            // before `then`, so the no-first-buffer decision the watchdog takes
+            // through it waits on these reads. Acceptable: per helper they are
+            // one `proc_name`, one pid translation and, only for a helper with
+            // a process object, one `isRunningOutput` read, and a wedged read
+            // holds that decision back the same way a wedged tapped-process
+            // read already does.
+            if !dropped.isEmpty {
+                snapshot.droppedHelpers = self.droppedHelperProbe(dropped)
+            }
             // Cleared as soon as the read is back, before the sink hears of it,
             // so the guard means exactly what `Outcome.skipped` says: a read
             // still inside coreaudiod, never a line still being written. A

@@ -100,49 +100,71 @@ public enum ChromiumHelperFilter {
         return String(match.dropFirst(prefix.count))
     }
 
+    /// What a selection keeps in the tap, the helpers it leaves out, which the
+    /// capture's silent-track probes read without tapping them (issue #1096),
+    /// and the renderers it keeps, which the tap log line names.
+    public struct Selection: Equatable, Sendable {
+        public let kept: [pid_t]
+        public let dropped: [DroppedHelper]
+        public let keptRenderers: [pid_t]
+
+        public init(kept: [pid_t], dropped: [DroppedHelper] = [], keptRenderers: [pid_t] = []) {
+            self.kept = kept
+            self.dropped = dropped
+            self.keptRenderers = keptRenderers
+        }
+    }
+
     /// `pids` with every Chromium child other than the audio service removed,
     /// and other than the renderers when `includeRenderers` is set, in the
     /// original order, plus what was removed and which renderers were kept.
     /// Unchanged when no audio service is among them.
+    ///
+    /// Each process's arguments are asked for once, so the role a left-out
+    /// helper carries is the argv the selection used; its name is read here
+    /// too, which is what a later probe checks a reused pid against.
     static func select(
         _ pids: [pid_t],
         includeRenderers: Bool = false,
         arguments: (pid_t) -> [String],
-    ) -> (kept: [pid_t], dropped: [pid_t], keptRenderers: [pid_t]) {
-        let roles = pids.map { (pid: $0, role: role(of: arguments($0))) }
-        guard roles.contains(where: { $0.role == .audioService }) else {
-            return (kept: pids, dropped: [], keptRenderers: [])
+        name: (pid_t) -> String = { getExecutableName(pid: $0) },
+    ) -> Selection {
+        let processes = pids.map { pid in
+            let argv = arguments(pid)
+            return (pid: pid, argv: argv, role: role(of: argv))
         }
-        var selection: (kept: [pid_t], dropped: [pid_t], keptRenderers: [pid_t]) = ([], [], [])
-        for (pid, role) in roles {
+        guard processes.contains(where: { $0.role == .audioService }) else {
+            return Selection(kept: pids)
+        }
+        var kept: [pid_t] = []
+        var dropped: [DroppedHelper] = []
+        var keptRenderers: [pid_t] = []
+        for (pid, argv, role) in processes {
             switch role {
             case .notAChild, .audioService:
-                selection.kept.append(pid)
+                kept.append(pid)
 
             case .renderer where includeRenderers:
-                selection.kept.append(pid)
-                selection.keptRenderers.append(pid)
+                kept.append(pid)
+                keptRenderers.append(pid)
 
             case .renderer, .otherChild:
-                selection.dropped.append(pid)
+                dropped.append(DroppedHelper(pid: pid, name: name(pid), role: roleLabel(of: argv)))
             }
         }
-        return selection
+        return Selection(kept: kept, dropped: dropped, keptRenderers: keptRenderers)
     }
 
     /// The live form of `select`, reading each process's arguments from the
     /// kernel and logging what it drops, and the renderers it keeps, at the
     /// same level as the tap summary, so a silent-track report shows which
     /// helpers the tap did and did not cover.
-    public static func audioRelevantPIDs(_ pids: [pid_t], includeRenderers: Bool = false) -> [pid_t] {
-        // Read once, so the roles the line names are the argv the selection used.
-        let argv = Dictionary(uniqueKeysWithValues: Set(pids).map { ($0, ProcessArguments.live($0)) })
-        let arguments: (pid_t) -> [String] = { argv[$0] ?? [] }
-        let selection = select(pids, includeRenderers: includeRenderers, arguments: arguments)
-        for line in logLines(for: selection, arguments: arguments) {
+    public static func tapSelection(_ pids: [pid_t], includeRenderers: Bool = false) -> Selection {
+        let selection = select(pids, includeRenderers: includeRenderers, arguments: ProcessArguments.live)
+        for line in logLines(for: selection) {
             logger.info("App audio tap: \(line, privacy: .public)")
         }
-        return selection.kept
+        return selection
     }
 
     /// The tap log lines' text, none when the selection changed nothing. Each
@@ -156,13 +178,15 @@ public enum ChromiumHelperFilter {
     /// helpers go out in lines of their own (numbered when there are several)
     /// and the kept renderers in lines of their own, so a long left-out list
     /// cannot push them out of the log. Bounded: this runs once per tap selection.
+    ///
+    /// A left-out helper is named as `select` read it; `name` reads the kept
+    /// renderers', which the selection keeps only as pids.
     static func logLines(
-        for selection: (kept: [pid_t], dropped: [pid_t], keptRenderers: [pid_t]),
-        arguments: (pid_t) -> [String],
+        for selection: Selection,
         name: (pid_t) -> String = { getExecutableName(pid: $0) },
     ) -> [String] {
         let lead = "tapping the Chromium audio service, "
-        let dropped = selection.dropped.map { pid in "\(pidLabel(name(pid), pid)) \(roleLabel(of: arguments(pid)) ?? "?")" }
+        let dropped = selection.dropped.map { "\(pidLabel($0.name, $0.pid)) \($0.role ?? "?")" }
         let kept = selection.keptRenderers.map { pidLabel(name($0), $0) }
         let leaving = "leaving out \(dropped.count) other helper(s)"
         let keeping = "keeping \(kept.count) renderer(s)"

@@ -55,19 +55,19 @@ final class ChromiumHelperFilterTests: XCTestCase {
         // The measured failing set of #791: root + audio + video capture.
         let selection = ChromiumHelperFilter.select([100, 200, 300], arguments: cometArguments)
         XCTAssertEqual(selection.kept, [100, 200], "the video-capture service must not be in the tap")
-        XCTAssertEqual(selection.dropped, [300])
+        XCTAssertEqual(selection.dropped.map(\.pid), [300])
     }
 
     func testKeepsOnlyRootAndAudioServiceFromTheWholeHelperTree() {
         let selection = ChromiumHelperFilter.select([100, 400, 300, 200, 500], arguments: cometArguments)
         XCTAssertEqual(selection.kept, [100, 200], "order is the caller's: the root stays first for the aggregate name tag")
-        XCTAssertEqual(selection.dropped, [400, 300, 500])
+        XCTAssertEqual(selection.dropped.map(\.pid), [400, 300, 500])
     }
 
     func testOptedInRendererStaysBesideAudioServiceButVideoAndGPUDrop() {
         let selection = ChromiumHelperFilter.select([100, 400, 300, 200, 500], includeRenderers: true, arguments: cometArguments)
         XCTAssertEqual(selection.kept, [100, 400, 200])
-        XCTAssertEqual(selection.dropped, [300, 500])
+        XCTAssertEqual(selection.dropped.map(\.pid), [300, 500])
         XCTAssertEqual(selection.keptRenderers, [400], "the kept renderers are what the tap log line names")
     }
 
@@ -98,7 +98,7 @@ final class ChromiumHelperFilterTests: XCTestCase {
         // stays, even though an audio service was found.
         let selection = ChromiumHelperFilter.select([100, 200, 300, 999], arguments: cometArguments)
         XCTAssertEqual(selection.kept, [100, 200, 999])
-        XCTAssertEqual(selection.dropped, [300])
+        XCTAssertEqual(selection.dropped.map(\.pid), [300])
     }
 
     func testKeepsANativeModuleHostNextToTheAudioService() {
@@ -109,7 +109,7 @@ final class ChromiumHelperFilterTests: XCTestCase {
         tree[600] = ["Microsoft Teams ModuleHost", "--process_type=native_module", "--module_name=SlimCore"]
         let selection = ChromiumHelperFilter.select([100, 200, 300, 600]) { tree[$0] ?? [] }
         XCTAssertEqual(selection.kept, [100, 200, 600])
-        XCTAssertEqual(selection.dropped, [300])
+        XCTAssertEqual(selection.dropped.map(\.pid), [300])
     }
 
     func testKeepsEveryAudioServiceWhenThereAreSeveral() {
@@ -160,9 +160,9 @@ final class ChromiumHelperFilterTests: XCTestCase {
     }
 
     func testTheLogLineNamesEachLeftOutHelperWithItsRole() {
-        let selection = ChromiumHelperFilter.select([100, 200, 300, 400, 500], arguments: cometArguments)
+        let selection = ChromiumHelperFilter.select([100, 200, 300, 400, 500], arguments: cometArguments) { "Helper\($0)" }
         XCTAssertEqual(
-            ChromiumHelperFilter.logLines(for: selection, arguments: cometArguments) { "Helper\($0)" },
+            ChromiumHelperFilter.logLines(for: selection) { "Helper\($0)" },
             [
                 "tapping the Chromium audio service, leaving out 3 other helper(s) [Helper300(300) "
                     + "utility/video_capture.mojom.VideoCaptureService, Helper400(400) renderer, Helper500(500) gpu-process]",
@@ -173,9 +173,9 @@ final class ChromiumHelperFilterTests: XCTestCase {
     func testTheLogLineStillNamesTheRenderersItKeeps() {
         let selection = ChromiumHelperFilter.select(
             [100, 200, 300, 400], includeRenderers: true, arguments: cometArguments,
-        )
+        ) { "Helper\($0)" }
         XCTAssertEqual(
-            ChromiumHelperFilter.logLines(for: selection, arguments: cometArguments) { "Helper\($0)" },
+            ChromiumHelperFilter.logLines(for: selection) { "Helper\($0)" },
             [
                 "tapping the Chromium audio service, leaving out 1 other helper(s) "
                     + "[Helper300(300) utility/video_capture.mojom.VideoCaptureService], keeping 1 renderer(s) [Helper400(400)]",
@@ -183,9 +183,19 @@ final class ChromiumHelperFilterTests: XCTestCase {
         )
     }
 
+    /// The left-out helpers carry the name and role read when the selection
+    /// was made, which is what the probes check a reused pid against and name.
+    func testEachLeftOutHelperCarriesItsNameAndRole() {
+        let selection = ChromiumHelperFilter.select([100, 200, 300, 400], arguments: cometArguments) { "Helper\($0)" }
+        XCTAssertEqual(selection.dropped, [
+            DroppedHelper(pid: 300, name: "Helper300", role: "utility/video_capture.mojom.VideoCaptureService"),
+            DroppedHelper(pid: 400, name: "Helper400", role: "renderer"),
+        ])
+    }
+
     func testNoLogLineWhenTheSelectionChangedNothing() {
-        let selection = ChromiumHelperFilter.select([100, 400], arguments: cometArguments)
-        XCTAssertEqual(ChromiumHelperFilter.logLines(for: selection, arguments: cometArguments) { "Helper\($0)" }, [])
+        let selection = ChromiumHelperFilter.select([100, 400], arguments: cometArguments) { "Helper\($0)" }
+        XCTAssertEqual(ChromiumHelperFilter.logLines(for: selection) { "Helper\($0)" }, [])
     }
 
     /// The unified log cuts after 1015 UTF-8 bytes across the call's
@@ -216,8 +226,10 @@ final class ChromiumHelperFilterTests: XCTestCase {
             tree[pid] = ["Helper", "--type=\(type)"]
         }
         let pids = [100, 200] + (includeRenderers ? [400] : []) + helpers
-        let selection = ChromiumHelperFilter.select(pids, includeRenderers: includeRenderers) { tree[$0] ?? [] }
-        return ChromiumHelperFilter.logLines(for: selection, arguments: { tree[$0] ?? [] }, name: { _ in name })
+        let selection = ChromiumHelperFilter.select(
+            pids, includeRenderers: includeRenderers, arguments: { tree[$0] ?? [] }, name: { _ in name },
+        )
+        return ChromiumHelperFilter.logLines(for: selection) { _ in name }
     }
 
     /// The limit is in UTF-8 bytes, and Feishu/Lark helper names can be CJK,
@@ -253,7 +265,7 @@ final class ChromiumHelperFilterTests: XCTestCase {
         XCTAssertFalse(lines.dropLast().contains { $0.contains("keeping") })
     }
 
-    // MARK: - audioRelevantPIDs, the live form
+    // MARK: - tapSelection, the live form
 
     /// Children whose argv carries the given Chromium flags after `bash -c`'s
     /// script, returned once the kernel reports exactly those argvs. `bash`
@@ -299,18 +311,21 @@ final class ChromiumHelperFilterTests: XCTestCase {
             ["--type=renderer"],
             ["--type=gpu-process"],
         ])
-        let (audio, renderer) = (children[0], children[1])
+        let (audio, renderer, gpu) = (children[0], children[1], children[2])
         let pids = [getpid()] + children
+        // Each left-out helper with the name and role read from the live process.
+        let leftOutRenderer = DroppedHelper(pid: renderer, name: "bash", role: "renderer")
+        let leftOutGPU = DroppedHelper(pid: gpu, name: "bash", role: "gpu-process")
 
         XCTAssertEqual(
-            ChromiumHelperFilter.audioRelevantPIDs(pids, includeRenderers: true),
-            [getpid(), audio, renderer],
+            ChromiumHelperFilter.tapSelection(pids, includeRenderers: true),
+            .init(kept: [getpid(), audio, renderer], dropped: [leftOutGPU], keptRenderers: [renderer]),
             "with the opt-in the renderer must stay beside the audio service",
         )
         XCTAssertEqual(
-            ChromiumHelperFilter.audioRelevantPIDs(pids),
-            [getpid(), audio],
-            "without it the renderer goes like any other helper",
+            ChromiumHelperFilter.tapSelection(pids),
+            .init(kept: [getpid(), audio], dropped: [leftOutRenderer, leftOutGPU]),
+            "without it the renderer goes like any other helper, and what goes is handed on for the probes",
         )
     }
 

@@ -24,6 +24,12 @@ public struct AudioCaptureConfiguration: Sendable {
     /// when `appOutputURL` is nil.
     public let pids: [pid_t]
 
+    /// The helpers `ChromiumHelperFilter` left out of `pids`. Not tapped: the
+    /// probes taken while the app track carries nothing read whether any of
+    /// them renders, which is how a report names the helper the tap missed
+    /// (issue #1096). Empty for every app the filter left alone.
+    public let droppedHelpers: [DroppedHelper]
+
     /// Where to write the app-audio track, or nil to open no process tap at
     /// all. Nil is the microphone-only shape: the session then has exactly one
     /// channel, so a mic failure is terminal rather than the degradation it is
@@ -89,6 +95,7 @@ public struct AudioCaptureConfiguration: Sendable {
         micOutputURL: URL?,
         sampleRate: Int,
         channels: Int,
+        droppedHelpers: [DroppedHelper] = [],
         micDeviceUID: String? = nil,
         debugLogging: Bool = false,
         silentTrackWatchdog: Bool = false,
@@ -97,6 +104,7 @@ public struct AudioCaptureConfiguration: Sendable {
         micStartsMuted: Bool = false,
     ) {
         self.pids = pids
+        self.droppedHelpers = droppedHelpers
         self.appOutputURL = appOutputURL
         self.micOutputURL = micOutputURL
         self.sampleRate = sampleRate

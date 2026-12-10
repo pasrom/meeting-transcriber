@@ -6,14 +6,16 @@ import Foundation
 /// to keep that file under the line cap. A clean seam: both functions are
 /// static, touch no recorder state, and are tested on their own.
 extension DualSourceRecorder {
-    /// Resolve the PID set to tap for a meeting-matched root PID.
+    /// Resolve the PID set to tap for a meeting-matched root PID, plus the
+    /// helpers the selection left out, which the capture reads but does not
+    /// tap (issue #1096).
     ///
-    /// Returns `[rootPID]` alone when the running-application bundle URL is
+    /// Taps `[rootPID]` alone when the running-application bundle URL is
     /// unavailable (command-line tool, detached process) or enumeration
-    /// finds no PIDs under it. Otherwise returns every PID under the bundle,
+    /// finds no PIDs under it. Otherwise taps every PID under the bundle,
     /// prepending the root if enumeration somehow missed it — order matters
     /// for the aggregate device's cosmetic name tag (root first).
-    static func resolveTapPIDs(rootPID: pid_t) -> [pid_t] {
+    static func resolveTapPIDs(rootPID: pid_t) -> ChromiumHelperFilter.Selection {
         let app = NSRunningApplication(processIdentifier: rootPID)
         return resolveTapPIDs(
             rootPID: rootPID,
@@ -22,7 +24,7 @@ extension DualSourceRecorder {
             enumerate: ProcessTreeEnumerator.pidsRooted(in:),
             // Safari's audio runs in WebKit XPC outside Safari.app — see ProcessResponsibility.tapPIDs.
             widen: { ProcessResponsibility.tapPIDs(rootPID: rootPID, bundleDerived: $0) },
-            select: ChromiumHelperFilter.audioRelevantPIDs,
+            select: ChromiumHelperFilter.tapSelection,
         )
     }
 
@@ -42,9 +44,9 @@ extension DualSourceRecorder {
         bundleIdentifier: String? = nil,
         enumerate: (URL) -> [pid_t],
         widen: ([pid_t]) -> [pid_t] = \.self,
-        select: ([pid_t], Bool) -> [pid_t] = { pids, _ in pids },
-    ) -> [pid_t] {
-        guard let bundleURL else { return [rootPID] }
+        select: ([pid_t], Bool) -> ChromiumHelperFilter.Selection = { pids, _ in .init(kept: pids) },
+    ) -> ChromiumHelperFilter.Selection {
+        guard let bundleURL else { return .init(kept: [rootPID]) }
         let enumerated = enumerate(bundleURL)
         // Empty `enumerated` needs no guard: it falls through to `[rootPID] + []`, the root alone.
         let bundleDerived = enumerated.contains(rootPID) ? enumerated : [rootPID] + enumerated

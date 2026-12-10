@@ -111,6 +111,13 @@ extension DualSourceRecorder {
         return floats
     }
 
+    /// Downmix interleaved multi-channel audio to mono. Passthrough if already
+    /// mono. Delegates to the AudioTapLib implementation so the averaging logic
+    /// lives once (the capture-time resampler uses the same function).
+    nonisolated static func downmixToMono(_ samples: [Float], channels: Int) -> [Float] {
+        AudioTapLib.downmixToMono(samples, channels: channels)
+    }
+
     /// Convert a finished `AudioCaptureResult` (raw app `.tmp` + optional mic
     /// WAV) into a mixed 16 kHz `RecordingResult`: cross-check the rate, downmix
     /// + resample the app track, load the mic track, then mix or fall back to a

@@ -300,6 +300,7 @@ public class AudioCaptureSession {
             debugLogging: config.debugLogging,
             liveSink: config.appLiveSink,
             attemptBody: attemptBody,
+            droppedHelpers: config.droppedHelpers,
             silentTrackWatchdog: config.silentTrackWatchdog,
         )
     }
