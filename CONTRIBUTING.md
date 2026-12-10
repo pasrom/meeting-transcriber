@@ -88,6 +88,23 @@ origin/<your-branch>` instead of pushing again.
 
 The project includes a [`CLAUDE.md`](CLAUDE.md) with project rules and a router to the architecture docs. If you use [Claude Code](https://docs.anthropic.com/en/docs/claude-code), we recommend the [`/git-workflow` skill](https://github.com/pasrom/dotclaude/blob/main/skills/git-workflow/SKILL.md) for commit creation — install it via the [dotclaude](https://github.com/pasrom/dotclaude) collection.
 
+Recommended, not required: before opening a PR, have the change reviewed by a
+session that did not write it. A fresh session does not share the assumptions
+the writing session made. If you can, run this pass on a different model from
+the one that wrote the change, or on a stronger one: a different model tends to
+miss different things. Ask it to look for:
+
+- correctness bugs in the diff;
+- tests that still pass when the line that wires the change into the app is
+  replaced by a constant (see [Tests](#tests));
+- docs that no longer match the changed behaviour.
+
+If you run such a pass, check each finding against the code before you act on
+it: a reviewing model sometimes reports problems that are not there. Apply the
+findings that hold, or say in the PR why you left one of them out; a finding
+that does not hold needs no mention. List the reviewing model in the PR as
+[Hygiene](#hygiene) asks.
+
 ### Tests
 
 All new features and bug fixes must include tests. Run the full test suite before submitting:
