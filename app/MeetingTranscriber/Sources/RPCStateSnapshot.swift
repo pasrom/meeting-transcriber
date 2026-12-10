@@ -410,14 +410,20 @@
                 let liveCaptionsOverlayEnabled: Bool
                 /// `LiveCaptionsSize` raw value ("small" | "medium" | "large").
                 let liveCaptionsSize: String
+                /// `LiveCaptionsTheme` & `LiveCaptionsFontDesign` raw values and bar style toggles.
+                let liveCaptionsTheme: String
+                let liveCaptionsFontDesign: String
+                let liveCaptionsBackgroundOpacity: Double
+                let liveCaptionsShowsSpeakerNames: Bool
+                let liveCaptionsShowsEngine: Bool
                 let liveTranscriptFileEnabled: Bool
                 let asymmetricSilenceWarningSeconds: Double
 
                 static let empty = Self(
-                    endGraceSeconds: 0, noMic: false, recordOnly: false,
-                    micDeviceUID: "", micName: "", perChannelIndicatorEnabled: false,
-                    liveTranscriptionEnabled: false, liveCaptionsOverlayEnabled: false,
-                    liveCaptionsSize: "", liveTranscriptFileEnabled: false, asymmetricSilenceWarningSeconds: 0,
+                    endGraceSeconds: 0, noMic: false, recordOnly: false, micDeviceUID: "", micName: "", perChannelIndicatorEnabled: false,
+                    liveTranscriptionEnabled: false, liveCaptionsOverlayEnabled: false, liveCaptionsSize: "", liveCaptionsTheme: "", liveCaptionsFontDesign: "",
+                    liveCaptionsBackgroundOpacity: 0, liveCaptionsShowsSpeakerNames: false, liveCaptionsShowsEngine: false,
+                    liveTranscriptFileEnabled: false, asymmetricSilenceWarningSeconds: 0,
                 )
             }
 

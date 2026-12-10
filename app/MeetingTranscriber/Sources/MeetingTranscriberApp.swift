@@ -284,6 +284,9 @@ struct MeetingTranscriberApp: App {
         .onChange(of: appState.settings.liveCaptionsSize) { _, size in
             captionsWindow?.apply(size: size)
         }
+        .onChange(of: appState.settings.liveCaptionsStyle, initial: true) { _, style in
+            appState.liveCaptions.style = style
+        }
     }
 
     // MARK: - Windows
