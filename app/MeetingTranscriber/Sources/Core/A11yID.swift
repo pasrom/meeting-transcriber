@@ -141,6 +141,7 @@ package enum A11yID {
     package static let includeFullTranscriptToggle = "includeFullTranscriptToggle"
     package static let saveRawTranscriptToggle = "saveRawTranscriptToggle"
     package static let useAITitleForFilenamesToggle = "useAITitleForFilenamesToggle"
+    package static let addFrontmatterToNotesToggle = "addFrontmatterToNotesToggle"
     package static let openAIAPIKeyField = "openAIAPIKeyField"
     package static let openAIEndpointField = "openAIEndpointField"
     package static let openAIModelField = "openAIModelField"

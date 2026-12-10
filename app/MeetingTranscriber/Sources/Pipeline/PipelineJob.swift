@@ -284,6 +284,12 @@ package struct PipelineJob: Identifiable, Codable {
     // See `includeFullTranscriptInProtocol`.
     // swiftlint:disable:next discouraged_optional_boolean
     var useAITitleForFilenames: Bool?
+    // See `includeFullTranscriptInProtocol`.
+    // swiftlint:disable:next discouraged_optional_boolean
+    var addFrontmatterToNotes: Bool?
+    /// Whether the saved notes start with a block the app wrote. The setting
+    /// alone does not say: with no key known there is no block.
+    var notesHaveFrontmatter: Bool? // swiftlint:disable:this discouraged_optional_boolean
     /// The template this job's meeting notes are made from, captured by name
     /// when the job enters the queue; the file's text is read only when the
     /// notes are generated. Nil for a job from a snapshot written before
@@ -439,6 +445,8 @@ package struct PipelineJob: Identifiable, Codable {
         saveRawTranscriptSeparately: Bool? = nil,
         // swiftlint:disable:next discouraged_optional_boolean
         useAITitleForFilenames: Bool? = nil,
+        // swiftlint:disable:next discouraged_optional_boolean
+        addFrontmatterToNotes: Bool? = nil,
         protocolTemplate: ProtocolTemplateID? = nil,
     ) {
         self.id = UUID()
@@ -463,6 +471,7 @@ package struct PipelineJob: Identifiable, Codable {
         self.includeFullTranscriptInProtocol = includeFullTranscriptInProtocol
         self.saveRawTranscriptSeparately = saveRawTranscriptSeparately
         self.useAITitleForFilenames = useAITitleForFilenames
+        self.addFrontmatterToNotes = addFrontmatterToNotes
         self.protocolTemplate = protocolTemplate
         self.usedDiarizerMode = nil
         self.autoSkipNaming = autoSkipNaming

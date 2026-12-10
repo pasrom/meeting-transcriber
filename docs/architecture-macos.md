@@ -329,6 +329,7 @@ belongs lower, or the part that needs it belongs higher.
 | `PipelineQueue.swift` | Decouples recording from post-processing, sequential job pipeline |
 | `PipelineQueue+Stages.swift` | Per-stage job processing (transcribe → diarize → naming → protocol), split out of `PipelineQueue` (line-cap) |
 | `ArtifactRenamePlan.swift` | Plans the rename of one job's on-disk artifacts from one stem to another (the "use the AI title for filenames" feature); pure, so the decisions are tested without a queue |
+| `MeetingNotesFrontmatter.swift` | The YAML block "Add YAML frontmatter" puts above the local notes: builds it from the job and strips it again for a Notion retry |
 | `PipelineQueue+Notion.swift` | Optional Notion export step and page tracking for protocol retries and re-exports |
 | `NotionClient.swift` | Notion API client: page create and re-export, schema checks, request batching within Notion's limits, 429 backoff |
 | `NotionModels.swift` | Request and response types for the Notion API |
@@ -922,6 +923,11 @@ prefix scan, because a bare-title stem is a prefix of other jobs' stems. A title
 is taken only if none of its artifacts exist, otherwise `_<shortID>` is
 appended, and nothing is overwritten. If any move fails, the ones already done
 are undone and the job keeps its old stem and paths.
+
+`AppSettings.addFrontmatterToNotes` (off by default, captured per job the same
+way) starts the local notes file with a YAML block of what the app knows about
+the meeting; what it leaves out and what Notion gets are in
+[pipeline.md](architecture/pipeline.md).
 
 The prompt is the job's meeting-notes template (built-in, or a Markdown file managed in Settings → Output); the rules, the title, the fallback warning and the migration of `protocol_prompt.md` are in [pipeline.md](architecture/pipeline.md).
 

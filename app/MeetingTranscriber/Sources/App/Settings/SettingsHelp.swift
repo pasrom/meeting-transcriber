@@ -127,6 +127,13 @@ enum SettingsHelp {
         template of your own, write sections with "##".
         """
 
+    static let addFrontmatterToNotes =
+        """
+        Starts the notes file with a YAML block for Obsidian, Dataview and similar tools: date, start time, \
+        duration in minutes, meeting app and named speakers. A value the app does not know is left out. The \
+        Notion page does not get it. A template of your own should not ask for frontmatter as well.
+        """
+
     static let customVocabulary =
         "Helps transcription recognize the names and terms listed in your vocabulary file."
 

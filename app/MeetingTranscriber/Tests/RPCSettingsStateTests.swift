@@ -373,7 +373,8 @@
                 "protocolGeneration.claudeBin",
                 "output.directory", "output.hasCustomDirectory", "output.hasCustomPrompt",
                 "output.includeFullTranscriptInProtocol", "output.saveRawTranscriptSeparately",
-                "output.useAITitleForFilenames", "output.compressKeptRecordings", "output.keepCombinedRecording",
+                "output.useAITitleForFilenames", "output.addFrontmatterToNotes",
+                "output.compressKeptRecordings", "output.keepCombinedRecording",
                 "diagnostics.verboseDiagnostics", "diagnostics.debugRPCEnabled",
                 "updates.checkForUpdates", "updates.includePreReleases",
             ]

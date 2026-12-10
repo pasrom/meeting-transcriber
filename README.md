@@ -300,6 +300,8 @@ In **Settings → Output**, both transcript options default to enabled for backw
 
 Disable both to retain only the generated meeting notes. The recording follows its own retention policy and is not deleted by either setting. To avoid data loss, a raw transcript is retained if meeting notes generation is disabled, fails, or the job ends with an error.
 
+**Add YAML frontmatter** (off by default) starts the local notes file with a YAML block that Obsidian, Dataview and similar tools can read: `date`, `start`, `duration_minutes`, `app` and `speakers`. The values come from the app, not the model, and a key the app does not know is left out (an imported file has no start time, for example). Notes made from a transcript you pick get no block, since the app knows none of the values. The Notion page does not get the block. If a template of your own asks the model for frontmatter, take that out, or the file has two blocks.
+
 **Meeting notes structure:** Summary, Participants, Topics Discussed, Decisions, Tasks (with responsible person, deadline, priority), Open Questions, and optionally the Full Transcript.
 
 ---
