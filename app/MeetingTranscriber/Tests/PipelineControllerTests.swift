@@ -263,6 +263,24 @@ final class PipelineControllerTests: XCTestCase {
         XCTAssertEqual(enqueuedJob()?.useAITitleForFilenames, false)
     }
 
+    func testAJobTakesTheFrontmatterSettingFromTheQueueTheControllerBuilds() throws {
+        let pc = makeController()
+        pc.activate { MockEngine() }
+        let queue = try XCTUnwrap(pc.makeQueue())
+
+        func enqueuedJob() -> PipelineJob? {
+            queue.enqueue(PipelineJob(
+                meetingTitle: "Weekly Sync", appName: "Teams",
+                mixPath: nil, appPath: nil, micPath: nil, micDelay: 0,
+            ))
+            return queue.jobs.last
+        }
+
+        XCTAssertEqual(enqueuedJob()?.addFrontmatterToNotes, false, "the setting is off by default")
+        settings.addFrontmatterToNotes = true
+        XCTAssertEqual(enqueuedJob()?.addFrontmatterToNotes, true)
+    }
+
     // MARK: - rebuild() double-processing guard
 
     func testRebuildSkippedWhileQueueIsProcessing() {

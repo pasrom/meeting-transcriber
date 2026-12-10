@@ -468,6 +468,8 @@ import Core
                 let saveRawTranscriptSeparately: Bool
                 /// Whether a job's files are named after the AI meeting title instead of the timestamped slug.
                 let useAITitleForFilenames: Bool
+                /// Whether the local notes file starts with a YAML block about the meeting.
+                let addFrontmatterToNotes: Bool
                 /// Whether finished recordings are converted to FLAC.
                 let compressKeptRecordings: Bool
                 /// Whether a finished two-track recording keeps its combined file.
@@ -476,7 +478,8 @@ import Core
                 static let empty = Self(
                     directory: nil, hasCustomDirectory: false, hasCustomPrompt: false,
                     includeFullTranscriptInProtocol: false, saveRawTranscriptSeparately: false,
-                    useAITitleForFilenames: false, compressKeptRecordings: false, keepCombinedRecording: true,
+                    useAITitleForFilenames: false, addFrontmatterToNotes: false,
+                    compressKeptRecordings: false, keepCombinedRecording: true,
                 )
             }
 

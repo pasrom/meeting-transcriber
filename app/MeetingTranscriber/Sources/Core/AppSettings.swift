@@ -805,6 +805,11 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(useAITitleForFilenames, forKey: "useAITitleForFilenames") }
     }
 
+    /// Write YAML frontmatter with what the app knows about the meeting above the notes in the local file.
+    package var addFrontmatterToNotes: Bool {
+        didSet { defaults.set(addFrontmatterToNotes, forKey: "addFrontmatterToNotes") }
+    }
+
     /// Delete the audio the app recorded and moved into the output folder once
     /// its outputs are written and `recordingRetentionDays` have passed since
     /// the recording date. Off by default; imports are never touched.
@@ -1197,6 +1202,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         includeFullTranscriptInProtocol = defaults.bool(forKey: "includeFullTranscriptInProtocol", default: true)
         saveRawTranscriptSeparately = defaults.bool(forKey: "saveRawTranscriptSeparately", default: true)
         useAITitleForFilenames = defaults.bool(forKey: "useAITitleForFilenames", default: false)
+        addFrontmatterToNotes = defaults.bool(forKey: "addFrontmatterToNotes", default: false)
         recordingRetentionEnabled = defaults.bool(forKey: "recordingRetentionEnabled", default: false)
         compressKeptRecordings = defaults.bool(forKey: "compressKeptRecordings", default: false)
         keepCombinedRecording = defaults.bool(forKey: "keepCombinedRecording", default: true)

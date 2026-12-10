@@ -16,11 +16,16 @@ package struct TranscriptOutputOptions {
     let includeFullTranscriptInProtocol: Bool
     let saveRawTranscriptSeparately: Bool
     let useAITitleForFilenames: Bool
+    let addFrontmatterToNotes: Bool
 
-    package init(includeFullTranscriptInProtocol: Bool, saveRawTranscriptSeparately: Bool, useAITitleForFilenames: Bool) {
+    package init(
+        includeFullTranscriptInProtocol: Bool, saveRawTranscriptSeparately: Bool, useAITitleForFilenames: Bool,
+        addFrontmatterToNotes: Bool = false,
+    ) {
         self.includeFullTranscriptInProtocol = includeFullTranscriptInProtocol
         self.saveRawTranscriptSeparately = saveRawTranscriptSeparately
         self.useAITitleForFilenames = useAITitleForFilenames
+        self.addFrontmatterToNotes = addFrontmatterToNotes
     }
 }
 
@@ -770,6 +775,8 @@ package class PipelineQueue {
                 ?? fallbackTranscriptOutputOptions.saveRawTranscriptSeparately,
             useAITitleForFilenames: job.useAITitleForFilenames
                 ?? fallbackTranscriptOutputOptions.useAITitleForFilenames,
+            addFrontmatterToNotes: job.addFrontmatterToNotes
+                ?? fallbackTranscriptOutputOptions.addFrontmatterToNotes,
         )
     }
 
@@ -788,6 +795,9 @@ package class PipelineQueue {
         }
         if job.useAITitleForFilenames == nil {
             job.useAITitleForFilenames = outputOptions.useAITitleForFilenames
+        }
+        if job.addFrontmatterToNotes == nil {
+            job.addFrontmatterToNotes = outputOptions.addFrontmatterToNotes
         }
         if job.protocolTemplate == nil {
             job.protocolTemplate = defaultProtocolTemplateProvider()

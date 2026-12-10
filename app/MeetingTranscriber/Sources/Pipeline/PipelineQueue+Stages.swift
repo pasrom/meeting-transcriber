@@ -1128,7 +1128,8 @@ extension PipelineQueue {
         let meetingStartTime = job.meetingStartTime
         updateJobState(id: jobID, to: .generatingProtocol)
         let (instructions, template) = await protocolInstructions(for: job)
-        // The read is a suspension: the job may have been cancelled meanwhile.
+        let frontmatter = await notesFrontmatter(for: job, speakerNames: speakerNames)
+        // The reads are suspensions: the job may have been cancelled meanwhile.
         try ensureStillQueued(jobID)
         let protocolMD: String
         do {
@@ -1190,7 +1191,7 @@ extension PipelineQueue {
         saveGeneratedNotes(
             protocolMD, transcript: outputOptions.includeFullTranscriptInProtocol ? transcript : nil,
             basename: basename, jobID: jobID, protocolsDir: protocolsDir, speakerNames: speakerNames,
-            template: template,
+            template: template, frontmatter: frontmatter,
         )
         return .attempted
     }
@@ -1204,9 +1205,10 @@ extension PipelineQueue {
     /// are neither saved nor exported change nothing.
     private func saveGeneratedNotes( // swiftlint:disable:this function_parameter_count
         _ protocolMD: String, transcript: String?, basename: String, jobID: UUID, protocolsDir: URL,
-        speakerNames: [String], template: (id: ProtocolTemplateID, fellBack: Bool),
+        speakerNames: [String], template: (id: ProtocolTemplateID, fellBack: Bool), frontmatter: String?,
     ) {
-        let markdown = transcript.map { protocolMD + "\n\n---\n\n## Full Transcript\n\n" + $0 } ?? protocolMD
+        let notes = transcript.map { protocolMD + "\n\n---\n\n## Full Transcript\n\n" + $0 } ?? protocolMD
+        let markdown = (frontmatter ?? "") + notes
 
         let configuration = resolveNotionExport(jobID: jobID).configuration
         // Saved first, even for a Notion-only export: the job reaches `.done` and
@@ -1214,6 +1216,9 @@ extension PipelineQueue {
         // failed export falls back on. A successful Notion-only export removes it.
         let savedLocally = saveProtocolLocally(markdown, basename: basename, jobID: jobID, protocolsDir: protocolsDir)
         if savedLocally {
+            if let index = jobs.firstIndex(where: { $0.id == jobID }) {
+                jobs[index].notesHaveFrontmatter = frontmatter != nil
+            }
             markOutputWritten(jobID: jobID, output: job(withID: jobID)?.protocolPath)
         }
         let fallback = ProtocolTemplateStore.fallbackWarning(for: template.id)
@@ -1234,6 +1239,11 @@ extension PipelineQueue {
                 jobID: jobID,
             )
         }
+    }
+
+    private func notesFrontmatter(for job: PipelineJob, speakerNames: [String]) async -> String? {
+        guard transcriptOutputOptions(forJobID: job.id).addFrontmatterToNotes else { return nil }
+        return await MeetingNotesFrontmatter(job: job, speakerNames: speakerNames).block()
     }
 
     /// What `job`'s meeting notes are asked for with: its template, and which

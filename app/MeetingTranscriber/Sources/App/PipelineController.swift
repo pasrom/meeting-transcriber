@@ -365,6 +365,7 @@ final class PipelineController {
                     includeFullTranscriptInProtocol: settings.includeFullTranscriptInProtocol,
                     saveRawTranscriptSeparately: settings.saveRawTranscriptSeparately,
                     useAITitleForFilenames: settings.useAITitleForFilenames,
+                    addFrontmatterToNotes: settings.addFrontmatterToNotes,
                 )
             },
             // The setting as chosen, also when its file is gone: the run then

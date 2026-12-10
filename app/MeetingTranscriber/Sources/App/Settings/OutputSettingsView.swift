@@ -132,6 +132,12 @@ struct OutputSettingsView: View {
                 isOn: $settings.useAITitleForFilenames,
             )
             .accessibilityIdentifier(A11yID.useAITitleForFilenamesToggle)
+            HelpfulToggle(
+                title: "Add YAML frontmatter",
+                help: SettingsHelp.addFrontmatterToNotes,
+                isOn: $settings.addFrontmatterToNotes,
+            )
+            .accessibilityIdentifier(A11yID.addFrontmatterToNotesToggle)
             Toggle("Notify when meeting notes fail", isOn: $settings.notifyOnMeetingNotesFailure)
                 .accessibilityIdentifier(A11yID.notifyOnMeetingNotesFailureToggle)
         }

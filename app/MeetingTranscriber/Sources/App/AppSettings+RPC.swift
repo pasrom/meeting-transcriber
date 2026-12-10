@@ -117,6 +117,7 @@ import Core
                 includeFullTranscriptInProtocol: includeFullTranscriptInProtocol,
                 saveRawTranscriptSeparately: saveRawTranscriptSeparately,
                 useAITitleForFilenames: useAITitleForFilenames,
+                addFrontmatterToNotes: addFrontmatterToNotes,
                 compressKeptRecordings: compressKeptRecordings,
                 keepCombinedRecording: keepCombinedRecording,
             )

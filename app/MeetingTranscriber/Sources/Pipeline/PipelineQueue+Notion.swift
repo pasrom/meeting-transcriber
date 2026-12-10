@@ -335,7 +335,8 @@ extension PipelineQueue {
             return false
         }
         guard let path = job.protocolPath,
-              let markdown = try? String(contentsOf: path, encoding: .utf8),
+              let saved = try? String(contentsOf: path, encoding: .utf8),
+              case let markdown = job.notesHaveFrontmatter == true ? MeetingNotesFrontmatter.removing(from: saved) : saved,
               !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             addWarning(id: id, Self.notionRetryReadWarning)
             persistNotionExportChange(jobID: id)
