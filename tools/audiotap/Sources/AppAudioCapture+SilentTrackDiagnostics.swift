@@ -16,8 +16,10 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 /// retroactively. A run of exact zeros is that same kind of event, and it is
 /// bounded: two lines per process at start and stop, plus at most
 /// `SilentTrackObserver.maxEdgesPerRecording` edges, plus one reading for a
-/// track that has been silent since its first buffer. The 5 s cadence line stays
-/// gated, because 720 lines an hour is not a triage line.
+/// track that has been silent since its first buffer. A probe that asks about
+/// the helpers the tap left out adds one line, however many there are, never
+/// one per helper. The 5 s cadence line stays gated, because 720 lines an hour
+/// is not a triage line.
 ///
 /// **Privacy.** These carry pids, executable names, booleans, CoreAudio object
 /// ids and status codes. Executable names are already logged unconditionally by
@@ -85,6 +87,13 @@ extension AppAudioCapture {
                 "App audio device (\(reason, privacy: .public)): \(device.summary, privacy: .public)",
             )
         }
+        // Next to the device line and for the same reason: it answers where the
+        // audio went when no tapped process renders (issue #1096).
+        if !snapshot.droppedHelpers.isEmpty {
+            logger.info(
+                "App audio left-out helpers \(DroppedHelperState.line(for: reason, snapshot.droppedHelpers), privacy: .public)",
+            )
+        }
         guard !snapshot.processes.isEmpty else {
             logger.info("App audio process state (\(reason, privacy: .public)): no tapped processes")
             return
@@ -109,7 +118,7 @@ extension AppAudioCapture {
             // The one moment worth asking the tapped processes what they are
             // doing: whether their output is still running, and whether it went
             // to a device this tap does not follow.
-            probeTappedProcesses(processes, reason: "zero run started")
+            probeTappedProcesses(processes, reason: "zero run started", readDroppedHelpers: true)
 
         case let .exitedZeroRun(durationSeconds):
             logger.info(
@@ -126,7 +135,7 @@ extension AppAudioCapture {
             logger.info(
                 "App audio: track has carried only exact zeros since its first buffer, \(age, privacy: .public) s ago",
             )
-            probeTappedProcesses(processes, reason: "silent since the first buffer")
+            probeTappedProcesses(processes, reason: "silent since the first buffer", readDroppedHelpers: true)
         }
     }
 
@@ -138,12 +147,13 @@ extension AppAudioCapture {
     }
 
     /// The logged process-state reading, against the aggregate the last
-    /// adoption installed.
-    private func probeTappedProcesses(_ processes: [TappedProcess], reason: String) {
+    /// adoption installed, with the left-out helpers when the caller asks.
+    private func probeTappedProcesses(_ processes: [TappedProcess], reason: String, readDroppedHelpers: Bool = false) {
         silentTrackDiagnostics.probeAsync(
             processes,
             aggregateID: silentTrackDiagnostics.lastInstalledAggregateID,
             reason: reason,
+            readDroppedHelpers: readDroppedHelpers,
         )
     }
 

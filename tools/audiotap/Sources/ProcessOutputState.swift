@@ -72,7 +72,8 @@ enum ProcessOutputProbe {
         )
     }
 
-    private static func readIsRunningOutput(
+    /// Internal so `DroppedHelperState` reads the same property the same way.
+    static func readIsRunningOutput(
         _ objectID: AudioObjectID,
     ) -> ProcessOutputState.Reading<Bool> {
         var address = AudioObjectPropertyAddress(

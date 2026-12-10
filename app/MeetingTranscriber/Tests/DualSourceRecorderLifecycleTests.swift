@@ -146,6 +146,31 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         XCTAssertEqual(configuration.pids, [999_999])
     }
 
+    /// The helpers the tap left out reach the capture, which reads them in
+    /// its silent-track probes without tapping them (issue #1096).
+    func testTheLeftOutHelpersReachTheCaptureUntapped() throws {
+        let dir = try makeTempDirectory(prefix: "lifecycle_left_out_helpers")
+        let session = FakeCaptureSession()
+        let leftOut = [
+            DroppedHelper(pid: 300, name: "Helper", role: "gpu-process"),
+            DroppedHelper(pid: 400, name: "Helper", role: "renderer"),
+        ]
+        let recorder = DualSourceRecorder(
+            recordingsDir: dir,
+            makeCaptureSession: { configuration in
+                session.lastConfiguration = configuration
+                return session
+            },
+            selectTapPIDs: { .init(kept: [$0, 200], dropped: leftOut) },
+        )
+
+        try recorder.start(source: .appOnly(pid: 42))
+
+        let configuration = try XCTUnwrap(session.lastConfiguration)
+        XCTAssertEqual(configuration.pids, [42, 200])
+        XCTAssertEqual(configuration.droppedHelpers, leftOut)
+    }
+
     /// A start that threw before capture opened is not an interrupted
     /// recording, and nothing else would ever clear its marker: `stop()` is
     /// unreachable with `isRecording` still false, and the janitor keys on

@@ -19,11 +19,19 @@ final class SilentTrackWatchdogNoFirstBufferWiringTests: XCTestCase {
 
     /// A started capture whose track never delivered, with one probe armed
     /// at the production schedule's first offset. The caller stops it.
-    private func startedRig(watchdog: Bool = true, running: Bool = true) throws -> Rig {
+    private func startedRig(
+        watchdog: Bool = true,
+        running: Bool = true,
+        droppedHelperRendering: Bool = false,
+        sink: @escaping SilentTrackDiagnostics.Sink = { _, _ in },
+    ) throws -> Rig {
         // Typed local, not a trailing closure: the rig's last parameter is its
         // sink, and a trailing closure would bind to that one.
         let never: @Sendable () -> ChannelSignalAges = { .unknown }
-        let rig = try Rig.started(watchdog: watchdog, running: running, readAges: never)
+        let rig = try Rig.started(
+            watchdog: watchdog, running: running, droppedHelperRendering: droppedHelperRendering,
+            readAges: never, sink: sink,
+        )
         rig.capture.armNoBufferProbes(processes, aggregateID: 8, schedule: .init(offsets: [5]))
         return rig
     }
@@ -59,6 +67,31 @@ final class SilentTrackWatchdogNoFirstBufferWiringTests: XCTestCase {
         defer { rig.capture.stop() }
 
         try fireProbe(rig)
+        settle()
+
+        XCTAssertEqual(rig.state.readCount, 1, "precondition: the processes were asked")
+        XCTAssertEqual(rig.attempts.starts, 1, "no rebuild")
+        XCTAssertEqual(rig.capture.silentTrackDiagnostics.watchdogCounters?.declined, 1)
+    }
+
+    /// A helper the tap left out cannot be heard by any rebuild of this tap,
+    /// so its rendering must not count as a tapped process rendering: the
+    /// rebuild would be fruitless, and every rebuild is exposed to the restart
+    /// wedge (issue #588). The probe still reads and logs it (issue #1096).
+    func testALeftOutHelperRenderingRebuildsNothing() throws {
+        let logged = expectation(description: "the probe logged the rendering helper")
+        let rig = try startedRig(running: false, droppedHelperRendering: true) { reason, outcome in
+            guard reason == "no buffers after 5 s", case let .read(snapshot) = outcome else { return }
+            XCTAssertEqual(
+                snapshot.droppedHelpers,
+                [DroppedHelperState(helper: DroppedHelper(pid: 77, name: "Helper"), isRunningOutput: .value(true))],
+            )
+            logged.fulfill()
+        }
+        defer { rig.capture.stop() }
+
+        try fireProbe(rig)
+        wait(for: [logged], timeout: 5)
         settle()
 
         XCTAssertEqual(rig.state.readCount, 1, "precondition: the processes were asked")
