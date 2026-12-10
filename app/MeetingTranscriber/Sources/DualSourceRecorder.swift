@@ -125,15 +125,23 @@ class DualSourceRecorder: RecordingProvider {
     /// `WatchingController` already makes one level up with `makeRecorder`.
     private let makeCaptureSession: CaptureSessionFactory
 
-    /// `makeCaptureSession`'s default wraps the factory in a closure rather
-    /// than naming it: a bare reference to a static declared in another file
-    /// compiles here and then fails to link.
+    /// Which processes a recording of an app taps; injectable so a test can
+    /// hand it a selection that left helpers out.
+    private let selectTapPIDs: @MainActor (pid_t) -> ChromiumHelperFilter.Selection
+
+    /// The defaults wrap the statics in closures rather than naming them: a
+    /// bare reference to a static declared in another file compiles here and
+    /// then fails to link.
     init(
         recordingsDir: URL = DualSourceRecorder.defaultRecordingsDir,
         makeCaptureSession: @escaping CaptureSessionFactory = { try LiveCaptureSession.make($0) },
+        selectTapPIDs: @escaping @MainActor (pid_t) -> ChromiumHelperFilter.Selection = { rootPID in
+            DualSourceRecorder.resolveTapPIDs(rootPID: rootPID)
+        },
     ) {
         self.recordingsDir = recordingsDir
         self.makeCaptureSession = makeCaptureSession
+        self.selectTapPIDs = selectTapPIDs
     }
 
     /// Remove leftover raw app temp files (current or legacy suffix) a previous
@@ -489,16 +497,17 @@ class DualSourceRecorder: RecordingProvider {
         // the OS sees as the window owner. Tap the whole bundle tree so we
         // catch whichever child holds the audio handle; fall back to the
         // root PID alone if the bundle URL is unavailable.
-        let effectivePids = source.appPID.map { Self.resolveTapPIDs(rootPID: $0) } ?? []
+        let tapSelection = source.appPID.map(selectTapPIDs)
 
         let session: any AudioCapturing
         do {
             session = try makeCaptureSession(AudioCaptureConfiguration(
-                pids: effectivePids,
+                pids: tapSelection?.kept ?? [],
                 appOutputURL: appTempURL,
                 micOutputURL: micURL,
                 sampleRate: recordRate,
                 channels: appChannels,
+                droppedHelpers: tapSelection?.dropped ?? [],
                 micDeviceUID: (micDeviceUID?.isEmpty ?? true) ? nil : micDeviceUID,
                 debugLogging: debugLogging,
                 silentTrackWatchdog: silentTrackWatchdogEnabled,

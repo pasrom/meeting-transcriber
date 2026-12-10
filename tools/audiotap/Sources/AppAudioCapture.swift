@@ -208,6 +208,8 @@ public class AppAudioCapture: @unchecked Sendable {
     /// Test seam. Deliberately not `public`: same-module tests substitute the
     /// hardware work so the restart choreography can be exercised on a machine
     /// with no audio device, and made to block so the deadline can be observed.
+    /// `droppedHelpers`, the helpers the tap left out, go to the default diagnostics;
+    /// a test that hands in its own diagnostics gives them the helpers itself.
     init(
         pids: [pid_t],
         outputFileDescriptor: Int32,
@@ -216,9 +218,8 @@ public class AppAudioCapture: @unchecked Sendable {
         debugLogging: Bool = false,
         liveSink: LiveAudioSink? = nil,
         attemptBody: (() throws -> AppTapSession?)?,
-        silentTrackDiagnostics: SilentTrackDiagnostics = SilentTrackDiagnostics(
-            sink: AppAudioCapture.logSilentTrackProbe,
-        ),
+        droppedHelpers: [DroppedHelper] = [],
+        silentTrackDiagnostics: SilentTrackDiagnostics? = nil,
         silentTrackWatchdog: Bool = false,
         signalAgesOverride: (@Sendable () -> ChannelSignalAges)? = nil,
         clockOverride: (@Sendable () -> TimeInterval)? = nil,
@@ -230,14 +231,16 @@ public class AppAudioCapture: @unchecked Sendable {
         self.debugLogging = debugLogging
         self.liveSink = liveSink
         self.attemptBody = attemptBody
+        assert(silentTrackDiagnostics == nil || droppedHelpers.isEmpty, "hand the helpers to the diagnostics")
         self.silentTrackDiagnostics = silentTrackDiagnostics
+            ?? SilentTrackDiagnostics(sink: Self.logSilentTrackProbe, droppedHelpers: droppedHelpers)
         self.silentTrackWatchdog = silentTrackWatchdog
         self.signalAgesOverride = signalAgesOverride
         self.clockOverride = clockOverride
         resampler = StreamingMonoResampler(targetRate: Int(speechSampleRate))
         // Armed here or never: off must mean no watchdog state at all.
         if silentTrackWatchdog {
-            silentTrackDiagnostics.armWatchdog()
+            self.silentTrackDiagnostics.armWatchdog()
         }
     }
 
