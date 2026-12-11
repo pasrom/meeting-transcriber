@@ -69,60 +69,159 @@ public enum ChromiumHelperFilter {
         return type == "renderer" ? .renderer : .otherChild
     }
 
+    /// The Chromium role as the log line names it: the `--type=` value and,
+    /// for a utility process, its `--utility-sub-type=`, as
+    /// `utility/network.mojom.NetworkService`. Nil without a `--type=`.
+    ///
+    /// No other argument is read, because the line is unconditional and an
+    /// argv can carry paths, ids and ports. A value that is not a plain
+    /// identifier (letters, digits, `.`, `_`, `-`, at most 64 characters) is
+    /// rendered `?` rather than passed on, which every role Chromium writes is.
+    static func roleLabel(of arguments: [String]) -> String? {
+        guard let type = value(of: "--type", in: arguments) else { return nil }
+        guard type == "utility", let subType = value(of: "--utility-sub-type", in: arguments) else {
+            return loggable(type)
+        }
+        return loggable(type) + "/" + loggable(subType)
+    }
+
+    private static let roleCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-"))
+
+    private static func loggable(_ value: String) -> String {
+        let plain = !value.isEmpty && value.count <= 64 && value.unicodeScalars.allSatisfy { scalar in
+            scalar.isASCII && roleCharacters.contains(scalar)
+        }
+        return plain ? value : "?"
+    }
+
     private static func value(of flag: String, in arguments: [String]) -> String? {
         let prefix = flag + "="
         guard let match = arguments.first(where: { $0.hasPrefix(prefix) }) else { return nil }
         return String(match.dropFirst(prefix.count))
     }
 
+    /// What a selection keeps in the tap, the helpers it leaves out, which the
+    /// capture's silent-track probes read without tapping them (issue #1096),
+    /// and the renderers it keeps, which the tap log line names.
+    public struct Selection: Equatable, Sendable {
+        public let kept: [pid_t]
+        public let dropped: [DroppedHelper]
+        public let keptRenderers: [pid_t]
+
+        public init(kept: [pid_t], dropped: [DroppedHelper] = [], keptRenderers: [pid_t] = []) {
+            self.kept = kept
+            self.dropped = dropped
+            self.keptRenderers = keptRenderers
+        }
+    }
+
     /// `pids` with every Chromium child other than the audio service removed,
     /// and other than the renderers when `includeRenderers` is set, in the
     /// original order, plus what was removed and which renderers were kept.
     /// Unchanged when no audio service is among them.
+    ///
+    /// Each process's arguments are asked for once, so the role a left-out
+    /// helper carries is the argv the selection used; its name is read here
+    /// too, which is what a later probe checks a reused pid against.
     static func select(
         _ pids: [pid_t],
         includeRenderers: Bool = false,
         arguments: (pid_t) -> [String],
-    ) -> (kept: [pid_t], dropped: [pid_t], keptRenderers: [pid_t]) {
-        let roles = pids.map { (pid: $0, role: role(of: arguments($0))) }
-        guard roles.contains(where: { $0.role == .audioService }) else {
-            return (kept: pids, dropped: [], keptRenderers: [])
+        name: (pid_t) -> String = { getExecutableName(pid: $0) },
+    ) -> Selection {
+        let processes = pids.map { pid in
+            let argv = arguments(pid)
+            return (pid: pid, argv: argv, role: role(of: argv))
         }
-        var selection: (kept: [pid_t], dropped: [pid_t], keptRenderers: [pid_t]) = ([], [], [])
-        for (pid, role) in roles {
+        guard processes.contains(where: { $0.role == .audioService }) else {
+            return Selection(kept: pids)
+        }
+        var kept: [pid_t] = []
+        var dropped: [DroppedHelper] = []
+        var keptRenderers: [pid_t] = []
+        for (pid, argv, role) in processes {
             switch role {
             case .notAChild, .audioService:
-                selection.kept.append(pid)
+                kept.append(pid)
 
             case .renderer where includeRenderers:
-                selection.kept.append(pid)
-                selection.keptRenderers.append(pid)
+                kept.append(pid)
+                keptRenderers.append(pid)
 
             case .renderer, .otherChild:
-                selection.dropped.append(pid)
+                dropped.append(DroppedHelper(pid: pid, name: name(pid), role: roleLabel(of: argv)))
             }
         }
-        return selection
+        return Selection(kept: kept, dropped: dropped, keptRenderers: keptRenderers)
     }
 
     /// The live form of `select`, reading each process's arguments from the
     /// kernel and logging what it drops, and the renderers it keeps, at the
     /// same level as the tap summary, so a silent-track report shows which
     /// helpers the tap did and did not cover.
-    public static func audioRelevantPIDs(_ pids: [pid_t], includeRenderers: Bool = false) -> [pid_t] {
+    public static func tapSelection(_ pids: [pid_t], includeRenderers: Bool = false) -> Selection {
         let selection = select(pids, includeRenderers: includeRenderers, arguments: ProcessArguments.live)
+        for line in logLines(for: selection) {
+            logger.info("App audio tap: \(line, privacy: .public)")
+        }
+        return selection
+    }
+
+    /// The tap log lines' text, none when the selection changed nothing. Each
+    /// left-out helper carries its role (`roleLabel`), so a report shows which
+    /// kinds of helper the tap did not cover (issue #1096).
+    ///
+    /// One line while it fits in `maxLogLineBytes`, the unified log's limit
+    /// with headroom, which is in UTF-8 bytes: a CJK helper name costs three a
+    /// character, and Chrome runs a renderer per tab, so the full list can
+    /// outgrow one line with about twenty helpers. Past that the left-out
+    /// helpers go out in lines of their own (numbered when there are several)
+    /// and the kept renderers in lines of their own, so a long left-out list
+    /// cannot push them out of the log. Bounded: this runs once per tap selection.
+    ///
+    /// A left-out helper is named as `select` read it; `name` reads the kept
+    /// renderers', which the selection keeps only as pids.
+    static func logLines(
+        for selection: Selection,
+        name: (pid_t) -> String = { getExecutableName(pid: $0) },
+    ) -> [String] {
+        let lead = "tapping the Chromium audio service, "
+        let dropped = selection.dropped.map { "\(pidLabel($0.name, $0.pid)) \($0.role ?? "?")" }
+        let kept = selection.keptRenderers.map { pidLabel(name($0), $0) }
+        let leaving = "leaving out \(dropped.count) other helper(s)"
+        let keeping = "keeping \(kept.count) renderer(s)"
         var parts: [String] = []
-        if !selection.dropped.isEmpty {
-            parts.append("leaving out \(selection.dropped.count) other helper(s) [\(pidSummary(selection.dropped))]")
+        if !dropped.isEmpty {
+            parts.append("\(leaving) [\(dropped.joined(separator: ", "))]")
         }
-        if !selection.keptRenderers.isEmpty {
-            parts.append("keeping \(selection.keptRenderers.count) renderer(s) [\(pidSummary(selection.keptRenderers))]")
+        if !kept.isEmpty {
+            parts.append("\(keeping) [\(kept.joined(separator: ", "))]")
         }
-        if !parts.isEmpty {
-            logger.info(
-                "App audio tap: tapping the Chromium audio service, \(parts.joined(separator: ", "), privacy: .public)",
-            )
+        guard !parts.isEmpty else { return [] }
+        let single = lead + parts.joined(separator: ", ")
+        if single.utf8.count <= maxLogLineBytes {
+            return [single]
         }
-        return selection.kept
+        return chunked(dropped, heading: lead + leaving) + chunked(kept, heading: lead + keeping)
+    }
+
+    /// `entries` in as few lines under `maxLogLineBytes` as it takes, each
+    /// `heading` then the entries in brackets, numbered once there are several.
+    private static func chunked(_ entries: [String], heading: String) -> [String] {
+        // Room for the longest part label this can produce, so packing never
+        // needs to know the part count it is computing.
+        let budget = maxLogLineBytes - heading.utf8.count - ", part 999 of 999 []".utf8.count
+        var groups: [ArraySlice<String>] = []
+        var rest = entries[...]
+        while !rest.isEmpty {
+            // At least one: an entry too long for any line still goes out, alone.
+            let count = max(1, logEntriesThatFit(rest, budget: budget))
+            groups.append(rest.prefix(count))
+            rest = rest.dropFirst(count)
+        }
+        return groups.enumerated().map { index, group in
+            let part = groups.count > 1 ? ", part \(index + 1) of \(groups.count)" : ""
+            return "\(heading)\(part) [\(group.joined(separator: ", "))]"
+        }
     }
 }

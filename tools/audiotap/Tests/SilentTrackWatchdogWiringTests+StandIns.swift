@@ -194,12 +194,14 @@ extension SilentTrackWatchdogWiringTests {
         /// ages of a run still going. `armsProbes` makes every attempt arm
         /// the no-first-buffer probes for the tap it builds, as
         /// `startCapture()` does for every tap in production and the seam
-        /// otherwise leaves out.
+        /// otherwise leaves out. `droppedHelperRendering` gives the capture one
+        /// helper left out of the tap, reading `isRunningOutput=true`.
         static func make(
             watchdog: Bool = true,
             running: Bool = true,
             hold: Bool = false,
             armsProbes: Bool = false,
+            droppedHelperRendering: Bool = false,
             readAges: @escaping @Sendable () -> ChannelSignalAges = { ages(energy: 65) },
             // After `readAges`, so a trailing closure keeps binding to that one.
             sink: @escaping SilentTrackDiagnostics.Sink = { _, _ in },
@@ -224,7 +226,8 @@ extension SilentTrackWatchdogWiringTests {
                 },
                 silentTrackDiagnostics: SilentTrackDiagnostics(
                     probe: state.probe, sink: sink, delayedWork: deadlines.schedule,
-                ),
+                    droppedHelpers: droppedHelperRendering ? [DroppedHelper(pid: 77, name: "Helper")] : [],
+                ) { helpers in helpers.map { DroppedHelperState(helper: $0, isRunningOutput: .value(true)) } },
                 silentTrackWatchdog: watchdog,
                 signalAgesOverride: readAges,
                 clockOverride: readClock,
@@ -240,11 +243,13 @@ extension SilentTrackWatchdogWiringTests {
             running: Bool = true,
             hold: Bool = false,
             armsProbes: Bool = false,
+            droppedHelperRendering: Bool = false,
             readAges: @escaping @Sendable () -> ChannelSignalAges = { ages(energy: 65) },
             sink: @escaping SilentTrackDiagnostics.Sink = { _, _ in },
         ) throws -> Self {
             let rig = make(
-                watchdog: watchdog, running: running, hold: hold, armsProbes: armsProbes, readAges: readAges, sink: sink,
+                watchdog: watchdog, running: running, hold: hold, armsProbes: armsProbes,
+                droppedHelperRendering: droppedHelperRendering, readAges: readAges, sink: sink,
             )
             try rig.capture.start()
             XCTAssertEqual(rig.attempts.starts, 1, "precondition: start() ran one attempt")

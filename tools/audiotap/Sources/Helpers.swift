@@ -180,11 +180,47 @@ public func getExecutableName(pid: pid_t) -> String {
     return stringFromNullTerminated(name)
 }
 
+/// The most UTF-8 bytes an unconditional line hands the unified log as its
+/// interpolated arguments. The log cuts them after 1015 bytes in all, shared
+/// by every argument of one call and not counting the literal text (measured:
+/// 1015 ASCII bytes kept, 1016 cut; with CJK text 1014 bytes kept, 1018 cut).
+/// The `ChromiumHelperFilter` tap line and the left-out-helpers probe line
+/// (`DroppedHelperState.line`) are built to stay under this, each in a single
+/// argument, which leaves headroom below the cut. Other lines are not bounded
+/// by it.
+let maxLogLineBytes = 900
+
+/// How many of `entries`, taken from the front and joined with `", "`, fit
+/// in `budget` UTF-8 bytes while `reserve(n)` bytes stay free, `n` being how
+/// many entries would be left over. Zero when not even the first fits. The
+/// lines bounded by `maxLogLineBytes` pack their lists through this, with a
+/// running byte count, so the list is never joined again to measure it.
+func logEntriesThatFit(
+    _ entries: some Collection<String>,
+    budget: Int,
+    reserve: (_ leftOver: Int) -> Int = { _ in 0 },
+) -> Int {
+    var used = 0
+    var taken = 0
+    for entry in entries {
+        let next = used + (taken > 0 ? 2 : 0) + entry.utf8.count
+        guard next + reserve(entries.count - taken - 1) <= budget else { break }
+        used = next
+        taken += 1
+    }
+    return taken
+}
+
+/// `Name(pid)`, one process as a log line names it.
+func pidLabel(_ name: String, _ pid: pid_t) -> String {
+    "\(name)(\(pid))"
+}
+
 /// `Name(pid), Name(pid)` for a log line. The tap summary and the helpers the
 /// tap leaves out (`ChromiumHelperFilter`) are read side by side, so both
-/// render through this one function.
+/// render their entries through `pidLabel`.
 func pidSummary(_ pids: [pid_t]) -> String {
-    pids.map { "\(getExecutableName(pid: $0))(\($0))" }.joined(separator: ", ")
+    pids.map { pidLabel(getExecutableName(pid: $0), $0) }.joined(separator: ", ")
 }
 
 /// Decodes a null-terminated `[CChar]` into a Swift `String`. Replaces the
