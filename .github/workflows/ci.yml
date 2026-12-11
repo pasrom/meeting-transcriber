@@ -185,7 +185,10 @@ jobs:
       # Xcode 27.2 by its own path rather than /Applications/Xcode.app: the image also
       # ships 27.0 and 27.1, and a moved default must never reach a build here.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    timeout-minutes: 30
+    # The `swiftlint analyze` pass has grown with the code: typically 12 to 14 min
+    # at around 820 files in mid-November, 20 to 22 min at 962-975 in December, on
+    # top of some 6 min of build. At 30 the job started to be cancelled on clean code.
+    timeout-minutes: 45
     # No `Cancel run on failure` step, and so no `actions: write`, as in `lint`.
     # A compile error, the one failure this shares with `test`, fails the `test`
     # legs by itself.
