@@ -63,6 +63,8 @@ func resampleOutputCapacity(
 
 /// Write all bytes to a file descriptor using POSIX write() — no Data copy, no Foundation overhead.
 func writeAllToFileHandle(_ fd: Int32, _ ptr: UnsafeRawPointer, count: Int) {
+    // A live-only capture has no file to write.
+    guard fd >= 0 else { return }
     var remaining = count
     var offset = 0
     while remaining > 0 {

@@ -129,6 +129,8 @@ the server closes the connection after the response.
 | `POST` | `/v1/watch` | Start, stop or toggle meeting watching. |
 | `GET`  | `/v1/record` | Read whether a microphone-only recording is running. |
 | `POST` | `/v1/record` | Start, stop or toggle a microphone-only recording. |
+| `GET`  | `/v1/captions` | Read whether live captions run without a recording. |
+| `POST` | `/v1/captions` | Start, stop or toggle live captions without a recording. |
 
 A query string is stripped before routing, so `/v1/jobs/<id>?foo=bar` still
 resolves the id. Two query parameters have meaning: `filename` on
@@ -636,6 +638,53 @@ second channel to fall back on, so the same machine state means nothing at all
 would be captured, and reporting success would be a lie a client could not
 detect until it went looking for the file.
 
+### GET /v1/captions
+
+Read whether live captions run while nothing is recording: the *Always* choice
+of Settings → Captions → Show captions, also on the menu as *Start Live
+Captions*. Returns a [`CaptionsStatusDTO`](#captionsstatusdto). Always `200 OK`.
+
+```bash
+curl -sS "$BASE/v1/captions" -H "Authorization: Bearer $TOKEN"
+```
+
+### POST /v1/captions
+
+Turn them on or off. They capture the app chosen under Settings → Captions →
+Live captions source, and use the transcription engine and language set there.
+They are runtime state: a relaunch turns them off again.
+
+```bash
+curl -sS -X POST "$BASE/v1/captions" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"start"}'
+```
+
+`action` is `start`, `stop`, or `toggle`; prefer `start`/`stop` for the reason
+under `POST /v1/watch`. The body is a [`CaptionsStatusDTO`](#captionsstatusdto)
+describing the state **after** the action, on every status except `400`.
+
+- `200 OK` — changed, or already as asked; either way only once a change still
+  in progress, such as an earlier `start` or `stop`, has been applied. While a
+  recording runs, a `start` answers `200` with `waitingForRecording: true`. The
+  recording is captioned if it started with captions (During recordings on, or
+  these captions already on); otherwise no captions show until it ends. Either
+  way they resume on their own capture when it ends.
+- `412 Precondition Failed` — they cannot run until something changes, and
+  `failure` says what: no live captions for the chosen engine and language, no
+  app chosen under Settings → Captions → Live captions source (even with
+  "Include microphone" on), the first-use caption model download not yet agreed
+  to in Settings, the chosen app not running, or the app quitting. Retrying
+  does not help.
+- `503 Service Unavailable` — the capture or the caption model did not start.
+  Retryable.
+- `409 Conflict` — a later `start` or `stop` reversed this one before it
+  applied; the body shows the state that later action left. A quit that stops
+  a `start` still applying answers `412` instead.
+- `400 Bad Request` — the body is undecodable or `action` is not one of the
+  three verbs. Empty body.
+
 ## Idempotency
 
 `POST /v1/jobs` and `POST /v1/transcribe` honour an `Idempotency-Key` request
@@ -931,6 +980,41 @@ as `null`, following the same convention as the other DTOs.
   Recording grant does not appear here, because a microphone recording opens no
   process tap for it to gate.
 
+### CaptionsStatusDTO
+
+```json
+{
+  "on": true,
+  "capturing": true,
+  "waitingForRecording": false,
+  "paused": false,
+  "source": "com.google.Chrome",
+  "includeMic": false
+}
+```
+
+`source`, `failure` and `silenceHint` are nullable and omitted when absent.
+
+- `on`: they are switched on (*Always*), also while a recording holds the audio.
+- `capturing`: their own capture runs now.
+- `waitingForRecording`: on, while a recording supplies the audio.
+- `paused`: on, but the caption bar is hidden and "Save captions to a file" is
+  off, so nothing would show or save them and no audio is captured. Showing the
+  bar or turning the file on starts the capture, or once a running recording
+  ends. It reads true only after a running capture has stopped.
+- `source`: bundle ID of the app they hear; absent when no app is chosen.
+- `includeMic`: the microphone is captioned too (off under No Microphone).
+
+While `capturing`, both describe the capture that runs: a source change shows
+once the capture has restarted with it. Otherwise they are the settings the
+next start uses.
+- `failure`: why they turned off or a start was refused.
+- `silenceHint`: the capture has heard only digital silence for a while, which a
+  missing audio-capture permission also produces. A hint, not a failure: a quiet
+  app looks the same.
+
+The same object is `/state`'s `liveCaptions.standalone`.
+
 ## Status codes
 
 | Code | Meaning |
@@ -941,14 +1025,14 @@ as `null`, following the same convention as the other DTOs.
 | `401` | Missing or wrong bearer token. |
 | `403` | Rejected by the Origin or Host guard. |
 | `404` | Unknown job id, or an unknown `uploadID` (never issued, dropped, or from before a restart) or one whose job can no longer be read, on `POST /v1/transcribe` and `POST /v1/jobs`; a `path` that does not exist is `400` instead. Also `GET /v1/jobs/<id>/naming` when the job is not awaiting naming (the GET folds wrong-state into `404`; the POST naming routes use `409` instead). |
-| `409` | Confirm/skip naming on a job that exists but is not awaiting naming. Also `POST /v1/jobs/<id>/notes/retry` on a job with no failed notes to retry, or whose retry was refused, and `POST /v1/jobs/notes/generate` while the notes provider is None. Also `POST /v1/watch` while a manual recording owns the watch loop, and `POST /v1/record` while any other recording owns it. |
+| `409` | Confirm/skip naming on a job that exists but is not awaiting naming. Also `POST /v1/jobs/<id>/notes/retry` on a job with no failed notes to retry, or whose retry was refused, and `POST /v1/jobs/notes/generate` while the notes provider is None. Also `POST /v1/watch` while a manual recording owns the watch loop, and `POST /v1/record` while any other recording owns it. `POST /v1/captions` when a later `start` or `stop` reversed it before it applied. |
 | `411` | The request has a `Transfer-Encoding` (chunked) body; send a `Content-Length` instead. Also `POST /v1/upload` without a `Content-Length`. See [Request size](#request-size). |
-| `412` | `POST /v1/record` only: nothing would be captured ("No Microphone" is set, or the mic permission is denied/broken). Stable until a setting changes, so do not retry. |
+| `412` | `POST /v1/record`: nothing would be captured ("No Microphone" is set, or the mic permission is denied/broken). `POST /v1/captions`: captions cannot run until a setting changes or the chosen app runs; `failure` says which. Stable, so do not retry. |
 | `413` | Head and body together exceed 64 KiB; for `POST /v1/upload`, a body over 1 GiB. See [Request size](#request-size). |
 | `415` | `POST /v1/upload` only: the `filename` extension is not a type the import panel accepts. |
 | `429` | `POST /v1/upload` only: two uploads are already being received (retry shortly), or the uploads folder is full of files jobs still read (retry when jobs have finished). |
 | `500` | A server-side fault: `POST /v1/upload` could not create or write its file. |
-| `503` | Any route: more than 32 connections are open (see [Request size](#request-size)); retry once one has finished. Also `POST /v1/watch` and `POST /v1/record`: the action was attempted and did not take. On `/v1/watch` that means the state did not settle within 20 seconds; on `/v1/record` also a recorder that would not start, or a stop whose audio could not be handed to the pipeline. Retryable, unlike `412`. On `/v1/watch` a *denied* microphone gives `200`, not this; on `/v1/record` it gives `412`. |
+| `503` | Any route: more than 32 connections are open (see [Request size](#request-size)); retry once one has finished. Also `POST /v1/watch` and `POST /v1/record`: the action was attempted and did not take. On `/v1/watch` that means the state did not settle within 20 seconds; on `/v1/record` also a recorder that would not start, or a stop whose audio could not be handed to the pipeline. Retryable, unlike `412`. On `/v1/watch` a *denied* microphone gives `200`, not this; on `/v1/record` it gives `412`. On `/v1/captions`: the capture or the caption model did not start. |
 | `507` | `POST /v1/upload` only: the body is larger than the free space on the app's volume minus a 1 GiB reserve. |
 
 ## Typical flows

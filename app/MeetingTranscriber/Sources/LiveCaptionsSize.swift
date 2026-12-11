@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// Size preset for the live caption bar (Settings → Transcription → Caption
+/// Size preset for the live caption bar (Settings → Captions → Caption
 /// size). A preset couples the caption font with the panel dimensions that
 /// fit it, because `LiveCaptionsWindowController` runs a fixed-size panel (see
 /// its header on why auto-sizing was abandoned): a font change without a

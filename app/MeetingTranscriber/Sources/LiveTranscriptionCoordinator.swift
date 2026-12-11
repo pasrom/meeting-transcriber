@@ -49,6 +49,10 @@ final class LiveTranscriptionCoordinator {
     /// deferred; applied at the next idle `flush()`.
     private(set) var needsRewarmWhenIdle = false
 
+    /// Set by standalone captions while they are on ("Always"): they need the caption
+    /// model, and caption recordings too, even with `liveEnabled` off.
+    var standaloneRequested = false
+
     /// True while `attachSinks` is mid-flight (it awaits `prepareForNextRecording()`
     /// between reading the controller and installing its sinks). The deferred
     /// re-warm in `flush()` must not swap the controller out during that window,
@@ -71,6 +75,22 @@ final class LiveTranscriptionCoordinator {
     /// built here; a quit waits for them (`WatchingController.finishForQuit`).
     let transcriptEnds = LiveTranscriptEnds()
     private let makeController: ControllerFactory
+
+    /// Hands standalone captions' capture over to a recording before its sinks
+    /// attach, so the two never feed the captions at once. Passed the
+    /// recording's `recordingGeneration`.
+    var yieldStandaloneCapture: (@MainActor (Int) async -> Void)?
+    /// Called once a recording's captions ended, with its `recordingGeneration`, so
+    /// standalone captions resume only when the recording they yielded to ended,
+    /// not an earlier one whose flush finished late.
+    var recordingCaptionsEnded: (@MainActor (Int) -> Void)?
+    /// Called when a settings change is deferred because audio feeds the captions.
+    /// A recording ends on its own; standalone captions restart to apply it.
+    var settingsChangeDeferred: (@MainActor () -> Void)?
+    /// Counts `attachSinks` calls: which recording a yield or an end belongs to.
+    private(set) var recordingGeneration = 0
+    /// Whether the latest recording got caption sinks, until its captions end.
+    private(set) var recordingHasCaptions = false
 
     /// Shared serial warm-up queue. The controller's `prepare()` (the heavy
     /// Nemotron / WeSpeaker load) runs through it so it doesn't compile
@@ -144,12 +164,14 @@ final class LiveTranscriptionCoordinator {
         return controller
     }
 
-    /// Whether live captions are eligible to run at all, per the shared gate.
-    /// The language-driven streaming backends (German/English) bypass the
-    /// engine-support requirement because their sessions are engine-independent.
-    private var captionsEligible: Bool {
+    /// Whether live captions are eligible to run at all, per the shared gate:
+    /// captions during recordings or always (standalone captions, which caption
+    /// recordings too). The language-driven streaming backends (German/English)
+    /// bypass the engine-support requirement because their sessions are
+    /// engine-independent.
+    private var modelWanted: Bool {
         LiveCaptionsGate.captionsAvailable(
-            liveEnabled: liveEnabled(),
+            liveEnabled: liveEnabled() || standaloneRequested,
             engineLanguage: engineLanguage(),
             engineSupportsLive: engineSupportsLive(),
         )
@@ -180,6 +202,41 @@ final class LiveTranscriptionCoordinator {
     /// boundary that keeps a slow `asr.finish()` from interleaving with the next
     /// recording's ingests on the same session actor.
     func attachSinks(to recorder: DualSourceRecorder) async {
+        recordingGeneration += 1
+        let generation = recordingGeneration
+        await yieldStandaloneCapture?(generation)
+        let sinks = await prepareSinks(forRecording: true)
+        if generation == recordingGeneration { recordingHasCaptions = sinks != nil }
+        guard let sinks else {
+            // No captions, but standalone captions still yielded and wait for an end.
+            Task { @MainActor [weak self] in
+                guard let self, !self.recorderStarted(recorder) else { return }
+                self.recordingCaptionsEnded?(generation)
+            }
+            return
+        }
+        recorder.micLiveSink = sinks.mic
+        recorder.appLiveSink = sinks.app
+        // A recorder whose start throws never reaches `.recording`, so no stop-time
+        // flush would end the file just opened, which holds only `start`. Removed, so a
+        // start that keeps failing leaves no file per retry. The start runs right after
+        // this returns, in the same main-actor turn, so this task sees its outcome.
+        // Standalone captions yielded to this recording, so they resume.
+        let controller = controller
+        Task { @MainActor [weak self, weak controller] in
+            guard let self, !self.recorderStarted(recorder) else { return }
+            if let controller, self.controller === controller { controller.discardTranscriptFile() }
+            if generation == self.recordingGeneration { self.recordingHasCaptions = false }
+            self.recordingCaptionsEnded?(generation)
+        }
+    }
+
+    /// Prepare the controller for a new capture and return its sinks, or nil when
+    /// captions are not eligible. Shared by recordings and standalone captions.
+    func prepareSinks(forRecording: Bool) async -> LiveCaptionSinks? {
+        // Standalone captions were just asked for, off any meeting edge, so they
+        // may build the controller themselves.
+        if !forRecording { prewarmIfEligible() }
         // Existing-only: never cold-build the controller here. A cold build kicks
         // a heavy CoreML model load (Nemotron ~584 MB) from the recorder-start
         // path, landing the compile on the meeting edge and saturating the ANE /
@@ -189,26 +246,22 @@ final class LiveTranscriptionCoordinator {
         // async `prepare()`), so sinks attach and captions light up when the load
         // finishes. If it was never warmed, this recording gets no captions and
         // they come online at the next idle prewarm.
-        guard captionsEligible, let controller else {
+        guard modelWanted, let controller else {
             // A call split into a recording without captions runs no flush and no
             // `prepareForNextRecording()`, so the previous call's file ends here, unless
             // a stop-time flush started, which ends it after the tail finals it emits.
             if controller?.pendingFlush == nil { controller?.endTranscriptFile() }
-            return
+            return nil
         }
         attachInFlight = true
         defer { attachInFlight = false }
         await controller.prepareForNextRecording()
-        recorder.micLiveSink = controller.micSink
-        recorder.appLiveSink = controller.appSink
-        // A recorder whose start throws never reaches `.recording`, so no stop-time
-        // flush would end the file just opened, which holds only `start`. Removed, so a
-        // start that keeps failing leaves no file per retry. The start runs right after
-        // this returns, in the same main-actor turn, so this task sees its outcome.
-        Task { @MainActor [weak self, weak controller] in
-            guard let self, let controller, self.controller === controller, !self.recorderStarted(recorder) else { return }
-            controller.discardTranscriptFile()
-        }
+        return LiveCaptionSinks(mic: controller.micSink, app: controller.appSink)
+    }
+
+    /// Removes the live transcript a capture that failed to start just opened.
+    func discardTranscriptFile() {
+        controller?.discardTranscriptFile()
     }
 
     /// `recorderStarted` in production: whether the recorder's start went through.
@@ -237,14 +290,45 @@ final class LiveTranscriptionCoordinator {
     /// applies any re-warm deferred by a mid-recording settings change (see
     /// `handleSettingsChange`), now that we are idle.
     func flush() async {
-        await controller?.flush()
-        // Now idle: apply any re-warm deferred by a mid-recording settings change.
-        // Skip while an `attachSinks` is mid-flight — swapping the controller then
-        // would orphan the one it is binding (fast manual stop→restart).
-        if needsRewarmWhenIdle, !isRecording(), !attachInFlight {
+        await flush(endingRecording: recordingGeneration)
+    }
+
+    /// `flush()` for the recording `generation`, read when that recording stopped:
+    /// the next one may have attached by the time this flush ends.
+    func flush(endingRecording generation: Int) async {
+        await finishCaptions()
+        if generation == recordingGeneration { recordingHasCaptions = false }
+        recordingCaptionsEnded?(generation)
+    }
+
+    /// `flush()` without telling standalone captions.
+    func finishCaptions() async {
+        await beginFinishingCaptions().value
+    }
+
+    /// Starts `finishCaptions()` in this actor turn: the flush is published before
+    /// this returns, so a recording attaching next waits for it before reusing the
+    /// feeds. What standalone captions' own stop runs.
+    func beginFinishingCaptions() -> Task<Void, Never> {
+        let flush = controller?.beginFlush()
+        return Task { @MainActor [weak self] in
+            await flush?.value
+            self?.applyIdleWork()
+        }
+    }
+
+    /// Once idle, applies a re-warm deferred by a mid-recording settings change, and
+    /// drops a controller nothing may use any more (standalone captions turned off
+    /// with recordings uncaptioned). Skipped while an `attachSinks` is mid-flight:
+    /// swapping the controller then would orphan the one it is binding.
+    func applyIdleWork() {
+        guard !isRecording(), !attachInFlight else { return }
+        if needsRewarmWhenIdle {
             needsRewarmWhenIdle = false
             dropController()
             prewarmIfEligible()
+        } else if controller != nil, !modelWanted {
+            dropController()
         }
     }
 
@@ -285,6 +369,7 @@ final class LiveTranscriptionCoordinator {
         guard !isRecording(), !attachInFlight else {
             needsRewarmWhenIdle = true
             observeSettings()
+            settingsChangeDeferred?()
             return
         }
         dropController()
@@ -317,7 +402,7 @@ final class LiveTranscriptionCoordinator {
     }
 
     private func prewarmIfEligible() {
-        guard captionsEligible else { return }
+        guard modelWanted else { return }
         _ = ensureController()
     }
 
@@ -329,7 +414,7 @@ final class LiveTranscriptionCoordinator {
     /// when the active engine doesn't conform to `StreamingTranscribingEngine`.
     /// The re-transcribe path still requires a streaming engine: it returns nil
     /// otherwise, the static equivalent of the `supportsLiveTranscription` gate
-    /// (callers already check `captionsEligible`, so that nil only happens on a
+    /// (callers already check `modelWanted`, so that nil only happens on a
     /// regression).
     private func ensureController() -> LiveTranscriptionController? {
         if let existing = controller { return existing }
@@ -337,7 +422,7 @@ final class LiveTranscriptionCoordinator {
         let streamingEngine = engine as? any StreamingTranscribingEngine
         let language = engineLanguage()
         let strategy = LiveCaptionsGate.strategy(
-            liveEnabled: liveEnabled(),
+            liveEnabled: liveEnabled() || standaloneRequested,
             engineLanguage: language,
             engineSupportsLive: engineSupportsLive(),
         )
