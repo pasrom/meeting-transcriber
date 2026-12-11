@@ -333,7 +333,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(silentTrackWatchdogEnabled, forKey: "silentTrackWatchdogEnabled") }
     }
 
-    /// PoC: when on, recording audio is also fed to a live caption pipeline,
+    /// When on, recording audio is also fed to a live caption pipeline,
     /// shown in the caption overlay. Which backend runs is `LiveCaptionsGate`'s
     /// decision from the engine's configured language; both engines support it.
     /// Default: off.
@@ -343,9 +343,20 @@ final class AppSettings { // swiftlint:disable:this type_body_length
 
     /// When on, each recording with live captions also writes its finalized lines
     /// to a JSON Lines file under `AppPaths.liveTranscriptsDir`, for a local agent
-    /// to follow. Settings → Transcription, under live captions. Default: off.
+    /// to follow. Settings → Captions. Default: off.
     var liveTranscriptFileEnabled: Bool {
         didSet { defaults.set(liveTranscriptFileEnabled, forKey: "liveTranscriptFileEnabled") }
+    }
+
+    /// The bundle ID of the app standalone live captions hear, nil until one is
+    /// chosen. Settings → Captions.
+    var standaloneCaptionsAppBundleID: String? {
+        didSet { defaults.set(standaloneCaptionsAppBundleID, forKey: "standaloneCaptionsAppBundleID") }
+    }
+
+    /// Whether standalone live captions also hear the microphone. Default: off.
+    var standaloneCaptionsIncludeMic: Bool {
+        didSet { defaults.set(standaloneCaptionsIncludeMic, forKey: "standaloneCaptionsIncludeMic") }
     }
 
     /// Overlay-window visibility only. Live transcription still runs when the
@@ -361,6 +372,43 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// nothing; an unknown stored value also reads as `.medium`.
     var liveCaptionsSize: LiveCaptionsSize {
         didSet { defaults.set(liveCaptionsSize.rawValue, forKey: "liveCaptionsSize") }
+    }
+
+    /// Caption bar colours, typeface, backing opacity and labels (see `LiveCaptionsStyle`).
+    /// Defaults reproduce the bar as it shipped before these options existed.
+    var liveCaptionsTheme: LiveCaptionsTheme {
+        didSet { defaults.set(liveCaptionsTheme.rawValue, forKey: "liveCaptionsTheme") }
+    }
+
+    var liveCaptionsFontDesign: LiveCaptionsFontDesign {
+        didSet { defaults.set(liveCaptionsFontDesign.rawValue, forKey: "liveCaptionsFontDesign") }
+    }
+
+    /// Clamped to `LiveCaptionsStyle.backgroundOpacityRange` on write.
+    var liveCaptionsBackgroundOpacity: Double {
+        didSet {
+            let clamped = LiveCaptionsStyle.clampedOpacity(liveCaptionsBackgroundOpacity)
+            if clamped != liveCaptionsBackgroundOpacity { liveCaptionsBackgroundOpacity = clamped }
+            defaults.set(clamped, forKey: "liveCaptionsBackgroundOpacity")
+        }
+    }
+
+    var liveCaptionsShowsSpeakerNames: Bool {
+        didSet { defaults.set(liveCaptionsShowsSpeakerNames, forKey: "liveCaptionsShowsSpeakerNames") }
+    }
+
+    var liveCaptionsShowsEngine: Bool {
+        didSet { defaults.set(liveCaptionsShowsEngine, forKey: "liveCaptionsShowsEngine") }
+    }
+
+    var liveCaptionsStyle: LiveCaptionsStyle {
+        LiveCaptionsStyle(
+            theme: liveCaptionsTheme,
+            fontDesign: liveCaptionsFontDesign,
+            backgroundOpacity: liveCaptionsBackgroundOpacity,
+            showsSpeakerNames: liveCaptionsShowsSpeakerNames,
+            showsEngine: liveCaptionsShowsEngine,
+        )
     }
 
     /// Seconds of continuous asymmetric silence before the indicator + notification
@@ -1016,8 +1064,20 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         liveTranscriptionEnabled = defaults.bool(forKey: "liveTranscriptionEnabled", default: false)
         liveTranscriptFileEnabled = defaults.bool(forKey: "liveTranscriptFileEnabled", default: false)
         liveCaptionsOverlayEnabled = defaults.bool(forKey: "liveCaptionsOverlayEnabled", default: true)
+        standaloneCaptionsAppBundleID = defaults.string(forKey: "standaloneCaptionsAppBundleID")
+            .flatMap { $0.isEmpty ? nil : $0 }
+        standaloneCaptionsIncludeMic = defaults.bool(forKey: "standaloneCaptionsIncludeMic", default: false)
         liveCaptionsSize = defaults.string(forKey: "liveCaptionsSize")
             .flatMap(LiveCaptionsSize.init(rawValue:)) ?? .medium
+        liveCaptionsTheme = defaults.string(forKey: "liveCaptionsTheme")
+            .flatMap(LiveCaptionsTheme.init(rawValue:)) ?? .whiteOnDark
+        liveCaptionsFontDesign = defaults.string(forKey: "liveCaptionsFontDesign")
+            .flatMap(LiveCaptionsFontDesign.init(rawValue:)) ?? .rounded
+        liveCaptionsBackgroundOpacity = LiveCaptionsStyle.clampedOpacity(
+            defaults.object(forKey: "liveCaptionsBackgroundOpacity") as? Double ?? LiveCaptionsStyle.defaultBackgroundOpacity,
+        )
+        liveCaptionsShowsSpeakerNames = defaults.bool(forKey: "liveCaptionsShowsSpeakerNames", default: true)
+        liveCaptionsShowsEngine = defaults.bool(forKey: "liveCaptionsShowsEngine", default: true)
         asymmetricSilenceWarningSeconds = max(30, min(300, defaults.object(forKey: "asymmetricSilenceWarningSeconds") as? Double ?? 90))
 
         unloadModelsWhenIdle = defaults.bool(forKey: "unloadModelsWhenIdle", default: true)

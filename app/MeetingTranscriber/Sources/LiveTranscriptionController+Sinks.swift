@@ -1,5 +1,12 @@
 import AudioTapLib
 
+/// The two live sinks of one capture feeding the captions: a recording's, or
+/// standalone captions'.
+struct LiveCaptionSinks {
+    let mic: LiveAudioSink
+    let app: LiveAudioSink
+}
+
 /// Recording audio sinks forwarding each channel to its caption and language-probe feeds.
 extension LiveTranscriptionController {
     /// Mic-channel live sink. Hand this to `DualSourceRecorder.micLiveSink`

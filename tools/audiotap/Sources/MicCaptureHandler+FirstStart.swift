@@ -81,7 +81,7 @@ extension MicCaptureHandler {
                 // remove. (`outputURL` is internal rather than private for this.)
                 if createdOutputFile {
                     outputFile = nil
-                    try? FileManager.default.removeItem(at: outputURL)
+                    if let outputURL { try? FileManager.default.removeItem(at: outputURL) }
                 }
             }
         }

@@ -36,46 +36,38 @@ final class TranscriptionSettingsCaptionFootnoteTests: XCTestCase {
         let settings = makeSettings()
         settings.transcriptionEngine = .whisperKit
         settings.whisperLanguage = ""
-        let view = TranscriptionSettingsView(
+        let view = CaptionsSettingsView(
             settings: settings,
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
         )
-        let footnote = TranscriptionSettingsView.captionBackendFootnote(
+        let footnote = CaptionsSettingsView.captionBackendFootnote(
             strategy: .reTranscribe, languageIsSet: false, detectsLanguage: true,
         )
         XCTAssertTrue(footnote.contains("English then streams"))
-        XCTAssertNoThrow(try view.inspect().find(text: footnote))
+        XCTAssertEqual(try view.captionModeHelp(), CaptionModeSettings.modeHelp + footnote)
     }
 
     /// Parakeet has no language detector, so its auto-detect captions stay on re-transcribe.
     func testParakeetAutoDetectFootnoteKeepsReTranscribe() throws {
         let settings = makeSettings()
         settings.transcriptionEngine = .parakeet
-        let view = TranscriptionSettingsView(
+        let view = CaptionsSettingsView(
             settings: settings,
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
         )
-        let footnote = TranscriptionSettingsView.captionBackendFootnote(
+        let footnote = CaptionsSettingsView.captionBackendFootnote(
             strategy: .reTranscribe, languageIsSet: false, detectsLanguage: false,
         )
         XCTAssertTrue(footnote.contains("Auto-detect uses the standard re-transcribe engine"))
-        XCTAssertNoThrow(try view.inspect().find(text: footnote))
+        XCTAssertEqual(try view.captionModeHelp(), CaptionModeSettings.modeHelp + footnote)
     }
+}
 
-    /// The footnote is a plain String, so Markdown emphasis would show its asterisks.
-    func testLiveTranscriptionFootnoteUsesPlainLoggingText() throws {
-        let view = TranscriptionSettingsView(
-            settings: makeSettings(),
-            whisperKitEngine: WhisperKitEngine(),
-            parakeetEngine: ParakeetEngine(),
-        )
-        let footnote = try view.inspect().find(ViewType.Text.self) { text in
-            try text.string().contains("Caption text is")
-        }.string()
-
-        XCTAssertTrue(footnote.contains("Caption text is not logged by default"))
-        XCTAssertFalse(footnote.contains("**"))
+extension CaptionsSettingsView {
+    /// The "Show captions" picker's hover help.
+    func captionModeHelp() throws -> String {
+        try inspect().find(viewWithAccessibilityIdentifier: A11yID.captionModePicker).help().string()
     }
 }

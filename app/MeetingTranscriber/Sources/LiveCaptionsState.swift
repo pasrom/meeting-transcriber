@@ -94,6 +94,10 @@ final class LiveCaptionsState {
         self.size = size
     }
 
+    /// Pushed from `AppSettings.liveCaptionsStyle` by the app scene, for the same
+    /// reason as `size`: the hosting panel has no settings object.
+    var style = LiveCaptionsStyle()
+
     /// Cap on `recentFinals` length. The overlay joins a speaker's lines into one
     /// row, so past the cap all but the newest two lines go at once: dropping one line
     /// at a time would re-wrap that row on every line. The second keeps a line before

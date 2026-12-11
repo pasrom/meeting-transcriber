@@ -1,0 +1,471 @@
+import AppKit
+import AudioTapLib
+import Foundation
+import Observation
+import os
+
+private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "StandaloneCaptions")
+
+/// Live captions without a recording: a capture that feeds the
+/// caption pipeline only, writing no audio and queueing no job.
+///
+/// The source is one chosen app (`AppSettings.standaloneCaptionsAppBundleID`),
+/// with or without the microphone; with no app chosen, captions refuse to start
+/// even when the microphone toggle is on. A recording takes the capture over: the
+/// coordinator calls `yieldToRecording()` before it attaches the recording's
+/// sinks, and `recordingEnded()` once that recording's captions ended, and the
+/// capture comes back if the toggle is still on. The toggle is not remembered
+/// across launches.
+///
+/// Every change runs through `reconcile()`, one pass at a time, which brings the
+/// capture in line with the toggle and the recording, so a quick off-on or a
+/// recording start during a start cannot leave two captures or a stray one.
+@MainActor
+@Observable
+final class StandaloneCaptionsController {
+    /// The user's toggle. Stays on while a recording holds the capture.
+    private(set) var isEnabled = false
+    /// Whether this controller's own capture is running.
+    private(set) var isCapturing = false
+    /// True from a stop until its caption flush finished, so the engine stays loaded.
+    private(set) var isFlushing = false
+    /// Set while `applyState` waits for a stopped capture's flush: no device is open,
+    /// and every later pass rechecks `wantsCapture` before opening one.
+    private var awaitingFlush = false
+    /// Counts flushes, so only the latest one clears `isFlushing`.
+    private var flushCount = 0
+    /// Why the toggle went off on its own; cleared at the next toggle.
+    private(set) var failure: String?
+    /// Set when the capture has heard nothing but digital silence for a while,
+    /// the signature of a tap without its permission (#524); cleared by sound.
+    private(set) var silenceHint: String?
+
+    nonisolated static let unavailableMessage = "This transcription engine and language have no live captions."
+    nonisolated static let noAppChosenMessage = "No app chosen. Pick one in Settings \u{203A} Captions."
+    nonisolated static let notReadyMessage = "The caption models are not loaded yet. Try again in a moment."
+    nonisolated static let turnedOffMessage = "Live captions stopped: this transcription engine and language have none."
+    nonisolated static let silenceMessage =
+        "No sound heard yet. If audio is playing, allow this app under System Settings \u{203A} "
+            + "Privacy & Security \u{203A} Screen & System Audio Recording."
+    nonisolated static let quittingMessage = "The app is quitting."
+    nonisolated static let startFailedPrefix = "Live captions could not start: "
+    nonisolated static let downloadMessage =
+        "Live captions need a one-time 0.6 GB download. Turn them on in Settings \u{203A} Captions."
+
+    private let settings: AppSettings
+    private let coordinator: LiveTranscriptionCoordinator
+    private let isRecording: () -> Bool
+    private let captionsAvailable: () -> Bool
+    private let needsModelDownload: () -> Bool
+    private let makeCaptureSession: CaptureSessionFactory
+    private let resolveAppPIDs: @MainActor (String) -> [pid_t]
+
+    private var session: (any AudioCapturing)?
+    /// The `recordingGeneration` of the recording holding the capture, nil when none.
+    private var yieldedTo: Int?
+    private var work: Task<Void, Never>?
+    /// Set when the running capture must stop and start again to pick up a change.
+    private var needsRestart = false
+    /// What the running capture opened, nil while none runs.
+    private var openedSource: (bundleID: String?, mic: Bool)?
+    /// Set by the quit's stop, so nothing turns them back on before the exit.
+    private var isQuitting = false
+    private var terminationObserver: (any NSObjectProtocol)?
+    /// Counts captures, so a silence check only judges the one it was started for.
+    private var captureCount = 0
+    /// Whether the current capture has carried a non-zero sample.
+    private var heardSound: OSAllocatedUnfairLock<Bool>?
+    /// How long only zeros may arrive before the grant hint shows (20 s by default):
+    /// a guess, not measured, long enough for a quiet start, short enough to help.
+    private let silenceHintDelay: Duration
+    private let beginFinishingCaptions: @MainActor () -> Task<Void, Never>
+
+    /// `captionsAvailable` says whether the engine and language have a caption
+    /// backend, `needsModelDownload` whether turning on would start the first-use
+    /// model download, and `resolveAppPIDs` the tap PIDs of the running app with
+    /// that bundle ID, none when it does not run.
+    init(
+        settings: AppSettings,
+        coordinator: LiveTranscriptionCoordinator,
+        isRecording: @escaping () -> Bool,
+        captionsAvailable: @escaping () -> Bool,
+        needsModelDownload: @escaping () -> Bool = { false },
+        makeCaptureSession: @escaping CaptureSessionFactory = { try LiveCaptureSession.make($0) },
+        resolveAppPIDs: @escaping @MainActor (String) -> [pid_t] = { StandaloneCaptionsController.runningAppPIDs(bundleID: $0) },
+        workspaceCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        silenceHintDelay: Duration = .seconds(20),
+        beginFinishingCaptions: (@MainActor () -> Task<Void, Never>)? = nil,
+    ) {
+        self.settings = settings
+        self.coordinator = coordinator
+        self.isRecording = isRecording
+        self.captionsAvailable = captionsAvailable
+        self.needsModelDownload = needsModelDownload
+        self.makeCaptureSession = makeCaptureSession
+        self.resolveAppPIDs = resolveAppPIDs
+        self.beginFinishingCaptions = beginFinishingCaptions ?? coordinator.beginFinishingCaptions
+        self.silenceHintDelay = silenceHintDelay
+        coordinator.yieldStandaloneCapture = { [weak self] in await self?.yieldToRecording($0) }
+        coordinator.recordingCaptionsEnded = { [weak self] in self?.recordingEnded($0) }
+        coordinator.settingsChangeDeferred = { [weak self] in self?.restartIfCapturing() }
+        observeAvailability()
+        observeCaptureSettings()
+        terminationObserver = workspaceCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main,
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let bundleID = app?.bundleIdentifier
+            let name = app?.localizedName
+            MainActor.assumeIsolated { self?.appTerminated(bundleID: bundleID, name: name) }
+        }
+    }
+
+    /// Whether captions run on this controller's audio, or are still flushing it.
+    var holdsCaptions: Bool {
+        isCapturing || isFlushing
+    }
+
+    /// Whether the toggle is on while a recording supplies the audio.
+    var isWaitingForRecording: Bool {
+        isEnabled && yieldedTo != nil
+    }
+
+    /// Whether the recording it waits for is captioned; one that started with
+    /// captions off is not, so captions only start after it.
+    var recordingIsCaptioned: Bool {
+        coordinator.recordingHasCaptions
+    }
+
+    /// The menu and Settings toggle. Only Settings asks before the first-use model
+    /// download, so the menu refuses until it has been agreed to there.
+    func setEnabled(_ enabled: Bool, downloadConsented: Bool = false) {
+        failure = nil
+        if enabled, isQuitting {
+            failure = Self.quittingMessage
+            return
+        }
+        if enabled, !captionsAvailable() {
+            failure = Self.unavailableMessage
+            return
+        }
+        if enabled, settings.standaloneCaptionsAppBundleIDOrNil == nil {
+            failure = Self.noAppChosenMessage
+            return
+        }
+        if enabled, !downloadConsented, needsModelDownload() {
+            failure = Self.downloadMessage
+            return
+        }
+        isEnabled = enabled
+        coordinator.standaloneRequested = enabled
+        // A toggle during a recording waits for it. A recording still starting holds
+        // its lease from `yieldToRecording`, which only its end releases.
+        if enabled, isRecording() { yieldedTo = coordinator.recordingGeneration }
+        reconcile()
+    }
+
+    /// `POST /v1/captions`: applies `action` and says what it achieved once settled.
+    func apply(_ action: CaptionsAction) async -> CaptionsControlOutcome {
+        let wanted = action == .toggle ? !isEnabled : action == .start
+        let changes = wanted != isEnabled
+        if changes { setEnabled(wanted) }
+        // Also when already as asked: an earlier start or stop may still be applying.
+        await settled()
+        if isEnabled == wanted { return changes ? .changed : .unchanged }
+        // A quit stopping a start still applying is the quit's refusal, not a conflict.
+        if isQuitting {
+            failure = Self.quittingMessage
+            return .refused
+        }
+        // A later start or stop reversed this one before it applied.
+        guard failure != nil else { return .superseded }
+        let couldNotStart = failure == Self.notReadyMessage || failure?.hasPrefix(Self.startFailedPrefix) == true
+        return couldNotStart ? .failed : .refused
+    }
+
+    /// The status `/v1/captions` and `/state` report.
+    /// The source and microphone are the running capture's, so a change still
+    /// restarting it does not show before it applies.
+    var status: CaptionsStatusDTO {
+        let opened = openedSource ?? (settings.standaloneCaptionsAppBundleIDOrNil, includesMic)
+        return CaptionsStatusDTO(
+            on: isEnabled, capturing: isCapturing, waitingForRecording: isWaitingForRecording,
+            source: opened.bundleID, includeMic: opened.mic,
+            failure: failure, silenceHint: silenceHint,
+        )
+    }
+
+    private var includesMic: Bool {
+        settings.standaloneCaptionsIncludeMic && !settings.noMic
+    }
+
+    /// Stops the capture before a quit, so no audio device stays open.
+    /// Returns the stop's work, so the caller can stop other work meanwhile.
+    @discardableResult
+    func stopForQuit() -> Task<Void, Never> {
+        isQuitting = true
+        isEnabled = false
+        coordinator.standaloneRequested = false
+        return reconcile()
+    }
+
+    /// Called by the coordinator before recording `generation` attaches its sinks.
+    /// Also when off, so a stop still queued is done and a toggle on waits.
+    func yieldToRecording(_ generation: Int) async {
+        yieldedTo = generation
+        let applied = reconcile()
+        // The device is already stopped; a recording that reuses the feeds waits
+        // for the flush itself while preparing them, an uncaptioned one never needs it.
+        guard !awaitingFlush else { return }
+        await applied.value
+    }
+
+    /// Called by the coordinator once recording `generation`'s captions ended. An
+    /// earlier recording's late end leaves the capture with the current one.
+    func recordingEnded(_ generation: Int) {
+        if yieldedTo == generation { yieldedTo = nil }
+        reconcile()
+    }
+
+    /// Returns once every change asked for so far has been applied.
+    func settled() async {
+        while let current = work {
+            await current.value
+            if work == current { return }
+        }
+    }
+
+    @discardableResult
+    private func reconcile() -> Task<Void, Never> {
+        let previous = work
+        let task = Task { [weak self] in
+            await previous?.value
+            await self?.applyState()
+        }
+        work = task
+        return task
+    }
+
+    private var wantsCapture: Bool {
+        isEnabled && yieldedTo == nil && !isRecording()
+    }
+
+    /// Stops and starts the running capture, so a changed source, microphone or
+    /// caption backend applies now instead of at the next toggle. The stop's flush
+    /// is awaited, so a re-warm deferred while capturing runs before the start.
+    func restartIfCapturing() {
+        // Also while one starts: what it read may change before its device opens.
+        guard isEnabled || session != nil else { return }
+        needsRestart = true
+        reconcile()
+    }
+
+    private func applyState() async {
+        if let session, needsRestart || !wantsCapture {
+            let flush = stopCapture(session)
+            // A restart waits for the flush, so a deferred re-warm runs before it starts.
+            // A recording taking over waits for it only if it reuses the feeds; with
+            // a transcript open a quit waits for it instead.
+            if wantsCapture || yieldedTo == nil && !coordinator.hasOpenTranscriptFile {
+                awaitingFlush = true
+                await flush.value
+                awaitingFlush = false
+            }
+        }
+        needsRestart = false
+        if wantsCapture, session == nil {
+            await startCapture()
+        }
+    }
+
+    private func stopCapture(_ session: any AudioCapturing) -> Task<Void, Never> {
+        _ = session.stop()
+        self.session = nil
+        openedSource = nil
+        isCapturing = false
+        silenceHint = nil
+        logger.notice("Standalone live captions stopped")
+        return flushCaptions()
+    }
+
+    private func startCapture() async {
+        guard settings.standaloneCaptionsAppBundleIDOrNil != nil else {
+            fail(Self.noAppChosenMessage)
+            coordinator.applyIdleWork()
+            return
+        }
+        guard let sinks = await coordinator.prepareSinks(forRecording: false) else {
+            failStart(Self.notReadyMessage)
+            return
+        }
+        // The toggle or a recording may have changed during the wait.
+        guard wantsCapture else {
+            coordinator.discardTranscriptFile()
+            coordinator.applyIdleWork()
+            return
+        }
+        // Read after the wait: a source change during it found no capture to restart.
+        guard let bundleID = settings.standaloneCaptionsAppBundleIDOrNil else {
+            failStart(Self.noAppChosenMessage)
+            return
+        }
+        let pids = resolveAppPIDs(bundleID)
+        guard !pids.isEmpty else {
+            failStart("\(Self.appName(bundleID: bundleID)) is not running.")
+            return
+        }
+
+        let includeMic = includesMic
+        let configuration = AudioCaptureConfiguration(
+            pids: pids, appOutputURL: nil, micOutputURL: nil,
+            sampleRate: DualSourceRecorder.defaultRecordRate,
+            channels: DualSourceRecorder.defaultAppChannels,
+            micDeviceUID: settings.micDeviceUIDOrNil,
+            debugLogging: settings.verboseDiagnostics,
+            appLiveSink: watchForSound(sinks.app),
+            micLiveSink: includeMic ? sinks.mic : nil,
+            liveOnlyChannels: includeMic ? [.app, .mic] : .app,
+        )
+        do {
+            let session = try makeCaptureSession(configuration)
+            try session.start()
+            self.session = session
+            openedSource = (bundleID, includeMic)
+            isCapturing = true
+            checkForSilence(capture: captureCount)
+            logger.notice("Standalone live captions started (mic: \(includeMic, privacy: .public))")
+        } catch {
+            failStart(Self.startFailedPrefix + error.localizedDescription)
+        }
+    }
+
+    /// A start that failed after preparing the captions: no capture will flush
+    /// them, so the transcript goes and the model may unload.
+    private func failStart(_ message: String) {
+        coordinator.discardTranscriptFile()
+        fail(message)
+        coordinator.applyIdleWork()
+    }
+
+    /// Wraps the app sink to note the first non-zero sample of this capture. A tap
+    /// macOS did not allow delivers only zeros, with no error (CLAUDE.md, #524).
+    private func watchForSound(_ sink: @escaping LiveAudioSink) -> LiveAudioSink {
+        captureCount += 1
+        let capture = captureCount
+        let heard = OSAllocatedUnfairLock(initialState: false)
+        heardSound = heard
+        return { [weak self] buffer in
+            sink(buffer)
+            guard !heard.withLock({ $0 }), buffer.samples.contains(where: { $0 != 0 }) else { return }
+            heard.withLock { $0 = true }
+            Task { @MainActor [weak self] in
+                if self?.captureCount == capture { self?.silenceHint = nil }
+            }
+        }
+    }
+
+    /// Shows `silenceMessage` when this capture still has heard nothing after a while.
+    private func checkForSilence(capture: Int) {
+        guard let heard = heardSound else { return }
+        let delay = silenceHintDelay
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, self.captureCount == capture, self.isCapturing, !heard.withLock({ $0 }) else { return }
+            self.silenceHint = Self.silenceMessage
+            logger.warning("Standalone live captions heard only silence so far")
+        }
+    }
+
+    /// Commits the caption tail. With a live transcript open, held in
+    /// `transcriptEnds` so a quit waits for its last lines and `end`.
+    private func flushCaptions() -> Task<Void, Never> {
+        isFlushing = true
+        flushCount += 1
+        let count = flushCount
+        let tracked = coordinator.hasOpenTranscriptFile
+        let finishing = beginFinishingCaptions()
+        let flush = Task { @MainActor [weak self, coordinator] in
+            await finishing.value
+            // An earlier stop's flush ending late leaves a later one's flag set.
+            if self?.flushCount == count { self?.isFlushing = false }
+            // Now that this capture no longer counts as one: a deferred re-warm, or
+            // dropping the model if nothing else captions.
+            coordinator.applyIdleWork()
+        }
+        if tracked { coordinator.transcriptEnds.track { await flush.value } }
+        return flush
+    }
+
+    private func fail(_ message: String) {
+        logger.error("Standalone live captions: \(message, privacy: .public)")
+        failure = message
+        isEnabled = false
+        coordinator.standaloneRequested = false
+    }
+
+    /// The chosen app quit: its tap would hear silence, and a relaunch gets new
+    /// PIDs, so the captions turn off with a reason, as when it was not running.
+    private func appTerminated(bundleID: String?, name: String?) {
+        guard isEnabled, let bundleID, bundleID == settings.standaloneCaptionsAppBundleID else { return }
+        fail("\(name ?? Self.appName(bundleID: bundleID)) quit.")
+        reconcile()
+    }
+
+    /// Restarts the capture when what it captures changes, or turns captions off
+    /// when the chosen app is cleared.
+    private func observeCaptureSettings() {
+        withObservationTracking {
+            _ = settings.standaloneCaptionsAppBundleID
+            _ = settings.standaloneCaptionsIncludeMic
+            _ = settings.noMic
+            _ = settings.micDeviceUIDOrNil
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.captureSettingsChanged()
+                self?.observeCaptureSettings()
+            }
+        }
+    }
+
+    private func captureSettingsChanged() {
+        if settings.standaloneCaptionsAppBundleIDOrNil == nil {
+            guard isEnabled else { return }
+            fail(Self.noAppChosenMessage)
+            reconcile()
+            return
+        }
+        if failure == Self.noAppChosenMessage { failure = nil }
+        restartIfCapturing()
+    }
+
+    /// Turns the toggle off when the engine and language stop having captions.
+    private func observeAvailability() {
+        withObservationTracking {
+            _ = captionsAvailable()
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.isEnabled, !self.captionsAvailable() {
+                    self.setEnabled(false)
+                    self.failure = Self.turnedOffMessage
+                }
+                self.observeAvailability()
+            }
+        }
+    }
+
+    /// The tap PIDs of the running app with `bundleID`, as a recording of it taps.
+    static func runningAppPIDs(bundleID: String) -> [pid_t] {
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return [] }
+        return DualSourceRecorder.resolveTapPIDs(rootPID: app.processIdentifier)
+    }
+
+    /// The display name of the app with `bundleID`, or the bundle ID when none is found.
+    static func appName(bundleID: String) -> String {
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first, let name = app.localizedName {
+            return name
+        }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
+}

@@ -201,4 +201,44 @@ final class BadgeKindComputeTests: XCTestCase {
         )
         XCTAssertEqual(badge, .inactive)
     }
+
+    // MARK: Standalone live captions
+
+    func testBadgeCaptioningWhileStandaloneCaptionsRunOverAQueuedJob() {
+        let badge = BadgeKind.compute(
+            watchLoopActive: false,
+            watchLoopState: .idle,
+            transcriberState: .idle,
+            activeJobState: .transcribing,
+            updateAvailable: true,
+            standaloneCaptions: true,
+        )
+        XCTAssertEqual(badge, .captioning)
+    }
+
+    /// A tap without its permission captures silence, so captioning must not hide it.
+    func testBadgePermissionProblemOutranksStandaloneCaptions() {
+        let badge = BadgeKind.compute(
+            watchLoopActive: false,
+            watchLoopState: .idle,
+            transcriberState: .idle,
+            activeJobState: nil,
+            updateAvailable: false,
+            permissionProblem: true,
+            standaloneCaptions: true,
+        )
+        XCTAssertEqual(badge, .error)
+    }
+
+    func testBadgeRecordingOutranksStandaloneCaptions() {
+        let badge = BadgeKind.compute(
+            watchLoopActive: true,
+            watchLoopState: .recording,
+            transcriberState: .recording,
+            activeJobState: nil,
+            updateAvailable: false,
+            standaloneCaptions: true,
+        )
+        XCTAssertEqual(badge, .recording)
+    }
 }
