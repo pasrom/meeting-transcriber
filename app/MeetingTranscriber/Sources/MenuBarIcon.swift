@@ -22,6 +22,8 @@ enum BadgeKind: String, CaseIterable, Codable {
     case error
     // swiftlint:disable:next raw_value_for_camel_cased_codable_enum
     case updateAvailable
+    /// Live captions run without a recording.
+    case captioning
 
     /// Whether this badge kind uses animation.
     var isAnimated: Bool {
@@ -253,6 +255,10 @@ enum MenuBarIcon {
             drawRecordingAnimation(in: rect, frame: 0)
             drawUpdateArrow(in: rect)
 
+        case .captioning:
+            drawRecordingAnimation(in: rect, frame: 0)
+            drawCaptionLines(in: rect)
+
         default:
             drawRecordingAnimation(in: rect, frame: frame)
         }
@@ -457,6 +463,19 @@ enum MenuBarIcon {
         NSBezierPath(roundedRect: stem, xRadius: stemWidth / 2, yRadius: stemWidth / 2).fill()
     }
 
+    /// Two subtitle lines in the corner the update arrow uses.
+    private static func drawCaptionLines(in rect: NSRect) {
+        let height: CGFloat = 1.4
+        let right = rect.maxX - 0.5
+        for (index, width) in [CGFloat(6), 4].enumerated() {
+            let y = rect.minY + 0.5 + CGFloat(1 - index) * (height + 1.2)
+            NSBezierPath(
+                roundedRect: NSRect(x: right - width, y: y, width: width, height: height),
+                xRadius: height / 2, yRadius: height / 2,
+            ).fill()
+        }
+    }
+
     // MARK: - Protocol Generation Animation (text lines appearing sequentially)
 
     private static func drawProtocolAnimation(in rect: NSRect, frame: Int) {
@@ -490,6 +509,7 @@ extension BadgeKind {
         updateAvailable: Bool,
         permissionProblem: Bool = false,
         consentPending: Bool = false,
+        standaloneCaptions: Bool = false,
     ) -> BadgeKind {
         if watchLoopActive {
             if watchLoopState == .recording { return .recording }
@@ -506,14 +526,21 @@ extension BadgeKind {
             default: break
             }
         }
-        switch activeJobState {
-        case .transcribing: return .transcribing
-        case .diarizing: return .diarizing
-        case .some: return .processing
-        case .none: break
-        }
+        // Audio is being captioned, which matters more than a job in the queue, but
+        // not more than a permission problem: a tap without its grant hears silence.
+        if standaloneCaptions { return permissionProblem ? .error : .captioning }
+        if let jobBadge = jobBadge(activeJobState) { return jobBadge }
         if permissionProblem { return .error }
         if updateAvailable { return .updateAvailable }
         return .inactive
+    }
+
+    private static func jobBadge(_ state: JobState?) -> BadgeKind? {
+        switch state {
+        case .transcribing: .transcribing
+        case .diarizing: .diarizing
+        case .some: .processing
+        case .none: nil
+        }
     }
 }

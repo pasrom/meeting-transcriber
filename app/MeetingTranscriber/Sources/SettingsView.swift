@@ -85,8 +85,15 @@ struct SettingsView: View {
                 settings: settings,
                 whisperKitEngine: whisperKitEngine,
                 parakeetEngine: parakeetEngine,
-                captionWarmup: captionWarmup,
                 legacyModels: legacyWhisperModels,
+            )
+
+        case .captions:
+            CaptionsSettingsView(
+                settings: settings,
+                whisperKitEngine: whisperKitEngine,
+                parakeetEngine: parakeetEngine,
+                captionWarmup: captionWarmup,
             )
 
         case .speakers:
@@ -117,7 +124,7 @@ struct SettingsView: View {
 }
 
 private enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, audio, transcription, speakers, output, advanced, about
+    case general, audio, transcription, captions, speakers, output, advanced, about
 
     var id: String {
         rawValue
@@ -128,6 +135,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "General"
         case .audio: "Audio"
         case .transcription: "Transcription"
+        case .captions: "Captions"
         case .speakers: "Speakers"
         case .output: "Output"
         case .advanced: "Advanced"
@@ -140,6 +148,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "gear"
         case .audio: "mic"
         case .transcription: "waveform"
+        case .captions: "captions.bubble"
         case .speakers: "person.2"
         case .output: "doc.text"
         case .advanced: "wrench.and.screwdriver"

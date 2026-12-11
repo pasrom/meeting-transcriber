@@ -190,7 +190,7 @@ final class LiveTranscriptionGatingTests: XCTestCase {
 /// class ran in the same xctest process. Here the speaker matcher and EOU
 /// manager are fakes, the Nemotron load fails at once and there is no engine,
 /// so `prepare()` resolves to no captions without touching CoreML.
-private func inertLiveControllerFactory() -> LiveTranscriptionCoordinator.ControllerFactory {
+func inertLiveControllerFactory() -> LiveTranscriptionCoordinator.ControllerFactory {
     struct NoNemotronInTests: Error {}
     return { _, captions, engineLanguage, verboseDiagnostics in
         LiveTranscriptionController(
