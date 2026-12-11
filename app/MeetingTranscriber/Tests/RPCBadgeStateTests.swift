@@ -23,9 +23,10 @@
             XCTAssertEqual(BadgeKind.done.rawValue, "done")
             XCTAssertEqual(BadgeKind.error.rawValue, "error")
             XCTAssertEqual(BadgeKind.updateAvailable.rawValue, "updateAvailable")
+            XCTAssertEqual(BadgeKind.captioning.rawValue, "captioning")
             // Guard: every case is pinned above — a newly-added case fails this
             // count and forces the author to add its wire string here.
-            XCTAssertEqual(BadgeKind.allCases.count, 9)
+            XCTAssertEqual(BadgeKind.allCases.count, 10)
         }
 
         // MARK: - Wiring: snapshot.badge follows currentBadge (non-vacuous)
