@@ -64,6 +64,16 @@ struct RestartArbiter: Equatable {
         /// the user switching the input or reconnecting a headset, may start it
         /// again. The output file stays open for that.
         case stalled
+        /// The first start missed its deadline and has not come back (issue
+        /// #1092). Like `gaveUp`, nothing may touch the engine it is in; unlike
+        /// it, a return before `lateReturnWindowElapsed` shows that nothing is
+        /// stuck, and leads to `recoveryPending`.
+        case firstStartOverdue(generation: Int)
+        /// The overdue first start came back and released its engine. One
+        /// recovery attempt on a fresh session waits for `recoveryDue`, which
+        /// the handler sends once the app track has delivered (issue #693).
+        /// Nothing is in flight and no engine is held.
+        case recoveryPending
         /// `stop()` was honoured. Terminal.
         case stopped
     }
@@ -104,6 +114,11 @@ struct RestartArbiter: Equatable {
         /// it: the first start ran on the main queue, so a wedge there froze
         /// the whole app until it was quit.
         case firstStartRequested
+        /// The overdue first start for `generation` still has not come back
+        /// after the window it was given to. Gives the microphone up for good.
+        case lateReturnWindowElapsed(generation: Int)
+        /// The recovery of an overdue first start may launch now.
+        case recoveryDue
     }
 
     enum Action: Equatable {
@@ -117,6 +132,9 @@ struct RestartArbiter: Equatable {
         /// Discard the attempt's result and let it tear down whatever it built.
         /// It must not touch shared state.
         case rejectStale
+        /// `rejectStale` for an overdue first start that came back: discard it
+        /// the same way, then recover with a new attempt (`recoveryDue`).
+        case rejectStaleAndRecover
         /// The track is abandoned: either an attempt never returned, or the retry
         /// budget ran out on attempts that did. Seal the session and notify; a
         /// channel that owns an output file also finalizes it. Never retry.
@@ -173,7 +191,7 @@ struct RestartArbiter: Equatable {
     var mayCreateOutputFile: Bool {
         switch phase {
         case .idle, .capturing, .attemptInFlight, .backingOff, .committing, .stalled: true
-        case .gaveUp, .stopped: false
+        case .gaveUp, .stopped, .firstStartOverdue, .recoveryPending: false
         }
     }
 
@@ -184,6 +202,7 @@ struct RestartArbiter: Equatable {
     }
 
     mutating func handle(_ event: Event) -> Action {
+        if let action = handleFirstStartDeadline(event) { return action }
         switch (phase, event) {
         case (.idle, .startSucceeded), (.capturing, .startSucceeded):
             phase = .capturing
@@ -195,9 +214,12 @@ struct RestartArbiter: Equatable {
         // capture has released its engine and nothing is in flight, so a device
         // change may start it again. The first start launches here too: the
         // call that wedges a restart is the one that brings up the first
-        // engine (issue #778).
+        // engine (issue #778). So does the recovery of a first start that
+        // came back after its deadline (issue #1092): it is a restart from
+        // here on, retried and bounded like one.
         case (.capturing, .deviceChanged), (.capturing, .retryDue), (.backingOff, .retryDue),
-             (.capturing, .progressDeadlineElapsed), (.stalled, .deviceChanged), (.idle, .firstStartRequested):
+             (.capturing, .progressDeadlineElapsed), (.stalled, .deviceChanged), (.idle, .firstStartRequested),
+             (.recoveryPending, .recoveryDue):
             if phase == .stalled || event == .progressDeadlineElapsed { recoverable = true }
             firstStart = event == .firstStartRequested
             generation += 1
@@ -218,18 +240,11 @@ struct RestartArbiter: Equatable {
             phase = .capturing
             return .adopt
 
-        // Only an attempt that is still outstanding can time out. Once it has
-        // returned, the generation still matches for a moment while the commit
-        // hops queues; letting the match win there would kill a healthy restart.
-        case let (.attemptInFlight(current), .attemptTimedOut(reported)) where reported == current:
-            phase = .gaveUp
-            return .giveUp
-
         case (.capturing, .progressBudgetExhausted):
             phase = .stalled
             return .stall
 
-        case (.stalled, .stopRequested):
+        case (.stalled, .stopRequested), (.recoveryPending, .stopRequested):
             phase = .stopped
             return .nothingToRelease
 
@@ -245,7 +260,7 @@ struct RestartArbiter: Equatable {
             phase = .gaveUp
             return .giveUp
 
-        case (.attemptInFlight, .stopRequested), (.gaveUp, .stopRequested):
+        case (.attemptInFlight, .stopRequested), (.gaveUp, .stopRequested), (.firstStartOverdue, .stopRequested):
             phase = .stopped
             return .sealAndSkipEngine
 
@@ -266,8 +281,39 @@ struct RestartArbiter: Equatable {
         // a sealed session.
         case (_, .attemptTimedOut), (_, .deviceChanged), (_, .startSucceeded),
              (_, .stopRequested), (_, .retryDue), (_, .retryBudgetExhausted),
-             (_, .progressDeadlineElapsed), (_, .progressBudgetExhausted), (_, .firstStartRequested):
+             (_, .progressDeadlineElapsed), (_, .progressBudgetExhausted), (_, .firstStartRequested),
+             (_, .lateReturnWindowElapsed), (_, .recoveryDue):
             return .ignore
+        }
+    }
+
+    /// The first start's deadline and what follows it (issues #778, #1092),
+    /// split out of `handle`. Nil leaves the event to the main table.
+    private mutating func handleFirstStartDeadline(_ event: Event) -> Action? {
+        switch (phase, event) {
+        // Only an attempt that is still outstanding can time out. Once it has
+        // returned, the generation still matches for a moment while the commit
+        // hops queues; letting the match win there would kill a healthy
+        // restart. A first start that times out may still come back (issue
+        // #1092); `start()` throws either way.
+        case let (.attemptInFlight(current), .attemptTimedOut(reported)) where reported == current:
+            phase = firstStart ? .firstStartOverdue(generation: current) : .gaveUp
+            return .giveUp
+
+        // It came back: nothing is stuck, so recover. Once only: the recovery
+        // launches with `firstStart` cleared, so if it times out in turn it
+        // lands in terminal `.gaveUp` and its own late return is plain
+        // `rejectStale`.
+        case let (.firstStartOverdue(current), .attemptReturned(reported, _)) where reported == current:
+            phase = .recoveryPending
+            return .rejectStaleAndRecover
+
+        case let (.firstStartOverdue(current), .lateReturnWindowElapsed(reported)) where reported == current:
+            phase = .gaveUp
+            return .giveUp
+
+        default:
+            return nil
         }
     }
 }
