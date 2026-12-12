@@ -150,6 +150,7 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `LoginItemController.swift` | Launch at login via `SMAppService.mainApp`, behind `LoginItemRegistering` so tests use a fake; the status is read from macOS and never stored in `AppSettings` |
 | `UpdateChecker.swift` | Checks GitHub releases for newer versions, drives the menu bar update badge |
 | `UpdateInstallRoute.swift` | Routes an available update to the right install path: a Homebrew-managed cask vs. a manually dragged `.app` |
+| `Settings/ParakeetPickers.swift` | Parakeet rows of Settings → Transcription (model and language), shown while Parakeet is the engine |
 | `Settings/PickerLanguages.swift` | Language picker entries for WhisperKit and Parakeet language selectors |
 | `LiveCaptionsState.swift` | `@Observable` live-captions state (per-channel hypotheses + finalised utterances) + RPC-wire types |
 | `LiveCaptionsOverlay.swift` | SwiftUI caption-bar content (recent finals + per-channel hypotheses) hosted in `LiveCaptionsWindow` |
@@ -215,7 +216,8 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `WhisperKitLoadFailureReason.swift` | The one sentence a failed WhisperKit model load is reported with, in Settings and in the job's error text |
 | `LegacyWhisperModelInventory.swift` | A WhisperKit variant folder an earlier build left in `Documents/huggingface`; backs the Settings → Transcription Storage cleanup |
 | `AppSettings+WhisperKitModel.swift` | The WhisperKit model the settings ask for: a variant and where it comes from |
-| `ParakeetEngine.swift` | NVIDIA Parakeet TDT v3 via FluidAudio (25 EU languages, ~50 MB, ~10× faster) |
+| `ParakeetEngine.swift` | NVIDIA Parakeet TDT v3 (or its Ultra post-training) via FluidAudio (25 EU languages, ~50 MB, ~10× faster) |
+| `ParakeetModelSetting.swift` | The Parakeet checkpoint setting (v3 / Ultra), kept free of FluidAudio types, and `ParakeetCheckpointSwitch`, which holds a switch until running decodes end |
 | `ParakeetTokenGrouping.swift` | Pure token-grouping logic extracted from `ParakeetEngine` (testable) |
 | `ParakeetVocabularyConfiguration.swift` | Identity of one Parakeet CTC vocabulary configuration (path + bookmark + file revision) and its preparation lifecycle |
 | `VocabularyFileAccess.swift` | Resolves persisted sandbox access for the shared custom-vocabulary/terminology files, brackets reads with the matching security scope |
@@ -643,7 +645,7 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 
 ### Parakeet Engine
 
-- **Model:** NVIDIA Parakeet TDT v3 via FluidAudio (CoreML/ANE)
+- **Model:** NVIDIA Parakeet TDT v3 via FluidAudio (CoreML/ANE), or Parakeet Ultra (`AppSettings.parakeetModel`, see `docs/architecture/transcription.md`)
 - **Pre-loading:** Model downloaded and loaded at app launch (when selected)
 - **Token grouping:** `groupTokensIntoSegments` groups per-token timings into sentence-level segments (split on `. ! ?` or 20 tokens)
 
