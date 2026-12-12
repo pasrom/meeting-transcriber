@@ -68,7 +68,7 @@ extension MicCaptureHandler {
             }
             startSeams.afterFirstStartReport()
             outcome.withLock { $0 = result }
-            if action == .rejectStale {
+            if action == .rejectStale || action == .rejectStaleAndRecover {
                 // Given up while it was out. Nothing reads this engine any
                 // more, so it releases what it brought up itself.
                 logger.info("Mic: discarding a first start that returned after its deadline")
@@ -83,6 +83,12 @@ extension MicCaptureHandler {
                     outputFile = nil
                     try? FileManager.default.removeItem(at: outputURL)
                 }
+                // Only now, with its engine released and its file gone, so the
+                // recovery starts from where a recording without a microphone
+                // stands (issue #1092).
+                if action == .rejectStaleAndRecover {
+                    DispatchQueue.main.async { [weak self] in self?.launchFirstStartRecoveryWhenAllowed() }
+                }
             }
         }
 
@@ -92,8 +98,9 @@ extension MicCaptureHandler {
                 // its mutex. The thread stays in it for as long as the call
                 // takes, which may be until the app quits.
                 logger.error(
-                    "Mic: the first start did not return within \(RestartArbiter.attemptTimeout, privacy: .public)s, continuing without the microphone",
+                    "Mic: the first start did not return within \(RestartArbiter.attemptTimeout, privacy: .public)s, continuing without the microphone until it does",
                 )
+                armLateReturnWindow(generation: generation)
                 throw MicCaptureError.firstStartTimedOut
             }
             // It reported back in the instant the wait gave up. The rest of its

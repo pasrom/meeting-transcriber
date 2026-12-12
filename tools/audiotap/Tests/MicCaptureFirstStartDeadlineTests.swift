@@ -269,18 +269,28 @@ final class MicCaptureFirstStartDeadlineTests: XCTestCase {
 
     /// Nothing may be armed for a capture that never started: no progress
     /// check that would rebuild an engine the arbiter has given up on, and
-    /// no observer that would restart it on the next device change.
-    func testATimedOutFirstStartArmsNothing() throws {
+    /// no observer that would restart it on the next device change. The one
+    /// timer is the window for a late return (issue #1092), and when it ends
+    /// the microphone is given up and nothing else is armed.
+    func testATimedOutFirstStartArmsNothingButItsLateReturnWindow() throws {
         let session = FirstStartSession()
         session.shouldWedge = true
         let clock = ManualMainClock()
         let (handler, _) = makeHandler(session, clock: clock, giveUpOnceWedged: true)
         defer { session.release() }
+        var gaveUp = 0
+        handler.onGiveUp = { gaveUp += 1 }
 
         XCTAssertThrowsError(try handler.start())
 
-        XCTAssertEqual(clock.pendingCount, 0, "a timed-out first start must schedule no progress check")
+        XCTAssertEqual(clock.pendingCount, 1, "only the late-return window, no progress check")
         XCTAssertNil(handler.configChangeObserver, "a timed-out first start must not observe the engine")
+        XCTAssertEqual(gaveUp, 0, "it may still come back")
+        clock.advance(by: MicCaptureHandler.firstStartLateReturnWindow)
+        XCTAssertEqual(gaveUp, 1)
+        XCTAssertEqual(clock.pendingCount, 0)
+        XCTAssertNil(handler.configChangeObserver)
+        XCTAssertFalse(handler.firstStartMayRecover)
     }
 
     // MARK: - Within the deadline
@@ -373,30 +383,12 @@ final class MicCaptureFirstStartDeadlineTests: XCTestCase {
         XCTAssertLessThan(MicCaptureHandler.firstStartReportGrace, 1, "a grace, not a second deadline")
     }
 
-    /// The deadline passed and the recording went on without the
-    /// microphone, with no stop: a restart that misses its deadline ends the
-    /// same way, and the recording runs on with the app tap. When the call
-    /// returns, the attempt is no longer current and must not open the input
-    /// under that recording (issue #693). Every other late-return test stops
-    /// the capture first, which a check for "stopped" alone would pass.
-    func testAFirstStartGivenUpWithoutAStopDoesNotOpenTheInputWhenItReturns() throws {
-        let session = FirstStartSession()
-        session.shouldWedge = true
-        let (handler, _) = makeHandler(session, giveUpOnceWedged: true)
-
-        XCTAssertThrowsError(try handler.start())
-        session.release()
-        handler.restartQueue.sync {}
-
-        XCTAssertNil(session.tapBlock, "a late return must not install a tap")
-        XCTAssertEqual(session.starts, 0, "a late return must not open the input")
-    }
-
     /// The attempt's block only began after the deadline had passed: the
     /// restart queue was busy until then. It must not enter the engine at
     /// all, since reading the hardware format is where the issue #588 loop
-    /// lives, for an attempt nobody wants any more.
-    func testAFirstStartWhoseBlockBeginsAfterTheDeadlineDoesNotEnterTheEngine() throws {
+    /// lives. It did come back, though, so nothing is stuck and the capture
+    /// recovers with a new attempt (issue #1092).
+    func testAFirstStartWhoseBlockBeginsAfterTheDeadlineDoesNotEnterTheEngineButRecovers() throws {
         let session = FirstStartSession()
         let (handler, _) = makeHandler(session) { _, _ in false }
         let queueFree = DispatchSemaphore(value: 0)
@@ -408,6 +400,13 @@ final class MicCaptureFirstStartDeadlineTests: XCTestCase {
 
         XCTAssertEqual(session.engineCallsOffMain + session.engineCallsOnMain, 0, "the given-up attempt must not read the format")
         XCTAssertEqual(session.teardowns, 1, "and still releases its engine")
+        XCTAssertEqual(session.starts, 0)
+
+        settle(handler)
+        settle(handler)
+        XCTAssertTrue(handler.isRecording, "the recovery must be adopted")
+        XCTAssertEqual(session.starts, 1, "only the recovery opens the input")
+        handler.stop()
     }
 
     /// A file that was at the path before the start is not the late start's

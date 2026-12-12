@@ -1,5 +1,6 @@
 @testable import AudioTapLib
 @preconcurrency import AVFoundation
+import os
 import XCTest
 
 /// What `AudioCaptureSession` makes of a microphone whose first start did not
@@ -67,6 +68,9 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
         )
     }
 
+    /// Kept rather than given up at once (issue #1092): it may still come
+    /// back and recover, so nothing reports it lost yet. A recording that
+    /// ends before it does has no microphone track.
     func testATimedOutFirstStartContinuesWithTheAppTrackAndSaysWhy() throws {
         let engine = ScriptedMicSession()
         engine.shouldWedge = true
@@ -75,8 +79,107 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
         XCTAssertNoThrow(try session.start(), "the app track is still worth recording")
 
         XCTAssertTrue(session.micCaptureStartTimedOut)
-        XCTAssertTrue(session.micCaptureGaveUp, "the microphone is gone for this recording")
+        XCTAssertFalse(session.micCaptureGaveUp, "not lost while it may still recover")
+        XCTAssertTrue(session.hasOpenMic, "kept for the recovery")
+        XCTAssertNil(session.stop().micAudioFileURL, "it never recovered, so there is no track")
+    }
+
+    /// A session whose microphone handler builds fresh scripted sessions on a
+    /// manual clock; the first wedges and its deadline passes once it is in.
+    private func makeRecoveringSession(
+        clock: ManualMainClock,
+        appHasDelivered: @escaping () -> Bool = { true },
+    ) -> (AudioCaptureSession, ScriptedSessionFactory, URL, () -> MicCaptureHandler?) {
+        let factory = ScriptedSessionFactory()
+        let stem = UUID().uuidString
+        let dir = FileManager.default.temporaryDirectory
+        let micURL = dir.appendingPathComponent("first-start-\(stem)_mic.wav")
+        let appURL = dir.appendingPathComponent("first-start-\(stem)_app16k_raw.tmp")
+        urls += [micURL, appURL]
+        var built: MicCaptureHandler?
+        let make: () -> any MicEngineSessionProviding = { factory.make() }
+        let onceWedged: @Sendable (DispatchGroup, TimeInterval) -> Bool = { _, _ in
+            _ = XCTWaiter().wait(for: [factory.sessions[0].entered], timeout: 5)
+            return false
+        }
+        let makeHandler: (URL) -> MicCaptureHandler = { outputURL in
+            let handler = MicCaptureHandler(
+                outputURL: outputURL, sessionFactory: make,
+                scheduleOnMain: clock.scheduler, clock: clock.reading,
+                awaitFirstStart: onceWedged,
+            )
+            factory.sessions[0].shouldWedge = true
+            built = handler
+            return handler
+        }
+        let config = AudioCaptureConfiguration(
+            pids: [1], appOutputURL: appURL, micOutputURL: micURL, sampleRate: 48000, channels: 2,
+        )
+        let session = AudioCaptureSession(
+            config, appAttemptBody: { nil }, micSessionFactory: nil, micHandlerFactory: makeHandler,
+            appHasDelivered: appHasDelivered,
+        )
+        return (session, factory, micURL, { built })
+    }
+
+    /// The first start comes back after its deadline and the microphone
+    /// recovers: the recording has a microphone track, aligned at the
+    /// capture's start, and nothing was reported lost.
+    func testAFirstStartThatComesBackRecoversTheMicrophoneTrack() throws {
+        let clock = ManualMainClock()
+        let (session, factory, micURL, handler) = makeRecoveringSession(clock: clock)
+        defer { factory.sessions.forEach { $0.release() } }
+
+        XCTAssertNoThrow(try session.start())
+        let mic = try XCTUnwrap(handler())
+        factory.sessions[0].release()
+        settle(mic)
+        settle(mic)
+        XCTAssertTrue(mic.isRecording, "the microphone must recover")
+        factory.sessions[1].deliver()
+
+        XCTAssertFalse(session.micCaptureGaveUp)
+        XCTAssertFalse(session.micCaptureStartTimedOut, "recovered, so a later give-up is not this one")
+        let result = session.stop()
+        XCTAssertEqual(result.micAudioFileURL, micURL)
+        XCTAssertEqual(mic.firstFrameTime, mic.captureStartTicks, "the track starts at the capture's start")
+    }
+
+    /// It never comes back: given up once the window has passed, and no track.
+    func testAFirstStartThatNeverComesBackIsGivenUpAfterItsWindow() throws {
+        let clock = ManualMainClock()
+        let (session, factory, micURL, _) = makeRecoveringSession(clock: clock)
+        defer { factory.sessions.forEach { $0.release() } }
+
+        XCTAssertNoThrow(try session.start())
+        XCTAssertFalse(session.micCaptureGaveUp)
+        clock.advance(by: MicCaptureHandler.firstStartLateReturnWindow)
+
+        XCTAssertTrue(session.micCaptureGaveUp)
+        XCTAssertTrue(session.micCaptureStartTimedOut, "told as the first start's timeout")
         XCTAssertNil(session.stop().micAudioFileURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: micURL.path))
+    }
+
+    /// The recovery waits for the app track's first buffer (issue #693).
+    func testTheRecoveryWaitsForTheAppTracksFirstBuffer() throws {
+        let clock = ManualMainClock()
+        let delivered = OSAllocatedUnfairLock(initialState: false)
+        let (session, factory, _, handler) = makeRecoveringSession(clock: clock) { delivered.withLock { $0 } }
+        defer { factory.sessions.forEach { $0.release() } }
+
+        XCTAssertNoThrow(try session.start())
+        let mic = try XCTUnwrap(handler())
+        factory.sessions[0].release()
+        settle(mic)
+        settle(mic)
+        XCTAssertEqual(factory.sessions.count, 1, "no microphone opens before the app track delivers")
+
+        delivered.withLock { $0 = true }
+        clock.advance(by: MicCaptureHandler.recoveryGatePollInterval)
+        settle(mic)
+        XCTAssertTrue(mic.isRecording)
+        _ = session.stop()
     }
 
     func testATimedOutFirstStartWithoutAnAppTrackIsThrown() {

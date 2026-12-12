@@ -187,6 +187,7 @@ extension MicCaptureHandler {
         if let rate, rate <= 0 {
             logger.warning("Mic: hardware format rate is \(rate) after restart — may produce incorrect audio")
         }
+        noteRecoveryAdoptedIfPending()
         // Last, so a stall it decides on is logged after the adoption it judges.
         noteRestartAdopted(handover)
     }

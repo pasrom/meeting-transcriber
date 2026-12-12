@@ -160,6 +160,8 @@ public class MicCaptureHandler: @unchecked Sendable {
     /// first buffer (see `+Timeline`), else 0. Becomes `firstFrameTime` once
     /// a buffer arrives, so the track's sample 0 and its reported start agree.
     var timelineOriginTicks: UInt64 = 0
+    /// See `+Recovery` (issue #1092).
+    let firstStartRecovery = MicFirstStartRecovery()
 
     // State for an injected DebugTapFault (above). Always compiled but inert
     // unless a fault was injected; see `+DebugFault`. `internal` only for that
@@ -342,10 +344,10 @@ public class MicCaptureHandler: @unchecked Sendable {
                 [.posixPermissions: 0o600],
                 ofItemAtPath: outputURL.path,
             )
-            // A fresh file gets a fresh wall-clock anchor — its accounting
-            // belongs to this file's sample stream. Restarts keep the file
-            // (and the anchor), so a restart gap is bridged with silence.
-            timelineAnchor = TimelineAnchor(rate: Int(fileSampleRate))
+            // A fresh file gets a fresh wall-clock anchor, kept at the
+            // capture's start for a track restarted before it delivered
+            // (`+Timeline`). Restarts keep the file and the anchor.
+            resetTimelineAnchorForNewFile(rate: Int(fileSampleRate))
         }
 
         // Locals, captured by value below. Sharing them across sessions loses
@@ -436,7 +438,7 @@ public class MicCaptureHandler: @unchecked Sendable {
 
     // swiftlint:enable function_body_length
 
-    private func installDeviceChangeListener() {
+    func installDeviceChangeListener() {
         guard listensForInputDeviceChanges, deviceChangeListener == nil else { return }
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             self?.handleDefaultInputDeviceChanged()
@@ -495,7 +497,7 @@ public class MicCaptureHandler: @unchecked Sendable {
             logger.warning("Mic: stopping while a restart attempt is outstanding — leaving its engine alone")
 
         case .nothingToRelease:
-            logger.info("Mic: stopping a capture that stalled without audio; its engine was already released")
+            logger.info("Mic: stopping a capture whose engine was already released")
 
         default:
             // Already stopped. Nothing to release, and touching the engine again
