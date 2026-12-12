@@ -1,0 +1,205 @@
+@testable import AudioTapLib
+@preconcurrency import AVFoundation
+import os
+import XCTest
+
+/// Recovery of a first start that missed its deadline and then came back
+/// (issue #1092). In the field report the call came back 1.1 s after the
+/// deadline and the microphone was lost for the whole 70-minute recording.
+///
+/// Each session is built fresh by a `ScriptedSessionFactory`, so the engine
+/// that missed its deadline and the one the recovery brings up are told apart.
+final class MicCaptureFirstStartRecoveryTests: XCTestCase {
+    private var urls: [URL] = []
+    private var factories: [ScriptedSessionFactory] = []
+
+    override func setUp() {
+        super.setUp()
+        urls = []
+        factories = []
+    }
+
+    override func tearDown() {
+        for factory in factories {
+            for session in factory.sessions {
+                session.release()
+            }
+        }
+        for url in urls {
+            try? FileManager.default.removeItem(at: url)
+        }
+        factories = []
+        urls = []
+        super.tearDown()
+    }
+
+    /// A handler whose first session wedges and whose deadline passes once it
+    /// is inside the wedging call.
+    private func makeHandler(clock: ManualMainClock) -> (MicCaptureHandler, ScriptedSessionFactory, URL) {
+        let factory = ScriptedSessionFactory()
+        factories.append(factory)
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("first-start-recovery-\(UUID().uuidString).wav")
+        urls.append(url)
+        let make: () -> any MicEngineSessionProviding = { factory.make() }
+        let onceWedged: @Sendable (DispatchGroup, TimeInterval) -> Bool = { _, _ in
+            let entered = factory.sessions[0].entered
+            _ = XCTWaiter().wait(for: [entered], timeout: 5)
+            return false
+        }
+        let handler = MicCaptureHandler(
+            outputURL: url, sessionFactory: make,
+            scheduleOnMain: clock.scheduler, clock: clock.reading,
+            awaitFirstStart: onceWedged,
+        )
+        factory.sessions[0].shouldWedge = true
+        return (handler, factory, url)
+    }
+
+    /// Release the wedged first start and let it come back, release its
+    /// engine and launch the recovery, and let that be adopted.
+    private func letTheFirstStartComeBack(_ handler: MicCaptureHandler, _ factory: ScriptedSessionFactory) {
+        factory.sessions[0].release()
+        settle(handler)
+        settle(handler)
+    }
+
+    func testAFirstStartThatTimesOutAndReturnsRecoversOnAFreshSession() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, _) = makeHandler(clock: clock)
+        var gaveUp = 0
+        handler.onGiveUp = { gaveUp += 1 }
+
+        XCTAssertThrowsError(try handler.start())
+        XCTAssertFalse(handler.isRecording)
+        letTheFirstStartComeBack(handler, factory)
+
+        XCTAssertTrue(handler.isRecording, "the recovery must be adopted")
+        XCTAssertTrue(handler.recoveredFirstStart)
+        XCTAssertEqual(factory.sessions.count, 2, "one recovery, on a fresh session")
+        let late = factory.sessions[0]
+        XCTAssertEqual(late.starts, 0, "the engine that missed its deadline must never open the input")
+        XCTAssertEqual(late.teardowns, 1, "and is released")
+        XCTAssertEqual(factory.sessions[1].starts, 1)
+        XCTAssertNotNil(handler.configChangeObserver, "a recovered capture is watched like any other")
+        XCTAssertEqual(gaveUp, 0, "a recovered microphone was never lost")
+        handler.stop()
+    }
+
+    /// The missed time is silence at the start of the file, so the track
+    /// begins where `firstFrameTime` says: the capture's start. Anchored at
+    /// its first buffer instead, it would sit early by the whole wait.
+    func testARecoveredTrackBeginsWithTheWaitAsSilence() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, url) = makeHandler(clock: clock)
+
+        XCTAssertThrowsError(try handler.start())
+        let wait: TimeInterval = 0.5
+        Thread.sleep(forTimeInterval: wait)
+        letTheFirstStartComeBack(handler, factory)
+        XCTAssertTrue(handler.isRecording)
+        factory.sessions[1].deliver()
+        handler.stop()
+
+        XCTAssertEqual(handler.firstFrameTime, handler.captureStartTicks, "the track's reported start is the capture's start")
+        let file = try AVAudioFile(forReading: url)
+        let seconds = Double(file.length) / file.processingFormat.sampleRate
+        XCTAssertGreaterThanOrEqual(seconds, wait, "the wait must be in the file as silence")
+    }
+
+    /// One that never comes back stays given up, and says so once its window
+    /// has passed; nothing is reported lost before that.
+    func testAFirstStartThatNeverReturnsRecoversNothing() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, _) = makeHandler(clock: clock)
+        var gaveUp = 0
+        handler.onGiveUp = { gaveUp += 1 }
+
+        XCTAssertThrowsError(try handler.start())
+        XCTAssertEqual(gaveUp, 0, "it may still come back")
+        clock.advance(by: MicCaptureHandler.firstStartLateReturnWindow)
+        XCTAssertEqual(gaveUp, 1)
+
+        letTheFirstStartComeBack(handler, factory)
+        XCTAssertEqual(factory.sessions.count, 1, "a return after the window recovers nothing")
+        XCTAssertEqual(factory.sessions[0].starts, 0)
+        XCTAssertFalse(handler.isRecording)
+        handler.stop()
+    }
+
+    func testAStopBeforeTheReturnRecoversNothing() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, _) = makeHandler(clock: clock)
+
+        XCTAssertThrowsError(try handler.start())
+        handler.stop()
+        letTheFirstStartComeBack(handler, factory)
+
+        XCTAssertEqual(factory.sessions.count, 1)
+        XCTAssertEqual(factory.sessions[0].starts, 0)
+        XCTAssertFalse(handler.isRecording)
+    }
+
+    /// The recovery waits for its gate, the app track's first buffer in
+    /// production (issue #693), and a stop while it waits ends it.
+    func testTheRecoveryWaitsForItsGate() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, _) = makeHandler(clock: clock)
+        let open = OSAllocatedUnfairLock(initialState: false)
+        handler.firstStartRecovery.mayLaunch = { open.withLock { $0 } }
+
+        XCTAssertThrowsError(try handler.start())
+        letTheFirstStartComeBack(handler, factory)
+        XCTAssertEqual(factory.sessions.count, 1, "no attempt before the gate opens")
+        clock.advance(by: 1)
+        XCTAssertEqual(factory.sessions.count, 1)
+
+        open.withLock { $0 = true }
+        clock.advance(by: MicCaptureHandler.recoveryGatePollInterval)
+        settle(handler)
+        XCTAssertTrue(handler.isRecording)
+        XCTAssertEqual(factory.sessions.count, 2)
+        handler.stop()
+    }
+
+    func testAStopWhileTheRecoveryWaitsForItsGateEndsIt() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, _) = makeHandler(clock: clock)
+        handler.firstStartRecovery.mayLaunch = { false }
+
+        XCTAssertThrowsError(try handler.start())
+        letTheFirstStartComeBack(handler, factory)
+        handler.stop()
+        clock.advance(by: 1)
+
+        XCTAssertEqual(factory.sessions.count, 1)
+        XCTAssertEqual(clock.pendingCount, 0, "the gate's poll ends with the stop")
+    }
+
+    /// The bound: a recovery that misses its own deadline gives the
+    /// microphone up for good, and its late return recovers nothing more.
+    func testARecoveryThatMissesItsDeadlineIsTheLastAttempt() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, _) = makeHandler(clock: clock)
+        factory.script([{ $0.shouldWedge = true }])
+        var gaveUp = 0
+        handler.onGiveUp = { gaveUp += 1 }
+
+        XCTAssertThrowsError(try handler.start())
+        factory.sessions[0].release()
+        settle(handler)
+        settle(handler, drainingRestartQueue: false)
+        waitForSessions(factory, count: 2)
+        // Arms the recovery's deadline on the clock.
+        settle(handler, drainingRestartQueue: false)
+        clock.advance(by: RestartArbiter.attemptTimeout)
+        XCTAssertEqual(gaveUp, 1)
+
+        factory.sessions[1].release()
+        settle(handler)
+        settle(handler)
+        XCTAssertEqual(factory.sessions.count, 2, "no second recovery")
+        XCTAssertFalse(handler.isRecording)
+        handler.stop()
+    }
+}
