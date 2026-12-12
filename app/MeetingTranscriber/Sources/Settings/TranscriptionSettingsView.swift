@@ -278,8 +278,8 @@ struct TranscriptionSettingsView: View {
 
     /// Nested under the master live-transcription toggle. Disabled when the
     /// parent is off so the overlay cannot be flipped independently of the
-    /// pipeline. Visibility only: the coordinator still arms when the master
-    /// toggle is on.
+    /// pipeline. Hides `LiveCaptionsOverlay` and pauses the recording's caption
+    /// pipeline whenever no live transcript file is open either.
     private var captionOverlayToggle: some View {
         Toggle("Show caption overlay", isOn: $settings.liveCaptionsOverlayEnabled)
             .disabled(!settings.liveTranscriptionEnabled)
@@ -394,17 +394,17 @@ struct TranscriptionSettingsView: View {
         // captions are always available; this just explains the overlay. If a
         // future engine returns `supportsLiveTranscription == false`, reintroduce
         // a conditional "unsupported" message gated on that + `englishStreaming`.
-        "Live transcription runs during recording whether or not the overlay "
-            + "is visible. With \"Show caption overlay\" on, captions appear in a "
-            + "click-through bar at the bottom of the screen; turn it off to hide "
-            + "the bar without stopping transcription. Hold ⌥ (Option) "
-            + "to drag it; the position is remembered across sessions. "
-            + "Caption text is not logged by default — enable "
+        "Live captions run during recording only while something shows them — "
+            + "the caption overlay or the recording's live transcript file. Turning "
+            + "\"Show caption overlay\" off with no transcript file open pauses "
+            + "live transcription until you turn the overlay back on. With it on, "
+            + "captions appear in a click-through bar at the bottom of the screen; "
+            + "hold ⌥ (Option) to drag it, and the position is remembered across "
+            + "sessions. Caption text is not logged by default — enable "
             + "\"Verbose Diagnostic Logging\" in Advanced to see "
             + "partials + finals in Console.app (subsystem "
             + "com.meetingtranscriber, category LiveTranscription). "
-            + "Engine changes take effect on the next recording — "
-            + "switching mid-recording is not supported."
+            + "Engine changes take effect on the next recording — switching mid-recording is not supported."
     }
 
     private var activeEngine: any TranscribingEngine {

@@ -136,4 +136,16 @@ final class LiveCaptionsGateTests: XCTestCase {
             isRecording: true, overlayEnabled: true,
         ))
     }
+
+    func testCaptionsPauseOnlyWhenNeitherBarNorTranscriptFileShowsThem() {
+        let cases: [(overlay: Bool, file: Bool, paused: Bool)] = [
+            (true, true, false), (true, false, false), (false, true, false), (false, false, true),
+        ]
+        for (overlay, file, paused) in cases {
+            XCTAssertEqual(
+                LiveCaptionsGate.captionsPaused(overlayEnabled: overlay, transcriptFileOpen: file), paused,
+                "overlay \(overlay), transcript file \(file)",
+            )
+        }
+    }
 }

@@ -168,10 +168,12 @@
             let warmupFailure: String?
             /// True while auto-detect holds captions to detect the recording's language.
             let detectingLanguage: Bool
+            /// True while a recording's captions are paused: the bar is hidden and no live transcript file is open.
+            let paused: Bool
 
             static let empty = Self(
                 hypothesisMic: "", hypothesisApp: "", recentFinals: [], warmup: "none", warmupFailure: nil,
-                detectingLanguage: false,
+                detectingLanguage: false, paused: false,
             )
         }
 

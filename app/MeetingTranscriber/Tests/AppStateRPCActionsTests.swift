@@ -334,6 +334,16 @@
             XCTAssertTrue(state.rpcStateSnapshot().liveCaptions.detectingLanguage)
         }
 
+        func test_snapshot_liveCaptions_carriesPausedState() async throws {
+            let warming = try makeWarmingState()
+            await waitFor(!warming.liveTranscription.warmup.isPreparing, timeout: .seconds(10))
+            XCTAssertFalse(warming.rpcStateSnapshot().liveCaptions.paused)
+
+            warming.settings.liveCaptionsOverlayEnabled = false
+            await warming.liveTranscription.attachSinks(to: DualSourceRecorder())
+            XCTAssertTrue(warming.rpcStateSnapshot().liveCaptions.paused)
+        }
+
         func test_snapshot_liveCaptions_carriesTheWarmupFailure() async throws {
             let error = URLError(.notConnectedToInternet)
             let warming = try makeWarmingState(loadError: error)

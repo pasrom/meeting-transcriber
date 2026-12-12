@@ -50,6 +50,8 @@ struct MenuBarView: View {
     var onGenerateNotesFromTranscripts: () -> Void = {}
     /// Whether the live-caption models are still loading.
     var captionsPreparing: Bool = false
+    /// Whether the active recording's captions are paused (bar hidden, no transcript file).
+    var captionsPaused: Bool = false
 
     private var state: TranscriberState {
         status?.state ?? .idle
@@ -117,6 +119,12 @@ struct MenuBarView: View {
 
             if captionsPreparing {
                 Text(LiveCaptionsWarmup.preparingMenuText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if captionsPaused {
+                Text("Live captions paused (overlay hidden)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

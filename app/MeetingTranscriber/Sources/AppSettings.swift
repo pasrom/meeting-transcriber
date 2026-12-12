@@ -348,8 +348,9 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(liveTranscriptFileEnabled, forKey: "liveTranscriptFileEnabled") }
     }
 
-    /// Overlay-window visibility only. Live transcription still runs when the
-    /// master toggle is on; this setting only hides `LiveCaptionsOverlay`.
+    /// Whether `LiveCaptionsOverlay` is shown during recordings with live
+    /// captions. Hiding it while no live transcript file is open also pauses
+    /// the recording's caption pipeline (`LiveTranscriptionCoordinator.applyPause`).
     /// Default on, so existing users keep seeing the bar. Missing UserDefaults
     /// key reads as true (`defaults.bool(forKey:default: true)`).
     var liveCaptionsOverlayEnabled: Bool {
