@@ -5,10 +5,16 @@
 // system-wide aggregate device, which have no business on a host whose audio
 // setup matters.
 //
+// The Bluetooth headset lane (scripts/e2e-bt-headset.sh) uses only list and
+// the default-device commands, to find the headset's input and to put the
+// default input and output back where a headset connection moved them.
+//
 // Usage: audio-device.swift <command> [options]
 //   list                        every device with inputs: id, uid, name
 //   default-input               print the default input's uid and name
 //   set-default-input --uid U   make device U the default input
+//   default-output              print the default output's uid and name
+//   set-default-output --uid U  make device U the default output
 //   aggregate --uid U --name N --sub SUBUID
 //                               create a public aggregate device U over the
 //                               device SUBUID, print "created id=N", then hold
@@ -79,6 +85,10 @@ func describe(_ id: AudioDeviceID) -> String {
         + "name=\(stringProperty(id, kAudioObjectPropertyName) ?? "?")"
 }
 
+func defaultSelector(_ command: String) -> AudioObjectPropertySelector {
+    command.hasSuffix("output") ? kAudioHardwarePropertyDefaultOutputDevice : kAudioHardwarePropertyDefaultInputDevice
+}
+
 func option(_ name: String, in args: [String]) -> String? {
     guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
     return args[i + 1]
@@ -86,7 +96,7 @@ func option(_ name: String, in args: [String]) -> String? {
 
 let args = Array(CommandLine.arguments.dropFirst())
 guard let command = args.first else {
-    fail("usage: audio-device.swift list|default-input|set-default-input|aggregate", 2)
+    fail("usage: audio-device.swift list|default-input|set-default-input|default-output|set-default-output|aggregate", 2)
 }
 
 switch command {
@@ -95,23 +105,23 @@ case "list":
         print("id=\(id) \(describe(id))")
     }
 
-case "default-input":
-    var addr = address(kAudioHardwarePropertyDefaultInputDevice)
+case "default-input", "default-output":
+    var addr = address(defaultSelector(command))
     var id = AudioDeviceID(0)
     var size = UInt32(MemoryLayout<AudioDeviceID>.size)
     let status = AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &id)
-    guard status == noErr else { fail("reading the default input failed: \(status)") }
+    guard status == noErr else { fail("reading the \(command) failed: \(status)") }
     print(describe(id))
 
-case "set-default-input":
-    guard let uid = option("--uid", in: args) else { fail("set-default-input needs --uid", 2) }
+case "set-default-input", "set-default-output":
+    guard let uid = option("--uid", in: args) else { fail("\(command) needs --uid", 2) }
     guard var id = device(uid: uid) else { fail("no device with uid \(uid)") }
-    var addr = address(kAudioHardwarePropertyDefaultInputDevice)
+    var addr = address(defaultSelector(command))
     let status = AudioObjectSetPropertyData(
         system, &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &id,
     )
-    guard status == noErr else { fail("setting the default input to \(uid) failed: \(status)") }
-    print("default input \(describe(id))")
+    guard status == noErr else { fail("\(command) to \(uid) failed: \(status)") }
+    print("\(command.dropFirst(4)) \(describe(id))")
 
 case "aggregate":
     guard let uid = option("--uid", in: args), let name = option("--name", in: args),
