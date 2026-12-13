@@ -1,6 +1,6 @@
 #!/bin/bash
-# Regression test for launch_dev_app, the launch helper the live-captions and
-# cpu-load lanes use to hand the app their settings as launch arguments
+# Regression test for launch_dev_app, the launch helper the live-captions,
+# cpu-load and Bluetooth headset lanes use to hand the app their settings as launch arguments
 # instead of writing them into the host's preferences.
 #
 # What it must get right: the exact `open` invocation (an argument that does
@@ -38,8 +38,10 @@ open() { printf '%s\n' "$@" >"$TMP/open.args"; }
 READY=0
 rpc_ready() { return "$READY"; }
 # What the app would report for its effective settings.
-SETTINGS='{"detection": {"autoWatch": true}, "recording": {"recordOnly": false, "liveTranscriptionEnabled": true},
-           "transcription": {"engine": "parakeet", "unloadModelsWhenIdle": false}}'
+SETTINGS='{"detection": {"autoWatch": true}, "recording": {"recordOnly": false, "liveTranscriptionEnabled": true,
+           "noMic": false, "micDeviceUID": "08-D1-F9-00-00-01:input"},
+           "transcription": {"engine": "parakeet", "unloadModelsWhenIdle": false},
+           "diarization": {"diarize": false}, "protocolGeneration": {"provider": "none"}}'
 # shellcheck disable=SC2034 # read by launch_dev_app's readback
 state_read() { STATE_BODY="{\"settings\": $SETTINGS}"; return 0; }
 # shellcheck disable=SC2034 # read by launch_dev_app
@@ -69,6 +71,22 @@ st="$LAUNCH_STATUS"
 launch_status /x/App.app -- unloadModelsWhenIdle=false
 [ "$LAUNCH_STATUS" = 0 ] && grep -qx -- '-unloadModelsWhenIdle' "$TMP/open.args" && grep -qx NO "$TMP/open.args" \
     && ok idle_unload_can_be_disabled || bad idle_unload_can_be_disabled "status $LAUNCH_STATUS"
+
+# The Bluetooth headset lane's keys: the microphone pinned by its device UID,
+# passed as it is, and each read back.
+launch_status /x/App.app -- noMic=false micDeviceUID=08-D1-F9-00-00-01:input diarize=false protocolProvider=none
+expected="$(printf '%s\n' /x/App.app --args -noMic NO -micDeviceUID 08-D1-F9-00-00-01:input -diarize NO -protocolProvider none)"
+[ "$LAUNCH_STATUS" = 0 ] && [ "$(cat "$TMP/open.args")" = "$expected" ] \
+    && ok headset_lane_keys_pass || bad headset_lane_keys_pass "status $LAUNCH_STATUS, open got: $(tr '\n' ' ' <"$TMP/open.args" 2>/dev/null)"
+launch_status /x/App.app -- micDeviceUID=BuiltInMicrophoneDevice
+[ "$LAUNCH_STATUS" = 1 ] && [[ "$E2E_LAUNCH_ERR" == *micDeviceUID*BuiltInMicrophoneDevice*08-D1-F9-00-00-01:input* ]] \
+    && ok a_microphone_that_did_not_arrive_fails || bad a_microphone_that_did_not_arrive_fails "status $LAUNCH_STATUS: ${E2E_LAUNCH_ERR:-}"
+
+# A key /state does not show is passed, and not read back.
+launch_status /x/App.app -- startRecordingsMicMuted=false terminologyRulesText=
+expected="$(printf '%s\n' /x/App.app --args -startRecordingsMicMuted NO -terminologyRulesText "")"
+[ "$LAUNCH_STATUS" = 0 ] && [ "$(cat "$TMP/open.args")" = "$expected" ] \
+    && ok unread_keys_pass_without_readback || bad unread_keys_pass_without_readback "status $LAUNCH_STATUS: ${E2E_LAUNCH_ERR:-}"
 
 # The app resolved something else than what was passed: the argument did not
 # arrive, and the lane must not run on the stored value.

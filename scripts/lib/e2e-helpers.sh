@@ -1013,15 +1013,18 @@ read_dev_default_effective() {
 # described at write_dev_default does not matter.
 #
 # Only keys whose read in the app takes an argument-domain value are listed.
-# Arguments arrive as strings: "YES", or a raw value. AppSettings reads the four
-# below through `UserDefaults.flag(forKey:)` (`bool(forKey:default:)`), which
-# accepts "YES"/"NO", and `string(forKey:)` for the engine; the app shell's own
+# Arguments arrive as strings: "YES", or a raw value. AppSettings reads the
+# boolean keys below through `UserDefaults.flag(forKey:)`
+# (`bool(forKey:default:)`), which accepts "YES"/"NO", the engine and the
+# protocol provider through `string(forKey:)`, and the microphone's device UID
+# as `object(forKey:) as? String`, which a string argument satisfies; the app shell's own
 # auto-watch start reads `bool(forKey: "autoWatch")`, which takes "YES" too.
 # The upgrade lane passes the same kind of arguments to the binary and asserts
 # them. Keys read as `object(forKey:) as? Int` or `as? Double` (numSpeakers,
 # pollInterval, the OpenAI sampling values) would not cast from a string and
 # are deliberately absent. Each listed key has its /state.settings path, which
-# is how the helper proves the argument arrived.
+# is how the helper proves the argument arrived, or `-` for the few that
+# /state does not show, which are passed unproven.
 _e2e_launch_setting() {
     case "$1" in
         autoWatch) echo "bool .settings.detection.autoWatch" ;;
@@ -1030,6 +1033,26 @@ _e2e_launch_setting() {
         liveTranscriptFileEnabled) echo "bool .settings.recording.liveTranscriptFileEnabled" ;;
         transcriptionEngine) echo "string .settings.transcription.engine" ;;
         unloadModelsWhenIdle) echo "bool .settings.transcription.unloadModelsWhenIdle" ;;
+        noMic) echo "bool .settings.recording.noMic" ;;
+        micDeviceUID) echo "string .settings.recording.micDeviceUID" ;;
+        diarize) echo "bool .settings.diarization.diarize" ;;
+        protocolProvider) echo "string .settings.protocolGeneration.provider" ;;
+        parakeetLanguage) echo "string .settings.transcription.parakeetLanguage" ;;
+        customVocabularyEnabled) echo "bool .settings.transcription.customVocabularyEnabled" ;;
+        vadEnabled) echo "bool .settings.diarization.vadEnabled" ;;
+        compressKeptRecordings) echo "bool .settings.output.compressKeptRecordings" ;;
+        # Not in /state.settings, so passed without a readback ("-"): a lane
+        # that depends on one asserts its effect instead.
+        startRecordingsMicMuted) echo "bool -" ;;
+        recordingRetentionEnabled) echo "bool -" ;;
+        recordingStorageLimitEnabled) echo "bool -" ;;
+        echoCancellationEnabled) echo "bool -" ;;
+        echoDedupEnabled) echo "bool -" ;;
+        terminologyRulesText) echo "string -" ;;
+        terminologyRulesFilePath) echo "string -" ;;
+        # Read as `data(forKey:)`, which an argument-domain string is not: an
+        # empty argument hides a stored bookmark.
+        terminologyRulesFileBookmark) echo "string -" ;;
         *) return 1 ;;
     esac
 }
@@ -1091,6 +1114,7 @@ launch_dev_app() {
     for pair in "${settings[@]}"; do
         IFS='|' read -r key value spec <<<"$pair"
         path="${spec#* }"
+        [ "$path" != - ] || continue
         got="$(jq -r "$path | if . == null then \"<absent>\" else tostring end" <<<"$STATE_BODY" 2>/dev/null)" || got="<unreadable>"
         if [ "$got" != "$value" ]; then
             E2E_LAUNCH_ERR="the app was launched with $key=$value but reports ${path#.}=$got: the launch argument did not reach it (an app that was already running when \`open\` ran, or an \`open\` that dropped the arguments), so the lane would run on the stored setting instead"
