@@ -77,6 +77,9 @@ struct SettingsView: View {
                 loginItem: loginItem,
             )
 
+        case .teams:
+            TeamsIntegrationSettingsView(settings: settings)
+
         case .audio:
             AudioSettingsView(settings: settings)
 
@@ -117,7 +120,7 @@ struct SettingsView: View {
 }
 
 private enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, audio, transcription, speakers, output, advanced, about
+    case general, teams, audio, transcription, speakers, output, advanced, about
 
     var id: String {
         rawValue
@@ -126,6 +129,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .general: "General"
+        case .teams: "Microsoft Teams"
         case .audio: "Audio"
         case .transcription: "Transcription"
         case .speakers: "Speakers"
@@ -138,6 +142,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .general: "gear"
+        case .teams: "person.2.wave.2"
         case .audio: "mic"
         case .transcription: "waveform"
         case .speakers: "person.2"

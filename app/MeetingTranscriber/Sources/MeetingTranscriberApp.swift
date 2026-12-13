@@ -117,6 +117,13 @@ struct MeetingTranscriberApp: App {
         // the application delegate here because `init` runs before the run
         // loop, so every quit request finds it, however early it comes and
         // whether or not the menu-bar item is ever shown.
+        // Teams integration defaults: registration is non-persistent and respects
+        // explicit user preferences, including false. Install before AppState.
+        UserDefaults.standard.register(defaults: [
+            "TeamsAutoEnableCaptions": true,
+            "teamsCaptureLiveCaptions": true,
+            "TeamsCorrelateCaptions": true,
+        ])
         let state = AppState(pipelineEnvironment: .production, notifier: NotificationManager.shared)
         #if !APPSTORE
             PersistentDiagnosticLog.cleanup()

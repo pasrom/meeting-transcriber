@@ -499,6 +499,8 @@ class WatchLoop {
         let captionCapture = teamsMuteSync && UserDefaults.standard.bool(forKey: "teamsCaptureLiveCaptions")
             ? TeamsCaptionCapture() : nil
         let captureCaptions = captionCapture != nil
+        // Missing preference preserves the V6 fail-closed microphone policy.
+        let recordTeamsMic = (UserDefaults.standard.object(forKey: "TeamsRecordUnmutedMic") as? Bool) ?? true
         let teamsContext = teamsMuteSync ? TeamsMeetingContext() : nil
         if teamsMuteSync {
             TeamsAutoCaptions.begin(pid: meeting.windowPID)
@@ -521,7 +523,7 @@ class WatchLoop {
                       let self,
                       let activeRecorder = self.activeRecorder else { return }
 
-                let desiredMute = snapshot.muted ?? true
+                let desiredMute = !recordTeamsMic || (snapshot.muted ?? true)
 
                 if self.canMuteMic && self.isMicMuted != desiredMute {
                     activeRecorder.setMicMuted(desiredMute)
