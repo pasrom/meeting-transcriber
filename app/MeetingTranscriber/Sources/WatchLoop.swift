@@ -466,7 +466,8 @@ class WatchLoop {
 
     @discardableResult
     func handleMeeting(_ meeting: DetectedMeeting) async throws -> MeetingEndReason {
-        let title = Self.cleanTitle(meeting.windowTitle)
+        let teamsMuteSync = meeting.pattern.appName == "Microsoft Teams"
+        let title = teamsMuteSync ? TeamsMeetingContext.fallbackTitle : Self.cleanTitle(meeting.windowTitle)
 
         // --- Recording ---
         let source = RecordingSource.forApp(pid: meeting.windowPID, noMic: noMic())
@@ -482,7 +483,6 @@ class WatchLoop {
         // A quit or a stop that came while the recorder was being built: a
         // recording started now would end at once, empty, as an error.
         try Task.checkCancellation()
-        let teamsMuteSync = meeting.pattern.appName == "Microsoft Teams"
         if teamsMuteSync || continuesMutedCall(meeting) {
             recorder.muteMicFromStart()
         }
@@ -499,6 +499,7 @@ class WatchLoop {
         let captionCapture = teamsMuteSync && UserDefaults.standard.bool(forKey: "teamsCaptureLiveCaptions")
             ? TeamsCaptionCapture() : nil
         let captureCaptions = captionCapture != nil
+        let teamsContext = teamsMuteSync ? TeamsMeetingContext() : nil
         if teamsMuteSync {
             TeamsAutoCaptions.begin(pid: meeting.windowPID)
         }
@@ -528,6 +529,11 @@ class WatchLoop {
                     logger.info("Teams mute sync: muted=\(desiredMute)")
                 }
                 captionCapture?.observe(snapshot.captions)
+                if let verifiedTitle = teamsContext?.observe(snapshot) {
+                    self.update { next in
+                        next.detail = "Recording: \(Self.cleanTitle(verifiedTitle))"
+                    }
+                }
 
                 do {
                     try await Task.sleep(for: .milliseconds(500))
@@ -539,14 +545,8 @@ class WatchLoop {
 
         defer { teamsMuteTask?.cancel() }
 
-        // Read participants (Teams)
-        var participants: [String] = []
-        if meeting.pattern.appName == "Microsoft Teams",
-           let names = ParticipantReader.readParticipants(pid: meeting.windowPID),
-           !names.isEmpty {
-            logger.info("Detected \(names.count) participants")
-            participants = names
-        }
+        // V6: never walk arbitrary Teams navigation lists for participant names.
+        // Use only current-session caption speakers as naming suggestions.
 
         // Wait for meeting to end. If the watch task is cancelled mid-recording
         // — the user clicked Stop Watching, or started a manual recording, both
@@ -582,10 +582,13 @@ class WatchLoop {
         // On a split the next call starts only once this one is enqueued, so
         // the queue keeps the order the calls happened in.
         let appName = meeting.pattern.appName
-        let teamsCaptions = captionCapture?.finish()
+        let finalTitle = teamsContext?.verifiedTitle.map { Self.cleanTitle($0) } ?? title
+        let participants = teamsContext?.participantSuggestions ?? []
+        let diagnostics = teamsContext?.finish()
+        let teamsCaptions = captionCapture?.finish(diagnostics: diagnostics)
         try await Task {
             try await stopAndEnqueue(
-                recorder, title: title, appName: appName, trigger: .auto, participants: participants, teamsCaptions: teamsCaptions,
+                recorder, title: finalTitle, appName: appName, trigger: .auto, participants: participants, teamsCaptions: teamsCaptions,
             )
         }.value
         return endReason

@@ -9,6 +9,15 @@ struct TeamsAXSnapshot: Sendable {
     let muted: Bool?
     // nil means unavailable or incomplete, not an empty caption history.
     let captions: [TeamsCaption]?
+    var meetingTitle: String? = nil
+    var scanComplete = false
+    var meetingWindows = 0
+    var windows = 0
+    var nodes = 0
+    var matches = 0
+    var elapsedMilliseconds = 0
+    var captionGroups = 0
+    var reason = "UNAVAILABLE"
 }
 
 struct TeamsCaptionEvent: Codable, Sendable {
@@ -22,6 +31,7 @@ struct TeamsCaptionMetadata: Codable, Sendable {
     var recordingStartedAtUnix: Double? = nil
     let events: [TeamsCaptionEvent]
     let truncated: Bool
+    var axDiagnostics: TeamsAXDiagnostics? = nil
 }
 
 @MainActor
@@ -49,7 +59,7 @@ final class TeamsCaptionCapture {
         hasObservation = true
     }
 
-    func finish() -> TeamsCaptionMetadata {
-        TeamsCaptionMetadata(events: events, truncated: truncated)
+    func finish(diagnostics: TeamsAXDiagnostics? = nil) -> TeamsCaptionMetadata {
+        TeamsCaptionMetadata(events: events, truncated: truncated, axDiagnostics: diagnostics)
     }
 }

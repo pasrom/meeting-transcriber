@@ -24,8 +24,9 @@ struct RecordingSidecar: Codable {
 
     /// Schema version stamped into every new sidecar. Bump when fields are
     /// added/removed/repurposed so downstream consumers can branch on it.
-    /// 2 added `trigger`. 3 added `micMuteIntervals`.
-    static let currentVersion = 4
+    /// 2 added `trigger`. 3 added `micMuteIntervals`. 4 added `teamsCaptions`.
+    /// 5 adds optional AX reliability diagnostics within `teamsCaptions`.
+    static let currentVersion = 5
 
     /// How the recording was started. Consumers apply different policies to
     /// the two: a very short auto capture is usually a false trigger worth
