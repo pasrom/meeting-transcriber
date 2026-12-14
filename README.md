@@ -359,7 +359,7 @@ Meeting Transcriber is built with help from many people: code, bug reports, test
 <a href="https://github.com/niftan5"><img src="https://avatars.githubusercontent.com/u/57637411?v=4&amp;s=80" width="40" height="40" alt="Steffen" title="Steffen"/></a>
 <a href="https://github.com/zunami"><img src="https://avatars.githubusercontent.com/u/4697822?v=4&amp;s=80" width="40" height="40" alt="zunami" title="zunami"/></a>
 
-And [39 more](<CONTRIBUTORS.md>), credited in full there.
+And [40 more](<CONTRIBUTORS.md>), credited in full there.
 <!-- CONTRIBUTORS-PREVIEW:END -->
 
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to join them.
