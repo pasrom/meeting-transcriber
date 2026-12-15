@@ -1,9 +1,10 @@
 import AudioTapLib
 import Foundation
 
-/// Abstraction for recording, enabling mock injection in tests.
+/// Abstraction for recording, enabling mock injection in tests. Class-bound:
+/// `ChannelHealthController` tells recorders apart by identity.
 @MainActor
-protocol RecordingProvider {
+protocol RecordingProvider: AnyObject {
     func start(source: RecordingSource, micDeviceUID: String?, debugLogging: Bool) throws
     func stop() throws -> RecordingResult
 

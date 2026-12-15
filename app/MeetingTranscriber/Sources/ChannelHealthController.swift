@@ -102,6 +102,18 @@ final class ChannelHealthController {
     /// `@ObservationIgnored` like the ages: only the RPC snapshot reads it.
     @ObservationIgnored private(set) var micStallCount: Int?
 
+    /// `/state`'s `channelHealth.micGiveUpCount`, whose doc says what it
+    /// means. Set at each tick and once more by `recorderStopped(_:)`, the
+    /// poll having lost the recorder before its stop; cleared only by
+    /// `forgetLastRecording`, so not in `resetPerRecordingState`.
+    @ObservationIgnored private(set) var micGiveUpCount: Int?
+
+    /// Which recorder the last tick read, so a stop reported by a loop that
+    /// was let go of cannot overwrite the count of the recording that runs
+    /// now. An identity, not a reference: holding a stopped recorder would
+    /// keep its live caption sinks alive until the next recording.
+    @ObservationIgnored private var lastTickedRecorder: ObjectIdentifier?
+
     /// The app tap's noise-floor verdict as of the last tick (issue #699).
     /// Live and uncorroborated, unlike `appFault`. `@ObservationIgnored`
     /// like the ages: written every tick, read only by the RPC snapshot.
@@ -206,6 +218,8 @@ final class ChannelHealthController {
         // one cannot decide what the icon paints.
         let previousChannels = channels
         channels = source.capturedChannels
+        // Also before the guards, for the same reason: a new recording.
+        forgetLastRecording()
         // NOT gated on `indicatorEnabled()`. That setting is named for the
         // menu-bar tint and its help text describes an indicator, but gating
         // the task here also silenced every capture-failure notification,
@@ -282,6 +296,23 @@ final class ChannelHealthController {
         resetPerRecordingState()
     }
 
+    /// Drop the give-up count of the recording before, and which recorder it
+    /// came from. Called by `start` and by every recording attempt as it
+    /// builds its recorder, so an attempt whose recorder never starts, and
+    /// never reaches `start`, does not show the count of the one before.
+    func forgetLastRecording() {
+        micGiveUpCount = nil
+        lastTickedRecorder = nil
+    }
+
+    /// The recorder of the recording last watched has stopped, and its capture
+    /// with it, so its give-up flag is final: counted here as the tick would
+    /// have, had one come after the give-up. Ignored for any other recorder.
+    func recorderStopped(_ recorder: any RecordingProvider) {
+        guard lastTickedRecorder == ObjectIdentifier(recorder) else { return }
+        micGiveUpCount = recorder.micCaptureGaveUp ? 1 : 0
+    }
+
     /// Everything that is scoped to one recording. Written once and called from
     /// both ends of the lifecycle, because as two hand-kept lists the two had
     /// already drifted: only `stop()` cleared the give-up latch, so a `start()`
@@ -323,6 +354,8 @@ final class ChannelHealthController {
         micLevelDBFS = mic
         appLevelDBFS = app
         micStallCount = recorder.micCaptureStall.count
+        micGiveUpCount = recorder.micCaptureGaveUp ? 1 : 0
+        lastTickedRecorder = ObjectIdentifier(recorder)
         appNoiseFloorOnly = recorder.appCarriesOnlyNoiseFloor
         micRawArray = channels.mic && recorder.micOnRawArray
         // The monitor's own threshold, not a copy of its default: the init

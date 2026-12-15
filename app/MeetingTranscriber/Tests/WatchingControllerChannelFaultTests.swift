@@ -226,4 +226,57 @@ final class WatchingControllerChannelFaultTests: XCTestCase {
         try await assertReportedAfterTheWindow(notifier, since: firstServedAt)
         XCTAssertGreaterThan(providerCalls, 3, "precondition: the recorder was absent for the first ticks")
     }
+
+    /// A microphone that gives up right before the stop: the loop lets go of
+    /// the recorder before it stops it, so no tick can see that give-up, and
+    /// only the stop's report brings it to the count `/state` serves.
+    func testAGiveUpRightBeforeAManualStopIsCounted() async {
+        let channelHealth = ChannelHealthController(
+            notifier: SilentNotifier(), debounceSeconds: { 0 }, indicatorEnabled: { false },
+        )
+        let recorder = makeMockRecorder()
+        let controller = makeWatchingController(
+            logDir: tmpDir,
+            makeRecorder: { recorder },
+            channelHealth: channelHealth,
+        )
+        controller.startManualRecording(pid: getpid(), appName: "Chrome", title: "Standup")
+        addTeardownBlock { await controller.stopManualRecording() }
+        await waitFor({ channelHealth.micGiveUpCount == 0 }, timeout: .seconds(2))
+        XCTAssertEqual(channelHealth.micGiveUpCount, 0, "precondition: the poll read the recorder before the give-up")
+
+        // No suspension between these two: the stop takes the recorder away
+        // from the poll before its first await.
+        recorder.micCaptureGaveUp = true
+        await controller.stopManualRecording()
+
+        XCTAssertEqual(channelHealth.micGiveUpCount, 1)
+    }
+
+    /// The count belongs to the last recording attempt. One whose recorder
+    /// never starts reaches no `ChannelHealthController.start`, and `/state`
+    /// must not go on serving the give-up of the recording before it.
+    func testARecordingThatNeverStartsClearsTheCountOfTheOneBefore() async {
+        let channelHealth = ChannelHealthController(
+            notifier: SilentNotifier(), debounceSeconds: { 0 }, indicatorEnabled: { false },
+        )
+        let gaveUp = makeMockRecorder()
+        var recorders: [any RecordingProvider] = [gaveUp, ThrowingRecorder()]
+        let controller = makeWatchingController(
+            logDir: tmpDir,
+            makeRecorder: { recorders.removeFirst() },
+            channelHealth: channelHealth,
+        )
+        controller.startManualRecording(pid: getpid(), appName: "Chrome", title: "Standup")
+        await waitFor({ channelHealth.micGiveUpCount == 0 }, timeout: .seconds(2))
+        gaveUp.micCaptureGaveUp = true
+        await controller.stopManualRecording()
+        XCTAssertEqual(channelHealth.micGiveUpCount, 1, "precondition")
+
+        controller.startManualRecording(pid: getpid(), appName: "Chrome", title: "Standup")
+        await waitFor({ recorders.isEmpty && controller.watchLoop?.state != .recording }, timeout: .seconds(2))
+        XCTAssertTrue(recorders.isEmpty, "precondition: the second attempt built its recorder, which then failed to start")
+
+        XCTAssertNil(channelHealth.micGiveUpCount)
+    }
 }

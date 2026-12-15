@@ -21,7 +21,12 @@ extension WatchLoop {
         trigger: RecordingSidecar.Trigger,
         participants: [String] = [],
     ) async throws {
-        let recording = try await recorder.stopOffMain()
+        let recording: RecordingResult
+        do {
+            // Whether the stop returns or throws, and before the enqueue.
+            defer { onRecorderStopped?(recorder) }
+            recording = try await recorder.stopOffMain()
+        }
         if recordOnly() {
             await writeRecordOnlyOffMain(
                 title: title, appName: appName, recording: recording, trigger: trigger, participants: participants,

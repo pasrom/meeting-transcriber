@@ -389,6 +389,7 @@
                 appSecondsSinceLastBuffer: channelHealth.appAges.secondsSinceLastBuffer,
                 appSecondsSinceLastEnergy: channelHealth.appAges.secondsSinceLastEnergy,
                 micStallCount: channelHealth.micStallCount,
+                micGiveUpCount: channelHealth.micGiveUpCount,
             )
         }
 

@@ -497,6 +497,43 @@ final class WatchLoopTests: XCTestCase {
         )
     }
 
+    /// The stopped recorder is reported to the give-up count
+    /// (`ChannelHealthController.recorderStopped`) exactly once, and before
+    /// the recording is enqueued.
+    func test_aStopReportsItsRecorderOnceBeforeTheEnqueue() async throws {
+        let queue = try makeIsolatedQueue()
+        let tmp = try makeTempDirectory(prefix: "stopReport")
+        let mixURL = tmp.appendingPathComponent("20260503_120000_mix.wav")
+        try Data().write(to: mixURL)
+        let (loop, recorder) = makeTestWatchLoop(pipelineQueue: queue)
+        recorder.mixPath = mixURL
+        var reports: [(recorder: ObjectIdentifier, jobsQueued: Int)] = []
+        loop.onRecorderStopped = { reports.append((ObjectIdentifier($0), queue.jobs.count)) }
+
+        try await loop.startManualRecording(pid: 42, appName: "Microsoft Teams", title: "Standup")
+        await loop.stopManualRecording()
+
+        XCTAssertEqual(queue.jobs.count, 1, "precondition: the recording was enqueued")
+        XCTAssertEqual(reports.map(\.recorder), [ObjectIdentifier(recorder)])
+        XCTAssertEqual(reports.first?.jobsQueued, 0, "reported only after the enqueue")
+    }
+
+    /// A stop that throws still reports its recorder, once: its give-up is
+    /// as final as that of a stop that returned.
+    func test_aStopThatThrowsStillReportsItsRecorderOnce() async throws {
+        let (loop, recorder) = makeTestWatchLoop()
+        // Without a mix the double's stop throws `noAudioData`.
+        recorder.mixPath = nil
+        var reports = 0
+        loop.onRecorderStopped = { _ in reports += 1 }
+
+        try await loop.startManualRecording(pid: 42, appName: "Microsoft Teams", title: "Standup")
+        await loop.stopManualRecording()
+
+        XCTAssertTrue(recorder.stopCalled, "precondition: the stop ran")
+        XCTAssertEqual(reports, 1)
+    }
+
     func testManualRecordingProceedsWhenPermissionsHealthy() async throws {
         let (loop, recorder) = makeTestWatchLoop()
         loop.permissionChecker = {

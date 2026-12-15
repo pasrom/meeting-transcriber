@@ -205,6 +205,27 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         )
     }
 
+    /// A microphone that gave up in the last moments before the stop is still
+    /// reported once the session is gone: `/state` reads it after the stop,
+    /// when the level poll has long stopped asking. The next start clears it,
+    /// even one that never opens a session.
+    func testAMicrophoneGiveUpOutlivesTheStopUntilTheNextStart() throws {
+        let dir = try makeTempDirectory(prefix: "lifecycle_give_up")
+        let (recorder, session) = makeRecorder(dir: dir)
+        let micURL = try startMicOnly(recorder: recorder, session: session)
+        try AudioMixer.saveWAV(samples: [Float](repeating: 0.2, count: 16000), sampleRate: 16000, url: micURL)
+        session.micTrack = micURL
+        session.micCaptureGaveUp = true
+
+        _ = try recorder.stop()
+
+        XCTAssertTrue(recorder.micCaptureGaveUp, "the stopped session's give-up, not the no-session default")
+
+        session.startError = RecorderError.noAudioData
+        XCTAssertThrowsError(try recorder.start(source: .micOnly))
+        XCTAssertFalse(recorder.micCaptureGaveUp, "a new start belongs to a new recording")
+    }
+
     /// The quit's stop moves the file work off the main actor and must still
     /// finish a recording exactly as `stop()` does: a mix on disk, the
     /// recorder idle, the marker gone.

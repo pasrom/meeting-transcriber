@@ -164,12 +164,50 @@
             XCTAssertFalse(state.rpcStateSnapshot().channelHealth.micRawArray)
         }
 
+        /// How often the microphone gave up in this recording. The poll runs
+        /// every 100 ms and loses the recorder before its stop, so a give-up in
+        /// that last stretch reaches no tick; the stop reports it instead. Kept
+        /// after the stop, which is when a driver reads it; what clears it is
+        /// pinned in `ChannelHealthIntegrationTests` and
+        /// `WatchingControllerChannelFaultTests`.
+        func testAGiveUpAfterTheLastTickIsCountedAfterTheStop() throws {
+            let state = try makeRPCTestState()
+            let recorder = MockRecorder()
+            state.channelHealth.simulateStartForTests()
+            XCTAssertNil(state.rpcStateSnapshot().channelHealth.micGiveUpCount, "not looked at yet")
+
+            state.channelHealth.applyTick(recorder: recorder, now: t0)
+            XCTAssertEqual(state.rpcStateSnapshot().channelHealth.micGiveUpCount, 0)
+
+            recorder.micCaptureGaveUp = true
+            state.channelHealth.recorderStopped(recorder)
+            state.channelHealth.stop()
+
+            XCTAssertEqual(state.rpcStateSnapshot().channelHealth.micGiveUpCount, 1)
+        }
+
+        /// A loop that was let go of can finish its stop while a newer
+        /// recording runs; its recorder's give-up is not this recording's.
+        func testTheStopOfAnotherRecorderLeavesTheCountAlone() throws {
+            let state = try makeRPCTestState()
+            let current = MockRecorder()
+            let other = MockRecorder()
+            other.micCaptureGaveUp = true
+            state.channelHealth.simulateStartForTests()
+            state.channelHealth.applyTick(recorder: current, now: t0)
+
+            state.channelHealth.recorderStopped(other)
+
+            XCTAssertEqual(state.rpcStateSnapshot().channelHealth.micGiveUpCount, 0)
+        }
+
         func testTheInactiveSnapshotCarriesNoFault() {
             let inactive = RPCStateSnapshot.ChannelHealth.inactive
             XCTAssertNil(inactive.micFault)
             XCTAssertNil(inactive.appFault)
             XCTAssertNil(inactive.micSecondsSinceLastBuffer)
             XCTAssertNil(inactive.micStallCount)
+            XCTAssertNil(inactive.micGiveUpCount)
             XCTAssertFalse(inactive.appNoiseFloorOnly)
         }
     }
