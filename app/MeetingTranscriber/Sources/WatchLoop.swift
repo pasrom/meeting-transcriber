@@ -256,11 +256,14 @@ class WatchLoop {
 
     // MARK: - Manual Recording
 
+    /// `title` is what the user typed; with nothing typed the recording is
+    /// named after the app, a name the app chose rather than the meeting's.
     func startManualRecording(pid: pid_t, appName: String, title: String) async throws {
+        let typed = !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         try await startManualRecording(
             source: .forApp(pid: pid, noMic: noMic()),
             appName: appName,
-            title: title,
+            title: MeetingTitle(text: typed ? title : appName, origin: typed ? .meeting : .placeholder),
         )
     }
 
@@ -276,14 +279,14 @@ class WatchLoop {
         try await startManualRecording(
             source: .micOnly,
             appName: ManualRecordingInfo.microphoneAppName,
-            title: ManualRecordingInfo.microphoneTitle,
+            title: MeetingTitle(text: ManualRecordingInfo.microphoneTitle, origin: .placeholder),
         )
     }
 
     private func startManualRecording(
         source: RecordingSource,
         appName: String,
-        title: String,
+        title: MeetingTitle,
     ) async throws {
         guard state != .recording else {
             logger.warning("Cannot start manual recording — already recording")
@@ -318,8 +321,8 @@ class WatchLoop {
         activeRecorder = recorder
         update { next in
             next.phase = .recording
-            next.manualRecordingInfo = ManualRecordingInfo(pid: pid, appName: appName, title: title)
-            next.detail = "Recording: \(title)"
+            next.manualRecordingInfo = ManualRecordingInfo(pid: pid, appName: appName, meetingTitle: title)
+            next.detail = "Recording: \(title.text)"
         }
 
         manualRecordingTask = Task { [weak self] in
@@ -328,7 +331,7 @@ class WatchLoop {
         }
 
         let target = pid.map { "PID \($0)" } ?? "no target process"
-        logger.info("Manual recording started for \(appName) (\(target)): \(title, privacy: .private)")
+        logger.info("Manual recording started for \(appName) (\(target)): \(title.text, privacy: .private)")
     }
 
     /// Stop the manual recording and return once it is enqueued (or written
@@ -342,8 +345,7 @@ class WatchLoop {
                 guard let self else { return }
                 do {
                     try await stopAndEnqueue(
-                        recorder, title: MeetingTitle(text: info.title, origin: .meeting), appName: info.appName,
-                        trigger: .manual,
+                        recorder, title: info.meetingTitle, appName: info.appName, trigger: .manual,
                     )
                     finishManualRecording(failure: nil)
                 } catch {

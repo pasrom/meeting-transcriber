@@ -49,7 +49,9 @@ final class WatchLoopStateTests: XCTestCase {
         defer { loop.stop() }
 
         let info = try XCTUnwrap(loop.snapshot.manualRecordingInfo)
-        XCTAssertEqual(info, ManualRecordingInfo(pid: 42, appName: "Chrome", title: "Sync"))
+        XCTAssertEqual(
+            info, ManualRecordingInfo(pid: 42, appName: "Chrome", meetingTitle: MeetingTitle(text: "Sync", origin: .meeting)),
+        )
         XCTAssertEqual(loop.snapshot.phase, .recording)
     }
 }

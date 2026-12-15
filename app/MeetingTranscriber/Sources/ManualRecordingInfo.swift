@@ -8,7 +8,13 @@ struct ManualRecordingInfo: Equatable {
     /// PID there is nothing that can exit, so only the duration cap ends it.
     let pid: pid_t?
     let appName: String
-    let title: String
+    /// `.placeholder` when the title is the app's or the microphone's name
+    /// rather than one the user typed.
+    let meetingTitle: MeetingTitle
+
+    var title: String {
+        meetingTitle.text
+    }
 }
 
 extension ManualRecordingInfo {
