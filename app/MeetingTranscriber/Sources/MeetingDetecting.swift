@@ -8,6 +8,12 @@ struct DetectedMeeting: Equatable {
     let ownerName: String
     let windowPID: pid_t
     let detectedAt: Date
+    /// `.meeting` only when a meeting-window pattern vouches for `windowTitle`
+    /// and no other window title matches it too. `.placeholder` for the
+    /// detector's "<App> Call" stand-in, and for a real window title nothing
+    /// vouches for: the matcher's fallback (any window of the app that is not
+    /// idle) or one of several titles that all match.
+    let titleOrigin: MeetingTitleOrigin
 
     init(
         pattern: AppMeetingPattern,
@@ -15,12 +21,33 @@ struct DetectedMeeting: Equatable {
         ownerName: String,
         windowPID: pid_t,
         detectedAt: Date = Date(),
+        titleOrigin: MeetingTitleOrigin = .placeholder,
     ) {
         self.pattern = pattern
         self.windowTitle = windowTitle
         self.ownerName = ownerName
         self.windowPID = windowPID
         self.detectedAt = detectedAt
+        self.titleOrigin = titleOrigin
+    }
+
+    /// A meeting a detector found, with the window title its matcher picked,
+    /// or nil when it found no usable one: the meeting is then named by the
+    /// "<App> Call" placeholder for `placeholderAppName`, marked as made up.
+    init(
+        pattern: AppMeetingPattern,
+        selection: MeetingTitle?,
+        placeholderAppName: String,
+        ownerName: String,
+        windowPID: pid_t,
+    ) {
+        self.init(
+            pattern: pattern,
+            windowTitle: selection?.text ?? PowerAssertionDetector.placeholderTitle(appName: placeholderAppName),
+            ownerName: ownerName,
+            windowPID: windowPID,
+            titleOrigin: selection?.origin ?? .placeholder,
+        )
     }
 }
 

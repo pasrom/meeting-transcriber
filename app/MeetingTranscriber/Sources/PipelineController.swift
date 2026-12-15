@@ -511,7 +511,11 @@ final class PipelineController {
             let job = PipelineJob(
                 meetingTitle: title, appName: appName,
                 mixPath: group.mix, appPath: group.app, micPath: group.mic,
-                micDelay: micDelay, micMuteIntervals: sidecar?.micMuteIntervals(app: group.app, mic: group.mic) ?? [], participants: participants,
+                micDelay: micDelay,
+                // The sidecar does not record whether its title was the
+                // meeting's own, so a re-import sends no title to the prompt.
+                titleOrigin: .placeholder,
+                micMuteIntervals: sidecar?.micMuteIntervals(app: group.app, mic: group.mic) ?? [], participants: participants,
                 // Record-only fleet flow: a separate host reprocesses recordings
                 // captured elsewhere. Anchor the output basename on the sidecar's
                 // real meeting-start time, not this reprocessing moment.
@@ -551,6 +555,7 @@ final class PipelineController {
             appPath: nil,
             micPath: nil,
             micDelay: 0,
+            titleOrigin: .placeholder,
             autoSkipNaming: autoSkipNaming,
             uploadID: uploadID,
         )

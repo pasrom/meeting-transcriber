@@ -308,11 +308,10 @@ class MicInputDetector: MeetingDetecting {
                     < (rhs.value.pattern.requiresRecordingConsent ? 1 : 0, rhs.key)
             }
         guard let (appName, match) = pick else { return nil }
-        let title = matchers[appName]?.selectWindowTitle(from: windowListProvider())
-            ?? PowerAssertionDetector.placeholderTitle(appName: appName)
         return DetectedMeeting(
             pattern: match.pattern,
-            windowTitle: title,
+            selection: matchers[appName]?.selectWindowTitle(from: windowListProvider()),
+            placeholderAppName: appName,
             ownerName: appName,
             windowPID: match.pid,
         )

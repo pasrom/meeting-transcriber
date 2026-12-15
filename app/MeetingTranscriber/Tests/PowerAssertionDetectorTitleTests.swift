@@ -119,6 +119,103 @@ final class PowerAssertionDetectorTitleTests: XCTestCase {
         XCTAssertEqual(detector.checkOnce()?.windowTitle, "Zoom Call")
     }
 
+    // MARK: - Title origin
+
+    /// The placeholder is the app's own invention, so the job must not hand it
+    /// to the meeting-notes prompt as the meeting's title.
+    func testAPlaceholderTitleIsMarkedAsOne() {
+        let meeting = teamsDetector { [] }.checkOnce()
+        XCTAssertEqual(meeting?.windowTitle, PowerAssertionDetector.placeholderTitle(appName: "Microsoft Teams"))
+        XCTAssertEqual(meeting?.titleOrigin, .placeholder)
+    }
+
+    func testAWindowTitleIsMarkedAsTheMeetingsOwn() {
+        let detector = teamsDetector { [self.win(owner: "Microsoft Teams", title: "Sprint Review | Microsoft Teams")] }
+        XCTAssertEqual(detector.checkOnce()?.titleOrigin, .meeting)
+    }
+
+    /// A title no meeting pattern matches still names the job (tier 2), but it
+    /// may be any window of the app, a popup or a browser's front tab, so it
+    /// is not marked as the meeting's own.
+    func testAFallbackWindowTitleIsNotMarkedAsTheMeetingsOwn() {
+        let meeting = teamsDetector { [self.win(owner: "Microsoft Teams", title: "Some Popup")] }.checkOnce()
+        XCTAssertEqual(meeting?.windowTitle, "Some Popup")
+        XCTAssertEqual(meeting?.titleOrigin, .placeholder)
+    }
+
+    /// Two different titles match the meeting pattern: a tab the idle list
+    /// does not know (a localized one here) and the call window. Which one is
+    /// the call cannot be told, so neither is marked as the meeting's own; the
+    /// first still names the job, as before.
+    func testALocalizedTabNextToTheCallWindowIsNotMarkedAsTheMeetingsOwn() {
+        let meeting = teamsDetector {
+            [
+                self.win(owner: "Microsoft Teams", title: "Kalendarz | Contoso | user@contoso.com | Microsoft Teams"),
+                self.win(owner: "Microsoft Teams", title: "Sprint Review | Microsoft Teams"),
+            ]
+        }.checkOnce()
+        XCTAssertEqual(meeting?.windowTitle, "Kalendarz | Contoso | user@contoso.com | Microsoft Teams")
+        XCTAssertEqual(meeting?.titleOrigin, .placeholder)
+    }
+
+    /// The navigation tabs of Teams in its main languages are idle titles, so
+    /// one alone is never taken for the meeting's own title.
+    func testALocalizedTabAloneIsNotMarkedAsTheMeetingsOwn() {
+        for tab in [
+            "Kalender | Contoso | user@contoso.com | Microsoft Teams",
+            "Aktivit\u{00E4}t | Contoso | user@contoso.com | Microsoft Teams",
+            "Calendrier | Contoso | user@contoso.com | Microsoft Teams",
+            "Calendario | Contoso | user@contoso.com | Microsoft Teams",
+            "Chiamate | Contoso | user@contoso.com | Microsoft Teams",
+            "Agenda | Contoso | user@contoso.com | Microsoft Teams",
+            "Calend\u{00E1}rio | user@contoso.com | Microsoft Teams",
+        ] {
+            let meeting = teamsDetector { [self.win(owner: "Microsoft Teams", title: tab)] }.checkOnce()
+            XCTAssertEqual(meeting?.titleOrigin, .placeholder, tab)
+        }
+    }
+
+    /// A meeting window is "Subject | Microsoft Teams": a subject that is also
+    /// a tab name in some language is still the meeting's own.
+    func testAMeetingNamedLikeALocalizedTabIsStillTheMeetingsOwn() {
+        let meeting = teamsDetector { [self.win(owner: "Microsoft Teams", title: "Agenda | Microsoft Teams")] }.checkOnce()
+        XCTAssertEqual(meeting?.titleOrigin, .meeting)
+    }
+
+    func testAnUnlistedTabNextToTheCallWindowIsNotMarkedAsTheMeetingsOwn() {
+        let meeting = teamsDetector {
+            [
+                self.win(owner: "Microsoft Teams", title: "Sprint Review | Microsoft Teams"),
+                self.win(owner: "Microsoft Teams", title: "Approvals | Contoso | user@contoso.com | Microsoft Teams"),
+            ]
+        }.checkOnce()
+        XCTAssertEqual(meeting?.windowTitle, "Sprint Review | Microsoft Teams")
+        XCTAssertEqual(meeting?.titleOrigin, .placeholder)
+    }
+
+    /// The same call window listed twice is still one title.
+    func testTheSameCallWindowTwiceIsStillTheMeetingsOwn() {
+        let meeting = teamsDetector {
+            [
+                self.win(owner: "Microsoft Teams", title: "Sprint Review | Microsoft Teams"),
+                self.win(owner: "Microsoft Teams", title: "Sprint Review | Microsoft Teams"),
+            ]
+        }.checkOnce()
+        XCTAssertEqual(meeting?.titleOrigin, .meeting)
+    }
+
+    /// Titles that differ only in whitespace are the same window title.
+    func testACallWindowTitleDifferingOnlyInWhitespaceIsStillTheMeetingsOwn() {
+        let meeting = teamsDetector {
+            [
+                self.win(owner: "Microsoft Teams", title: "Sprint Review | Microsoft Teams"),
+                self.win(owner: "Microsoft Teams", title: " Sprint  Review |  Microsoft Teams "),
+            ]
+        }.checkOnce()
+        XCTAssertEqual(meeting?.windowTitle, "Sprint Review | Microsoft Teams")
+        XCTAssertEqual(meeting?.titleOrigin, .meeting)
+    }
+
     // MARK: - Pattern-table drift guard
 
     func testEveryWatchedAssertionAppHasAMeetingPattern() {

@@ -16,7 +16,7 @@ extension WatchLoop {
     /// capture session is the part that stays on the main actor.
     func stopAndEnqueue(
         _ recorder: any RecordingProvider,
-        title: String,
+        title: MeetingTitle,
         appName: String,
         trigger: RecordingSidecar.Trigger,
         participants: [String] = [],
@@ -29,7 +29,7 @@ extension WatchLoop {
         }
         if recordOnly() {
             await writeRecordOnlyOffMain(
-                title: title, appName: appName, recording: recording, trigger: trigger, participants: participants,
+                title: title.text, appName: appName, recording: recording, trigger: trigger, participants: participants,
             )
         } else {
             enqueueRecording(
@@ -39,7 +39,7 @@ extension WatchLoop {
     }
 
     private func enqueueRecording(
-        title: String,
+        title: MeetingTitle,
         appName: String,
         recording: RecordingResult,
         trigger: RecordingSidecar.Trigger,
@@ -47,20 +47,21 @@ extension WatchLoop {
     ) {
         // Kept with the tracks for a later re-import; stage 3 moves it with them.
         RecordingSidecar.writeRecordingSidecar(
-            for: recording, title: title, appName: appName, trigger: trigger, participants: participants,
+            for: recording, title: title.text, appName: appName, trigger: trigger, participants: participants,
         )
         let job = PipelineJob(
-            meetingTitle: title,
+            meetingTitle: title.text,
             appName: appName,
             mixPath: recording.mixPath,
             appPath: recording.appPath,
             micPath: recording.micPath,
             micDelay: recording.micDelay,
+            titleOrigin: title.origin,
             micMuteIntervals: recording.micMuteIntervals,
             participants: participants,
             meetingStartTime: recording.recordingStartDate,
         )
         pipelineQueue?.enqueue(job)
-        logger.info("Enqueued pipeline job for: \(title, privacy: .private)")
+        logger.info("Enqueued pipeline job for: \(title.text, privacy: .private)")
     }
 }

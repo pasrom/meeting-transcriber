@@ -66,6 +66,16 @@ struct PipelineJob: Identifiable, Codable {
     }
 
     let meetingTitle: String
+    /// Whether `meetingTitle` names the meeting or was made up by the app.
+    /// nil for a job from a snapshot written before this field, which counts
+    /// as `.placeholder`.
+    let titleOrigin: MeetingTitleOrigin?
+    /// The title the meeting-notes prompt may see: the meeting's own, never
+    /// one the app made up.
+    var promptTitle: String? {
+        titleOrigin == .meeting ? meetingTitle : nil
+    }
+
     let appName: String
     /// nil when the job is a paired-import without a `_mix.wav` source — the
     /// pipeline mixes `appPath`+`micPath` directly to the workdir `mix_16k.wav`
@@ -411,6 +421,7 @@ struct PipelineJob: Identifiable, Codable {
         appPath: URL?,
         micPath: URL?,
         micDelay: TimeInterval,
+        titleOrigin: MeetingTitleOrigin = .placeholder,
         micMuteIntervals: [MicMuteInterval] = [],
         participants: [String] = [],
         meetingStartTime: Date? = nil,
@@ -426,6 +437,7 @@ struct PipelineJob: Identifiable, Codable {
     ) {
         self.id = UUID()
         self.meetingTitle = meetingTitle
+        self.titleOrigin = titleOrigin
         self.appName = appName
         self.mixPath = mixPath
         self.appPath = appPath

@@ -46,6 +46,14 @@ struct MeetingTitleMatcher {
     /// 2. else the first surviving (non-idle) title, so an unrecognised-but-real
     ///    title still surfaces rather than being over-filtered;
     /// 3. else `nil` — the caller substitutes a clean placeholder.
+    /// Only a tier-1 title is the meeting's own (`MeetingTitleOrigin.meeting`),
+    /// and only when it is the one distinct title that matches: a tab the idle
+    /// list does not know (another language, a tab added later) matches the
+    /// meeting pattern too, and next to the call window nothing says which of
+    /// the two is the call, so the first still names the job but neither is
+    /// vouched for. A tier-2 title names the job but may be any window of the
+    /// app, a popup or a browser's front tab. Both stay out of the
+    /// meeting-notes prompt.
     /// No minimum-size gate here: a snapshot missing `kCGWindowBounds` must not
     /// degrade a real title to the placeholder (title source only).
     /// Idle-skip takes priority over the meeting match by design: never leaking
@@ -53,8 +61,10 @@ struct MeetingTitleMatcher {
     /// equal a tab name (e.g. a call literally titled "Files") degrades to the
     /// placeholder. The opposite priority would re-leak the Calendar tab. This
     /// matches `MeetingDetector`'s long-standing idle-before-meeting order.
-    func selectWindowTitle(from windows: [[String: Any]]) -> String? {
+    func selectWindowTitle(from windows: [[String: Any]]) -> MeetingTitle? {
         var firstNonIdle: String?
+        var meetingTitles: [String] = []
+        var distinctMeetingTitles: Set<String> = []
         for window in windows {
             guard let owner = window["kCGWindowOwnerName"] as? String,
                   ownerNames.contains(owner),
@@ -64,10 +74,18 @@ struct MeetingTitleMatcher {
                   !isIdleTitle(title) else {
                 continue
             }
-            if isMeetingTitle(title) { return title }
-            if firstNonIdle == nil { firstNonIdle = title }
+            if isMeetingTitle(title) {
+                // Titles that differ only in whitespace are one title.
+                let key = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                if distinctMeetingTitles.insert(key).inserted { meetingTitles.append(title) }
+            } else if firstNonIdle == nil {
+                firstNonIdle = title
+            }
         }
-        return firstNonIdle
+        if let first = meetingTitles.first {
+            return MeetingTitle(text: first, origin: meetingTitles.count == 1 ? .meeting : .placeholder)
+        }
+        return firstNonIdle.map { MeetingTitle(text: $0, origin: .placeholder) }
     }
 
     private static func anyMatch(_ regexes: [NSRegularExpression], _ title: String) -> Bool {

@@ -120,7 +120,7 @@ extension PipelineQueue {
                 meetingTitle: "Recovered Recording (\(group.stem))",
                 appName: "Unknown",
                 mixPath: mixURL, appPath: group.app, micPath: group.mic,
-                micDelay: candidate.micDelay, micMuteIntervals: candidate.micMuted,
+                micDelay: candidate.micDelay, titleOrigin: .placeholder, micMuteIntervals: candidate.micMuted,
             )
             // The mute log stays beside the recording. This job is not on
             // disk yet (`saveSnapshot()` only schedules the write), so a
