@@ -172,6 +172,48 @@ final class JobTitleOriginTests: XCTestCase {
         XCTAssertNil(job.promptTitle)
     }
 
+    // MARK: - What the provider is sent
+
+    /// Runs `job`'s notes through the queue, the path a notes retry takes,
+    /// and returns the provider it reached.
+    private func notesProvider(forJobTitled title: String, origin: MeetingTitleOrigin) async throws -> MockProtocolGen {
+        let dir = try makeTempDirectory(prefix: "TitleOriginPrompt")
+        let transcript = dir.appendingPathComponent("20261114_1015_sprint.txt")
+        try "[Me] Hello".write(to: transcript, atomically: true, encoding: .utf8)
+        let generator = MockProtocolGen()
+        let queue = PipelineQueue(
+            engine: MockEngine(), diarizationFactory: { MockDiarization() }, protocolGeneratorFactory: { generator },
+            outputDir: dir, logDir: dir,
+        )
+        var job = PipelineJob(
+            meetingTitle: title, appName: "Zoom",
+            mixPath: nil, appPath: nil, micPath: nil, micDelay: 0, titleOrigin: origin,
+        )
+        job.transcriptPath = transcript
+        job.notesBasename = transcript.deletingPathExtension().lastPathComponent
+        job.generatesNotesOnly = true
+
+        queue.enqueue(job)
+        await queue.awaitProcessing()
+
+        XCTAssertTrue(generator.generateCalled, "test premise: the provider was asked for notes")
+        return generator
+    }
+
+    func testAPlaceholderTitledJobSendsNoTitleToTheProvider() async throws {
+        let generator = try await notesProvider(
+            forJobTitled: PowerAssertionDetector.placeholderTitle(appName: "Zoom"), origin: .placeholder,
+        )
+
+        XCTAssertNil(generator.capturedTitle)
+    }
+
+    func testAMeetingTitledJobSendsItsTitle() async throws {
+        let generator = try await notesProvider(forJobTitled: "Sprint Review", origin: .meeting)
+
+        XCTAssertEqual(generator.capturedTitle, "Sprint Review")
+    }
+
     // MARK: - Snapshots
 
     private func encodedObject(_ job: PipelineJob) throws -> [String: Any] {

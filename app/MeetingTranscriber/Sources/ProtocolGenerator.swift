@@ -5,8 +5,10 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Protoco
 
 /// Abstraction for protocol generation, enabling mock injection in tests.
 protocol ProtocolGenerating {
+    /// `title` is the meeting's own title, nil when the job only has one the
+    /// app made up (`PipelineJob.promptTitle`).
     func generate(
-        transcript: String, title: String, diarized: Bool, meetingStartTime: Date?, instructions: ProtocolInstructions,
+        transcript: String, title: String?, diarized: Bool, meetingStartTime: Date?, instructions: ProtocolInstructions,
     ) async throws -> String
 }
 
@@ -152,24 +154,29 @@ enum ProtocolGenerator {
     /// information. A window title often reads "Subject | Organisation | account":
     /// only the subject is kept (the rest is the user's own organisation and
     /// account, which has no business in the prompt). Generic titles ("Join
-    /// meeting", "New Recording 1") and file stems (`20250101_0900_…`, what a
-    /// re-imported recording is called) are dropped: a title the model cannot
-    /// learn a spelling from only invites it to reuse it as the document title.
+    /// meeting", "New Recording 1") are dropped: a title the model cannot learn a
+    /// spelling from only invites it to reuse it as the document title.
+    ///
+    /// Titles the app made up never get here (`PipelineJob.promptTitle`), so the
+    /// generic list is not what keeps them out. It is best effort for real
+    /// window titles that name no subject, and a title it misses only costs an
+    /// uninformative `Title:` line.
     static func promptTitle(from raw: String?) -> String? {
         guard let first = raw?.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first else {
             return nil
         }
         let title = first.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty,
-              title.range(of: genericTitlePattern, options: [.regularExpression, .caseInsensitive]) == nil,
-              title.range(of: #"^\d{8}_\d{4}_"#, options: .regularExpression) == nil
+              title.range(of: genericTitlePattern, options: [.regularExpression, .caseInsensitive]) == nil
         else { return nil }
         return title
     }
 
+    /// The zoom entries are Zoom's stock call-window titles, the same ones
+    /// `AppMeetingPattern.zoom` matches in `MeetingPatterns.swift`.
     private static let genericTitlePattern =
         #"^(rejoindre la réunion|join meeting|réunion|meeting|call|appel|new recording( \d+)?|"#
-            + #"whatsapp( call)?|facetime|\d+ min meeting)$"#
+            + #"whatsapp( call)?|facetime|\d+ min meeting|zoom meeting|zoom webinar)$"#
 
     private static func meetingTimeContext(metadata: MeetingPromptMetadata?, title: String?) -> String {
         guard metadata != nil || title != nil else { return "" }

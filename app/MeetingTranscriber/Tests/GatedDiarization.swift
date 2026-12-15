@@ -70,7 +70,7 @@ final class ParkingProtocolGen: ProtocolGenerating, @unchecked Sendable {
     }
 
     func generate(
-        transcript _: String, title: String, diarized _: Bool, meetingStartTime _: Date?, instructions _: ProtocolInstructions,
+        transcript _: String, title: String?, diarized _: Bool, meetingStartTime _: Date?, instructions _: ProtocolInstructions,
     ) async -> String {
         let parks = lock.withLock { () -> Bool in
             calls += 1
@@ -79,6 +79,6 @@ final class ParkingProtocolGen: ProtocolGenerating, @unchecked Sendable {
             return armed
         }
         if parks { await gate.wait() }
-        return "# Meeting Protocol - \(title)\n\nTest protocol."
+        return "# Meeting Protocol - \(title ?? "Gated Meeting")\n\nTest protocol."
     }
 }

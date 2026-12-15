@@ -19,7 +19,7 @@
             // A clock that never moves, so the `--help` probe cannot run out on a slow runner.
             let result = try await ClaudeCLIProtocolGenerator(claudeBin: script, language: "German", clock: ManualClock())
                 .generate(
-                    transcript: "Speaker 1: hello", title: "", diarized: false, meetingStartTime: nil,
+                    transcript: "Speaker 1: hello", title: nil, diarized: false, meetingStartTime: nil,
                     instructions: ProtocolInstructions(template: "Board template in {LANGUAGE}."),
                 )
 

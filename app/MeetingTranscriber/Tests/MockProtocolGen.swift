@@ -21,7 +21,7 @@ class MockProtocolGen: ProtocolGenerating {
     var onGenerate: (() -> Void)?
 
     func generate(
-        transcript: String, title: String, diarized: Bool, meetingStartTime: Date?, instructions: ProtocolInstructions,
+        transcript: String, title: String?, diarized: Bool, meetingStartTime: Date?, instructions: ProtocolInstructions,
     ) throws -> String {
         generateCalled = true
         onGenerate?()
@@ -39,7 +39,7 @@ class MockProtocolGen: ProtocolGenerating {
             )
         }
         return """
-        # Meeting Protocol - \(headingTitle ?? title)
+        # Meeting Protocol - \(headingTitle ?? title ?? "Mock Meeting")
         **Date:** 2026-03-06
 
         ---
@@ -53,7 +53,7 @@ class MockProtocolGen: ProtocolGenerating {
 /// The call shape from before meeting-notes templates, for tests that are not
 /// about the template: the built-in one, and no meeting start unless given.
 extension ProtocolGenerating {
-    func generate(transcript: String, title: String, diarized: Bool, meetingStartTime: Date? = nil) async throws -> String {
+    func generate(transcript: String, title: String?, diarized: Bool, meetingStartTime: Date? = nil) async throws -> String {
         try await generate(
             transcript: transcript, title: title, diarized: diarized, meetingStartTime: meetingStartTime,
             instructions: ProtocolInstructions(template: ProtocolGenerator.protocolPrompt),
