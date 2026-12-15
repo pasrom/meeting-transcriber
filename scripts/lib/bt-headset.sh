@@ -29,6 +29,11 @@
 # shorter tag is refused, and every answer then reads as untagged). Moving the
 # pin means re-reading those, and the status fields the lane reads
 # (bt_status_field).
+
+# The verdict on the app's give-up count, shared with another lane.
+# shellcheck source=mic-give-up.sh
+source "$(dirname "${BASH_SOURCE[0]}")/mic-give-up.sh"
+
 BT_RIG_TAG="v0.1.0"
 BT_RIG_SHA="3f3e8b45f219e72431f448652148ddd7229f4102"
 # By the commit, not the tag: a tag can be moved (the repository has no tag
@@ -1062,33 +1067,12 @@ bt_lane_settings() {
 
 # --- the app's count of microphone give-ups -----------------------------------------
 
-# bt_mic_give_up_verdict <state body>: judge a /state answer read after the
-# recording stopped, by `channelHealth.micGiveUpCount`: how often the app's
-# microphone capture gave up for good in the recording last watched (its
-# semantics: docs/architecture/recording.md, capture-restart paragraph).
-# Prints one line and returns 0
-# when the count is 0, 1 when it is more, 3 when there is no whole count to
-# read: an app without the key, a recording whose health poll never ran, a
-# body that is no state. Never read as clean.
-#
-# Read from /state rather than from the app's own log (GET /log), which a
-# user that is not an admin cannot read on macOS: the route answers 503 there,
-# and the self-hosted runner's account is such a user.
-bt_mic_give_up_verdict() {
-    local count
-    # As JSON, so only a whole count is all digits: the case below decides.
-    count="$(jq -r '.channelHealth.micGiveUpCount | tojson' <<<"$1" 2>/dev/null)" || count=""
-    case "$count" in
-        0) ;;
-        '' | *[!0-9]*) echo "/state carries no count of microphone give-ups (channelHealth.micGiveUpCount: ${count:-unreadable}), so whether the microphone gave up was not checked"; return 3 ;;
-        *) echo "the app says the microphone gave up $count time(s) in the recording"; return 1 ;;
-    esac
-}
-
-# bt_mic_give_up_check <scenario> <state body>: the lane's step on that
-# verdict, with the lane's fail. Clean goes on in silence; anything else
-# fails.
+# bt_mic_give_up_check <scenario> <state body>: the lane's step on
+# mic_give_up_verdict (scripts/lib/mic-give-up.sh), on a /state read after the
+# recording stopped, with the lane's fail. Clean goes on in silence; anything
+# else fails. The log route it replaces answers 503 for a user that is not an
+# admin, which the self-hosted runner's account is.
 bt_mic_give_up_check() {
     local verdict
-    verdict="$(bt_mic_give_up_verdict "$2")" || fail "[$1] $verdict"
+    verdict="$(mic_give_up_verdict "$2")" || fail "[$1] $verdict"
 }

@@ -62,6 +62,8 @@ done
 RECORDINGS="$HOME/Library/Application Support/MeetingTranscriber/recordings"
 # shellcheck source=lib/gui-scenario.sh
 source "$ROOT/scripts/lib/gui-scenario.sh"
+# shellcheck source=lib/mic-give-up.sh
+source "$ROOT/scripts/lib/mic-give-up.sh"
 AD="$(swift_tool "$ROOT/scripts/audio-device.swift")" || { echo "audio-device.swift did not build"; exit 1; }
 BLACKHOLE=BlackHole2ch_UID
 INPUT_A=mt-e2e-input-a INPUT_B=mt-e2e-input-b
@@ -168,8 +170,16 @@ expect_capture_continues() {
     state_matches '.isManualRecording == true and .channelHealth.micFault == null and (.channelHealth.micStallCount // 0) == 0' \
         && pass "still recording, micFault null, micStallCount 0" \
         || fail "recording/fault: $(jstate '{isManualRecording, micFault: .channelHealth.micFault, micStallCount: .channelHealth.micStallCount}' | tr -d '\n ')"
-    log_lacks "giving up" "$1" && pass "no restart gave up" \
-        || fail "the log reports a give-up, or did not answer: $(log_lines "$1" | grep -F 'giving up')"
+    expect_no_give_up "so far"
+}
+
+# expect_no_give_up WHEN: the app's count of microphone give-ups in this
+# recording is 0 (mic_give_up_verdict). From /state rather than the app's log,
+# which a user that is not an admin cannot read; a missing count fails.
+expect_no_give_up() {
+    local verdict
+    verdict="$(mic_give_up_verdict "$(state)")" && pass "no microphone give-up $1 (micGiveUpCount 0)" \
+        || fail "$verdict"
 }
 
 # What the capture logged since MARK, for the evidence.
@@ -184,6 +194,9 @@ stop_and_take_track() {
     T_STOP="$(now)"
     rpc_json POST /v1/record '{"action":"stop"}' >/dev/null
     await_state .isManualRecording false 30 || fail "the recording did not stop"
+    # The stop request returns once the stop has, and with it the count for
+    # the last stretch before it, which no health poll saw.
+    expect_no_give_up "in the whole recording"
     poll 30 "${STEM}_mix.wav in staging" test -f "$RECORDINGS/${STEM}_mix.wav" \
         && cp "$MIC" "$WORK/$1.wav" \
         && pass "took the finished track ${STEM}_mic.wav" || fail "no finished track to check"
@@ -228,7 +241,7 @@ await_log "Mic: inserted" "$mark" 5 \
     && pass "logged: the gap was bridged with silence" || fail "no bridging logged"
 log_lacks "the pinned engine is not on it" "$mark" \
     && pass "not treated as pinned" || fail "an unpinned engine was kept as pinned, or the log did not answer"
-expect_capture_continues "$mark"
+expect_capture_continues
 
 # ---- follow 2: the active input goes away --------------------------------------
 #
@@ -249,7 +262,7 @@ await_log "Mic: engine restarted on" "$mark" \
     && pass "logged: Mic: engine restarted" || fail "no restart logged"
 await_log "Mic: inserted" "$mark" 5 \
     && pass "logged: the gap was bridged with silence" || fail "no bridging logged"
-expect_capture_continues "$mark"
+expect_capture_continues
 
 # ---- follow 3: the finished track ------------------------------------------------
 #
@@ -319,7 +332,7 @@ if $PINNED; then
     await_track $((SPACING * 2))
     [ "$(log_count "Mic: engine restarted on" "$mark")" = 0 ] \
         && pass "no restart for the change" || fail "a pinned engine was restarted by a default-input change"
-    expect_capture_continues "$mark"
+    expect_capture_continues
 
     if $STRICT; then
         step "pinned (strict): a second change, and the track"
@@ -331,7 +344,7 @@ if $PINNED; then
         await_track $((SPACING * 3))
         [ "$(log_count "Mic: engine restarted on" "$mark")" = 0 ] \
             && pass "no restart for either change" || fail "a pinned engine was restarted by a default-input change"
-        expect_capture_continues "$mark2"
+        expect_capture_continues
         stop_and_take_track pinned
         # Holes only at the start: both changes kept the engine, so their
         # times are not offered as events.
