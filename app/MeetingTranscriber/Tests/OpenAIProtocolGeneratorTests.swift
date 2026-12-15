@@ -345,7 +345,7 @@ final class OpenAIProtocolGeneratorTests: XCTestCase { // swiftlint:disable:this
                 XCTFail("Request must contain a system prompt")
                 return response
             }
-            XCTAssertTrue(systemPrompt.contains("Title: acme budget review\n"))
+            XCTAssertTrue(systemPrompt.contains("Title: \"acme budget review\"\n"))
             XCTAssertFalse(systemPrompt.contains("user@example.com"))
             return response
         }
