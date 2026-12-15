@@ -132,8 +132,10 @@ struct AppPickerView: View {
 
                     Button("Start Recording") {
                         guard let app = selectedApp else { return }
-                        let title = meetingTitle.isEmpty ? app.name : meetingTitle
-                        onStartRecording(app.id, app.name, title)
+                        // Passed as typed, blank included: the watch loop names
+                        // an untitled recording after the app and keeps that
+                        // name out of the meeting-notes prompt.
+                        onStartRecording(app.id, app.name, meetingTitle)
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!startState.allowsStart)

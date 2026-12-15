@@ -54,6 +54,45 @@ final class JobTitleOriginTests: XCTestCase {
         XCTAssertNil(job.promptTitle)
     }
 
+    // MARK: - Manual recordings
+
+    private func recordManually(
+        _ start: (WatchLoop) async throws -> Void,
+    ) async throws -> PipelineJob {
+        let queue = try makeIsolatedQueue()
+        let (loop, _) = makeTestWatchLoop(detector: ImmediatelyInactiveDetector(), pipelineQueue: queue, noMic: true)
+        try await start(loop)
+        await loop.stopManualRecording()
+        return try XCTUnwrap(queue.jobs.first, "the stop must enqueue a job")
+    }
+
+    /// With nothing typed the recording is named after the app, a name the
+    /// app chose, so the prompt gets no title. Blank counts as nothing.
+    func testAManualRecordingWithoutATitleIsNamedAfterTheAppAndHasNoPromptTitle() async throws {
+        for typed in ["", "   "] {
+            let job = try await recordManually { try await $0.startManualRecording(pid: 1234, appName: "Chrome", title: typed) }
+
+            XCTAssertEqual(job.meetingTitle, "Chrome", "typed: \"\(typed)\"")
+            XCTAssertNil(job.promptTitle, "typed: \"\(typed)\"")
+        }
+    }
+
+    func testAManualRecordingWithATypedTitleHasIt() async throws {
+        let job = try await recordManually { loop in
+            try await loop.startManualRecording(pid: 1234, appName: "Chrome", title: "Budget Review")
+        }
+
+        XCTAssertEqual(job.meetingTitle, "Budget Review")
+        XCTAssertEqual(job.promptTitle, "Budget Review")
+    }
+
+    func testAMicrophoneRecordingHasNoPromptTitle() async throws {
+        let job = try await recordManually { try await $0.startMicrophoneRecording() }
+
+        XCTAssertEqual(job.meetingTitle, ManualRecordingInfo.microphoneTitle)
+        XCTAssertNil(job.promptTitle)
+    }
+
     // MARK: - Jobs whose title is always made up
 
     func testARecoveredRecordingHasNoPromptTitle() async throws {

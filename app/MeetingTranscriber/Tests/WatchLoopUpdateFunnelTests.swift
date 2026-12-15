@@ -69,7 +69,7 @@ final class WatchLoopUpdateFunnelTests: XCTestCase {
         XCTAssertEqual(snap.detail, "Recording: Daily")
         XCTAssertEqual(
             snap.manualRecordingInfo,
-            ManualRecordingInfo(pid: 99, appName: "Zoom", title: "Daily"),
+            ManualRecordingInfo(pid: 99, appName: "Zoom", meetingTitle: MeetingTitle(text: "Daily", origin: .meeting)),
         )
     }
 
