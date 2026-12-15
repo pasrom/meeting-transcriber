@@ -356,6 +356,23 @@ final class OpenAIProtocolGeneratorTests: XCTestCase { // swiftlint:disable:this
         )
     }
 
+    /// A job whose title the app made up passes none, and the system message
+    /// then has no title line at all.
+    func testGenerateRequestWithoutATitleHasNoTitleLine() async throws {
+        let sent = expectation(description: "the request reached the endpoint")
+        MockURLProtocol.handler = { request in
+            let messages = self.requestBody(request)["messages"] as? [[String: Any]] ?? []
+            let systemPrompt = messages.first?["content"] as? String ?? ""
+            XCTAssertFalse(systemPrompt.isEmpty, "Request must contain a system prompt")
+            XCTAssertFalse(systemPrompt.contains("Title:"), systemPrompt)
+            sent.fulfill()
+            return self.mockResponse(request, body: Data(Self.okSSE.utf8))
+        }
+
+        _ = try await makeGenerator(session: makeMockSession()).generate(transcript: "x", title: nil, diarized: false)
+        await fulfillment(of: [sent], timeout: 5)
+    }
+
     func testGenerateTimesOutWhenStreamNeverCompletes() async {
         // Endpoint delivers a chunk then stalls forever (the struggling-LLM
         // case). request.timeoutInterval is an idle timeout and would never fire
