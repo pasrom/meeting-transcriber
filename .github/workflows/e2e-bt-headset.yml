@@ -1,0 +1,122 @@
+name: E2E (Bluetooth Headset)
+
+# Live recording from a real Bluetooth headset: an ESP32 running the
+# mt-test-mic firmware, which the Mac sees as the hands-free headset
+# "MT Test Mic". Driver: scripts/e2e-bt-headset.sh, which plays a stored clip
+# and a test tone through the headset, resets it and silences it in the middle
+# of recordings, and asserts on the transcript and the microphone track.
+#
+# Self-hosted only, on the runner that carries the `bt-headset` label: a hosted
+# runner or a VM has no Bluetooth and no board. That label goes on the runner
+# that also carries `audio`, never on a second one: both runners on the Mac
+# mini share one OS user, so a lane there would deploy over the same dev
+# bundle and bind the same RPC port as e2e-app.yml at the same time. One
+# runner for both labels serialises them. The one-time board setup is in the
+# e2e-architecture skill.
+#
+# NON-GATING and opt-in: no schedule, not a required check, not in
+# .github/tag-ruleset.json. It runs when a person asks for it, by dispatch or
+# by the `run-e2e-bt` label on a same-repo pull request.
+
+on:
+  workflow_dispatch:
+  # Only `labeled`, as in e2e-vm.yml: a later push does not run it again, so
+  # the label is never a standing approval; remove and re-add it to re-run.
+  # Fork PRs never reach the runner (the job `if:` checks head.repo).
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-bt-headset:
+    # The guard every label-gated self-hosted lane carries, with this lane's
+    # label (e2e-app.yml explains each clause; the Dependabot clause is checked
+    # by scripts/tests/test_dependabot_self_hosted_hold.sh).
+    if: |
+      github.event_name != 'pull_request' ||
+      (
+        contains(github.event.pull_request.labels.*.name, 'run-e2e-bt') &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        (github.event.pull_request.user.login != 'dependabot[bot]' || github.triggering_actor != 'dependabot[bot]') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'run-e2e-bt')
+      )
+    # One board, one run. On the job, not the workflow: every `labeled` event of
+    # any label starts this workflow, and a workflow-level group would let such
+    # a run replace a pending one whose label is run-e2e-bt. Not cancelled in
+    # progress: the dev app is launched detached and the board is paired, and
+    # only the driver's own exit puts both back.
+    concurrency:
+      group: e2e-bt-headset
+      cancel-in-progress: false
+    runs-on: [self-hosted, macOS, ARM64, bt-headset]
+    # Above the steps' own timeouts (10 + 18 + 3 = 31 min), so a hung step
+    # ends at its own limit, named, and the reaper step still runs. The lane
+    # holds pairing, a reference transcription, the clip recording and its
+    # job, and three record-only recordings.
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      # No Downloads preflight, unlike e2e-app.yml: the lane's app writes
+      # into a home of its own under $TMPDIR (/tmp without one), not ~/Downloads.
+
+      - uses: ./.github/actions/verify-xcode
+
+      - name: Install Developer ID certificate
+        id: dev-id
+        uses: ./.github/actions/install-developer-id
+        with:
+          cert: ${{ secrets.DEVELOPER_ID_CERT }}
+          cert-password: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+          keychain-name: e2e-signing.keychain-db
+          extra-partition-roles: "codesign:"
+
+      - name: Export keychain path for e2e-app.sh
+        if: steps.dev-id.outputs.keychain-path != ''
+        run: echo "E2E_SIGNING_KEYCHAIN=${{ steps.dev-id.outputs.keychain-path }}" >> "$GITHUB_ENV"
+
+      # A step of its own, as in e2e-app.yml, so the lane below runs
+      # `--no-build` only against a bundle this run built and signed.
+      - id: build
+        name: Build, deploy and sign the dev app
+        env:
+          DEVELOPER_ID: ${{ secrets.DEVELOPER_ID }}
+        timeout-minutes: 10
+        run: bash scripts/e2e-app.sh --redeploy-only
+
+      - name: Run Bluetooth headset E2E driver
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 18
+        # The lane refuses while any other Meeting Transcriber runs. A dev app
+        # on this runner is an earlier run's, so it may quit that one; an
+        # installed app it never quits, and the run fails instead.
+        run: bash scripts/e2e-bt-headset.sh --no-build --quit-running-app
+        env:
+          # Evidence of each scenario, uploaded below: the track readings, the
+          # word error rate, and an allowlisted copy of the app's channel health
+          # and notice titles with counts of its microphone log lines. No audio,
+          # no transcript, no log text (scripts/e2e-bt-headset.sh,
+          # save_app_evidence). Set here, as `runner` is not available in a
+          # job's env; the upload step names the same path.
+          E2E_BT_ARTIFACT_DIR: ${{ runner.temp }}/e2e-bt-headset
+
+      # See the same step in e2e-app.yml.
+      - name: End e2e drivers a step timeout left behind
+        if: always()
+        timeout-minutes: 3
+        run: source scripts/lib/e2e-helpers.sh && e2e_reap_registered_drivers
+
+      - name: Upload the lane's evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: e2e-bt-headset
+          path: ${{ runner.temp }}/e2e-bt-headset
+          if-no-files-found: ignore
+
+      - name: Cleanup signing keychain
+        if: always() && env.E2E_SIGNING_KEYCHAIN != ''
+        run: security delete-keychain "$E2E_SIGNING_KEYCHAIN" 2>/dev/null || true

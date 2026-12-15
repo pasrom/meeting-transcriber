@@ -255,6 +255,7 @@ rm -f "$TMP/probe.yml" "$TMP/probe-push.yml"
 
 SELF_HOSTED_PR_JOBS="e2e-app.yml:e2e-app
 e2e-browser.yml:e2e-browser
+e2e-bt-headset.yml:e2e-bt-headset
 e2e-channel-fault.yml:e2e-channel-fault
 e2e-crash-recovery.yml:e2e-crash-recovery
 e2e-vm.yml:gui-vm
@@ -281,7 +282,8 @@ fi
 # The label-gated E2E lanes. A person applies `run-e2e`, but without the
 # actor clause the label would release every later Dependabot push to the
 # branch. All of them carry the identical condition, compared whole; the VM
-# lane has its own label (`run-e2e-vm`) in the same shape.
+# lane and the Bluetooth headset lane have their own labels (`run-e2e-vm`,
+# `run-e2e-bt`) in the same shape.
 expected_e2e="github.event_name != 'pull_request' ||
 (
   contains(github.event.pull_request.labels.*.name, 'run-e2e') &&
@@ -295,6 +297,7 @@ for entry in $SELF_HOSTED_PR_JOBS; do
     cond="$(ci_job_condition_text "$ROOT/.github/workflows/$wf" "$job")"
     expected="$expected_e2e"
     [ "$wf" = e2e-vm.yml ] && expected="$(printf '%s' "$expected_e2e" | sed "s/'run-e2e'/'run-e2e-vm'/g")"
+    [ "$wf" = e2e-bt-headset.yml ] && expected="$(printf '%s' "$expected_e2e" | sed "s/'run-e2e'/'run-e2e-bt'/g")"
     if [ "$cond" = "$expected" ]; then
         ok "$wf:$job is held for a Dependabot push"
     else
