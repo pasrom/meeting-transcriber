@@ -36,6 +36,12 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
     private let engineMutex = NSLock()
     private var storedTapBlock: AVAudioNodeTapBlock?
     private var storedTeardowns = 0
+    private var storedStarts = 0
+
+    /// How often the input was opened.
+    var starts: Int {
+        lock.withLock { storedStarts }
+    }
 
     var teardowns: Int {
         lock.withLock { storedTeardowns }
@@ -69,7 +75,9 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
         lock.withLock { storedTapBlock = block }
     }
 
-    func start() {}
+    func start() {
+        lock.withLock { storedStarts += 1 }
+    }
 
     func configurationChangeReading() -> MicConfigurationChangeReading? {
         configurationReading
