@@ -1080,6 +1080,9 @@ extension PipelineQueue {
     /// Throws only `CancellationError`: when the job was cancelled or removed
     /// before the call, during it, or while the model was writing. Nothing is
     /// generated or saved for it then, and nothing is reported as a failure.
+    ///
+    /// `title` only names the notes file when the job has no basename yet; the
+    /// provider is given the job's `promptTitle`.
     func generateProtocol(
         jobID: UUID, transcript: String, title: String, protocolsDir: URL,
         speakerNames: [String] = [],
@@ -1131,7 +1134,9 @@ extension PipelineQueue {
             ) != nil
             protocolMD = try await generator.generate(
                 transcript: transcript,
-                title: title,
+                // The job's own title, never `title`: only a title the
+                // meeting or the user gave may reach the prompt.
+                title: job.promptTitle,
                 diarized: diarized,
                 meetingStartTime: meetingStartTime,
                 instructions: instructions,

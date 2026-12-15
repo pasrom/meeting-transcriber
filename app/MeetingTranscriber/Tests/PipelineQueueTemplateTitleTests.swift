@@ -43,7 +43,7 @@ final class PipelineQueueTemplateTitleTests: XCTestCase {
     /// A template that writes sections only: no `# ` line anywhere.
     private struct SectionsOnlyProtocolGen: ProtocolGenerating {
         func generate(
-            transcript _: String, title _: String, diarized _: Bool, meetingStartTime _: Date?,
+            transcript _: String, title _: String?, diarized _: Bool, meetingStartTime _: Date?,
             instructions _: ProtocolInstructions,
         ) -> String {
             "## Action items\n- Speaker A sends the budget\n\n## Decisions\nShip on Friday.\n"

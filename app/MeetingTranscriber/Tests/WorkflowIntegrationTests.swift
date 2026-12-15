@@ -173,6 +173,7 @@ final class WorkflowIntegrationTests: XCTestCase {
             appPath: nil,
             micPath: nil,
             micDelay: 0,
+            titleOrigin: .meeting,
         )
     }
 

@@ -330,7 +330,7 @@ final class OpenAIProtocolGeneratorTests: XCTestCase { // swiftlint:disable:this
         }
 
         _ = try await makeGenerator(session: makeMockSession()).generate(
-            transcript: "Speaker 1: hello", title: "", diarized: false, meetingStartTime: nil,
+            transcript: "Speaker 1: hello", title: nil, diarized: false, meetingStartTime: nil,
             instructions: ProtocolInstructions(template: "Board template in {LANGUAGE}."),
         )
         await fulfillment(of: [sent], timeout: 5)

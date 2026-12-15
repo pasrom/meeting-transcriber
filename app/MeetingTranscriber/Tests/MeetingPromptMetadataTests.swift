@@ -33,10 +33,10 @@ final class MeetingPromptMetadataTests: XCTestCase {
         )
     }
 
-    func testPromptTitleDropsGenericTitlesAndFileStems() {
+    func testPromptTitleDropsGenericTitles() {
         for generic in [
             "Rejoindre la réunion | Réunion Microsoft Teams", "Join meeting", "New Recording 1", "WhatsApp Call",
-            "30 Min Meeting", "  ", "", "20250101_0900_acme_budget_review_ab12cd34",
+            "30 Min Meeting", "Zoom Meeting", "Zoom Webinar", "  ", "",
         ] {
             XCTAssertNil(ProtocolGenerator.promptTitle(from: generic), generic)
         }
