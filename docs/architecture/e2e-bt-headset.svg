@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrDark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ea580c"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <!-- background -->
+  <rect width="1280" height="760" fill="#f8fafc"/>
+
+  <!-- title -->
+  <text x="48" y="58" font-size="28" font-weight="700" fill="#0f172a">Bluetooth headset E2E test rig</text>
+  <text x="48" y="88" font-size="16" fill="#475569">A scripted ESP32 headset feeds a known speech clip into a real Bluetooth link; the app records it and the lane checks what arrived.</text>
+
+  <!-- GitHub trigger -->
+  <g filter="url(#shadow)">
+    <rect x="48" y="122" width="300" height="74" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  </g>
+  <text x="68" y="152" font-size="15" font-weight="700" fill="#0f172a">GitHub Actions</text>
+  <text x="68" y="176" font-size="13" fill="#475569">PR label run-e2e-bt or manual dispatch</text>
+
+  <!-- Mac mini frame -->
+  <g filter="url(#shadow)">
+    <rect x="48" y="226" width="760" height="420" rx="16" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  </g>
+  <text x="72" y="258" font-size="17" font-weight="700" fill="#1e3a8a">Mac mini</text>
+  <text x="160" y="258" font-size="13" fill="#3b82f6">self-hosted runner with the bt-headset label</text>
+
+  <!-- driver -->
+  <rect x="76" y="282" width="300" height="104" rx="12" fill="#ffffff" stroke="#60a5fa"/>
+  <text x="96" y="312" font-size="15" font-weight="700" fill="#0f172a">Lane driver</text>
+  <text x="96" y="334" font-size="13" fill="#334155" font-family="SFMono-Regular, Menlo, monospace">e2e-bt-headset.sh</text>
+  <text x="96" y="358" font-size="13" fill="#475569">drives board, Bluetooth and app,</text>
+  <text x="96" y="376" font-size="13" fill="#475569">then judges the track</text>
+
+  <!-- dev app -->
+  <rect x="476" y="282" width="304" height="104" rx="12" fill="#ffffff" stroke="#60a5fa"/>
+  <text x="496" y="312" font-size="15" font-weight="700" fill="#0f172a">Meeting Transcriber (dev build)</text>
+  <text x="496" y="336" font-size="13" fill="#475569">microphone pinned to "MT Test Mic"</text>
+  <text x="496" y="356" font-size="13" fill="#475569">records, transcribes</text>
+  <text x="496" y="376" font-size="13" fill="#475569">debug API on localhost</text>
+
+  <!-- macOS bluetooth -->
+  <rect x="476" y="440" width="304" height="96" rx="12" fill="#ffffff" stroke="#60a5fa"/>
+  <text x="496" y="470" font-size="15" font-weight="700" fill="#0f172a">macOS Bluetooth</text>
+  <text x="496" y="494" font-size="13" fill="#475569">hands-free profile (HFP)</text>
+  <text x="496" y="514" font-size="13" fill="#475569">mSBC wideband voice, 16 kHz</text>
+
+  <!-- judges -->
+  <rect x="76" y="440" width="300" height="96" rx="12" fill="#ffffff" stroke="#60a5fa"/>
+  <text x="96" y="470" font-size="15" font-weight="700" fill="#0f172a">Checks</text>
+  <text x="96" y="494" font-size="13" fill="#475569">word error rate of the transcript</text>
+  <text x="96" y="514" font-size="13" fill="#475569">track vs. source, window by window</text>
+
+  <!-- evidence -->
+  <rect x="76" y="566" width="300" height="56" rx="12" fill="#ffffff" stroke="#60a5fa" stroke-dasharray="5 4"/>
+  <text x="96" y="592" font-size="14" font-weight="700" fill="#0f172a">CI evidence</text>
+  <text x="96" y="611" font-size="13" fill="#475569">numbers and redacted app state, no audio</text>
+
+  <!-- ESP32 frame -->
+  <g filter="url(#shadow)">
+    <rect x="920" y="226" width="312" height="420" rx="16" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+  </g>
+  <text x="944" y="258" font-size="17" font-weight="700" fill="#14532d">ESP32 test headset</text>
+  <text x="944" y="280" font-size="13" fill="#16a34a">ESP32-DevKitC, mt-test-mic firmware</text>
+
+  <rect x="944" y="300" width="264" height="150" rx="12" fill="#ffffff" stroke="#4ade80"/>
+  <text x="964" y="328" font-size="15" font-weight="700" fill="#0f172a">Serial console</text>
+  <text x="964" y="352" font-size="13" fill="#334155" font-family="SFMono-Regular, Menlo, monospace">status</text>
+  <text x="964" y="372" font-size="13" fill="#334155" font-family="SFMono-Regular, Menlo, monospace">play clip</text>
+  <text x="964" y="392" font-size="13" fill="#334155" font-family="SFMono-Regular, Menlo, monospace">gap 3000 at &lt;frame&gt;</text>
+  <text x="964" y="412" font-size="13" fill="#334155" font-family="SFMono-Regular, Menlo, monospace">tone · forget</text>
+  <text x="964" y="436" font-size="12" fill="#64748b">every answer tagged per request</text>
+
+  <rect x="944" y="470" width="264" height="150" rx="12" fill="#ffffff" stroke="#4ade80"/>
+  <text x="964" y="498" font-size="15" font-weight="700" fill="#0f172a">Hands-free unit "MT Test Mic"</text>
+  <text x="964" y="522" font-size="13" fill="#475569">speech clip stored in flash</text>
+  <text x="964" y="542" font-size="13" fill="#475569">or a 1 kHz test tone</text>
+  <text x="964" y="562" font-size="13" fill="#475569">sent as the microphone uplink</text>
+  <text x="964" y="582" font-size="13" fill="#475569">in 7.5 ms frames</text>
+  <text x="964" y="606" font-size="12" fill="#64748b">reports link and send counters</text>
+
+  <!-- arrows -->
+  <!-- GitHub -> driver -->
+  <path d="M198,196 L198,280" stroke="#475569" stroke-width="2" fill="none" marker-end="url(#arrDark)"/>
+  <!-- driver <-> app (debug API) -->
+  <path d="M376,314 L472,314" stroke="#2563eb" stroke-width="2" fill="none" marker-end="url(#arrBlue)"/>
+  <text x="424" y="306" font-size="12" fill="#2563eb" text-anchor="middle">start / stop</text>
+  <path d="M476,352 L380,352" stroke="#2563eb" stroke-width="2" fill="none" marker-end="url(#arrBlue)"/>
+  <text x="426" y="370" font-size="12" fill="#2563eb" text-anchor="middle">track,</text>
+  <text x="426" y="384" font-size="12" fill="#2563eb" text-anchor="middle">transcript</text>
+  <!-- driver -> checks -->
+  <path d="M226,386 L226,436" stroke="#2563eb" stroke-width="2" fill="none" marker-end="url(#arrBlue)"/>
+  <!-- checks -> evidence -->
+  <path d="M226,536 L226,562" stroke="#2563eb" stroke-width="2" fill="none" marker-end="url(#arrBlue)"/>
+  <!-- bluetooth -> app -->
+  <path d="M628,440 L628,390" stroke="#2563eb" stroke-width="2" fill="none" marker-end="url(#arrBlue)"/>
+  <text x="636" y="420" font-size="12" fill="#2563eb">input device</text>
+  <!-- driver -> bluetooth (blueutil) -->
+  <path d="M360,386 L472,488" stroke="#475569" stroke-width="2" fill="none" stroke-dasharray="6 5" marker-end="url(#arrDark)"/>
+  <rect x="384" y="444" width="84" height="20" rx="6" fill="#eff6ff"/>
+  <text x="426" y="458" font-size="12" fill="#475569" text-anchor="middle">pair / unpair</text>
+
+  <!-- USB serial: driver -> console (physical cable) -->
+  <path d="M376,300 C600,200 820,240 940,360" stroke="#16a34a" stroke-width="3" fill="none" marker-end="url(#arrGreen)"/>
+  <rect x="580" y="198" width="260" height="24" rx="12" fill="#dcfce7"/>
+  <text x="710" y="215" font-size="12" font-weight="600" fill="#166534" text-anchor="middle">USB cable · console commands, hard reset</text>
+
+  <!-- Radio: HF unit -> macOS Bluetooth -->
+  <path d="M940,546 L784,500" stroke="#ea580c" stroke-width="3" fill="none" stroke-dasharray="2 7" stroke-linecap="round" marker-end="url(#arrOrange)"/>
+  <rect x="790" y="548" width="138" height="42" rx="12" fill="#ffedd5"/>
+  <text x="859" y="566" font-size="12" font-weight="600" fill="#9a3412" text-anchor="middle">Bluetooth radio</text>
+  <text x="859" y="582" font-size="12" fill="#9a3412" text-anchor="middle">HFP voice uplink</text>
+
+  <!-- scenarios strip -->
+  <text x="48" y="686" font-size="15" font-weight="700" fill="#0f172a">Scenarios</text>
+  <g font-size="13">
+    <rect x="48" y="698" width="286" height="40" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="64" y="723" font-weight="700" fill="#0f172a">clip</text>
+    <text x="106" y="723" fill="#475569">transcript matches the source</text>
+    <rect x="346" y="698" width="300" height="40" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="362" y="723" font-weight="700" fill="#0f172a">gap</text>
+    <text x="396" y="723" fill="#475569">3 s silence lands at the exact frame</text>
+    <rect x="658" y="698" width="292" height="40" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="674" y="723" font-weight="700" fill="#0f172a">a2dp</text>
+    <text x="716" y="723" fill="#475569">music to call profile switch</text>
+    <rect x="962" y="698" width="270" height="40" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="978" y="723" font-weight="700" fill="#0f172a">reset</text>
+    <text x="1028" y="723" fill="#475569">app returns after a reset</text>
+  </g>
+</svg>

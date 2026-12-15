@@ -154,6 +154,7 @@ Read the matching doc before changing or debugging that area. Each holds the are
 - `docs/architecture/debug-rpc.md`: `DebugRPCServer`, its debug endpoints and auth (the `/v1` contract is in `docs/automation-api.md`)
 - `docs/architecture/gui-testing.md`: any UI change or GUI test, `A11yID`, `/ui/*` drivers, snapshots, Escape and typing injection
 - `docs/architecture/diagnostics.md`: reading or adding capture log lines, triaging a silent-track report
+- `docs/architecture/e2e-bt-headset.md`: the Bluetooth headset E2E rig, what runs where and over which link, before changing `e2e-bt-headset.yml`, `scripts/e2e-bt-headset.sh` or `scripts/lib/bt-headset.sh` (rules and setup are in the `e2e-architecture` skill)
 - `docs/architecture-macos.md`: overview of source files, state machine, data flow and settings UI
 - `docs/automation-api.md`: the `/v1` API reference; `docs/stream-deck.md`: Stream Deck and hotkey control; `docs/live-transcript.md`: the live transcript file format, a versioned contract for readers
 

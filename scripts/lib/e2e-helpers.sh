@@ -982,10 +982,12 @@ delete_dev_default() {
 # container copy is only a fallback for a host where the standard plist has not
 # been created yet; a plain `defaults read <bundle> <key>` cannot stand in for
 # either, because cfprefsd redirects it into the container whenever one exists.
-# Empty when unset. Only e2e-app.sh calls this: for diagnostic log lines, and to
+# Empty when unset. Two callers: e2e-app.sh, for diagnostic log lines and to
 # skip the retention default check on a host that switched retention on (see
-# `retention_default_verdict`). It exists so a reader does not re-derive the container
-# redirect by hand. Mutating a dev default needs `write_dev_default`; this is
+# `retention_default_verdict`); and e2e-bt-headset.sh, to refuse to launch
+# while the dev app's preferences hold a custom Output Folder or a
+# terminology rules file. It exists so a reader does not re-derive the
+# container redirect by hand. Mutating a dev default needs `write_dev_default`; this is
 # for verification and readback only.
 read_dev_default_effective() {
     local bundle="$1"
