@@ -255,6 +255,7 @@ extension PipelineQueue {
             let stem = url.deletingPathExtension().lastPathComponent
             var job = PipelineJob(
                 meetingTitle: stem, appName: "Transcript", mixPath: nil, appPath: nil, micPath: nil, micDelay: 0,
+                titleOrigin: .placeholder,
                 meetingStartTime: Self.meetingStart(fromStem: stem),
                 saveRawTranscriptSeparately: true, useAITitleForFilenames: false,
             )

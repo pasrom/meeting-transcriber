@@ -438,3 +438,48 @@ final class MeetingDetectorTests: XCTestCase {
         XCTAssertNotNil(detector.checkOnce())
     }
 }
+
+// MARK: - Title origin
+
+/// Whether the window-title `MeetingDetector` vouches for the title it found,
+/// by the same rule as the production detectors (`MeetingTitleMatcher`).
+final class MeetingDetectorTitleOriginTests: XCTestCase {
+    private func detect(_ names: [String]) -> DetectedMeeting? {
+        let detector = makeDetector(patterns: [.teams])
+        detector.windowListProvider = { names.map { makeWindow(owner: "Microsoft Teams", name: $0) } }
+        return detector.checkOnce()
+    }
+
+    /// A toast too small to be the call window comes first in the list: the
+    /// title and the PID come from the window that passed the size check.
+    func testASmallToastBeforeTheCallWindowDoesNotNameTheMeeting() {
+        let detector = makeDetector(patterns: [.teams])
+        detector.windowListProvider = {
+            [
+                makeWindow(owner: "Microsoft Teams", name: "Speaker A | Microsoft Teams", pid: 11, width: 300, height: 80),
+                makeWindow(owner: "Microsoft Teams", name: "Sprint Review | Microsoft Teams", pid: 22),
+            ]
+        }
+        let meeting = detector.checkOnce()
+        XCTAssertEqual(meeting?.windowTitle, "Sprint Review | Microsoft Teams")
+        XCTAssertEqual(meeting?.titleOrigin, .meeting)
+        XCTAssertEqual(meeting?.windowPID, 22)
+    }
+
+    func testTheOneCallWindowIsTheMeetingsOwn() {
+        let meeting = detect(["Sprint Review | Microsoft Teams"])
+        XCTAssertEqual(meeting?.windowTitle, "Sprint Review | Microsoft Teams")
+        XCTAssertEqual(meeting?.titleOrigin, .meeting)
+    }
+
+    /// A tab the idle list does not know matches the Teams pattern next to the
+    /// call window: the first names the meeting, but neither is vouched for.
+    func testTwoMatchingTitlesAreNotTheMeetingsOwn() {
+        let meeting = detect([
+            "Kalendarz | Contoso | user@contoso.com | Microsoft Teams",
+            "Sprint Review | Microsoft Teams",
+        ])
+        XCTAssertEqual(meeting?.windowTitle, "Kalendarz | Contoso | user@contoso.com | Microsoft Teams")
+        XCTAssertEqual(meeting?.titleOrigin, .placeholder)
+    }
+}

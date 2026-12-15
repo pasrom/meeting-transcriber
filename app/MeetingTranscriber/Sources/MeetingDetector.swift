@@ -46,7 +46,7 @@ class MeetingDetector: MeetingDetecting {
         let windows = windowListProvider()
         var hitsThisRound: Set<String> = []
         // Track first matching window per pattern for returning DetectedMeeting
-        var firstMatch: [String: (title: String, window: [String: Any])] = [:]
+        var firstMatch: [String: [String: Any]] = [:]
 
         for window in windows {
             for pattern in patterns {
@@ -58,9 +58,9 @@ class MeetingDetector: MeetingDetecting {
                 // when multiple windows match the same app)
                 guard !hitsThisRound.contains(pattern.appName) else { continue }
 
-                if let title = matchWindow(window, pattern: pattern) {
+                if matchWindow(window, pattern: pattern) != nil {
                     hitsThisRound.insert(pattern.appName)
-                    firstMatch[pattern.appName] = (title, window)
+                    firstMatch[pattern.appName] = window
                     consecutiveHits[pattern.appName, default: 0] += 1
                 }
             }
@@ -68,15 +68,19 @@ class MeetingDetector: MeetingDetecting {
 
         // Check if any pattern reached confirmation threshold
         for (appName, hits) in consecutiveHits {
-            if hits >= confirmationCount, let match = firstMatch[appName],
+            if hits >= confirmationCount, let window = firstMatch[appName],
                let pattern = patterns.first(where: { $0.appName == appName }) {
-                let pid = match.window["kCGWindowOwnerPID"] as? Int32 ?? 0
-
+                // Title and origin by the production detectors' rule: one
+                // distinct matching title is the meeting's own, more are not.
+                // Only windows that pass the size check, like the one that
+                // matched: a toast listed first must not name the meeting.
+                let sized = windows.filter { Self.isLargeEnough($0, for: pattern) }
                 return DetectedMeeting(
                     pattern: pattern,
-                    windowTitle: match.title,
-                    ownerName: match.window["kCGWindowOwnerName"] as? String ?? "",
-                    windowPID: pid,
+                    selection: matchers[appName]?.selectWindowTitle(from: sized),
+                    placeholderAppName: appName,
+                    ownerName: window["kCGWindowOwnerName"] as? String ?? "",
+                    windowPID: window["kCGWindowOwnerPID"] as? Int32 ?? 0,
                 )
             }
         }
@@ -119,20 +123,21 @@ class MeetingDetector: MeetingDetecting {
             return nil
         }
 
-        // Check minimum size
-        if let bounds = window["kCGWindowBounds"] as? [String: Any] {
-            let width = bounds["Width"] as? CGFloat ?? 0
-            let height = bounds["Height"] as? CGFloat ?? 0
-            if width < pattern.minWindowWidth || height < pattern.minWindowHeight {
-                return nil
-            }
-        }
+        guard Self.isLargeEnough(window, for: pattern) else { return nil }
 
         // Skip idle-tab titles before meeting classification (a Calendar-tab
         // title matches both), then require a meeting-pattern match.
         guard let matcher = matchers[pattern.appName] else { return nil }
         if matcher.isIdleTitle(title) { return nil }
         return matcher.isMeetingTitle(title) ? title : nil
+    }
+
+    /// The pattern's minimum window size; a window without bounds passes.
+    private static func isLargeEnough(_ window: [String: Any], for pattern: AppMeetingPattern) -> Bool {
+        guard let bounds = window["kCGWindowBounds"] as? [String: Any] else { return true }
+        let width = bounds["Width"] as? CGFloat ?? 0
+        let height = bounds["Height"] as? CGFloat ?? 0
+        return width >= pattern.minWindowWidth && height >= pattern.minWindowHeight
     }
 
     /// Default window list provider using CGWindowListCopyWindowInfo.

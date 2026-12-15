@@ -323,11 +323,10 @@ class PowerAssertionDetector: MeetingDetecting {
             return Candidate(key: key, match: match, identity: identity)
         }
         if let pick = confirmed.min(by: { Self.startRank($0) < Self.startRank($1) }) {
-            let title = lookupWindowTitle(for: pick.identity, pattern: pick.match.pattern)
-                ?? Self.placeholderTitle(appName: pick.identity.appName)
             return DetectedMeeting(
                 pattern: pick.identity,
-                windowTitle: title,
+                selection: lookupWindowTitle(for: pick.identity, pattern: pick.match.pattern),
+                placeholderAppName: pick.identity.appName,
                 ownerName: pick.match.processName,
                 windowPID: pick.match.pid,
             )
@@ -465,7 +464,7 @@ class PowerAssertionDetector: MeetingDetecting {
     private func lookupWindowTitle(
         for meetingPattern: AppMeetingPattern,
         pattern: AssertionPattern,
-    ) -> String? {
+    ) -> MeetingTitle? {
         let matcher = switch pattern.identity {
         case .shared: matchers[pattern.appName]
         case .perProcess: MeetingTitleMatcher(pattern: meetingPattern)

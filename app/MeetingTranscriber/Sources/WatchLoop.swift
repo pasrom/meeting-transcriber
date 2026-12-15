@@ -341,7 +341,10 @@ class WatchLoop {
             manualStop = unfinishedWork.track { [weak self] in
                 guard let self else { return }
                 do {
-                    try await stopAndEnqueue(recorder, title: info.title, appName: info.appName, trigger: .manual)
+                    try await stopAndEnqueue(
+                        recorder, title: MeetingTitle(text: info.title, origin: .meeting), appName: info.appName,
+                        trigger: .manual,
+                    )
                     finishManualRecording(failure: nil)
                 } catch {
                     finishManualRecording(failure: error)
@@ -534,7 +537,8 @@ class WatchLoop {
         let appName = meeting.pattern.appName
         try await Task {
             try await stopAndEnqueue(
-                recorder, title: title, appName: appName, trigger: .auto, participants: participants,
+                recorder, title: MeetingTitle(text: title, origin: meeting.titleOrigin), appName: appName,
+                trigger: .auto, participants: participants,
             )
         }.value
         return endReason

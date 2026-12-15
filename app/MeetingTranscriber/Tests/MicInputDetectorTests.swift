@@ -89,6 +89,28 @@ final class MicInputDetectorTests: XCTestCase {
         XCTAssertEqual(result?.windowPID, 777)
     }
 
+    /// The placeholder is the app's own invention, so the job must not hand it
+    /// to the meeting-notes prompt as the meeting's title.
+    func testAPlaceholderTitleIsMarkedAsOne() {
+        let detector = makeDetector()
+        detector.processProvider = { [snapshot("com.tencent.xinWeChat")] }
+        let meeting = detector.checkOnce()
+        XCTAssertEqual(meeting?.windowTitle, PowerAssertionDetector.placeholderTitle(appName: "WeChat"))
+        XCTAssertEqual(meeting?.titleOrigin, .placeholder)
+    }
+
+    /// WeChat has no meeting-window patterns, so any title of its windows is
+    /// only the first one found: it names the job, but nothing says it names
+    /// the call.
+    func testAWindowTitleNoMeetingPatternVouchesForIsNotTheMeetingsOwn() {
+        let detector = makeDetector()
+        detector.processProvider = { [snapshot("com.tencent.xinWeChat")] }
+        detector.windowListProvider = { [["kCGWindowOwnerName": "WeChat", "kCGWindowName": "Call with Speaker A"]] }
+        let meeting = detector.checkOnce()
+        XCTAssertEqual(meeting?.windowTitle, "Call with Speaker A")
+        XCTAssertEqual(meeting?.titleOrigin, .placeholder)
+    }
+
     func testDetectsTencentMeetingViaWemeetBundle() {
         let detector = makeDetector()
         detector.processProvider = { [snapshot("com.tencent.wemeet")] }
