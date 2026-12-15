@@ -151,31 +151,86 @@ enum ProtocolGenerator {
     }
 
     /// The meeting title as the model should see it, or `nil` when it carries no
-    /// information. A window title often reads "Subject | Organisation | account":
-    /// only the subject is kept (the rest is the user's own organisation and
-    /// account, which has no business in the prompt). Generic titles ("Join
-    /// meeting", "New Recording 1") are dropped: a title the model cannot learn a
-    /// spelling from only invites it to reuse it as the document title.
+    /// information. A Teams window title reads "Subject | Organisation | account":
+    /// the account (a " | " segment after the subject that starts with an
+    /// address, such as "user@example.com (Guest)"), everything after it
+    /// and the segment in front of it are cut, since they name the user and not
+    /// the meeting. A personal account has no organisation, so there the
+    /// segment before the address is the subject's last part and goes too:
+    /// nothing in the title says which of the two forms it is. A title with
+    /// " | " and no account, such as a channel meeting's "Channel | Meeting",
+    /// is kept whole.
+    /// Generic segments in front ("Meeting | Weekly Sync") are dropped, and a
+    /// title that is only generic ("Join meeting", "New Recording 1"), starts
+    /// with an empty segment, has no subject left, is nothing but an account
+    /// ("user@example.com", "user@example.com (Guest)"; "Sync with
+    /// user@example.com" is kept), or has no
+    /// letter or digit, gives nil: a title the model cannot learn a spelling
+    /// from only invites it to reuse it as the document title.
     ///
     /// Titles the app made up never get here (`PipelineJob.promptTitle`), so the
     /// generic list is not what keeps them out. It is best effort for real
     /// window titles that name no subject, and a title it misses only costs an
     /// uninformative `Title:` line.
     static func promptTitle(from raw: String?) -> String? {
-        guard let first = raw?.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first else {
-            return nil
+        guard let raw else { return nil }
+        var segments = raw.components(separatedBy: " | ").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let account = segments.indices.dropFirst().first(where: { isAccount(segments[$0]) }) {
+            segments.removeSubrange(account...)
+            // The organisation, unless it is all that is left.
+            if segments.count > 1 { segments.removeLast() }
         }
-        let title = first.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty,
-              title.range(of: genericTitlePattern, options: [.regularExpression, .caseInsensitive]) == nil
+        // An empty subject in front of " | " cannot be told from Teams'
+        // " | Organisation | account" form, so it fails closed.
+        guard segments.first?.isEmpty == false else { return nil }
+        while let first = segments.first, isGeneric(first) {
+            segments.removeFirst()
+        }
+        // The subject is only an account: it names a person, not the meeting.
+        if let subject = segments.first, isAddressOnly(subject) { return nil }
+        let title = segments.joined(separator: " | ")
+        guard !title.isEmpty, title.contains(where: { $0.isLetter || $0.isNumber })
         else { return nil }
         return title
     }
 
+    private static func isGeneric(_ segment: String) -> Bool {
+        matches(genericTitleExpression, segment)
+    }
+
+    /// A segment that starts with an address ("user@example.com", or
+    /// "user@example.com (Guest)" for a guest, whatever follows), the account
+    /// a Teams window title ends with. A typed "Standup @ office" is none.
+    private static func isAccount(_ segment: String) -> Bool {
+        matches(accountExpression, segment)
+    }
+
+    private static func matches(_ expression: NSRegularExpression?, _ text: String) -> Bool {
+        expression?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    /// Nothing but an account: an address, with or without roles in
+    /// parentheses or brackets after it ("user@example.com (Guest)").
+    private static func isAddressOnly(_ text: String) -> Bool {
+        matches(addressOnlyExpression, text)
+    }
+
+    // An address is "local@host"; the host needs no dot ("user@corp"), so a
+    // form the account check does not expect still counts as one.
+    private static let addressOnlyExpression = try? NSRegularExpression(
+        pattern: #"^[^\s@]+@[^\s@]+(\s*(\([^()]*\)|\[[^\[\]]*\]))*$"#,
+    )
+
+    private static let accountExpression = try? NSRegularExpression(pattern: #"^[^\s@]+@[^\s@]+(\s.*)?$"#)
+
+    private static let genericTitleExpression = try? NSRegularExpression(
+        pattern: genericTitlePattern, options: .caseInsensitive,
+    )
+
     /// The zoom entries are Zoom's stock call-window titles, the same ones
     /// `AppMeetingPattern.zoom` matches in `MeetingPatterns.swift`.
     private static let genericTitlePattern =
-        #"^(rejoindre la réunion|join meeting|réunion|meeting|call|appel|new recording( \d+)?|"#
+        #"^(rejoindre la réunion|réunion microsoft teams|join meeting|réunion|meeting|call|appel|new recording( \d+)?|"#
             + #"whatsapp( call)?|facetime|\d+ min meeting|zoom meeting|zoom webinar)$"#
 
     private static func meetingTimeContext(metadata: MeetingPromptMetadata?, title: String?) -> String {
