@@ -1160,46 +1160,38 @@ done
 unknown="$(while IFS= read -r kv; do _e2e_launch_setting "${kv%%=*}" >/dev/null || echo "${kv%%=*}"; done <<<"$settings")"
 [ -z "$unknown" ] && ok settings_all_passable || bad settings_all_passable "$unknown"
 
-# --- the app's log, read for a microphone that gave up ---------------------------
+# --- the app's count of microphone give-ups, read from /state --------------------
 
-# give_up <name> <want status> <want text> <http status> <body>
+# give_up <name> <want status> <want text> <state body>
 give_up() {
     local got rc=0
-    got="$(bt_log_give_up_verdict "$4" "$5")" || rc=$?
+    got="$(bt_mic_give_up_verdict "$4")" || rc=$?
     [ "$rc" = "$2" ] && [[ "$got" == *"$3"* ]] && ok "$1" || bad "$1" "status $rc, '$got'"
 }
-entries() { jq -cn '{entries: [$ARGS.positional[] | {date: "2026-12-14T18:36:00.000Z", message: .}], truncated: false}' --args "$@"; }
-give_up log_without_give_up_passes 0 "" 200 "$(entries "Mic: engine started" "Mic: restart adopted")"
-give_up log_with_mic_give_up_fails 1 "gave up (2 line(s))" 200 \
-    "$(entries "Mic: giving up restart after 3 failed attempts" "Mic: restart attempt did not return within 5s, giving up on the microphone track")"
-give_up app_give_up_is_not_the_microphone 0 "" 200 "$(entries "App audio: retry failed; giving up")"
-give_up truncated_log_is_not_read_as_clean 3 "cut off" 200 "$(jq -c '.truncated = true' <<<"$(entries "Mic: engine started")")"
-give_up unparsable_log_is_not_read_as_clean 3 "no entries" 200 "<html>"
-# Empty, or with an entry that is no line of text: not read as clean either.
-give_up empty_log_body_is_not_read_as_clean 3 "no entries" 200 ""
-give_up log_entry_without_a_message_is_not_read_as_clean 3 "no entries" 200 \
-    "$(jq -c '.entries[0].message = null' <<<"$(entries "Mic: engine started" "Mic: giving up restart after 3 failed attempts")")"
-# The store unreadable is accepted only where the user cannot read it: one
-# that is not an admin. On an admin, the same 503 is a route that broke.
-STORE_503="log store unavailable (error domain Foundation._GenericObjCError, code 0)"
-BT_USER_GROUPS="staff everyone localaccounts _developer" \
-    give_up unreadable_store_is_named_for_a_non_admin 2 "cannot read its own log" 503 "$STORE_503"
-BT_USER_GROUPS="staff everyone admin _developer" \
-    give_up unreadable_store_fails_for_an_admin 3 "answered 503 although this user is an admin" 503 "$STORE_503"
-# A group that only ends in "admin" makes no admin.
-BT_USER_GROUPS="staff _lpadmin _appserveradm" \
-    give_up lpadmin_is_no_admin 2 "cannot read its own log" 503 "$STORE_503"
-BT_USER_GROUPS="staff everyone" give_up other_503_fails 3 "GET /log answered 503: the server" 503 "the server is shutting down"
-give_up busy_log_fails 3 "answered 429" 429 "another log read is still running"
+health() { jq -cn --argjson h "$1" '{watchState: "idle", channelHealth: $h}'; }
+give_up no_give_up_passes 0 "" "$(health '{"micGiveUpCount": 0, "micFault": null}')"
+give_up a_give_up_fails 1 "gave up 1 time(s)" "$(health '{"micGiveUpCount": 1}')"
+give_up two_give_ups_fail 1 "gave up 2 time(s)" "$(health '{"micGiveUpCount": 2}')"
+# Never read as clean: an app without the key, a recording its health poll
+# never looked at (the key absent), a value that is no count, no state at all.
+give_up missing_count_is_not_read_as_clean 3 "no count of microphone give-ups" "$(health '{"micFault": null}')"
+give_up null_count_is_not_read_as_clean 3 "micGiveUpCount: null" "$(health '{"micGiveUpCount": null}')"
+give_up string_count_is_not_read_as_clean 3 "micGiveUpCount: \"0\"" "$(health '{"micGiveUpCount": "0"}')"
+give_up fractional_count_is_not_read_as_clean 3 "micGiveUpCount: 0.5" "$(health '{"micGiveUpCount": 0.5}')"
+give_up negative_count_is_not_read_as_clean 3 "micGiveUpCount: -1" "$(health '{"micGiveUpCount": -1}')"
+give_up no_channel_health_is_not_read_as_clean 3 "no count" '{"watchState": "idle"}'
+give_up empty_state_is_not_read_as_clean 3 "no count" ""
+give_up unparsable_state_is_not_read_as_clean 3 "no count" "<html>"
+give_up array_state_is_not_read_as_clean 3 "no count" "[]"
 
-# bt_log_give_up_check: what the lane does with each verdict. <went on> is
+# bt_mic_give_up_check: what the lane does with each verdict. <went on> is
 # whether the lane carried on after it.
 check_give_up() {
     local name="$1" want="$2" went_on="$3" out went=no
     out="$(
         log() { echo "LOG $*"; }
         fail() { echo "FAIL $*"; exit 1; }
-        BT_USER_GROUPS="staff everyone" bt_log_give_up_check reset "$4" "$5"
+        bt_mic_give_up_check reset "$4"
         echo "WENT ON"
     )" || true
     [[ "$out" != *"WENT ON" ]] || went=yes
@@ -1209,13 +1201,11 @@ check_give_up() {
         bad "$name" "$out"
     fi
 }
-check_give_up give_up_check_clean_goes_on_silently "WENT ON" yes 200 "$(entries "Mic: engine started")"
-check_give_up give_up_check_gave_up_fails "FAIL [reset] the app's log says the microphone gave up" no 200 \
-    "$(entries "Mic: giving up restart after 3 failed attempts")"
-check_give_up give_up_check_unreadable_store_logs_and_goes_on \
-    "LOG [reset] the app cannot read its own log on this machine (log store unavailable (error domain Foundation._GenericObjCError, code 0)), so its microphone lines were not checked; a give-up would have shown as the notice checked above" \
-    yes 503 "$STORE_503"
-check_give_up give_up_check_other_answer_fails "FAIL [reset] GET /log answered 429" no 429 "busy"
+check_give_up give_up_check_clean_goes_on_silently "WENT ON" yes "$(health '{"micGiveUpCount": 0}')"
+check_give_up give_up_check_gave_up_fails "FAIL [reset] the app says the microphone gave up 1 time(s)" no \
+    "$(health '{"micGiveUpCount": 1}')"
+check_give_up give_up_check_missing_count_fails "FAIL [reset] /state carries no count of microphone give-ups" no \
+    "$(health '{}')"
 
 COMPLETED=1
 echo "All $PASSED tests passed."

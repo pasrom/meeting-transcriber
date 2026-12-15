@@ -1060,69 +1060,35 @@ bt_lane_settings() {
         echoCancellationEnabled=false echoDedupEnabled=false
 }
 
-# --- the app's log ---------------------------------------------------------------
+# --- the app's count of microphone give-ups -----------------------------------------
 
-# bt_log_give_up_verdict <http status> <body>: judge an answer of GET /log for
-# a microphone that gave up, by the app's own "Mic: ... giving up" lines.
-# Prints one line and returns 0 when the log was read and holds none, 1 when
-# it holds some, 2 when the app cannot read its own log store on this machine,
-# 3 for any other answer. A body that is empty, has no entries, has an entry
-# without a message, or was cut off by `limit` is never read as a clean log.
+# bt_mic_give_up_verdict <state body>: judge a /state answer read after the
+# recording stopped, by `channelHealth.micGiveUpCount`: how often the app's
+# microphone capture gave up for good in the recording last watched (its
+# semantics: docs/architecture/recording.md, capture-restart paragraph).
+# Prints one line and returns 0
+# when the count is 0, 1 when it is more, 3 when there is no whole count to
+# read: an app without the key, a recording whose health poll never ran, a
+# body that is no state. Never read as clean.
 #
-# Status 2 is the route's 503 "log store unavailable" for a user that is not
-# an admin (the app runs as the lane's user; BT_USER_GROUPS, for tests, takes
-# the place of `id -Gn`). On the self-hosted runner's account, which is not an
-# admin, opening the unified log store for the app's own process fails on
-# every attempt (`log show` fails there the same way, "Operation not
-# permitted"), so a retry would only wait. The caller then relies on its other
-# witness of a give-up, the app's "Capture Channel Lost" notice. The route
-# sends the same 503 for any failure to open or read the store, so for an
-# admin, who can read it, the 503 is a route that broke, and fails.
-bt_log_give_up_verdict() {
-    local lines
-    case "$1" in
-        200) ;;
-        503)
-            if [[ "$2" == "log store unavailable"* ]]; then
-                if [[ " ${BT_USER_GROUPS:-$(id -Gn)} " != *" admin "* ]]; then
-                    echo "the app cannot read its own log on this machine ($(head -c 200 <<<"$2" | tr -d '\n')), so its microphone lines were not checked"
-                    return 2
-                fi
-                echo "GET /log answered 503 although this user is an admin and can read the log: $(head -c 200 <<<"$2")"
-                return 3
-            fi
-            echo "GET /log answered 503: $(head -c 200 <<<"$2")"
-            return 3 ;;
-        *)
-            echo "GET /log answered $1: $(head -c 200 <<<"$2")"
-            return 3 ;;
+# Read from /state rather than from the app's own log (GET /log), which a
+# user that is not an admin cannot read on macOS: the route answers 503 there,
+# and the self-hosted runner's account is such a user.
+bt_mic_give_up_verdict() {
+    local count
+    # As JSON, so only a whole count is all digits: the case below decides.
+    count="$(jq -r '.channelHealth.micGiveUpCount | tojson' <<<"$1" 2>/dev/null)" || count=""
+    case "$count" in
+        0) ;;
+        '' | *[!0-9]*) echo "/state carries no count of microphone give-ups (channelHealth.micGiveUpCount: ${count:-unreadable}), so whether the microphone gave up was not checked"; return 3 ;;
+        *) echo "the app says the microphone gave up $count time(s) in the recording"; return 1 ;;
     esac
-    # `input` fails on an empty body, which `jq -e` alone reads as true.
-    if ! jq -en 'input | .entries | type == "array" and all(.[]; .message | type == "string")' >/dev/null 2>&1 <<<"$2"; then
-        echo "GET /log answered with no entries, or an entry without a message: $(head -c 200 <<<"$2")"
-        return 3
-    fi
-    if [ "$(jq -r '.truncated' <<<"$2")" = true ]; then
-        echo "GET /log cut off its oldest entries, so a line that the microphone gave up may be among them"
-        return 3
-    fi
-    lines="$(jq -r '[.entries[].message | select(test("^Mic")) | select(test("giving up|gave up|give up"; "i"))] | length' <<<"$2")" || {
-        echo "GET /log could not be read for the microphone's lines"
-        return 3
-    }
-    [ "$lines" = 0 ] || { echo "the app's log says the microphone gave up ($lines line(s))"; return 1; }
 }
 
-# bt_log_give_up_check <scenario> <http status> <body>: the lane's step on
-# that verdict, with the lane's log and fail. Clean goes on in silence; a
-# store this user cannot read is logged and goes on, the caller having
-# checked for the "Capture Channel Lost" notice first; anything else fails.
-bt_log_give_up_check() {
-    local verdict rc=0
-    verdict="$(bt_log_give_up_verdict "$2" "$3")" || rc=$?
-    case "$rc" in
-        0) ;;
-        2) log "[$1] $verdict; a give-up would have shown as the notice checked above" ;;
-        *) fail "[$1] $verdict" ;;
-    esac
+# bt_mic_give_up_check <scenario> <state body>: the lane's step on that
+# verdict, with the lane's fail. Clean goes on in silence; anything else
+# fails.
+bt_mic_give_up_check() {
+    local verdict
+    verdict="$(bt_mic_give_up_verdict "$2")" || fail "[$1] $verdict"
 }

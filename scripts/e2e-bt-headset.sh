@@ -22,8 +22,9 @@
 #          what the engine gets wrong on the fixture anyway.
 #   reset  The board is hard-reset in the middle of a recording. The tone must
 #          come back in the microphone track within E2E_BT_RESET_MAX_GAP_S and
-#          stay to the end, the recording must keep running, and the app's log
-#          must not say the microphone gave up. Runs last. On the runner this
+#          stay to the end, the recording must keep running, and the app must
+#          count no microphone give-up (/state channelHealth.micGiveUpCount)
+#          and post no "Capture Channel Lost" notice. Runs last. On the runner this
 #          checks that the app returns to the headset. On a Mac with a
 #          built-in microphone the app has been measured staying on that
 #          microphone after the reset instead (7 of 7 runs on a MacBook); the
@@ -631,33 +632,18 @@ await_mic_track() {
 
 seconds_between() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.2f", b - a }'; }
 
-# save_app_evidence <scenario> <since>: into the evidence, built from an
-# allowlist as e2e_redact_state does (the evidence is uploaded from CI):
-# the app's channel health, the titles and times of its notices, and the
-# number of its microphone log lines before and after <since> (epoch) with
-# the number that say it gave up. No log text, no device names or ids.
+# save_app_evidence <scenario> [--read]: into the evidence, built from an
+# allowlist as e2e_redact_state does (the evidence is uploaded from CI): the
+# app's channel health, its microphone give-up count among it, and the titles
+# and times of its notices. No log text, no device names or ids. With --read,
+# from the STATE_BODY the caller just read, rather than a read of its own.
 save_app_evidence() {
-    local since_s=$(( $(date +%s) - LANE_STARTED + 30 ))
-    if state_read 2>/dev/null; then
+    if [ "${2:-}" = --read ] || state_read 2>/dev/null; then
         jq '{watchState, channelHealth: (.channelHealth // {} | with_entries(select(.key | test("^(mic|app|recording)")))),
              notifications: [(.notifications // [])[] | {title, postedAt, posted}]}' \
             <<<"$STATE_BODY" >"$EVIDENCE/$1-state.json" || true
     fi
-    local answered=false
-    if rpc_read "/log?since=$since_s&limit=5000" 2>/dev/null; then answered=true; fi
-    if [ "$answered" = true ] && [ "$RPC_STATUS" = 200 ]; then
-        jq --argjson after "$2" '[.entries[] | select(.message | test("^Mic"))
-            | {after: ((.date | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) >= $after),
-               gaveUp: (.message | test("giving up|gave up|give up"; "i"))}]
-            | {micLines: length, micLinesAfter: (map(select(.after)) | length), giveUpLines: (map(select(.gaveUp)) | length)}' \
-            <<<"$RPC_BODY" >"$EVIDENCE/$1-log.json" || true
-    else
-        # Why there are no counts, without the body: the status says enough.
-        local why="no answer"
-        [ "$answered" = false ] || why="$RPC_STATUS"
-        jq -n --arg why "$why" '{logUnread: $why}' >"$EVIDENCE/$1-log.json" || true
-    fi
-    log "[$1] redacted app state and microphone log counts kept as $1-state.json and $1-log.json"
+    log "[$1] redacted app state kept as $1-state.json"
 }
 
 # assert_track_length <scenario>: fail on what await_mic_track found about the
@@ -666,18 +652,19 @@ assert_track_length() {
     [ -z "$TRACK_LENGTH_ERROR" ] || fail "[$1] $TRACK_LENGTH_ERROR"
 }
 
-# assert_mic_never_gave_up <scenario>: the app's own log since the lane
-# started, for a microphone that gave up (bt_log_give_up_check). Call it
-# after the check for a "Capture Channel Lost" notice: where the app cannot
-# read its own log, that notice is the one witness left, and this only says so.
+# assert_mic_never_gave_up <scenario> <state body>: the app's count of
+# microphone give-ups in the recording just stopped, from a /state read
+# after the stop (bt_mic_give_up_check). Off CI, and where the app can read
+# its own log, its microphone lines since the lane started are shown first,
+# to read a failure by; they decide nothing.
 assert_mic_never_gave_up() {
-    local since=$(( $(date +%s) - LANE_STARTED + 30 ))
-    rpc_read "/log?since=$since&limit=5000" || fail "$(rpc_why $? "/log" "reading the app's log")"
-    # The lines themselves only off CI: the job log is public there.
-    if [ "$RPC_STATUS" = 200 ] && [ "${GITHUB_ACTIONS:-}" != "true" ]; then
-        jq -r '.entries[] | select(.message | test("^Mic")) | "    \(.date) \(.message)"' <<<"$RPC_BODY" 2>/dev/null | tail -40 || true
+    # Not on CI: the job log is public there.
+    if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
+        local since=$(( $(date +%s) - LANE_STARTED + 30 ))
+        { rpc_read "/log?since=$since&limit=5000" 2>/dev/null \
+            && rpc_field '.entries[] | select(.message | test("^Mic")) | "    \(.date) \(.message)"' | tail -40; } || true
     fi
-    bt_log_give_up_check "$1" "$RPC_STATUS" "$RPC_BODY"
+    bt_mic_give_up_check "$1" "$2"
 }
 
 # start_clip_recording and await_clip_end: scripts/lib/bt-headset.sh.
@@ -784,13 +771,13 @@ scenario_reset() {
         else
             # No answer: whether the board is back cannot be told. Stop the
             # recording, keep the evidence, and fail.
-            save_app_evidence reset "${t_reset%.*}"
+            save_app_evidence reset
             record stop
             fail "[reset] the tone did not come back to the app within ${RESET_WAIT_S}s of the reset, and the board does not answer on its console, so whether it is back cannot be told"
         fi
         log "[reset] the tone is not back in the app ${RESET_WAIT_S}s after the reset (app: $(jq -c '.channelHealth | {micLevelDBFS, micSecondsSinceLastBuffer, micFault}' <<<"${STATE_BODY:-null}" 2>/dev/null); board: $board)"
     fi
-    save_app_evidence reset "${t_reset%.*}"
+    save_app_evidence reset
     rpc_read /v1/record || fail "$(rpc_why $? /v1/record "whether the recording still runs")"
     rpc_is '.recording == true' || fail "[reset] the microphone recording is no longer running: $RPC_BODY"
     record stop
@@ -802,7 +789,7 @@ scenario_reset() {
         if [ "$(bt_reset_failure_kind "$board")" != board-back ]; then
             fail "[reset] the board did not come back after the reset (link and hands-free connection not both up): $board"
         fi
-        fail "[reset] the app did not return to the headset: the tone did not come back to the app within ${RESET_WAIT_S}s of the reset, while the board reports: $board. ${TRACK_LENGTH_ERROR:+Also: $TRACK_LENGTH_ERROR. }(Track runs above, app state and log counts in the evidence.)"
+        fail "[reset] the app did not return to the headset: the tone did not come back to the app within ${RESET_WAIT_S}s of the reset, while the board reports: $board. ${TRACK_LENGTH_ERROR:+Also: $TRACK_LENGTH_ERROR. }(Track runs above, app state in the evidence.)"
     fi
 
     local args=(--check recovery --expect-offset "$offset" --offset-tolerance 1.0 --min-tail 5)
@@ -812,14 +799,15 @@ scenario_reset() {
     echo "MEASURED reset $(grep '^tone back' "$EVIDENCE/reset.txt")"
     assert_track_length reset
     state_query . >/dev/null || fail "$(state_why $? "[reset] the channel health after the recording")"
-    # The notice is the witness of a give-up that needs no log store. It
-    # misses one in the last ~100 ms before `record stop`: the health poll
-    # runs every 100 ms and skips once the recorder is gone. It also covers
-    # the first start timing out, whose log line the give-up lines below
-    # never match.
+    # The state the verdicts below are taken from, kept beside the one from
+    # before the stop.
+    save_app_evidence reset-stopped --read
+    # Two witnesses of a give-up, both in the read after the stop: the notice
+    # the user saw, and the count, which also covers the last stretch before
+    # the stop that the notice misses (docs/architecture/recording.md).
     [ "$(jq '[.notifications[]? | select(.title == "Capture Channel Lost")] | length' <<<"$STATE_BODY")" = 0 ] \
         || fail "[reset] the app told the user the microphone was lost: $(jq -c '[.notifications[]? | select(.title == "Capture Channel Lost")]' <<<"$STATE_BODY")"
-    assert_mic_never_gave_up reset
+    assert_mic_never_gave_up reset "$STATE_BODY"
     log "[reset] PASS"
 }
 
