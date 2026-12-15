@@ -97,8 +97,8 @@ jobs:
         env:
           # Evidence of each scenario, uploaded below: the track readings, the
           # word error rate, and an allowlisted copy of the app's channel health
-          # and notice titles with counts of its microphone log lines. No audio,
-          # no transcript, no log text (scripts/e2e-bt-headset.sh,
+          # and notice titles. No audio, no transcript, no log text
+          # (scripts/e2e-bt-headset.sh,
           # save_app_evidence). Set here, as `runner` is not available in a
           # job's env; the upload step names the same path.
           E2E_BT_ARTIFACT_DIR: ${{ runner.temp }}/e2e-bt-headset

@@ -416,10 +416,10 @@ another PR would run them unlabelled.
   suite's `WERCalculator`); `reset` resets the board in the middle of a
   record-only recording and requires the tone back in the microphone track
   within a bound and to the end, the recording still running, no "Capture
-  Channel Lost" notice and no "giving up" in `GET /log` (on the runner the
-  app cannot read its own log as a non-admin user, the route answers 503
-  "log store unavailable" every time, and the notice is the check that
-  remains; for an admin user, who can read the log, that 503 fails); `gap`
+  Channel Lost" notice and, after the stop, `/state`
+  `channelHealth.micGiveUpCount` 0 (a missing count fails). Not `GET /log`:
+  on the runner the app cannot read its own log as a non-admin user and
+  that route answers 503; `gap`
   sends
   `gap 3000 at <frame>` right after `play clip`, so that the board itself
   replaces the clip from that frame on with 3 s of silence and goes on with
@@ -587,8 +587,10 @@ another PR would run them unlabelled.
   `--quit-running-app`, which CI passes): the microphone, the pairing and the
   RPC port are shared.
 - The uploaded evidence (`E2E_BT_ARTIFACT_DIR`) is numbers and an allowlist:
-  the track readings, the word error rate, the app's channel health and the
-  titles and times of its notices, and counts of its microphone log lines. No
+  the track readings, the word error rate, and the app's redacted state (its
+  channel health, the microphone give-up count among it, and the titles and
+  times of its notices), in `reset` both from before the stop and from the
+  read after it that the verdicts are taken from. No
   audio, no transcript, no log text, no device names or ids; the tracks stay
   in the app's home until the exit removes it. On CI the lane's own log masks
   every Bluetooth address (the board's, and the Mac's in a status line's
