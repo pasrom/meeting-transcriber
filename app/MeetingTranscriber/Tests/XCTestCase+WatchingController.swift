@@ -40,6 +40,8 @@ extension XCTestCase {
     ///   on leaving `.recording`; nil keeps the production flush.
     /// - Parameter liveTranscription: the coordinator to use; nil builds one with
     ///   live captions off.
+    /// - Parameter channelHealth: the monitor to use, for a test that reads it
+    ///   back; nil builds one over `notifier` and `channelFaultWindow`.
     func makeWatchingController(
         logDir: URL,
         notifier: any AppNotifying = RecordingNotifier(),
@@ -57,6 +59,7 @@ extension XCTestCase {
         captionFlushOverride: (@MainActor () -> Void)? = nil,
         micMuteHotkeyRegistrar: any HotkeyRegistering = GlobalHotkeyRegistrar(),
         liveTranscription: LiveTranscriptionCoordinator? = nil,
+        channelHealth: ChannelHealthController? = nil,
     ) -> WatchingController {
         // Own defaults suite, like `makeRPCTestState`: `AppSettings()` on
         // `.standard` writes into the test host's real preferences, and
@@ -94,7 +97,7 @@ extension XCTestCase {
             notifier: notifier,
             queueEnvironment: IsolatedQueueEnvironment.make(logDir: logDir),
         )
-        let channelHealth = ChannelHealthController(
+        let channelHealth = channelHealth ?? ChannelHealthController(
             notifier: notifier,
             debounceSeconds: { channelFaultWindow },
             indicatorEnabled: { false },

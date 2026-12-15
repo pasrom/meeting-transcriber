@@ -4,7 +4,7 @@ import Foundation
 /// configured for it.
 ///
 /// Its own file because `WatchingController.swift` sits at the line cap; the
-/// members it reaches into (`makeRecorder`, `liveTranscription`, `settings`)
+/// members it reaches into (`makeRecorder`, `liveTranscription`, `settings`, `channelHealth`)
 /// are internal rather than private for exactly that.
 @MainActor
 extension WatchingController {
@@ -15,6 +15,8 @@ extension WatchingController {
     /// prior recording's stop-time flush before reusing a kept EOU session.
     func makeRecorderFactory() -> @MainActor () async -> any RecordingProvider {
         { [weak self, makeRecorder] in
+            // Every attempt, including one whose recorder then fails to start.
+            self?.channelHealth.forgetLastRecording()
             let recorder = makeRecorder()
             // Live captions tap the concrete recorder's buffer sinks, so this is
             // the production recorder or nothing. An injected double has no

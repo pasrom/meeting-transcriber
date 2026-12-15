@@ -326,6 +326,27 @@ final class ChannelHealthIntegrationTests: XCTestCase {
         XCTAssertFalse(controller.appSilentOverlay)
     }
 
+    /// The give-up count outlives a stop and belongs to one recording, so the
+    /// next start clears it, even a start the running poll turns back (a call
+    /// split starts the next recording while the poll still runs). Through the
+    /// real `start(source:recorderProvider:)`: the test seam does not reach
+    /// its guards.
+    func testEveryStartClearsTheGiveUpCountEvenOneThatIsTurnedBack() {
+        let (controller, recorder, _, _) = makeController()
+        recorder.micCaptureGaveUp = true
+        controller.start(source: .micOnly) { recorder }
+        defer { controller.stop() }
+        controller.applyTick(recorder: recorder, now: t0)
+        XCTAssertEqual(controller.micGiveUpCount, 1, "precondition")
+
+        // No suspension from here on, so the running poll cannot tick again.
+        controller.start(source: .micOnly) { nil }
+
+        XCTAssertNil(controller.micGiveUpCount, "the count of the recording before")
+        controller.recorderStopped(recorder)
+        XCTAssertNil(controller.micGiveUpCount, "the stop of the recorder before counted for the new recording")
+    }
+
     func testTheIndicatorSettingDoesNotDecideWhetherTheAppWatchesAtAll() async throws {
         // Driven through the real polling task rather than the `applyTick`
         // seam, because that is the only layer where this could go wrong: the

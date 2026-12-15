@@ -29,8 +29,7 @@ import Observation
 final class WatchingController {
     var watchLoop: WatchLoop? {
         didSet {
-            if let watchLoop { builtLoops.add(watchLoop) }
-            watchLoop?.onMicMuteAvailabilityChange = { [weak self] in self?.syncMicMuteHotkey() }
+            if let watchLoop { adopt(watchLoop) }
             syncMicMuteHotkey()
         }
     }
@@ -70,7 +69,7 @@ final class WatchingController {
     let settings: AppSettings
     let notifier: any AppNotifying
     private let pipeline: PipelineController
-    private let channelHealth: ChannelHealthController
+    let channelHealth: ChannelHealthController
     private let permissions: PermissionsController
     let liveTranscription: LiveTranscriptionCoordinator
 

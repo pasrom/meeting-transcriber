@@ -44,6 +44,7 @@ class DualSourceRecorder: RecordingProvider {
     private(set) var isRecording = false
     private(set) var recordingStartDate: Date = .distantPast
     private var startTimestamp: String?
+    @ObservationIgnored private var stoppedMicCaptureGaveUp = false // polled, never observed
 
     var appLevelDBFS: Double {
         captureSession?.appLevelDBFS ?? -120
@@ -65,8 +66,10 @@ class DualSourceRecorder: RecordingProvider {
         captureSession?.appCaptureGaveUp ?? false
     }
 
+    /// After the stop the stopped session's flag, until the next start, so the stop's report
+    /// still counts a give-up no level poll saw (`ChannelHealthController.recorderStopped`).
     var micCaptureGaveUp: Bool {
-        captureSession?.micCaptureGaveUp ?? false
+        captureSession?.micCaptureGaveUp ?? stoppedMicCaptureGaveUp
     }
 
     var micCaptureStartTimedOut: Bool {
@@ -459,6 +462,7 @@ class DualSourceRecorder: RecordingProvider {
         debugLogging: Bool = false,
     ) throws {
         guard !isRecording else { return }
+        stoppedMicCaptureGaveUp = false
         // The compiler no longer needs this — the 14.2 floor is enforced inside
         // the factory, the only path to a real session. It is here so that the
         // rejection is the FIRST thing that happens: below this line the start
@@ -566,6 +570,7 @@ class DualSourceRecorder: RecordingProvider {
             throw RecorderError.noAudioData
         }
         let captureResult = session.stop()
+        stoppedMicCaptureGaveUp = session.micCaptureGaveUp // after the stop, which seals it: no give-up follows
         captureSession = nil
 
         let ts = startTimestamp ?? Self.timestamp()

@@ -39,6 +39,9 @@ class WatchLoop {
     var isMicMuted = false
     private(set) var canMuteMic = false
     var onMicMuteAvailabilityChange: (() -> Void)?
+    /// Called by `stopAndEnqueue` once the recorder's stop returned or threw;
+    /// the level poll no longer sees that recorder by then.
+    var onRecorderStopped: ((any RecordingProvider) -> Void)?
     /// The call whose recording the loop itself ended while muted; see `WatchLoop+MicMute.swift`.
     var mutedCallToContinue: MutedCall?
 
