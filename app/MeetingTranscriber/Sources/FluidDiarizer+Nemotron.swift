@@ -47,7 +47,7 @@ extension FluidDiarizer {
     /// The speaker range is not honoured, as in Sortformer mode: the model decides
     /// the count itself and has no parameter for it. Its cap is the
     /// checkpoint's eight output slots, which `DiarizerMode.speakerCap` keeps
-    /// the Settings and re-run steppers within.
+    /// the naming dialog's re-run menus within.
     ///
     /// The model load goes through `makeNemotronDiarizer`, so the default
     /// lane drives this function with a stub; only the real loader in

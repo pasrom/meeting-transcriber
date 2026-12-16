@@ -33,7 +33,7 @@ final class FluidDiarizerNemotronTests: XCTestCase {
         XCTAssertEqual(DiarizerMode.nemotron.shortLabel, "Nemotron 3")
     }
 
-    /// The UI cap and the model's output slots must agree: a Stepper that
+    /// The UI cap and the model's output slots must agree: a menu that
     /// offered more speakers than the checkpoint has slots would promise a
     /// count the model can never produce.
     func testNemotronSpeakerCapMatchesModelSlots() {

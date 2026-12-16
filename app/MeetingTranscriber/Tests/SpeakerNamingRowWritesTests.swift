@@ -184,12 +184,13 @@ final class SpeakerNamingRowWritesTests: XCTestCase {
     /// calls this. What is pinned is the half a caller cannot get right by
     /// accident: a re-seed does not carry an expansion into a different list.
     func testResetCollapsesEveryExpandedRow() {
-        let state = SpeakerNamingRowState(names: [Self.labelA: "Carol"])
+        let state = SpeakerNamingRowState(names: [Self.labelA: "Carol"], rerunRange: .auto)
         state.knownExpanded.insert(Self.labelA)
 
-        state.reset(names: [Self.labelB: ""])
+        state.reset(names: [Self.labelB: ""], rerunRange: .exactly(3))
 
         XCTAssertTrue(state.knownExpanded.isEmpty, "a re-seed must collapse the rows it re-seeds")
         XCTAssertEqual(state.names, [Self.labelB: ""], "and must replace the names rather than merge into them")
+        XCTAssertEqual(state.rerunRange, .exactly(3), "and must re-seed the re-run range with them")
     }
 }

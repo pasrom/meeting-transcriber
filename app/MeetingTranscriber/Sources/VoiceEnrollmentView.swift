@@ -120,6 +120,11 @@ struct VoiceEnrollmentView: View {
             SpeakerNamingView(
                 data: payload.namingData,
                 knownSpeakerNames: payload.knownNames,
+                // No mode picker here, but a re-run diarizes with the same
+                // factory, in the Settings mode, which can be Sortformer or
+                // Nemotron 3: the range menus follow it. The factory only
+                // stores its arguments, so reading its mode is cheap.
+                fixedRerunMode: diarizerFactory().mode,
                 // Enrollment flow is user-initiated from Settings — no focus-steal
                 // mid-keystroke from another app, so the keyboard-grace gate (which
                 // protects the post-meeting dialog) isn't needed here and would just

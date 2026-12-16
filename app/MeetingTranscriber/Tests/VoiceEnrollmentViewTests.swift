@@ -21,11 +21,16 @@ final class VoiceEnrollmentViewTests: XCTestCase { // swiftlint:disable:this bal
     private func makeView(
         matcher: SpeakerMatcher? = nil,
         initialStage: VoiceEnrollmentView.Stage = .pickFile,
+        diarizerMode: DiarizerMode = .offline,
         onClose: @escaping () -> Void = {},
     ) -> VoiceEnrollmentView {
         VoiceEnrollmentView(
             matcher: matcher ?? SpeakerMatcher(dbPath: dbPath),
-            diarizerFactory: { MockDiarization() },
+            diarizerFactory: {
+                let diarizer = MockDiarization()
+                diarizer.mode = diarizerMode
+                return diarizer
+            },
             onClose: onClose,
             initialStage: initialStage,
         )
@@ -200,6 +205,20 @@ final class VoiceEnrollmentViewTests: XCTestCase { // swiftlint:disable:this bal
         let body = try view.inspect()
         let rerun = try body.find(viewWithAccessibilityIdentifier: A11yID.rerunButton)
         XCTAssertNoThrow(try rerun.button().tap())
+    }
+
+    /// The enrollment dialog has no mode picker, but its re-run diarizes with
+    /// the same factory, in the Settings mode. Sortformer and Nemotron 3 ignore
+    /// the speaker range, so the re-run menus are disabled for them.
+    func testNamingStageRangeMenusFollowTheDiarizerMode() throws {
+        for (mode, disabled) in [(DiarizerMode.offline, false), (.sortformer, true), (.nemotron, true)] {
+            let body = try makeView(initialStage: .naming(makeNamingPayload()), diarizerMode: mode).inspect()
+            XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.rerunModePicker))
+            for identifier in [A11yID.rerunMinPicker, A11yID.rerunMaxPicker] {
+                let picker = try body.find(viewWithAccessibilityIdentifier: identifier).find(ViewType.Picker.self)
+                XCTAssertEqual(picker.isDisabled(), disabled, "\(mode) \(identifier)")
+            }
+        }
     }
 
     // MARK: - VoiceEnrollmentLogic.handleNamingResult
