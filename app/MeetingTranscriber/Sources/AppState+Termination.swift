@@ -3,11 +3,16 @@
 // a loop or a queue earlier, so it follows whichever ones exist by then.
 extension AppState: AppTerminating {
     var hasWorkBeforeQuit: Bool {
-        watching.hasWorkBeforeQuit || pipeline.hasPendingSnapshotWrites
+        watching.hasWorkBeforeQuit || pipeline.hasPendingSnapshotWrites || standaloneCaptions.holdsCaptions
     }
 
     func finishRecordingBeforeQuit() async {
+        // Queued before watching closes recording admission, run after it.
+        let captions = standaloneCaptions.stopForQuit()
         await watching.finishForQuit()
+        await captions.value
+        // Their caption flush may have begun after the watching finish waited for transcript ends.
+        await liveTranscription.transcriptEnds.waitForAll()
     }
 
     func flushSnapshotsBeforeQuit() async {

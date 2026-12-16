@@ -217,6 +217,8 @@ struct MeetingTranscriberApp: App {
             onGenerateNotesFromTranscripts: generateNotesFromTranscripts,
             captionsPreparing: appState.liveTranscription.warmup.isPreparing,
             captionsPaused: appState.liveTranscription.captionsPaused,
+            standaloneCaptions: appState.standaloneCaptionsMenuItem,
+            onToggleStandaloneCaptions: appState.toggleStandaloneCaptions,
         )
     }
 
@@ -280,6 +282,9 @@ struct MeetingTranscriberApp: App {
         .onChange(of: appState.settings.liveCaptionsSize) { _, size in
             captionsWindow?.apply(size: size)
         }
+        .onChange(of: appState.settings.liveCaptionsStyle, initial: true) { _, style in
+            appState.liveCaptions.style = style
+        }
     }
 
     // MARK: - Windows
@@ -342,6 +347,7 @@ struct MeetingTranscriberApp: App {
                 compressExistingRecordings: appState.pipeline.existingRecordingsCompression,
                 combinedRecordingExport: appState.pipeline.combinedRecordingExport,
             )
+            .environment(appState.standaloneCaptions)
         }
         .windowResizability(.contentSize)
     }

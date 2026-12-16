@@ -24,7 +24,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// cross-file `+LiveSink` extension can populate the live buffer struct.
     let sampleRate: Int
     private let channels: Int
-    private let outputFileDescriptor: Int32
+    let outputFileDescriptor: Int32?
     /// `internal` (not `private`) so the cross-file `+DebugLogging` extension
     /// can drive the throttled dBFS log line.
     let debugLogging: Bool
@@ -178,7 +178,7 @@ public class AppAudioCapture: @unchecked Sendable {
     ///     apps (Teams 2.x, Slack, Discord); pass a single-element array
     ///     for native Cocoa apps. Helpers whose `translatePIDToProcessObject`
     ///     lookup fails (no audio-object entry) are skipped silently.
-    ///   - outputFileDescriptor: File descriptor to write raw PCM data to.
+    ///   - outputFileDescriptor: Raw PCM goes here, or `nil` for a live-only capture feeding only the live sink.
     ///   - sampleRate: Desired sample rate (default 48000).
     ///   - channels: Number of audio channels (default 2).
     ///   - debugLogging: When true, emit verbose forensic logs (process identity,
@@ -188,7 +188,7 @@ public class AppAudioCapture: @unchecked Sendable {
     ///     existing batch path unchanged.
     public convenience init(
         pids: [pid_t],
-        outputFileDescriptor: Int32,
+        outputFileDescriptor: Int32?,
         sampleRate: Int = 48000,
         channels: Int = 2,
         debugLogging: Bool = false,
@@ -212,7 +212,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// a test that hands in its own diagnostics gives them the helpers itself.
     init(
         pids: [pid_t],
-        outputFileDescriptor: Int32,
+        outputFileDescriptor: Int32?,
         sampleRate: Int = 48000,
         channels: Int = 2,
         debugLogging: Bool = false,

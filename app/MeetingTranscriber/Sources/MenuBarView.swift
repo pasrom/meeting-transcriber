@@ -52,6 +52,9 @@ struct MenuBarView: View {
     var captionsPreparing: Bool = false
     /// Whether the active recording's captions are paused (bar hidden, no transcript file).
     var captionsPaused: Bool = false
+    /// Live captions without a recording.
+    var standaloneCaptions = StandaloneCaptionsMenuItem()
+    var onToggleStandaloneCaptions: () -> Void = {}
 
     private var state: TranscriberState {
         status?.state ?? .idle
@@ -124,9 +127,16 @@ struct MenuBarView: View {
             }
 
             if captionsPaused {
-                Text("Live captions paused (overlay hidden)")
+                Text(StandaloneCaptionsMenuItem.pausedLine)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            if let line = standaloneCaptions.statusLine {
+                Text(line)
+                    .font(.caption)
+                    .foregroundStyle(standaloneCaptions.failure == nil ? .secondary : Color.red)
+                    .accessibilityIdentifier(A11yID.menuStandaloneCaptionsStatus)
             }
         }
         .padding(.horizontal, 4)
@@ -232,6 +242,8 @@ struct MenuBarView: View {
             .keyboardShortcut("r")
         }
 
+        standaloneCaptionsButton
+
         if let onNameSpeakers {
             Button {
                 onNameSpeakers()
@@ -258,6 +270,18 @@ struct MenuBarView: View {
             }
             .accessibilityIdentifier(A11yID.generateNotesFromTranscriptButton)
         #endif
+    }
+
+    private var standaloneCaptionsButton: some View {
+        Button {
+            onToggleStandaloneCaptions()
+        } label: {
+            Label(standaloneCaptions.title, systemImage: standaloneCaptions.isOn ? "captions.bubble.fill" : "captions.bubble")
+        }
+        .keyboardShortcut("l")
+        .disabled(standaloneCaptions.disabledReason != nil)
+        .help(standaloneCaptions.disabledReason ?? "Show live captions of the chosen app without recording")
+        .accessibilityIdentifier(A11yID.menuStandaloneCaptionsToggle)
     }
 
     private var queueHeader: QueueHeader {

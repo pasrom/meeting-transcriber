@@ -158,25 +158,6 @@
             let namingSlug: String?
         }
 
-        struct LiveCaptions: Codable {
-            let hypothesisMic: String
-            let hypothesisApp: String
-            let recentFinals: [LiveCaptionLine]
-            /// The caption model warm-up: "none", "preparing", "ready" or "failed".
-            let warmup: String
-            /// The load error when `warmup` is "failed".
-            let warmupFailure: String?
-            /// True while auto-detect holds captions to detect the recording's language.
-            let detectingLanguage: Bool
-            /// True while a recording's captions are paused: the bar is hidden and no live transcript file is open.
-            let paused: Bool
-
-            static let empty = Self(
-                hypothesisMic: "", hypothesisApp: "", recentFinals: [], warmup: "none", warmupFailure: nil,
-                detectingLanguage: false, paused: false,
-            )
-        }
-
         struct PermissionHealth: Codable {
             let screenRecording: String
             let microphone: String
@@ -341,14 +322,20 @@
                 let liveCaptionsOverlayEnabled: Bool
                 /// `LiveCaptionsSize` raw value ("small" | "medium" | "large").
                 let liveCaptionsSize: String
+                /// `LiveCaptionsTheme` & `LiveCaptionsFontDesign` raw values and bar style toggles.
+                let liveCaptionsTheme: String
+                let liveCaptionsFontDesign: String
+                let liveCaptionsBackgroundOpacity: Double
+                let liveCaptionsShowsSpeakerNames: Bool
+                let liveCaptionsShowsEngine: Bool
                 let liveTranscriptFileEnabled: Bool
                 let asymmetricSilenceWarningSeconds: Double
 
                 static let empty = Self(
-                    endGraceSeconds: 0, noMic: false, recordOnly: false,
-                    micDeviceUID: "", micName: "", perChannelIndicatorEnabled: false,
-                    liveTranscriptionEnabled: false, liveCaptionsOverlayEnabled: false,
-                    liveCaptionsSize: "", liveTranscriptFileEnabled: false, asymmetricSilenceWarningSeconds: 0,
+                    endGraceSeconds: 0, noMic: false, recordOnly: false, micDeviceUID: "", micName: "", perChannelIndicatorEnabled: false,
+                    liveTranscriptionEnabled: false, liveCaptionsOverlayEnabled: false, liveCaptionsSize: "", liveCaptionsTheme: "", liveCaptionsFontDesign: "",
+                    liveCaptionsBackgroundOpacity: 0, liveCaptionsShowsSpeakerNames: false, liveCaptionsShowsEngine: false,
+                    liveTranscriptFileEnabled: false, asymmetricSilenceWarningSeconds: 0,
                 )
             }
 

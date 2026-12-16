@@ -52,7 +52,7 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
             done.wait()
             return true
         }
-        let makeHandler: (URL) -> MicCaptureHandler = { outputURL in
+        let makeHandler: (URL?) -> MicCaptureHandler = { outputURL in
             MicCaptureHandler(
                 outputURL: outputURL, sessionFactory: makeEngine,
                 awaitFirstStart: waitsForTheStart ? waitForTheStart : giveUpAtOnce,

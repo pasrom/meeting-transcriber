@@ -41,7 +41,7 @@ final class AudioCaptureSessionMicStallTests: XCTestCase {
         let clock = clock
         var built: MicCaptureHandler?
         let makeSession: () -> any MicEngineSessionProviding = { factory.make() }
-        let makeHandler: (URL) -> MicCaptureHandler = { outputURL in
+        let makeHandler: (URL?) -> MicCaptureHandler = { outputURL in
             let handler = MicCaptureHandler(
                 outputURL: outputURL, sessionFactory: makeSession,
                 scheduleOnMain: clock.scheduler, clock: clock.reading,
