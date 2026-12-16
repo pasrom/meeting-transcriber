@@ -9,59 +9,16 @@ import XCTest
 /// the built-in speakers were healthy the whole time.
 @available(macOS 14.2, *)
 final class AppAudioCaptureWedgeTests: XCTestCase {
-    /// Stands in for the HAL calls `startCapture` makes, with the same shape the
-    /// real wedge has: while blocked it holds a lock every other operation also
-    /// takes, so a give-up path that still tears resources down deadlocks the
-    /// test instead of passing it.
-    private final class Attempt {
-        private let halLock = NSLock()
-        private let gate = DispatchSemaphore(value: 0)
-        private let countLock = NSLock()
-        private var _starts = 0
-
-        var shouldWedge = false
-        /// When true, the attempt THROWS instead, so the coordinator's retry
-        /// budget is what runs out rather than a deadline.
-        var shouldFail = false
-        let entered = XCTestExpectation(description: "attempt entered the wedging call")
-
-        var starts: Int {
-            countLock.lock(); defer { countLock.unlock() }
-            return _starts
-        }
-
-        func release() {
-            gate.signal()
-        }
-
-        func run() throws {
-            countLock.lock(); _starts += 1; countLock.unlock()
-            if shouldFail { throw MicCaptureError.noInputDevice }
-            guard shouldWedge else { return }
-            halLock.lock()
-            defer { halLock.unlock() }
-            entered.fulfill()
-            gate.wait()
-        }
-
-        /// What a teardown would do: taking the same lock the wedged call holds.
-        func teardown() {
-            halLock.lock()
-            halLock.unlock()
-        }
-    }
-
-    private func makeCapture(_ attempt: Attempt) -> AppAudioCapture {
+    /// The attempt builds nothing: these tests are about the restart
+    /// choreography, not about what an attempt builds.
+    private func makeCapture(_ attempt: ScriptedAppAttempt) -> AppAudioCapture {
         AppAudioCapture(pids: [1], outputFileDescriptor: FileHandle.nullDevice.fileDescriptor) {
             try attempt.run()
-            // These tests are about the restart choreography, not about what an
-            // attempt builds; returning nothing keeps their dynamics unchanged.
-            return nil
         }
     }
 
     func testAWedgedRestartDoesNotBlockTheMainThread() throws {
-        let attempt = Attempt()
+        let attempt = ScriptedAppAttempt()
         let capture = makeCapture(attempt)
         defer { attempt.release() }
 
@@ -76,7 +33,7 @@ final class AppAudioCaptureWedgeTests: XCTestCase {
     }
 
     func testAWedgedRestartGivesUpWithinTheDeadline() throws {
-        let attempt = Attempt()
+        let attempt = ScriptedAppAttempt()
         let capture = makeCapture(attempt)
         defer { attempt.release() }
 
@@ -91,7 +48,7 @@ final class AppAudioCaptureWedgeTests: XCTestCase {
     }
 
     func testNoFurtherAttemptRunsAfterAGiveUp() throws {
-        let attempt = Attempt()
+        let attempt = ScriptedAppAttempt()
         let capture = makeCapture(attempt)
         defer { attempt.release() }
 
@@ -120,7 +77,7 @@ final class AppAudioCaptureWedgeTests: XCTestCase {
         // anyway and bring capture back up against a file descriptor the session
         // had already closed. Removing a headset as the meeting ends is exactly
         // this timing.
-        let attempt = Attempt()
+        let attempt = ScriptedAppAttempt()
         let capture = makeCapture(attempt)
         // Typed local, not a trailing closure: SwiftFormat restyles a labelled
         // closure argument into a trailing one and mangles the call. One fast
@@ -151,7 +108,7 @@ final class AppAudioCaptureWedgeTests: XCTestCase {
         // until the coordinator's budget runs out. The microphone path treats
         // that as a full give-up, and the channel-health message the user sees
         // depends on it, so the two channels must agree.
-        let attempt = Attempt()
+        let attempt = ScriptedAppAttempt()
         let capture = makeCapture(attempt)
         // Typed local, not a trailing closure: SwiftFormat restyles a labelled
         // closure argument into a trailing one and mangles the call. One fast
