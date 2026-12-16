@@ -24,6 +24,7 @@ protocol AudioCapturing: AnyObject {
     var micCaptureGaveUp: Bool { get }
     var micCaptureStartTimedOut: Bool { get }
     var appSilentTrackWatchdogGaveUp: Bool { get }
+    var micDeliveryUnrecovered: Bool { get }
     var appCarriesOnlyNoiseFloor: Bool { get }
     var micEnteredRawArrayState: Bool { get }
     var micOnRawArray: Bool { get }

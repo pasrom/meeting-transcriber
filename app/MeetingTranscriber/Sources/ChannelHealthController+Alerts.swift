@@ -56,6 +56,9 @@ extension ChannelHealthController {
         if fault == .stalled {
             return ("Capture Channel Lost", captureStalledMessage(for: stall), .timeSensitive)
         }
+        if fault == .deliveryUnrecovered {
+            return ("Capture Channel Faulty", faultMessage(channel: channel, fault: fault, everCarriedSignal: true), .timeSensitive)
+        }
         let suppressible = fault == .digitalSilence && channel == .mic
         return (
             "Capture Channel Silent",
@@ -205,6 +208,17 @@ extension ChannelHealthController {
             "The microphone is delivering no audio to this recording. "
                 + "Check that the input device is still connected, and that Meeting Transcriber "
                 + "still has permission to use the microphone."
+
+        // Only the microphone has the delivery watch; the app arm keeps the
+        // switch exhaustive. The remedy comes first: a new recording starts a
+        // new capture, the one thing known to bring a fresh engine up. What
+        // a change of input does to a pinned microphone depends on whether
+        // its engine moved, so it is not promised.
+        case (_, .deliveryUnrecovered, _):
+            "Stop the recording and start it again. The microphone is delivering audio from "
+                + "another input device or at the wrong sample rate, and rebuilding the capture "
+                + "several times did not fix that. Until then the microphone "
+                + "track may play at the wrong speed and run longer than the recording."
 
         // The microphone's watchdog stalls rather than reporting this; if it
         // ever does, it is still a microphone delivering zeros. It has no

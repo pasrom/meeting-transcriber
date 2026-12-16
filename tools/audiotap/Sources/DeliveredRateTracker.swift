@@ -37,11 +37,14 @@ import Foundation
 /// creation-time ladder and the first-callback read both describe a device; an
 /// IOProc block can outlive the attempt that resolved them.
 ///
-/// The microphone channel needs no equivalent: `MicCaptureHandler` rebuilds its
-/// converter from a fresh `hardwareFormat` on `AVAudioEngineConfigurationChange`
-/// and hands the anchor post-conversion frames at a constant 16 kHz. The tap has
-/// no such notification, and `actualSampleRate` outlives the `AppTapSession`
-/// that resolved it.
+/// The microphone channel uses it differently: `MicCaptureHandler` rebuilds its
+/// converter from a fresh `hardwareFormat` on `AVAudioEngineConfigurationChange`,
+/// but that notification does not always come. A pinned Bluetooth headset that
+/// was power-cycled left its engine delivering another device's 48 kHz into a
+/// converter-less 16 kHz path with no notification at all (issue #1107). So
+/// each microphone engine measures its buffers with one of these too
+/// (`MicDeliveryTracker`), against the rate it was started for, and a departure
+/// rebuilds the engine rather than retuning a converter in place.
 ///
 /// Two small values of state, no allocation, no HAL call. Driven from the write
 /// queue, one buffer at a time.
@@ -102,32 +105,54 @@ struct DeliveredRateTracker: Equatable {
     /// A rate that one closed window already proposed, waiting for a second.
     private var pendingCandidate: Int?
 
+    /// What one buffer did to the measurement. The app channel reads only the
+    /// confirmed rate (`observe`); the microphone's delivery watch also reads
+    /// which windows ended and whether they measured the rate they were
+    /// measured against, as evidence that an engine delivers as it should
+    /// (issue #1107).
+    enum Event: Equatable {
+        /// The window is still open.
+        case measuring
+        /// A window ended without confirming a change: measured, matching
+        /// `current` or not, or thrown away.
+        case windowClosed(matchedCurrent: Bool)
+        /// A window ended and confirmed this rate; see `observe`.
+        case confirmed(Int)
+    }
+
     /// Feed one buffer's frame count and presentation time. Returns a rate
     /// exactly once, when it has been confirmed and differs from `current`; the
     /// caller publishes it. Returns nil otherwise, which is almost always.
+    mutating func observe(frames: Int, hostSeconds: Double, current: Int) -> Int? {
+        guard case let .confirmed(rate) = observeWindow(frames: frames, hostSeconds: hostSeconds, current: current)
+        else { return nil }
+        return rate
+    }
+
+    /// `observe`, saying also what happened to the window.
     ///
     /// `hostSeconds` is the presentation time of the buffer's *first* frame, so
     /// the frames of the buffer being observed lie after its stamp and belong to
     /// the window that stamp opens. That is the opposite convention from the app
     /// module's `SampleRateDriftDetector`, whose stamps are taken after capture
     /// and which therefore drops its first entry instead of its last.
-    mutating func observe(frames: Int, hostSeconds: Double, current: Int) -> Int? {
-        guard frames > 0, hostSeconds.isFinite else { return nil }
+    mutating func observeWindow(frames: Int, hostSeconds: Double, current: Int) -> Event {
+        guard frames > 0, hostSeconds.isFinite else { return .measuring }
         guard var open = window, open.publishedRate == current else {
             restart(at: hostSeconds, rate: current, frames: frames)
-            return nil
+            return .windowClosed(matchedCurrent: false)
         }
         let span = hostSeconds - open.start
         guard span >= 0, span <= Self.maxWindowSeconds else {
             // The clock went backwards, or a restart left a hole. Either way the
             // frames counted so far say nothing about a rate.
             restart(at: hostSeconds, rate: current, frames: frames)
-            return nil
+            return .windowClosed(matchedCurrent: false)
         }
         guard span >= Self.windowSeconds else {
             open.add(frames: frames, at: hostSeconds)
             window = open
-            return nil
+            return .measuring
         }
         open.add(frames: frames, at: hostSeconds)
 
@@ -145,7 +170,8 @@ struct DeliveredRateTracker: Equatable {
             start: hostSeconds, publishedRate: confirmed ?? current,
             frames: frames, lastStamp: hostSeconds,
         )
-        return confirmed
+        if let confirmed { return .confirmed(confirmed) }
+        return .windowClosed(matchedCurrent: open.isRegular && SampleRateQuery.matches(measured: measured, rate: current))
     }
 
     /// A candidate becomes the answer only on a second consecutive window that

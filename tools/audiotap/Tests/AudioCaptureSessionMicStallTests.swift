@@ -59,6 +59,20 @@ final class AudioCaptureSessionMicStallTests: XCTestCase {
         return (session, { built })
     }
 
+    /// The delivery watch stopping on a microphone that still delivers wrong
+    /// (issue #1107) reaches the session's flag, which channel health reads.
+    /// Not a give-up and not a stall: the microphone still records.
+    func testTheDeliveryWatchStoppingSetsTheSessionsFlag() throws {
+        let (session, handler) = try startSession()
+        XCTAssertFalse(session.micDeliveryUnrecovered)
+
+        try XCTUnwrap(handler()).onDeliveryUnrecovered?()
+
+        XCTAssertTrue(session.micDeliveryUnrecovered)
+        XCTAssertFalse(session.micCaptureGaveUp)
+        XCTAssertFalse(session.micCaptureStall.isActive)
+    }
+
     /// A revived microphone whose attempt wedges gives up, and the session
     /// must end the stall with it. Without that `/state` reports the
     /// microphone as released for lack of audio and lost for good at once,

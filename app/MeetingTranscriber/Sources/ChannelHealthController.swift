@@ -501,6 +501,7 @@ final class ChannelHealthController {
                 // Only the microphone stalls: the app tap's watchdog rebuilds
                 // it but never releases it.
                 stall: recorder.micCaptureStall,
+                deliveryUnrecovered: recorder.micDeliveryUnrecovered,
             )
 
         case .app: appFaultMonitor.update(

@@ -45,9 +45,12 @@ enum MicConfigurationChangeAction: Equatable, Sendable {
 /// Only a pinned engine is judged here: an unpinned unit sits on the
 /// aggregate, whose ID stays put when the default input changes beneath it,
 /// so an unchanged reading would prove nothing. No reading (nil) restarts.
-/// The progress watchdog is the net for a change ignored wrongly, but only for
-/// an engine that stops delivering buffers: it is rebuilt at its next
-/// deadline. One that keeps delivering after a change this cannot see is not.
+/// The progress watchdog is the net for a change ignored wrongly, or never
+/// raised at all: an engine that stops delivering buffers is rebuilt at its
+/// next deadline, and one that keeps delivering is judged at each check by
+/// what its buffers show (`MicDeliveryPolicy`, issue #1107): a rate it was not
+/// started for rebuilds it, and a run of exact zeros, or signal back after
+/// one, takes this same reading.
 ///
 /// A change of the system default input is judged the same way while
 /// capturing: a pinned engine is not on the default, so the same reading

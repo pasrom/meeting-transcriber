@@ -371,6 +371,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         let levelProbe = takesChannelZero
             ? channelZeroDiagnostics(tapFormat: tapFormat, device: device, rawArray: onRawArray) : nil
         let inputVolume = device?.inputVolume
+        let deliveryMonitor = MicDeliveryMonitor(expectedRate: tapFormat.sampleRate)
 
         // Normally returns tapFormat unchanged; under an injected DebugTapFault
         // it returns an invalid format once to exercise the recovery path.
@@ -392,6 +393,7 @@ public class MicCaptureHandler: @unchecked Sendable {
                 if onRawArray { self.latchRawArrayState() }
             }
             self.publishCurrentLevel()
+            deliveryMonitor.observe(buffer: buffer, when: when, hasEnergy: self.debugRMS.lastBufferHadEnergy)
             self.maybeReportDebugRMS()
             // Read after the level is published and applied before anything is
             // written, so health checks still see a live microphone while neither
@@ -431,7 +433,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         logger.info("Mic recording started: \(self.outputURL.lastPathComponent)")
 
         armDebugFaultIfNeeded()
-        return MicEngineStart(sampleRate: hwFormat.sampleRate, onRawArray: onRawArray)
+        return MicEngineStart(sampleRate: hwFormat.sampleRate, onRawArray: onRawArray, deliveryMonitor: deliveryMonitor)
     }
 
     // swiftlint:enable function_body_length
@@ -503,6 +505,7 @@ public class MicCaptureHandler: @unchecked Sendable {
             break
         }
         closeFileAfterBridgeChunk()
+        logDeliveryWatchSummary()
         logger.info("Mic recording stopped")
     }
 }

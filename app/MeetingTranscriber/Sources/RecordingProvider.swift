@@ -45,6 +45,11 @@ protocol RecordingProvider: AnyObject {
     /// give-up: the channel still captures. Default false.
     var appSilentTrackWatchdogGaveUp: Bool { get }
 
+    /// True once the microphone's delivery watch stopped rebuilding an engine
+    /// that still delivers from another device or at the wrong rate (issue
+    /// #1107). Not a give-up: the channel still captures. Default false.
+    var micDeliveryUnrecovered: Bool { get }
+
     /// The app tap's noise-floor verdict (issue #699), see
     /// `AppNoiseFloorSensor`. Default false.
     var appCarriesOnlyNoiseFloor: Bool { get }
@@ -124,6 +129,10 @@ extension RecordingProvider {
     }
 
     var appSilentTrackWatchdogGaveUp: Bool {
+        false
+    }
+
+    var micDeliveryUnrecovered: Bool {
         false
     }
 

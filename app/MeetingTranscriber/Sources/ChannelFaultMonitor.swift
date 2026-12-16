@@ -49,6 +49,13 @@ enum ChannelFault: String, Equatable {
     /// delivers exact zeros, which are that report's, so a floor that never
     /// rises says the tap is not reading the meeting app at all.
     case noiseFloor
+
+    /// The microphone keeps delivering, but its delivery watch found it
+    /// delivering from another device or at a rate its engine was not
+    /// started for, rebuilt it to its limit, and it still does (issue
+    /// #1107). The channel still records, unlike `gaveUp`; what it records
+    /// may play at the wrong speed and run too long.
+    case deliveryUnrecovered
 }
 
 /// Decides whether one capture channel has failed, from what the capture layer
@@ -95,6 +102,8 @@ struct ChannelFaultMonitor {
     /// two failures happened to arrive in decided whether the user heard about
     /// the channel twice or the state showed no fault at all.
     private var reportedGiveUp = false
+    /// The delivery watch's stop was reported; it is never cleared, so once.
+    private var reportedDeliveryUnrecovered = false
 
     /// Where the watchdog give-up's report stands. Its own state for the same
     /// reason the give-up has a latch: it says something the silence report
@@ -142,6 +151,20 @@ struct ChannelFaultMonitor {
         self.window = window
     }
 
+    /// The give-up and the delivery watch's stop: each reported at once and
+    /// once, before any window, and the delivery fault not after a give-up.
+    private mutating func immediateReport(gaveUp: Bool, deliveryUnrecovered: Bool) -> ChannelFault? {
+        if gaveUp, !reportedGiveUp {
+            reportedGiveUp = true
+            return .gaveUp
+        }
+        if deliveryUnrecovered, !reportedDeliveryUnrecovered, !reportedGiveUp {
+            reportedDeliveryUnrecovered = true
+            return .deliveryUnrecovered
+        }
+        return nil
+    }
+
     /// - Parameters:
     ///   - ages: what the capture layer knows about this channel. `nil` ages
     ///     mean "never", and are measured against the age of the recording.
@@ -167,6 +190,11 @@ struct ChannelFaultMonitor {
     ///   - stall: whether this channel's capture is released for lack of
     ///     audio, and how often it was. Defaulted because only the microphone
     ///     stalls.
+    ///   - deliveryUnrecovered: whether the microphone's delivery watch stopped
+    ///     rebuilding an engine that still delivers wrong. Reported once and
+    ///     at once, uncorroborated: it is not silence, and the watch already
+    ///     waited out its own rebuilds. Defaulted because only the microphone
+    ///     has that watch.
     ///   - noiseFloor: whether the capture layer's noise-floor sensor holds
     ///     that this channel carries only a level below one 16-bit step.
     ///     Defaulted because only the app channel has that sensor.
@@ -177,14 +205,13 @@ struct ChannelFaultMonitor {
         corroborated: Bool,
         rebuildsExhausted: Bool = false,
         stall: MicCaptureStall = MicCaptureStall(),
+        deliveryUnrecovered: Bool = false,
         noiseFloor: Bool = false,
     ) -> ChannelFault? {
-        // First, and without waiting for the window: this is already terminal
-        // when the flag flips, and the window exists to rule out states that
-        // recover on their own.
-        if gaveUp, !reportedGiveUp {
-            reportedGiveUp = true
-            return .gaveUp
+        // First, and without waiting for the window, which exists to rule out
+        // states that recover on their own; see `immediateReport`.
+        if let fault = immediateReport(gaveUp: gaveUp, deliveryUnrecovered: deliveryUnrecovered) {
+            return fault
         }
         // Without the window, because the watchdog only gives up after
         // minutes of zeros and three rebuilds. With the same corroboration
@@ -268,6 +295,7 @@ struct ChannelFaultMonitor {
     mutating func reset() {
         reportedSilence = false
         reportedGiveUp = false
+        reportedDeliveryUnrecovered = false
         watchdogReport = .unseen
         reportedStalls = 0
         wasStalled = false

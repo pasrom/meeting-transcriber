@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 import os.log
 
@@ -131,6 +132,10 @@ final class MicStartSeams: @unchecked Sendable {
     /// On the restart queue, after the first start reported back to the
     /// arbiter and before its outcome is stored.
     var afterFirstStartReport: @Sendable () -> Void = {}
+    /// Resolves a device UID for the restart path's "is the configured
+    /// microphone there" question. The HAL lookup in production; a test
+    /// makes a scripted UID resolve.
+    var resolveDeviceID: @Sendable (String) -> AudioDeviceID = { deviceIDForUID($0) }
 }
 
 /// The first start's deadline as user-facing copy may name it, which the app

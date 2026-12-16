@@ -32,6 +32,7 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         var micCaptureGaveUp = false
         var micCaptureStartTimedOut = false
         var appSilentTrackWatchdogGaveUp = false
+        var micDeliveryUnrecovered = false
         var appCarriesOnlyNoiseFloor = false
         var micEnteredRawArrayState = false
         var micOnRawArray = false
@@ -318,6 +319,7 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         // the give-up under this name fails.
         session.micCaptureStartTimedOut = true
         session.appSilentTrackWatchdogGaveUp = true
+        session.micDeliveryUnrecovered = true
         session.appCarriesOnlyNoiseFloor = true
         session.appSignalAges = ChannelSignalAges(secondsSinceLastBuffer: 1, secondsSinceLastEnergy: 2)
         session.micSignalAges = ChannelSignalAges(secondsSinceLastBuffer: 3, secondsSinceLastEnergy: 4)
@@ -331,6 +333,7 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         XCTAssertFalse(recorder.micCaptureGaveUp)
         XCTAssertFalse(recorder.micCaptureStartTimedOut)
         XCTAssertFalse(recorder.appSilentTrackWatchdogGaveUp)
+        XCTAssertFalse(recorder.micDeliveryUnrecovered)
         XCTAssertFalse(recorder.appCarriesOnlyNoiseFloor)
         // Never opened, not "opened and long silent": the fault monitor reads
         // the two apart, so the no-session answer has to be the absent one.
@@ -345,6 +348,9 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         XCTAssertFalse(recorder.micCaptureGaveUp)
         XCTAssertTrue(recorder.micCaptureStartTimedOut)
         XCTAssertTrue(recorder.appSilentTrackWatchdogGaveUp)
+        // The only true microphone flag besides the timeout, so a forwarder
+        // reading another flag under this name fails.
+        XCTAssertTrue(recorder.micDeliveryUnrecovered)
         // Its own flag, not the give-up one read under another name.
         session.appCaptureGaveUp = false
         XCTAssertTrue(recorder.appSilentTrackWatchdogGaveUp)

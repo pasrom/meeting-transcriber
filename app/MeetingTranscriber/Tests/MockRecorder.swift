@@ -50,6 +50,9 @@ class MockRecorder: RecordingProvider {
     /// Whether the silent-track watchdog stopped rebuilding (issue #672).
     /// Default false, matching the protocol's default.
     var appSilentTrackWatchdogGaveUp = false
+    /// Whether the microphone's delivery watch stopped rebuilding (issue
+    /// #1107). Default false, matching the protocol's default.
+    var micDeliveryUnrecovered = false
     /// Whether the app tap carries only a sub-step noise floor (issue #699).
     /// Default false, matching the protocol's default.
     var appCarriesOnlyNoiseFloor = false
