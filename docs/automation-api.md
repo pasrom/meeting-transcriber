@@ -13,7 +13,9 @@ endpoints (`/state`, `/metrics`, `/screenshot`, `/action/*`) are inspection-only
 and may change without notice.
 
 The inspection-only `/state` response's `lastJob` also exposes the optional
-`export` object described under [JobStatusDTO](#jobstatusdto).
+`export` object described under [JobStatusDTO](#jobstatusdto), and its
+`channelHealth.events` the capture event log described under
+[Capture events in /state](#capture-events-in-state).
 
 ## Availability
 
@@ -930,6 +932,69 @@ as `null`, following the same convention as the other DTOs.
   `true`. Scoped to the one permission this endpoint needs: a denied Screen
   Recording grant does not appear here, because a microphone recording opens no
   process tap for it to gate.
+
+### Capture events in /state
+
+`GET /state` carries what the audio capture did during the recording last
+watched, as a typed list rather than log text, in `channelHealth.events`, with
+`channelHealth.eventsDropped` beside it. Like the rest of `/state` it is an
+inspection surface without the `/v1` stability promise, but its keys and values
+are listed here so a driver can assert sequences on it.
+
+```json
+"events": [
+  {"channel": "mic", "kind": "engineStart", "wallSeconds": 0.412, "trackSeconds": 0, "sampleRateAfter": 48000},
+  {"channel": "mic", "kind": "defaultInputChange", "wallSeconds": 61.07, "trackSeconds": 60.6,
+   "deviceBefore": "dev-1f0c9a2e", "deviceAfter": "dev-7b42d901"},
+  {"channel": "mic", "kind": "restart", "wallSeconds": 61.07, "trackSeconds": 60.6, "reason": "defaultInputChange"},
+  {"channel": "mic", "kind": "pinnedDeviceUnavailable", "wallSeconds": 61.071, "trackSeconds": 60.6, "pinFailure": "absent"},
+  {"channel": "mic", "kind": "silencePadding", "wallSeconds": 61.9, "trackSeconds": 60.6, "paddingSeconds": 0.83},
+  {"channel": "mic", "kind": "engineStart", "wallSeconds": 61.9, "trackSeconds": 61.43, "sampleRateAfter": 24000}
+],
+"eventsDropped": 0
+```
+
+Each entry has `channel` (`mic` or `app`), `kind` and `wallSeconds`, and only
+the other keys its kind has; a key that does not apply is omitted, never
+`null`.
+
+- `wallSeconds`: seconds since the recording's capture session started, on a
+  clock that keeps counting while the Mac sleeps, rounded to milliseconds.
+- `trackSeconds` (microphone events): seconds of audio written to the
+  microphone track at the event, the clock mute times and padding are measured
+  on. It falls behind `wallSeconds` while a gap is not yet bridged.
+- Microphone kinds: `engineStart` (an engine was adopted, the first one or a
+  restart's; `sampleRateAfter` is its hardware rate), `configurationChange`
+  and `defaultInputChange` (received, before the capture decided whether to
+  restart), `restart` (`reason`), `stall` (released for lack of audio),
+  `giveUp` (abandoned for good), `pinnedDeviceUnavailable` (the configured
+  microphone is not the one recording, which runs on the system default;
+  `pinFailure` is `absent`, `refused` or `notAdopted`; recorded once per
+  outage and reason, and again only after the configured device took in
+  between), `silencePadding`
+  (silence written to keep the track aligned, `paddingSeconds`, at least
+  0.05 s; `trackSeconds` is where it starts), `muteToggled` (`muted`).
+- App kinds: `outputDeviceChange` (received, recorded also when nothing is
+  capturing), `restart` (`reason`), `giveUp`, `resamplerRebuilt`
+  (`sampleRateBefore`, `sampleRateAfter`).
+- `reason`: `defaultInputChange`, `configurationChange`,
+  `progressDeadlineRebuild` (no buffer within the watchdog's deadline),
+  `revival` (a stalled microphone started again by an input change), `retry`
+  (an attempt that failed is tried again; the restart before it says why the
+  first one ran), `outputDeviceChange`, `silentTrackWatchdogRebuild`.
+- `deviceBefore`, `deviceAfter`: tokens, not device identifiers. Equal tokens
+  within one recording mean the same device; across recordings they mean
+  nothing, and a token cannot be turned back into a device (an HMAC under a key
+  that is random per recording and never leaves the app). Core Audio UIDs never
+  appear, since a Bluetooth one carries the device's MAC address. `before` is
+  the device seen last, at the recording's start or at the previous change;
+  either is absent when it could not be read.
+
+The list holds at most the last 200 events; `eventsDropped` counts the older
+ones it let go. Both are absent before the recording's first health poll, kept
+after the recording stops (final once `POST /v1/record` `stop` has answered)
+and cleared when the next recording attempt starts, the same lifecycle as
+`micGiveUpCount`, see [debug-rpc.md](architecture/debug-rpc.md).
 
 ## Status codes
 

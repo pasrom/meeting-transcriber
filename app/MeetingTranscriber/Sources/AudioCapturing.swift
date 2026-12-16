@@ -42,10 +42,24 @@ protocol AudioCapturing: AnyObject {
 
     var hasOpenMic: Bool { get }
 
+    /// What both channels did so far in this recording (issue #1108). The
+    /// session's `stop()` seals the log once both channels stopped, so from
+    /// then on nothing lands in it, a late restart attempt included.
+    var captureEvents: CaptureEventLogSnapshot { get }
+    /// Its version, without copying the events.
+    var captureEventsVersion: Int { get }
+
     /// Silence or restore the microphone track. Nil when the session has no open
     /// microphone, otherwise the timeline after the change.
     @discardableResult
     func setMicMuted(_ muted: Bool) -> MicMuteTimeline?
+}
+
+extension AudioCapturing {
+    /// A double's version is its snapshot's.
+    var captureEventsVersion: Int {
+        captureEvents.version
+    }
 }
 
 @available(macOS 14.2, *)

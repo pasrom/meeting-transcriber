@@ -37,6 +37,7 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         var micEnteredRawArrayState = false
         var micOnRawArray = false
         var micCaptureStall = MicCaptureStall()
+        var captureEvents = CaptureEventLogSnapshot.empty
         var appSignalAges: ChannelSignalAges = .unknown
         var micSignalAges: ChannelSignalAges = .unknown
         /// The configuration the recorder handed the factory, so a test can
@@ -225,6 +226,29 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         session.startError = RecorderError.noAudioData
         XCTAssertThrowsError(try recorder.start(source: .micOnly))
         XCTAssertFalse(recorder.micCaptureGaveUp, "a new start belongs to a new recording")
+    }
+
+    /// The capture event log is read after the stop, when the session is
+    /// gone, and belongs to one recording: the next start clears it, even one
+    /// that never opens a session.
+    func testTheCaptureEventsOutliveTheStopUntilTheNextStart() throws {
+        let dir = try makeTempDirectory(prefix: "lifecycle_events")
+        let (recorder, session) = makeRecorder(dir: dir)
+        let micURL = try startMicOnly(recorder: recorder, session: session)
+        try AudioMixer.saveWAV(samples: [Float](repeating: 0.2, count: 16000), sampleRate: 16000, url: micURL)
+        session.micTrack = micURL
+        let events = CaptureEventLogSnapshot(
+            events: [CaptureEvent(channel: .mic, detail: .giveUp, wallSeconds: 3, trackSeconds: 2)], dropped: 0,
+        )
+        session.captureEvents = events
+
+        _ = try recorder.stop()
+
+        XCTAssertEqual(recorder.captureEvents, events, "the stopped session's log, not the no-session default")
+
+        session.startError = RecorderError.noAudioData
+        XCTAssertThrowsError(try recorder.start(source: .micOnly))
+        XCTAssertEqual(recorder.captureEvents, .empty, "a new start belongs to a new recording")
     }
 
     /// The quit's stop moves the file work off the main actor and must still

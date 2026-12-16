@@ -390,6 +390,8 @@
                 appSecondsSinceLastEnergy: channelHealth.appAges.secondsSinceLastEnergy,
                 micStallCount: channelHealth.micStallCount,
                 micGiveUpCount: channelHealth.micGiveUpCount,
+                events: channelHealth.captureEvents.map { $0.events.map(RPCStateSnapshot.CaptureEventEntry.init) },
+                eventsDropped: channelHealth.captureEvents?.dropped,
             )
         }
 
