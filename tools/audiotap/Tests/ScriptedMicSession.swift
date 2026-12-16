@@ -17,6 +17,9 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
 
     /// `hardwareFormat` throws, so the attempt returns with an error.
     var shouldThrow = false
+    /// `hardwareFormat` throws when asked for the system default (a nil
+    /// device), as a default input that cannot come up would.
+    var throwsOnDefault = false
     /// `hardwareFormat` blocks until `release()`, holding the engine mutex
     /// that `teardown` also takes, as the real wedge in issue #588 does.
     var shouldWedge = false
@@ -37,8 +40,16 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
     private var storedTapBlock: AVAudioNodeTapBlock?
     private var storedTeardowns = 0
 
+    private var storedRequestedDeviceUID: String?
+
     var teardowns: Int {
         lock.withLock { storedTeardowns }
+    }
+
+    /// The device the handler asked this engine's format for: the pinned
+    /// UID, or nil for the system default.
+    var requestedDeviceUID: String? {
+        lock.withLock { storedRequestedDeviceUID }
     }
 
     var notificationObject: AnyObject {
@@ -49,8 +60,9 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
         return object
     }
 
-    func hardwareFormat(deviceUID _: String?) throws -> AVAudioFormat {
-        if shouldThrow { throw MicCaptureError.noInputDevice }
+    func hardwareFormat(deviceUID: String?) throws -> AVAudioFormat {
+        lock.withLock { storedRequestedDeviceUID = deviceUID }
+        if shouldThrow || (throwsOnDefault && deviceUID == nil) { throw MicCaptureError.noInputDevice }
         if shouldWedge {
             engineMutex.lock()
             defer { engineMutex.unlock() }
@@ -89,11 +101,18 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
     }
 
     /// One buffer through the handler's real tap block. A released engine
-    /// delivers nothing, as a real one does.
-    func deliver(hostTime: UInt64 = mach_absolute_time()) {
+    /// delivers nothing, as a real one does. With `sample`, every sample of
+    /// every channel is set to it (0 for exact digital zeros); without, the
+    /// buffer's contents are left as allocated.
+    func deliver(hostTime: UInt64 = mach_absolute_time(), sample: Float? = nil) {
         guard let block = lock.withLock({ storedTapBlock }),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480) else { return }
         buffer.frameLength = 480
+        if let sample, let channels = buffer.floatChannelData {
+            for channel in 0 ..< Int(format.channelCount) {
+                channels[channel].update(repeating: sample, count: 480)
+            }
+        }
         block(buffer, AVAudioTime(hostTime: hostTime))
     }
 }
@@ -105,6 +124,13 @@ final class ScriptedSessionFactory: @unchecked Sendable {
     private let lock = NSLock()
     private var built: [ScriptedMicSession] = []
     private var script: [@Sendable (ScriptedMicSession) -> Void] = []
+    private var firstStep: (@Sendable (ScriptedMicSession) -> Void)?
+
+    /// Configure the first session, which the handler builds in its
+    /// initialiser and starts on; set before the handler is made.
+    func scriptFirst(_ step: @escaping @Sendable (ScriptedMicSession) -> Void) {
+        lock.withLock { firstStep = step }
+    }
 
     /// Configure the sessions built after the first, in order; any beyond the
     /// script behave normally.
@@ -119,7 +145,9 @@ final class ScriptedSessionFactory: @unchecked Sendable {
     func make() -> ScriptedMicSession {
         let session = ScriptedMicSession()
         lock.withLock {
-            if !built.isEmpty, !script.isEmpty {
+            if built.isEmpty {
+                firstStep?(session)
+            } else if !script.isEmpty {
                 script.removeFirst()(session)
             }
             built.append(session)
