@@ -481,27 +481,29 @@ another PR would run them unlabelled.
   script's request tag) tells whether it arrived; anything else fails.
 - Every status read is logged as numbers (`status-polls.txt` in the
   evidence: scenario, host time, `tx`, `sent`, `played`, `sco_seen`,
-  `sched_gap`, `fail_link`) and watched (`bt_status_seen`). A `voice_fail`
-  other than `none` or `never` means the board could not take an audio link,
-  as when the Mac opened an mSBC link whose interval does not carry a whole
-  fraction of a 60-byte packet or whose MTU cannot hold that part, or a link
-  above 10 ms. Where the scenario fails depends on when: refused at the
-  recording's start, no mSBC link comes up and it fails in `await_link`,
-  whose message names only `sco=`; refused after an mSBC link dropped
-  mid-clip, with no link after it, the clip stops advancing and clip and
-  gap fail with "the clip has not ended", printing the whole status; when
-  an mSBC link carries the recording after a refused one, and in a2dp
-  after any refusal mid-recording, the link check at the end
-  (`bt_link_problem`) fails it with the `voice_fail` and its
-  `fail_link=<sco|esco>/<interval us>/<MTU>` (each scenario starts its own
-  watch, so one scenario's failure is not reported as the next one's; a
-  recording without a started watch fails too). The pinned firmware takes
-  both links the Mac opens, 7.5 ms and 3.75 ms eSCO, the latter for mSBC in
-  two halves per packet; v0.1.0 refused 3.75 ms mSBC links
-  (`fail_link=esco/3750/255`), which is what earlier runs with an empty
-  track came from (`docs/architecture/e2e-bt-headset.md`). `voice_fail`
-  stays until the board restarts, so one seen before the run fails the
-  preflight with a hint to reset the board.
+  `sco_link`, `sched_gap`, `fail_link`; `sco_link` is the last audio link
+  the board saw at that read, and on a 3.75 ms mSBC link `tx` counts half
+  packets) and watched (`bt_status_seen`). A `voice_fail` other than `none`
+  or `never` means the board could not take an audio link, as when the Mac
+  opened an mSBC link whose interval does not carry a whole fraction of a
+  60-byte packet or whose MTU cannot hold that part, or a link above 10 ms.
+  Where the scenario fails depends on when: refused at the recording's
+  start, no mSBC link comes up and it fails in `await_link`, whose message
+  names only `sco=`; refused after an mSBC link dropped mid-clip, with no
+  link after it, the clip stops advancing and clip and gap fail with "the
+  clip has not ended", printing the whole status; when an mSBC link carries
+  the recording after a refused one, and in a2dp after any refusal
+  mid-recording, the link check at the end (`bt_link_problem`) fails it
+  with the `voice_fail` and its `fail_link=<sco|esco>/<interval us>/<MTU>`
+  (each scenario starts its own watch, so one scenario's failure is not
+  reported as the next one's; a recording without a started watch fails
+  too). The pinned firmware takes both links the Mac opens, 7.5 ms and
+  3.75 ms eSCO, the latter for mSBC in two halves per packet; v0.1.0
+  refused 3.75 ms mSBC links (`fail_link=esco/3750/255`), which is what
+  earlier runs with an empty track came from
+  (`docs/architecture/e2e-bt-headset.md`). `voice_fail` stays until the
+  board restarts, so one seen before the run fails the preflight with a
+  hint to reset the board.
   More than one new audio link during a recording (`sco_seen`) fails it as a
   second audio link mid-clip: the board's packet count restarts with a link,
   the clip's does not, and the track misses what fell between.
