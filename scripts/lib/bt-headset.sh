@@ -151,20 +151,23 @@ bt_cmd() {
 # bt_status_seen <status line>: what every status read does besides being
 # answered (bt_cmd calls it). With BT_POLL_LOG set, a line of numbers goes
 # there: BT_POLL_LABEL (the scenario), the host's time of the answer, and tx,
-# sent, played, sco_seen, sched_gap and fail_link ("-" where the board prints
-# none). The first voice_fail other than none or never (an audio link the
-# board could not take, as when the Mac opens an mSBC link whose interval
-# does not carry a whole fraction of a 60-byte packet, or whose MTU cannot
-# hold that part) goes to BT_STATUS_PROBLEM with the link's
-# fail_link (bt_voice_fail_text), and the highest sco_seen
-# to BT_SCO_SEEN_MAX; bt_link_problem reads both.
+# sent, played, sco_seen, sco_link, sched_gap and fail_link ("-" where the
+# board prints none). sco_link is the last audio link the board saw at that
+# read (`none` while a new one's parameters are not read yet), 7.5 ms or
+# 3.75 ms; on a 3.75 ms mSBC link the board sends each packet in two halves,
+# and tx counts halves (CVSD sends whole chunks at any interval). The first
+# voice_fail other than none or never (an audio link the board could not
+# take, as when the Mac opens an mSBC link whose interval does not carry a
+# whole fraction of a 60-byte packet, or whose MTU cannot hold that part)
+# goes to BT_STATUS_PROBLEM with the link's fail_link (bt_voice_fail_text),
+# and the highest sco_seen to BT_SCO_SEEN_MAX; bt_link_problem reads both.
 # shellcheck disable=SC2034 # BT_STATUS_PROBLEM and BT_SCO_SEEN_MAX are read by bt_link_problem
 bt_status_seen() {
     local line="$1" vf sco k
     if [ -n "${BT_POLL_LOG:-}" ]; then
         {
             printf '%s %s' "${BT_POLL_LABEL:--}" "${BT_ANSWERED_AT:-?}"
-            for k in tx sent played sco_seen sched_gap fail_link; do
+            for k in tx sent played sco_seen sco_link sched_gap fail_link; do
                 printf ' %s=%s' "$k" "$(bt_status_field "$line" "$k" || echo -)"
             done
             echo

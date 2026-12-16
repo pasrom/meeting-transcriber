@@ -263,7 +263,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/e2e-bt-headset.XXXXXX")"
 EVIDENCE="${E2E_BT_ARTIFACT_DIR:-$TMP/evidence}"
 mkdir -p "$EVIDENCE"
 # Every status read, as numbers: the scenario, the host's time, tx, sent,
-# played, sco_seen, sched_gap (bt_status_seen).
+# played, sco_seen, sco_link, sched_gap, fail_link (bt_status_seen).
 # shellcheck disable=SC2034 # read by bt_status_seen
 {
     BT_POLL_LOG="$EVIDENCE/status-polls.txt" BT_POLL_LABEL=preflight

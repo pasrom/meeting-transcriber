@@ -516,7 +516,7 @@ unset -f start_clip_recording await_clip_end record await_mic_track assert_track
 # --- every status read: logged, and the audio link watched ---------------------------
 
 # Each status read is logged as numbers only: the scenario, the host's time
-# of the answer, and the board's counters.
+# of the answer, the board's counters and the link they count on (sco_link).
 # shellcheck disable=SC2034 # read by bt_status_seen
 {
     BT_POLL_LOG="$TMP/polls" BT_POLL_LABEL=gap
@@ -524,13 +524,21 @@ unset -f start_clip_recording await_clip_end record await_mic_track assert_track
 rm -f "$TMP/polls"; clock 100.5
 replies "cmd: ok status"$'\n'"$(with_gap "$(status_with 300 0)" armed@2199)"
 bt_cmd status 2>/dev/null
-[ "$(cat "$TMP/polls")" = "gap 100.5 tx=0 sent=300 played=0 sco_seen=1 sched_gap=armed@2199 fail_link=none" ] \
+[ "$(cat "$TMP/polls")" = "gap 100.5 tx=0 sent=300 played=0 sco_seen=1 sco_link=esco/7500/255 sched_gap=armed@2199 fail_link=none" ] \
     && ok every_status_read_is_logged || bad every_status_read_is_logged "$(cat "$TMP/polls" 2>/dev/null)"
 # A field the board does not print shows as "-".
 rm -f "$TMP/polls"; BT_ANSWERED_AT=101.0
 bt_status_seen "$STATUS_LINE"
-[ "$(cat "$TMP/polls")" = "gap 101.0 tx=0 sent=0 played=- sco_seen=- sched_gap=- fail_link=-" ] \
+[ "$(cat "$TMP/polls")" = "gap 101.0 tx=0 sent=0 played=- sco_seen=- sco_link=- sched_gap=- fail_link=-" ] \
     && ok status_log_marks_missing_fields || bad status_log_marks_missing_fields "$(cat "$TMP/polls")"
+# A recording on a 3.75 ms mSBC link (HFP T1), where tx counts half packets
+# (300 clip frames played and sent, 600 halves): the poll names that link,
+# and the link raises no problem without a voice_fail.
+rm -f "$TMP/polls"; BT_ANSWERED_AT=102.0 BT_STATUS_PROBLEM=""
+bt_status_seen "$(with_gap "$(status_with 300 0)" none | sed 's|sco_link=esco/7500/255|sco_link=esco/3750/255|; s/ tx=0 / tx=600 /; s/ played=0 / played=300 /')"
+[ "$(cat "$TMP/polls")" = "gap 102.0 tx=600 sent=300 played=300 sco_seen=1 sco_link=esco/3750/255 sched_gap=none fail_link=none" ] \
+    && [ -z "$BT_STATUS_PROBLEM" ] \
+    && ok status_log_names_a_3_75_ms_link || bad status_log_names_a_3_75_ms_link "$(cat "$TMP/polls") problem=$BT_STATUS_PROBLEM"
 unset BT_POLL_LOG
 
 # The watch starts from a status of its own: its link count is the base.
