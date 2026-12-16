@@ -34,44 +34,23 @@ final class AppAudioCaptureSessionOwnershipTests: XCTestCase {
         }
     }
 
-    /// A scripted attempt: hands back a session with the given tap id, and can be
-    /// made to block until released so a stop or a deadline lands mid-flight.
-    private final class Attempt: @unchecked Sendable {
-        private let gate = DispatchSemaphore(value: 0)
-        let entered = XCTestExpectation(description: "attempt is inside the HAL")
-
-        var shouldWedge = false
-        var tapIDs: [AudioObjectID] = []
-        private let spy: HALSpy
-        private let lock = NSLock()
-        private var index = 0
-
-        init(spy: HALSpy) {
-            self.spy = spy
-        }
-
-        func release() {
-            gate.signal()
-        }
-
-        func run() -> AppTapSession? {
-            lock.lock()
-            let id = index < tapIDs.count ? tapIDs[index] : AudioObjectID(99)
-            index += 1
-            lock.unlock()
-            if shouldWedge {
-                entered.fulfill()
-                gate.wait()
-            }
+    /// A scripted attempt that hands back a session with the next of
+    /// `tapIDs`, and can be made to block until released so a stop or a
+    /// deadline lands mid-flight.
+    private func makeAttempt(spy: HALSpy, tapIDs: [AudioObjectID]) -> ScriptedAppAttempt {
+        let attempt = ScriptedAppAttempt()
+        attempt.build = { attemptsBefore in
+            let id = attemptsBefore < tapIDs.count ? tapIDs[attemptsBefore] : AudioObjectID(99)
             let session = AppTapSession(tapID: id, hal: spy.operations()) {}
             session.attach(aggregateID: id &+ 100, resolvedSampleRate: 48000)
             return session
         }
+        return attempt
     }
 
-    private func makeCapture(_ attempt: Attempt) -> AppAudioCapture {
+    private func makeCapture(_ attempt: ScriptedAppAttempt) -> AppAudioCapture {
         AppAudioCapture(pids: [1], outputFileDescriptor: FileHandle.nullDevice.fileDescriptor) {
-            attempt.run()
+            try attempt.run()
         }
     }
 
@@ -79,8 +58,7 @@ final class AppAudioCaptureSessionOwnershipTests: XCTestCase {
 
     func testARestartThatSucceedsAfterAGiveUpDestroysWhatItBuiltAndNothingElse() throws {
         let spy = HALSpy()
-        let attempt = Attempt(spy: spy)
-        attempt.tapIDs = [1, 2] // 1 is adopted by start(), 2 is the late attempt
+        let attempt = makeAttempt(spy: spy, tapIDs: [1, 2]) // 1 is adopted by start(), 2 is the late attempt
         let capture = makeCapture(attempt)
 
         let gaveUp = expectation(description: "give-up reported")
@@ -113,8 +91,7 @@ final class AppAudioCaptureSessionOwnershipTests: XCTestCase {
 
     func testACleanRestartInstallsTheSessionTheAttemptReturned() throws {
         let spy = HALSpy()
-        let attempt = Attempt(spy: spy)
-        attempt.tapIDs = [1, 2]
+        let attempt = makeAttempt(spy: spy, tapIDs: [1, 2])
         let capture = makeCapture(attempt)
 
         try capture.start()
