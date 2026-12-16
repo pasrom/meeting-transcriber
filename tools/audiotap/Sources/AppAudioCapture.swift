@@ -82,23 +82,6 @@ public class AppAudioCapture: @unchecked Sendable {
     /// poll, hence lock-backed. See `AppNoiseFloorSensor`.
     let noiseFloorSensor = OSAllocatedUnfairLock(initialState: AppNoiseFloorSensor())
 
-    var carriesOnlyNoiseFloor: Bool {
-        noiseFloorSensor.withLock { $0.isFloorOnly }
-    }
-
-    /// Returns the instantaneous app-audio level in dBFS, decayed to -120 if
-    /// no buffer arrived in the last 0.5 seconds (e.g. tap died, device
-    /// unplugged) — without that, a stale reading would look like live audio.
-    public var currentLevelDBFS: Double {
-        levelPublisher.currentLevelDBFS
-    }
-
-    /// See `ChannelSignalAges`: the level alone folds "no buffers", "buffers of
-    /// zeroes" and "a real but very quiet buffer" into one number.
-    public var currentSignalAges: ChannelSignalAges {
-        levelPublisher.currentSignalAges
-    }
-
     /// CoreAudio property address for default output device changes.
     var defaultOutputAddress = AudioObjectPropertyAddress(
         mSelector: kAudioHardwarePropertyDefaultOutputDevice,
