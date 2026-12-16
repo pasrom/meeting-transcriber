@@ -1076,3 +1076,16 @@ bt_mic_give_up_check() {
     local verdict
     verdict="$(mic_give_up_verdict "$2")" || fail "[$1] $verdict"
 }
+
+# bt_redact_app_state: a /state answer on stdin, the lane's evidence copy of
+# it on stdout, built from an allowlist as e2e_redact_state does (the evidence
+# is uploaded from CI): the app's watch state, its channel health (the
+# microphone, app and recording keys, and the capture event log by the same
+# definition e2e_redact_state uses, so device fields are tokens or null), and
+# the titles and times of its notices. No log text, no device names or ids.
+bt_redact_app_state() {
+    jq "$E2E_CAPTURE_EVENTS_JQ"'
+        {watchState, channelHealth: ((.channelHealth // {}) as $h
+            | ($h | with_entries(select(.key | test("^(mic|app|recording)")))) + ($h | capture_events)),
+         notifications: [(.notifications // [])[] | {title, postedAt, posted}]}'
+}
