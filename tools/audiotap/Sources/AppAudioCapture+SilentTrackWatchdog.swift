@@ -237,6 +237,7 @@ extension AppAudioCapture {
             return
         }
         let number = silentTrackDiagnostics.watchdogRebuildStarted(now: watchdogNow)
+        eventLog.record(.app, .restart(.silentTrackWatchdogRebuild))
         logger.info(
             "App audio watchdog: rebuilding the tap on the current output device (rebuild \(number ?? 0, privacy: .public))",
         )

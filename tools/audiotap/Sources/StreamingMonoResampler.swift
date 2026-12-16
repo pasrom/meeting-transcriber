@@ -27,7 +27,8 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 final class StreamingMonoResampler {
     private let outputFormat: AVAudioFormat
     private var converter: AVAudioConverter?
-    private var inputRate = 0
+    /// The rate the converter was last built for, 0 before the first buffer.
+    private(set) var inputRate = 0
 
     init?(targetRate: Int) {
         guard targetRate > 0, let output = AVAudioFormat(

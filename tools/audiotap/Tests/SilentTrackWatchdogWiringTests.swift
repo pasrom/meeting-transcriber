@@ -58,6 +58,18 @@ final class SilentTrackWatchdogWiringTests: XCTestCase {
         XCTAssertEqual(rig.capture.silentTrackDiagnostics.watchdogCounters?.rebuilds, 1)
     }
 
+    /// The rebuild is recorded in the capture event log as a restart with
+    /// the watchdog as its reason (issue #1108).
+    func testAWatchdogRebuildIsRecordedAsARestartForThatReason() throws {
+        let rig = try startedRig()
+        defer { rig.capture.stop() }
+
+        rig.capture.evaluateSilentTrackWatchdog(ages: ages(energy: 61), now: 1000, processes: processes)
+        wait(for: [rig.attempts.expectation(reaching: 2)], timeout: RestartArbiter.attemptTimeout + 5)
+
+        XCTAssertEqual(rig.capture.eventLog.snapshot().events.map(\.detail), [.restart(.silentTrackWatchdogRebuild)])
+    }
+
     func testAZeroRunWithNothingRenderingRebuildsNothing() throws {
         let rig = try startedRig(running: false)
         defer { rig.capture.stop() }
@@ -373,6 +385,7 @@ final class SilentTrackWatchdogWiringTests: XCTestCase {
                 ),
                 fileDescriptor: FileHandle.nullDevice.fileDescriptor,
                 attemptBody: nil,
+                eventLog: CaptureEventLog(),
             )
         }
         XCTAssertNotNil(capture(true).silentTrackDiagnostics.watchdogCounters)
@@ -402,7 +415,7 @@ final class SilentTrackWatchdogWiringTests: XCTestCase {
         let session = AudioCaptureSession(configuration)
         let sessionCapture = AudioCaptureSession.makeAppCapture(
             configuration, fileDescriptor: FileHandle.nullDevice.fileDescriptor,
-            attemptBody: session.appAttemptBody,
+            attemptBody: session.appAttemptBody, eventLog: CaptureEventLog(),
         )
         XCTAssertTrue(sessionCapture.listensForOutputDeviceChanges, "the session's capture")
 

@@ -33,10 +33,14 @@ public class AudioCaptureSession {
     let appAttemptBody: (() throws -> AppTapSession?)?
     let micSessionFactory: (() -> any MicEngineSessionProviding)?
     let micHandlerFactory: ((URL, CaptureEventLog) -> MicCaptureHandler)?
+    /// Builds the app capture from the descriptor and the session's log:
+    /// `productionAppCapture` unless a test hands in its own, which can wrap
+    /// that same closure to see the capture it builds.
+    private let appCaptureFactory: (Int32, CaptureEventLog) -> AppAudioCapture
 
     /// What both channels did during this recording (issue #1108). Its
     /// clock starts at `start()`, which opens it (`begin()`).
-    let eventLog = CaptureEventLog()
+    private let eventLog = CaptureEventLog()
 
     private var appCapture: AppAudioCapture?
     private var micCapture: MicCaptureHandler?
@@ -102,11 +106,14 @@ public class AudioCaptureSession {
         appAttemptBody: (() throws -> AppTapSession?)?,
         micSessionFactory: (() -> any MicEngineSessionProviding)?,
         micHandlerFactory: ((URL, CaptureEventLog) -> MicCaptureHandler)? = nil,
+        appCaptureFactory: ((Int32, CaptureEventLog) -> AppAudioCapture)? = nil,
     ) {
         config = configuration
         self.appAttemptBody = appAttemptBody
         self.micSessionFactory = micSessionFactory
         self.micHandlerFactory = micHandlerFactory
+        self.appCaptureFactory = appCaptureFactory
+            ?? Self.productionAppCapture(configuration, attemptBody: appAttemptBody)
     }
 
     /// Start capturing app audio, mic audio, or both — whichever output URLs
@@ -294,7 +301,14 @@ public class AudioCaptureSession {
     private func startAppCapture(writingTo handle: FileHandle?) throws {
         guard let handle else { return }
 
-        let capture = Self.makeAppCapture(config, fileDescriptor: handle.fileDescriptor, attemptBody: appAttemptBody)
+        let capture = appCaptureFactory(handle.fileDescriptor, eventLog)
+        // Only for a capture that follows the system default output; one on a
+        // stand-in tap reads nothing of the host. Through the capture's own
+        // seam and the recording's guard: after a microphone first start that
+        // timed out, its thread may still be in coreaudiod (issue #588).
+        if capture.followsDefaultOutput {
+            eventLog.noteCurrentDevice(.app, readingUID: capture.readDefaultOutputUID)
+        }
         try capture.start()
         appFileHandle = handle
         capture.onGiveUp = { [weak self] in self?.appCaptureGaveUp = true }
@@ -311,6 +325,7 @@ public class AudioCaptureSession {
         _ config: AudioCaptureConfiguration,
         fileDescriptor: Int32,
         attemptBody: (() throws -> AppTapSession?)?,
+        eventLog: CaptureEventLog,
     ) -> AppAudioCapture {
         AppAudioCapture(
             pids: config.pids,
@@ -322,7 +337,17 @@ public class AudioCaptureSession {
             attemptBody: attemptBody,
             droppedHelpers: config.droppedHelpers,
             silentTrackWatchdog: config.silentTrackWatchdog,
+            eventLog: eventLog,
         )
+    }
+
+    /// The app capture a session builds by default: `makeAppCapture` on the
+    /// log the session hands in.
+    static func productionAppCapture(
+        _ config: AudioCaptureConfiguration,
+        attemptBody: (() throws -> AppTapSession?)?,
+    ) -> (Int32, CaptureEventLog) -> AppAudioCapture {
+        { fd, eventLog in makeAppCapture(config, fileDescriptor: fd, attemptBody: attemptBody, eventLog: eventLog) }
     }
 
     /// The microphone handler a configuration describes, with the real engine
