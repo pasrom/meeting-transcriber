@@ -58,6 +58,12 @@ public class AudioCaptureSession {
     /// still news is decided by the fault monitor that reads it, not here.
     public private(set) var appSilentTrackWatchdogGaveUp = false
 
+    /// Set when the microphone's delivery watch stopped rebuilding an engine
+    /// whose buffers still show it delivering wrong, from another device or
+    /// at another rate (issue #1107). Not terminal: the microphone still
+    /// records. Never cleared, like `appSilentTrackWatchdogGaveUp`.
+    public private(set) var micDeliveryUnrecovered = false
+
     /// Whether the microphone is released for lack of audio, and how often it
     /// was: it went without a buffer for the whole budget across restarts and
     /// rebuilds (issues #724, #706). Not terminal like a give-up, so it clears
@@ -248,6 +254,7 @@ public class AudioCaptureSession {
             }
             mic.onStall = { [weak self] details in self?.micCaptureStall.noteStalled(details) }
             mic.onResume = { [weak self] in self?.micCaptureStall.noteResumed() }
+            mic.onDeliveryUnrecovered = { [weak self] in self?.micDeliveryUnrecovered = true }
         } catch {
             // `MicCaptureHandler` creates its WAV part-way through starting, so
             // a failure can leave one behind.

@@ -8,6 +8,8 @@ struct MicEngineStart {
     let sampleRate: Double
     /// `MicRawArrayDetector.matches` for this session's format and device.
     let onRawArray: Bool
+    /// What the session's tap block reports its buffers to (issue #1107).
+    let deliveryMonitor: MicDeliveryMonitor
 }
 
 /// The raw-array state and the unconditional diagnostics of a session that
@@ -31,6 +33,7 @@ extension MicCaptureHandler {
     /// the live reading.
     func noteAdopted(_ started: MicEngineStart) {
         rawArrayCurrent.withLock { $0 = started.onRawArray }
+        progress.delivery.monitor = started.deliveryMonitor
     }
 
     /// Wherever the session in use is torn down while the recording goes on:
@@ -40,6 +43,7 @@ extension MicCaptureHandler {
     /// the recording is over and its session object is dropped with it.
     func noteSessionReleased() {
         rawArrayCurrent.withLock { $0 = false }
+        progress.delivery.monitor = nil
     }
 
     /// From a raw-array session's tap block, once its first

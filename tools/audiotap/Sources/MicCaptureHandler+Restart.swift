@@ -23,9 +23,10 @@ extension MicCaptureHandler {
     /// system input changing. Only that ends a storm (below): a switch of the
     /// input is the user acting, often on a notification, and always gets its
     /// restart.
-    func handleDeviceChange(fromConfigurationChange: Bool = false) {
+    @discardableResult
+    func handleDeviceChange(fromConfigurationChange: Bool = false) -> Bool {
         let isDeviceAvailable = selectedDeviceUID
-            .map { deviceIDForUID($0) != kAudioObjectUnknown } ?? false
+            .map { startSeams.resolveDeviceID($0) != kAudioObjectUnknown } ?? false
         // A capture that stalled for lack of audio released its engine and is
         // waiting for exactly this: a new device is the one thing that may
         // bring it back (see `+Progress`).
@@ -33,15 +34,15 @@ extension MicCaptureHandler {
         // Only a change of the input revives. A configuration change cannot
         // reach a stalled capture through its observer, which the stall
         // removed, and if one ever did it would be the storm it stalled for.
-        if stalled, fromConfigurationChange { return }
-        guard !stalled || mayRevive else { return }
+        if stalled, fromConfigurationChange { return false }
+        guard !stalled || mayRevive else { return false }
         // A storm is ended here, at its next restart, once it has gone the
         // whole budget without audio, rather than at the adoption before:
         // that engine gets its first deadline, and a storm that settles just
         // past the budget keeps the engine it settled on.
         if fromConfigurationChange, !stalled, isRecording, isSilentPastBudget {
             stallSilentCapture()
-            return
+            return false
         }
         let action = MicRestartPolicy.decideRestart(
             isRecording: isRecording || stalled,
@@ -51,12 +52,13 @@ extension MicCaptureHandler {
             selectedDeviceUID: selectedDeviceUID,
             isSelectedDeviceAvailable: isDeviceAvailable,
         )
-        guard case let .restart(deviceUID) = action else { return }
+        guard case let .restart(deviceUID) = action else { return false }
         guard case let .launchAttempt(generation) = arbiter.withLock({ $0.handle(.deviceChanged) })
-        else { return }
+        else { return false }
         if stalled { noteRevival() }
         // A stalled capture's engine was released when it stalled.
         launchRestartAttempt(deviceUID: deviceUID, generation: generation, outgoingReleased: stalled)
+        return true
     }
 
     /// Runs one restart attempt off the main queue, which arms a deadline for
@@ -66,8 +68,16 @@ extension MicCaptureHandler {
     /// loop forever inside AVFAudio and cannot be cancelled, so the only way to
     /// find out is to stop waiting. `CaptureRestartRetryPolicy` still governs
     /// attempts that come back with an error; it never sees one that hangs.
-    func launchRestartAttempt(deviceUID: String?, generation: Int, outgoingReleased: Bool = false) {
-        if deviceUID == nil, let uid = selectedDeviceUID {
+    ///
+    /// `asDeliveryFallback` marks the delivery watch's bring-up on the default
+    /// (`+Delivery`), so that a retry of it, which goes back to the configured
+    /// device, says so.
+    func launchRestartAttempt(
+        deviceUID: String?, generation: Int, outgoingReleased: Bool = false, asDeliveryFallback: Bool = false,
+    ) {
+        // Only when the device is in fact gone: the delivery watch's fallback
+        // (`+Delivery`) also aims at the default with the device present.
+        if deviceUID == nil, let uid = selectedDeviceUID, startSeams.resolveDeviceID(uid) == kAudioObjectUnknown {
             logger.warning("Mic: selected device '\(uid)' no longer available, falling back to system default")
         }
 
@@ -88,14 +98,14 @@ extension MicCaptureHandler {
         anchorTimelineIfNothingDelivered()
 
         restartQueue.async { [weak self] in
-            self?.runRestartAttempt(deviceUID: deviceUID, generation: generation)
+            self?.runRestartAttempt(deviceUID: deviceUID, generation: generation, asDeliveryFallback: asDeliveryFallback)
         }
     }
 
     /// Builds a fresh session and brings it up. Everything it produces stays
     /// local until the arbiter agrees this attempt is still the current one, so
     /// an attempt that returns after its deadline cannot adopt anything.
-    private func runRestartAttempt(deviceUID: String?, generation: Int) {
+    private func runRestartAttempt(deviceUID: String?, generation: Int, asDeliveryFallback: Bool) {
         writePendingTimelineBridge(generation: generation)
         // A stop while the bridge was written ended it at the next chunk, and
         // nothing after it may open a microphone the recording no longer
@@ -150,7 +160,7 @@ extension MicCaptureHandler {
             )
             candidate.teardown()
             DispatchQueue.main.async { [weak self] in
-                self?.scheduleRestartRetry(deviceUID: deviceUID)
+                self?.scheduleRestartRetry(deviceUID: deviceUID, asDeliveryFallback: asDeliveryFallback)
             }
 
         default:
@@ -275,7 +285,7 @@ extension MicCaptureHandler {
     /// No `isRecording` guard anywhere in here: during the backoff the phase is
     /// `.backingOff`, so capture is deliberately not "running". The arbiter is the
     /// guard, and it answers `.ignore` for both events once the session is sealed.
-    private func scheduleRestartRetry(deviceUID: String?) {
+    private func scheduleRestartRetry(deviceUID: String?, asDeliveryFallback: Bool) {
         switch restartRetryAction() {
         case .giveUp:
             let outcome = arbiter.withLock { $0.handle(.retryBudgetExhausted) }
@@ -312,9 +322,17 @@ extension MicCaptureHandler {
                 // when the backoff started: a device change during the backoff is
                 // ignored by design, so this is where a newer reality is picked up.
                 // The attempt that failed already released the session, or the
-                // stall did before a revival.
+                // stall did before a revival. A fallback to the default that
+                // failed goes back to the configured device, so the recording
+                // keeps a microphone track: retried on the default, a default
+                // that cannot come up would spend the whole retry schedule and
+                // give the track up, where without the fallback it was kept.
+                let target = self.currentRestartTarget()
+                if asDeliveryFallback, target != nil {
+                    logger.info("Mic: the system default input did not come up; going back to the configured microphone")
+                }
                 self.launchRestartAttempt(
-                    deviceUID: self.currentRestartTarget() ?? deviceUID,
+                    deviceUID: target ?? deviceUID,
                     generation: generation,
                     outgoingReleased: true,
                 )
@@ -325,7 +343,7 @@ extension MicCaptureHandler {
     /// The device a restart should aim at right now, or nil to take the default.
     func currentRestartTarget() -> String? {
         guard let uid = selectedDeviceUID else { return nil }
-        return deviceIDForUID(uid) != kAudioObjectUnknown ? uid : nil
+        return startSeams.resolveDeviceID(uid) != kAudioObjectUnknown ? uid : nil
     }
 }
 

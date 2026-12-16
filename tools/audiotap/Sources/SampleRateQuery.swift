@@ -181,13 +181,18 @@ public enum SampleRateQuery {
         guard measured.isFinite, measured > 0, measured <= Double(maxPlausibleRate) else {
             return nil
         }
-        if current > 0, abs(measured - Double(current)) <= Double(current) * rateTolerance {
+        if current > 0, matches(measured: measured, rate: current) {
             return nil
         }
         let snapped = snapToStandardRate(Int(measured.rounded()))
         guard snapped != current, snapped > 0 else { return nil }
-        guard abs(measured - Double(snapped)) <= Double(snapped) * rateTolerance else { return nil }
+        guard matches(measured: measured, rate: snapped) else { return nil }
         return snapped
+    }
+
+    /// Whether a measured rate is `rate` within `rateTolerance`.
+    static func matches(measured: Double, rate: Int) -> Bool {
+        abs(measured - Double(rate)) <= Double(rate) * rateTolerance
     }
 
     /// Infer sample rate from raw PCM file size and known recording duration.

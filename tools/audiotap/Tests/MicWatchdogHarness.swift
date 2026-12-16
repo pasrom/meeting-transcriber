@@ -18,6 +18,8 @@ final class MicWatchdogHarness {
     private(set) var stallDetails: [MicStallDetails] = []
     private(set) var resumes = 0
     private(set) var gaveUp = 0
+    /// How often the delivery watch said it could not put the engine right.
+    private(set) var deliveryUnrecovered = 0
     private(set) var started: TimeInterval = 0
     private(set) var url: URL?
 
@@ -37,6 +39,8 @@ final class MicWatchdogHarness {
     func makeHandler(
         debugFault: DebugTapFault? = nil,
         beforeBridgeChunk: @escaping @Sendable () -> Void = {},
+        deviceUID: String? = nil,
+        resolveDeviceID: (@Sendable (String) -> AudioDeviceID)? = nil,
     ) throws -> MicCaptureHandler {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("progress-\(UUID().uuidString).wav")
@@ -50,6 +54,7 @@ final class MicWatchdogHarness {
             scheduleOnMain: clock.scheduler, clock: clock.reading,
         )
         handler.bridgeGate.beforeChunk = beforeBridgeChunk
+        if let resolveDeviceID { handler.startSeams.resolveDeviceID = resolveDeviceID }
         handler.onStall = { [weak self] details in
             guard let self else { return }
             stalls.append(clock.now - started)
@@ -57,8 +62,9 @@ final class MicWatchdogHarness {
         }
         handler.onResume = { [weak self] in self?.resumes += 1 }
         handler.onGiveUp = { [weak self] in self?.gaveUp += 1 }
+        handler.onDeliveryUnrecovered = { [weak self] in self?.deliveryUnrecovered += 1 }
         started = clock.now
-        try handler.start()
+        try handler.start(deviceUID: deviceUID)
         return handler
     }
 

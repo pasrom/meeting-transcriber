@@ -34,6 +34,8 @@ struct MicProgressState {
     /// Revivals since the capture last delivered; see
     /// `MicCaptureProgressPolicy.maxRevivalsWithoutAudio`.
     var revivalsWithoutAudio = 0
+    /// The delivery watch's state for this recording; see `+Delivery`.
+    var delivery = MicDeliveryWatch()
 }
 
 /// What a stall can say about itself, which decides what the user is told:
@@ -74,6 +76,10 @@ struct MicEpochHandover {
 /// buffer for the whole budget, across however many restarts and rebuilds, it
 /// stalls: the engine is released, the file is kept, the user is told, and a
 /// device change may start it again.
+///
+/// A buffer is progress whatever it holds, so a check that finds the epoch
+/// delivered also judges what was delivered: the rate and runs of exact zeros
+/// (issue #1107, see `+Delivery`).
 ///
 /// Rebuilds go through the `RestartArbiter` like every other restart, because
 /// the attempt they could race may be wedged inside AVFAudio (issue #588), and
@@ -155,6 +161,7 @@ extension MicCaptureHandler {
         case .healthy:
             noteDelivery()
             armProgressWatchdog(from: mach_absolute_time())
+            judgeDelivery()
 
         case .waiting:
             // Reachable only if the timer fired early. Wait out the rest rather

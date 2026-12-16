@@ -80,6 +80,10 @@ class DualSourceRecorder: RecordingProvider {
         captureSession?.appSilentTrackWatchdogGaveUp ?? false
     }
 
+    var micDeliveryUnrecovered: Bool {
+        captureSession?.micDeliveryUnrecovered ?? false
+    }
+
     var appCarriesOnlyNoiseFloor: Bool {
         captureSession?.appCarriesOnlyNoiseFloor ?? false
     }

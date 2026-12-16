@@ -28,8 +28,9 @@
 
             /// The capture fault reported for each channel in this recording:
             /// "noBuffers", "digitalSilence", "gaveUp", "rebuildsExhausted"
-            /// and "noiseFloor" (the app channel only), "stalled" (the
-            /// microphone only), or absent when the channel is fine.
+            /// and "noiseFloor" (the app channel only), "stalled" and
+            /// "deliveryUnrecovered" (the microphone only), or absent when
+            /// the channel is fine.
             /// Distinct from `micSilent` / `appSilent`, which say only that
             /// one channel is quieter than the other and are true of a muted
             /// microphone, a quiet room and a dead tap alike.
