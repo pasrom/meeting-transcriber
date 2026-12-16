@@ -295,6 +295,7 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `LiveTranscriptFile.swift` | Opt-in, append-only JSON Lines file of one recording's finalized live captions, for a local tool to follow (see `architecture/transcription.md`) |
 | `LiveTranscriptEnds.swift` | Live transcript ends still waiting for their events, and the caption flushes that start them, for a quit to wait for and the exit to finish |
 | `LiveTranscriptionCoordinator.swift` | `@Observable` coordinator: builds + arms `LiveTranscriptionController`, feeds `LiveCaptionsState` |
+| `SerialWorkQueue.swift` | Main-actor jobs run one after another; the coordinator queues a recording's caption reset there when it starts without waiting for standalone captions' flush |
 | `StandaloneCaptionsController.swift` | Live captions without a recording: a live-only capture of one chosen app, handed to a recording and back (see `architecture/transcription.md`) |
 | `StandaloneCaptionsController+Health.swift` | Reader observation, session give-up / raw-array health polling, and app-PID/name lookups for `StandaloneCaptionsController` (type-body cap) |
 | `StandaloneCaptionsMenuItem.swift` | The menu's standalone-captions item and status line, from plain values |
