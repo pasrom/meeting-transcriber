@@ -44,7 +44,7 @@ extension FluidDiarizer {
     /// recording through it, and extracts WeSpeaker embeddings the same way
     /// Sortformer mode does so speaker naming and recognition work unchanged.
     ///
-    /// `numSpeakers` is not honoured, as in Sortformer mode: the model decides
+    /// The speaker range is not honoured, as in Sortformer mode: the model decides
     /// the count itself and has no parameter for it. Its cap is the
     /// checkpoint's eight output slots, which `DiarizerMode.speakerCap` keeps
     /// the Settings and re-run steppers within.
@@ -54,10 +54,10 @@ extension FluidDiarizer {
     /// `FluidDiarizer+NemotronModelLoad.swift` needs the downloaded model.
     /// The real model runs in `FluidDiarizerQualityTests` and
     /// `SortformerEmbeddingsE2ETests` under `RUN_QUALITY_TESTS=1`.
-    func runNemotron(audioPath: URL, numSpeakers: Int?) async throws -> MeetingTranscriber.DiarizationResult {
-        if let numSpeakers, numSpeakers > 0 {
+    func runNemotron(audioPath: URL, speakers: SpeakerCountRange) async throws -> MeetingTranscriber.DiarizationResult {
+        if !speakers.isAuto {
             nemotronLogger.info(
-                "Nemotron 3 counts speakers itself; requested count \(numSpeakers, privacy: .public) is not applied",
+                "Nemotron 3 counts speakers itself; requested range min=\(speakers.min ?? 0, privacy: .public) max=\(speakers.max ?? 0, privacy: .public) is not applied",
             )
         }
         // Decode first: an unreadable file then fails before a first run

@@ -39,7 +39,7 @@ final class NamingSidecarFolderTests: XCTestCase {
         try Data([0]).write(to: newestMix)
 
         let refusal = arrangement.session.completeSpeakerNaming(
-            jobID: arrangement.job.id, result: .rerun(2), source: .dialog,
+            jobID: arrangement.job.id, result: .rerun(.exactly(2)), source: .dialog,
         )
         await waitForRerun(arrangement)
 
@@ -80,7 +80,7 @@ final class NamingSidecarFolderTests: XCTestCase {
         try Data([0]).write(to: blocker.appendingPathComponent("keep"))
 
         arrangement.session.completeSpeakerNaming(
-            jobID: arrangement.job.id, result: .rerun(2), source: .dialog,
+            jobID: arrangement.job.id, result: .rerun(.exactly(2)), source: .dialog,
         )
         await waitForRerun(arrangement)
 
@@ -104,7 +104,7 @@ final class NamingSidecarFolderTests: XCTestCase {
         try Data([0]).write(to: sidecar(SpeakerNamingStore.mixSuffix, in: arrangement.newest))
 
         arrangement.session.completeSpeakerNaming(
-            jobID: arrangement.job.id, result: .rerun(2), source: .dialog,
+            jobID: arrangement.job.id, result: .rerun(.exactly(2)), source: .dialog,
         )
         await waitForRerun(arrangement)
 

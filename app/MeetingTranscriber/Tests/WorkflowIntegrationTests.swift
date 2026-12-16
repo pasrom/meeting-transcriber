@@ -744,7 +744,7 @@ final class WorkflowIntegrationTests: XCTestCase {
         var callCount = 0
         h.queue.speakerNamingHandler = { _ in
             callCount += 1
-            return callCount == 1 ? .rerun(3) : .confirmed(["SPEAKER_00": "Alice"])
+            return callCount == 1 ? .rerun(.exactly(3)) : .confirmed(["SPEAKER_00": "Alice"])
         }
 
         let job = makeJob(audioPath: h.audioPath)
@@ -1966,7 +1966,7 @@ final class WorkflowIntegrationTests: XCTestCase {
         var callCount = 0
         h.queue.speakerNamingHandler = { _ in
             callCount += 1
-            return callCount == 1 ? .rerun(2) : .skipped
+            return callCount == 1 ? .rerun(.exactly(2)) : .skipped
         }
         let pair = try writeDedupPair(tmpDir.appendingPathComponent("dedup-late"), bleed: true)
 

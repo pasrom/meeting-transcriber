@@ -146,11 +146,11 @@ final class SpeakerNamingSession {
             delegate?.updateJobState(id: jobID, to: .generatingProtocol)
             startLateWork(jobID: jobID) { await self.reapplySpeakerNames(jobID: jobID, mapping: userMapping) }
 
-        case let .rerun(count):
-            return startRerun(jobID: jobID, speakerCount: count, mode: nil)
+        case let .rerun(speakers):
+            return startRerun(jobID: jobID, speakers: speakers, mode: nil)
 
-        case let .rerunWithMode(mode, count):
-            return startRerun(jobID: jobID, speakerCount: count, mode: mode)
+        case let .rerunWithMode(mode, speakers):
+            return startRerun(jobID: jobID, speakers: speakers, mode: mode)
 
         case .skipped:
             recordRecognition(

@@ -31,7 +31,7 @@ final class LateRerunCancelTests: XCTestCase {
 
         // A goes back to diarizing on its own task and parks there.
         diarizer.parkNextRun()
-        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(2))
+        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(.exactly(2)))
         await waitFor { await diarizer.gate.hasWaiter }
         XCTAssertEqual(queue.jobs.first { $0.id == fixture.jobA }?.state, .diarizing, "test premise")
 
@@ -62,7 +62,7 @@ final class LateRerunCancelTests: XCTestCase {
         let queue = fixture.queue, diarizer = fixture.diarizer
 
         diarizer.parkNextRun()
-        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(2))
+        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(.exactly(2)))
         await waitFor { await diarizer.gate.hasWaiter }
 
         queue.cancelJob(id: fixture.jobA)
@@ -168,7 +168,7 @@ final class LateRerunCancelTests: XCTestCase {
         XCTAssertFalse(namingSidecars().isEmpty, "test premise: the first run wrote a naming sidecar")
 
         diarizer.parkNextRun()
-        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(2))
+        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(.exactly(2)))
         await waitFor { await diarizer.gate.hasWaiter }
         // Taken before the cancel, which drops them from the session's record.
         let rerun = try XCTUnwrap(queue.naming.lateWork[fixture.jobA]?.values, "test premise: re-run is tracked")
@@ -204,7 +204,7 @@ final class LateRerunCancelTests: XCTestCase {
         let run = Task {
             try await queue.runDualTrackDiarization(
                 diarizeProcess: diarizer, tracks: tracks,
-                speakerCount: nil, title: "Cancelled", jobID: UUID(),
+                speakers: .auto, title: "Cancelled", jobID: UUID(),
             )
         }
         run.cancel()
@@ -234,7 +234,7 @@ final class LateRerunCancelTests: XCTestCase {
         let result = await Task {
             try await queue.runDualTrackDiarization(
                 diarizeProcess: diarizer, tracks: tracks,
-                speakerCount: nil, title: "Cancelled", jobID: UUID(),
+                speakers: .auto, title: "Cancelled", jobID: UUID(),
             )
         }.result
 
@@ -279,12 +279,12 @@ final class LateRerunCancelTests: XCTestCase {
         let queue = fixture.queue, diarizer = fixture.diarizer
 
         diarizer.parkNextRun()
-        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(2))
+        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(.exactly(2)))
         XCTAssertEqual(
             queue.jobs.first { $0.id == fixture.jobA }?.state, .diarizing,
             "the re-run left the job awaiting naming, so the dialog stays open on it",
         )
-        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(3))
+        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(.exactly(3)))
         queue.completeSpeakerNaming(jobID: fixture.jobA, result: .confirmed(["SPEAKER_0": "Alice"]))
 
         XCTAssertEqual(queue.naming.lateWork[fixture.jobA]?.count, 1, "a second late flow was started")
@@ -306,7 +306,7 @@ final class LateRerunCancelTests: XCTestCase {
         var states: [JobState] = []
         queue.onJobStateChange = { _, _, new in states.append(new) }
 
-        let refusal = queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(2))
+        let refusal = queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(.exactly(2)))
 
         XCTAssertEqual(refusal, .rerunAudioMissing, "the dialog was not told why the re-run did not start")
         XCTAssertEqual(states, [], "a re-run that could not start moved the job")
@@ -324,7 +324,7 @@ final class LateRerunCancelTests: XCTestCase {
             where name.hasSuffix(SpeakerNamingStore.mixSuffix) {
             try FileManager.default.removeItem(at: recordings.appendingPathComponent(name))
         }
-        queue.speakerNamingHandler = { _ in .rerun(2) }
+        queue.speakerNamingHandler = { _ in .rerun(.exactly(2)) }
         let data = try XCTUnwrap(queue.speakerNamingDataByJob[fixture.jobA])
 
         queue.naming.invokeHandler(jobID: fixture.jobA, data: data)
@@ -357,7 +357,7 @@ final class LateRerunCancelTests: XCTestCase {
         let queue = fixture.queue, diarizer = fixture.diarizer
 
         diarizer.parkNextRun()
-        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(2))
+        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(.exactly(2)))
         await waitFor { await diarizer.gate.hasWaiter }
         let rerun = try XCTUnwrap(queue.naming.lateWork[fixture.jobA]?.values, "test premise: re-run is tracked")
         let namingBefore = queue.speakerNamingDataByJob[fixture.jobA]
@@ -415,7 +415,7 @@ final class LateRerunCancelTests: XCTestCase {
             outputDir: tmpDir,
             logDir: tmpDir,
             diarizeEnabled: true,
-            numSpeakers: 0,
+            speakerRange: .auto,
             micLabel: "Me",
             inFlightRuns: InFlightRunRegistry(),
         )

@@ -116,7 +116,7 @@ final class FluidDiarizerQualityTests: XCTestCase {
         let started = Date()
         let result = try await diarizer.run(
             audioPath: truth.audioURL,
-            numSpeakers: nil,
+            speakers: .auto,
             meetingTitle: name,
         )
         let elapsed = Date().timeIntervalSince(started)

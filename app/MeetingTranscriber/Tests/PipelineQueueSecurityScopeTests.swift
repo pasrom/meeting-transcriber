@@ -344,7 +344,7 @@ final class PipelineQueueSecurityScopeTests: XCTestCase {
 
             recorder.mark("rerun")
             await waitForState(q, jobID: job.id, .speakerNamingPending) {
-                q.completeSpeakerNaming(jobID: job.id, result: .rerun(2), source: .dialog)
+                q.completeSpeakerNaming(jobID: job.id, result: .rerun(.exactly(2)), source: .dialog)
             }
             XCTAssertGreaterThanOrEqual(diar.runCount, 2, "test premise: the re-run diarized again")
 

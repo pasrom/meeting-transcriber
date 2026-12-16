@@ -130,7 +130,7 @@ struct VoiceEnrollmentView: View {
                     result, payload: payload, matcher: matcher,
                 ) {
                 case let .stage(next): stage = next
-                case let .rerun(url, count): startDiarization(url: url, numSpeakers: count)
+                case let .rerun(url, speakers): startDiarization(url: url, speakers: speakers)
                 }
             }
             .frame(minHeight: 320)
@@ -192,10 +192,10 @@ struct VoiceEnrollmentView: View {
             panel.directoryURL = initialDirectory
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        startDiarization(url: url, numSpeakers: 0)
+        startDiarization(url: url, speakers: .auto)
     }
 
-    private func startDiarization(url: URL, numSpeakers: Int) {
+    private func startDiarization(url: URL, speakers: SpeakerCountRange) {
         stage = .diarizing(url)
         diarizeStart = Date()
         elapsed = 0
@@ -204,7 +204,7 @@ struct VoiceEnrollmentView: View {
         diarizationTask = Task {
             do {
                 let result = try await diarizerFactory().run(
-                    audioPath: url, numSpeakers: numSpeakers, meetingTitle: url.lastPathComponent,
+                    audioPath: url, speakers: speakers, meetingTitle: url.lastPathComponent,
                 )
                 guard !Task.isCancelled else { return }
                 stopElapsedTimer()
@@ -252,12 +252,12 @@ struct VoiceEnrollmentView: View {
 /// computed outcome instead of poking at `@State`.
 enum VoiceEnrollmentLogic {
     /// Outcome of consuming a `SpeakerNamingResult`: either a direct stage
-    /// transition, or a request to re-run diarization with N speakers.
+    /// transition, or a request to re-run diarization with a speaker range.
     /// The view turns the `.rerun` case into an async Task; the logic itself
     /// stays synchronous and side-effect-free apart from `matcher.updateDB`.
     enum Outcome {
         case stage(VoiceEnrollmentView.Stage)
-        case rerun(url: URL, numSpeakers: Int)
+        case rerun(url: URL, speakers: SpeakerCountRange)
     }
 
     static func handleNamingResult(
@@ -285,15 +285,15 @@ enum VoiceEnrollmentLogic {
         case .skipped:
             return .stage(.done(savedNames: [], notice: nil))
 
-        case let .rerun(count):
-            return .rerun(url: payload.url, numSpeakers: count)
+        case let .rerun(speakers):
+            return .rerun(url: payload.url, speakers: speakers)
 
-        case let .rerunWithMode(_, count):
+        case let .rerunWithMode(_, speakers):
             // Voice-enrollment flow re-runs against a single fixed audio
             // file; the mode override case carries the same speaker-count
             // semantics. The enrollment helper doesn't expose mode toggling,
             // so the mode component is ignored here.
-            return .rerun(url: payload.url, numSpeakers: count)
+            return .rerun(url: payload.url, speakers: speakers)
         }
     }
 

@@ -142,7 +142,7 @@ final class NamingAnswerTests: XCTestCase {
     }
 
     private func rerun(_ jobID: UUID, in queue: PipelineQueue) async throws {
-        XCTAssertNil(queue.completeSpeakerNaming(jobID: jobID, result: .rerun(2)), "test premise: the re-run started")
+        XCTAssertNil(queue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(2))), "test premise: the re-run started")
         let tasks = try XCTUnwrap(queue.naming.lateWork[jobID]?.values)
         for task in tasks {
             await task.value

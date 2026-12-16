@@ -377,7 +377,7 @@ final class SpeakerNamingSessionTests: XCTestCase {
         func runDualTrackDiarization(
             diarizeProcess _: any DiarizationProvider,
             tracks _: (app: URL, mic: URL, micDelay: TimeInterval, viability: DualTrackViability?),
-            speakerCount _: Int?, title _: String, jobID _: UUID,
+            speakers _: SpeakerCountRange, title _: String, jobID _: UUID,
         ) throws -> DiarizationRun {
             throw DiarizationError.notAvailable
         }

@@ -372,9 +372,9 @@ final class MockDiarization: DiarizationProvider, @unchecked Sendable {
     var isAvailable: Bool = true
     var mode: DiarizerMode = .offline
     var runCount = 0
-    /// The `numSpeakers` value passed to each `run` call, in order — lets tests
+    /// The speaker range passed to each `run` call, in order. Lets tests
     /// assert how the speaker count is threaded (e.g. a naming-dialog re-run).
-    var receivedNumSpeakers: [Int?] = []
+    var receivedSpeakerRanges: [SpeakerCountRange] = []
     /// The audio each `run` call was handed, in order — lets a test say which
     /// folder a re-run read from.
     var receivedAudioPaths: [URL] = []
@@ -383,10 +383,10 @@ final class MockDiarization: DiarizationProvider, @unchecked Sendable {
     /// Runs inside each call with that call's 1-based number.
     var onRun: ((Int) -> Void)?
 
-    func run(audioPath: URL, numSpeakers: Int?, meetingTitle _: String) throws -> DiarizationResult {
+    func run(audioPath: URL, speakers: SpeakerCountRange, meetingTitle _: String) throws -> DiarizationResult {
         runCount += 1
         onRun?(runCount)
-        receivedNumSpeakers.append(numSpeakers)
+        receivedSpeakerRanges.append(speakers)
         receivedAudioPaths.append(audioPath)
         if let suffix = throwOnPathSuffix, audioPath.lastPathComponent.hasSuffix(suffix) {
             throw NSError(

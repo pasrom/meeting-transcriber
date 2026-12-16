@@ -1165,7 +1165,7 @@ final class PipelineQueueTests: XCTestCase {
         diarizationFactory: @escaping () -> any DiarizationProvider = { MockDiarization() },
         diarizationFactoryWithMode: ((DiarizerMode) -> any DiarizationProvider)? = nil,
         diarizeEnabled: Bool = false,
-        numSpeakers: Int = 0,
+        speakerRange: SpeakerCountRange = .auto,
     ) -> (PipelineQueue, MockEngine) {
         let engine = engine ?? MockEngine()
         let q = PipelineQueue(
@@ -1176,7 +1176,7 @@ final class PipelineQueueTests: XCTestCase {
             outputDir: tmpDir,
             logDir: tmpDir,
             diarizeEnabled: diarizeEnabled,
-            numSpeakers: numSpeakers,
+            speakerRange: speakerRange,
             micLabel: "Me",
             terminologyNormalizer: terminologyNormalizer,
         )
@@ -1326,7 +1326,7 @@ final class PipelineQueueTests: XCTestCase {
             // the pipeline leaves alone; pass one to exercise the relocation.
             stagingDir: stagingDir ?? tmpDir.appendingPathComponent("unused-staging", isDirectory: true),
             diarizeEnabled: true,
-            numSpeakers: 0,
+            speakerRange: .auto,
             micLabel: "Me",
             // A fresh registry per CALL, not per test: the concurrency tests
             // build two queues that must not see each other's claims, or the
@@ -1805,7 +1805,7 @@ final class PipelineQueueTests: XCTestCase {
             outputDir: tmpDir,
             logDir: tmpDir,
             diarizeEnabled: true,
-            numSpeakers: 0,
+            speakerRange: .auto,
             micLabel: "Me",
         )
 
@@ -1928,7 +1928,7 @@ final class PipelineQueueTests: XCTestCase {
             // user-picked imports; pass tmpDir to exercise the hand-off instead.
             stagingDir: stagingDir ?? tmpDir.appendingPathComponent("unused-staging", isDirectory: true),
             diarizeEnabled: true,
-            numSpeakers: 0,
+            speakerRange: .auto,
             micLabel: micLabel,
             useAITitleForFilenames: useAITitleForFilenames,
         )
@@ -3311,13 +3311,15 @@ final class PipelineQueueTests: XCTestCase {
             engine: engine,
             diarizationFactory: { mockDiar },
             diarizeEnabled: true,
+            // Not the default, so the first run proves the queue's range is used.
+            speakerRange: SpeakerCountRange(min: 3, max: nil),
         )
 
         var callCount = 0
         pQueue.speakerNamingHandler = { _ in
             callCount += 1
             if callCount == 1 {
-                return .rerun(3)
+                return .rerun(SpeakerCountRange(min: 12, max: 16))
             }
             return .skipped
         }
@@ -3343,10 +3345,13 @@ final class PipelineQueueTests: XCTestCase {
 
         // Handler should be called twice (first returns rerun, second returns skipped)
         XCTAssertEqual(callCount, 2)
-        // The re-run must actually re-diarize with the new speaker count: first
-        // run uses the default (nil → auto), second uses the rerun's count (3).
+        // The re-run must actually re-diarize with the new speaker bounds: the
+        // first run uses the queue's range, the second the re-run's.
         XCTAssertEqual(mockDiar.runCount, 2)
-        XCTAssertEqual(mockDiar.receivedNumSpeakers, [nil, 3])
+        XCTAssertEqual(
+            mockDiar.receivedSpeakerRanges,
+            [SpeakerCountRange(min: 3, max: nil), SpeakerCountRange(min: 12, max: 16)],
+        )
     }
 
     /// The batch pipeline reaches `.speakerNamingPending`, then the injected
@@ -3376,7 +3381,7 @@ final class PipelineQueueTests: XCTestCase {
             callCount += 1
             // First presentation: ask to re-run in Sortformer mode. Second
             // presentation (after the mode-override re-diarization): accept.
-            return callCount == 1 ? .rerunWithMode(.sortformer, 4) : .confirmed([:])
+            return callCount == 1 ? .rerunWithMode(.sortformer, .exactly(4)) : .confirmed([:])
         }
 
         let done = XCTestExpectation(description: "job done after mode-override rerun")
@@ -4335,7 +4340,7 @@ final class PipelineQueueTests: XCTestCase {
             }
         }
 
-        pQueue.completeSpeakerNaming(jobID: job.id, result: .rerun(3))
+        pQueue.completeSpeakerNaming(jobID: job.id, result: .rerun(.exactly(3)))
         await fulfillment(of: [doneExpectation], timeout: 60)
 
         XCTAssertTrue(rerunHandlerCalled, "Handler should be called with new diarization results")
@@ -4383,7 +4388,7 @@ final class PipelineQueueTests: XCTestCase {
         pQueue.onJobStateChange = { _, _, newState in
             if newState == .done { doneExpectation.fulfill() }
         }
-        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(3))
+        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(3)))
         await fulfillment(of: [doneExpectation], timeout: 60)
 
         let finalPath = try XCTUnwrap(pQueue.jobs.first?.transcriptPath)
@@ -4446,7 +4451,7 @@ final class PipelineQueueTests: XCTestCase {
         pQueue.onJobStateChange = { _, _, newState in
             if newState == .done { done.fulfill() }
         }
-        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(2))
+        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(2)))
         await fulfillment(of: [done], timeout: 60)
 
         let finalPath = try XCTUnwrap(pQueue.jobs.first?.transcriptPath)
@@ -4510,7 +4515,7 @@ final class PipelineQueueTests: XCTestCase {
         pQueue.onJobStateChange = { _, _, newState in
             if newState == .done { done.fulfill() }
         }
-        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(2))
+        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(2)))
         await fulfillment(of: [done], timeout: 60)
 
         XCTAssertEqual(rerunMapping, ["M_SPEAKER_0": "Speaker B", "R_SPEAKER_0": "Speaker A"])
@@ -4544,7 +4549,7 @@ final class PipelineQueueTests: XCTestCase {
         pQueue.onJobStateChange = { _, _, newState in
             if newState == .done { done.fulfill() }
         }
-        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(3))
+        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(3)))
         await fulfillment(of: [done], timeout: 60)
 
         let finalTranscript = try String(contentsOf: XCTUnwrap(pQueue.jobs.first?.transcriptPath), encoding: .utf8)
@@ -4586,7 +4591,7 @@ final class PipelineQueueTests: XCTestCase {
         pQueue.onJobStateChange = { _, _, newState in
             if newState == .done { done.fulfill() }
         }
-        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(2))
+        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(2)))
         await fulfillment(of: [done], timeout: 60)
 
         let after = try String(contentsOf: transcriptPath, encoding: .utf8)
@@ -4632,7 +4637,7 @@ final class PipelineQueueTests: XCTestCase {
             if newState == .done { done.fulfill() }
         }
         let transcriptPath = try XCTUnwrap(pQueue.jobs.first?.transcriptPath)
-        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(2))
+        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(2)))
         await fulfillment(of: [done], timeout: 60)
 
         XCTAssertEqual(pQueue.jobs.first?.state, .done, "Write failure during re-segmentation must not wedge the job")
@@ -4703,7 +4708,7 @@ final class PipelineQueueTests: XCTestCase {
         pQueue.onJobStateChange = { _, _, newState in
             if newState == .done { doneExpectation.fulfill() }
         }
-        pQueue.completeSpeakerNaming(jobID: job.id, result: .rerunWithMode(.sortformer, 2))
+        pQueue.completeSpeakerNaming(jobID: job.id, result: .rerunWithMode(.sortformer, .exactly(2)))
         await fulfillment(of: [doneExpectation], timeout: 60)
 
         XCTAssertEqual(modeOverrideCalls.withLock(\.self), [.sortformer])
@@ -4764,7 +4769,7 @@ final class PipelineQueueTests: XCTestCase {
 
         pQueue.completeSpeakerNaming(
             jobID: job.id,
-            result: .rerunWithMode(.sortformer, 2),
+            result: .rerunWithMode(.sortformer, .exactly(2)),
         )
         await fulfillment(of: [doneExpectation], timeout: 60)
 
@@ -4819,7 +4824,7 @@ final class PipelineQueueTests: XCTestCase {
                 rolledBack.fulfill()
             }
         }
-        pQueue.completeSpeakerNaming(jobID: job.id, result: .rerun(2))
+        pQueue.completeSpeakerNaming(jobID: job.id, result: .rerun(.exactly(2)))
         await fulfillment(of: [rolledBack], timeout: 10)
 
         XCTAssertEqual(pQueue.jobs.first?.state, .speakerNamingPending)
@@ -4875,7 +4880,7 @@ final class PipelineQueueTests: XCTestCase {
             return .confirmed([:])
         }
 
-        pQueue.completeSpeakerNaming(jobID: job.id, result: .rerun(2))
+        pQueue.completeSpeakerNaming(jobID: job.id, result: .rerun(.exactly(2)))
         await fulfillment(of: [handlerCalled], timeout: 10)
 
         XCTAssertTrue(
@@ -4938,7 +4943,7 @@ final class PipelineQueueTests: XCTestCase {
             handlerCalled.fulfill()
             return .confirmed([:])
         }
-        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(2))
+        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(2)))
         await fulfillment(of: [handlerCalled], timeout: 10)
 
         // The mic track's raw [0,5] diarization must be shifted by +micDelay
@@ -5001,7 +5006,7 @@ final class PipelineQueueTests: XCTestCase {
             handlerCalled.fulfill()
             return .confirmed([:])
         }
-        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(2))
+        pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(2)))
         await fulfillment(of: [handlerCalled], timeout: 10)
 
         let rerun = try XCTUnwrap(rerunData)
@@ -5048,7 +5053,7 @@ final class PipelineQueueTests: XCTestCase {
         // observe, so the assertions follow the call directly.
         mockDiar.isAvailable = false
         let runsBefore = mockDiar.runCount
-        let refusal = pQueue.completeSpeakerNaming(jobID: job.id, result: .rerun(3))
+        let refusal = pQueue.completeSpeakerNaming(jobID: job.id, result: .rerun(.exactly(3)))
         XCTAssertEqual(refusal, .rerunDiarizerUnavailable)
         XCTAssertEqual(pQueue.jobs.first?.state, .speakerNamingPending)
         XCTAssertEqual(mockDiar.runCount, runsBefore, "a refused re-run must not diarize")
@@ -5809,7 +5814,7 @@ private struct TrackAwareDiarization: DiarizationProvider {
     let isAvailable = true
     let mode: DiarizerMode = .offline
 
-    func run(audioPath: URL, numSpeakers _: Int?, meetingTitle _: String) -> DiarizationResult {
+    func run(audioPath: URL, speakers _: SpeakerCountRange, meetingTitle _: String) -> DiarizationResult {
         // The pipeline hands the diarizer `mic_16k.wav` (first pass) or
         // `<slug>_mic_16k.wav` (re-run); a title holding "mic" must not count.
         let isMic = audioPath.lastPathComponent.hasSuffix("mic_16k.wav")

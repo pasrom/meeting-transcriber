@@ -29,7 +29,7 @@ protocol DiarizationProvider: Sendable {
     /// re-run UI in `SpeakerNamingView` can initialise its mode picker to
     /// the mode that was actually used at recording time.
     var mode: DiarizerMode { get }
-    func run(audioPath: URL, numSpeakers: Int?, meetingTitle: String) async throws -> DiarizationResult
+    func run(audioPath: URL, speakers: SpeakerCountRange, meetingTitle: String) async throws -> DiarizationResult
 }
 
 /// Speaker assignment utilities.

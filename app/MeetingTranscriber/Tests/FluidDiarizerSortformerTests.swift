@@ -78,7 +78,7 @@ final class FluidDiarizerSortformerTests: XCTestCase {
             do {
                 _ = try await diarizer.run(
                     audioPath: URL(fileURLWithPath: "/nonexistent/never-read.wav"),
-                    numSpeakers: nil,
+                    speakers: .auto,
                     meetingTitle: "compute-units",
                 )
                 XCTFail("The stub diarizer has no model, so run must throw")

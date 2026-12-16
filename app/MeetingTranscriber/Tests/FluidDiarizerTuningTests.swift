@@ -76,7 +76,7 @@ final class FluidDiarizerTuningTests: XCTestCase {
             minSegmentDurationSeconds: 1.5,
             excludeOverlap: false,
         )
-        let config = FluidOfflineProcessor.makeConfig(tuning: tuning, numSpeakers: nil)
+        let config = FluidOfflineProcessor.makeConfig(tuning: tuning, speakers: .auto)
 
         XCTAssertEqual(config.clustering.threshold, 0.55)
         XCTAssertEqual(config.clustering.warmStartFa, 0.08)
@@ -88,22 +88,46 @@ final class FluidDiarizerTuningTests: XCTestCase {
     }
 
     func testMakeConfigForcesExactSpeakerCount() {
-        // Forced exact (numSpeakers), not a cap — see makeConfig for why.
-        let config = FluidOfflineProcessor.makeConfig(tuning: .defaults, numSpeakers: 4)
+        // Equal bounds force an exact count, see makeConfig.
+        let config = FluidOfflineProcessor.makeConfig(tuning: .defaults, speakers: .exactly(4))
 
         XCTAssertEqual(config.clustering.numSpeakers, 4)
         XCTAssertNil(config.clustering.minSpeakers)
         XCTAssertNil(config.clustering.maxSpeakers)
     }
 
-    func testMakeConfigIgnoresZeroOrNegativeSpeakerCount() {
-        let zero = FluidOfflineProcessor.makeConfig(tuning: .defaults, numSpeakers: 0)
-        XCTAssertNil(zero.clustering.minSpeakers)
-        XCTAssertNil(zero.clustering.maxSpeakers)
+    func testMakeConfigLeavesAutoUnbounded() {
+        let auto = FluidOfflineProcessor.makeConfig(tuning: .defaults, speakers: .auto)
+        XCTAssertNil(auto.clustering.numSpeakers)
+        XCTAssertNil(auto.clustering.minSpeakers)
+        XCTAssertNil(auto.clustering.maxSpeakers)
+    }
 
-        let negative = FluidOfflineProcessor.makeConfig(tuning: .defaults, numSpeakers: -3)
-        XCTAssertNil(negative.clustering.minSpeakers)
-        XCTAssertNil(negative.clustering.maxSpeakers)
+    /// A range reaches FluidAudio as its min/max bounds (pyannote's
+    /// `min_speakers`/`max_speakers`), not as an exact count.
+    func testMakeConfigPassesARangeAsBounds() {
+        let config = FluidOfflineProcessor.makeConfig(
+            tuning: .defaults, speakers: SpeakerCountRange(min: 12, max: 16),
+        )
+        XCTAssertNil(config.clustering.numSpeakers)
+        XCTAssertEqual(config.clustering.minSpeakers, 12)
+        XCTAssertEqual(config.clustering.maxSpeakers, 16)
+    }
+
+    func testMakeConfigPassesASingleBoundAlone() {
+        let atLeast = FluidOfflineProcessor.makeConfig(
+            tuning: .defaults, speakers: SpeakerCountRange(min: 3, max: nil),
+        )
+        XCTAssertEqual(atLeast.clustering.minSpeakers, 3)
+        XCTAssertNil(atLeast.clustering.maxSpeakers)
+        XCTAssertNil(atLeast.clustering.numSpeakers)
+
+        let atMost = FluidOfflineProcessor.makeConfig(
+            tuning: .defaults, speakers: SpeakerCountRange(min: nil, max: 14),
+        )
+        XCTAssertNil(atMost.clustering.minSpeakers)
+        XCTAssertEqual(atMost.clustering.maxSpeakers, 14)
+        XCTAssertNil(atMost.clustering.numSpeakers)
     }
 
     func testPreparePassesNonMetalConfigurationToFluidAudio() async throws {
@@ -112,7 +136,7 @@ final class FluidDiarizerTuningTests: XCTestCase {
             receivedComputeUnits.append(configuration.computeUnits)
         }
 
-        try await processor.prepare(numSpeakers: nil)
+        try await processor.prepare(speakers: .auto)
 
         XCTAssertEqual(receivedComputeUnits, [.cpuAndNeuralEngine])
     }
