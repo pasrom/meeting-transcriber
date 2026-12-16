@@ -133,8 +133,8 @@ class DualSourceRecorder: RecordingProvider {
     private let selectTapPIDs: @MainActor (pid_t) -> ChromiumHelperFilter.Selection
 
     /// The defaults wrap the statics in closures rather than naming them: a
-    /// bare reference to a static declared in another file compiles here and
-    /// then fails to link.
+    /// bare reference to a static declared in another file compiles here and then
+    /// fails to link.
     init(
         recordingsDir: URL = DualSourceRecorder.defaultRecordingsDir,
         makeCaptureSession: @escaping CaptureSessionFactory = { try LiveCaptureSession.make($0) },
@@ -150,8 +150,7 @@ class DualSourceRecorder: RecordingProvider {
     /// Remove leftover raw app temp files (current or legacy suffix) a previous
     /// crash left behind. Run AFTER `recoverCrashedRecordings` (which consumes
     /// the recoverable ones via `buildRecording`) so a rescuable recording isn't
-    /// deleted before it's re-mixed — only genuinely unusable temps (e.g.
-    /// 0-byte) remain to delete.
+    /// deleted before it's re-mixed — only genuinely unusable temps (e.g. 0-byte) remain to delete.
     ///
     /// `minAge` skips a temp still being written by an in-progress recording
     /// (recent mtime). This runs in the launch queue-build Task, which a
@@ -230,9 +229,8 @@ class DualSourceRecorder: RecordingProvider {
     /// `AVAudioFile` pads its header with a JUNK chunk to a 4 KB boundary, so
     /// a mic file this app opened and closed empty is exactly this large, not
     /// the canonical 44 bytes a hand-built WAV header would be. Anything
-    /// carrying audio is larger; the blind spot is a foreign 44-byte-header
-    /// file holding under 4 KB of PCM, a tenth of a second nobody would want
-    /// rescued.
+    /// carrying audio is larger; the blind spot is a foreign 44-byte-header file
+    /// holding under 4 KB of PCM, a tenth of a second nobody would want rescued.
     nonisolated private static let emptyTrackBytes = 4096
 
     /// Whether a later recovery pass could still rescue this stem: no mix yet,
@@ -266,8 +264,7 @@ class DualSourceRecorder: RecordingProvider {
     /// Stems of recordings whose writer was killed mid-capture: a leftover raw
     /// app temp (current or legacy suffix) with no matching `_mix.wav`. In the
     /// normal flow `buildRecording` deletes the `.tmp` once the mix exists, so a
-    /// surviving `.tmp` means `stop()` never ran. Pure — operates on filenames
-    /// only.
+    /// surviving `.tmp` means `stop()` never ran. Pure — operates on filenames only.
     nonisolated static func crashedRecordingStems(in filenames: [String]) -> [String] {
         let mixStems = Set(filenames.compactMap { name -> String? in
             name.hasSuffix(RecordingFileSuffix.mix)
