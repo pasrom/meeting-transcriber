@@ -109,8 +109,14 @@ func deviceIDForUID(_ uid: String) -> AudioDeviceID {
 
 /// Get the UID of the current default output device.
 func getDefaultOutputDeviceUID() -> String? {
+    defaultDeviceUID(kAudioHardwarePropertyDefaultOutputDevice)
+}
+
+/// The UID of the system default device `selector` names (input or output),
+/// nil when there is none or a read failed.
+func defaultDeviceUID(_ selector: AudioObjectPropertySelector) -> String? {
     var address = AudioObjectPropertyAddress(
-        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mSelector: selector,
         mScope: kAudioObjectPropertyScopeGlobal,
         mElement: kAudioObjectPropertyElementMain,
     )

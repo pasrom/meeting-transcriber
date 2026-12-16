@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 import os.log
 
@@ -31,7 +32,11 @@ public class AudioCaptureSession {
     /// The two handlers' hardware seams, nil in production. See the internal init.
     let appAttemptBody: (() throws -> AppTapSession?)?
     let micSessionFactory: (() -> any MicEngineSessionProviding)?
-    let micHandlerFactory: ((URL) -> MicCaptureHandler)?
+    let micHandlerFactory: ((URL, CaptureEventLog) -> MicCaptureHandler)?
+
+    /// What both channels did during this recording (issue #1108). Its
+    /// clock starts at `start()`, which opens it (`begin()`).
+    let eventLog = CaptureEventLog()
 
     private var appCapture: AppAudioCapture?
     private var micCapture: MicCaptureHandler?
@@ -96,7 +101,7 @@ public class AudioCaptureSession {
         _ configuration: AudioCaptureConfiguration,
         appAttemptBody: (() throws -> AppTapSession?)?,
         micSessionFactory: (() -> any MicEngineSessionProviding)?,
-        micHandlerFactory: ((URL) -> MicCaptureHandler)? = nil,
+        micHandlerFactory: ((URL, CaptureEventLog) -> MicCaptureHandler)? = nil,
     ) {
         config = configuration
         self.appAttemptBody = appAttemptBody
@@ -173,6 +178,7 @@ public class AudioCaptureSession {
         guard config.appOutputURL != nil || config.micOutputURL != nil else {
             throw AudioCaptureSessionError.noTracksRequested
         }
+        eventLog.begin()
 
         // Ahead of both channels, because it is the one app-track precondition
         // that cannot touch the audio route. Failing it here costs nothing;
@@ -234,8 +240,14 @@ public class AudioCaptureSession {
         guard let micURL = config.micOutputURL else { return }
 
         micFileWasAbsentBeforeStart = !FileManager.default.fileExists(atPath: micURL.path)
-        let mic = micHandlerFactory?(micURL)
-            ?? Self.makeMicCapture(config, outputURL: micURL, sessionFactory: micSessionFactory)
+        let mic = micHandlerFactory?(micURL, eventLog)
+            ?? Self.makeMicCapture(config, outputURL: micURL, sessionFactory: micSessionFactory, eventLog: eventLog)
+        // Only for a handler that follows the system default input, the one
+        // whose changes need a "before"; one on a stand-in session reads
+        // nothing of the host. Through the same seam and guard as its own reads.
+        if mic.listensForInputDeviceChanges {
+            eventLog.noteCurrentDevice(.mic, readingUID: mic.inputListenerRegistrar.readDefaultInputUID)
+        }
         // Stored before the start rather than after it, so that both ways out of
         // here tear down through `discardMicCapture` instead of one of them
         // repeating what it does. The stop that follows on the failure path is
@@ -267,6 +279,7 @@ public class AudioCaptureSession {
             if case MicCaptureError.firstStartTimedOut = error {
                 micCaptureStartTimedOut = true
                 micCaptureGaveUp = true
+                mic.recordEvent(.giveUp)
             }
             // "Will continue", not "continuing": the tap has not been
             // attempted yet and can still fail after this line.
@@ -320,6 +333,7 @@ public class AudioCaptureSession {
         _ config: AudioCaptureConfiguration,
         outputURL: URL,
         sessionFactory: (() -> any MicEngineSessionProviding)?,
+        eventLog: CaptureEventLog,
     ) -> MicCaptureHandler {
         MicCaptureHandler(
             outputURL: outputURL,
@@ -334,6 +348,7 @@ public class AudioCaptureSession {
             // be collapsed the other way either, since a public init may not
             // name an internal protocol.
             sessionFactory: sessionFactory ?? { MicEngineSession() },
+            eventLog: eventLog,
         )
     }
 
@@ -437,10 +452,26 @@ public class AudioCaptureSession {
         micCapture?.setMuted(muted)
     }
 
+    /// What both channels did so far, oldest first (issue #1108). Once
+    /// `stop()` returned it no longer changes: the stop seals the log after
+    /// both channels stopped, so a call that comes back later (an attempt, a
+    /// bridge chunk) records nothing.
+    public var captureEvents: CaptureEventLogSnapshot {
+        eventLog.snapshot()
+    }
+
+    /// `captureEvents`'s version, without copying the events.
+    public var captureEventsVersion: Int {
+        eventLog.version
+    }
+
     /// Stop all capture and return the result.
     public func stop() -> AudioCaptureResult {
         appCapture?.stop()
         micCapture?.stop()
+        // After both channels stopped: their stops record what was still
+        // under way (a stall bridge's padding), and nothing records after.
+        eventLog.seal()
 
         // Gather the raw per-track readings and hand the delay/rate/channel
         // arithmetic to a pure, unit-tested builder. The app file is what

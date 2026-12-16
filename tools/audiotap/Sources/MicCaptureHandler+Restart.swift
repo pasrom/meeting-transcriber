@@ -56,6 +56,7 @@ extension MicCaptureHandler {
         guard case let .launchAttempt(generation) = arbiter.withLock({ $0.handle(.deviceChanged) })
         else { return false }
         if stalled { noteRevival() }
+        recordRestart(stalled: stalled, fromConfigurationChange: fromConfigurationChange)
         // A stalled capture's engine was released when it stalled.
         launchRestartAttempt(deviceUID: deviceUID, generation: generation, outgoingReleased: stalled)
         return true
@@ -79,6 +80,7 @@ extension MicCaptureHandler {
         // (`+Delivery`) also aims at the default with the device present.
         if deviceUID == nil, let uid = selectedDeviceUID, startSeams.resolveDeviceID(uid) == kAudioObjectUnknown {
             logger.warning("Mic: selected device '\(uid)' no longer available, falling back to system default")
+            recordPinFailure(.absent)
         }
 
         // Everything that owns the OUTGOING session happens here, on the main
@@ -214,6 +216,7 @@ extension MicCaptureHandler {
         // may be inside a call that holds the engine's mutex, so any engine
         // teardown would block this thread behind it.
         outputFile = nil
+        recordEvent(.giveUp)
         onGiveUp?()
     }
 
@@ -242,6 +245,7 @@ extension MicCaptureHandler {
     /// pinned engine as it started; see `MicConfigurationChangePolicy` for
     /// why that case exists. Main queue.
     func handleEngineConfigChange() {
+        recordEvent(.configurationChange)
         if MicConfigurationChangePolicy.decide(session.configurationChangeReading()) == .ignore {
             logger.info("Mic: engine configuration change left the pinned engine unchanged; keeping it")
             return
@@ -262,6 +266,7 @@ extension MicCaptureHandler {
     /// Only while capturing: a stalled capture or a pending attempt has no
     /// engine left to judge, and a change of the input is what they wait for.
     func handleDefaultInputDeviceChanged() {
+        recordDefaultInputChange()
         if isRecording,
            MicConfigurationChangePolicy.decide(session.configurationChangeReading()) == .ignore {
             logger.info("Mic: default input device changed; the pinned engine is not on it, keeping it")
@@ -293,6 +298,7 @@ extension MicCaptureHandler {
             case .giveUp:
                 logger.error("Mic: giving up restart after \(self.restartRetryCount) failed attempts")
                 outputFile = nil
+                recordEvent(.giveUp)
                 onGiveUp?()
 
             case .returnToStall:
@@ -304,6 +310,7 @@ extension MicCaptureHandler {
                     "Mic: restarting the microphone failed \(self.restartRetryCount) times without audio for the whole budget, releasing it until the input device changes",
                 )
                 restartRetryCount = 0
+                recordEvent(.stall)
                 onStall?(stallDetails)
 
             default:
@@ -318,6 +325,7 @@ extension MicCaptureHandler {
                 guard case let .launchAttempt(generation) = self.arbiter.withLock({ $0.handle(.retryDue) })
                 else { return }
                 logger.info("Mic: restart retry \(attempt)")
+                self.recordEvent(.restart(.retry))
                 // Re-resolve the target now rather than reusing the one captured
                 // when the backoff started: a device change during the backoff is
                 // ignored by design, so this is where a newer reality is picked up.

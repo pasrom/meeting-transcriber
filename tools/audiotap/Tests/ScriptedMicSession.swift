@@ -12,6 +12,8 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
     var format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)! // swiftlint:disable:this force_unwrapping
     /// What `boundInputDevice` reports.
     var reportedInputDevice: MicInputDevice?
+    /// What came of the device pin, for the capture event log.
+    var pinOutcome: MicDevicePinOutcome = .notRequested
     private let object = NSObject()
     private let lock = NSLock()
 
