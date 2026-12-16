@@ -279,4 +279,34 @@ final class WatchingControllerChannelFaultTests: XCTestCase {
 
         XCTAssertNil(channelHealth.micGiveUpCount)
     }
+
+    /// The capture event log through the real loop (issue #1108): an event
+    /// right before a manual stop is served after it, and the next recording
+    /// attempt clears it even when its recorder never starts.
+    func testTheCaptureEventsOutliveAManualStopUntilTheNextAttempt() async {
+        let channelHealth = ChannelHealthController(
+            notifier: SilentNotifier(), debounceSeconds: { 0 }, indicatorEnabled: { false },
+        )
+        let recorder = makeMockRecorder()
+        var recorders: [any RecordingProvider] = [recorder, ThrowingRecorder()]
+        let controller = makeWatchingController(
+            logDir: tmpDir,
+            makeRecorder: { recorders.removeFirst() },
+            channelHealth: channelHealth,
+        )
+        controller.startManualRecording(pid: getpid(), appName: "Chrome", title: "Standup")
+        await waitFor({ channelHealth.captureEvents != nil }, timeout: .seconds(2))
+        XCTAssertEqual(channelHealth.captureEvents, .empty, "precondition: the poll read the recorder before the event")
+
+        let stall = CaptureEvent(channel: .mic, detail: .stall, wallSeconds: 4, trackSeconds: 4)
+        recorder.captureEvents = CaptureEventLogSnapshot(events: [stall], dropped: 0)
+        await controller.stopManualRecording()
+        XCTAssertEqual(channelHealth.captureEvents?.events, [stall])
+
+        controller.startManualRecording(pid: getpid(), appName: "Chrome", title: "Standup")
+        await waitFor({ recorders.isEmpty && controller.watchLoop?.state != .recording }, timeout: .seconds(2))
+        XCTAssertTrue(recorders.isEmpty, "precondition: the second attempt built its recorder, which then failed to start")
+
+        XCTAssertNil(channelHealth.captureEvents)
+    }
 }

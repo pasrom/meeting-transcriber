@@ -63,6 +63,25 @@ class MockRecorder: RecordingProvider {
     var micOnRawArray = false
     /// Whether the microphone stalled for lack of audio (issues #724, #706).
     var micCaptureStall = MicCaptureStall()
+    /// The recording's capture event log (issue #1108). Empty by default,
+    /// matching the protocol's default.
+    var captureEvents: CaptureEventLogSnapshot {
+        get {
+            captureEventsReads += 1
+            return storedCaptureEvents
+        }
+        set {
+            storedCaptureEvents = newValue
+            captureEventsVersion += 1
+        }
+    }
+
+    private var storedCaptureEvents = CaptureEventLogSnapshot.empty
+    /// Moves with every assignment, as a log's version moves with every event.
+    private(set) var captureEventsVersion = 0
+    /// How often the events were read, which is a copy of the log in the real
+    /// recorder.
+    private(set) var captureEventsReads = 0
 
     /// What the capture layer reports about each channel. Defaults describe a
     /// channel delivering signal right now, so a test has to say explicitly

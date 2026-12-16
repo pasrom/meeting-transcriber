@@ -71,6 +71,13 @@ protocol RecordingProvider: AnyObject {
     /// microphone back.
     var micCaptureStall: MicCaptureStall { get }
 
+    /// The recording's capture event log (issue #1108), kept past the stop
+    /// like `micCaptureGaveUp`, until the next start. Default: empty.
+    var captureEvents: CaptureEventLogSnapshot { get }
+    /// Its version, read without copying the events (`CaptureEventLog.version`).
+    /// Default: the snapshot's.
+    var captureEventsVersion: Int { get }
+
     /// How long each channel has gone without a buffer, and without one
     /// carrying signal. This is what says whether a channel is broken;
     /// `appLevelDBFS` / `micLevelDBFS` only say how loud it is, and report the
@@ -152,6 +159,14 @@ extension RecordingProvider {
         MicCaptureStall()
     }
 
+    var captureEvents: CaptureEventLogSnapshot {
+        .empty
+    }
+
+    var captureEventsVersion: Int {
+        captureEvents.version
+    }
+
     var appSignalAges: ChannelSignalAges {
         .deliveringSignalNow
     }
@@ -171,4 +186,14 @@ extension RecordingProvider {
     func setMicMuted(_: Bool) {}
 
     func muteMicFromStart() {}
+}
+
+/// What a recording's capture reported that `/state` serves past its stop:
+/// whether the microphone gave up, and the capture event log. Kept as one
+/// value by `DualSourceRecorder` for its stopped session and by
+/// `ChannelHealthController` for the recording last watched, so the two are
+/// set and cleared together.
+struct LastRecordingCapture: Equatable {
+    var micGaveUp = false
+    var events = CaptureEventLogSnapshot.empty
 }

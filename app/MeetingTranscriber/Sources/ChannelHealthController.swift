@@ -102,11 +102,25 @@ final class ChannelHealthController {
     /// `@ObservationIgnored` like the ages: only the RPC snapshot reads it.
     @ObservationIgnored private(set) var micStallCount: Int?
 
-    /// `/state`'s `channelHealth.micGiveUpCount`, whose doc says what it
-    /// means. Set at each tick and once more by `recorderStopped(_:)`, the
-    /// poll having lost the recorder before its stop; cleared only by
-    /// `forgetLastRecording`, so not in `resetPerRecordingState`.
-    @ObservationIgnored private(set) var micGiveUpCount: Int?
+    /// What `/state` serves of the recording last watched past its stop:
+    /// `channelHealth.micGiveUpCount` and `channelHealth.events` (issue
+    /// #1108), whose docs say what they mean. Set at each tick and once more
+    /// by `recorderStopped(_:)`, the poll having lost the recorder before its
+    /// stop; cleared only by `forgetLastRecording`, so not in
+    /// `resetPerRecordingState`.
+    @ObservationIgnored private var lastRecording: LastRecordingCapture?
+
+    /// The event log's version the last tick copied, so a tick copies the
+    /// events only when they changed.
+    @ObservationIgnored private var lastEventsVersion: Int?
+
+    var micGiveUpCount: Int? {
+        lastRecording.map { $0.micGaveUp ? 1 : 0 }
+    }
+
+    var captureEvents: CaptureEventLogSnapshot? {
+        lastRecording?.events
+    }
 
     /// Which recorder the last tick read, so a stop reported by a loop that
     /// was let go of cannot overwrite the count of the recording that runs
@@ -301,7 +315,8 @@ final class ChannelHealthController {
     /// builds its recorder, so an attempt whose recorder never starts, and
     /// never reaches `start`, does not show the count of the one before.
     func forgetLastRecording() {
-        micGiveUpCount = nil
+        lastRecording = nil
+        lastEventsVersion = nil
         lastTickedRecorder = nil
     }
 
@@ -310,7 +325,21 @@ final class ChannelHealthController {
     /// have, had one come after the give-up. Ignored for any other recorder.
     func recorderStopped(_ recorder: any RecordingProvider) {
         guard lastTickedRecorder == ObjectIdentifier(recorder) else { return }
-        micGiveUpCount = recorder.micCaptureGaveUp ? 1 : 0
+        lastRecording = LastRecordingCapture(micGaveUp: recorder.micCaptureGaveUp, events: recorder.captureEvents)
+    }
+
+    /// Each tick's copy of what `lastRecording` keeps; the events only when
+    /// the recorder changed or its log moved, since they are up to 200
+    /// entries and the tick runs ten times a second.
+    private func noteLastRecording(_ recorder: any RecordingProvider) {
+        let identity = ObjectIdentifier(recorder)
+        let version = recorder.captureEventsVersion
+        let events = lastTickedRecorder == identity && lastEventsVersion == version
+            ? lastRecording?.events ?? recorder.captureEvents
+            : recorder.captureEvents
+        lastRecording = LastRecordingCapture(micGaveUp: recorder.micCaptureGaveUp, events: events)
+        lastEventsVersion = version
+        lastTickedRecorder = identity
     }
 
     /// Everything that is scoped to one recording. Written once and called from
@@ -354,8 +383,7 @@ final class ChannelHealthController {
         micLevelDBFS = mic
         appLevelDBFS = app
         micStallCount = recorder.micCaptureStall.count
-        micGiveUpCount = recorder.micCaptureGaveUp ? 1 : 0
-        lastTickedRecorder = ObjectIdentifier(recorder)
+        noteLastRecording(recorder)
         appNoiseFloorOnly = recorder.appCarriesOnlyNoiseFloor
         micRawArray = channels.mic && recorder.micOnRawArray
         // The monitor's own threshold, not a copy of its default: the init

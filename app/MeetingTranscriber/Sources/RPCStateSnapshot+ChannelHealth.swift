@@ -72,6 +72,15 @@
             /// its first tick.
             let micGiveUpCount: Int?
 
+            /// What the capture did in this recording, oldest first (issue
+            /// #1108): at most `CaptureEventLog.defaultCapacity` entries, the
+            /// oldest dropped first and counted in `eventsDropped`. Kept and
+            /// cleared like `micGiveUpCount`; absent before the first tick.
+            /// Device fields are tokens, never device UIDs. Optional because
+            /// "not looked at yet" is not "nothing happened".
+            let events: [CaptureEventEntry]? // swiftlint:disable:this discouraged_optional_collection
+            let eventsDropped: Int?
+
             static let inactive = Self(
                 micSilent: false,
                 appSilent: false,
@@ -89,6 +98,8 @@
                 appSecondsSinceLastEnergy: nil,
                 micStallCount: nil,
                 micGiveUpCount: nil,
+                events: nil,
+                eventsDropped: nil,
             )
         }
     }
