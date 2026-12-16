@@ -190,7 +190,7 @@ status_with() { local l="${STATUS_LINE/play=tone/play=clip}"; l="${l/sent=0/sent
 REL="${BT_RIG_TAG:-}"; REL="${REL#v}"
 # with_gap <status line> <sched_gap>: the line as firmware of the pinned
 # release prints it.
-with_gap() { echo "$1 sco_seen=1 voice_fail=none fail_link=none played=0 sched_gap=$2 ver=${REL} fw=${BT_RIG_SHA:0:12}"; }
+with_gap() { echo "$1 sco_seen=1 sco_link=esco/7500/255 voice_fail=none fail_link=none played=0 sched_gap=$2 ver=${REL} fw=${BT_RIG_SHA:0:12}"; }
 
 # The frame: the middle of the longest stretch where a stop can be judged
 # (clip_gap.py targets), 15.35 s to 17.64 s: 16.495 s, frame 2199 (16.4925 s).
@@ -975,8 +975,8 @@ make_model; rm "$M/JointDecisionv3.mlmodelc/model.mil"; : >"$M/JointDecisionv3.m
 # The lane runs only on the pinned release: its status ends in
 # ver=<the release> fw=<the first 12 hex of its commit>, as the board shows it.
 RELEASE_LINE="$(with_gap "$STATUS_LINE" none)"
-[[ "$RELEASE_LINE" == *" ver=0.1.0 fw=3f3e8b45f219" ]] && [ -z "$(bt_preflight_board "$RELEASE_LINE")" ] \
-    && ok release_v0_1_0_passes || bad release_v0_1_0_passes "$RELEASE_LINE: $(bt_preflight_board "$RELEASE_LINE")"
+[[ "$RELEASE_LINE" == *" ver=0.2.0 fw=e66ae47c4e45" ]] && [ -z "$(bt_preflight_board "$RELEASE_LINE")" ] \
+    && ok release_v0_2_0_passes || bad release_v0_2_0_passes "$RELEASE_LINE: $(bt_preflight_board "$RELEASE_LINE")"
 # id_fails <name> <ver or "" for none> <fw or "" for none> <words...>: the
 # preflight refuses the board in one message that names what it reports, what
 # is pinned, each of the words, and how to flash the release.
@@ -986,23 +986,56 @@ id_fails() {
     [ -z "$ver" ] || line="$line ver=$ver"
     [ -z "$fw" ] || line="$line fw=$fw"
     if ! msg="$(bt_preflight_board "$line")"; then bad "$name" "passed: $line"; return; fi
-    for w in "$@" "reports ver=${ver:-none} fw=${fw:-none}" "not the pinned ver=0.1.0 fw=3f3e8b45f219" \
-        "flash-release.sh v0.1.0" "mt-test-mic-v0.1.0.bin"; do
+    for w in "$@" "reports ver=${ver:-none} fw=${fw:-none}" "not the pinned ver=0.2.0 fw=e66ae47c4e45" \
+        "flash-release.sh v0.2.0" "mt-test-mic-v0.2.0.bin"; do
         [[ "$msg" == *"$w"* ]] || { bad "$name" "no '$w' in: $msg"; return; }
     done
     ok "$name"
 }
-PIN12=3f3e8b45f219
+PIN12=e66ae47c4e45
 id_fails release_without_ver_is_refused "" "$PIN12" "no ver="
 id_fails development_build_is_refused dev "$PIN12" "a development build"
-id_fails another_release_is_refused 0.1.1 "$PIN12" "another release"
-id_fails release_word_with_a_suffix_is_refused 0.1.0-rc1 "$PIN12" "another release"
-id_fails firmware_without_fw_is_refused 0.1.0 "" "no fw="
-id_fails firmware_unknown_is_refused 0.1.0 unknown "without its git HEAD"
-id_fails firmware_dirty_is_refused 0.1.0 "$PIN12-dirty" "uncommitted changes"
-id_fails firmware_of_another_commit_is_refused 0.1.0 08607cad6f5f "another commit"
-id_fails firmware_longer_than_the_pin_is_refused 0.1.0 3f3e8b45f219e "another commit"
+id_fails another_release_is_refused 0.1.0 "$PIN12" "another release"
+id_fails release_word_with_a_suffix_is_refused 0.2.0-rc1 "$PIN12" "another release"
+id_fails firmware_without_fw_is_refused 0.2.0 "" "no fw="
+id_fails firmware_unknown_is_refused 0.2.0 unknown "without its git HEAD"
+id_fails firmware_dirty_is_refused 0.2.0 "$PIN12-dirty" "uncommitted changes"
+id_fails firmware_of_another_commit_is_refused 0.2.0 3f3e8b45f219 "another commit"
+id_fails firmware_longer_than_the_pin_is_refused 0.2.0 e66ae47c4e45e "another commit"
 id_fails firmware_without_either_field_is_refused "" "" "no ver=" "no fw="
+# Abridged from the status of a freshly flashed, unpaired board on v0.2.0
+# with the fixture's clip (the board also prints auth_failures, rate, amp,
+# mute, gap, tx, fill, nobuf, tx_err, sent, underruns, played and
+# sched_gap). v0.2.0 added sco_link (the last audio link: type, interval in
+# us, SCO MTU) between sco_seen and voice_fail. With it the board passes the
+# preflight and the lane's clip check (against the sha the lane pins by
+# default), its status raises no link problem, and each key reads its own
+# field.
+V020_LINE='status: bond=no peer=- link=down slc=down page=none sco=down tone=1000 sco_seen=0 sco_link=none voice_fail=never fail_link=none clip=c57a9d0b00f79c720626ff20329857af59dce4ba32f91ec445a23d327d8a8153 clip_frames=6635 play=tone ver=0.2.0 fw=e66ae47c4e45'
+if msg="$(bt_preflight_board "$V020_LINE")"; then bad board_on_v0_2_0_passes_the_preflight "$msg"; else ok board_on_v0_2_0_passes_the_preflight; fi
+LANE_CLIP_SHA="$(sed -n 's/^BT_CLIP_SHA="${E2E_BT_CLIP_SHA:-\([0-9a-f]*\)}"$/\1/p' "$ROOT/scripts/e2e-bt-headset.sh")"
+rc=0; [ -n "$LANE_CLIP_SHA" ] && { BT_CLIP_SHA="$LANE_CLIP_SHA" bt_clip_problem "$V020_LINE" >/dev/null 2>&1 || rc=$?; }
+[ -n "$LANE_CLIP_SHA" ] && [ "$rc" = 1 ] && ok board_on_v0_2_0_holds_the_lane_clip \
+    || bad board_on_v0_2_0_holds_the_lane_clip "lane sha '${LANE_CLIP_SHA}', status $rc"
+got=""
+for k in link sco sco_seen sco_link voice_fail fail_link clip_frames play ver fw; do
+    got="$got $k=$(bt_status_field "$V020_LINE" "$k" || echo '?')"
+done
+[ "$got" = " link=down sco=down sco_seen=0 sco_link=none voice_fail=never fail_link=none clip_frames=6635 play=tone ver=0.2.0 fw=e66ae47c4e45" ] \
+    && ok v0_2_0_status_fields_read_by_key || bad v0_2_0_status_fields_read_by_key "$got"
+# A key is matched at the start of a field only: sco_link= ends in link=,
+# and sco_seen= and sco_link= start with sco, so with sco_link= placed first
+# a reader that matched anywhere in a field would read the wrong value.
+got=""
+for k in link sco sco_link; do
+    got="$got $k=$(bt_status_field 'status: sco_link=esco/3750/255 sco_seen=1 link=up sco=msbc' "$k" || echo '?')"
+done
+[ "$got" = " link=up sco=msbc sco_link=esco/3750/255" ] \
+    && ok status_field_matches_whole_keys || bad status_field_matches_whole_keys "$got"
+BT_STATUS_PROBLEM="" BT_SCO_SEEN_MAX=""
+bt_status_seen "$V020_LINE"
+[ -z "$BT_STATUS_PROBLEM" ] && [ "$BT_SCO_SEEN_MAX" = 0 ] \
+    && ok v0_2_0_status_raises_no_link_problem || bad v0_2_0_status_raises_no_link_problem "problem=$BT_STATUS_PROBLEM seen=$BT_SCO_SEEN_MAX"
 # The lane logs the board's firmware identity.
 grep -qxF 'log "firmware: ver=$(bt_status_field "$BT_STATUS" ver || echo none) fw=$(bt_status_field "$BT_STATUS" fw || echo none)"' "$ROOT/scripts/e2e-bt-headset.sh" \
     && ok lane_logs_the_firmware || bad lane_logs_the_firmware "no ver= fw= log line in the lane"
@@ -1015,7 +1048,7 @@ grep -qxF 'log "firmware: ver=$(bt_status_field "$BT_STATUS" ver || echo none) f
 # the address are set for these calls only.
 clip_problem() { BT_CLIP_SHA=c57a9d0b BT_ADDR=08-d1-f9-00-00-01 bt_clip_problem "$@"; }
 msg="$(clip_problem "${RELEASE_LINE/ clip=ab12/}")" || true
-[[ "$msg" == *"no clip support"*"mt-test-mic-v0.1.0-cvsd.bin"*"mt-test-mic-v0.1.0.bin"*"flash-release.sh v0.1.0"* ]] \
+[[ "$msg" == *"no clip support"*"mt-test-mic-v0.2.0-cvsd.bin"*"mt-test-mic-v0.2.0.bin"*"flash-release.sh v0.2.0"* ]] \
     && ok clip_support_missing_names_the_msbc_image || bad clip_support_missing_names_the_msbc_image "$msg"
 msg="$(clip_problem "${RELEASE_LINE/clip=ab12/clip=none}")" || true
 [[ "$msg" == *"holds no clip"*"MIC_ADDR=08-d1-f9-00-00-01"*"scripts/clip.sh"* ]] && ok clip_missing_says_how_to_store_it || bad clip_missing_says_how_to_store_it "$msg"
@@ -1098,7 +1131,7 @@ has_line "$LANE_TEXT" 'if final="$(bt_final_line "$SCENARIOS" "$BT_SKIPPED")"; t
     && ok lane_fails_when_nothing_ran || bad lane_fails_when_nothing_ran "the final line's status is not checked"
 # The hint says what can carry an A2DP sink: a local build, accepted only as the release.
 hint="$(bt_a2dp_missing 2>/dev/null)" || true
-[[ "$hint" == *"no A2DP sink"*"no release image has one"*"clean checkout of tag v0.1.0 with its tags fetched"*"ver=dev"* ]] \
+[[ "$hint" == *"no A2DP sink"*"no release image has one"*"clean checkout of tag v0.2.0 with its tags fetched"*"ver=dev"* ]] \
     && [ "$(grep -o "A2DP sink" <<<"$hint" | wc -l | tr -d ' ')" = 1 ] \
     && ok a2dp_hint_names_the_local_build || bad a2dp_hint_names_the_local_build "$hint"
 

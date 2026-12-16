@@ -20,9 +20,11 @@
 # position during `gap` and `mute`, and takes `play clip` before the audio
 # link is up; the clip scenarios rely on both. It takes `gap <ms> at <frame>`,
 # a gap the board starts itself when the clip reaches that frame, and reports
-# it as `sched_gap=`. Its status says, after `voice_fail`, which link it could
-# not take (`fail_link=<sco|esco>/<interval us>/<MTU>`, or `none`), and ends
-# with the release tag it was built from (`ver=<X.Y.Z>`, or `dev` for any
+# it as `sched_gap=`. Its status names the last audio link before
+# `voice_fail` (`sco_link=<sco|esco>/<interval us>/<MTU>`, or `none`) and,
+# after it, the link it could not take (`fail_link=`, the same form). It
+# carries mSBC on 7.5 ms and 3.75 ms eSCO links. The status ends with the
+# release tag it was built from (`ver=<X.Y.Z>`, or `dev` for any
 # other build) and the commit (`fw=<12 hex>[-dirty]`, or `unknown`). Its
 # console script tags every line with a request tag of exactly 8 hex digits,
 # which the firmware requires and repeats in its answers (an older script's
@@ -34,8 +36,8 @@
 # shellcheck source=mic-give-up.sh
 source "$(dirname "${BASH_SOURCE[0]}")/mic-give-up.sh"
 
-BT_RIG_TAG="v0.1.0"
-BT_RIG_SHA="3f3e8b45f219e72431f448652148ddd7229f4102"
+BT_RIG_TAG="v0.2.0"
+BT_RIG_SHA="e66ae47c4e45ccb1e3527a51f9bf4347fe7ce21f"
 # By the commit, not the tag: a tag can be moved (the repository has no tag
 # ruleset, and release assets are not immutable), a commit's archive cannot.
 BT_RIG_URL="https://github.com/pasrom/mt-test-mic/archive/$BT_RIG_SHA.tar.gz"
@@ -151,8 +153,9 @@ bt_cmd() {
 # there: BT_POLL_LABEL (the scenario), the host's time of the answer, and tx,
 # sent, played, sco_seen, sched_gap and fail_link ("-" where the board prints
 # none). The first voice_fail other than none or never (an audio link the
-# board could not take, as when the Mac opens an mSBC link that is not 7.5 ms
-# or offers an MTU below 60) goes to BT_STATUS_PROBLEM with the link's
+# board could not take, as when the Mac opens an mSBC link whose interval
+# does not carry a whole fraction of a 60-byte packet, or whose MTU cannot
+# hold that part) goes to BT_STATUS_PROBLEM with the link's
 # fail_link (bt_voice_fail_text), and the highest sco_seen
 # to BT_SCO_SEEN_MAX; bt_link_problem reads both.
 # shellcheck disable=SC2034 # BT_STATUS_PROBLEM and BT_SCO_SEEN_MAX are read by bt_link_problem
@@ -385,9 +388,10 @@ bt_gap_damaged() {
 
 # bt_counters_unclean <status at the clip's end>: what the board counted
 # against the recording, on stdout with status 0: tx_err (packets that failed
-# to encode or to queue), nobuf or underruns above 0, or missing from the
-# status; nothing and status 1 when the counters are clean. The firmware zeroes tx_err when an audio link
-# starts (voice_init), so at the clip's end it counts the recording's link
+# to encode or to queue; on a 3.75 ms mSBC link, halves that failed to
+# queue), nobuf or underruns above 0, or missing from the status; nothing
+# and status 1 when the counters are clean. The firmware zeroes tx_err when
+# an audio link starts (voice_init), so at the clip's end it counts the recording's link
 # from its first packet; a second link fails on sco_seen. voice_fail and
 # sco_seen are watched at every read (bt_link_problem).
 bt_counters_unclean() {

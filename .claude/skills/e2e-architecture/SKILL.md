@@ -401,7 +401,7 @@ another PR would run them unlabelled.
   or a clip stored in its flash, and its serial console changes the tone,
   silences it (`gap <ms>`), plays the clip and resets the board over RTS. The
   lane downloads the board's scripts of the mt-test-mic release pinned in
-  `scripts/lib/bt-headset.sh` (tag `v0.1.0`, commit 3f3e8b45f219) by the
+  `scripts/lib/bt-headset.sh` (tag `v0.2.0`, commit e66ae47c4e45) by the
   commit's archive, since a tag can be moved, into a temporary folder;
   nothing of them is vendored here. For local runs only, `E2E_BT_RIG_DIR`
   points the lane at an offline copy of the release's scripts instead; a
@@ -443,8 +443,8 @@ another PR would run them unlabelled.
   recording, and a pass needs `clip_gap.py`'s numeric readings, not only its
   status; `a2dp` (the switch from A2DP playback to the hands-free profile)
   needs an A2DP sink on the board, which no release image has. It takes a
-  local build (`-DEXTRA_CONF_FILE=a2dp.conf`), which reports `ver=0.1.0`
-  only when built from a clean checkout of tag `v0.1.0` with its tags
+  local build (`-DEXTRA_CONF_FILE=a2dp.conf`), which reports `ver=0.2.0`
+  only when built from a clean checkout of tag `v0.2.0` with its tags
   fetched, and `ver=dev`, which the lane refuses, otherwise. Without an
   `a2dp` field in the status the scenario is skipped in a run of all
   scenarios and named in the last line (`PASS (clip gap reset; skipped:
@@ -460,14 +460,14 @@ another PR would run them unlabelled.
   gap at a frame, need firmware built from the pinned release. The
   preflight logs the board's `ver=` (the release tag its firmware was built
   from, `dev` for any other build) and `fw=` (the commit, the last status
-  field), and refuses the board unless they read `ver=0.1.0
-  fw=3f3e8b45f219` (`bt_firmware_mismatch`): one message names what it
+  field), and refuses the board unless they read `ver=0.2.0
+  fw=e66ae47c4e45` (`bt_firmware_mismatch`): one message names what it
   reports, what is pinned, why (missing, `dev`, `unknown`, `-dirty`, another
   release or commit) and the flash command. The two fields identify the tag,
   the commit and a clean tree, not the image or its configuration: the
   release's CVSD-only image, or a local build of the tag, reports the same,
   and a board without clip support is caught by the clip check instead,
-  which names the mSBC image `mt-test-mic-v0.1.0.bin`.
+  which names the mSBC image `mt-test-mic-v0.2.0.bin`.
 - The serial line sometimes replays old output, one line dozens of times, and
   the board's console script takes the first `cmd: ` line it reads as the
   answer. `bt_cmd` therefore accepts only an answer that names the command it
@@ -482,15 +482,26 @@ another PR would run them unlabelled.
 - Every status read is logged as numbers (`status-polls.txt` in the
   evidence: scenario, host time, `tx`, `sent`, `played`, `sco_seen`,
   `sched_gap`, `fail_link`) and watched (`bt_status_seen`). A `voice_fail`
-  other than `none` or `never` fails the clip, gap and a2dp scenarios with
-  its value and the link the board names for it (`fail_link=<sco|esco>/
-  <interval us>/<MTU>`)
-  (each starts its own watch, so one scenario's failure is not reported as
-  the next one's; a recording without a started watch fails too): the board
-  could not take the audio link, as when the Mac opened an mSBC link that was
-  not 7.5 ms or offered an MTU below 60, which is what earlier runs with an
-  empty track came from. `voice_fail` stays until the board restarts, so one
-  seen before the run fails the preflight with a hint to reset the board.
+  other than `none` or `never` means the board could not take an audio link,
+  as when the Mac opened an mSBC link whose interval does not carry a whole
+  fraction of a 60-byte packet or whose MTU cannot hold that part, or a link
+  above 10 ms. Where the scenario fails depends on when: refused at the
+  recording's start, no mSBC link comes up and it fails in `await_link`,
+  whose message names only `sco=`; refused after an mSBC link dropped
+  mid-clip, with no link after it, the clip stops advancing and clip and
+  gap fail with "the clip has not ended", printing the whole status; when
+  an mSBC link carries the recording after a refused one, and in a2dp
+  after any refusal mid-recording, the link check at the end
+  (`bt_link_problem`) fails it with the `voice_fail` and its
+  `fail_link=<sco|esco>/<interval us>/<MTU>` (each scenario starts its own
+  watch, so one scenario's failure is not reported as the next one's; a
+  recording without a started watch fails too). The pinned firmware takes
+  both links the Mac opens, 7.5 ms and 3.75 ms eSCO, the latter for mSBC in
+  two halves per packet; v0.1.0 refused 3.75 ms mSBC links
+  (`fail_link=esco/3750/255`), which is what earlier runs with an empty
+  track came from (`docs/architecture/e2e-bt-headset.md`). `voice_fail`
+  stays until the board restarts, so one seen before the run fails the
+  preflight with a hint to reset the board.
   More than one new audio link during a recording (`sco_seen`) fails it as a
   second audio link mid-clip: the board's packet count restarts with a link,
   the clip's does not, and the track misses what fell between.
@@ -663,10 +674,10 @@ another PR would run them unlabelled.
      the grants in step 6 below: blueutil fails without it. Check with
      `blueutil --power` from a job.
   4. Flash the pinned release from a checkout of mt-test-mic:
-     `scripts/flash-release.sh --full v0.1.0 <port>` on a new board (it erases
-     the whole flash, the bond included), `scripts/flash-release.sh v0.1.0
+     `scripts/flash-release.sh --full v0.2.0 <port>` on a new board (it erases
+     the whole flash, the bond included), `scripts/flash-release.sh v0.2.0
      <port>` later (the clip and the bond stay). The release ships no clip;
-     step 5 writes it. `status` then shows `ver=0.1.0 fw=3f3e8b45f219`.
+     step 5 writes it. `status` then shows `ver=0.2.0 fw=e66ae47c4e45`.
   5. Store the clip: `MIC_PORT=... MIC_ADDR=... scripts/clip.sh
      app/MeetingTranscriber/Tests/Fixtures/two_speakers_de.wav` from a checkout
      of mt-test-mic. The lane requires the sha its `status` shows to be the one
