@@ -34,6 +34,8 @@ final class StandaloneCaptionsReaderTests: XCTestCase {
         XCTAssertTrue(controller.isEnabled)
         XCTAssertFalse(controller.isCapturing)
         XCTAssertTrue(controller.isPaused)
+        XCTAssertTrue(controller.status.on)
+        XCTAssertTrue(controller.status.paused)
     }
 
     func testHidingTheBarStopsTheCaptureAndShowingItStartsOneAgain() async {
@@ -45,6 +47,7 @@ final class StandaloneCaptionsReaderTests: XCTestCase {
         XCTAssertFalse(controller.isPaused)
 
         settings.liveCaptionsOverlayEnabled = false
+        XCTAssertFalse(controller.status.paused, "not paused while the capture still runs")
         await waitFor({ !controller.isCapturing }, timeout: .seconds(5))
         XCTAssertEqual(fixture.stage.sessions.first?.stops, 1)
         XCTAssertTrue(controller.isPaused)
@@ -53,6 +56,7 @@ final class StandaloneCaptionsReaderTests: XCTestCase {
         await waitFor({ controller.isCapturing }, timeout: .seconds(5))
         XCTAssertEqual(fixture.stage.sessions.count, 2)
         XCTAssertFalse(controller.isPaused)
+        XCTAssertFalse(controller.status.paused)
     }
 
     func testACaptionFileKeepsTheCaptureWithTheBarHidden() async {
@@ -162,17 +166,19 @@ final class StandaloneCaptionsReaderTests: XCTestCase {
         XCTAssertNoThrow(try view.inspect().find(text: StandaloneCaptionsMenuItem.pausedLine))
     }
 
-    /// With no app chosen and nothing to show them, starting is refused rather than paused.
+    /// With no app chosen and nothing to show them, starting via `/v1/captions`
+    /// is refused (412) rather than paused.
     func testNoAppChosenWithTheBarHiddenRefusesRatherThanPausing() async {
         let (controller, settings) = fixture.make(settings: fixture.makeSettings(appBundleID: nil))
         settings.liveCaptionsOverlayEnabled = false
         settings.liveTranscriptFileEnabled = false
 
-        controller.setEnabled(true)
-        await controller.settled()
+        let outcome = await controller.apply(.start)
 
+        XCTAssertEqual(outcome, .refused)
         XCTAssertFalse(controller.isEnabled)
         XCTAssertFalse(controller.isPaused)
+        XCTAssertFalse(controller.status.paused)
         XCTAssertEqual(controller.failure, StandaloneCaptionsController.noAppChosenMessage)
     }
 

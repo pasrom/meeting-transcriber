@@ -31,7 +31,7 @@ extension StandaloneCaptionsController {
             (inputs.bundleID, inputs.includeMic)
         } ?? (settings.standaloneCaptionsAppBundleIDOrNil, includesMic)
         return CaptionsStatusDTO(
-            on: isEnabled, capturing: isCapturing, waitingForRecording: isWaitingForRecording,
+            on: isEnabled, capturing: isCapturing, waitingForRecording: isWaitingForRecording, paused: isPaused,
             source: opened.bundleID, includeMic: opened.mic,
             failure: failure, silenceHint: silenceHint,
         )
