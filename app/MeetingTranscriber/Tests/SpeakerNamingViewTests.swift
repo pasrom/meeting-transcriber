@@ -561,7 +561,7 @@ final class SpeakerNamingViewTests: XCTestCase { // swiftlint:disable:this type_
     }
 
     func testRerunCountRangeIsOneToTenForOffline() {
-        XCTAssertEqual(SpeakerNamingView.rerunCountRange(for: .offline), 1 ... 10)
+        XCTAssertEqual(SpeakerNamingView.rerunCountRange(for: .offline), 1 ... 20)
     }
 
     func testClampCountKeepsValueInsideSortformerCap() {

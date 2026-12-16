@@ -885,7 +885,7 @@ restore_float_default() {
 
 # Integer companion to restore_bool_default / restore_float_default. Empty
 # `saved` deletes the key; anything else is written as `-int`. Keys like
-# `numSpeakers` are read by the app as `defaults.object(forKey:) as? Int`, so
+# `minSpeakers` are read by the app as `defaults.object(forKey:) as? Int`, so
 # they must round-trip through `-int` (a `-float` or bare-string write would
 # fail the cast and silently fall back to the default sentinel).
 restore_int_default() {
@@ -1022,7 +1022,7 @@ read_dev_default_effective() {
 # as `object(forKey:) as? String`, which a string argument satisfies; the app shell's own
 # auto-watch start reads `bool(forKey: "autoWatch")`, which takes "YES" too.
 # The upgrade lane passes the same kind of arguments to the binary and asserts
-# them. Keys read as `object(forKey:) as? Int` or `as? Double` (numSpeakers,
+# them. Keys read as `object(forKey:) as? Int` or `as? Double` (minSpeakers,
 # pollInterval, the OpenAI sampling values) would not cast from a string and
 # are deliberately absent. Each listed key has its /state.settings path, which
 # is how the helper proves the argument arrived, or `-` for the few that
@@ -2450,7 +2450,7 @@ e2e_redact_state() {
                     "asymmetricSilenceWarningSeconds"]),
                 transcription: pick($s.transcription; ["engine", "whisperKitModel", "whisperLanguage", "parakeetLanguage",
                     "customVocabularyEnabled"]),
-                diarization: pick($s.diarization; ["diarize", "mode", "numSpeakers", "vadEnabled", "vadThreshold",
+                diarization: pick($s.diarization; ["diarize", "mode", "numSpeakers", "minSpeakers", "maxSpeakers", "vadEnabled", "vadThreshold",
                     "clusterThreshold", "warmStartFa", "warmStartFb", "minSegmentDurationSeconds", "excludeOverlap"]),
                 protocolGeneration: pick($s.protocolGeneration; ["provider", "language", "openAITemperature", "openAITopP"]),
                 output: pick($s.output; ["hasCustomDirectory", "hasCustomPrompt", "includeFullTranscriptInProtocol",

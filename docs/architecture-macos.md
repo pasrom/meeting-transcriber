@@ -337,6 +337,7 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `StoredSpeaker.swift` | Codable speaker DB entry model (centroid + FIFO embeddings + metadata) |
 | `DiarizationProcess.swift` | Diarization result types, DiarizationProvider protocol, speaker assignment (standard + dual-track) |
 | `SpeakerCountRange.swift` | Optional minimum and maximum speaker count a diarization run is asked for (Offline only) |
+| `SpeakerBoundPicker.swift` | Menu for one speaker bound: "Any", then each count up to the mode's cap (Settings and the naming dialog's re-run) |
 | `ProtocolGenerator.swift` | Shared protocol utilities: `ProtocolGenerating` protocol, prompts, file I/O, `ProtocolError` |
 | `ProtocolGenerator+PromptTitle.swift` | The meeting title as the prompt receives it (`promptTitle(from:)`): one line, capped, without a Teams title's organisation and account, nil when nothing names the meeting |
 | `MeetingNotesFailure.swift` | The kind of a meeting-notes failure, decided from the `ProtocolError` case, with the notification's fixed sentence and the sign-in hint |
@@ -959,7 +960,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 
 **Conditional rendering rules:**
 - `noMic` hides the mic-device picker (Audio) and the Speaker Identity section (Speakers)
-- `diarize` hides the diarizer-mode picker and Expected Speakers stepper
+- `diarize` hides the diarizer-mode picker and the Minimum and Maximum Speakers menus; a mode other than Offline hides the two menus too (the stored range is kept)
 - `vadEnabled` hides the VAD threshold slider
 - `transcriptionEngine` switches between WhisperKit / Parakeet option panels
 - `unloadModelsWhenIdle` (default on) skips the launch ASR load (a missing model is still downloaded at launch) and releases in-memory ASR and batch VAD models at a safe pipeline drain; the toggle sits beside model status and "Load Model". Turning it off restores launch preload and retains models across drains and engine switches. With the setting on, unloaded status reads "Loads when needed" while `/state` continues to report `"unloaded"`.

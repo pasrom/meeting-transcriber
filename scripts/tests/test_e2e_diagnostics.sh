@@ -82,7 +82,7 @@ cat >"$TMP/state.json" <<'JSON'
                   "asymmetricSilenceWarningSeconds": 90},
     "transcription": {"engine": "parakeet", "whisperKitModel": "openai_whisper-small", "whisperLanguage": "de",
                       "parakeetLanguage": "", "customVocabularyEnabled": true, "customVocabularyPath": "/Users/someone/vocab.txt"},
-    "diarization": {"diarize": true, "mode": "offline", "numSpeakers": 2, "vadEnabled": false, "vadThreshold": 0.5,
+    "diarization": {"diarize": true, "mode": "offline", "numSpeakers": 0, "minSpeakers": 2, "maxSpeakers": 3, "vadEnabled": false, "vadThreshold": 0.5,
                     "clusterThreshold": 0.7, "warmStartFa": 0.07, "warmStartFb": 0.8, "minSegmentDurationSeconds": 1,
                     "excludeOverlap": true},
     "protocolGeneration": {"provider": "openAICompatible", "language": "German", "openAIEndpoint": "http://10.0.0.5:11434/v1",
@@ -121,7 +121,8 @@ jq -e '.pipeline.activeJobCount == 1 and .pipeline.pendingNamingJobCount == 1
     and .settings.recording.recordOnly == false and (.settings.recording | has("micName") | not)
     and .settings.recording.liveTranscriptFileEnabled == true
     and .settings.transcription.engine == "parakeet" and (.settings.transcription | has("customVocabularyPath") | not)
-    and .settings.diarization.numSpeakers == 2
+    and .settings.diarization.numSpeakers == 0
+    and .settings.diarization.minSpeakers == 2 and .settings.diarization.maxSpeakers == 3
     and .settings.protocolGeneration == {provider: "openAICompatible", language: "German", openAITemperature: 0.5, openAITopP: null}
     and (.settings.output | has("directory") | not) and .settings.output.hasCustomPrompt == true
     and .settings.diagnostics.debugRPCEnabled == true

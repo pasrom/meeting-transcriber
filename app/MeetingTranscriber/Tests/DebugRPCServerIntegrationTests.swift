@@ -200,7 +200,7 @@
             let settings = AppSettings(defaults: defaults)
             settings.recordOnly = true
             settings.transcriptionEngine = .parakeet
-            settings.numSpeakers = 4
+            settings.speakerRange = SpeakerCountRange(min: 4, max: 9)
             settings.diarizerMode = .sortformer
             // Deliberately NOT liveTranscriptionEnabled: with it on,
             // AppState.init's prewarm builds the real live-transcription
@@ -220,7 +220,8 @@
             XCTAssertTrue(decoded.settings.recording.recordOnly)
             XCTAssertTrue(decoded.settings.diarization.vadEnabled)
             XCTAssertEqual(decoded.settings.transcription.engine, "parakeet")
-            XCTAssertEqual(decoded.settings.diarization.numSpeakers, 4)
+            XCTAssertEqual(decoded.settings.diarization.minSpeakers, 4)
+            XCTAssertEqual(decoded.settings.diarization.maxSpeakers, 9)
             XCTAssertEqual(decoded.settings.diarization.mode, "sortformer")
         }
 

@@ -59,6 +59,8 @@
             XCTAssertTrue(s.diarization.diarize)
             XCTAssertEqual(s.diarization.mode, "offline")
             XCTAssertEqual(s.diarization.numSpeakers, 0)
+            XCTAssertEqual(s.diarization.minSpeakers, 0)
+            XCTAssertEqual(s.diarization.maxSpeakers, 0)
             XCTAssertFalse(s.diarization.vadEnabled)
             XCTAssertEqual(s.diarization.clusterThreshold, AppSettings.DiarizerTuningDefaults.clusterThreshold)
             XCTAssertEqual(s.protocolGeneration.language, "German")
@@ -79,7 +81,7 @@
             settings.endGrace = 42
             settings.micName = "Bob"
             settings.micDeviceUID = "AppleUSBAudioEngine:Test"
-            settings.numSpeakers = 3
+            settings.speakerRange = SpeakerCountRange(min: 3, max: 7)
             settings.vadEnabled = true
             settings.vadThreshold = 0.75
             settings.diarize = false
@@ -100,7 +102,9 @@
             XCTAssertEqual(s.recording.endGraceSeconds, 42)
             XCTAssertEqual(s.recording.micName, "Bob")
             XCTAssertEqual(s.recording.micDeviceUID, "AppleUSBAudioEngine:Test")
-            XCTAssertEqual(s.diarization.numSpeakers, 3)
+            XCTAssertEqual(s.diarization.minSpeakers, 3)
+            XCTAssertEqual(s.diarization.maxSpeakers, 7)
+            XCTAssertEqual(s.diarization.numSpeakers, 0, "a range that is not an exact count reports no exact count")
             XCTAssertTrue(s.diarization.vadEnabled)
             XCTAssertEqual(s.diarization.vadThreshold, 0.75)
             XCTAssertFalse(s.diarization.diarize)
@@ -338,6 +342,7 @@
                 "transcription.customVocabularyEnabled", "transcription.customVocabularyPath",
                 "transcription.unloadModelsWhenIdle",
                 "diarization.diarize", "diarization.mode", "diarization.numSpeakers",
+                "diarization.minSpeakers", "diarization.maxSpeakers",
                 "diarization.vadEnabled", "diarization.vadThreshold",
                 "diarization.clusterThreshold", "diarization.warmStartFa",
                 "diarization.warmStartFb", "diarization.minSegmentDurationSeconds",
@@ -360,7 +365,7 @@
         func test_snapshot_settingsJSONRoundtrips() throws {
             settings.recordOnly = true
             settings.transcriptionEngine = .parakeet
-            settings.numSpeakers = 4
+            settings.speakerRange = .exactly(4)
             settings.diarizerMode = .sortformer
 
             let snapshot = RPCStateSnapshot(
@@ -379,6 +384,8 @@
             XCTAssertTrue(decoded.settings.recording.recordOnly)
             XCTAssertEqual(decoded.settings.transcription.engine, "parakeet")
             XCTAssertEqual(decoded.settings.diarization.numSpeakers, 4)
+            XCTAssertEqual(decoded.settings.diarization.minSpeakers, 4)
+            XCTAssertEqual(decoded.settings.diarization.maxSpeakers, 4)
             XCTAssertEqual(decoded.settings.diarization.mode, "sortformer")
         }
 

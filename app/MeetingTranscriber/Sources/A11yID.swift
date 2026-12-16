@@ -203,6 +203,9 @@ enum A11yID {
     static let silentTrackWatchdogToggle = "silentTrackWatchdogToggle"
     static let experimentalTuningDisclosure = "experimentalTuningDisclosure"
     static let speakerCapHint = "speaker-cap-hint"
+    /// Expected-speakers bounds in Settings → Speakers.
+    static let minSpeakersPicker = "min-speakers-picker"
+    static let maxSpeakersPicker = "max-speakers-picker"
 
     /// Mic speaker-name field (Settings → Speakers). The `/ui/type` allowlist's
     /// only entry: a plain, non-secret text field whose write-back is readable in

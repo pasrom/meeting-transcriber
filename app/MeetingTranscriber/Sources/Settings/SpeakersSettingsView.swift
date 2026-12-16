@@ -36,20 +36,6 @@ struct SpeakersSettingsView: View {
     // swiftlint:disable:next unused_declaration
     @State private var experimentalTuningExpanded = false
 
-    /// Stepper range for `numSpeakers` given the active diarizer mode.
-    /// Upper bound from `DiarizerMode.speakerCap` (single source of truth
-    /// shared with the SpeakerNamingView re-run UI). 0 = Auto.
-    static func speakerCountRange(for mode: DiarizerMode) -> ClosedRange<Int> {
-        0 ... mode.speakerCap
-    }
-
-    /// Clamp a desired `numSpeakers` to the cap that applies for the given
-    /// mode. 0 = Auto stays 0. Pure so unit tests can pin behaviour.
-    static func clampSpeakerCount(_ count: Int, for mode: DiarizerMode) -> Int {
-        guard count > 0 else { return 0 }
-        return min(count, mode.speakerCap)
-    }
-
     var body: some View {
         Form {
             diarizationSection
@@ -109,7 +95,7 @@ struct SpeakersSettingsView: View {
     static func speakerCapHint(for mode: DiarizerMode) -> String {
         "\(mode.shortLabel) supports up to \(mode.speakerCap) speakers per input. "
             + "A call recorded with your microphone has two inputs, the call audio and the microphone, each with this limit. "
-            + "Switch to Offline mode for meetings with more participants."
+            + "Offline mode has no such limit when it detects the count itself; switch to it for meetings with more participants."
     }
 
     private var diarizationSection: some View {
@@ -122,14 +108,8 @@ struct SpeakersSettingsView: View {
                         .foregroundStyle(.secondary)
                         .font(.caption)
                 }
-                expectedSpeakersRow
-                Label(
-                    "Auto detects the count; a fixed value forces exactly that many speakers (and over-splits a smaller meeting).",
-                    systemImage: "info.circle",
-                )
-                .foregroundStyle(.secondary)
-                .font(.caption)
                 if settings.diarizerMode == .offline {
+                    speakerRangeMenus
                     experimentalTuningDisclosure
                 }
             }
@@ -178,27 +158,28 @@ struct SpeakersSettingsView: View {
             }
         }
         .pickerStyle(.segmented)
-        .onChange(of: settings.diarizerMode) { _, newMode in
-            // Clamp K to the new mode's cap so the value visible in the
-            // Stepper agrees with what the diarizer will actually honour.
-            settings.numSpeakers = Self.clampSpeakerCount(settings.numSpeakers, for: newMode)
-        }
     }
 
-    private var expectedSpeakersRow: some View {
-        HStack {
-            Text("Expected Speakers")
-            Spacer()
-            Text(settings.numSpeakers == 0 ? "Auto" : "\(settings.numSpeakers)")
-                .frame(width: 40)
-                .multilineTextAlignment(.trailing)
-            Stepper(
-                "",
-                value: $settings.numSpeakers,
-                in: Self.speakerCountRange(for: settings.diarizerMode),
-            )
-            .labelsHidden()
-        }
+    static let speakerRangeHint =
+        "With both on Any, the count is detected. A minimum or a maximum steps in when the detected count falls outside it, "
+            + "and a maximum can now and then raise a result that looked in range up to the maximum. "
+            + "The same value in both forces exactly that many speakers (and over-splits a smaller meeting)."
+
+    /// Offline only: Sortformer and Nemotron 3 count speakers themselves and
+    /// ignore the range, so the menus are not shown for them, and the stored
+    /// range is left as it is for when Offline is picked again.
+    @ViewBuilder private var speakerRangeMenus: some View {
+        SpeakerBoundPicker(
+            title: "Minimum Speakers", selection: $settings.speakerRange.minBound, cap: DiarizerMode.offline.speakerCap,
+        )
+        .accessibilityIdentifier(A11yID.minSpeakersPicker)
+        SpeakerBoundPicker(
+            title: "Maximum Speakers", selection: $settings.speakerRange.maxBound, cap: DiarizerMode.offline.speakerCap,
+        )
+        .accessibilityIdentifier(A11yID.maxSpeakersPicker)
+        Label(Self.speakerRangeHint, systemImage: "info.circle")
+            .foregroundStyle(.secondary)
+            .font(.caption)
     }
 
     // MARK: - Experimental Tuning

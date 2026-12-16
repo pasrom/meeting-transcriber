@@ -79,7 +79,9 @@
             RPCStateSnapshot.Settings.Diarization(
                 diarize: diarize,
                 mode: diarizerMode.rawValue,
-                numSpeakers: numSpeakers,
+                numSpeakers: speakerRange.exactCount ?? 0,
+                minSpeakers: speakerRange.min ?? 0,
+                maxSpeakers: speakerRange.max ?? 0,
                 vadEnabled: vadEnabled,
                 vadThreshold: vadThreshold,
                 clusterThreshold: clusterThreshold,
