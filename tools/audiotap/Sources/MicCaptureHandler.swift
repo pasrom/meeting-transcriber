@@ -132,6 +132,8 @@ public class MicCaptureHandler: @unchecked Sendable {
     /// says whether it did; injected so a test can give up at a chosen moment.
     let awaitFirstStart: @Sendable (DispatchGroup, TimeInterval) -> Bool
     let startSeams = MicStartSeams()
+    /// The capture event log and what the microphone last told it (issue #1108).
+    let events: MicCaptureEvents
     /// What a stall's silence bridge is written under; see `TimelineBridgeGate`.
     let bridgeGate = TimelineBridgeGate()
     /// Whether the capture is getting anywhere. Main queue only.
@@ -228,8 +230,10 @@ public class MicCaptureHandler: @unchecked Sendable {
         awaitFirstStart: @escaping @Sendable (DispatchGroup, TimeInterval) -> Bool
             = { done, timeout in done.wait(timeout: .now() + timeout) == .success },
         inputListenerRegistrar: DefaultInputListenerRegistrar = .system,
+        eventLog: CaptureEventLog = CaptureEventLog(),
     ) {
         self.inputListenerRegistrar = inputListenerRegistrar
+        events = MicCaptureEvents(log: eventLog)
         self.clock = clock
         self.awaitFirstStart = awaitFirstStart
         self.decideRetry = decideRetry
@@ -240,6 +244,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         self.debugFault = debugFault
         self.sessionFactory = sessionFactory
         session = sessionFactory()
+        eventLog.guardDeviceReads { [arbiter] in arbiter.withLock { $0.mayReadDeviceState } }
     }
 
     deinit {
@@ -292,6 +297,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         try ensureAttemptIsCurrent(generation)
         // The one call in here that can block forever (issue #588).
         let hwFormat = try session.hardwareFormat(deviceUID: deviceUID)
+        recordPinOutcome(of: session, generation: generation)
         logger.info("Mic hardware format: \(hwFormat.sampleRate) Hz, \(hwFormat.channelCount)ch")
 
         let tapFormat = try validatedTapFormat(for: hwFormat)

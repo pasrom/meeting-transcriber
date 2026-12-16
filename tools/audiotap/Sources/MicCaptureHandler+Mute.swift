@@ -7,10 +7,13 @@ extension MicCaptureHandler {
     /// and wedge (issues #693, #588), which is not a risk a mute button should take.
     @discardableResult
     public func setMuted(_ muted: Bool) -> MicMuteTimeline {
-        muteTimeline.withLock { timeline in
+        let (before, after) = muteTimeline.withLock { timeline in
+            let before = timeline.isMuted
             timeline.setMuted(muted)
-            return timeline
+            return (before, timeline)
         }
+        if after.isMuted != before { recordEvent(.muteToggled(muted: after.isMuted), atTrackSeconds: after.position) }
+        return after
     }
 
     /// The muted stretches of the track, with one still open closed where the

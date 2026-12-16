@@ -34,6 +34,7 @@ extension MicCaptureHandler {
     func noteAdopted(_ started: MicEngineStart) {
         rawArrayCurrent.withLock { $0 = started.onRawArray }
         progress.delivery.monitor = started.deliveryMonitor
+        recordEvent(.engineStart(sampleRate: started.sampleRate))
     }
 
     /// Wherever the session in use is torn down while the recording goes on:

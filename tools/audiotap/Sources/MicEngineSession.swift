@@ -66,6 +66,10 @@ protocol MicEngineSessionProviding: AnyObject {
     /// nothing is pinned.
     var boundInputDevice: MicInputDevice? { get }
 
+    /// What came of the last `hardwareFormat`'s device pin; the handler
+    /// records a pin that did not take in the capture event log.
+    var pinOutcome: MicDevicePinOutcome { get }
+
     /// Attach the capture tap. Raises from AVFAudio are bridged to throws.
     func installTap(format: AVAudioFormat, block: @escaping AVAudioNodeTapBlock) throws
 
@@ -88,6 +92,11 @@ extension MicEngineSessionProviding {
     /// a fake that is about something else does not have to care.
     var boundInputDevice: MicInputDevice? {
         nil
+    }
+
+    /// A session that pins nothing has nothing to report.
+    var pinOutcome: MicDevicePinOutcome {
+        .notRequested
     }
 
     /// A session that cannot read its unit restarts on every configuration
@@ -119,7 +128,7 @@ final class MicEngineSession: MicEngineSessionProviding {
     /// nothing here controls, including after `teardown` has stopped and reset
     /// it, and one cheap read on a unit that is known to be up buys that
     /// question away.
-    private var pinOutcome: MicDevicePinOutcome = .notRequested
+    private(set) var pinOutcome: MicDevicePinOutcome = .notRequested
 
     /// The input unit and its configuration once a pin was confirmed; nil
     /// otherwise and after `teardown`. The unit is kept so a configuration

@@ -419,4 +419,34 @@ final class RestartArbiterTests: XCTestCase {
         XCTAssertEqual(arbiter.handle(.stopRequested), .teardown)
         XCTAssertEqual(arbiter.phase, .stopped)
     }
+
+    /// A stop does not make a device read safe again: the thread a give-up
+    /// or an outstanding attempt left in coreaudiod is still there (issue
+    /// #588). The refusal lasts for the life of the handler.
+    func testDeviceReadsStayRefusedAcrossTheStopOfAWedgedCapture() {
+        var timedOut = RestartArbiter()
+        guard case let .launchAttempt(first) = timedOut.handle(.firstStartRequested) else {
+            XCTFail("the first start launches an attempt")
+            return
+        }
+        XCTAssertFalse(timedOut.mayReadDeviceState, "in flight")
+        XCTAssertEqual(timedOut.handle(.attemptTimedOut(generation: first)), .giveUp)
+        _ = timedOut.handle(.stopRequested)
+        XCTAssertFalse(timedOut.mayReadDeviceState, "given up, then stopped")
+
+        var stoppedInFlight = RestartArbiter()
+        _ = stoppedInFlight.handle(.firstStartRequested)
+        _ = stoppedInFlight.handle(.stopRequested)
+        XCTAssertFalse(stoppedInFlight.mayReadDeviceState, "stopped with an attempt in flight")
+
+        var healthy = RestartArbiter()
+        guard case let .launchAttempt(generation) = healthy.handle(.firstStartRequested) else {
+            XCTFail("the first start launches an attempt")
+            return
+        }
+        _ = healthy.handle(.attemptReturned(generation: generation, succeeded: true))
+        _ = healthy.handle(.commitReady(generation: generation))
+        _ = healthy.handle(.stopRequested)
+        XCTAssertTrue(healthy.mayReadDeviceState, "a clean stop refuses nothing")
+    }
 }

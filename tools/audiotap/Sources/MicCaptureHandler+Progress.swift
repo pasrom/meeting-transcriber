@@ -176,6 +176,7 @@ extension MicCaptureHandler {
                 "Mic: no buffer for \(Int(sinceEpoch), privacy: .public)s, rebuilding the engine (rebuild \(self.progress.rebuildsWithoutAudio + 1, privacy: .public) without audio)",
             )
             progress.rebuildsWithoutAudio += 1
+            recordEvent(.restart(.progressDeadlineRebuild))
             launchRestartAttempt(deviceUID: currentRestartTarget(), generation: generation)
 
         case .giveUp:
@@ -267,6 +268,7 @@ extension MicCaptureHandler {
         removeConfigChangeObserver()
         session.teardown()
         noteSessionReleased()
+        recordEvent(.stall)
         onStall?(stallDetails)
     }
 }

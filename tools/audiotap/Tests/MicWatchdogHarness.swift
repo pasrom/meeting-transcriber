@@ -41,6 +41,7 @@ final class MicWatchdogHarness {
         beforeBridgeChunk: @escaping @Sendable () -> Void = {},
         deviceUID: String? = nil,
         resolveDeviceID: (@Sendable (String) -> AudioDeviceID)? = nil,
+        inputListenerRegistrar: DefaultInputListenerRegistrar = .system,
     ) throws -> MicCaptureHandler {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("progress-\(UUID().uuidString).wav")
@@ -51,7 +52,7 @@ final class MicWatchdogHarness {
         let makeSession: () -> any MicEngineSessionProviding = { factory.make() }
         let handler = MicCaptureHandler(
             outputURL: url, debugFault: debugFault, sessionFactory: makeSession,
-            scheduleOnMain: clock.scheduler, clock: clock.reading,
+            scheduleOnMain: clock.scheduler, clock: clock.reading, inputListenerRegistrar: inputListenerRegistrar,
         )
         handler.bridgeGate.beforeChunk = beforeBridgeChunk
         if let resolveDeviceID { handler.startSeams.resolveDeviceID = resolveDeviceID }

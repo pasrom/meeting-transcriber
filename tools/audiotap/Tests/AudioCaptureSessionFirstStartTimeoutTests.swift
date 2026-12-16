@@ -52,10 +52,10 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
             done.wait()
             return true
         }
-        let makeHandler: (URL) -> MicCaptureHandler = { outputURL in
+        let makeHandler: (URL, CaptureEventLog) -> MicCaptureHandler = { outputURL, eventLog in
             MicCaptureHandler(
                 outputURL: outputURL, sessionFactory: makeEngine,
-                awaitFirstStart: waitsForTheStart ? waitForTheStart : giveUpAtOnce,
+                awaitFirstStart: waitsForTheStart ? waitForTheStart : giveUpAtOnce, eventLog: eventLog,
             )
         }
         let config = AudioCaptureConfiguration(
@@ -77,6 +77,22 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
         XCTAssertTrue(session.micCaptureStartTimedOut)
         XCTAssertTrue(session.micCaptureGaveUp, "the microphone is gone for this recording")
         XCTAssertNil(session.stop().micAudioFileURL)
+    }
+
+    /// The give-up is the session's decision, not the handler's, so it is
+    /// the session that records it in the recording's event log.
+    func testATimedOutFirstStartIsRecordedAsAMicrophoneGiveUp() throws {
+        let engine = ScriptedMicSession()
+        engine.shouldWedge = true
+        let session = makeSession(withAppTrack: true, engine: engine)
+
+        try session.start()
+        _ = session.stop()
+
+        let events = session.captureEvents.events
+        XCTAssertEqual(events.map(\.detail), [.giveUp])
+        XCTAssertEqual(events.map(\.channel), [.mic])
+        XCTAssertEqual(events.map(\.trackSeconds), [0], "nothing was written")
     }
 
     func testATimedOutFirstStartWithoutAnAppTrackIsThrown() {

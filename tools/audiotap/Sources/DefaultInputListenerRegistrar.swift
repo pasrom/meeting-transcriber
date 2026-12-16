@@ -10,6 +10,11 @@ struct DefaultInputListenerRegistrar: Sendable {
     let add: @Sendable (@escaping AudioObjectPropertyListenerBlock) -> OSStatus
     /// Removes a listener `add` registered.
     let remove: @Sendable (@escaping AudioObjectPropertyListenerBlock) -> Void
+    /// Reads the UID of the system default input, for the capture event log:
+    /// when the listener fires, and once at the start of a recording for the
+    /// "before" of the first change. Here beside the listener so a test can
+    /// count the reads.
+    var readDefaultInputUID: @Sendable () -> String? = { defaultDeviceUID(kAudioHardwarePropertyDefaultInputDevice) }
 
     /// The real CoreAudio registration on the system object.
     static let system = Self(

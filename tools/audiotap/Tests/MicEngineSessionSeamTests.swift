@@ -178,7 +178,7 @@ final class MicEngineSessionSeamTests: XCTestCase {
         XCTAssertNil(session.micHandlerFactory, "the session's public init injects no handler")
         XCTAssertNil(session.micSessionFactory, "the session's public init injects no session")
         let sessionHandler = AudioCaptureSession.makeMicCapture(
-            configuration, outputURL: url, sessionFactory: session.micSessionFactory,
+            configuration, outputURL: url, sessionFactory: session.micSessionFactory, eventLog: CaptureEventLog(),
         )
         XCTAssertTrue(sessionHandler.listensForInputDeviceChanges, "the session's handler")
 

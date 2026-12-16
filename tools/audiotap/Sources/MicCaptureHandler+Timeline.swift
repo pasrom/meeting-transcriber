@@ -24,6 +24,7 @@ extension MicCaptureHandler {
             arrivedAt: machTicksToSeconds(mach_absolute_time()),
         )
         guard silence > 0, let outputFile else { return }
+        recordPadding(frames: silence, atTrackSeconds: Double(outputFile.length) / speechSampleRate)
         Self.writeSilence(frames: silence, to: outputFile)
     }
 
@@ -63,6 +64,7 @@ extension MicCaptureHandler {
     /// lock; that narrower window is described on `TimelineAnchor`.
     func writePendingTimelineBridge(generation: Int) {
         let target = machTicksToSeconds(mach_absolute_time())
+        let startsAt = muteTimeline.withLock { $0.position }
         var total = 0
         while true {
             let chunk: (owed: Int, written: Int)? = bridgeGate.lock.withLock {
@@ -79,6 +81,7 @@ extension MicCaptureHandler {
                 guard !bridgeGate.isAbandoned else { return nil }
                 let written = Self.writeSilence(frames: owed, to: outputFile, logged: false)
                 timelineAnchor.noteBridgeWritten(frames: written)
+                bridgeGate.noteBridged(frames: written, startingAt: startsAt)
                 noteWrittenTrackLength()
                 return (owed, written)
             }
@@ -86,6 +89,7 @@ extension MicCaptureHandler {
             total += chunk.written
             if chunk.written < chunk.owed { break }
         }
+        bridgeGate.lock.withLock { recordBridgedPadding(closing: false) }
         if Self.shouldLogGapFill(frames: total, sampleRate: Double(timelineAnchor.rate)) {
             logger.info("Mic: bridged \(total) silent frames of the stall to keep the track aligned to wall-clock")
         }
@@ -115,13 +119,33 @@ extension MicCaptureHandler {
             logger.error(
                 "Mic: the stall's silence did not finish writing within \(gate.stopWait, privacy: .public)s; stopping without it, the microphone track may be short or unreadable",
             )
+            // What the bridge wrote before the chunk in flight, closed before
+            // the abandonment: a chunk not yet at its write then sees the
+            // abandonment and writes nothing, and one already writing adds
+            // to a closed count, so it is recorded neither here nor later.
+            recordBridgedPadding(closing: true)
             gate.abandon()
             outputFile = nil
             return
         }
         noteWrittenTrackLength()
         outputFile = nil
+        // The bridge's own record comes after its next chunk, which may be
+        // after the session sealed the log; what it wrote is recorded here.
+        recordBridgedPadding(closing: true)
         gate.lock.unlock()
+    }
+
+    /// Record the silence the bridge wrote so far, once: called by the bridge
+    /// when it ends and by `stop()` when it closes the file, whichever comes
+    /// first, so the padding lands before the session seals the log at its
+    /// stop, which also closes it: exactly one event per bridge. A stop that
+    /// gave up waiting for the chunk in flight records what the chunks before
+    /// it wrote; a write already under way at that moment may still land in
+    /// the file, and its frames then miss the event.
+    func recordBridgedPadding(closing: Bool) {
+        guard let bridged = bridgeGate.takeBridged(closing: closing) else { return }
+        recordPadding(frames: bridged.frames, atTrackSeconds: bridged.startsAt)
     }
 
     /// A steady clock skew (mic crystal a little slower than the mach clock)
@@ -202,6 +226,33 @@ final class TimelineBridgeGate: @unchecked Sendable {
     /// so no chunk lands in a file the recorder already has. Its own lock,
     /// because the stop sets it without holding `lock`.
     private let abandoned = OSAllocatedUnfairLock(initialState: false)
+    /// The silence the bridge in progress wrote and where it starts, not
+    /// yet recorded, and whether a stop closed it. Its own lock rather than
+    /// `lock`, so a stop that gave up waiting for `lock` can still take it.
+    private let bridged = OSAllocatedUnfairLock<(pending: (frames: Int, startsAt: Double)?, closed: Bool)>(
+        initialState: (nil, false),
+    )
+
+    /// Nothing once a stop closed the gate: a chunk that was already writing
+    /// then would otherwise be recorded a second time.
+    func noteBridged(frames: Int, startingAt startsAt: Double) {
+        bridged.withLock { state in
+            guard !state.closed else { return }
+            state.pending = (frames + (state.pending?.frames ?? 0), state.pending?.startsAt ?? startsAt)
+        }
+    }
+
+    /// What `noteBridged` gathered, then nothing until the next; with
+    /// `closing`, for good.
+    func takeBridged(closing: Bool) -> (frames: Int, startsAt: Double)? {
+        bridged.withLock { state in
+            defer {
+                state.pending = nil
+                state.closed = state.closed || closing
+            }
+            return state.pending
+        }
+    }
 
     var isAbandoned: Bool {
         abandoned.withLock { $0 }

@@ -183,6 +183,22 @@ struct RestartArbiter: Equatable {
         phase == .capturing
     }
 
+    /// Whether a HAL read for the capture event log is safe now. Not while an
+    /// attempt is in flight, which may be wedged inside coreaudiod holding
+    /// what the read would wait on, and not after a give-up, which may have
+    /// left such a thread behind for good (issue #588). Only an optional
+    /// field depends on it; the event is recorded either way.
+    var mayReadDeviceState: Bool {
+        if case .attemptInFlight = phase { return false }
+        return !deviceReadsRefused
+    }
+
+    /// Set by a give-up, and by a stop that leaves an attempt outstanding or
+    /// follows a give-up: the stop moves the phase to `.stopped`, but the
+    /// thread such an attempt may have left in coreaudiod stays. Lasts for
+    /// the life of the handler; each recording builds new handlers.
+    private var deviceReadsRefused = false
+
     mutating func handle(_ event: Event) -> Action {
         switch (phase, event) {
         case (.idle, .startSucceeded), (.capturing, .startSucceeded):
@@ -223,6 +239,7 @@ struct RestartArbiter: Equatable {
         // hops queues; letting the match win there would kill a healthy restart.
         case let (.attemptInFlight(current), .attemptTimedOut(reported)) where reported == current:
             phase = .gaveUp
+            deviceReadsRefused = true
             return .giveUp
 
         case (.capturing, .progressBudgetExhausted):
@@ -243,10 +260,12 @@ struct RestartArbiter: Equatable {
 
         case (.backingOff, .retryBudgetExhausted):
             phase = .gaveUp
+            deviceReadsRefused = true
             return .giveUp
 
         case (.attemptInFlight, .stopRequested), (.gaveUp, .stopRequested):
             phase = .stopped
+            deviceReadsRefused = true
             return .sealAndSkipEngine
 
         // Nothing holds the engine here: either no attempt is outstanding, or the
