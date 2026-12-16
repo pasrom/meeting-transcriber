@@ -1188,5 +1188,31 @@ check_give_up give_up_check_gave_up_fails "FAIL [reset] the app says the microph
 check_give_up give_up_check_missing_count_fails "FAIL [reset] /state carries no count of microphone give-ups" no \
     "$(health '{}')"
 
+# --- bt_redact_app_state -------------------------------------------------------
+
+# The evidence copy of /state keeps the capture event log, which is where a
+# silent device switch shows (issue #1107), typed and with tokens only.
+cat >"$TMP/bt-state.json" <<'JSON'
+{"watchState": "recording", "settings": {"recording": {"micDeviceUID": "AC-3E-B1-55-0F-2A:input"}},
+ "channelHealth": {"micGiveUpCount": 0, "micFault": null, "eventsDropped": 2,
+   "events": [{"channel": "mic", "kind": "restart", "wallSeconds": 12.5, "trackSeconds": 12, "reason": "deliveryRateChange"},
+              {"channel": "mic", "kind": "defaultInputChange", "wallSeconds": 3,
+               "deviceBefore": "dev-1f0c9a2e", "deviceAfter": "AC-3E-B1-55-0F-2A:input"}]},
+ "notifications": [{"title": "Capture Channel Lost", "body": "AC-3E-B1-55-0F-2A", "postedAt": "t", "posted": true}]}
+JSON
+bt_redact_app_state <"$TMP/bt-state.json" >"$TMP/bt-state.out"
+if ! grep -q "3E-B1" "$TMP/bt-state.out" \
+    && jq -e '.channelHealth.micGiveUpCount == 0 and .channelHealth.eventsDropped == 2
+        and .channelHealth.events[0].reason == "deliveryRateChange" and .channelHealth.events[0].trackSeconds == 12
+        and .channelHealth.events[1].deviceBefore == "dev-1f0c9a2e" and .channelHealth.events[1].deviceAfter == null
+        and .notifications == [{title: "Capture Channel Lost", postedAt: "t", posted: true}]' "$TMP/bt-state.out" >/dev/null; then
+    ok evidence_state_keeps_the_capture_event_log
+else
+    bad evidence_state_keeps_the_capture_event_log "$(cat "$TMP/bt-state.out")"
+fi
+# The lane's evidence goes through that redaction.
+grep -qF 'bt_redact_app_state <<<"$STATE_BODY"' "$ROOT/scripts/e2e-bt-headset.sh" \
+    && ok lane_evidence_uses_the_redaction || bad lane_evidence_uses_the_redaction "save_app_evidence does not call bt_redact_app_state"
+
 COMPLETED=1
 echo "All $PASSED tests passed."

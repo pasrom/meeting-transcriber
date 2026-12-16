@@ -632,16 +632,14 @@ await_mic_track() {
 
 seconds_between() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.2f", b - a }'; }
 
-# save_app_evidence <scenario> [--read]: into the evidence, built from an
-# allowlist as e2e_redact_state does (the evidence is uploaded from CI): the
-# app's channel health, its microphone give-up count among it, and the titles
-# and times of its notices. No log text, no device names or ids. With --read,
-# from the STATE_BODY the caller just read, rather than a read of its own.
+# save_app_evidence <scenario> [--read]: the app's state into the evidence,
+# redacted by bt_redact_app_state: channel health (the microphone give-up count
+# and the capture event log among it) and the titles and times of its notices.
+# With --read, from the STATE_BODY the caller just read, rather than a read of
+# its own.
 save_app_evidence() {
     if [ "${2:-}" = --read ] || state_read 2>/dev/null; then
-        jq '{watchState, channelHealth: (.channelHealth // {} | with_entries(select(.key | test("^(mic|app|recording)")))),
-             notifications: [(.notifications // [])[] | {title, postedAt, posted}]}' \
-            <<<"$STATE_BODY" >"$EVIDENCE/$1-state.json" || true
+        bt_redact_app_state <<<"$STATE_BODY" >"$EVIDENCE/$1-state.json" || true
     fi
     log "[$1] redacted app state kept as $1-state.json"
 }
