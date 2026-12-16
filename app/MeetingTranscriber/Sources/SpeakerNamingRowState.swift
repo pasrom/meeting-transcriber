@@ -2,8 +2,8 @@
 // row's write is observable from outside the view.
 import Observation
 
-/// Per-presentation state of the naming rows, keyed by speaker label
-/// throughout.
+/// Per-presentation state of the naming dialog: the rows, keyed by speaker
+/// label throughout, and the range the Re-run will ask for.
 ///
 /// Label, never row position. The rows are identified by label
 /// (`ForEach(speakers, id: \.label)`) and a label's sorted position moves
@@ -22,9 +22,12 @@ final class SpeakerNamingRowState {
     /// Labels of the rows showing the full known-names list instead of the
     /// top-N ranked subset.
     var knownExpanded: Set<String> = []
+    /// The speaker range the Re-run will ask for, as the two re-run menus set it.
+    var rerunRange: SpeakerCountRange
 
-    init(names: [String: String]) {
+    init(names: [String: String], rerunRange: SpeakerCountRange) {
         self.names = names
+        self.rerunRange = rerunRange
     }
 
     /// Re-seed for a new presentation: another job, or the same job re-diarized.
@@ -39,8 +42,9 @@ final class SpeakerNamingRowState {
     /// collapsed rather than carried over: the next presentation's known-names
     /// list is a different list, so a row left expanded would be expanded
     /// against names the user never chose to see.
-    func reset(names: [String: String]) {
+    func reset(names: [String: String], rerunRange: SpeakerCountRange) {
         self.names = names
         knownExpanded.removeAll()
+        self.rerunRange = rerunRange
     }
 }

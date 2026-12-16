@@ -25,11 +25,13 @@ final class SpeakerCapHintTests: XCTestCase {
     func testNamingHintStatesTheCapPerTrackForADualSourceJob() {
         XCTAssertEqual(
             SpeakerNamingView.capHint(for: .sortformer, isDualSource: true),
-            "Sortformer caps at 4 speakers in the call audio and 4 on your microphone — switch to Offline for larger meetings.",
+            "Sortformer caps at 4 speakers in the call audio and 4 on your microphone. "
+                + "Offline has no such limit when it detects the count; switch to it for larger meetings.",
         )
         XCTAssertEqual(
             SpeakerNamingView.capHint(for: .nemotron, isDualSource: true),
-            "Nemotron 3 caps at 8 speakers in the call audio and 8 on your microphone — switch to Offline for larger meetings.",
+            "Nemotron 3 caps at 8 speakers in the call audio and 8 on your microphone. "
+                + "Offline has no such limit when it detects the count; switch to it for larger meetings.",
         )
     }
 
@@ -37,7 +39,8 @@ final class SpeakerCapHintTests: XCTestCase {
     func testNamingHintKeepsThePlainWordingForASingleSourceJob() {
         XCTAssertEqual(
             SpeakerNamingView.capHint(for: .sortformer, isDualSource: false),
-            "Sortformer caps at 4 speakers — switch to Offline for larger meetings.",
+            "Sortformer caps at 4 speakers. "
+                + "Offline has no such limit when it detects the count; switch to it for larger meetings.",
         )
     }
 }

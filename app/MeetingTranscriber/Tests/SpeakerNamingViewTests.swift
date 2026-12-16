@@ -554,39 +554,110 @@ final class SpeakerNamingViewTests: XCTestCase { // swiftlint:disable:this type_
         XCTAssertFalse(skip.isDisabled())
     }
 
-    // MARK: - Mode↔Count coupling (Sortformer 4-speaker cap)
+    // MARK: - Re-run speaker range
 
-    func testRerunCountRangeIsOneToFourForSortformer() {
-        XCTAssertEqual(SpeakerNamingView.rerunCountRange(for: .sortformer), 1 ... 4)
+    func testInitialRerunRangeIsOneMoreThanShownAsAnExactCount() {
+        XCTAssertEqual(SpeakerNamingView.initialRerunRange(speakerCount: 3), .exactly(4))
+        XCTAssertEqual(SpeakerNamingView.initialRerunRange(speakerCount: 0), .exactly(2))
+        XCTAssertEqual(SpeakerNamingView.initialRerunRange(speakerCount: 1), .exactly(2))
     }
 
-    func testRerunCountRangeIsOneToTenForOffline() {
-        XCTAssertEqual(SpeakerNamingView.rerunCountRange(for: .offline), 1 ... 20)
+    /// Seeded within Offline's cap, so the menus never start outside their
+    /// choices.
+    func testInitialRerunRangeStaysWithinTheOfflineCap() {
+        XCTAssertEqual(SpeakerNamingView.initialRerunRange(speakerCount: 25), .exactly(20))
     }
 
-    func testClampCountKeepsValueInsideSortformerCap() {
-        XCTAssertEqual(SpeakerNamingView.clampCount(2, for: .sortformer), 2)
-        XCTAssertEqual(SpeakerNamingView.clampCount(4, for: .sortformer), 4)
+    /// Picks `value` in the re-run menu `identifier`, then presses Re-run and
+    /// returns the range it carried. The range lives in `SpeakerNamingRowState`,
+    /// an object, so the second inspection sees the first one's write.
+    private func rerunRange(
+        after picks: [(identifier: String, value: Int?)],
+    ) throws -> SpeakerCountRange? {
+        var captured: PipelineQueue.SpeakerNamingResult?
+        let sut = SpeakerNamingView(data: makeData(), currentDiarizerMode: .offline, gracePeriod: 0) { captured = $0 }
+        for pick in picks {
+            try sut.inspect().find(viewWithAccessibilityIdentifier: pick.identifier)
+                .find(ViewType.Picker.self).select(value: pick.value)
+        }
+        try sut.inspect().find(button: "Re-run").tap()
+        guard case let .rerunWithMode(_, range) = captured else {
+            XCTFail("Expected .rerunWithMode, got " + String(describing: captured))
+            return nil
+        }
+        return range
     }
 
-    func testClampCountClampsValueAboveSortformerCap() {
-        XCTAssertEqual(SpeakerNamingView.clampCount(8, for: .sortformer), 4)
-        XCTAssertEqual(SpeakerNamingView.clampCount(10, for: .sortformer), 4)
+    /// Wiring: each re-run menu's pick reaches the range the Re-run carries.
+    func testRerunCarriesTheMinimumPick() throws {
+        let seed = SpeakerNamingView.initialRerunRange(speakerCount: 1)
+        XCTAssertEqual(
+            try rerunRange(after: [(A11yID.rerunMinPicker, 1)]),
+            SpeakerCountRange(min: 1, max: seed.max),
+        )
     }
 
-    func testRerunCountRangeIsOneToEightForNemotron() {
-        XCTAssertEqual(SpeakerNamingView.rerunCountRange(for: .nemotron), 1 ... 8)
+    func testRerunCarriesTheMaximumPick() throws {
+        let seed = SpeakerNamingView.initialRerunRange(speakerCount: 1)
+        XCTAssertEqual(
+            try rerunRange(after: [(A11yID.rerunMaxPicker, 7)]),
+            SpeakerCountRange(min: seed.min, max: 7),
+        )
     }
 
-    func testClampCountClampsValueAboveNemotronCap() {
-        XCTAssertEqual(SpeakerNamingView.clampCount(8, for: .nemotron), 8)
-        XCTAssertEqual(SpeakerNamingView.clampCount(10, for: .nemotron), 8)
+    /// The case the old steppers broke, in the dialog: 10 then 14 is 10...14.
+    func testRerunCarriesAMinimumThenMaximumPick() throws {
+        XCTAssertEqual(
+            try rerunRange(after: [(A11yID.rerunMinPicker, 10), (A11yID.rerunMaxPicker, 14)]),
+            SpeakerCountRange(min: 10, max: 14),
+        )
     }
 
-    func testClampCountIsIdentityForOfflineMode() {
-        XCTAssertEqual(SpeakerNamingView.clampCount(2, for: .offline), 2)
-        XCTAssertEqual(SpeakerNamingView.clampCount(8, for: .offline), 8)
-        XCTAssertEqual(SpeakerNamingView.clampCount(10, for: .offline), 10)
+    /// The range is Offline-only: in Sortformer or Nemotron 3 mode the re-run
+    /// menus are disabled, because a pick there would do nothing. Disabled
+    /// rather than hidden, so the row keeps its width in every mode
+    /// (`SpeakerNamingWindowWidthTests`). Offline, and the enrollment caller,
+    /// which has no mode, enables them.
+    func testRerunMenusAreEnabledOnlyForOffline() throws {
+        for mode in [DiarizerMode.sortformer, .nemotron, .offline, nil] {
+            let body = try SpeakerNamingView(data: makeData(), currentDiarizerMode: mode, gracePeriod: 0) { _ in }
+                .inspect()
+            let expectDisabled = mode == .sortformer || mode == .nemotron
+            for identifier in [A11yID.rerunMinPicker, A11yID.rerunMaxPicker] {
+                let picker = try body.find(viewWithAccessibilityIdentifier: identifier).find(ViewType.Picker.self)
+                XCTAssertEqual(picker.isDisabled(), expectDisabled, "\(String(describing: mode)) \(identifier)")
+            }
+        }
+    }
+
+    /// A caller with no mode picker (the enrollment flow) still says which mode
+    /// its re-run runs in, and the range menus follow it; the answer keeps the
+    /// legacy `.rerun` shape.
+    func testAFixedRerunModeDisablesTheMenusWithoutAModePicker() throws {
+        var captured: PipelineQueue.SpeakerNamingResult?
+        let sut = SpeakerNamingView(data: makeData(), fixedRerunMode: .sortformer, gracePeriod: 0) { captured = $0 }
+        let body = try sut.inspect()
+        XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.rerunModePicker))
+        XCTAssertTrue(
+            try body.find(viewWithAccessibilityIdentifier: A11yID.rerunMinPicker)
+                .find(ViewType.Picker.self).isDisabled(),
+        )
+        try body.find(button: "Re-run").tap()
+        guard case .rerun = captured else {
+            XCTFail("Expected .rerun, got " + String(describing: captured))
+            return
+        }
+    }
+
+    /// A mode flip leaves the picked range alone: the other modes ignore it,
+    /// so nothing clamps it, and flipping back to Offline finds it unchanged.
+    func testAModeFlipDoesNotRewriteTheRerunRange() throws {
+        let picker = try SpeakerNamingView(data: makeData(), currentDiarizerMode: .offline, gracePeriod: 0) { _ in }
+            .inspect().find(viewWithAccessibilityIdentifier: A11yID.rerunModePicker)
+        XCTAssertThrowsError(
+            try picker.callOnChange(oldValue: DiarizerMode.offline, newValue: DiarizerMode.sortformer),
+            "the mode picker must not carry a handler that rewrites the range",
+        )
     }
 
     func testRerunFiresRerunWithModeWhenCurrentModeIsSet() throws {
@@ -636,12 +707,9 @@ final class SpeakerNamingViewTests: XCTestCase { // swiftlint:disable:this type_
         )
     }
 
-    /// Pure `rerunCountRange` + `clampCount` already pin the math directly.
-    /// This test pins the *contract* (mode picker hidden ⇒ legacy `.rerun`,
-    /// mode picker shown ⇒ `.rerunWithMode` with the current rerunMode)
-    /// for the Sortformer cap path — the integration of "user flips picker,
-    /// view clamps rerunCount" is harder via ViewInspector and is covered
-    /// at the system level by the live-recording e2e (PR #325 lane).
+    /// Pins the *contract* for the Sortformer path: with the mode picker
+    /// shown, Re-run carries `.rerunWithMode` with the current mode. The
+    /// range across a mode flip is `testAModeFlipDoesNotRewriteTheRerunRange`.
     func testRerunWithSortformerModeCarriesMode() throws {
         var captured: PipelineQueue.SpeakerNamingResult?
         let sut = SpeakerNamingView(
@@ -666,7 +734,8 @@ final class SpeakerNamingViewTests: XCTestCase { // swiftlint:disable:this type_
         ) { _ in }
         XCTAssertEqual(
             try sut.inspect().find(viewWithAccessibilityIdentifier: A11yID.speakerCapHint).text().string(),
-            "Sortformer caps at 4 speakers in the call audio and 4 on your microphone — switch to Offline for larger meetings.",
+            "Sortformer caps at 4 speakers in the call audio and 4 on your microphone. "
+                + "Offline has no such limit when it detects the count; switch to it for larger meetings.",
         )
     }
 
@@ -688,14 +757,15 @@ final class SpeakerNamingViewTests: XCTestCase { // swiftlint:disable:this type_
         XCTAssertNoThrow(try picker.find(text: DiarizerMode.nemotron.shortLabel))
         XCTAssertEqual(
             try body.find(viewWithAccessibilityIdentifier: A11yID.speakerCapHint).text().string(),
-            "Nemotron 3 caps at 8 speakers — switch to Offline for larger meetings.",
+            "Nemotron 3 caps at 8 speakers. "
+                + "Offline has no such limit when it detects the count; switch to it for larger meetings.",
         )
         try body.find(button: "Re-run").tap()
-        guard case let .rerunWithMode(mode, count) = captured else {
+        guard case let .rerunWithMode(mode, range) = captured else {
             XCTFail("Expected .rerunWithMode, got \(String(describing: captured))")
             return
         }
         XCTAssertEqual(mode, .nemotron)
-        XCTAssertLessThanOrEqual(count.max ?? 0, DiarizerMode.nemotron.speakerCap)
+        XCTAssertEqual(range, SpeakerNamingView.initialRerunRange(speakerCount: 1))
     }
 }

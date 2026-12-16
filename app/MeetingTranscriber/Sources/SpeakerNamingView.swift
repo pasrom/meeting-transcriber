@@ -61,6 +61,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         data: PipelineQueue.SpeakerNamingData,
         knownSpeakerNames: [String] = [],
         currentDiarizerMode: DiarizerMode? = nil,
+        fixedRerunMode: DiarizerMode? = nil,
         pendingJobCount: Int = 1,
         gracePeriod: TimeInterval = Self.defaultKeyboardGracePeriod,
         onDismissRequest: (() -> Void)? = nil,
@@ -70,7 +71,8 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         // the two inits, which both end in a closure.
         self.init(
             data: data, knownSpeakerNames: knownSpeakerNames,
-            currentDiarizerMode: currentDiarizerMode, pendingJobCount: pendingJobCount,
+            currentDiarizerMode: currentDiarizerMode, fixedRerunMode: fixedRerunMode,
+            pendingJobCount: pendingJobCount,
             gracePeriod: gracePeriod, onDismissRequest: onDismissRequest,
             // swiftlint:disable:next trailing_closure
             onAnswer: { result in
@@ -96,17 +98,22 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     ) -> Self {
         var view = Self(
             data: data, knownSpeakerNames: knownSpeakerNames,
-            currentDiarizerMode: currentDiarizerMode, pendingJobCount: pendingJobCount,
+            currentDiarizerMode: currentDiarizerMode, fixedRerunMode: nil, pendingJobCount: pendingJobCount,
             gracePeriod: gracePeriod, onDismissRequest: onDismissRequest, onAnswer: onAnswer,
         )
         view.notice = notice
         return view
     }
 
+    /// `fixedRerunMode` is for a caller that offers no mode choice
+    /// (`currentDiarizerMode` nil, so no mode picker) but whose re-run runs in
+    /// a known mode: the enrollment flow, which diarizes in the Settings mode.
+    /// It decides whether the range menus apply.
     private init(
         data: PipelineQueue.SpeakerNamingData,
         knownSpeakerNames: [String],
         currentDiarizerMode: DiarizerMode?,
+        fixedRerunMode: DiarizerMode?,
         pendingJobCount: Int,
         gracePeriod: TimeInterval,
         onDismissRequest: (() -> Void)?,
@@ -119,48 +126,45 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         self.gracePeriod = gracePeriod
         self.onDismissRequest = onDismissRequest
         self.onAnswer = onAnswer
-        // Seed `names` and `rerunCount` synchronously so the view renders
+        // Seed `names` and the re-run range synchronously so the view renders
         // its fields and chip rows with the right contents on first body
         // evaluation. `.onAppear` re-runs the same logic for belt-and-braces,
         // but this lets ViewInspector tests + tests that never trigger the
         // SwiftUI lifecycle still see the correct surface.
         let speakerList = Self.computeSpeakers(from: data)
+        let initialMode = currentDiarizerMode ?? fixedRerunMode ?? .offline
         _rows = State(
-            initialValue: SpeakerNamingRowState(names: Self.computeInitialNames(speakers: speakerList)),
+            initialValue: SpeakerNamingRowState(
+                names: Self.computeInitialNames(speakers: speakerList),
+                rerunRange: Self.initialRerunRange(speakerCount: speakerList.count),
+            ),
         )
-        let initialMode = currentDiarizerMode ?? .offline
         _rerunMode = State(initialValue: initialMode)
-        let initialCount = max(2, speakerList.count + 1)
-        _rerunCount = State(initialValue: Self.clampCount(initialCount, for: initialMode))
         // Initialize the grace-period gate to "active" when the period is positive
         // so the buttons start disabled. When tests pass gracePeriod = 0 the gate
         // starts open (no grace) and the unlock task is a no-op.
         _keyboardGracePeriodActive = State(initialValue: gracePeriod > 0)
     }
 
-    /// Clamp a desired speaker count to the cap that applies for the
-    /// given mode. Returns at most the upper bound of `rerunCountRange`
-    /// so callers can write the result back into the Stepper without
-    /// risking an out-of-range value on the next frame.
-    /// Pure so tests can pin it without instantiating the view.
-    static func clampCount(_ count: Int, for mode: DiarizerMode) -> Int {
-        max(1, min(count, rerunCountRange(for: mode).upperBound))
-    }
-
-    /// Re-run Stepper range for the given mode.
-    static func rerunCountRange(for mode: DiarizerMode) -> ClosedRange<Int> {
-        1 ... mode.speakerCap
+    /// The range the re-run menus start at: one speaker more than the
+    /// dialog shows (at least two) as an exact count, the usual correction,
+    /// within Offline's cap so the menus never start out of range. Only
+    /// Offline reads it. Pure so tests can pin it without instantiating the view.
+    static func initialRerunRange(speakerCount: Int) -> SpeakerCountRange {
+        SpeakerCountRange.exactly(max(2, speakerCount + 1)).clamped(toCap: DiarizerMode.offline.speakerCap)
     }
 
     /// Cap hint under the re-run controls. A dual-source job diarizes the app
     /// track and the microphone track separately, so the cap holds for each
-    /// of them and the hint says so.
+    /// of them and the hint says so. Offline has no such limit when it detects
+    /// the count, so it is the mode to switch to.
     static func capHint(for mode: DiarizerMode, isDualSource: Bool) -> String {
         let cap = mode.speakerCap
         let scope = isDualSource
             ? "\(cap) speakers in the call audio and \(cap) on your microphone"
             : "\(cap) speakers"
-        return "\(mode.shortLabel) caps at \(scope) — switch to Offline for larger meetings."
+        return "\(mode.shortLabel) caps at \(scope). "
+            + "Offline has no such limit when it detects the count; switch to it for larger meetings."
     }
 
     /// Identity of the current grace window. Changing it re-locks the buttons.
@@ -169,8 +173,8 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     }
 
     @State private var keyboardGracePeriodActive: Bool = true
-    /// Everything the user changes in the rows: the name per label and which
-    /// rows are expanded. A reference type held in `@State`, so a row's write
+    /// Everything the user changes in the dialog: the name per label, which
+    /// rows are expanded and the re-run range. A reference type held in `@State`, so a write
     /// is observable from outside the view (see `SpeakerNamingRowState`).
     @State private var rows: SpeakerNamingRowState
     /// Which job this view has already answered for, and why the host refused
@@ -179,7 +183,6 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     @State private var player: AVAudioPlayer?
     @State private var playingLabel: String?
     @State private var rerunMode: DiarizerMode = .offline
-    @State private var rerunCount: Int = 2
     /// Number of "Known:" chips shown by default before "More…" appears.
     private static let knownChipsCollapsedLimit = 8
 
@@ -191,7 +194,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     /// expanded "More" list, opened the window several screens wide. Bounded,
     /// the rows are offered a width and wrap. No fixed ideal width: the content
     /// still sets it within these bounds, so the re-run row (a fixed 280 pt mode
-    /// picker, the stepper and the button) keeps the width it needs. The
+    /// picker, the two speaker menus and the button) keeps the width it needs. The
     /// minimum is a floor only (`WidthFloor`): the re-run row, fixed at its
     /// ideal width, raises the window's minimum above it (issue #1056).
     static let minWidth: CGFloat = 400
@@ -201,12 +204,10 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         Self.computeSpeakers(from: data)
     }
 
-    /// Re-run controls: mode picker, speaker-count Stepper, and Re-run button.
-    /// Stepper range narrows in Sortformer mode (1...4) and Nemotron 3 mode
-    /// (1...8); mode-flip clamps `rerunCount` to the new range. Re-run posts
-    /// `.rerunWithMode(mode, count)` when the picked mode differs from
-    /// `currentDiarizerMode`, otherwise the legacy `.rerun(count)` form (so
-    /// consumers that don't care about mode-switching stay unaffected).
+    /// Re-run controls: mode picker, minimum and maximum speaker menus
+    /// ("Any" = no bound, enabled in Offline only), and the Re-run button. Re-run posts
+    /// `.rerunWithMode(mode, range)` when the caller tracks the job's mode,
+    /// otherwise the legacy `.rerun(range)` form.
     private var rerunSection: some View {
         VStack(spacing: 6) {
             HStack(spacing: 8) {
@@ -218,12 +219,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                 if currentDiarizerMode != nil {
                     rerunModePicker
                 }
-                Stepper(
-                    "\(rerunCount) speakers", value: $rerunCount,
-                    in: Self.rerunCountRange(for: rerunMode),
-                )
-                .font(.caption)
-                .accessibilityIdentifier(A11yID.rerunStepper)
+                rerunRangeMenus
                 rerunButton
             }
             // The row never gives up width: squeezed, it truncated every label
@@ -239,6 +235,26 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         }
     }
 
+    /// Offline only: Sortformer and Nemotron 3 ignore the range, so the menus
+    /// are disabled for them and a flip leaves the picked range as it was for
+    /// when Offline is picked again. Disabled rather than hidden (Settings
+    /// hides them), so the row, which sets the window's minimum width, keeps
+    /// the same width in every mode.
+    @ViewBuilder private var rerunRangeMenus: some View {
+        let cap = DiarizerMode.offline.speakerCap
+        let ignored = rerunMode != .offline
+        SpeakerBoundPicker(title: "min", selection: $rows.rerunRange.minBound, cap: cap)
+            .font(.caption)
+            .fixedSize()
+            .disabled(ignored)
+            .accessibilityIdentifier(A11yID.rerunMinPicker)
+        SpeakerBoundPicker(title: "max", selection: $rows.rerunRange.maxBound, cap: cap)
+            .font(.caption)
+            .fixedSize()
+            .disabled(ignored)
+            .accessibilityIdentifier(A11yID.rerunMaxPicker)
+    }
+
     private var rerunModePicker: some View {
         Picker("", selection: $rerunMode) {
             Text(DiarizerMode.sortformer.shortLabel).tag(DiarizerMode.sortformer)
@@ -249,16 +265,13 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         .frame(width: 280)
         .font(.caption)
         .accessibilityIdentifier(A11yID.rerunModePicker)
-        .onChange(of: rerunMode) { _, newMode in
-            rerunCount = Self.clampCount(rerunCount, for: newMode)
-        }
     }
 
     private var rerunButton: some View {
         Button("Re-run") {
             player?.stop()
             // `nil` currentDiarizerMode = legacy / enrollment caller that
-            // doesn't track per-job mode → keep the legacy `.rerun(count)`
+            // doesn't track per-job mode → keep the legacy `.rerun(range)`
             // shape so those consumers stay unaffected. When the caller
             // provides a mode, always fire `.rerunWithMode` so the picker's
             // selection is authoritative — even when it matches the
@@ -266,7 +279,8 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
             // the no-arg factory (current global setting), which can differ
             // from the recorded mode if the user touched Settings between
             // recording and re-run.
-            answer(currentDiarizerMode != nil ? .rerunWithMode(rerunMode, .exactly(rerunCount)) : .rerun(.exactly(rerunCount)))
+            let range = rows.rerunRange
+            answer(currentDiarizerMode != nil ? .rerunWithMode(rerunMode, range) : .rerun(range))
         }
         .font(.caption)
         .accessibilityIdentifier(A11yID.rerunButton)
@@ -417,17 +431,15 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     /// byte-equal `mapping`, and comparing that would swallow the reset.
     private func resetForCurrentPresentation() {
         answerGate.reset()
-        rows.reset(names: Self.computeInitialNames(speakers: speakers))
         // Re-seed `rerunMode` from the prop so cross-job dialog switches
         // (same view identity, different data) start with the correct
         // picker selection instead of inheriting the previous job's mode.
-        // Then clamp the count to the active mode's Stepper range so the
-        // value never sits outside `in:` on first frame (Sortformer caps
-        // at 4 even when the diarizer detected 4 speakers, which would
-        // otherwise compute max(2, 4+1) = 5).
         let mode = currentDiarizerMode ?? rerunMode
         rerunMode = mode
-        rerunCount = Self.clampCount(max(2, speakers.count + 1), for: mode)
+        rows.reset(
+            names: Self.computeInitialNames(speakers: speakers),
+            rerunRange: Self.initialRerunRange(speakerCount: speakers.count),
+        )
     }
 
     private func speakerRow(
