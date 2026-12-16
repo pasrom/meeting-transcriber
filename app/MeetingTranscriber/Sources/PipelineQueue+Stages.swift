@@ -709,10 +709,9 @@ extension PipelineQueue {
             // transcript that was already finished. Stage 3 tolerates a missing
             // mix, so there is nothing further downstream that needs it.
             let mix16k = try await ensureMixAudio(workDir: workDir, ctx: ctx)
-            let speakerCount = numSpeakers > 0 ? numSpeakers : nil
             let run = try await runDiarization(
                 diarizeProcess: diarizeProcess, useDualTrack: transcription.isDualSource,
-                speakerCount: speakerCount, workDir: workDir, ctx: ctx,
+                speakers: speakerRange, workDir: workDir, ctx: ctx,
             )
             // Match against the speaker DB and park the job for the (possibly
             // late) naming dialog. A speaker-count/mode re-run is no longer an
@@ -782,12 +781,12 @@ extension PipelineQueue {
     /// Single-source diarizes the mix directly.
     private func runDiarization(
         diarizeProcess: any DiarizationProvider, useDualTrack: Bool,
-        speakerCount: Int?, workDir: URL, ctx: JobContext,
+        speakers: SpeakerCountRange, workDir: URL, ctx: JobContext,
     ) async throws -> DiarizationRun {
         guard useDualTrack else {
             let diarization = try await diarizeProcess.run(
                 audioPath: workDir.appendingPathComponent("mix_16k.wav"),
-                numSpeakers: speakerCount, meetingTitle: ctx.title,
+                speakers: speakers, meetingTitle: ctx.title,
             )
             return DiarizationRun(app: nil, mic: nil, combined: diarization)
         }
@@ -800,7 +799,7 @@ extension PipelineQueue {
                 micDelay: ctx.micDelay,
                 viability: job(withID: ctx.jobID)?.trackViability,
             ),
-            speakerCount: speakerCount, title: ctx.title, jobID: ctx.jobID,
+            speakers: speakers, title: ctx.title, jobID: ctx.jobID,
         )
     }
 
@@ -824,7 +823,7 @@ extension PipelineQueue {
     func runDualTrackDiarization(
         diarizeProcess: any DiarizationProvider,
         tracks: (app: URL, mic: URL, micDelay: TimeInterval, viability: DualTrackViability?),
-        speakerCount: Int?, title: String, jobID: UUID,
+        speakers: SpeakerCountRange, title: String, jobID: UUID,
     ) async throws -> DiarizationRun {
         let sid = PipelineJob.shortID(for: jobID)
 
@@ -833,7 +832,7 @@ extension PipelineQueue {
         if tracks.viability?.carriesAppAudio ?? true {
             do {
                 appDiarization = try await diarizeProcess.run(
-                    audioPath: tracks.app, numSpeakers: speakerCount, meetingTitle: title,
+                    audioPath: tracks.app, speakers: speakers, meetingTitle: title,
                 )
             } catch {
                 appError = error
@@ -850,7 +849,7 @@ extension PipelineQueue {
             do {
                 let rawMic = try await diarizeProcess.run(
                     audioPath: tracks.mic,
-                    numSpeakers: nil, // auto-detect local speakers
+                    speakers: .auto, // auto-detect local speakers
                     meetingTitle: title,
                 )
                 // Shift the mic diarization onto the app/canonical timeline so it

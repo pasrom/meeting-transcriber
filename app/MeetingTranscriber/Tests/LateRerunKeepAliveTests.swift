@@ -31,7 +31,7 @@ final class LateRerunKeepAliveTests: XCTestCase {
         session.delegate = queue
         session.speakerNamingDataByJob[job.id] = NamingSessionFixture.namingData(jobID: job.id)
 
-        XCTAssertNil(session.completeSpeakerNaming(jobID: job.id, result: .rerun(2), source: .dialog))
+        XCTAssertNil(session.completeSpeakerNaming(jobID: job.id, result: .rerun(.exactly(2)), source: .dialog))
         let rerun = try XCTUnwrap(session.lateWork[job.id]?.values, "test premise: the re-run started")
         // The last outside reference goes before the re-run's task first runs.
         queue = nil
@@ -90,7 +90,7 @@ private final class RecordingDelegate: SpeakerNamingSessionDelegate {
     func runDualTrackDiarization(
         diarizeProcess _: any DiarizationProvider,
         tracks _: (app: URL, mic: URL, micDelay: TimeInterval, viability: DualTrackViability?),
-        speakerCount _: Int?, title _: String, jobID _: UUID,
+        speakers _: SpeakerCountRange, title _: String, jobID _: UUID,
     ) throws -> DiarizationRun {
         throw DiarizationError.notAvailable
     }

@@ -449,7 +449,7 @@ final class CancelledJobWritesNothingTests: XCTestCase {
             logDir: tmpDir,
             stagingDir: stagingDir,
             diarizeEnabled: true,
-            numSpeakers: 0,
+            speakerRange: .auto,
             micLabel: "Me",
             inFlightRuns: InFlightRunRegistry(),
         )

@@ -696,6 +696,6 @@ final class SpeakerNamingViewTests: XCTestCase { // swiftlint:disable:this type_
             return
         }
         XCTAssertEqual(mode, .nemotron)
-        XCTAssertLessThanOrEqual(count, DiarizerMode.nemotron.speakerCap)
+        XCTAssertLessThanOrEqual(count.max ?? 0, DiarizerMode.nemotron.speakerCap)
     }
 }

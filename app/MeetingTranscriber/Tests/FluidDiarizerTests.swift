@@ -83,10 +83,30 @@ final class FluidDiarizerTests: XCTestCase {
         let diarizer = FluidDiarizer(mode: .offline, offlineProcessor: mock)
 
         let result = try await diarizer.run(
-            audioPath: Self.dummyURL, numSpeakers: 5, meetingTitle: "Test",
+            audioPath: Self.dummyURL, speakers: .exactly(5), meetingTitle: "Test",
         )
         XCTAssertEqual(callCount, 2, "Should retry once after failure")
         XCTAssertEqual(result.segments.count, 1)
+    }
+
+    /// A range is a bounded request like an exact count, so a failure under
+    /// it falls back to auto-detect the same way.
+    func testRetryWithAutoDetectWhenARangeFails() async throws {
+        var mock = MockOfflineProcessor()
+        var callCount = 0
+        mock.onProcess = { _ in
+            callCount += 1
+            if callCount == 1 {
+                throw NSError(domain: "FluidAudio", code: 1, userInfo: [NSLocalizedDescriptionKey: "KMeans failed"])
+            }
+            return Self.makeResult()
+        }
+        let diarizer = FluidDiarizer(mode: .offline, offlineProcessor: mock)
+
+        _ = try await diarizer.run(
+            audioPath: Self.dummyURL, speakers: SpeakerCountRange(min: 12, max: nil), meetingTitle: "Test",
+        )
+        XCTAssertEqual(callCount, 2, "Should retry once after failure")
     }
 
     func testNoRetryWithoutNumSpeakers() async {
@@ -98,11 +118,11 @@ final class FluidDiarizerTests: XCTestCase {
 
         do {
             _ = try await diarizer.run(
-                audioPath: Self.dummyURL, numSpeakers: nil, meetingTitle: "Test",
+                audioPath: Self.dummyURL, speakers: .auto, meetingTitle: "Test",
             )
-            XCTFail("Expected error to propagate when numSpeakers is nil")
+            XCTFail("Expected error to propagate when the speaker count is automatic")
         } catch {
-            // Expected — no retry when numSpeakers is nil
+            // Expected: no retry when the speaker count is automatic
         }
     }
 
@@ -116,7 +136,7 @@ final class FluidDiarizerTests: XCTestCase {
         let diarizer = FluidDiarizer(mode: .offline, offlineProcessor: mock)
 
         _ = try await diarizer.run(
-            audioPath: Self.dummyURL, numSpeakers: 3, meetingTitle: "Test",
+            audioPath: Self.dummyURL, speakers: .exactly(3), meetingTitle: "Test",
         )
         XCTAssertEqual(callCount, 1, "Should not retry on success")
     }
@@ -130,7 +150,7 @@ final class FluidDiarizerTests: XCTestCase {
 
         do {
             _ = try await diarizer.run(
-                audioPath: Self.dummyURL, numSpeakers: 5, meetingTitle: "Test",
+                audioPath: Self.dummyURL, speakers: .exactly(5), meetingTitle: "Test",
             )
             XCTFail("Expected error when both attempts fail")
         } catch {
@@ -145,7 +165,7 @@ struct MockOfflineProcessor: OfflineDiarizationProcessing {
     var onProcess: ((URL) async throws -> DiarizationResult)?
 
     // swiftlint:disable:next async_without_await unneeded_throws_rethrows
-    mutating func prepare(numSpeakers _: Int?) async throws {}
+    mutating func prepare(speakers _: SpeakerCountRange) async throws {}
 
     func process(audioPath: URL) async throws -> DiarizationResult {
         guard let onProcess else {

@@ -46,7 +46,7 @@ protocol SpeakerNamingSessionDelegate: AnyObject {
     func runDualTrackDiarization(
         diarizeProcess: any DiarizationProvider,
         tracks: (app: URL, mic: URL, micDelay: TimeInterval, viability: DualTrackViability?),
-        speakerCount: Int?, title: String, jobID: UUID,
+        speakers: SpeakerCountRange, title: String, jobID: UUID,
     ) async throws -> DiarizationRun
     /// Render the speaker-labeled transcript from a diarization run + cached
     /// transcript segments (a queue pipeline stage, reused by the late rewrite).

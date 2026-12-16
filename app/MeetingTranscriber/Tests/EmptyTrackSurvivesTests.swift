@@ -179,7 +179,7 @@ final class EmptyTrackSurvivesTests: XCTestCase {
             h,
             naming: { _ in
                 namingCalls += 1
-                return namingCalls == 1 ? .rerun(2) : .skipped
+                return namingCalls == 1 ? .rerun(.exactly(2)) : .skipped
             },
             app: writeTrack(frames: 160_000, named: "meeting_app.wav"),
             mic: writeTrack(frames: 0, named: "meeting_mic.wav"),
@@ -377,7 +377,7 @@ final class EmptyTrackSurvivesTests: XCTestCase {
             h,
             naming: { _ in
                 namingCalls += 1
-                return namingCalls == 1 ? .rerun(2) : .skipped
+                return namingCalls == 1 ? .rerun(.exactly(2)) : .skipped
             },
             app: writeTrack(frames: 160_000, named: "meeting_app.wav"),
             mic: writeTrack(frames: 160_000, named: "meeting_mic.wav"),

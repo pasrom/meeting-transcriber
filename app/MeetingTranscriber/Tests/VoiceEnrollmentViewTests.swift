@@ -336,7 +336,7 @@ final class VoiceEnrollmentViewTests: XCTestCase { // swiftlint:disable:this bal
     func testHandleNamingResultRerunForwardsURLAndSpeakerCount() {
         let url = URL(fileURLWithPath: "/tmp/rerun-target.wav")
         let outcome = VoiceEnrollmentLogic.handleNamingResult(
-            .rerun(3),
+            .rerun(.exactly(3)),
             payload: makeNamingPayload(url: url),
             matcher: SpeakerMatcher(dbPath: dbPath),
         )
@@ -345,7 +345,7 @@ final class VoiceEnrollmentViewTests: XCTestCase { // swiftlint:disable:this bal
             return
         }
         XCTAssertEqual(rerunURL, url)
-        XCTAssertEqual(count, 3)
+        XCTAssertEqual(count, .exactly(3))
     }
 
     /// Enrollment flow doesn't expose mode toggling — `.rerunWithMode`
@@ -356,7 +356,7 @@ final class VoiceEnrollmentViewTests: XCTestCase { // swiftlint:disable:this bal
     func testHandleNamingResultRerunWithModeCollapsesToRerun() {
         let url = URL(fileURLWithPath: "/tmp/mode-override.wav")
         let outcome = VoiceEnrollmentLogic.handleNamingResult(
-            .rerunWithMode(.sortformer, 4),
+            .rerunWithMode(.sortformer, .exactly(4)),
             payload: makeNamingPayload(url: url),
             matcher: SpeakerMatcher(dbPath: dbPath),
         )
@@ -365,7 +365,7 @@ final class VoiceEnrollmentViewTests: XCTestCase { // swiftlint:disable:this bal
             return
         }
         XCTAssertEqual(rerunURL, url)
-        XCTAssertEqual(count, 4)
+        XCTAssertEqual(count, .exactly(4))
     }
 
     // MARK: - VoiceEnrollmentLogic.buildNamingPayload

@@ -266,7 +266,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
             // the no-arg factory (current global setting), which can differ
             // from the recorded mode if the user touched Settings between
             // recording and re-run.
-            answer(currentDiarizerMode != nil ? .rerunWithMode(rerunMode, rerunCount) : .rerun(rerunCount))
+            answer(currentDiarizerMode != nil ? .rerunWithMode(rerunMode, .exactly(rerunCount)) : .rerun(.exactly(rerunCount)))
         }
         .font(.caption)
         .accessibilityIdentifier(A11yID.rerunButton)

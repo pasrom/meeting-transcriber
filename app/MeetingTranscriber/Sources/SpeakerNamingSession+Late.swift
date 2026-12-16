@@ -242,7 +242,7 @@ extension SpeakerNamingSession {
     /// out first, changes nothing, and returns why.
     /// Internal (not private) because `completeSpeakerNaming` in
     /// SpeakerNamingSession.swift calls it.
-    func startRerun(jobID: UUID, speakerCount: Int, mode: DiarizerMode?) -> SpeakerNamingRefusal? {
+    func startRerun(jobID: UUID, speakers: SpeakerCountRange, mode: DiarizerMode?) -> SpeakerNamingRefusal? {
         let plan: LateRerunPlan
         do {
             plan = try lateRerunPlan(jobID: jobID, mode: mode)
@@ -250,7 +250,7 @@ extension SpeakerNamingSession {
             return error
         }
         delegate?.updateJobState(id: jobID, to: .diarizing)
-        startLateWork(jobID: jobID) { await self.lateDiarization(plan, speakerCount: speakerCount) }
+        startLateWork(jobID: jobID) { await self.lateDiarization(plan, speakers: speakers) }
         return nil
     }
 
@@ -307,9 +307,9 @@ extension SpeakerNamingSession {
     }
 
     /// Re-run diarization from persisted 16kHz audio after pipeline completed.
-    /// `speakerCount` is the target count (ignored by the Sortformer and
-    /// Nemotron 3 modes).
-    func lateDiarization(_ plan: LateRerunPlan, speakerCount: Int) async {
+    /// `speakers` bounds the count (ignored by the Sortformer and Nemotron 3
+    /// modes).
+    func lateDiarization(_ plan: LateRerunPlan, speakers: SpeakerCountRange) async {
         let jobID = plan.job.id
         // Strong per-flow delegate capture (see `delegate`), taken with the
         // plan: keeps the queue alive across the re-diarization await so the
@@ -326,7 +326,7 @@ extension SpeakerNamingSession {
                 diarizer: plan.diarizer,
                 recording: (dir: plan.recordingsDir, slug: plan.slug, jobID: jobID, micDelay: plan.job.micDelay),
                 isDualSource: plan.namingData.isDualSource,
-                speakerCount: speakerCount, title: title,
+                speakers: speakers, title: title,
             )
             // The job can be cancelled while the diarizer runs, and a diarizer
             // that ignores cancellation still returns. Everything below writes
@@ -461,7 +461,7 @@ extension SpeakerNamingSession {
         diarizer: any DiarizationProvider,
         recording: (dir: URL, slug: String, jobID: UUID, micDelay: TimeInterval),
         isDualSource: Bool,
-        speakerCount: Int,
+        speakers: SpeakerCountRange,
         title: String,
     ) async throws -> DiarizationRun {
         let (recordingsDir, slug, jobID, micDelay) = recording
@@ -483,12 +483,12 @@ extension SpeakerNamingSession {
                     micDelay: micDelay,
                     viability: delegate.job(withID: jobID)?.trackViability,
                 ),
-                speakerCount: speakerCount, title: title, jobID: jobID,
+                speakers: speakers, title: title, jobID: jobID,
             )
         }
         let mix16k = recordingsDir.appendingPathComponent("\(slug)_16k.wav")
         let diarization = try await diarizer.run(
-            audioPath: mix16k, numSpeakers: speakerCount, meetingTitle: title,
+            audioPath: mix16k, speakers: speakers, meetingTitle: title,
         )
         return DiarizationRun(app: nil, mic: nil, combined: diarization)
     }

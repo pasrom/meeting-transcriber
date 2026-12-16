@@ -6,7 +6,7 @@ import os.log
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "FluidDiarizer")
 
 protocol OfflineDiarizationProcessing {
-    mutating func prepare(numSpeakers: Int?) async throws
+    mutating func prepare(speakers: SpeakerCountRange) async throws
     func process(audioPath: URL) async throws -> DiarizationResult
 }
 
@@ -119,18 +119,18 @@ final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
 
     func run(
         audioPath: URL,
-        numSpeakers: Int?,
+        speakers: SpeakerCountRange,
         meetingTitle _: String,
     ) async throws -> MeetingTranscriber.DiarizationResult {
         switch mode {
         case .offline:
-            try await runOffline(audioPath: audioPath, numSpeakers: numSpeakers)
+            try await runOffline(audioPath: audioPath, speakers: speakers)
 
         case .sortformer:
             try await runSortformer(audioPath: audioPath)
 
         case .nemotron:
-            try await runNemotron(audioPath: audioPath, numSpeakers: numSpeakers)
+            try await runNemotron(audioPath: audioPath, speakers: speakers)
         }
     }
 
@@ -138,25 +138,25 @@ final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
 
     private func runOffline(
         audioPath: URL,
-        numSpeakers: Int?,
+        speakers: SpeakerCountRange,
     ) async throws -> MeetingTranscriber.DiarizationResult {
-        try await offlineProcessor.prepare(numSpeakers: numSpeakers)
+        try await offlineProcessor.prepare(speakers: speakers)
 
         logger.info("Starting offline diarization: \(audioPath.lastPathComponent)")
 
         do {
             return try await offlineProcessor.process(audioPath: audioPath)
         } catch {
-            // If numSpeakers was specified, retry with auto-detect as fallback
-            guard let numSpeakers, numSpeakers > 0 else {
+            // If the speaker count was bounded, retry with auto-detect as fallback
+            guard !speakers.isAuto else {
                 throw error
             }
 
             logger.warning(
-                "Diarization failed with numSpeakers=\(numSpeakers), retrying with auto-detect: \(error.localizedDescription, privacy: .public)",
+                "Diarization failed with speakers min=\(speakers.min ?? 0) max=\(speakers.max ?? 0), retrying with auto-detect: \(error.localizedDescription, privacy: .public)",
             )
 
-            try await offlineProcessor.prepare(numSpeakers: nil)
+            try await offlineProcessor.prepare(speakers: .auto)
             return try await offlineProcessor.process(audioPath: audioPath)
         }
     }
@@ -464,7 +464,7 @@ final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
 
 struct FluidOfflineProcessor: OfflineDiarizationProcessing {
     private var manager: OfflineDiarizerManager?
-    private var currentNumSpeakers: Int?
+    private var currentSpeakers: SpeakerCountRange?
     private let tuning: OfflineDiarizerTuning
     private let prepareModels: (OfflineDiarizerManager, MLModelConfiguration) async throws -> Void
 
@@ -478,18 +478,23 @@ struct FluidOfflineProcessor: OfflineDiarizationProcessing {
         self.prepareModels = prepareModels
     }
 
-    /// Build the `OfflineDiarizerConfig` from a tuning struct + optional speaker count.
+    /// Build the `OfflineDiarizerConfig` from a tuning struct + speaker range.
     /// Pure helper so unit tests can verify the produced config without standing up
     /// the actual CoreML manager.
-    static func makeConfig(tuning: OfflineDiarizerTuning, numSpeakers: Int?) -> OfflineDiarizerConfig {
+    static func makeConfig(tuning: OfflineDiarizerTuning, speakers: SpeakerCountRange) -> OfflineDiarizerConfig {
         var config = tuning.apply(to: OfflineDiarizerConfig())
-        if let n = numSpeakers, n > 0 {
-            // Force EXACTLY n, not merely cap at n. FluidAudio only re-clusters
-            // when the natural detection falls outside the speaker bounds, so a
-            // cap-only constraint left an under-detected count untouched — the
-            // "Expected Speakers" setting and the naming dialog's "Wrong count?"
-            // re-run were silent no-ops whenever the detector found ≤ n.
+        if let n = speakers.exactCount {
+            // Equal bounds force EXACTLY n through `numSpeakers`, which makes
+            // FluidAudio re-cluster to n whenever detection differs from it.
             config = config.withSpeakers(exactly: n)
+        } else if !speakers.isAuto {
+            // A range re-clusters only when FluidAudio's count falls outside
+            // it: below the minimum to the minimum, above the maximum to the
+            // maximum (pyannote's min_speakers/max_speakers). That count includes
+            // clusters that keep residual weight without winning a segment, so a
+            // maximum can now and then move a result that looked in range up to
+            // the maximum; a minimum cannot.
+            config = config.withSpeakers(min: speakers.min, max: speakers.max)
         }
         return config
     }
@@ -527,13 +532,13 @@ struct FluidOfflineProcessor: OfflineDiarizationProcessing {
         try await load(makeModelConfiguration(computeUnits: units))
     }
 
-    mutating func prepare(numSpeakers: Int?) async throws {
-        guard manager == nil || numSpeakers != currentNumSpeakers else { return }
+    mutating func prepare(speakers: SpeakerCountRange) async throws {
+        guard manager == nil || speakers != currentSpeakers else { return }
 
         // Explicitly deallocate previous manager to prevent resource conflicts
         manager = nil
         let t = tuning
-        let config = Self.makeConfig(tuning: t, numSpeakers: numSpeakers)
+        let config = Self.makeConfig(tuning: t, speakers: speakers)
         let flag = t == .defaults ? "defaults" : "modified"
         logger
             .info(
@@ -542,7 +547,7 @@ struct FluidOfflineProcessor: OfflineDiarizationProcessing {
         let newManager = OfflineDiarizerManager(config: config)
         try await prepareModels(newManager, Self.makeModelConfiguration())
         manager = newManager
-        currentNumSpeakers = numSpeakers
+        currentSpeakers = speakers
         logger.info("FluidAudio offline models ready")
     }
 

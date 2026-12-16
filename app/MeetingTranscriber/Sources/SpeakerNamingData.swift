@@ -110,12 +110,12 @@ extension PipelineQueue {
     /// Result from the speaker naming popup.
     enum SpeakerNamingResult {
         case confirmed([String: String]) // user confirmed with mapping
-        case rerun(Int) // re-run diarization with N speakers (current mode)
-        /// Re-run diarization with a different mode AND speaker count. New in
+        case rerun(SpeakerCountRange) // re-run diarization with these speaker bounds (current mode)
+        /// Re-run diarization with a different mode AND speaker bounds. New in
         /// the Mode↔Count-coupling follow-up: lets the user recover from a
         /// wrong-mode-at-recording-time (e.g. Sortformer's 4-speaker cap hit
         /// on a 6-speaker meeting) without leaving the naming dialog.
-        case rerunWithMode(DiarizerMode, Int)
+        case rerunWithMode(DiarizerMode, SpeakerCountRange)
         case skipped // user skipped
     }
 }

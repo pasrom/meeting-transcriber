@@ -1108,7 +1108,7 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         let (state, _) = makeState()
         state.settings.numSpeakers = 4
         let queue = try XCTUnwrap(state.pipeline.makeQueue())
-        XCTAssertEqual(queue.numSpeakers, 4)
+        XCTAssertEqual(queue.speakerRange, .exactly(4))
     }
 
     /// Values other than the one-day default: with the default this would pass

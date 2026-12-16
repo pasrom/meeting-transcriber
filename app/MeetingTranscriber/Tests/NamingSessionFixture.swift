@@ -74,7 +74,7 @@ final class NamingSessionMockDelegate: SpeakerNamingSessionDelegate {
     func runDualTrackDiarization(
         diarizeProcess _: any DiarizationProvider,
         tracks: (app: URL, mic: URL, micDelay: TimeInterval, viability: DualTrackViability?),
-        speakerCount _: Int?, title _: String, jobID _: UUID,
+        speakers _: SpeakerCountRange, title _: String, jobID _: UUID,
     ) throws -> DiarizationRun {
         dualTrackAppPaths.append(tracks.app)
         throw DiarizationError.notAvailable

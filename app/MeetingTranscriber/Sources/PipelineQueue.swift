@@ -151,7 +151,8 @@ class PipelineQueue {
     /// always produced a canceller, the branch that reports a missing model
     /// could only be reached by removing the file from the machine.
     let echoCancellerFactory: () -> (any EchoCancelling)?
-    let numSpeakers: Int
+    /// Speaker-count bounds for the app track (or the mix); the mic track auto-detects.
+    let speakerRange: SpeakerCountRange
     let micLabel: String
     /// Compatibility policy for snapshots created before a job carried its own
     /// output options.
@@ -464,7 +465,7 @@ class PipelineQueue {
         isEchoCancellationEnabled = echoCancellationEnabled
         self.echoCancellerFactory = echoCancellerFactory ?? { Self.bundledEchoCanceller() }
         isSpeakerNamingAutoOpenEnabled = autoOpenSpeakerNaming
-        self.numSpeakers = 0
+        self.speakerRange = .auto
         self.micLabel = "Me"
         let outputOptions = TranscriptOutputOptions(
             includeFullTranscriptInProtocol: true,
@@ -621,7 +622,7 @@ class PipelineQueue {
         echoCancellationEnabled: @escaping () -> Bool = { false },
         echoCancellerFactory: (() -> (any EchoCancelling)?)? = nil,
         autoOpenSpeakerNaming: @escaping () -> Bool = { true },
-        numSpeakers: Int = 0,
+        speakerRange: SpeakerCountRange = .auto,
         micLabel: String = "Me",
         includeFullTranscriptInProtocol: Bool = true,
         saveRawTranscriptSeparately: Bool = true,
@@ -662,7 +663,7 @@ class PipelineQueue {
         isEchoCancellationEnabled = echoCancellationEnabled
         self.echoCancellerFactory = echoCancellerFactory ?? { Self.bundledEchoCanceller() }
         isSpeakerNamingAutoOpenEnabled = autoOpenSpeakerNaming
-        self.numSpeakers = numSpeakers
+        self.speakerRange = speakerRange
         // "Remote" is the reserved routing tag for the app/remote track
         // (DiarizationProcess.remoteSpeakerLabel). If the user names the mic
         // speaker that too, mergeDualSourceSegments tags both tracks identically
