@@ -2,7 +2,6 @@ import Foundation
 @testable import MeetingTranscriber
 import XCTest
 
-// swiftlint:disable:next type_body_length
 final class AppSettingsTests: XCTestCase {
     // swiftlint:disable:next implicitly_unwrapped_optional
     private var settings: AppSettings!
@@ -52,7 +51,7 @@ final class AppSettingsTests: XCTestCase {
     func testDefaultValues() {
         XCTAssertEqual(settings.pollInterval, 3.0)
         XCTAssertEqual(settings.endGrace, 15.0)
-        XCTAssertEqual(settings.numSpeakers, 0)
+        XCTAssertEqual(settings.speakerRange, .auto)
         XCTAssertTrue(settings.watchTeams)
         XCTAssertTrue(settings.watchZoom)
         XCTAssertTrue(settings.watchWebex)
@@ -113,11 +112,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.endGrace, 1.0)
     }
 
-    func testNumSpeakersClampedToMinimum() {
-        settings.numSpeakers = -1
-        XCTAssertEqual(settings.numSpeakers, 0)
-    }
-
     func testAsymmetricSilenceWarningSecondsClampedToMinimum() {
         settings.asymmetricSilenceWarningSeconds = 10
         XCTAssertEqual(settings.asymmetricSilenceWarningSeconds, 30)
@@ -131,16 +125,6 @@ final class AppSettingsTests: XCTestCase {
     func testAsymmetricSilenceWarningSecondsAcceptsValidValue() {
         settings.asymmetricSilenceWarningSeconds = 120
         XCTAssertEqual(settings.asymmetricSilenceWarningSeconds, 120)
-    }
-
-    func testNumSpeakersAcceptsTheMinimumZero() {
-        settings.numSpeakers = 0
-        XCTAssertEqual(settings.numSpeakers, 0)
-    }
-
-    func testNumSpeakersAcceptsValidValue() {
-        settings.numSpeakers = 5
-        XCTAssertEqual(settings.numSpeakers, 5)
     }
 
     // MARK: - UserDefaults persistence
@@ -577,7 +561,7 @@ final class AppSettingsTests: XCTestCase {
     /// changes Sortformer's or Nemotron 3's cap will surface here first.
     func testDiarizerModeSpeakerCap() {
         XCTAssertEqual(DiarizerMode.sortformer.speakerCap, 4)
-        XCTAssertEqual(DiarizerMode.offline.speakerCap, 10)
+        XCTAssertEqual(DiarizerMode.offline.speakerCap, 20)
         XCTAssertEqual(DiarizerMode.nemotron.speakerCap, 8)
     }
 }

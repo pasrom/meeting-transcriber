@@ -200,7 +200,7 @@ final class PipelineController {
     ///
     /// So the queue is replaced only when every job it holds is finished. Note
     /// this defers queue-captured settings (engine choice, diarization, VAD,
-    /// numSpeakers) to the next idle watch-start rather than refreshing them
+    /// speaker range) to the next idle watch-start rather than refreshing them
     /// automatically; live engine language/vocabulary still sync separately onto
     /// the shared engine instances meanwhile. The output folder is the
     /// exception, see `rebuildIfOutputFolderChanged()`.
@@ -349,7 +349,7 @@ final class PipelineController {
             echoDedupEnabled: settings.echoDedupEnabled,
             echoCancellationEnabled: { [settings] in settings.echoCancellationEnabled },
             autoOpenSpeakerNaming: { [settings] in settings.autoOpenSpeakerNaming },
-            speakerRange: .exactly(settings.numSpeakers),
+            speakerRange: settings.speakerRange,
             micLabel: settings.micName,
             includeFullTranscriptInProtocol: settings.includeFullTranscriptInProtocol,
             saveRawTranscriptSeparately: settings.saveRawTranscriptSeparately,

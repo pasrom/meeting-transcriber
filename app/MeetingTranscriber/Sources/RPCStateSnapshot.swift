@@ -374,8 +374,14 @@
                 let diarize: Bool
                 /// `DiarizerMode` raw value ("offline" | "sortformer" | "nemotron").
                 let mode: String
-                /// 0 = auto-detect speaker count.
+                /// The exact count when both speaker bounds are equal, else 0.
+                /// Kept for readers that predate the range; read
+                /// `minSpeakers`/`maxSpeakers` for the whole setting.
                 let numSpeakers: Int
+                /// Lower speaker bound for the Offline diarizer, 0 = none.
+                let minSpeakers: Int
+                /// Upper speaker bound for the Offline diarizer, 0 = none.
+                let maxSpeakers: Int
                 let vadEnabled: Bool
                 let vadThreshold: Float
                 let clusterThreshold: Double
@@ -385,7 +391,7 @@
                 let excludeOverlap: Bool
 
                 static let empty = Self(
-                    diarize: false, mode: "", numSpeakers: 0, vadEnabled: false,
+                    diarize: false, mode: "", numSpeakers: 0, minSpeakers: 0, maxSpeakers: 0, vadEnabled: false,
                     vadThreshold: 0, clusterThreshold: 0, warmStartFa: 0,
                     warmStartFb: 0, minSegmentDurationSeconds: 0, excludeOverlap: false,
                 )

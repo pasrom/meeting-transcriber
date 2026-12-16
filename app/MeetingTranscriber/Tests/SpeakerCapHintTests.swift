@@ -12,13 +12,13 @@ final class SpeakerCapHintTests: XCTestCase {
             SpeakersSettingsView.speakerCapHint(for: .sortformer),
             "Sortformer supports up to 4 speakers per input. "
                 + "A call recorded with your microphone has two inputs, the call audio and the microphone, each with this limit. "
-                + "Switch to Offline mode for meetings with more participants.",
+                + "Offline mode has no such limit when it detects the count itself; switch to it for meetings with more participants.",
         )
         XCTAssertEqual(
             SpeakersSettingsView.speakerCapHint(for: .nemotron),
             "Nemotron 3 supports up to 8 speakers per input. "
                 + "A call recorded with your microphone has two inputs, the call audio and the microphone, each with this limit. "
-                + "Switch to Offline mode for meetings with more participants.",
+                + "Offline mode has no such limit when it detects the count itself; switch to it for meetings with more participants.",
         )
     }
 

@@ -1104,11 +1104,11 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         XCTAssertEqual(state.settings.micName, "", "the stored setting is not rewritten")
     }
 
-    func testMakeQueueUsesNumSpeakersFromSettings() throws {
+    func testMakeQueueUsesSpeakerRangeFromSettings() throws {
         let (state, _) = makeState()
-        state.settings.numSpeakers = 4
+        state.settings.speakerRange = SpeakerCountRange(min: 12, max: 16)
         let queue = try XCTUnwrap(state.pipeline.makeQueue())
-        XCTAssertEqual(queue.speakerRange, .exactly(4))
+        XCTAssertEqual(queue.speakerRange, SpeakerCountRange(min: 12, max: 16))
     }
 
     /// Values other than the one-day default: with the default this would pass

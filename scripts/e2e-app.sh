@@ -1764,7 +1764,7 @@ _CONTAINER_PLIST="$(dev_container_plist)"
 _STANDARD_PLIST="$(dev_standard_plist)"
 _set_dev_default() {
     local key="$1" value="$2" type="${3:-string}"
-    # `numSpeakers` is read as `defaults.object(forKey:) as? Int`, so it must be
+    # `minSpeakers`/`maxSpeakers` are read as `defaults.object(forKey:) as? Int`, so they must be
     # written with `-int`; a string-typed write would fail the `as? Int` cast
     # and silently fall back to the auto-detect sentinel (0).
     write_dev_default "$DEV_BUNDLE_ID" "$key" "$value" "$type"
@@ -1915,8 +1915,10 @@ _NC_DB_ABSENT_SUFFIX=".e2e-nc-absent"
 # exit trap is `set -u`-safe even if it fires before the snapshot ran.
 _NC_PRE_DIARIZE_STD=""
 _NC_PRE_DIARIZE_CTR=""
-_NC_PRE_NUMSPK_STD=""
-_NC_PRE_NUMSPK_CTR=""
+_NC_PRE_MINSPK_STD=""
+_NC_PRE_MINSPK_CTR=""
+_NC_PRE_MAXSPK_STD=""
+_NC_PRE_MAXSPK_CTR=""
 _NC_PRE_AUTOOPEN_STD=""
 _NC_PRE_AUTOOPEN_CTR=""
 # Temp dir holding this lane's private COPY of the fixture (see run_naming_confirm
@@ -2009,7 +2011,7 @@ _naming_confirm_self_heal_db() {
     fi
 }
 
-# Full naming-confirm teardown: restore the DB + the lane's diarize/numSpeakers
+# Full naming-confirm teardown: restore the DB + the lane's diarize/speaker-range
 # overrides (per domain, to their exact pre-lane values), then log the restored
 # effective values. Registered as the naming-confirm hook of the single on_exit
 # trap (no second trap arming); idempotent (DB restore no-ops once markers clear,
@@ -2023,19 +2025,22 @@ _naming_confirm_cleanup() {
     _naming_confirm_restore_db
     # Restore each domain to exactly its own snapshot. The shared restore_*_default
     # helpers translate `defaults read`'s 1/0 into the -bool true/false tokens and
-    # write -int for numSpeakers (a raw 1/0 into `-bool` errors; see the helpers).
+    # write -int for the speaker bounds (a raw 1/0 into `-bool` errors; see the helpers).
     restore_bool_default "$_STANDARD_PLIST" diarize "$_NC_PRE_DIARIZE_STD"
-    restore_int_default "$_STANDARD_PLIST" numSpeakers "$_NC_PRE_NUMSPK_STD"
+    restore_int_default "$_STANDARD_PLIST" minSpeakers "$_NC_PRE_MINSPK_STD"
+    restore_int_default "$_STANDARD_PLIST" maxSpeakers "$_NC_PRE_MAXSPK_STD"
     restore_bool_default "$_STANDARD_PLIST" autoOpenSpeakerNaming "$_NC_PRE_AUTOOPEN_STD"
     if [ -f "$_CONTAINER_PLIST" ]; then
         restore_bool_default "$_CONTAINER_PLIST" diarize "$_NC_PRE_DIARIZE_CTR"
-        restore_int_default "$_CONTAINER_PLIST" numSpeakers "$_NC_PRE_NUMSPK_CTR"
+        restore_int_default "$_CONTAINER_PLIST" minSpeakers "$_NC_PRE_MINSPK_CTR"
+        restore_int_default "$_CONTAINER_PLIST" maxSpeakers "$_NC_PRE_MAXSPK_CTR"
         restore_bool_default "$_CONTAINER_PLIST" autoOpenSpeakerNaming "$_NC_PRE_AUTOOPEN_CTR"
     fi
-    local now_diarize now_num
+    local now_diarize now_min now_max
     now_diarize="$(read_dev_default_effective "$DEV_BUNDLE_ID" "$_CONTAINER_PLIST" diarize)"
-    now_num="$(read_dev_default_effective "$DEV_BUNDLE_ID" "$_CONTAINER_PLIST" numSpeakers)"
-    log "[naming-confirm] settings restored (effective diarize='$now_diarize' numSpeakers='$now_num')"
+    now_min="$(read_dev_default_effective "$DEV_BUNDLE_ID" "$_CONTAINER_PLIST" minSpeakers)"
+    now_max="$(read_dev_default_effective "$DEV_BUNDLE_ID" "$_CONTAINER_PLIST" maxSpeakers)"
+    log "[naming-confirm] settings restored (effective diarize='$now_diarize' minSpeakers='$now_min' maxSpeakers='$now_max')"
 }
 
 # Self-heal a dead prior run's DB before anything touches it (CI-gated, all lanes).
@@ -2051,16 +2056,20 @@ if [ "$NAMING_CONFIRM" = true ] || [ "$NAMING_ESCAPE" = true ] || [ "$NAMING_SWI
     # Snapshot BOTH domains (standard + container) BEFORE overriding so cleanup
     # restores each domain to exactly its own pre-lane state.
     _NC_PRE_DIARIZE_STD="$(snapshot_default "$_STANDARD_PLIST" diarize)"
-    _NC_PRE_NUMSPK_STD="$(snapshot_default "$_STANDARD_PLIST" numSpeakers)"
+    _NC_PRE_MINSPK_STD="$(snapshot_default "$_STANDARD_PLIST" minSpeakers)"
+    _NC_PRE_MAXSPK_STD="$(snapshot_default "$_STANDARD_PLIST" maxSpeakers)"
     _NC_PRE_AUTOOPEN_STD="$(snapshot_default "$_STANDARD_PLIST" autoOpenSpeakerNaming)"
     if [ -f "$_CONTAINER_PLIST" ]; then
         _NC_PRE_DIARIZE_CTR="$(snapshot_default "$_CONTAINER_PLIST" diarize)"
-        _NC_PRE_NUMSPK_CTR="$(snapshot_default "$_CONTAINER_PLIST" numSpeakers)"
+        _NC_PRE_MINSPK_CTR="$(snapshot_default "$_CONTAINER_PLIST" minSpeakers)"
+        _NC_PRE_MAXSPK_CTR="$(snapshot_default "$_CONTAINER_PLIST" maxSpeakers)"
         _NC_PRE_AUTOOPEN_CTR="$(snapshot_default "$_CONTAINER_PLIST" autoOpenSpeakerNaming)"
     fi
-    log "[naming-confirm] pre-lane diarize(std='$_NC_PRE_DIARIZE_STD' ctr='$_NC_PRE_DIARIZE_CTR') numSpeakers(std='$_NC_PRE_NUMSPK_STD' ctr='$_NC_PRE_NUMSPK_CTR')"
+    log "[naming-confirm] pre-lane diarize(std='$_NC_PRE_DIARIZE_STD' ctr='$_NC_PRE_DIARIZE_CTR') minSpeakers(std='$_NC_PRE_MINSPK_STD' ctr='$_NC_PRE_MINSPK_CTR') maxSpeakers(std='$_NC_PRE_MAXSPK_STD' ctr='$_NC_PRE_MAXSPK_CTR')"
     _set_dev_default diarize true bool
-    _set_dev_default numSpeakers "$_NAMING_NUM_SPEAKERS" int
+    # Both bounds equal: an exact count, which /state reports as numSpeakers.
+    _set_dev_default minSpeakers "$_NAMING_NUM_SPEAKERS" int
+    _set_dev_default maxSpeakers "$_NAMING_NUM_SPEAKERS" int
     # The naming lanes wait for the window to open by itself.
     _set_dev_default autoOpenSpeakerNaming true bool
     if [ "${GITHUB_ACTIONS:-}" != "true" ] && [ "$NAMING_ESCAPE" != true ]; then
@@ -2286,7 +2295,7 @@ on_exit() {
         _ns_release_jobs
     fi
     # Naming-confirm: restore the runner's real speaker DB (CI-gated, no-op
-    # locally) and the lane's diarize/numSpeakers overrides so a later run on
+    # locally) and the lane's diarize/speaker-range overrides so a later run on
     # this host starts from the AppSettings defaults.
     if [ "$NAMING_CONFIRM" = true ] || [ "$NAMING_ESCAPE" = true ] || [ "$NAMING_SWITCH" = true ]; then
         _naming_confirm_cleanup

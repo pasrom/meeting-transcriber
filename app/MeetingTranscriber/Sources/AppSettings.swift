@@ -80,15 +80,14 @@ enum DiarizerMode: String, CaseIterable, Codable {
     /// Maximum selectable speaker count for this mode. Sortformer's cap
     /// is a hard architectural limit (`SortformerConfig.numSpeakers = 4`
     /// in FluidAudio), and so is Nemotron 3's (`Nemotron3Config.numSpeakers
-    /// = 8`, the checkpoint's eight output slots). Offline's cap is the
-    /// upper bound of the Settings Stepper — the diarizer has no hard
-    /// limit, but anything above 10 is past the useful range for typical
-    /// meetings. Surfaced as a
-    /// single source of truth so the Stepper ranges in Settings + the
-    /// SpeakerNamingView re-run UI + the cap-hint label all agree.
+    /// = 8`, the checkpoint's eight output slots). Offline's cap is only the
+    /// largest bound the menus offer: its clustering has no hard limit,
+    /// and automatic detection (no bound set) is not capped at all. Surfaced
+    /// as a single source of truth so the speaker menus in Settings, the
+    /// SpeakerNamingView re-run UI and the cap-hint labels all agree.
     var speakerCap: Int {
         switch self {
-        case .offline: 10
+        case .offline: 20
         case .sortformer: 4
         case .nemotron: 8
         }
@@ -595,12 +594,37 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(autoOpenSpeakerNaming, forKey: "autoOpenSpeakerNaming") }
     }
 
-    /// Number of expected speakers. 0 = auto-detect.
-    var numSpeakers: Int {
+    /// Bounds on the speaker count for the Offline diarizer; `.auto` detects
+    /// it. Persisted as `minSpeakers` and `maxSpeakers`, 0 for an unset bound.
+    /// Sortformer and Nemotron 3 ignore it.
+    var speakerRange: SpeakerCountRange {
         didSet {
-            if numSpeakers < 0 { numSpeakers = 0 }
-            defaults.set(numSpeakers, forKey: "numSpeakers")
+            defaults.set(speakerRange.min ?? 0, forKey: Self.minSpeakersKey)
+            defaults.set(speakerRange.max ?? 0, forKey: Self.maxSpeakersKey)
         }
+    }
+
+    static let minSpeakersKey = "minSpeakers"
+    static let maxSpeakersKey = "maxSpeakers"
+    /// The exact count earlier versions stored (0 = auto). Read only while
+    /// neither range key exists, and never removed, so a downgrade still
+    /// finds the value it wrote.
+    static let legacyNumSpeakersKey = "numSpeakers"
+
+    /// The stored range, or the legacy exact count as an exact range when no
+    /// range has been stored yet, within Offline's cap.
+    static func loadSpeakerRange(from defaults: UserDefaults) -> SpeakerCountRange {
+        let lower = defaults.object(forKey: minSpeakersKey) as? Int
+        let upper = defaults.object(forKey: maxSpeakersKey) as? Int
+        let stored = if lower == nil, upper == nil {
+            SpeakerCountRange.exactly(defaults.object(forKey: legacyNumSpeakersKey) as? Int ?? 0)
+        } else {
+            SpeakerCountRange(min: lower, max: upper)
+        }
+        // A bound above the cap (written by hand or by a script) would have
+        // no entry in the menus, which would then show nothing while every
+        // run asked for it.
+        return stored.clamped(toCap: DiarizerMode.offline.speakerCap)
     }
 
     // MARK: - Experimental: Diarization Tuning
@@ -1066,7 +1090,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         diarizerMode = (defaults.string(forKey: "diarizerMode")
             .flatMap(DiarizerMode.init(rawValue:))) ?? .offline
         autoOpenSpeakerNaming = defaults.bool(forKey: "autoOpenSpeakerNaming", default: true)
-        numSpeakers = defaults.object(forKey: "numSpeakers") as? Int ?? 0
+        speakerRange = Self.loadSpeakerRange(from: defaults)
 
         let t = Self.loadDiarizerTuning(from: defaults)
         (clusterThreshold, warmStartFa, warmStartFb, minSegmentDurationSeconds, excludeOverlap) =
