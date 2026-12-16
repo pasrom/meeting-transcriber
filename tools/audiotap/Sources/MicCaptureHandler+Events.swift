@@ -32,8 +32,10 @@ extension MicCaptureHandler {
     }
 
     /// A device change is launching a restart attempt.
-    func recordRestart(stalled: Bool, fromConfigurationChange: Bool) {
-        let reason: CaptureRestartReason = if stalled {
+    func recordRestart(stalled: Bool, fromConfigurationChange: Bool, reason given: CaptureRestartReason? = nil) {
+        let reason: CaptureRestartReason = if let given {
+            given
+        } else if stalled {
             .revival
         } else if fromConfigurationChange {
             .configurationChange

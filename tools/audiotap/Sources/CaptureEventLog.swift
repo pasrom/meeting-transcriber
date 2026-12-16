@@ -27,6 +27,16 @@ public enum CaptureRestartReason: String, Sendable {
     case outputDeviceChange
     /// The opt-in silent-track watchdog rebuilt the tap (app, issue #672).
     case silentTrackWatchdogRebuild
+    /// The delivery watch saw buffers arrive at a rate the engine was not
+    /// started for and rebuilt it (microphone, issue #1107).
+    case deliveryRateChange
+    /// The delivery watch saw a run of exact zeros, or signal back after
+    /// one, on a pinned engine that no longer stands as it started, and
+    /// rebuilt it (microphone, issue #1107).
+    case deliveryMovedEngine
+    /// The delivery watch's last rebuild before its bound, brought up on the
+    /// system default input for this once (microphone, issue #1107).
+    case deliveryFallback
 }
 
 /// Why a configured microphone is not the one the recording is on.
@@ -61,6 +71,9 @@ public enum CaptureEventDetail: Equatable, Sendable {
     case stall
     /// The channel was abandoned for good.
     case giveUp
+    /// The delivery watch reached its bound and keeps an engine whose
+    /// buffers still show it delivering wrong (microphone, issue #1107).
+    case deliveryUnrecovered
     /// The configured microphone is not in use; the recording is on the
     /// system default input.
     case pinnedDeviceUnavailable(CapturePinFailure)
@@ -82,6 +95,7 @@ public enum CaptureEventDetail: Equatable, Sendable {
         case .restart: "restart"
         case .stall: "stall"
         case .giveUp: "giveUp"
+        case .deliveryUnrecovered: "deliveryUnrecovered"
         case .pinnedDeviceUnavailable: "pinnedDeviceUnavailable"
         case .silencePadding: "silencePadding"
         case .muteToggled: "muteToggled"

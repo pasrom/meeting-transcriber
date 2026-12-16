@@ -11,7 +11,8 @@
             let channel: String
             /// engineStart, configurationChange, defaultInputChange, restart,
             /// stall, giveUp, pinnedDeviceUnavailable, silencePadding,
-            /// muteToggled, outputDeviceChange, resamplerRebuilt.
+            /// muteToggled, deliveryUnrecovered, outputDeviceChange,
+            /// resamplerRebuilt.
             let kind: String
             /// Seconds since the recording's capture session started, on a
             /// clock that counts through sleep; rounded to milliseconds.
@@ -22,7 +23,8 @@
             let trackSeconds: Double?
             /// `restart` only: defaultInputChange, configurationChange,
             /// progressDeadlineRebuild, revival, retry, outputDeviceChange,
-            /// silentTrackWatchdogRebuild.
+            /// silentTrackWatchdogRebuild, deliveryRateChange,
+            /// deliveryMovedEngine, deliveryFallback.
             private(set) var reason: String?
             /// `pinnedDeviceUnavailable` only: absent, refused, notAdopted.
             private(set) var pinFailure: String?
@@ -68,7 +70,7 @@
                     sampleRateBefore = before
                     sampleRateAfter = after
 
-                case .configurationChange, .stall, .giveUp:
+                case .configurationChange, .stall, .giveUp, .deliveryUnrecovered:
                     break
                 }
             }

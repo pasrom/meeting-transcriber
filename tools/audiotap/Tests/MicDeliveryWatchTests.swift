@@ -310,6 +310,17 @@ final class MicDeliveryWatchTests: XCTestCase {
         XCTAssertEqual(requested.last, "headset", "the engine is back on the configured microphone")
         XCTAssertEqual(harness.gaveUp, 0, "the microphone track is kept")
         XCTAssertEqual(harness.deliveryUnrecovered, 1)
+        // In the event log: the fallback, its retry, and the engine that came
+        // up on the configured microphone.
+        let events = handler.eventLog.snapshot().events.map(\.detail).filter { detail in
+            if case .silencePadding = detail { return false }
+            return true
+        }
+        let fallbackAt = try XCTUnwrap(events.firstIndex(of: .restart(.deliveryFallback)))
+        XCTAssertEqual(
+            Array(events[fallbackAt...].prefix(3)),
+            [.restart(.deliveryFallback), .restart(.retry), .engineStart(sampleRate: 16000)],
+        )
     }
 
     /// A pinned microphone muted in hardware delivers exact zeros at its
@@ -333,6 +344,52 @@ final class MicDeliveryWatchTests: XCTestCase {
         XCTAssertEqual(requested.count, 5, "one rebuild per event")
         XCTAssertFalse(requested.contains(nil), "no event reached the system default")
         XCTAssertEqual(harness.deliveryUnrecovered, 0)
+    }
+
+    // MARK: - In the capture event log (issue #1108)
+
+    private func restartReasons(_ handler: MicCaptureHandler) -> [CaptureRestartReason] {
+        handler.eventLog.snapshot().events.compactMap { event in
+            guard case let .restart(reason) = event.detail else { return nil }
+            return reason
+        }
+    }
+
+    func testARebuildForTheRateIsRecordedWithItsReason() throws {
+        let handler = try start(pinned: false, rebuiltRate: 48000)
+
+        feed(handler, seconds: 5, rate: 16000, sample: Self.signal)
+        feed(handler, seconds: 6, rate: 48000, sample: Self.signal)
+
+        XCTAssertEqual(harness.sessions.count, 2, "precondition: one rebuild")
+        XCTAssertEqual(restartReasons(handler), [.deliveryRateChange])
+    }
+
+    func testARebuildForAMovedEngineIsRecordedWithItsReason() throws {
+        let handler = try start(pinned: true, rebuiltRate: 16000)
+        let first = try XCTUnwrap(harness.sessions.first)
+
+        feed(handler, seconds: 5, rate: 16000, sample: Self.signal)
+        first.configurationReading = MicConfigurationChangeReading(
+            atStart: Self.headset, now: Self.headset, isRunning: true, pinnedDevicePresent: false,
+        )
+        feed(handler, seconds: 7, rate: 16000, sample: 0)
+
+        XCTAssertEqual(harness.sessions.count, 2, "precondition: one rebuild")
+        XCTAssertEqual(restartReasons(handler), [.deliveryMovedEngine])
+    }
+
+    /// The bring-up on the system default is its own reason, and the bound
+    /// after it is recorded once.
+    func testTheFallbackAndTheBoundAreRecorded() throws {
+        let handler = try start(pinned: true, rebuiltRate: 16000, rebuilds: 20, deviceUID: "headset")
+
+        feed(handler, seconds: 60, rate: 48000, sample: Self.signal)
+
+        XCTAssertEqual(harness.deliveryUnrecovered, 1, "precondition: the bound was reached")
+        XCTAssertEqual(restartReasons(handler), [.deliveryRateChange, .deliveryRateChange, .deliveryFallback])
+        let details = handler.eventLog.snapshot().events.map(\.detail)
+        XCTAssertEqual(details.filter { $0 == .deliveryUnrecovered }.count, 1)
     }
 
     // MARK: - Driving
