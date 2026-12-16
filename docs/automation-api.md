@@ -973,7 +973,11 @@ the other keys its kind has; a key that does not apply is omitted, never
   outage and reason, and again only after the configured device took in
   between), `silencePadding`
   (silence written to keep the track aligned, `paddingSeconds`, at least
-  0.05 s; `trackSeconds` is where it starts), `muteToggled` (`muted`).
+  0.05 s; `trackSeconds` is where it starts), `muteToggled` (`muted`),
+  `deliveryUnrecovered` (the delivery watch reached its bound and keeps an
+  engine whose buffers still show it delivering wrong; at most once per
+  recording, and other restarts, a later delivery rebuild included, may
+  follow it).
 - App kinds: `outputDeviceChange` (received, recorded also when nothing is
   capturing), `restart` (`reason`), `giveUp`, `resamplerRebuilt`
   (`sampleRateBefore`, `sampleRateAfter`).
@@ -981,7 +985,15 @@ the other keys its kind has; a key that does not apply is omitted, never
   `progressDeadlineRebuild` (no buffer within the watchdog's deadline),
   `revival` (a stalled microphone started again by an input change), `retry`
   (an attempt that failed is tried again; the restart before it says why the
-  first one ran), `outputDeviceChange`, `silentTrackWatchdogRebuild`.
+  first one ran), `outputDeviceChange`, `silentTrackWatchdogRebuild`, and
+  the microphone's delivery watch (issue #1107): `deliveryRateChange`
+  (buffers arrive at a rate the engine was not started for),
+  `deliveryMovedEngine` (a run of exact zeros, or signal back after one, on a
+  pinned engine that no longer stands as it started), `deliveryFallback`
+  (its last rebuild before the bound, brought up on the system default for
+  this once; a `retry` after it, if the default does not come up, goes back
+  to the configured microphone). A delivery rebuild is recorded only when
+  its restart was actually launched.
 - `deviceBefore`, `deviceAfter`: tokens, not device identifiers. Equal tokens
   within one recording mean the same device; across recordings they mean
   nothing, and a token cannot be turned back into a device (an HMAC under a key

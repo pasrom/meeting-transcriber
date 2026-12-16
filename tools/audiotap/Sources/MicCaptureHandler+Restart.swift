@@ -23,8 +23,11 @@ extension MicCaptureHandler {
     /// system input changing. Only that ends a storm (below): a switch of the
     /// input is the user acting, often on a notification, and always gets its
     /// restart.
+    ///
+    /// `reason` names a caller's own trigger for the event log, the delivery
+    /// watch's; otherwise the reason follows from the change and the phase.
     @discardableResult
-    func handleDeviceChange(fromConfigurationChange: Bool = false) -> Bool {
+    func handleDeviceChange(fromConfigurationChange: Bool = false, reason: CaptureRestartReason? = nil) -> Bool {
         let isDeviceAvailable = selectedDeviceUID
             .map { startSeams.resolveDeviceID($0) != kAudioObjectUnknown } ?? false
         // A capture that stalled for lack of audio released its engine and is
@@ -56,7 +59,7 @@ extension MicCaptureHandler {
         guard case let .launchAttempt(generation) = arbiter.withLock({ $0.handle(.deviceChanged) })
         else { return false }
         if stalled { noteRevival() }
-        recordRestart(stalled: stalled, fromConfigurationChange: fromConfigurationChange)
+        recordRestart(stalled: stalled, fromConfigurationChange: fromConfigurationChange, reason: reason)
         // A stalled capture's engine was released when it stalled.
         launchRestartAttempt(deviceUID: deviceUID, generation: generation, outgoingReleased: stalled)
         return true

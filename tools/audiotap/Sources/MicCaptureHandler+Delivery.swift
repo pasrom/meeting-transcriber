@@ -46,6 +46,7 @@ extension MicCaptureHandler {
             logger.error(
                 "Mic: reached the limit of \(bound, privacy: .public) for what the engine's buffers deliver, and it still delivers it; keeping it",
             )
+            recordEvent(.deliveryUnrecovered)
             watch.onUnrecovered?()
 
         case .rebuild, .rebuildOnDefault:
@@ -58,9 +59,14 @@ extension MicCaptureHandler {
                     "Mic: \(Self.zeroRunDescription(findings), privacy: .public), and the pinned engine no longer stands as it started; rebuilding it",
                 )
             }
+            let reason: CaptureRestartReason = if case .rebuildForRate = verdict {
+                .deliveryRateChange
+            } else {
+                .deliveryMovedEngine
+            }
             let launched = plan == .rebuildOnDefault
                 ? rebuildOnSystemDefaultForNow()
-                : handleDeviceChange(fromConfigurationChange: true)
+                : handleDeviceChange(fromConfigurationChange: true, reason: reason)
             if launched { progress.delivery.noteRebuildLaunched() }
         }
     }
@@ -83,6 +89,7 @@ extension MicCaptureHandler {
         logger.info(
             "Mic: the configured microphone was rebuilt \(rebuilt, privacy: .public) and still delivers wrong; trying the system default input for now, the next restart takes the configured one again",
         )
+        recordEvent(.restart(.deliveryFallback))
         launchRestartAttempt(deviceUID: nil, generation: generation, asDeliveryFallback: true)
         return true
     }
