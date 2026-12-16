@@ -64,7 +64,11 @@ cat >"$TMP/state.json" <<'JSON'
               "warnings": ["Raw transcript could not be removed", "moved file:///Users/someone/x.wav"],
               "participants": ["Speaker C"]},
   "channelHealth": {"micSilent": false, "appSilent": true, "recordingSilent": false, "appNoiseFloorOnly": false, "micRawArray": true,
-                    "micFault": "stalled", "appLevelDBFS": -31.5, "micStallCount": 1, "micGiveUpCount": 1},
+                    "micFault": "stalled", "appLevelDBFS": -31.5, "micStallCount": 1, "micGiveUpCount": 1, "eventsDropped": 3,
+                    "events": [{"channel": "mic", "kind": "restart", "wallSeconds": 61.07, "trackSeconds": 60.6,
+                                "reason": "defaultInputChange", "FUTURE_FIELD": "Weekly sync"},
+                               {"channel": "app", "kind": "outputDeviceChange", "wallSeconds": 70,
+                                "deviceBefore": "dev-1f0c9a2e", "deviceAfter": "AirPods-UID:output"}]},
   "permissionHealth": {"screenRecording": "healthy", "microphone": "healthy", "accessibility": "denied", "isHealthy": false,
                        "notifications": "authorized", "notificationsAlertStyle": "banner",
                        "notificationsTimeSensitive": "enabled", "notificationsScheduledDelivery": "disabled"},
@@ -113,6 +117,10 @@ jq -e '.pipeline.activeJobCount == 1 and .pipeline.pendingNamingJobCount == 1
     and .lastJob.hasError == true and .lastJob.warningCount == 2
     and .lastJob.participantCount == 1
     and .channelHealth.micFault == "stalled" and .channelHealth.micStallCount == 1 and .channelHealth.micGiveUpCount == 1 and .channelHealth.micRawArray == true
+    and .channelHealth.eventsDropped == 3
+    and .channelHealth.events[0].kind == "restart" and .channelHealth.events[0].reason == "defaultInputChange"
+    and .channelHealth.events[0].trackSeconds == 60.6
+    and .channelHealth.events[1].deviceBefore == "dev-1f0c9a2e" and .channelHealth.events[1].deviceAfter == null
     and .permissionHealth.accessibility == "denied" and .permissionHealth.notificationsAlertStyle == "banner"
     and .liveCaptions == {recentFinalsCount: 1}
     and .watchState == "recording" and .badge == "recording"
@@ -133,8 +141,42 @@ jq -e '.pipeline.activeJobCount == 1 and .pipeline.pendingNamingJobCount == 1
 # A state with no job and no settings yet (the app's first seconds).
 echo '{"pipeline": {"isProcessing": false, "activeJobCount": 0, "waitingJobCount": 0, "pendingNamingJobCount": 0}, "lastJob": null}' \
     | e2e_redact_state >"$TMP/sparse.out" \
-    && jq -e '.lastJob == null and .settings == null and .pendingNamingJobs == []' "$TMP/sparse.out" >/dev/null \
+    && jq -e '.lastJob == null and .settings == null and .pendingNamingJobs == [] and .channelHealth == null' "$TMP/sparse.out" >/dev/null \
     && ok state_without_job_or_settings || bad state_without_job_or_settings "$(cat "$TMP/sparse.out" 2>/dev/null)"
+
+# Capture events whose every field holds a value of the wrong type or shape:
+# text with a name in an enum field, an object or a string where a number or a
+# boolean belongs. Each comes back null, the well-formed fields survive.
+cat >"$TMP/hostile-events.json" <<'JSON'
+{"channelHealth": {"eventsDropped": 0, "events": [
+  {"channel": "mic Speaker A", "kind": {"title": "Weekly sync"}, "wallSeconds": "/Users/someone",
+   "trackSeconds": ["Speaker B"], "reason": "defaultInputChange; Weekly", "pinFailure": 7,
+   "sampleRateBefore": "AirPods", "sampleRateAfter": true, "paddingSeconds": {"x": 1}, "muted": "Speaker C",
+   "deviceBefore": 42, "deviceAfter": "dev-1f0c9a2e Weekly"},
+  {"channel": "app", "kind": "resamplerRebuilt", "wallSeconds": 2.5, "sampleRateBefore": 48000,
+   "sampleRateAfter": 24000, "muted": false}
+]}}
+JSON
+e2e_redact_state <"$TMP/hostile-events.json" >"$TMP/hostile-events.out"
+assert_no_leak hostile_events_drop_personal_values "$TMP/hostile-events.out"
+jq -e '.channelHealth.events[0] | to_entries | all(.value == null)' "$TMP/hostile-events.out" >/dev/null \
+    && jq -e '.channelHealth.events[1] | .channel == "app" and .kind == "resamplerRebuilt" and .wallSeconds == 2.5
+        and .sampleRateBefore == 48000 and .sampleRateAfter == 24000 and .muted == false' "$TMP/hostile-events.out" >/dev/null \
+    && ok hostile_events_keep_only_typed_values || bad hostile_events_keep_only_typed_values "$(cat "$TMP/hostile-events.out")"
+
+# The log itself malformed: events not a list, or a list with elements that
+# are not objects, and a count that is not a number.
+echo '{"channelHealth": {"events": "n/a Weekly sync", "eventsDropped": "n/a Speaker A"}}' \
+    | e2e_redact_state >"$TMP/malformed-events.out"
+assert_no_leak malformed_events_drop_personal_values "$TMP/malformed-events.out"
+jq -e '.channelHealth.events == null and .channelHealth.eventsDropped == null' "$TMP/malformed-events.out" >/dev/null \
+    && ok malformed_events_become_null || bad malformed_events_become_null "$(cat "$TMP/malformed-events.out")"
+echo '{"channelHealth": {"events": ["x Speaker B", {"channel": "mic", "kind": "stall", "wallSeconds": 1}], "eventsDropped": 0}}' \
+    | e2e_redact_state >"$TMP/mixed-events.out"
+assert_no_leak mixed_events_drop_personal_values "$TMP/mixed-events.out"
+jq -e '(.channelHealth.events | length) == 1 and .channelHealth.events[0].kind == "stall" and .channelHealth.eventsDropped == 0' \
+    "$TMP/mixed-events.out" >/dev/null \
+    && ok mixed_events_keep_only_objects || bad mixed_events_keep_only_objects "$(cat "$TMP/mixed-events.out")"
 
 # The queue snapshot: an array of persisted jobs.
 cat >"$TMP/queue.json" <<'JSON'
