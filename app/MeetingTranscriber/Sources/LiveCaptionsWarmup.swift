@@ -32,7 +32,7 @@ enum LiveCaptionsWarmup: Equatable {
 
     static let preparingMenuText = "Preparing live captions\u{2026}"
 
-    /// The status line under the live-captions toggle; nil shows none.
+    /// The status line under the "Show captions" picker; nil shows none.
     var settingsText: String? {
         switch self {
         case .idle: nil
@@ -43,7 +43,7 @@ enum LiveCaptionsWarmup: Equatable {
     }
 }
 
-/// The warm-up status line under the live-captions toggle in Settings.
+/// The warm-up status line under the "Show captions" picker in Settings.
 struct CaptionWarmupStatus: View {
     let warmup: LiveCaptionsWarmup
 

@@ -143,7 +143,7 @@ final class AppAudioCaptureRateChangeTests: XCTestCase {
         // The capture's own descriptor is never written: every write in these
         // tests goes to the fd handed to `writeCapturedBuffer`.
         AppAudioCapture(
-            pids: [], outputFileDescriptor: -1,
+            pids: [], outputFileDescriptor: nil,
             sampleRate: 48000, channels: 1, debugLogging: false, liveSink: nil,
         )
     }

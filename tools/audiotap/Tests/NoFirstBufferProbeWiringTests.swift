@@ -25,7 +25,7 @@ final class NoFirstBufferProbeWiringTests: XCTestCase {
         )
         let capture = AppAudioCapture(
             pids: [1],
-            outputFileDescriptor: -1,
+            outputFileDescriptor: nil,
             attemptBody: { nil },
             silentTrackDiagnostics: diagnostics,
         )

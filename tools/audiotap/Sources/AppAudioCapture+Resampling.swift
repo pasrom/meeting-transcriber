@@ -41,10 +41,10 @@ public extension AppAudioCapture {
     /// device-restart gaps with silence so the track stays aligned to wall-clock.
     /// Runs on `writeQueue`.
     internal func writeCapturedBuffer(
-        fd: Int32, data: UnsafeMutableRawPointer, byteCount: Int, hostTicks: UInt64,
+        fd: Int32?, data: UnsafeMutableRawPointer, byteCount: Int, hostTicks: UInt64,
     ) {
         guard resampler != nil else {
-            writeAllToFileHandle(fd, data, count: byteCount)
+            if let fd { writeAllToFileHandle(fd, data, count: byteCount) }
             forwardToLiveSink(data: data, byteCount: byteCount)
             return
         }
@@ -69,7 +69,7 @@ public extension AppAudioCapture {
     /// gap-fill), writes the resampled samples to `fd`, and forwards those same
     /// samples to the live sink. Caller guarantees `resampler != nil`.
     internal func resampleForwardAndWrite(
-        fd: Int32, interleaved: [Float], inputRate: Int, inputChannels: Int, hostTicks: UInt64,
+        fd: Int32?, interleaved: [Float], inputRate: Int, inputChannels: Int, hostTicks: UInt64,
     ) {
         guard let resampler else { return }
         let mono16k = resampler.process(
@@ -77,7 +77,7 @@ public extension AppAudioCapture {
         )
         guard !mono16k.isEmpty else { return }
         fillTimelineGap(fd: fd, hostTicks: hostTicks, outputFrames: mono16k.count)
-        Self.writeFloats(mono16k, to: fd)
+        if let fd { Self.writeFloats(mono16k, to: fd) }
         forwardToLiveSink(monoSamples: mono16k)
     }
 
@@ -85,7 +85,8 @@ public extension AppAudioCapture {
     /// app track stays aligned to wall-clock (issue #379 follow-up). Mirrors
     /// `MicCaptureHandler.fillTimelineGap`; the `TimelineAnchor` self-anchors on
     /// the first buffer and is never reset, so only a real gap produces silence.
-    private func fillTimelineGap(fd: Int32, hostTicks: UInt64, outputFrames: Int) {
+    private func fillTimelineGap(fd: Int32?, hostTicks: UInt64, outputFrames: Int) {
+        guard let fd else { return }
         let silence = timelineAnchor.silenceFramesBefore(
             hostSeconds: machTicksToSeconds(hostTicks), frameCount: outputFrames,
         )

@@ -1,5 +1,12 @@
 import AudioTapLib
 
+/// The two live sinks of one capture feeding the captions: a recording's, or
+/// standalone captions'.
+struct LiveCaptionSinks {
+    let mic: LiveAudioSink
+    let app: LiveAudioSink
+}
+
 /// Recording audio sinks forwarding each channel to its caption and language-probe feeds.
 extension LiveTranscriptionController {
     /// Drops capture before every feed, discards buffered/held audio and blocks
@@ -14,7 +21,7 @@ extension LiveTranscriptionController {
             captions.setDetectingLanguage(false)
             captions.clearHypotheses()
         } else if runtimeState == .detecting || runtimeState == .preparing {
-            // Only a recording unpauses, after `prepareForNextRecording()` armed its probe.
+            // Unpauses after `prepareForNextRecording()` armed its probe (for a recording or standalone captions).
             captions.setDetectingLanguage(true)
         }
     }

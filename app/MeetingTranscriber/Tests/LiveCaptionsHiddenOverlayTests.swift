@@ -22,6 +22,23 @@ final class LiveCaptionsHiddenOverlayTests: XCTestCase {
         XCTAssertEqual(events, [.reset, .buffer(2)], "audio from while the bar was hidden never reaches the model")
     }
 
+    func testStandaloneCaptionsAfterAPausedRecordingAreNotPaused() async throws {
+        let (_, coordinator, pipelines) = try await makeCoordinator(overlay: false, transcriptFile: false)
+        _ = await startRecording(coordinator)
+        XCTAssertTrue(coordinator.captionsPaused)
+        await coordinator.flush()
+
+        // Standalone captions never pause the coordinator (when no reader is active, StandaloneCaptionsController skips capture).
+        let prepared = await coordinator.prepareSinks(forRecording: false)
+        let sinks = try XCTUnwrap(prepared)
+        XCTAssertFalse(coordinator.captionsPaused)
+        sinks.app(buffer(value: 5))
+        let pipeline = try XCTUnwrap(pipelines.app.last)
+        await waitFor({ await pipeline.events.contains(.buffer(5)) }, timeout: .seconds(5))
+        let events = await pipeline.events
+        XCTAssertTrue(events.contains(.buffer(5)), "a recording's pause must not silence standalone captions")
+    }
+
     func testHidingTheOverlayMidRecordingPausesIt() async throws {
         let (settings, coordinator, pipelines) = try await makeCoordinator(overlay: true, transcriptFile: false)
         let recorder = await startRecording(coordinator)
