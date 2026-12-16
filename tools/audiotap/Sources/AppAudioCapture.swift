@@ -81,6 +81,13 @@ public class AppAudioCapture: @unchecked Sendable {
     /// Fed from the IOProc path (`writeQueue`), read from the main thread's
     /// poll, hence lock-backed. See `AppNoiseFloorSensor`.
     let noiseFloorSensor = OSAllocatedUnfairLock(initialState: AppNoiseFloorSensor())
+    /// The recording's capture event log (issue #1108), shared with the microphone.
+    let eventLog: CaptureEventLog
+    /// Reads the default output's UID for that log; injected so a test can count the reads.
+    let readDefaultOutputUID: @Sendable () -> String?
+    /// Whether this capture is on the host's default output, so the session notes
+    /// that device at the start: the listening rule, or a test that says so.
+    let followsDefaultOutput: Bool
 
     /// CoreAudio property address for default output device changes.
     var defaultOutputAddress = AudioObjectPropertyAddress(
@@ -206,7 +213,14 @@ public class AppAudioCapture: @unchecked Sendable {
         silentTrackWatchdog: Bool = false,
         signalAgesOverride: (@Sendable () -> ChannelSignalAges)? = nil,
         clockOverride: (@Sendable () -> TimeInterval)? = nil,
+        eventLog: CaptureEventLog = CaptureEventLog(),
+        readDefaultOutputUID: @escaping @Sendable () -> String? = getDefaultOutputDeviceUID,
+        followsDefaultOutput: Bool = false,
     ) {
+        self.followsDefaultOutput = followsDefaultOutput || attemptBody == nil
+        self.eventLog = eventLog
+        self.readDefaultOutputUID = readDefaultOutputUID
+        eventLog.guardDeviceReads { [restartArbiter] in restartArbiter.withLock { $0.mayReadDeviceState } }
         self.pids = pids
         self.outputFileDescriptor = outputFileDescriptor
         self.sampleRate = sampleRate

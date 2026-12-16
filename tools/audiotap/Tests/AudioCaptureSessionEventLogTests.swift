@@ -126,7 +126,7 @@ final class AudioCaptureSessionEventLogTests: XCTestCase {
             guard case let .silencePadding(seconds) = event.detail else { return nil }
             return seconds
         }
-        return (padding, try Double(AVAudioFile(forReading: url).length) / speechSampleRate)
+        return try (padding, Double(AVAudioFile(forReading: url).length) / speechSampleRate)
     }
 
     /// A call that lands after the stop, a stall bridge finishing its write
@@ -153,5 +153,158 @@ final class AudioCaptureSessionEventLogTests: XCTestCase {
         try XCTUnwrap(built).recordPadding(frames: 16000, atTrackSeconds: 1)
 
         XCTAssertEqual(session.captureEvents.events.map(\.detail), [.engineStart(sampleRate: 48000)])
+    }
+
+    /// A session with a microphone built through the handler seam and an app
+    /// capture built by `app`, both handed the session's log.
+    private struct TwoChannels {
+        let session: AudioCaptureSession
+        let mic: () -> MicCaptureHandler?
+        let app: () -> AppAudioCapture?
+    }
+
+    private typealias AppCaptureMaker = (AudioCaptureConfiguration, @escaping () throws -> AppTapSession?)
+        -> (Int32, CaptureEventLog) -> AppAudioCapture
+
+    private func makeTwoChannels(
+        engine: ScriptedMicSession = ScriptedMicSession(),
+        registrar: DefaultInputListenerRegistrar = .system,
+        awaitFirstStart: @escaping @Sendable (DispatchGroup, TimeInterval) -> Bool
+            = { done, timeout in done.wait(timeout: .now() + timeout) == .success },
+        appAttemptBody: @escaping () throws -> AppTapSession? = { nil },
+        app: AppCaptureMaker? = nil,
+    ) -> TwoChannels {
+        let stem = UUID().uuidString
+        let dir = FileManager.default.temporaryDirectory
+        let micURL = dir.appendingPathComponent("two-\(stem)_mic.wav")
+        let appURL = dir.appendingPathComponent("two-\(stem)_app16k_raw.tmp")
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: micURL)
+            try? FileManager.default.removeItem(at: appURL)
+        }
+        let config = AudioCaptureConfiguration(
+            pids: [1], appOutputURL: appURL, micOutputURL: micURL, sampleRate: 48000, channels: 2,
+        )
+        let makeEngine: () -> any MicEngineSessionProviding = { engine }
+        var mic: MicCaptureHandler?
+        let makeHandler: (URL, CaptureEventLog) -> MicCaptureHandler = { url, eventLog in
+            let handler = MicCaptureHandler(
+                outputURL: url, sessionFactory: makeEngine, awaitFirstStart: awaitFirstStart,
+                inputListenerRegistrar: registrar, eventLog: eventLog,
+            )
+            mic = handler
+            return handler
+        }
+        // The production closure unless the test builds its own, wrapped to
+        // keep what it built.
+        let production: AppCaptureMaker = { config, body in AudioCaptureSession.productionAppCapture(config, attemptBody: body) }
+        let inner = (app ?? production)(config, appAttemptBody)
+        var built: AppAudioCapture?
+        let makeCapture: (Int32, CaptureEventLog) -> AppAudioCapture = { fd, eventLog in
+            let capture = inner(fd, eventLog)
+            built = capture
+            return capture
+        }
+        let session = AudioCaptureSession(
+            config, appAttemptBody: appAttemptBody, micSessionFactory: nil,
+            micHandlerFactory: makeHandler, appCaptureFactory: makeCapture,
+        )
+        return TwoChannels(session: session, mic: { mic }, app: { built })
+    }
+
+    /// The production app capture records into the session's log, the same
+    /// one the microphone records into.
+    func testTheProductionAppCaptureSharesTheSessionsLog() throws {
+        let channels = makeTwoChannels()
+        try channels.session.start()
+        defer { _ = channels.session.stop() }
+
+        let app = try XCTUnwrap(channels.app(), "the session built its app capture")
+        XCTAssertTrue(try app.eventLog === XCTUnwrap(channels.mic()).eventLog)
+        app.handleOutputDeviceChanged()
+        XCTAssertTrue(channels.session.captureEvents.events.contains { event in
+            event.channel == .app && event.detail.kind == "outputDeviceChange"
+        })
+    }
+
+    /// The #588 hazard is process-wide: while the app channel has an attempt
+    /// in flight, the microphone's default-input change goes in without a
+    /// HAL read either.
+    func testAnAppAttemptInFlightKeepsTheMicrophoneFromReadingItsDevice() throws {
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        var registrar = DefaultInputListenerRegistrar.system
+        registrar.readDefaultInputUID = {
+            reads.withLock { $0 += 1 }
+            return "headset"
+        }
+        let wedge = DispatchSemaphore(value: 0)
+        let wedging = OSAllocatedUnfairLock(initialState: false)
+        let attemptBody: () -> AppTapSession? = {
+            if wedging.withLock({ $0 }) { wedge.wait() }
+            return nil
+        }
+        let channels = makeTwoChannels(registrar: registrar, appAttemptBody: attemptBody)
+        try channels.session.start()
+        defer {
+            wedge.signal()
+            _ = channels.session.stop()
+        }
+        let app = try XCTUnwrap(channels.app())
+        wedging.withLock { $0 = true }
+        app.handleOutputDeviceChanged()
+        let deadline = Date().addingTimeInterval(5)
+        while app.restartArbiter.withLock({ $0.mayReadDeviceState }), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertFalse(app.restartArbiter.withLock { $0.mayReadDeviceState }, "precondition: the app attempt is in flight")
+
+        let readsBefore = reads.withLock { $0 }
+        try XCTUnwrap(channels.mic()).handleDefaultInputDeviceChanged()
+
+        XCTAssertEqual(reads.withLock { $0 }, readsBefore)
+        let change = channels.session.captureEvents.events.last { $0.channel == .mic && $0.detail.kind == "defaultInputChange" }
+        guard case let .defaultInputChange(_, after)? = change?.detail else {
+            XCTFail("the change is recorded all the same")
+            return
+        }
+        XCTAssertNil(after)
+    }
+
+    /// A microphone whose first start timed out was stopped by the session,
+    /// but the thread it left in coreaudiod is still there: the app's
+    /// output-device change goes in without a HAL read.
+    func testAMicrophoneFirstStartTimeoutKeepsTheAppFromReadingItsDevice() throws {
+        let engine = ScriptedMicSession()
+        engine.shouldWedge = true
+        defer { engine.release() }
+        // Gives up once the attempt is inside the call that wedges.
+        let giveUpInsideTheCall: @Sendable (DispatchGroup, TimeInterval) -> Bool = { _, _ in
+            XCTWaiter().wait(for: [engine.entered], timeout: 5)
+            return false
+        }
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let readUID: @Sendable () -> String? = {
+            reads.withLock { $0 += 1 }
+            return "speakers"
+        }
+        let countingApp: AppCaptureMaker = { _, body in
+            { fd, eventLog in
+                AppAudioCapture(
+                    pids: [1], outputFileDescriptor: fd, attemptBody: body, eventLog: eventLog,
+                    readDefaultOutputUID: readUID, followsDefaultOutput: true,
+                )
+            }
+        }
+        let channels = makeTwoChannels(engine: engine, awaitFirstStart: giveUpInsideTheCall, app: countingApp)
+        try channels.session.start()
+        defer { _ = channels.session.stop() }
+        XCTAssertTrue(channels.session.micCaptureStartTimedOut, "precondition: the microphone timed out")
+        XCTAssertEqual(reads.withLock { $0 }, 0, "the start notes no output device either")
+
+        try XCTUnwrap(channels.app()).handleOutputDeviceChanged()
+
+        XCTAssertEqual(reads.withLock { $0 }, 0)
+        let change = channels.session.captureEvents.events.last { $0.channel == .app && $0.detail.kind == "outputDeviceChange" }
+        XCTAssertEqual(change?.detail, .outputDeviceChange(deviceBefore: nil, deviceAfter: nil))
     }
 }

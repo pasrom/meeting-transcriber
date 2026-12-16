@@ -146,6 +146,7 @@ final class DroppedHelperProbeTests: XCTestCase {
             ),
             fileDescriptor: FileHandle.nullDevice.fileDescriptor,
             attemptBody: nil,
+            eventLog: CaptureEventLog(),
         )
         XCTAssertEqual(capture.silentTrackDiagnostics.droppedHelpers, Self.leftOut)
     }

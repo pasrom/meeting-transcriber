@@ -18,9 +18,12 @@ extension AppAudioCapture {
         // Before both guards: a change the restart path drops still moves the
         // device a watchdog rebuild's tap is built on.
         noteOutputDeviceChangeForWatchdog()
+        // The UID is read only when the log's guards allow it (issue #588).
+        eventLog.recordDeviceChange(.app, readingUID: readDefaultOutputUID)
         guard isRunning else { return }
         let action = deviceChangeCoordinator.handle(.deviceChanged)
         guard action != .ignore else { return }
+        eventLog.record(.app, .restart(.outputDeviceChange))
 
         logger.info("App audio: default output device changed, recreating tap...")
         if debugLogging {
@@ -120,6 +123,7 @@ extension AppAudioCapture {
         )
         markStoppedAfterGiveUp()
         noteRestartGaveUpForWatchdog()
+        eventLog.record(.app, .giveUp)
         onGiveUp?()
     }
 
@@ -131,10 +135,14 @@ extension AppAudioCapture {
             break
 
         case let .stopAndRetry(delay):
+            // A retry once the coordinator counts one; the first launch of a
+            // cycle is recorded with its trigger's reason by the caller.
+            if case .retrying = deviceChangeCoordinator.state { eventLog.record(.app, .restart(.retry)) }
             stopCapture()
             scheduleRetry(after: delay)
 
         case let .restart(delay):
+            eventLog.record(.app, .restart(.retry))
             scheduleRetry(after: delay)
 
         case .complete:
@@ -153,6 +161,7 @@ extension AppAudioCapture {
             }
             logger.error("App audio: retry budget exhausted; giving up on the app track")
             noteRestartGaveUpForWatchdog()
+            eventLog.record(.app, .giveUp)
             onGiveUp?()
         }
     }

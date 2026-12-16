@@ -72,9 +72,14 @@ public extension AppAudioCapture {
         fd: Int32, interleaved: [Float], inputRate: Int, inputChannels: Int, hostTicks: UInt64,
     ) {
         guard let resampler else { return }
+        let rateBefore = resampler.inputRate
         let mono16k = resampler.process(
             interleaved, inputRate: inputRate, inputChannels: inputChannels,
         )
+        // Only a rebuild for a new rate, never per buffer; one lock, one append.
+        if rateBefore != 0, resampler.inputRate != rateBefore {
+            eventLog.record(.app, .resamplerRebuilt(rateBefore: Double(rateBefore), rateAfter: Double(resampler.inputRate)))
+        }
         guard !mono16k.isEmpty else { return }
         fillTimelineGap(fd: fd, hostTicks: hostTicks, outputFrames: mono16k.count)
         Self.writeFloats(mono16k, to: fd)
