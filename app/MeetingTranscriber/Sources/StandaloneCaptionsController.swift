@@ -75,7 +75,7 @@ final class StandaloneCaptionsController {
     private let settings: AppSettings
     let coordinator: LiveTranscriptionCoordinator
     private let isRecording: () -> Bool
-    private let captionsAvailable: () -> Bool
+    let captionsAvailable: () -> Bool
     private let needsModelDownload: () -> Bool
     private let makeCaptureSession: CaptureSessionFactory
     private let resolveAppPIDs: @MainActor (String) -> ChromiumHelperFilter.Selection
@@ -139,7 +139,7 @@ final class StandaloneCaptionsController {
         self.beginFinishingCaptions = beginFinishingCaptions ?? coordinator.beginFinishingCaptions
         self.silenceHintDelay = silenceHintDelay
         self.healthCheckInterval = healthCheckInterval
-        coordinator.yieldStandaloneCapture = { [weak self] in await self?.yieldToRecording($0) }
+        coordinator.yieldStandaloneCapture = { [weak self] in await self?.yieldToRecording($0) ?? false }
         coordinator.recordingCaptionsEnded = { [weak self] in self?.recordingEnded($0) }
         coordinator.settingsChangeDeferred = { [weak self] in self?.restartIfCapturing() }
         observeAvailability()
@@ -236,13 +236,15 @@ final class StandaloneCaptionsController {
 
     /// Called by the coordinator before recording `generation` attaches its sinks.
     /// Also when off, so a stop still queued is done and a toggle on waits.
-    func yieldToRecording(_ generation: Int) async {
+    /// Returns whether the caption flush of the stopped capture still runs, which
+    /// the recording does not wait for.
+    @discardableResult
+    func yieldToRecording(_ generation: Int) async -> Bool {
         yieldedTo = generation
         let applied = reconcile()
-        // The device is already stopped; a recording that reuses the feeds waits
-        // for the flush itself while preparing them, an uncaptioned one never needs it.
-        guard !awaitingFlush else { return }
-        await applied.value
+        // The device is already stopped and the flush is the recording's to order.
+        if !awaitingFlush { await applied.value }
+        return isFlushing
     }
 
     /// Called by the coordinator once recording `generation`'s captions ended. An
@@ -289,8 +291,8 @@ final class StandaloneCaptionsController {
         if let session, needsRestart || !wantsCapture {
             let flush = stopCapture(session)
             // A restart waits for the flush, so a deferred re-warm runs before it starts.
-            // A recording taking over waits for it only if it reuses the feeds; with
-            // a transcript open a quit waits for it instead.
+            // A recording taking over does not wait for it: its captions start after it;
+            // with a transcript open a quit waits for it instead.
             if wantsCapture || yieldedTo == nil && !coordinator.hasOpenTranscriptFile {
                 awaitingFlush = true
                 await flush.value
@@ -331,6 +333,13 @@ final class StandaloneCaptionsController {
             coordinator.applyIdleWork()
             return
         }
+        guard wantsCapture else {
+            coordinator.applyIdleWork()
+            return
+        }
+        awaitingFlush = true
+        await coordinator.waitForCaptionBacklog()
+        awaitingFlush = false
         guard wantsCapture else {
             coordinator.applyIdleWork()
             return
@@ -505,21 +514,5 @@ final class StandaloneCaptionsController {
         if failure == Self.noAppChosenMessage { failure = nil }
         if let active = activeCaptureInputs, active == currentCaptureInputs { return }
         restartIfCapturing()
-    }
-
-    /// Turns the toggle off when the engine and language stop having captions.
-    private func observeAvailability() {
-        withObservationTracking {
-            _ = captionsAvailable()
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                if self.isEnabled, !self.captionsAvailable() {
-                    self.setEnabled(false)
-                    self.failure = Self.turnedOffMessage
-                }
-                self.observeAvailability()
-            }
-        }
     }
 }

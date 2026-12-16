@@ -162,6 +162,13 @@ final class LiveCaptionEchoReference: Sendable {
         storage.withLock { $0.collecting = true }
     }
 
+    /// Stops accepting new buffers while keeping what was already collected,
+    /// so a flush's microphone backlog can still read its reference without
+    /// a taking-over recording's app audio pushing it out.
+    func stopCollecting() {
+        storage.withLock { $0.collecting = false }
+    }
+
     func append(_ buffer: LiveAudioBuffer) {
         guard storage.withLock({ $0.collecting }) else { return }
         guard buffer.hostTime > 0, buffer.sampleRate == 16000, buffer.channelCount == 1 else {
