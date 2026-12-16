@@ -11,6 +11,22 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Standal
 /// stays under the 400-line type-body lint limit.
 @MainActor
 extension StandaloneCaptionsController {
+    /// Turns the toggle off when the engine and language stop having captions.
+    func observeAvailability() {
+        withObservationTracking {
+            _ = captionsAvailable()
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.isEnabled, !self.captionsAvailable() {
+                    self.fail(Self.turnedOffMessage)
+                    self.reconcile()
+                }
+                self.observeAvailability()
+            }
+        }
+    }
+
     /// Stops the capture when the bar is hidden with no caption file, and starts
     /// it again when either comes back.
     func observeReaders() {

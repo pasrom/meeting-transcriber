@@ -39,6 +39,7 @@ extension LiveTranscriptionController {
         captions.setDetectingLanguage(false)
         micFeed.closeAcceptance()
         appFeed.closeAcceptance()
+        echoReference.stopCollecting()
         let task = Task { [weak self] in
             guard let self else { return }
             // `switchTask` is not awaited: `.stopping` already keeps it from installing.

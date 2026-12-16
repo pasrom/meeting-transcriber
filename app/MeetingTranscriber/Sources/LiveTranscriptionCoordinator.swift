@@ -87,8 +87,8 @@ final class LiveTranscriptionCoordinator {
 
     /// Hands standalone captions' capture over to a recording before its sinks
     /// attach, so the two never feed the captions at once. Passed the
-    /// recording's `recordingGeneration`.
-    var yieldStandaloneCapture: (@MainActor (Int) async -> Void)?
+    /// recording's `recordingGeneration`; returns whether their caption flush still runs.
+    var yieldStandaloneCapture: (@MainActor (Int) async -> Bool)?
     /// Called once a recording's captions ended, with its `recordingGeneration`, so
     /// standalone captions resume only when the recording they yielded to ended,
     /// not an earlier one whose flush finished late.
@@ -100,6 +100,11 @@ final class LiveTranscriptionCoordinator {
     private(set) var recordingGeneration = 0
     /// Whether the latest recording got caption sinks, until its captions end.
     private(set) var recordingHasCaptions = false
+    /// Caption work a recording's start did not wait for: its reset behind standalone
+    /// captions' flush, and what must follow that reset.
+    private let deferredResets = SerialWorkQueue()
+    /// The recording whose deferred reset turns its captions on, until it ends.
+    private var deferredRecording: Int?
 
     /// Shared serial warm-up queue. The controller's `prepare()` (the heavy
     /// Nemotron / WeSpeaker load) runs through it so it doesn't compile
@@ -212,12 +217,14 @@ final class LiveTranscriptionCoordinator {
     /// `async` because `prepareForNextRecording()` awaits any in-flight stop-time
     /// flush before reusing a kept streaming session — the deterministic stop→start
     /// boundary that keeps a slow `asr.finish()` from interleaving with the next
-    /// recording's ingests on the same session actor.
+    /// recording's ingests on the same session actor. Taking over from standalone
+    /// captions whose flush still decodes their backlog does not wait for it: that
+    /// took 30 s and more on a CPU-only machine, all missing from the recording.
     func attachSinks(to recorder: DualSourceRecorder) async {
         recordingGeneration += 1
         let generation = recordingGeneration
-        await yieldStandaloneCapture?(generation)
-        let sinks = await prepareSinks(forRecording: true)
+        let standaloneFlushing = await yieldStandaloneCapture?(generation) ?? false
+        let sinks = await prepareSinks(forRecording: true, resetBehindFlush: standaloneFlushing)
         if generation == recordingGeneration { recordingHasCaptions = sinks != nil }
         guard let sinks else {
             // No captions, but standalone captions still yielded and wait for an end.
@@ -237,7 +244,10 @@ final class LiveTranscriptionCoordinator {
         let controller = controller
         Task { @MainActor [weak self, weak controller] in
             guard let self, !self.recorderStarted(recorder) else { return }
-            if let controller, self.controller === controller { controller.discardTranscriptFile() }
+            // A deferred reset opens the file later; until then the slot holds standalone captions'.
+            self.deferredResets.afterQueued {
+                if let controller, self.controller === controller { controller.discardTranscriptFile() }
+            }
             if generation == self.recordingGeneration {
                 self.recordingHasCaptions = false
                 self.endRecordingPause()
@@ -246,12 +256,26 @@ final class LiveTranscriptionCoordinator {
         }
     }
 
+    /// Waits for any queued resets and any in-flight stop-time flush to finish.
+    /// Called by standalone captions before preparing its sinks, with its
+    /// `awaitingFlush` flag set, so a recording taking over during that wait
+    /// does not block on the backlog.
+    func waitForCaptionBacklog() async {
+        await deferredResets.drained()
+        await controller?.pendingFlush?.value
+    }
+
     /// Prepare the controller for a new capture and return its sinks, or nil when
     /// captions are not eligible. Shared by recordings and standalone captions.
-    func prepareSinks(forRecording: Bool) async -> LiveCaptionSinks? {
+    /// `resetBehindFlush`: a recording returns its sinks at once while the flush
+    /// still runs, and its captions start once the reset after it is done.
+    func prepareSinks(forRecording: Bool, resetBehindFlush: Bool = false) async -> LiveCaptionSinks? {
         // Standalone captions were just asked for, off any meeting edge, so they
         // may build the controller themselves.
-        if !forRecording { prewarmIfEligible() }
+        if !forRecording {
+            prewarmIfEligible()
+            await deferredResets.drained()
+        }
         // Existing-only: never cold-build the controller here. A cold build kicks
         // a heavy CoreML model load (Nemotron ~584 MB) from the recorder-start
         // path, landing the compile on the meeting edge and saturating the ANE /
@@ -269,6 +293,9 @@ final class LiveTranscriptionCoordinator {
             if forRecording { endRecordingPause() }
             return nil
         }
+        if forRecording, !deferredResets.isEmpty || resetBehindFlush && controller.pendingFlush != nil {
+            return deferReset(of: controller)
+        }
         attachInFlight = true
         defer { attachInFlight = false }
         await controller.prepareForNextRecording()
@@ -280,6 +307,25 @@ final class LiveTranscriptionCoordinator {
             // A recording's pause outlives it on the controller; standalone captions have
             // no pause of their own, so their capture must not inherit it.
             controller.setPaused(false)
+        }
+        return LiveCaptionSinks(mic: controller.micSink, app: controller.appSink)
+    }
+
+    /// Returns `controller`'s sinks before its reset, which runs once the flush in
+    /// flight ended. Until then the feeds accept nothing, so the recording's first
+    /// captions are lost, but none of its audio.
+    private func deferReset(of controller: LiveTranscriptionController) -> LiveCaptionSinks {
+        // A call split from a captioned recording ends that one's pause here.
+        endRecordingPause()
+        let generation = recordingGeneration
+        deferredRecording = generation
+        logger.notice("Recording starts while live captions finish decoding; its captions follow")
+        deferredResets.enqueue { [weak self] in
+            await controller.prepareForNextRecording()
+            guard let self, self.deferredRecording == generation, self.controller === controller else { return }
+            self.deferredRecording = nil
+            self.isRecordingActive = true
+            self.applyPause()
         }
         return LiveCaptionSinks(mic: controller.micSink, app: controller.appSink)
     }
@@ -336,7 +382,10 @@ final class LiveTranscriptionCoordinator {
     /// this returns, so a recording attaching next waits for it before reusing the
     /// feeds. What standalone captions' own stop runs.
     func beginFinishingCaptions() -> Task<Void, Never> {
-        let flush = controller?.beginFlush()
+        // After a deferred reset, so the flush finds the feeds it bound.
+        let flush = deferredResets.isEmpty
+            ? controller?.beginFlush()
+            : deferredResets.enqueue { [weak self] in await self?.controller?.beginFlush().value }
         return Task { @MainActor [weak self] in
             await flush?.value
             self?.applyIdleWork()
@@ -386,6 +435,7 @@ final class LiveTranscriptionCoordinator {
     private func endRecordingPause() {
         isRecordingActive = false
         captionsPaused = false
+        deferredRecording = nil
     }
 
     /// Re-apply the pause on each overlay toggle, kept apart from `observeSettings`,

@@ -100,8 +100,8 @@ final class StandaloneCaptionsHandoffTests: XCTestCase {
         XCTAssertTrue(controller.isCapturing)
     }
 
-    /// A recording taking over does not wait for the caption tail: one that is
-    /// captioned waits for it while preparing, an uncaptioned one never needs it.
+    /// A recording taking over does not wait for the caption tail: only a
+    /// captioned recording's captions wait for it, and an uncaptioned one never needs it.
     func testARecordingTakingOverDoesNotWaitForTheCaptionTail() async {
         let (controller, _) = make()
         controller.setEnabled(true)

@@ -20,6 +20,7 @@ final class FakeLiveCaptureSession: AudioCapturing {
     var micCaptureGaveUp = false
     var micCaptureStartTimedOut = false
     var appSilentTrackWatchdogGaveUp = false
+    var micDeliveryUnrecovered = false
     var appCarriesOnlyNoiseFloor = false
     var micEnteredRawArrayState = false
     var micOnRawArray = false
@@ -28,6 +29,7 @@ final class FakeLiveCaptureSession: AudioCapturing {
     var appSignalAges: ChannelSignalAges = .unknown
     var micSignalAges: ChannelSignalAges = .unknown
     var hasOpenMic = true
+    var captureEvents: CaptureEventLogSnapshot = .empty
 
     func setMicMuted(_: Bool) -> MicMuteTimeline? {
         nil

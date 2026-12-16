@@ -25,6 +25,7 @@ final class StandaloneCaptionsFixture {
         var onEnsureMicAccess: (@MainActor () async -> Bool)?
         /// The controller's `holdsCaptions`, which the app counts as audio in use.
         var holdsCaptions: () -> Bool = { false }
+        var recorderStarted: ((DualSourceRecorder) -> Bool)?
     }
 
     var stage = Stage()
@@ -56,6 +57,7 @@ final class StandaloneCaptionsFixture {
         reTranscribePipelineFactory: LiveTranscriptionController.ReTranscribePipelineFactory? = nil,
         onBuild: @escaping @MainActor () -> Void = {},
     ) -> LiveTranscriptionCoordinator {
+        let stage = stage
         let coordinator = LiveTranscriptionCoordinator(
             captions: LiveCaptionsState(),
             liveEnabled: { captionRecordings },
@@ -65,7 +67,7 @@ final class StandaloneCaptionsFixture {
             transcriptFileEnabled: transcriptFileEnabled ?? { transcriptFile != nil },
             transcriptDirectory: transcriptFile ?? AppPaths.liveTranscriptsDir,
             overlayEnabled: overlayEnabled,
-            recorderStarted: { _ in recorderStarted },
+            recorderStarted: { stage.recorderStarted?($0) ?? recorderStarted },
             makeController: { engine, captions, language, _ in
                 onBuild()
                 return LiveTranscriptionController(
