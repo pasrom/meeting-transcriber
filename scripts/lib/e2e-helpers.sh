@@ -2399,7 +2399,14 @@ openai_stub_request_violations() {
 #     whether there was an error and how many warnings;
 #   - kept: counts, states, booleans, enum values, durations, levels, the
 #     engine and model names, permission verdicts, notification titles (fixed
-#     strings in the app), window pin flags.
+#     strings in the app), window pin flags, and the capture event log
+#     (channelHealth.events, a list of objects or null; other elements are
+#     dropped) field by field and by type: enum values only as
+#     letters, times and rates only as numbers, mute only as a boolean, and
+#     its device fields only where they have the app's token shape
+#     (dev- and 8 hex digits, an HMAC under a key random per recording that
+#     never leaves the app), null otherwise, so a device UID, whose Bluetooth
+#     form carries the MAC address, cannot reach the bundle by that key.
 # The simulator log has the account name taken out of /Users paths. A crash
 # report is taken only when it is the dev app's (the installed app has the
 # same process name) and is rebuilt from an allowlist of its keys too: the
@@ -2414,9 +2421,33 @@ openai_stub_request_violations() {
 # what a failure is read from, without the whole history of a long-lived host.
 E2E_DIAG_LOG_TAIL_LINES=200
 
+# E2E_CAPTURE_EVENTS_JQ: the jq definition every redacted copy of /state
+# rebuilds the capture event log with, so the lanes that upload one keep the
+# same allowlist. `capture_events` takes a channelHealth object and gives
+# {events, eventsDropped}, field by field and by type.
+E2E_CAPTURE_EVENTS_JQ='
+    # A device token as the app writes it, else null: the app never puts a
+    # device UID here, and a UID that ever did is not let through.
+    def token: if type == "string" and test("^dev-[0-9a-f]{8}$") then . else null end;
+    # Each capture-event field by its type: an enum value is letters only,
+    # a number a number, a boolean a boolean; anything else becomes null.
+    def word: if type == "string" and test("^[A-Za-z]+$") then . else null end;
+    def number: if type == "number" then . else null end;
+    def flag: if type == "boolean" then . else null end;
+    def capture_events: {
+        eventsDropped: (.eventsDropped | number),
+        events: (if (.events | type) != "array" then null else [.events[] | select(type == "object") | {
+            channel: (.channel | word), kind: (.kind | word), reason: (.reason | word), pinFailure: (.pinFailure | word),
+            wallSeconds: (.wallSeconds | number), trackSeconds: (.trackSeconds | number),
+            sampleRateBefore: (.sampleRateBefore | number), sampleRateAfter: (.sampleRateAfter | number),
+            paddingSeconds: (.paddingSeconds | number), muted: (.muted | flag),
+            deviceBefore: (.deviceBefore | token), deviceAfter: (.deviceAfter | token)}] end)
+    };
+'
+
 # e2e_redact_state — a /state answer on stdin, its allowlisted copy on stdout.
 e2e_redact_state() {
-    jq '
+    jq "$E2E_CAPTURE_EVENTS_JQ"'
         def pick($o; $keys): if $o == null then null else reduce $keys[] as $k ({}; . + {($k): $o[$k]}) end;
         {
             pipeline: pick(.pipeline; ["isProcessing", "activeJobCount", "waitingJobCount", "pendingNamingJobCount"]),
@@ -2435,9 +2466,10 @@ e2e_redact_state() {
                 hasError: (.lastJob.error != null), warningCount: ((.lastJob.warnings // []) | length),
                 participantCount: ((.lastJob.participants // []) | length)
             } end),
-            channelHealth: pick(.channelHealth; ["micSilent", "appSilent", "recordingSilent", "appNoiseFloorOnly", "micRawArray",
+            channelHealth: (.channelHealth as $h | pick($h; ["micSilent", "appSilent", "recordingSilent", "appNoiseFloorOnly", "micRawArray",
                 "micFault", "appFault", "micLevelDBFS", "appLevelDBFS", "micSecondsSinceLastBuffer",
-                "micSecondsSinceLastEnergy", "appSecondsSinceLastBuffer", "appSecondsSinceLastEnergy", "micStallCount", "micGiveUpCount"]),
+                "micSecondsSinceLastEnergy", "appSecondsSinceLastBuffer", "appSecondsSinceLastEnergy", "micStallCount", "micGiveUpCount"])
+                | if . == null then null else . + ($h | capture_events) end),
             permissionHealth: pick(.permissionHealth; ["screenRecording", "microphone", "accessibility", "isHealthy",
                 "notifications", "notificationsAlertStyle", "notificationsTimeSensitive", "notificationsScheduledDelivery"]),
             liveCaptions: (if .liveCaptions == null then null else {recentFinalsCount: ((.liveCaptions.recentFinals // []) | length)} end),
