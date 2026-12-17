@@ -36,6 +36,7 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         var appCarriesOnlyNoiseFloor = false
         var micEnteredRawArrayState = false
         var micOnRawArray = false
+        var micRawArrayBoosted = false
         var micCaptureStall = MicCaptureStall()
         var captureEvents = CaptureEventLogSnapshot.empty
         var appSignalAges: ChannelSignalAges = .unknown
@@ -396,12 +397,15 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         let (recorder, session) = makeRecorder(dir: dir)
         session.micEnteredRawArrayState = true
         session.micOnRawArray = true
+        session.micRawArrayBoosted = true
         XCTAssertFalse(recorder.micEnteredRawArrayState, "no session to ask")
         XCTAssertFalse(recorder.micOnRawArray, "no session to ask")
+        XCTAssertFalse(recorder.micRawArrayBoosted, "no session to ask")
 
         try recorder.start(source: .micOnly)
         XCTAssertTrue(recorder.micEnteredRawArrayState)
         XCTAssertTrue(recorder.micOnRawArray)
+        XCTAssertTrue(recorder.micRawArrayBoosted)
         // Apart, so a forwarder reading one under the other's name fails.
         session.micOnRawArray = false
         XCTAssertTrue(recorder.micEnteredRawArrayState)
@@ -410,6 +414,12 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         session.micOnRawArray = true
         XCTAssertFalse(recorder.micEnteredRawArrayState)
         XCTAssertTrue(recorder.micOnRawArray)
+        // The boosted flag apart from the latch, both ways.
+        XCTAssertTrue(recorder.micRawArrayBoosted)
+        session.micEnteredRawArrayState = true
+        session.micRawArrayBoosted = false
+        XCTAssertTrue(recorder.micEnteredRawArrayState)
+        XCTAssertFalse(recorder.micRawArrayBoosted)
     }
 
     // MARK: - Silent-track watchdog option (issue #672)

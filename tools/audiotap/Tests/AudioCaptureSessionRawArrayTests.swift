@@ -6,7 +6,9 @@ import XCTest
 /// app's polling path reads (issue #1090).
 @available(macOS 14.2, *)
 final class AudioCaptureSessionRawArrayTests: XCTestCase {
-    private func micOnlySession(_ format: AVAudioFormat) throws -> (AudioCaptureSession, MicTapSession) {
+    private func micOnlySession(
+        _ format: AVAudioFormat, boost: Bool = true,
+    ) throws -> (AudioCaptureSession, MicTapSession) {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("session_raw_array_\(UUID().uuidString).wav")
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
@@ -16,7 +18,10 @@ final class AudioCaptureSessionRawArrayTests: XCTestCase {
         // labelled closure argument into a trailing one.
         let makeSession: () -> any MicEngineSessionProviding = { micSession }
         let session = AudioCaptureSession(
-            AudioCaptureConfiguration(pids: [], appOutputURL: nil, micOutputURL: url, sampleRate: 48000, channels: 2),
+            AudioCaptureConfiguration(
+                pids: [], appOutputURL: nil, micOutputURL: url, sampleRate: 48000, channels: 2,
+                boostQuietBuiltInMic: boost,
+            ),
             appAttemptBody: nil,
             micSessionFactory: makeSession,
         )
@@ -37,6 +42,23 @@ final class AudioCaptureSessionRawArrayTests: XCTestCase {
         try mic.deliver(levels: [0.01], seconds: RawArrayFixture.pastTheWindow)
         XCTAssertFalse(session.micEnteredRawArrayState)
         XCTAssertFalse(session.micOnRawArray)
+        _ = session.stop()
+    }
+
+    /// What the notice needs to say: the track in that state was boosted.
+    func testARawArrayRecordingWithTheBoostOnReportsItBoosted() throws {
+        let (session, mic) = try micOnlySession(RawArrayFixture.discrete(3))
+        XCTAssertFalse(session.micRawArrayBoosted, "no audio in the state yet")
+        try mic.deliver(levels: [0.01], seconds: RawArrayFixture.pastTheWindow)
+        XCTAssertTrue(session.micRawArrayBoosted)
+        _ = session.stop()
+    }
+
+    func testWithTheBoostOffItIsNotReportedBoosted() throws {
+        let (session, mic) = try micOnlySession(RawArrayFixture.discrete(3), boost: false)
+        try mic.deliver(levels: [0.01], seconds: RawArrayFixture.pastTheWindow)
+        XCTAssertTrue(session.micEnteredRawArrayState)
+        XCTAssertFalse(session.micRawArrayBoosted)
         _ = session.stop()
     }
 }

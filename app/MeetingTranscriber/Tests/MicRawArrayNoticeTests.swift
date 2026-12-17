@@ -93,6 +93,55 @@ final class MicRawArrayNoticeTests: XCTestCase {
         XCTAssertFalse(notifier.calls.contains { $0.body == noticeBody })
     }
 
+    // MARK: - Boosted (issue #1090)
+
+    private var boostedBody: String {
+        ChannelHealthController.micRawArrayBoostedAlert.body
+    }
+
+    /// With the boost on, the track was put right, so the notice says so,
+    /// once per recording and without piercing Focus.
+    func testABoostedRecordingIsToldItWasBoostedInsteadOfDegraded() {
+        let (controller, recorder, notifier, _) = ChannelHealthHarness.make(for: self)
+        controller.simulateStartForTests()
+        recorder.micEnteredRawArrayState = true
+        recorder.micRawArrayBoosted = true
+        tick(controller, recorder, through: 60)
+
+        let notices = notifier.calls.filter { $0.body == boostedBody }
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertEqual(notices.first?.title, ChannelHealthController.micRawArrayBoostedAlert.title)
+        XCTAssertEqual(notices.first?.urgency, .standard)
+        XCTAssertFalse(notifier.calls.contains { $0.body == noticeBody }, "not the degraded notice")
+    }
+
+    /// The boosted notice does not spend the launch's one time-sensitive
+    /// notice: a later recording with the boost off is still told urgently.
+    func testABoostedNoticeLeavesTheTimeSensitiveOneUnspent() {
+        let (controller, recorder, notifier, _) = ChannelHealthHarness.make(for: self)
+        controller.simulateStartForTests()
+        recorder.micEnteredRawArrayState = true
+        recorder.micRawArrayBoosted = true
+        tick(controller, recorder, through: 5)
+        controller.stop()
+
+        recorder.micRawArrayBoosted = false
+        controller.simulateStartForTests()
+        tick(controller, recorder, through: 5)
+
+        XCTAssertEqual(notifier.calls.filter { $0.body == noticeBody }.map(\.urgency), [.timeSensitive])
+    }
+
+    func testTheBoostedCopyIsFactual() {
+        let alert = ChannelHealthController.micRawArrayBoostedAlert
+        XCTAssertEqual(alert.title, "Microphone Level Boosted")
+        XCTAssertTrue(alert.body.contains("voice processing"), alert.body)
+        XCTAssertTrue(alert.body.contains("built-in microphone"), alert.body)
+        XCTAssertTrue(alert.body.lowercased().contains("background noise"), alert.body)
+        XCTAssertTrue(alert.body.contains("external microphone"), alert.body)
+        XCTAssertFalse(alert.body.contains("\u{2014}"), "no em dash in user-facing copy")
+    }
+
     /// Says what happened and what avoids it, without claiming it was fixed.
     func testTheCopyNamesTheCauseAndTheWaysAround() {
         let body = noticeBody
