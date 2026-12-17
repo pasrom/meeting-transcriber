@@ -74,6 +74,7 @@ final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
     // production CTC models would make lifecycle tests impractical.
     #if DEBUG
         private var vocabularyPreparationOverride: (([String]) async throws -> Void)?
+        private var vocabularyRescoringOverride: ((String, [TokenTiming]) async throws -> ParakeetRescoredTokens.Pass?)?
         private var fileTranscriptionOverride: ((URL) async throws -> ASRResult)?
         private var sampleTranscriptionOverride: (([Float]) async throws -> ASRResult)?
         private var modelLoadOverride: (@MainActor () async -> AsrManager?)?
@@ -186,7 +187,7 @@ final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
         transcriptionProgress = 1.0
 
         // Apply CTC vocabulary rescoring if configured
-        if vocabularyBooster?.rescorer != nil, let timings = result.tokenTimings, !timings.isEmpty {
+        if canRescoreVocabulary, let timings = result.tokenTimings, !timings.isEmpty {
             result = try await applyVocabularyRescoring(
                 result: result, timings: timings, audioPath: audioPath,
             )
@@ -245,38 +246,20 @@ final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
         timings: [TokenTiming],
         audioPath: URL,
     ) async throws -> ASRResult {
-        guard let booster = vocabularyBooster else { return result }
-        // Audio is already 16kHz mono at this point (resampled by PipelineQueue)
-        let (audioSamples, _) = try await AudioMixer.loadAudioAsFloat32(url: audioPath)
+        guard let pass = try await rescoreVocabulary(transcript: result.text, timings: timings, audioPath: audioPath)
+        else { return result }
 
-        let spotResult = try await booster.spotter.spotKeywordsWithLogProbs(
-            audioSamples: audioSamples,
-            customVocabulary: booster.context,
-        )
-        guard !spotResult.logProbs.isEmpty else { return result }
-
-        let rescoreOutput = booster.rescorer.ctcTokenRescore(
-            transcript: result.text,
-            tokenTimings: timings,
-            logProbs: spotResult.logProbs,
-            frameDuration: spotResult.frameDuration,
-        )
-
-        guard rescoreOutput.wasModified else { return result }
-
-        let detected = rescoreOutput.replacements.compactMap(\.replacementWord)
-        let applied = rescoreOutput.replacements.filter(\.shouldReplace).compactMap(\.replacementWord)
-        logger.info("Parakeet: vocabulary rescoring applied \(applied.count) replacement(s)")
-        // RescoreOutput only provides updated text — token timings are unchanged because
-        // rescoring performs word-level text substitution without altering timing boundaries.
+        logger.info("Parakeet: vocabulary rescoring applied \(pass.appliedTerms.count) replacement(s)")
+        // The rescorer rewrites the text only. The segments are built from the
+        // token timings, so the replaced words are written into them too.
         return ASRResult(
-            text: rescoreOutput.text,
+            text: pass.text,
             confidence: result.confidence,
             duration: result.duration,
             processingTime: result.processingTime,
-            tokenTimings: timings,
-            ctcDetectedTerms: detected.isEmpty ? nil : detected,
-            ctcAppliedTerms: applied.isEmpty ? nil : applied,
+            tokenTimings: ParakeetRescoredTokens.applying(pass.replacements, to: timings),
+            ctcDetectedTerms: pass.detectedTerms.isEmpty ? nil : pass.detectedTerms,
+            ctcAppliedTerms: pass.appliedTerms.isEmpty ? nil : pass.appliedTerms,
         )
     }
 
@@ -287,6 +270,14 @@ final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
             _ prepare: @escaping ([String]) async throws -> Void,
         ) {
             vocabularyPreparationOverride = prepare
+        }
+
+        /// Replaces the CTC spotting and rescoring pass, which needs the CTC
+        /// models and real audio. Receives the decoded text and token timings.
+        func installVocabularyRescoringForTesting(
+            _ rescore: @escaping (String, [TokenTiming]) async throws -> ParakeetRescoredTokens.Pass?,
+        ) {
+            vocabularyRescoringOverride = rescore
         }
 
         /// Replaces the whole model load, so a test can park it without
@@ -496,6 +487,47 @@ final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
             && configuration == vocabularyConfiguration(
                 for: customVocabularyPath, bookmark: customVocabularyBookmark,
             )
+    }
+}
+
+// MARK: - Vocabulary rescoring
+
+extension ParakeetEngine {
+    private var canRescoreVocabulary: Bool {
+        #if DEBUG
+            if vocabularyRescoringOverride != nil { return true }
+        #endif
+        return vocabularyBooster != nil
+    }
+
+    /// The rescoring pass, or nil when it changed nothing.
+    private func rescoreVocabulary(
+        transcript: String,
+        timings: [TokenTiming],
+        audioPath: URL,
+    ) async throws -> ParakeetRescoredTokens.Pass? {
+        #if DEBUG
+            if let vocabularyRescoringOverride {
+                return try await vocabularyRescoringOverride(transcript, timings)
+            }
+        #endif
+        guard let booster = vocabularyBooster else { return nil }
+        // Audio is already 16kHz mono at this point (resampled by PipelineQueue)
+        let (audioSamples, _) = try await AudioMixer.loadAudioAsFloat32(url: audioPath)
+
+        let spotResult = try await booster.spotter.spotKeywordsWithLogProbs(
+            audioSamples: audioSamples,
+            customVocabulary: booster.context,
+        )
+        guard !spotResult.logProbs.isEmpty else { return nil }
+
+        let rescoreOutput = booster.rescorer.ctcTokenRescore(
+            transcript: transcript,
+            tokenTimings: timings,
+            logProbs: spotResult.logProbs,
+            frameDuration: spotResult.frameDuration,
+        )
+        return rescoreOutput.wasModified ? ParakeetRescoredTokens.Pass(rescoreOutput) : nil
     }
 }
 
