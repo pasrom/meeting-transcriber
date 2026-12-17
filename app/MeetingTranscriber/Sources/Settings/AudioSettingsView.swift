@@ -24,6 +24,13 @@ struct AudioSettingsView: View {
                         .help("Your voice stays out of app recordings until you unmute. Microphone-only recordings always start unmuted.")
 
                     MicMuteHotkeyRow(hotkey: $settings.micMuteHotkey)
+
+                    HelpfulToggle(
+                        title: "Boost the built-in microphone when another app uses voice processing",
+                        help: SettingsHelp.boostQuietBuiltInMic,
+                        isOn: $settings.boostQuietBuiltInMic,
+                    )
+                    .accessibilityIdentifier(A11yID.boostQuietBuiltInMicToggle)
                 }
             }
 

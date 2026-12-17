@@ -37,4 +37,33 @@ final class AudioCaptureConfigurationTests: XCTestCase {
         XCTAssertEqual(config.micOutputURL, mic)
         XCTAssertEqual(config.pids, [7])
     }
+
+    /// On unless the caller turns it off (issue #1090): written as it arrives,
+    /// the raw array's track lost a whole meeting's transcript.
+    func testTheBuiltInMicBoostIsOnByDefault() {
+        let config = AudioCaptureConfiguration(
+            pids: [], appOutputURL: nil, micOutputURL: nil, sampleRate: 48000, channels: 2,
+        )
+        XCTAssertTrue(config.boostQuietBuiltInMic)
+    }
+
+    /// The hop from the configuration into the handler that applies it. A
+    /// dropped hop would leave the setting reading "off" while every
+    /// recording still boosted.
+    @available(macOS 14.2, *)
+    func testTheMicHandlerIsBuiltWithTheConfiguredBoost() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("boost-\(UUID().uuidString).wav")
+        for boost in [false, true] {
+            let config = AudioCaptureConfiguration(
+                pids: [], appOutputURL: nil, micOutputURL: url, sampleRate: 48000, channels: 2,
+                boostQuietBuiltInMic: boost,
+            )
+            // A stand-in session: the hop is the point, not a real engine.
+            let makeSession: () -> any MicEngineSessionProviding = { MicTapSession(format: RawArrayFixture.mono) }
+            let handler = AudioCaptureSession.makeMicCapture(
+                config, outputURL: url, sessionFactory: makeSession, eventLog: CaptureEventLog(),
+            )
+            XCTAssertEqual(handler.boostsQuietBuiltInMic, boost)
+        }
+    }
 }

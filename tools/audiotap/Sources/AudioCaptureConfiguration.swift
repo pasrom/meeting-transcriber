@@ -70,6 +70,11 @@ public struct AudioCaptureConfiguration: Sendable {
     /// Silence the microphone track from its first buffer, until the user unmutes.
     public let micStartsMuted: Bool
 
+    /// Lift the built-in mic's raw array state to a usable level before the
+    /// track is written (`MicRawArrayGain`, issue #1090). On by default: written
+    /// as it arrives, that state's track can be too quiet to transcribe at all.
+    public let boostQuietBuiltInMic: Bool
+
     /// Channels opened for the live sinks alone, with no file written: their
     /// output URL is dropped, and one without a live sink stays closed.
     ///
@@ -109,6 +114,7 @@ public struct AudioCaptureConfiguration: Sendable {
         appLiveSink: LiveAudioSink? = nil,
         micLiveSink: LiveAudioSink? = nil,
         micStartsMuted: Bool = false,
+        boostQuietBuiltInMic: Bool = true,
         liveOnlyChannels: LiveOnlyChannels = [],
     ) {
         self.pids = pids
@@ -123,6 +129,7 @@ public struct AudioCaptureConfiguration: Sendable {
         self.appLiveSink = appLiveSink
         self.micLiveSink = micLiveSink
         self.micStartsMuted = micStartsMuted
+        self.boostQuietBuiltInMic = boostQuietBuiltInMic
         self.liveOnlyChannels = liveOnlyChannels
     }
 

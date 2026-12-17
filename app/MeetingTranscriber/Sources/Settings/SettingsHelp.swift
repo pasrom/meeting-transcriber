@@ -7,6 +7,15 @@ import Foundation
 /// (no inline string literals inflating SwiftUI expression type-checking), and
 /// so the help copy is auditable in one place.
 enum SettingsHelp {
+    static let boostQuietBuiltInMic =
+        """
+        When another app turns on voice processing (a browser or FaceTime \
+        call, for example), macOS records your Mac's built-in microphone far \
+        quieter for every other app, often too quiet to transcribe. With this \
+        on, the recording lifts it back to a normal level. Background noise is \
+        lifted with it. An external microphone avoids the problem.
+        """
+
     static let echoCancellation =
         """
         Removes the remote voices from the microphone audio with an on-device \

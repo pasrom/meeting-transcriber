@@ -26,6 +26,7 @@ extension WatchingController {
                 // without restarting watching.
                 dualSource.silentTrackWatchdogEnabled = self?.settings.silentTrackWatchdogEnabled ?? false
                 dualSource.micStartsMuted = self?.settings.startRecordingsMicMuted ?? false
+                dualSource.boostQuietBuiltInMic = self?.settings.boostQuietBuiltInMic ?? true
                 await self?.liveTranscription.attachSinks(to: dualSource)
             }
             return recorder
