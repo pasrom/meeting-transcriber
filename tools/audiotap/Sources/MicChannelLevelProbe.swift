@@ -72,17 +72,21 @@ final class MicChannelLevelProbe {
 /// The unconditional line for a session that takes the explicit channel-0
 /// path. No device UID or name: the line is unconditional and lands in the
 /// redacted log file (see `diagnostics.md`), so it names only the transport.
-func micChannelZeroLogLine(format: AVAudioFormat, device: MicInputDevice?, rawArray: Bool) -> String {
+/// `boost` says whether the session's track gets `MicRawArrayGain`.
+func micChannelZeroLogLine(format: AVAudioFormat, device: MicInputDevice?, rawArray: Bool, boost: Bool) -> String {
     let layout = format.channelLayout.map { String(format: "0x%X", $0.layoutTag) } ?? "none"
     return "Mic channel 0 path: layout=\(layout) channels=\(format.channelCount) rate=\(Int(format.sampleRate))"
         + " transport=\(transportTypeName(device?.transportType)) rawArray=\(rawArray ? "yes" : "no")"
+        + " boost=\(boost ? "yes" : "no")"
 }
 
-/// The one line `MicChannelLevelProbe`'s report becomes.
+/// The one line `MicChannelLevelProbe`'s report becomes. Raw: the tap
+/// buffer before the converter and any gain, so a boosted session still
+/// shows how quiet its array elements are.
 func micChannelLevelsLogLine(levels: [Double], inputVolume: Float?) -> String {
     let channels = levels.enumerated()
         .map { "ch\($0.offset)=\(String(format: "%.1f", $0.element))" }
         .joined(separator: " ")
     let volume = inputVolume.map { String(format: "%.2f", $0) } ?? "?"
-    return "Mic channel levels after \(Int(MicChannelLevelProbe.window)) s: \(channels) dBFS inputVolume=\(volume)"
+    return "Mic raw channel levels after \(Int(MicChannelLevelProbe.window)) s: \(channels) dBFS inputVolume=\(volume)"
 }

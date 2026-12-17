@@ -65,6 +65,9 @@ public class MicCaptureHandler: @unchecked Sendable {
     let outputURL: URL?
     private let debugLogging: Bool
     private let liveSink: LiveAudioSink?
+    /// Whether a session on the built-in mic's raw array gets the makeup gain
+    /// (`MicRawArrayGain`, issue #1090). Read when a session starts.
+    let boostsQuietBuiltInMic: Bool
     // Debug fault injection (issues #379, #724/#706 repros): nil in
     // production. An e2e build's composition root injects one
     // (`LiveCaptureSession`, gated by #if E2E_FAULT_INJECTION). `internal`
@@ -199,6 +202,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         debugLogging: Bool = false,
         liveSink: LiveAudioSink? = nil,
         debugFault: DebugTapFault? = nil,
+        boostsQuietBuiltInMic: Bool = true,
         removeInputTap: @escaping (AVAudioEngine) -> Void = { $0.inputNode.removeTap(onBus: 0) },
     ) {
         let factory: () -> any MicEngineSessionProviding = {
@@ -209,6 +213,7 @@ public class MicCaptureHandler: @unchecked Sendable {
             debugLogging: debugLogging,
             liveSink: liveSink,
             debugFault: debugFault,
+            boostsQuietBuiltInMic: boostsQuietBuiltInMic,
             sessionFactory: factory,
         )
     }
@@ -222,6 +227,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         debugLogging: Bool = false,
         liveSink: LiveAudioSink? = nil,
         debugFault: DebugTapFault? = nil,
+        boostsQuietBuiltInMic: Bool = true,
         sessionFactory: @escaping () -> any MicEngineSessionProviding,
         decideRetry: @escaping @Sendable (Int) -> CaptureRestartRetryAction
             = CaptureRestartRetryPolicy.decide,
@@ -243,6 +249,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         self.debugLogging = debugLogging
         self.liveSink = liveSink
         self.debugFault = debugFault
+        self.boostsQuietBuiltInMic = boostsQuietBuiltInMic
         self.sessionFactory = sessionFactory
         session = sessionFactory()
         eventLog.guardDeviceReads { [arbiter] in arbiter.withLock { $0.mayReadDeviceState } }
@@ -374,9 +381,13 @@ public class MicCaptureHandler: @unchecked Sendable {
                 "Mic: converting \(Int(tapFormat.sampleRate))Hz/\(tapFormat.channelCount)ch → \(Int(fileSampleRate))Hz/1ch",
             )
         }
-        // Per session, like the converter, and only on the channel-0 path.
-        let levelProbe = takesChannelZero
-            ? channelZeroDiagnostics(tapFormat: tapFormat, device: device, rawArray: onRawArray) : nil
+        // Per session, like the converter: a session that is not on the
+        // array never sees a gain another one built up.
+        let rawArrayGain = onRawArray && boostsQuietBuiltInMic ? MicRawArrayGain(sampleRate: fileSampleRate) : nil
+        // Per session too, and only on the channel-0 path.
+        let levelProbe = takesChannelZero ? channelZeroDiagnostics(
+            tapFormat: tapFormat, device: device, rawArray: onRawArray, boost: rawArrayGain != nil,
+        ) : nil
         let inputVolume = device?.inputVolume
         let deliveryMonitor = MicDeliveryMonitor(expectedRate: tapFormat.sampleRate)
 
@@ -399,12 +410,16 @@ public class MicCaptureHandler: @unchecked Sendable {
                 self.noteRawChannelLevels(levels, inputVolume: inputVolume)
                 if onRawArray { self.latchRawArrayState() }
             }
-            self.publishCurrentLevel()
+            // Once per buffer: a boosted session publishes the boosted level
+            // below, and the raw one only on a path that never boosted.
+            var levelPublished = rawArrayGain == nil
+            if levelPublished { self.publishCurrentLevel() }
+            defer { if !levelPublished { self.publishCurrentLevel() } }
             deliveryMonitor.observe(buffer: buffer, when: when, hasEnergy: self.debugRMS.lastBufferHadEnergy)
             self.maybeReportDebugRMS()
-            // Read after the level is published and applied before anything is
-            // written, so health checks still see a live microphone while neither
-            // the file nor the live captions ever receive muted speech.
+            // Applied before anything is written, after the level was taken, so
+            // health checks still see a live microphone while neither the file
+            // nor the live captions ever receive muted speech.
             let isMuted = self.muteTimeline.withLock { $0.isMuted }
             do {
                 if let converter {
@@ -423,6 +438,10 @@ public class MicCaptureHandler: @unchecked Sendable {
                     if let error {
                         logger.warning("Mic resample error: \(error.localizedDescription, privacy: .public)")
                     } else {
+                        // In float, before the 16-bit write and the mute: file, live sink and level get it.
+                        if let rawArrayGain {
+                            levelPublished = self.boostRawArray(outputBuffer, from: buffer, with: rawArrayGain, isMuted: isMuted)
+                        }
                         try self.writeCaptured(outputBuffer, before: when, isMuted: isMuted)
                     }
                 } else {
@@ -525,6 +544,11 @@ extension MicCaptureHandler {
     /// AVAudioEngine tap callback after `accumulateDebugRMS`.
     func publishCurrentLevel() {
         levelPublisher.publish(level: debugRMS.lastLevelDBFS, hasEnergy: debugRMS.lastBufferHadEnergy)
+    }
+
+    /// A level other than the raw buffer's, for a session that boosts it.
+    func publishLevel(_ level: Double, hasEnergy: Bool) {
+        levelPublisher.publish(level: level, hasEnergy: hasEnergy)
     }
 
     /// Sum squares across all channels of an AVAudioPCMBuffer into the shared

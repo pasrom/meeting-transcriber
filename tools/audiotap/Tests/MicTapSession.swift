@@ -55,3 +55,27 @@ final class MicTapSession: MicEngineSessionProviding {
 enum MicTapSessionError: Error {
     case noBuffer
 }
+
+/// What a live sink received, collected across the tap thread.
+final class LiveSinkLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [Float] = []
+
+    var samples: [Float] {
+        lock.withLock { stored }
+    }
+
+    func append(_ new: [Float]) {
+        lock.withLock { stored += new }
+    }
+}
+
+/// Channel 0 of a written track, as floats.
+func readWrittenMono(_ url: URL) throws -> [Float] {
+    let file = try AVAudioFile(forReading: url)
+    guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
+    else { throw MicTapSessionError.noBuffer }
+    try file.read(into: buffer)
+    guard let channel = buffer.floatChannelData?[0] else { throw MicTapSessionError.noBuffer }
+    return Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+}

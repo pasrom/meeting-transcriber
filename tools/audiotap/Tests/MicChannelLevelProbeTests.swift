@@ -93,17 +93,28 @@ final class MicChannelLevelProbeTests: XCTestCase {
 
     func testTheChannelZeroLineNamesLayoutRateTransportAndTheDetector() throws {
         let line = try micChannelZeroLogLine(
-            format: RawArrayFixture.discrete(3), device: RawArrayFixture.builtInMic, rawArray: true,
+            format: RawArrayFixture.discrete(3), device: RawArrayFixture.builtInMic, rawArray: true, boost: true,
         )
-        XCTAssertEqual(line, "Mic channel 0 path: layout=0x930003 channels=3 rate=48000 transport=Built-In rawArray=yes")
+        XCTAssertEqual(
+            line,
+            "Mic channel 0 path: layout=0x930003 channels=3 rate=48000 transport=Built-In rawArray=yes boost=yes",
+        )
+    }
+
+    /// A field log has to tell a boosted track from one written as it arrived.
+    func testTheChannelZeroLineSaysWhetherTheTrackIsBoosted() throws {
+        let line = try micChannelZeroLogLine(
+            format: RawArrayFixture.discrete(3), device: RawArrayFixture.builtInMic, rawArray: true, boost: false,
+        )
+        XCTAssertTrue(line.hasSuffix("rawArray=yes boost=no"), line)
     }
 
     func testTheChannelZeroLineSaysWhatItCouldNotRead() throws {
         let noTransport = MicInputDevice(
             uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone", transportType: nil, inputVolume: nil,
         )
-        let line = try micChannelZeroLogLine(format: RawArrayFixture.discrete(4), device: noTransport, rawArray: false)
-        XCTAssertTrue(line.contains("transport=? rawArray=no"), line)
+        let line = try micChannelZeroLogLine(format: RawArrayFixture.discrete(4), device: noTransport, rawArray: false, boost: false)
+        XCTAssertTrue(line.contains("transport=? rawArray=no boost=no"), line)
         XCTAssertFalse(line.contains("BuiltInMicrophoneDevice"), "no device UID in an unconditional line")
         XCTAssertFalse(line.contains("MacBook"), "no device name either")
     }
@@ -111,7 +122,7 @@ final class MicChannelLevelProbeTests: XCTestCase {
     func testTheLevelsLineCarriesEveryChannelAndTheInputVolume() {
         XCTAssertEqual(
             micChannelLevelsLogLine(levels: [-83.64, -80.3, -78.1], inputVolume: 0.75),
-            "Mic channel levels after 3 s: ch0=-83.6 ch1=-80.3 ch2=-78.1 dBFS inputVolume=0.75",
+            "Mic raw channel levels after 3 s: ch0=-83.6 ch1=-80.3 ch2=-78.1 dBFS inputVolume=0.75",
         )
         XCTAssertTrue(
             micChannelLevelsLogLine(levels: [-60], inputVolume: nil).hasSuffix("inputVolume=?"),
