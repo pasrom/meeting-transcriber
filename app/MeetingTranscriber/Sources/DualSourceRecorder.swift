@@ -70,6 +70,10 @@ class DualSourceRecorder: RecordingProvider {
         captureSession?.micOnRawArray ?? false
     }
 
+    var micRawArrayBoosted: Bool {
+        captureSession?.micRawArrayBoosted ?? false
+    }
+
     var micCaptureStall: MicCaptureStall {
         captureSession?.micCaptureStall ?? MicCaptureStall()
     }

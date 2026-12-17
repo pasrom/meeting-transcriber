@@ -65,6 +65,11 @@ protocol RecordingProvider: AnyObject {
     /// false.
     var micOnRawArray: Bool { get }
 
+    /// Whether that raw-array audio was boosted to a usable level before it
+    /// was written (`AppSettings.boostQuietBuiltInMic`). Latched like
+    /// `micEnteredRawArrayState`; decides which notice is posted. Default false.
+    var micRawArrayBoosted: Bool { get }
+
     /// Whether the microphone is released because it went without audio for
     /// the capture layer's whole budget, and how many times it was (issues
     /// #724, #706). Unlike a give-up it can clear: a device change brings the
@@ -152,6 +157,10 @@ extension RecordingProvider {
     }
 
     var micOnRawArray: Bool {
+        false
+    }
+
+    var micRawArrayBoosted: Bool {
         false
     }
 

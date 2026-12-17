@@ -36,6 +36,12 @@ final class ChannelFaultIntegrationTests: XCTestCase {
         }
     }
 
+    func testAProviderThatDoesNotSimulateCaptureIsNeverReportedAsBoosted() {
+        // Same reason as below: a double that says nothing about the raw
+        // array must not make an unrelated suite post the boosted notice.
+        XCTAssertFalse(BareRecorder().micRawArrayBoosted)
+    }
+
     func testAProviderThatDoesNotSimulateCaptureIsNeverReportedAsBroken() {
         // The protocol's defaults describe a healthy channel on purpose: a
         // double that says nothing about capture must not make a test in an

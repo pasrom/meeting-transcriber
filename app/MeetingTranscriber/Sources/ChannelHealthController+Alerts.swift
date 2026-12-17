@@ -31,6 +31,17 @@ extension ChannelHealthController {
             + "external microphone, or turn off voice processing in the meeting app if it has that setting.",
     )
 
+    /// The same state with the boost on (`AppSettings.boostQuietBuiltInMic`):
+    /// the track was lifted back to a usable level, so this is information,
+    /// posted at standard urgency, and says what the boost costs and what
+    /// avoids it.
+    nonisolated static let micRawArrayBoostedAlert: (title: String, body: String) = (
+        "Microphone Level Boosted",
+        "Another app's voice processing made your Mac's built-in microphone record much quieter, so this "
+            + "recording boosted it back to a normal level. Background noise may sound louder. An external "
+            + "microphone avoids this.",
+    )
+
     /// Title, body and Focus behaviour for a channel that stopped delivering.
     ///
     /// The urgency split follows the same test as the give-up one: does this

@@ -498,10 +498,14 @@ final class ChannelHealthController {
     private func notifyMicRawArray(recorder: any RecordingProvider) {
         guard channels.mic, !micRawArrayNoticed, recorder.micEnteredRawArrayState else { return }
         micRawArrayNoticed = true
-        let urgency: NotificationUrgency = micRawArrayPiercedFocus ? .standard : .timeSensitive
-        micRawArrayPiercedFocus = true
-        log.notice(Self.micRawArrayLogLine(urgency: urgency))
-        notifier.notify(title: Self.micRawArrayAlert.title, body: Self.micRawArrayAlert.body, urgency: urgency)
+        let boosted = recorder.micRawArrayBoosted
+        let alert = boosted ? Self.micRawArrayBoostedAlert : Self.micRawArrayAlert
+        // A boosted track needs nothing done now: standard, and the launch's
+        // time-sensitive notice stays unspent.
+        let urgency: NotificationUrgency = boosted || micRawArrayPiercedFocus ? .standard : .timeSensitive
+        if !boosted { micRawArrayPiercedFocus = true }
+        log.notice(Self.micRawArrayLogLine(urgency: urgency, boosted: boosted))
+        notifier.notify(title: alert.title, body: alert.body, urgency: urgency)
     }
 
     private func updateFaultMonitor(

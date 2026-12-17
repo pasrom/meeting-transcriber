@@ -58,8 +58,9 @@ extension ChannelHealthController {
     /// What precedes the raw-array notice (issue #1090). The capture layer
     /// logs the layout, transport and channel levels behind it. The urgency
     /// says whether this launch's one time-sensitive notice went out here.
-    nonisolated static func micRawArrayLogLine(urgency: NotificationUrgency) -> String {
-        "Mic raw array state: the built-in mic is recording a raw array element, notifying urgency=\(urgency.rawValue)"
+    nonisolated static func micRawArrayLogLine(urgency: NotificationUrgency, boosted: Bool) -> String {
+        "Mic raw array state: the built-in mic is recording a raw array element, boosted=\(boosted ? "yes" : "no"), "
+            + "notifying urgency=\(urgency.rawValue)"
     }
 
     /// The verdict that precedes "Recording Appears Silent". Levels rather than

@@ -462,6 +462,13 @@ public class AudioCaptureSession {
         micCapture?.enteredRawArrayState ?? false
     }
 
+    /// Whether this recording's raw-array audio was boosted (`MicRawArrayGain`):
+    /// the latch above, with the boost on. Every session on the array gets the
+    /// gain when it is on, so the two cannot disagree.
+    public var micRawArrayBoosted: Bool {
+        config.boostQuietBuiltInMic && micEnteredRawArrayState
+    }
+
     /// Whether the microphone session in use right now is on the raw array.
     /// Live, unlike the latch: false again once a restart brought the mic back
     /// to 1ch.

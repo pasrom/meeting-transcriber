@@ -61,6 +61,7 @@ class MockRecorder: RecordingProvider {
     var micEnteredRawArrayState = false
     /// Whether the microphone session in use is on that array right now.
     var micOnRawArray = false
+    var micRawArrayBoosted = false
     /// Whether the microphone stalled for lack of audio (issues #724, #706).
     var micCaptureStall = MicCaptureStall()
     /// The recording's capture event log (issue #1108). Empty by default,
