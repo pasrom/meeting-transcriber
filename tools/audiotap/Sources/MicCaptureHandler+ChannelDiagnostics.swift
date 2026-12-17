@@ -60,9 +60,9 @@ extension MicCaptureHandler {
     /// Logs the channel-0 line and returns the probe for the session's tap
     /// block. Only for a session that takes the channel-0 selection.
     func channelZeroDiagnostics(
-        tapFormat: AVAudioFormat, device: MicInputDevice?, rawArray: Bool,
+        tapFormat: AVAudioFormat, device: MicInputDevice?, rawArray: Bool, boost: Bool,
     ) -> MicChannelLevelProbe {
-        let line = micChannelZeroLogLine(format: tapFormat, device: device, rawArray: rawArray)
+        let line = micChannelZeroLogLine(format: tapFormat, device: device, rawArray: rawArray, boost: boost)
         if rawArray {
             logger.warning("\(line, privacy: .public)")
         } else {
@@ -76,5 +76,25 @@ extension MicCaptureHandler {
     func noteRawChannelLevels(_ levels: [Double], inputVolume: Float?) {
         let line = micChannelLevelsLogLine(levels: levels, inputVolume: inputVolume)
         logger.info("\(line, privacy: .public)")
+    }
+
+    /// Applies the session's makeup gain to the converted track and publishes
+    /// the boosted level; says whether it did. Only for a buffer with the
+    /// array's 3 channels: anything else resets the gain and passes through,
+    /// though a session's buffers keep its tap format, and the caller then
+    /// publishes the raw level.
+    func boostRawArray(
+        _ track: AVAudioPCMBuffer, from tapBuffer: AVAudioPCMBuffer, with gain: MicRawArrayGain, isMuted: Bool,
+    ) -> Bool {
+        guard tapBuffer.format.channelCount == 3, let channels = track.floatChannelData else {
+            gain.reset()
+            return false
+        }
+        let frames = Int(track.frameLength)
+        gain.process(channels[0], count: frames, holding: isMuted)
+        guard frames > 0 else { return false }
+        let rms = (sumOfSquaresFloat(channels, frames: frames, channels: 1) / Double(frames)).squareRoot()
+        publishLevel(rms > 0 ? 20 * log10(rms) : MicChannelLevelProbe.floorDBFS, hasEnergy: rms > 0)
+        return true
     }
 }

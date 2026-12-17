@@ -50,20 +50,6 @@ final class MicMuteTimelineTests: XCTestCase {
 /// Drives real buffers through the production tap block, so what is asserted is
 /// what reaches the file and the live captions.
 final class MicCaptureHandlerMuteTests: XCTestCase {
-    private final class SinkLog: @unchecked Sendable {
-        private let lock = NSLock()
-        private var stored: [Float] = []
-
-        var samples: [Float] {
-            lock.lock(); defer { lock.unlock() }
-            return stored
-        }
-
-        func append(_ new: [Float]) {
-            lock.lock(); stored += new; lock.unlock()
-        }
-    }
-
     private var url = URL(fileURLWithPath: "/")
 
     override func setUp() {
@@ -87,7 +73,7 @@ final class MicCaptureHandlerMuteTests: XCTestCase {
     }
 
     private func make(
-        rate: Double, sink: SinkLog? = nil,
+        rate: Double, sink: LiveSinkLog? = nil,
     ) throws -> (MicCaptureHandler, MicTapSession) {
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1))
         let session = MicTapSession(format: format)
@@ -149,7 +135,7 @@ final class MicCaptureHandlerMuteTests: XCTestCase {
     }
 
     func testLiveCaptionsReceiveSilenceNotMutedSpeech() throws {
-        let sink = SinkLog()
+        let sink = LiveSinkLog()
         let (handler, session) = try make(rate: speechSampleRate, sink: sink)
         handler.setMuted(true)
         try deliver(session, frames: 1600)

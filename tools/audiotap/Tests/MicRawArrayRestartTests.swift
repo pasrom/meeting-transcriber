@@ -149,4 +149,41 @@ final class MicRawArrayRestartTests: XCTestCase {
         XCTAssertFalse(handler.enteredRawArrayState)
         XCTAssertFalse(handler.isOnRawArray, "never adopted, so never the live session")
     }
+
+    /// The device back at 1ch delivers the processed signal at its normal
+    /// level. The first loud buffer after the switch must come out as it
+    /// arrived, not with the gain the array session had built up.
+    func testTheFirstLoudBufferAfterASwitchBackToMonoIsNotBoosted() throws {
+        let harness = try makeHarness()
+        defer { harness.tearDown() }
+        let handler = try harness.makeHandler()
+        harness.postConfigChange(handler)
+        settle(handler)
+        let array = try XCTUnwrap(harness.sessions.last)
+        for _ in 0 ..< buffersPastTheWindow {
+            array.deliver(sample: 0.001)
+        }
+
+        harness.postConfigChange(handler)
+        settle(handler)
+        let mono = try XCTUnwrap(harness.sessions.last)
+        XCTAssertEqual(mono.format.channelCount, 1)
+        for _ in 0 ..< 20 {
+            mono.deliver(sample: 0.5)
+        }
+        handler.stop()
+
+        let written = try readWrittenMono(XCTUnwrap(harness.url))
+        // 20 mono buffers of 480 frames at 48 kHz are at most 20 x 160 frames
+        // at the file rate, so this tail holds every one of them, the first
+        // included, and at most the end of the array stretch besides.
+        let monoFrames = 20 * 160
+        let tail = written.suffix(monoFrames)
+        XCTAssertLessThanOrEqual(tail.map(abs).max() ?? 1, 0.55, "no mono sample was boosted, the first buffer's neither")
+        XCTAssertEqual(tail.suffix(160).map(abs).max() ?? 0, 0.5, accuracy: 0.05, "and the mono audio arrived")
+        // The array stretch before it was boosted: 0.001 in, the initial gain on top.
+        let arrayStretch = written.dropLast(monoFrames).suffix(1000)
+        let boosted = 0.001 * powf(10, MicRawArrayGain.initialGainDB / 20)
+        XCTAssertEqual(arrayStretch.map(abs).reduce(0, +) / Float(arrayStretch.count), boosted, accuracy: boosted * 0.2)
+    }
 }
