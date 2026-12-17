@@ -16,6 +16,9 @@ enum RawArrayFixture {
         uid: "virtual-16ch", name: "Virtual 16ch", transportType: kAudioDeviceTransportTypeVirtual, inputVolume: nil,
     )
 
+    // swiftlint:disable:next force_unwrapping
+    static let mono = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
+
     /// Seconds of audio that complete the probe's report window.
     static let pastTheWindow = MicChannelLevelProbe.window + 0.2
 

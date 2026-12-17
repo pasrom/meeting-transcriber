@@ -374,6 +374,7 @@ public class AudioCaptureSession {
             debugLogging: config.debugLogging,
             liveSink: config.micLiveSink,
             debugFault: config.micDebugFault,
+            boostsQuietBuiltInMic: config.boostQuietBuiltInMic,
             // `MicCaptureHandler`'s own convenience init builds the same
             // session, and going through it would mean restating this call's
             // four arguments in a second branch. The cost of not doing so: its

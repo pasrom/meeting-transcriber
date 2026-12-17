@@ -328,6 +328,13 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(micMuteHotkey.flatMap { try? JSONEncoder().encode($0) }, forKey: "micMuteHotkey") }
     }
 
+    /// Whether recordings lift the built-in mic when another app's voice
+    /// processing leaves it in its quiet raw array state (issue #1090).
+    /// Default on. Read when a recording starts, like the other capture options.
+    var boostQuietBuiltInMic: Bool {
+        didSet { defaults.set(boostQuietBuiltInMic, forKey: "boostQuietBuiltInMic") }
+    }
+
     var silentTrackWatchdogEnabled: Bool {
         didSet { defaults.set(silentTrackWatchdogEnabled, forKey: "silentTrackWatchdogEnabled") }
     }
@@ -1038,6 +1045,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         startRecordingsMicMuted = defaults.bool(forKey: "startRecordingsMicMuted", default: false)
         micMuteHotkey = defaults.data(forKey: "micMuteHotkey").flatMap { try? JSONDecoder().decode(GlobalHotkey.self, from: $0) }
         silentTrackWatchdogEnabled = defaults.bool(forKey: "silentTrackWatchdogEnabled", default: false)
+        boostQuietBuiltInMic = defaults.bool(forKey: "boostQuietBuiltInMic", default: true)
         liveTranscriptionEnabled = defaults.bool(forKey: "liveTranscriptionEnabled", default: false)
         liveTranscriptFileEnabled = defaults.bool(forKey: "liveTranscriptFileEnabled", default: false)
         liveCaptionsOverlayEnabled = defaults.bool(forKey: "liveCaptionsOverlayEnabled", default: true)

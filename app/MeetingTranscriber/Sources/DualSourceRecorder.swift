@@ -423,6 +423,11 @@ class DualSourceRecorder: RecordingProvider {
     /// muted call.
     var micStartsMuted = false
 
+    /// Whether the next capture session lifts the built-in mic's raw array
+    /// state (issue #1090). Set before `start(...)` by the recorder factory
+    /// from `AppSettings.boostQuietBuiltInMic`, like the properties above.
+    var boostQuietBuiltInMic = true
+
     func muteMicFromStart() {
         micStartsMuted = true
     }
@@ -502,6 +507,7 @@ class DualSourceRecorder: RecordingProvider {
                 appLiveSink: appLiveSink,
                 micLiveSink: micLiveSink,
                 micStartsMuted: micStartsMuted && source.capturesAppAudio,
+                boostQuietBuiltInMic: boostQuietBuiltInMic,
             ))
             try session.start()
         } catch {

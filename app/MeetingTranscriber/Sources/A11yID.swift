@@ -24,6 +24,7 @@ enum A11yID {
     static let launchAtLoginToggle = "launchAtLoginToggle"
     static let launchAtLoginHint = "launchAtLoginHint"
     static let startRecordingsMicMutedToggle = "startRecordingsMicMutedToggle"
+    static let boostQuietBuiltInMicToggle = "boostQuietBuiltInMicToggle"
     static let micMuteHotkeyButton = "micMuteHotkeyButton"
     static let micMuteHotkeyConflict = "micMuteHotkeyConflict"
     static let watchBrowserToggle = "watchBrowserToggle"
