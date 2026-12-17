@@ -229,15 +229,16 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
     }
 
     func testWhisperKitModelPickerHiddenForParakeet() throws {
-        // Parakeet section now shows its own Language picker + Custom-vocab
-        // field, but the WhisperKit-specific Model picker must not leak through.
+        // Parakeet section now shows its own Model and Language pickers +
+        // Custom-vocab field, but the WhisperKit-specific Model picker must not
+        // leak through. Found by identifier: Parakeet's picker is labelled "Model" too.
         let settings = makeSettings()
         settings.transcriptionEngine = .parakeet
         settings.customVocabularyEnabled = true
         let body = try makeTranscription(settings: settings).inspect()
         XCTAssertNoThrow(try body.find(text: "Custom vocabulary file"))
         XCTAssertNoThrow(try body.find(text: "Language"))
-        XCTAssertThrowsError(try body.find(text: "Model"))
+        XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.whisperKitModelPicker))
     }
 
     // MARK: - Speakers tab
