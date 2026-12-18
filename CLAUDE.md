@@ -10,7 +10,8 @@ app/MeetingTranscriber/    # Swift macOS menu-bar app (SPM)
   Sources/                 # @main app shell + AppState composition root wiring the concern
                            #   controllers (engines, watching, pipeline, permissions, channel
                            #   health, live transcription, RPC). ASR engines: WhisperKitEngine
-                           #   (99+ langs) + ParakeetEngine (25 EU langs, via FluidAudio).
+                           #   (99+ langs) + ParakeetEngine (25 EU langs, via FluidAudio) +
+                           #   CohereEngine (14 langs, via FluidAudio; opt-in, Beta).
                            #   Diarization + VAD: FluidDiarizer (offline, Sortformer, Nemotron 3), FluidVAD,
                            #   SpeakerMatcher. Recording: DualSourceRecorder (app audio + mic).
                            #   Post-processing: PipelineQueue (transcribe -> diarize -> protocol).
@@ -41,8 +42,8 @@ speakers.json / .env       # Runtime voice profiles + env vars (gitignored)
 ## Pipeline
 
 ```
-Dual-source: AudioTapLib (CATapDescription + AVAudioEngine) → separate 16kHz audio → [WhisperKit | Parakeet] per track → FluidAudio diarization per track (CoreML/ANE) → merge speakers → Claude CLI / OpenAI-compatible API → Markdown protocol
-Single-source: Audio/Video → 16kHz mono (AVAudioFile → AVAsset → ffmpeg fallback) → [WhisperKit | Parakeet] → FluidAudio diarization → Claude CLI / OpenAI-compatible API → Markdown protocol
+Dual-source: AudioTapLib (CATapDescription + AVAudioEngine) → separate 16kHz audio → [WhisperKit | Parakeet | Cohere] per track → FluidAudio diarization per track (CoreML/ANE) → merge speakers → Claude CLI / OpenAI-compatible API → Markdown protocol
+Single-source: Audio/Video → 16kHz mono (AVAudioFile → AVAsset → ffmpeg fallback) → [WhisperKit | Parakeet | Cohere] → FluidAudio diarization → Claude CLI / OpenAI-compatible API → Markdown protocol
 ```
 
 ## Setup

@@ -54,6 +54,7 @@ flowchart TD
     D{"Transcription Engine<br/>CoreML / ANE"}
     D1["WhisperKit<br/>99 languages"]
     D2["Parakeet TDT v3<br/>25 EU languages"]
+    D3["Cohere Transcribe 2.0<br/>14 languages · Beta"]
     E["Speaker Diarization<br/>FluidAudio · dual-track + recognition"]
     F["Meeting Notes Generation<br/>Claude CLI · OpenAI-compatible · none"]
     G["Markdown Meeting Notes<br/>Summary · Decisions · Tasks · Transcript"]
@@ -64,8 +65,10 @@ flowchart TD
     C --> D
     D --> D1
     D --> D2
+    D --> D3
     D1 --> E
     D2 --> E
+    D3 --> E
     E --> F
     F --> G
 
@@ -86,6 +89,7 @@ flowchart TD
 - **On-device transcription** — Two engines, selectable in Settings:
   - [WhisperKit](https://github.com/argmaxinc/WhisperKit) — 99+ languages, ~1 GB model; besides the stock models, a custom WhisperKit model can be loaded from another Hugging Face repository or a local folder (see [Custom WhisperKit models](#custom-whisperkit-models))
   - [Parakeet TDT v3](https://github.com/FluidInference/FluidAudio) (NVIDIA) — 25 EU languages, ~50 MB model, ~10× faster
+  - [Cohere Transcribe 2.0](https://github.com/FluidInference/FluidAudio) (Beta, opt-in): 14 languages, Nano (~0.56 GB) or full (~4.1 GB) model, no custom vocabulary
 - **Custom vocabulary & terminology** — One shared vocabulary file boosts recognition of names/jargon on Parakeet (CTC boosting) and, optionally, on WhisperKit (experimental decoder-prompt hint); an independent, opt-in terminology-normalization pass rewrites recognized spelling variants to a canonical form after transcription, regardless of engine
 - **On-device speaker diarization** — [FluidAudio](https://github.com/FluidInference/FluidAudio) via CoreML/ANE — no HuggingFace token needed; three modes: standard (`OfflineDiarizer`), overlap-aware (`Sortformer`, up to 4 speakers) and NVIDIA's overlap-aware Nemotron 3 (up to 8 speakers)
 - **Dual-track diarization** — App and mic tracks diarized separately for clean speaker separation without echo interference
@@ -255,7 +259,7 @@ Open Settings via the menu bar item or ⌘,.
 |---|---|
 | **General** | Startup (launch at login, start watching on open), record-only mode, apps to watch (Teams/Zoom/Webex/Browser/WeChat/Tencent Meeting/FaceTime/WhatsApp/Slack/Discord; Discord's app audio not yet verified in a live recording), detection timing |
 | **Audio** | Microphone device, voice activity detection (VAD), per-channel silence indicator, echo cancellation (off by default), start recordings muted, mute mic shortcut |
-| **Transcription** | ASR engine (WhisperKit / Parakeet) and per-engine options (model incl. a custom WhisperKit model, language, custom vocabulary), terminology normalization rules, live caption overlay (PoC) |
+| **Transcription** | ASR engine (WhisperKit / Parakeet / Cohere) and per-engine options (model incl. a custom WhisperKit model, language, custom vocabulary), terminology normalization rules, live caption overlay (PoC) |
 | **Speakers** | Diarization, whether the naming window opens by itself, how long unnamed meetings wait before they get the automatic names, mic speaker name, known voices, recognition stats |
 | **Output** | LLM provider (Claude CLI / OpenAI-compatible / none), saved OpenAI-compatible connections (each with its own endpoint, model and API key), transcript-retention options, notes language, a notification when meeting notes fail (on by default; the menu then offers Retry Meeting Notes), output folder, meeting notes templates (default, create, edit in the app you choose, delete, open the folder), Notion export |
 | **Advanced** | Permissions status, diagnostics, Local Automation API |

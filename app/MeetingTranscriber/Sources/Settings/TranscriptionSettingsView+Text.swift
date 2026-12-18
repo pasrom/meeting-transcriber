@@ -5,7 +5,7 @@ import Foundation
 /// can check each text without building the view.
 extension TranscriptionSettingsView {
     /// Engine-specific terminology behaviour is deliberately explained next to
-    /// the shared file picker: the two engines consume the same file but provide
+    /// the shared file picker: the engines consume the same file but provide
     /// different levels of influence over recognition.
     static func vocabularyHelpText(for engine: TranscriptionEngineSetting) -> String {
         switch engine {
@@ -19,6 +19,10 @@ extension TranscriptionSettingsView {
                 + "Earlier terms have priority: put the ones that matter most first. "
                 + "It applies to live captions only when they use "
                 + "WhisperKit; language-specific live backends do not use it."
+
+        case .cohere:
+            "Cohere Transcribe has no way to take vocabulary hints, so the file is not used "
+                + "while Cohere is selected. Canonical terminology below still applies."
         }
     }
 

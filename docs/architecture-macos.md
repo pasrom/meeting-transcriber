@@ -60,7 +60,7 @@ Native SwiftUI menu bar application that orchestrates meeting detection, recordi
         │ 1. Resample to 16 kHz mono (AudioMixer; AVAsset / ffmpeg fb)   │
         │ 2. (opt) FluidVAD silence-trim + timeline remap                │
         │ 3. Transcribe via active engine                                │
-        │      └─ TranscribingEngine: WhisperKit | Parakeet             │
+        │      └─ TranscribingEngine: WhisperKit | Parakeet | Cohere    │
         │         (dual-source: each track separately, then merge)       │
         │ 4. (opt) Diarize via FluidDiarizer                             │
         │      └─ Mode: .offline | .sortformer | .nemotron               │
@@ -150,7 +150,7 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `LoginItemController.swift` | Launch at login via `SMAppService.mainApp`, behind `LoginItemRegistering` so tests use a fake; the status is read from macOS and never stored in `AppSettings` |
 | `UpdateChecker.swift` | Checks GitHub releases for newer versions, drives the menu bar update badge |
 | `UpdateInstallRoute.swift` | Routes an available update to the right install path: a Homebrew-managed cask vs. a manually dragged `.app` |
-| `Settings/PickerLanguages.swift` | Language picker entries for WhisperKit and Parakeet language selectors |
+| `Settings/PickerLanguages.swift` | Language picker entries for the WhisperKit, Parakeet and Cohere language selectors |
 | `LiveCaptionsState.swift` | `@Observable` live-captions state (per-channel hypotheses + finalised utterances) + RPC-wire types |
 | `LiveCaptionsOverlay.swift` | SwiftUI caption-bar content (recent finals + per-channel hypotheses) hosted in `LiveCaptionsWindow` |
 | `LiveCaptionsWindowController.swift` | Borderless click-through NSPanel hosting the caption overlay; Option-drag moves it by screen-coordinate deltas, clamped to the screen visible frame (see `architecture/transcription.md`) |
@@ -223,6 +223,7 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `CohereLoadFailureReason.swift` | The path-free sentence a failed Cohere model load or download is reported with in Settings, the job error and the log |
 | `CohereModelVariant.swift` | The two Cohere checkpoints (Nano INT8, full FP16) with their Settings labels and measured hints |
 | `CohereWordGrouping.swift` | Pure grouping of Cohere word times into transcript segments, with the decoded text as the source of truth and a defined fallback when alignment is missing |
+| `AppSettings+Cohere.swift` | Cohere's language selection (`.detect` / `.language` / `.unsupported`) and the language derived on first launch |
 | `ParakeetVocabularyConfiguration.swift` | Identity of one Parakeet CTC vocabulary configuration (path + bookmark + file revision) and its preparation lifecycle |
 | `VocabularyFileAccess.swift` | Resolves persisted sandbox access for the shared custom-vocabulary/terminology files, brackets reads with the matching security scope |
 | `TerminologyNormalizer.swift` | Opt-in post-ASR canonical-spelling rules (`Canonical => variant \| variant`), engine-independent |
@@ -643,15 +644,16 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 
 `TranscribingEngine` protocol abstracts ASR backends. `AppSettings.transcriptionEngine` selects the active engine.
 
-| | WhisperKit | Parakeet TDT v3 |
-|---|---|---|
-| **Languages** | 99+ | 25 European |
-| **Model size** | ~800 MB–1.5 GB | ~50 MB |
-| **Speed (M4 Pro)** | ~10–20× RTF | ~110× RTF |
-| **Language selection** | Manual or auto-detect | Auto-detect only |
-| **Timestamps** | Per-segment | Per-token |
-| **macOS** | 14+ | 14+ |
-| **Hallucinations** | Can occur | Minimal |
+| | WhisperKit | Parakeet TDT v3 | Cohere Transcribe 2.0 (Beta) |
+|---|---|---|---|
+| **Languages** | 99+ | 25 European | 14 |
+| **Model size** | ~800 MB–1.5 GB | ~50 MB | Nano ~0.56 GB, full ~4.1 GB |
+| **Speed** | ~10–20× RTF (M4 Pro) | ~110× RTF (M4 Pro) | Nano ~55×, full ~21× RTF (M3 Max, one run) |
+| **Language selection** | Manual or auto-detect | Auto-detect only | Manual (14) or auto-detect |
+| **Timestamps** | Per-segment | Per-token | Per-word (alignment heads) |
+| **macOS** | 14+ | 14+ | 14+ |
+| **Hallucinations** | Can occur | Minimal | Silent windows skipped before decoding |
+| **Custom vocabulary** | Decoder-prompt hint | CTC boosting | Not supported |
 
 ### WhisperKit Engine
 
@@ -664,6 +666,15 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 - **Model:** NVIDIA Parakeet TDT v3 via FluidAudio (CoreML/ANE)
 - **Pre-loading:** Model downloaded and loaded at app launch (when selected)
 - **Token grouping:** `groupTokensIntoSegments` groups per-token timings into sentence-level segments (split on `. ! ?` or 20 tokens)
+
+### Cohere Engine
+
+- **Model:** Cohere Transcribe 2.0 via FluidAudio (CoreML, library compute units): Nano INT8 (default) or full FP16, `AppSettings.cohereModel`
+- **Opt-in:** never the default engine; labelled Beta in Settings
+- **Download:** FluidAudio's own cache check (`ModelHub.loadWithRecovery`, each bundle with its weights and no partial download) decides what is fetched into FluidAudio's models folder, next to Parakeet's; a complete set loads without any network call
+- **Decoding:** `CoherePipeline.transcribeLong`, default chunking, `skipSilentWindows` on; the language is passed when set, nil means the model detects it
+- **Word grouping:** `CohereWordGrouping` splits at sentence ends, a 1 s pause or 20 words; text the alignment left untimed keeps its place with estimated times (a long run as segments of its own over its gap), marked `timesEstimated` so the mute filter and the echo classifier do not judge it by them
+- **Live captions:** no re-transcribe hook; captions only through the language-driven streaming sessions
 
 ### Modes
 
@@ -973,7 +984,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 - `noMic` hides the mic-device picker (Audio) and the Speaker Identity section (Speakers)
 - `diarize` hides the diarizer-mode picker and the Minimum and Maximum Speakers menus; a mode other than Offline hides the two menus too (the stored range is kept)
 - `vadEnabled` hides the VAD threshold slider
-- `transcriptionEngine` switches between WhisperKit / Parakeet option panels
+- `transcriptionEngine` switches between the WhisperKit / Parakeet / Cohere option panels
 - `unloadModelsWhenIdle` (default on) skips the launch ASR load (a missing model is still downloaded at launch) and releases in-memory ASR and batch VAD models at a safe pipeline drain; the toggle sits beside model status and "Load Model". Turning it off restores launch preload and retains models across drains and engine switches. With the setting on, unloaded status reads "Loads when needed" while `/state` continues to report `"unloaded"`.
 - `protocolProvider` switches the AI Provider section between Claude CLI / OpenAI-compatible / None; OpenAI-compatible shows the saved-connection controls (`OpenAIConnectionControls`, see `docs/architecture/pipeline.md`) and the model row there, and adds a Connection Settings section with the selected connection's endpoint, key and a collapsed Advanced group (key placement, sampling overrides; an invalid header name keeps it open, and editing a row inside it or clicking Advanced while the name is invalid latches it open, so fixing the name never closes it under the cursor). The explanations for these sections are `HelpBadge` popovers on the section headers (`SettingsHelp`), not footers, except the note that a Claude CLI API key is billed separately from the subscription, which stays in view under the key. None also hides the prompt row
 - `#if APPSTORE` removes the Claude CLI provider option entirely
@@ -993,7 +1004,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 3. **AudioTapLib as SPM library** — Direct in-process audio capture via CATapDescription (App Store compatible)
 4. **Dual-source recording** — Enables speaker separation without diarization (app=Remote, mic=Me)
 5. **Graceful degradation** — Diarization optional, continues on partial failure
-6. **Pre-loaded model** — Selected engine (WhisperKit or Parakeet) loaded at app launch, prevents delay on first meeting
+6. **Launch model warm-up**: with "Unload models when idle" on (the default), launch only downloads the selected engine's model (WhisperKit, Parakeet or Cohere) when it is not on disk and leaves the engine unloaded, so the first job still pays the model load but never the download; with it off, the selected engine is loaded at launch and the first meeting has no delay
 7. **5s cooldown** — Prevents re-detecting same meeting after handling
 8. **FluidAudio on-device diarization** — Replaces Python pyannote subprocess, no external dependencies
 9. **Dual-track diarization** — App and mic tracks diarized separately, avoiding echo/cross-talk interference

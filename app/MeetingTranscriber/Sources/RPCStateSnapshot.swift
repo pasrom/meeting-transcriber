@@ -264,6 +264,7 @@
             let active: TranscriptionEngineSetting
             let whisperKit: WhisperKit
             let parakeet: Parakeet
+            let cohere: Cohere
 
             // `modelState` (stringified `EngineModelState`, e.g. "unloaded"/"loaded")
             // lets driver scripts wait for model preload before measuring —
@@ -281,10 +282,20 @@
                 let modelState: String
             }
 
+            struct Cohere: Codable {
+                /// `CohereModelVariant` raw value ("nano" | "full").
+                let variant: String
+                /// The language the engine is told; `nil` = detection, which
+                /// also covers a stored code Cohere does not support.
+                let language: String?
+                let modelState: String
+            }
+
             static let empty = Self(
                 active: .whisperKit,
                 whisperKit: .init(modelVariant: "", language: nil, modelState: ""),
                 parakeet: .init(customVocabularyPath: "", modelState: ""),
+                cohere: .init(variant: "", language: nil, modelState: ""),
             )
         }
 
@@ -353,19 +364,25 @@
             }
 
             struct Transcription: Codable {
-                /// `TranscriptionEngineSetting` raw value ("whisperKit" | "parakeet").
+                /// `TranscriptionEngineSetting` raw value ("whisperKit" | "parakeet" | "cohere").
                 let engine: String
                 let whisperKitModel: String
                 /// Empty string = auto-detect (mirrors the UserDefaults sentinel).
                 let whisperLanguage: String
                 let parakeetLanguage: String
+                /// `CohereModelVariant` raw value ("nano" | "full").
+                let cohereModel: String
+                /// As stored, so a code Cohere does not support shows here
+                /// while `engines.cohere.language` reads nil.
+                let cohereLanguage: String
                 let customVocabularyEnabled: Bool
                 let customVocabularyPath: String
                 let unloadModelsWhenIdle: Bool
 
                 static let empty = Self(
                     engine: "", whisperKitModel: "", whisperLanguage: "",
-                    parakeetLanguage: "", customVocabularyEnabled: false, customVocabularyPath: "",
+                    parakeetLanguage: "", cohereModel: "", cohereLanguage: "",
+                    customVocabularyEnabled: false, customVocabularyPath: "",
                     unloadModelsWhenIdle: true,
                 )
             }

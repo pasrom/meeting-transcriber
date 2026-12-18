@@ -16,20 +16,22 @@ enum TranscriptionEngineSetting: String, CaseIterable, Codable {
     // swiftlint:disable:next raw_value_for_camel_cased_codable_enum
     case whisperKit
     case parakeet
+    case cohere
 
     var label: String {
         switch self {
         case .whisperKit: "WhisperKit (Whisper)"
         case .parakeet: "Parakeet TDT v3 (NVIDIA)"
+        case .cohere: "Cohere Transcribe 2.0 (Beta)"
         }
     }
 
-    /// Whether this engine is available on the current platform. Both current
-    /// engines run everywhere the app does; kept as a capability hook for
+    /// Whether this engine is available on the current platform. Every current
+    /// engine runs everywhere the app does; kept as a capability hook for
     /// engines with stricter OS floors.
     var isAvailable: Bool {
         switch self {
-        case .whisperKit, .parakeet: true
+        case .whisperKit, .parakeet, .cohere: true
         }
     }
 
@@ -39,12 +41,13 @@ enum TranscriptionEngineSetting: String, CaseIterable, Codable {
     }
 
     /// Whether the engine implements `transcribeSamples([Float])` so the
-    /// live-transcription pipeline can feed it VAD-bounded windows. Both current
-    /// engines do; kept as an exhaustive `switch` (not a stored `true`) so a
-    /// future non-streaming engine is forced to declare its support here.
+    /// live-transcription pipeline can feed it VAD-bounded windows. Cohere does
+    /// not: its captions come only from the engine-independent streaming
+    /// sessions an explicit language selects (`LiveCaptionsGate`).
     var supportsLiveTranscription: Bool {
         switch self {
         case .whisperKit, .parakeet: true
+        case .cohere: false
         }
     }
 }
@@ -407,6 +410,18 @@ final class AppSettings { // swiftlint:disable:this type_body_length
 
     var transcriptionEngine: TranscriptionEngineSetting {
         didSet { defaults.set(transcriptionEngine.rawValue, forKey: "transcriptionEngine") }
+    }
+
+    /// Which Cohere Transcribe 2.0 checkpoint the Cohere engine loads.
+    var cohereModel: CohereModelVariant {
+        didSet { defaults.set(cohereModel.rawValue, forKey: "cohereModel") }
+    }
+
+    /// Cohere's language as an ISO 639-1 code, empty for detection. Kept as
+    /// stored even when Cohere does not support it; `cohereLanguageSelection`
+    /// says what the engine makes of it.
+    var cohereLanguage: String {
+        didSet { defaults.set(cohereLanguage, forKey: "cohereLanguage") }
     }
 
     /// The stock variant picked in Settings. Stays a stock variant while a custom
@@ -1070,8 +1085,18 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         whisperKitCustomModelFolderPath = defaults.string(forKey: "whisperKitCustomModelFolderPath") ?? ""
         whisperKitCustomModelFolderBookmark = defaults.data(forKey: "whisperKitCustomModelFolderBookmark")
         whisperKitCustomModelValidation = .notConfigured
-        whisperLanguage = defaults.object(forKey: "whisperLanguage") as? String ?? "de"
+        let storedWhisperLanguage = defaults.object(forKey: "whisperLanguage") as? String ?? "de"
+        whisperLanguage = storedWhisperLanguage
         parakeetLanguage = defaults.object(forKey: "parakeetLanguage") as? String ?? ""
+        cohereModel = defaults.string(forKey: "cohereModel").flatMap(CohereModelVariant.init(rawValue:)) ?? .nano
+        if let stored = defaults.string(forKey: "cohereLanguage") {
+            cohereLanguage = stored
+        } else {
+            // Written once, so the choice stays put when the WhisperKit language changes later.
+            let initial = Self.initialCohereLanguage(whisperLanguage: storedWhisperLanguage)
+            cohereLanguage = initial
+            defaults.set(initial, forKey: "cohereLanguage")
+        }
         customVocabularyPath = defaults.string(forKey: "customVocabularyPath") ?? ""
         customVocabularyBookmark = defaults.data(forKey: "customVocabularyBookmark")
         if let stored = defaults.flag(forKey: "customVocabularyEnabled") {

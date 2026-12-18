@@ -4,7 +4,7 @@ import Observation
 // MARK: - EngineController
 
 /// Owns the transcription-engine concern: the engine instances
-/// (`WhisperKitEngine`, `ParakeetEngine`),
+/// (`WhisperKitEngine`, `ParakeetEngine`, `CohereEngine`),
 /// the active-engine selection, and keeping each engine's model / language /
 /// vocabulary in line with `AppSettings` (both an up-front sync at construction
 /// and a self-rearming reactive observer for runtime changes).
@@ -26,6 +26,7 @@ import Observation
 final class EngineController {
     let whisperKit: WhisperKitEngine
     let parakeetEngine: ParakeetEngine
+    let cohereEngine: CohereEngine
     /// The Settings row for WhisperKit models earlier builds left in
     /// `Documents`, built once here rather than on every Settings body pass.
     let legacyWhisperModels: LegacyWhisperModelsState?
@@ -95,6 +96,10 @@ final class EngineController {
         ParakeetEngine()
     }
 
+    private static func makeCohere() -> CohereEngine {
+        CohereEngine()
+    }
+
     /// Nil in the App Store build, which leaves the row out. Its `Documents` is
     /// the container's own, which iCloud does not sync, and that sync was the
     /// reason for the row; worse, a sandboxed `trashItem` moves container items
@@ -113,6 +118,7 @@ final class EngineController {
         self.warmupQueue = warmupQueue
         self.whisperKit = Self.makeWhisperKit()
         self.parakeetEngine = Self.makeParakeet()
+        self.cohereEngine = Self.makeCohere()
         self.legacyWhisperModels = Self.makeLegacyWhisperModels(settings: settings)
 
         // Bring engines in line with the current settings up front so the first
@@ -124,20 +130,28 @@ final class EngineController {
 
     /// The active transcription engine based on the current settings.
     var activeTranscriptionEngine: any TranscribingEngine {
-        switch settings.transcriptionEngine {
-        case .parakeet:
-            parakeetEngine
+        engine(for: settings.transcriptionEngine)
+    }
 
-        case .whisperKit:
-            whisperKit
+    private func engine(for setting: TranscriptionEngineSetting) -> any TranscribingEngine {
+        switch setting {
+        case .whisperKit: whisperKit
+        case .parakeet: parakeetEngine
+        case .cohere: cohereEngine
         }
     }
 
-    private var inactiveTranscriptionEngineState: EngineModelState {
-        switch settings.transcriptionEngine {
-        case .whisperKit: parakeetEngine.modelState
-        case .parakeet: whisperKit.modelState
-        }
+    /// Every engine but the selected one. With two engines this was the other
+    /// one; a third must not be left resident because nobody looks at it.
+    private var inactiveEngineSettings: [TranscriptionEngineSetting] {
+        TranscriptionEngineSetting.allCases.filter { $0 != settings.transcriptionEngine }
+    }
+
+    /// Whether any engine other than the selected one holds or is getting a model.
+    /// Reads every state before deciding, so the observer below tracks all of
+    /// them rather than only those a short-circuit happened to reach.
+    private var anyInactiveEngineModelHeld: Bool {
+        inactiveEngineSettings.map { engine(for: $0).modelState }.contains { $0 != .unloaded }
     }
 
     /// Pre-load the active engine's model (applying its settings-derived config
@@ -152,6 +166,7 @@ final class EngineController {
                 switch settings.transcriptionEngine {
                 case .whisperKit: await fetchTokenizer(afterDownload: whisperKit.downloadModelIfMissing())
                 case .parakeet: await parakeetEngine.downloadModelIfMissing()
+                case .cohere: await cohereEngine.downloadModelIfMissing()
                 }
             }
             return
@@ -216,6 +231,13 @@ final class EngineController {
             if parakeetEngine.customVocabularyBookmark != nextBookmark { parakeetEngine.customVocabularyBookmark = nextBookmark }
             let nextLang = settings.parakeetLanguageOrNil
             if parakeetEngine.language != nextLang { parakeetEngine.language = nextLang }
+
+        case .cohere:
+            // No vocabulary: Cohere has no hint or boosting API. Terminology
+            // normalization runs after it in the pipeline like after any engine.
+            cohereEngine.applyVariant(settings.cohereModel)
+            let nextLang = settings.cohereLanguageOrNil
+            if cohereEngine.language != nextLang { cohereEngine.language = nextLang }
         }
     }
 
@@ -246,20 +268,16 @@ final class EngineController {
         // Retire it only after their work (including the caption tail) finishes.
         // Off keeps it: the queue runs on its engine until it is rebuilt.
         if current.unloadWhenIdle,
-           pendingInactiveRelease || previous.busy || pendingDrain || inactiveTranscriptionEngineState != .unloaded {
-            switch current.engine {
-            case .whisperKit: parakeetEngine.releaseModel()
-            case .parakeet: whisperKit.releaseModel()
+           pendingInactiveRelease || previous.busy || pendingDrain || anyInactiveEngineModelHeld {
+            for setting in TranscriptionEngineSetting.allCases where setting != current.engine {
+                engine(for: setting).releaseModel()
             }
             pendingInactiveRelease = false
         }
         if current.unloadWhenIdle,
            previous.busy || pendingDrain || pendingIdlePreferenceChange || (previous.captionsUseEngine && !current.captionsUseEngine) {
             if !current.captionsUseEngine {
-                switch current.engine {
-                case .whisperKit: whisperKit.releaseModel()
-                case .parakeet: parakeetEngine.releaseModel()
-                }
+                engine(for: current.engine).releaseModel()
             }
             queueProvider()?.vad = nil
             if priorQueueDrained { previous.queue?.vad = nil }
@@ -282,7 +300,7 @@ final class EngineController {
             // retired engine later, release it too; never observe the active
             // model here, so an explicit Load Model remains effective.
             // A stale warm-up on the active engine keeps its load until the next drain.
-            _ = inactiveTranscriptionEngineState
+            _ = anyInactiveEngineModelHeld
             _ = settings.transcriptionEngine
             _ = settings.whisperKitModel
             _ = settings.whisperKitCustomModelEnabled
@@ -295,6 +313,8 @@ final class EngineController {
             _ = settings.customVocabularyBookmark
             _ = settings.customVocabularyEnabled
             _ = settings.parakeetLanguage
+            _ = settings.cohereModel
+            _ = settings.cohereLanguage
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, generation == self.observationGeneration else { return }
