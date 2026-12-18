@@ -75,6 +75,17 @@ public struct AudioCaptureConfiguration: Sendable {
     /// as it arrives, that state's track can be too quiet to transcribe at all.
     public let boostQuietBuiltInMic: Bool
 
+    /// Where the raw-array boost starts, in dB, by input device UID: the
+    /// gains earlier recordings earned (`AudioCaptureResult.micRawArraySettledGain`),
+    /// which the app keeps. A device without an entry starts at the default
+    /// (`MicRawArrayGain.initialGainDB`). Values are clamped into
+    /// `micRawArrayGainRangeDB`; a non-finite one is ignored.
+    public let micRawArrayStartGains: [String: Float]
+
+    /// The range the raw-array boost's gain stays in, for a caller that
+    /// keeps gains between recordings.
+    public static let micRawArrayGainRangeDB: ClosedRange<Float> = MicRawArrayGain.minGainDB ... MicRawArrayGain.maxGainDB
+
     /// Channels opened for the live sinks alone, with no file written: their
     /// output URL is dropped, and one without a live sink stays closed.
     ///
@@ -115,6 +126,7 @@ public struct AudioCaptureConfiguration: Sendable {
         micLiveSink: LiveAudioSink? = nil,
         micStartsMuted: Bool = false,
         boostQuietBuiltInMic: Bool = true,
+        micRawArrayStartGains: [String: Float] = [:],
         liveOnlyChannels: LiveOnlyChannels = [],
     ) {
         self.pids = pids
@@ -130,6 +142,7 @@ public struct AudioCaptureConfiguration: Sendable {
         self.micLiveSink = micLiveSink
         self.micStartsMuted = micStartsMuted
         self.boostQuietBuiltInMic = boostQuietBuiltInMic
+        self.micRawArrayStartGains = micRawArrayStartGains
         self.liveOnlyChannels = liveOnlyChannels
     }
 

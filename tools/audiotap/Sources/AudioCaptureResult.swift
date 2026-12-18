@@ -17,6 +17,11 @@ public struct AudioCaptureResult: Sendable {
     public let micDelay: TimeInterval
     /// The stretches of the mic track the user muted, in seconds of that track.
     public var micMuteIntervals: [MicMuteInterval] = []
+    /// The gain the raw-array boost earned on the microphone, and on which
+    /// device, for the caller to start the next recording at
+    /// (`AudioCaptureConfiguration.micRawArrayStartGains`). Nil when no
+    /// session earned one, the boost was off, or the mic was never on the array.
+    public var micRawArraySettledGain: MicRawArraySettledGain?
 
     /// A `public` struct's synthesized memberwise init is only `internal`, so
     /// other modules can't construct one — declare it `public` to complete the

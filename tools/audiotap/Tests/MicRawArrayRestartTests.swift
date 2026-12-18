@@ -186,4 +186,40 @@ final class MicRawArrayRestartTests: XCTestCase {
         let boosted = 0.001 * powf(10, MicRawArrayGain.initialGainDB / 20)
         XCTAssertEqual(arrayStretch.map(abs).reduce(0, +) / Float(arrayStretch.count), boosted, accuracy: boosted * 0.2)
     }
+
+    /// A restart in the middle of a call starts the new array session at the
+    /// gain the one before it earned, not back at the default, and that gain
+    /// is what the recording reports.
+    func testAnArraySessionAfterARestartStartsAtTheGainTheOneBeforeEarned() throws {
+        let harness = MicWatchdogHarness()
+        defer { harness.tearDown() }
+        let arrayStep = try intoArray()
+        harness.factory.script([arrayStep, arrayStep])
+        let handler = try harness.makeHandler()
+        harness.postConfigChange(handler)
+        settle(handler)
+        let first = try XCTUnwrap(harness.sessions.last)
+        // 0.001 wants 32 dB, so the first session settles at about 34.
+        deliverBursts(seconds: 25) { level, seconds in
+            for _ in 0 ..< Int(seconds * 100) {
+                first.deliver(sample: level)
+            }
+        }
+
+        harness.postConfigChange(handler)
+        settle(handler)
+        XCTAssertEqual(harness.sessions.count, 3)
+        let second = try XCTUnwrap(harness.sessions.last)
+        // Below the speech gate's reach: the gain stays at its start.
+        for _ in 0 ..< 100 {
+            second.deliver(sample: 0.001)
+        }
+        handler.stop()
+
+        let settled = try XCTUnwrap(handler.rawArraySettledGain)
+        XCTAssertEqual(settled.gainDB, 34, accuracy: 0.5)
+        let tail = try readWrittenMono(XCTUnwrap(harness.url)).suffix(800)
+        let expected = 0.001 * powf(10, settled.gainDB / 20)
+        XCTAssertEqual(tail.map(abs).reduce(0, +) / Float(tail.count), expected, accuracy: expected * 0.1)
+    }
 }

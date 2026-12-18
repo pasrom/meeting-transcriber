@@ -7,7 +7,7 @@ import XCTest
 @available(macOS 14.2, *)
 final class AudioCaptureSessionRawArrayTests: XCTestCase {
     private func micOnlySession(
-        _ format: AVAudioFormat, boost: Bool = true,
+        _ format: AVAudioFormat, boost: Bool = true, startGains: [String: Float] = [:],
     ) throws -> (AudioCaptureSession, MicTapSession) {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("session_raw_array_\(UUID().uuidString).wav")
@@ -20,7 +20,7 @@ final class AudioCaptureSessionRawArrayTests: XCTestCase {
         let session = AudioCaptureSession(
             AudioCaptureConfiguration(
                 pids: [], appOutputURL: nil, micOutputURL: url, sampleRate: 48000, channels: 2,
-                boostQuietBuiltInMic: boost,
+                boostQuietBuiltInMic: boost, micRawArrayStartGains: startGains,
             ),
             appAttemptBody: nil,
             micSessionFactory: makeSession,
@@ -60,5 +60,25 @@ final class AudioCaptureSessionRawArrayTests: XCTestCase {
         XCTAssertTrue(session.micEnteredRawArrayState)
         XCTAssertFalse(session.micRawArrayBoosted)
         _ = session.stop()
+    }
+
+    /// The app's remembered gains reach the handler through the configuration.
+    func testARememberedStartGainReachesTheMicrophone() throws {
+        let uid = try XCTUnwrap(RawArrayFixture.builtInMic.uid)
+        let (session, mic) = try micOnlySession(RawArrayFixture.discrete(3), startGains: [uid: 44])
+        try mic.deliver(levels: [0.001], seconds: 1)
+        XCTAssertEqual(session.micLevelDBFS, -60 + 44, accuracy: 1)
+        _ = session.stop()
+    }
+
+    /// And what the microphone earned comes back in the result, for the app to keep.
+    func testTheEarnedGainIsReportedAfterTheStop() throws {
+        let (session, mic) = try micOnlySession(RawArrayFixture.discrete(3))
+        try deliverBursts(seconds: 25) { level, seconds in
+            try mic.deliver(levels: [level], seconds: seconds)
+        }
+        let settled = session.stop().micRawArraySettledGain
+        XCTAssertEqual(settled?.deviceUID, RawArrayFixture.builtInMic.uid)
+        XCTAssertEqual(settled?.gainDB ?? 0, 34, accuracy: 0.5)
     }
 }

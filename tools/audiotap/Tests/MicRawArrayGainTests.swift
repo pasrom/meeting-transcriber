@@ -324,4 +324,99 @@ final class MicRawArrayGainTests: XCTestCase {
         let output = run(gain, [Float](repeating: 0.0001, count: 160))
         XCTAssertEqual(output[0], 0.0001 * RawArraySignal.amplitude(dBFS: gain.gainDB), accuracy: 1e-6)
     }
+
+    // MARK: - Start gain and the gain it earned
+
+    /// A gain a caller remembered from an earlier session is where speech
+    /// starts, so the first words are not lifted by the default alone.
+    func testAControllerStartsAtTheGainItIsGiven() {
+        let gain = MicRawArrayGain(sampleRate: RawArraySignal.rate, startGainDB: 44)
+        XCTAssertEqual(gain.gainDB, 44)
+        let output = run(gain, [Float](repeating: 0.0001, count: 160), holding: true)
+        XCTAssertEqual(output[0], 0.0001 * RawArraySignal.amplitude(dBFS: 44), accuracy: 1e-6)
+    }
+
+    /// Whatever a caller hands in, the controller starts inside its range,
+    /// and a value that is not a number at all is no value.
+    func testAStartGainOutsideTheRangeIsClampedAndANonFiniteOneIgnored() {
+        let cases: [(Float, Float)] = [
+            (80, MicRawArrayGain.maxGainDB), (-5, MicRawArrayGain.minGainDB),
+            (.nan, MicRawArrayGain.initialGainDB), (.infinity, MicRawArrayGain.initialGainDB),
+            (-.infinity, MicRawArrayGain.initialGainDB),
+        ]
+        for (given, expected) in cases {
+            XCTAssertEqual(MicRawArrayGain(sampleRate: RawArraySignal.rate, startGainDB: given).gainDB, expected, "\(given)")
+        }
+    }
+
+    /// A reset starts the session over from where it started, not from the default.
+    func testResetReturnsToTheGivenStartGain() {
+        var signal = RawArraySignal()
+        let gain = MicRawArrayGain(sampleRate: RawArraySignal.rate, startGainDB: 44)
+        _ = run(gain, signal.speech(seconds: 25, speechDBFS: -60).samples)
+        XCTAssertNotNil(gain.earnedGainDB, "precondition: the gain was earned")
+        gain.reset()
+        XCTAssertEqual(gain.gainDB, 44)
+        XCTAssertNil(gain.earnedGainDB, "what the session earned starts over too")
+    }
+
+    /// `count` whole measurement windows at a constant level, so a test can
+    /// say exactly how many windows of speech the controller saw.
+    private func windows(_ count: Int, dBFS: Float) -> [Float] {
+        let length = Int(RawArraySignal.rate * MicRawArrayGain.windowSeconds)
+        return [Float](repeating: RawArraySignal.amplitude(dBFS: dBFS), count: count * length)
+    }
+
+    /// A gain counts as earned after exactly `earnedSpeechSeconds` of speech
+    /// windows the controller adapted on, not one window sooner, so a short
+    /// recording never stands for a call.
+    func testTheGainIsEarnedAtExactlyTheThresholdOfAdaptedSpeech() throws {
+        let gain = MicRawArrayGain(sampleRate: RawArraySignal.rate)
+        let threshold = Int((MicRawArrayGain.earnedSpeechSeconds / MicRawArrayGain.windowSeconds).rounded())
+        // Bursts of 15 windows over 10 floor windows: the first two windows
+        // of each burst are not yet speech (`speechWindowsToAdapt`), so each
+        // burst adapts on 13, and the floor stays in the noise history.
+        let burst = 15
+        let adaptedPerBurst = burst - (MicRawArrayGain.speechWindowsToAdapt - 1)
+        let floor = windows(10, dBFS: -90)
+        var adapted = 0
+        while adapted + adaptedPerBurst < threshold {
+            _ = run(gain, floor + windows(burst, dBFS: -70))
+            adapted += adaptedPerBurst
+        }
+        let missing = threshold - adapted
+        _ = run(gain, floor + windows(missing + MicRawArrayGain.speechWindowsToAdapt - 2, dBFS: -70))
+        XCTAssertNil(gain.earnedGainDB, "one adapted window short of the threshold")
+        _ = run(gain, windows(1, dBFS: -70))
+        let earned = try XCTUnwrap(gain.earnedGainDB, "at the threshold")
+        XCTAssertEqual(earned, gain.gainDB, "the gain it ended at")
+    }
+
+    /// The main queue reads only what the tap block published, never the
+    /// controller's live state, which a buffer still in flight may be writing.
+    func testOnlyAPublishedEarnedGainIsVisibleOffTheTapThread() {
+        var signal = RawArraySignal()
+        let gain = MicRawArrayGain(sampleRate: RawArraySignal.rate)
+        _ = run(gain, signal.speech(seconds: 25, speechDBFS: -60).samples)
+        XCTAssertNotNil(gain.earnedGainDB, "precondition: earned")
+        XCTAssertNil(gain.publishedEarnedGainDB, "not published yet")
+        gain.publishEarned()
+        XCTAssertEqual(gain.publishedEarnedGainDB, gain.earnedGainDB)
+        gain.reset()
+        gain.publishEarned()
+        XCTAssertNil(gain.publishedEarnedGainDB, "a reset is published too")
+    }
+
+    /// Room noise and a muted recording teach the controller nothing about
+    /// the speaker, so they earn nothing however long they last.
+    func testSilenceAndAMutedRecordingEarnNothing() {
+        var signal = RawArraySignal()
+        let quiet = MicRawArrayGain(sampleRate: RawArraySignal.rate)
+        _ = run(quiet, signal.floorOnly(seconds: 25, speechDBFS: -70))
+        XCTAssertNil(quiet.earnedGainDB, "room noise")
+
+        let muted = MicRawArrayGain(sampleRate: RawArraySignal.rate)
+        _ = run(muted, signal.speech(seconds: 25, speechDBFS: -70).samples, holding: true)
+        XCTAssertNil(muted.earnedGainDB, "speech while muted")
+    }
 }

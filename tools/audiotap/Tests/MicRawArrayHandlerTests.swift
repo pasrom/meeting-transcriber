@@ -30,15 +30,8 @@ final class MicRawArrayHandlerTests: XCTestCase {
         return (handler, session)
     }
 
-    /// The RMS of what reached the WAV, after its 16-bit rounding, skipping
-    /// the resampler's settling at the start.
     private func writtenLevelDBFS() throws -> Double {
-        try rmsDBFS(readWrittenMono(url).dropFirst(1600))
-    }
-
-    private func rmsDBFS(_ samples: some Collection<Float>) -> Double {
-        let sum = samples.reduce(0.0) { $0 + Double($1) * Double($1) }
-        return sum > 0 ? 10 * log10(sum / Double(samples.count)) : -120
+        try writtenTrackLevelDBFS(url)
     }
 
     func testTheBuiltInMicArraySetsTheStateOnceItsAudioArrived() throws {
@@ -203,6 +196,31 @@ final class MicRawArrayHandlerTests: XCTestCase {
         XCTAssertFalse(boosted, "the caller must publish the raw level")
         XCTAssertEqual(track.floatChannelData?[0][0], 0.001, "the track passes through")
         XCTAssertEqual(gain.gainDB, MicRawArrayGain.initialGainDB)
+    }
+
+    /// The reset also withdraws what the gain had earned, so the session's
+    /// end does not keep a gain the reset discarded.
+    func testTheResetOfABufferWithoutThreeChannelsWithdrawsTheEarnedGain() throws {
+        let (handler, _) = try start(RawArrayFixture.discrete(3), device: RawArrayFixture.builtInMic)
+        defer { handler.stop() }
+        let gain = MicRawArrayGain(sampleRate: 16000)
+        var samples = [Float](repeating: 0, count: 16000)
+        deliverBursts(seconds: 25) { level, seconds in
+            let count = Int(seconds * 16000)
+            for index in 0 ..< count {
+                samples[index] = level
+            }
+            samples.withUnsafeMutableBufferPointer { buffer in
+                // swiftlint:disable:next force_unwrapping
+                gain.process(buffer.baseAddress!, count: count, holding: false)
+            }
+        }
+        gain.publishEarned()
+        XCTAssertNotNil(gain.publishedEarnedGainDB, "precondition: earned and published")
+
+        _ = try handler.boostRawArray(monoTrack(frames: 160, value: 0.001), from: tapBuffer(RawArrayFixture.mono), with: gain, isMuted: false)
+
+        XCTAssertNil(gain.publishedEarnedGainDB)
     }
 
     /// An empty array buffer publishes nothing boosted; the caller publishes

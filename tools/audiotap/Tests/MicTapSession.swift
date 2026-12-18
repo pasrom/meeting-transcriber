@@ -79,3 +79,27 @@ func readWrittenMono(_ url: URL) throws -> [Float] {
     guard let channel = buffer.floatChannelData?[0] else { throw MicTapSessionError.noBuffer }
     return Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
 }
+
+/// The RMS of samples in dBFS, -120 for none or all zeros.
+func rmsDBFS(_ samples: some Collection<Float>) -> Double {
+    let sum = samples.reduce(0.0) { $0 + Double($1) * Double($1) }
+    return sum > 0 ? 10 * log10(sum / Double(samples.count)) : -120
+}
+
+/// The RMS of what reached a written track, after its 16-bit rounding,
+/// skipping the resampler's settling at the start.
+func writtenTrackLevelDBFS(_ url: URL) throws -> Double {
+    try rmsDBFS(readWrittenMono(url).dropFirst(1600))
+}
+
+/// Speech-like bursts for a session's `deliver`: 300 ms at `speech`, 200 ms at
+/// `floor`, the timing of `RawArraySignal.speech`, so the raw-array gain sees
+/// speech well clear of its noise estimate.
+func deliverBursts(
+    seconds: Double, speech: Float = 0.001, floor: Float = 0.000_01, through deliver: (Float, Double) throws -> Void,
+) rethrows {
+    for _ in 0 ..< Int(seconds * 2) {
+        try deliver(speech, 0.3)
+        try deliver(floor, 0.2)
+    }
+}

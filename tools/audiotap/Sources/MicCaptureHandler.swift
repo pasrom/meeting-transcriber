@@ -86,10 +86,10 @@ public class MicCaptureHandler: @unchecked Sendable {
     /// (`MicRawArrayDetector`, issue #1090). Latched from a raw-array
     /// session's tap block, see `+ChannelDiagnostics`.
     let rawArrayLatch = OSAllocatedUnfairLock(initialState: false)
-    /// Whether the adopted engine session is on the raw array; set at each
-    /// adoption, cleared when the session in use is torn down, see
-    /// `+ChannelDiagnostics`.
+    /// Whether the adopted engine session is on the raw array; set at each adoption, cleared when it is torn down (`+ChannelDiagnostics`).
     let rawArrayCurrent = OSAllocatedUnfairLock(initialState: false)
+    /// Where each raw-array session's gain starts, and what one earned.
+    let rawArrayGains: MicRawArrayGainTracker
 
     /// Restart attempts run here, never on the main queue: the call that brings
     /// an engine up can block forever, and on the main queue that takes the whole
@@ -228,6 +228,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         liveSink: LiveAudioSink? = nil,
         debugFault: DebugTapFault? = nil,
         boostsQuietBuiltInMic: Bool = true,
+        rawArrayStartGains: [String: Float] = [:],
         sessionFactory: @escaping () -> any MicEngineSessionProviding,
         decideRetry: @escaping @Sendable (Int) -> CaptureRestartRetryAction
             = CaptureRestartRetryPolicy.decide,
@@ -250,6 +251,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         self.liveSink = liveSink
         self.debugFault = debugFault
         self.boostsQuietBuiltInMic = boostsQuietBuiltInMic
+        rawArrayGains = MicRawArrayGainTracker(startGains: rawArrayStartGains)
         self.sessionFactory = sessionFactory
         session = sessionFactory()
         eventLog.guardDeviceReads { [arbiter] in arbiter.withLock { $0.mayReadDeviceState } }
@@ -335,8 +337,6 @@ public class MicCaptureHandler: @unchecked Sendable {
         // once the session was sealed by a give-up or a stop: a wedged attempt
         // that returns later must not recreate (and thereby truncate) a
         // recording that was already finalized.
-        // Always the speech rate; it was a stored property whose only value was
-        // this constant, which made it look like per-session state.
         let fileSampleRate = speechSampleRate
         if outputFile == nil, let outputURL, arbiter.withLock({ $0.mayCreateOutputFile }) {
             startSeams.beforeOutputFile()
@@ -381,9 +381,8 @@ public class MicCaptureHandler: @unchecked Sendable {
                 "Mic: converting \(Int(tapFormat.sampleRate))Hz/\(tapFormat.channelCount)ch → \(Int(fileSampleRate))Hz/1ch",
             )
         }
-        // Per session, like the converter: a session that is not on the
-        // array never sees a gain another one built up.
-        let rawArrayGain = onRawArray && boostsQuietBuiltInMic ? MicRawArrayGain(sampleRate: fileSampleRate) : nil
+        // Per session, like the converter; it starts at a gain only one earned on this device.
+        let rawArrayGain = onRawArray && boostsQuietBuiltInMic ? rawArrayGains.makeGain(device: device, sampleRate: fileSampleRate) : nil
         // Per session too, and only on the channel-0 path.
         let levelProbe = takesChannelZero ? channelZeroDiagnostics(
             tapFormat: tapFormat, device: device, rawArray: onRawArray, boost: rawArrayGain != nil,
@@ -459,7 +458,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         logger.info("Mic recording started: \(self.outputURL?.lastPathComponent ?? "live only, no file")")
 
         armDebugFaultIfNeeded()
-        return MicEngineStart(sampleRate: hwFormat.sampleRate, onRawArray: onRawArray, deliveryMonitor: deliveryMonitor)
+        return MicEngineStart(sampleRate: hwFormat.sampleRate, onRawArray: onRawArray, deliveryMonitor: deliveryMonitor, rawArrayGain: rawArrayGain)
     }
 
     // swiftlint:enable function_body_length
@@ -530,6 +529,7 @@ public class MicCaptureHandler: @unchecked Sendable {
             // would be a double teardown via deinit.
             break
         }
+        rawArrayGains.collect()
         closeFileAfterBridgeChunk()
         logDeliveryWatchSummary()
         logger.info("Mic recording stopped")

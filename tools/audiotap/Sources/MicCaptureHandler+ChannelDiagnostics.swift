@@ -10,6 +10,8 @@ struct MicEngineStart {
     let onRawArray: Bool
     /// What the session's tap block reports its buffers to (issue #1107).
     let deliveryMonitor: MicDeliveryMonitor
+    /// The session's makeup gain, nil off the array or with the boost off.
+    let rawArrayGain: MicRawArrayGain?
 }
 
 /// The raw-array state and the unconditional diagnostics of a session that
@@ -28,11 +30,18 @@ extension MicCaptureHandler {
         rawArrayCurrent.withLock { $0 }
     }
 
+    /// The gain the recording's raw-array boost last earned, and on which
+    /// device; nil if no session earned one. Complete once `stop()` returned.
+    var rawArraySettledGain: MicRawArraySettledGain? {
+        rawArrayGains.settled
+    }
+
     /// At each adoption, first start or restart, and only there: an attempt
     /// that is discarded never becomes the session in use, so it never sets
     /// the live reading.
     func noteAdopted(_ started: MicEngineStart) {
         rawArrayCurrent.withLock { $0 = started.onRawArray }
+        rawArrayGains.adopt(started.rawArrayGain)
         progress.delivery.monitor = started.deliveryMonitor
         recordEvent(.engineStart(sampleRate: started.sampleRate))
     }
@@ -45,6 +54,7 @@ extension MicCaptureHandler {
     func noteSessionReleased() {
         rawArrayCurrent.withLock { $0 = false }
         progress.delivery.monitor = nil
+        rawArrayGains.collect()
     }
 
     /// From a raw-array session's tap block, once its first
@@ -79,7 +89,7 @@ extension MicCaptureHandler {
     }
 
     /// Applies the session's makeup gain to the converted track and publishes
-    /// the boosted level; says whether it did. Only for a buffer with the
+    /// the boosted level and the gain earned so far; says whether it did. Only for a buffer with the
     /// array's 3 channels: anything else resets the gain and passes through,
     /// though a session's buffers keep its tap format, and the caller then
     /// publishes the raw level.
@@ -88,10 +98,12 @@ extension MicCaptureHandler {
     ) -> Bool {
         guard tapBuffer.format.channelCount == 3, let channels = track.floatChannelData else {
             gain.reset()
+            gain.publishEarned()
             return false
         }
         let frames = Int(track.frameLength)
         gain.process(channels[0], count: frames, holding: isMuted)
+        gain.publishEarned()
         guard frames > 0 else { return false }
         let rms = (sumOfSquaresFloat(channels, frames: frames, channels: 1) / Double(frames)).squareRoot()
         publishLevel(rms > 0 ? 20 * log10(rms) : MicChannelLevelProbe.floorDBFS, hasEnergy: rms > 0)
