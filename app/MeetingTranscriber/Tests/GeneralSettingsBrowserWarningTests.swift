@@ -92,6 +92,7 @@ final class GeneralSettingsBrowserWarningTests: XCTestCase {
             settings: makeSettings(browserMeetings: true),
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
+            cohereEngine: CohereEngine(),
             updateChecker: nil,
             notificationVisibility: visibility(authorization: .denied),
             recognitionStatsLog: RecognitionStatsLog(),

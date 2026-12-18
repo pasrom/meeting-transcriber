@@ -109,6 +109,8 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `Settings/LiveTranscriptFileSettings.swift` | Transcription settings rows for the live transcript file: the toggle, its plain-text footnote and the folder button |
 | `Settings/MicMuteHotkeyRow.swift` | Settings row that captures the shortcut toggling mic mute during a recording |
 | `Settings/TranscriptionSettingsView.swift` | ASR engine picker · engine-specific options · model status · Vocabulary section · Live transcription (PoC) toggle |
+| `Settings/TranscriptionSettingsView+Text.swift` | The pane's vocabulary help and caption backend footnote texts |
+| `Settings/CohereSettingsRows.swift` | Cohere's variant picker with its measured hint, the Beta note, the 14-language picker and the warning for a stored language Cohere does not support |
 | `Settings/LegacyWhisperModelsSection.swift` | Transcription settings' Storage section: lets the user move WhisperKit model variants an earlier build left in `Documents` to the Trash |
 | `Settings/LegacyWhisperModelsState.swift` | Lists the leftover WhisperKit variants in `Documents` and moves the ones the user picked to the Trash (backs `LegacyWhisperModelsSection`) |
 | `Settings/SpeakersSettingsView.swift` | Diarization · Speaker Naming (open the naming window automatically, how long unnamed meetings wait) · Mic Speaker Name · Known Voices · Recognition Stats · Experimental: Diarization Tuning |

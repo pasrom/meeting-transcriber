@@ -5,9 +5,9 @@ struct SettingsView: View {
     @Bindable var settings: AppSettings
     var whisperKitEngine: WhisperKitEngine
     var parakeetEngine: ParakeetEngine
-    /// Defaulted so view tests that never select Cohere need not build one;
-    /// the app passes the controller's engine, whose status the pane shows.
-    var cohereEngine: CohereEngine = .init()
+    /// Not defaulted: a fresh engine here would show "Loads when needed" for
+    /// a model the controller's engine has loaded.
+    var cohereEngine: CohereEngine
     var updateChecker: UpdateChecker?
     /// Backs the Launch at Login toggle. Nil hides the row, which is what tests get.
     var loginItem: LoginItemController?

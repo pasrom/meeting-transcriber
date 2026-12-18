@@ -27,6 +27,8 @@ struct TranscriptionSettingsView: View {
         settings: AppSettings,
         whisperKitEngine: WhisperKitEngine,
         parakeetEngine: ParakeetEngine,
+        // Defaulted for the view tests, as the warm-up is; `SettingsView`, which
+        // the app builds, requires it.
         cohereEngine: CohereEngine = CohereEngine(),
         captionWarmup: LiveCaptionsWarmup = .idle,
         legacyModels: LegacyWhisperModelsState? = nil,
@@ -88,7 +90,7 @@ struct TranscriptionSettingsView: View {
         Section("Transcription") {
             enginePicker
             whisperKitPickers
-            parakeetLanguagePicker
+            parakeetOrCohereRows
             engineStatusView
             Toggle("Unload models when idle", isOn: $settings.unloadModelsWhenIdle)
                 .accessibilityIdentifier(A11yID.unloadModelsWhenIdleToggle)
@@ -142,14 +144,18 @@ struct TranscriptionSettingsView: View {
         }
     }
 
+    /// One child of the section for both engines, so Cohere's rows move no
+    /// control the view tests reach by position.
     @ViewBuilder
-    private var parakeetLanguagePicker: some View { // swiftlint:disable:this attributes
+    private var parakeetOrCohereRows: some View { // swiftlint:disable:this attributes
         if settings.transcriptionEngine == .parakeet {
             Picker("Language", selection: $settings.parakeetLanguage) {
                 ForEach(PickerLanguages.parakeet, id: \.code) { lang in
                     Text(lang.label).tag(lang.code)
                 }
             }
+        } else if settings.transcriptionEngine == .cohere {
+            CohereSettingsRows(settings: settings)
         }
     }
 
@@ -343,10 +349,8 @@ struct TranscriptionSettingsView: View {
     }
 
     private var liveTranscriptionFootnote: String {
-        // Both current engines support the re-transcribe caption path, so
-        // captions are always available; this just explains the overlay. If a
-        // future engine returns `supportsLiveTranscription == false`, reintroduce
-        // a conditional "unsupported" message gated on that + `englishStreaming`.
+        // Explains the overlay only. When there are no captions at all (Cohere
+        // without a streaming caption language), `captionBackendFootnote` says so.
         "Live captions run during recording only while something shows them — "
             + "the caption overlay or the recording's live transcript file. Turning "
             + "\"Show caption overlay\" off with no transcript file open pauses "
@@ -412,7 +416,7 @@ struct TranscriptionSettingsView: View {
         // no reason while a model is loaded (a failed reload that keeps its pipe
         // keeps the requested model, since any model change drops the pipe), so
         // this shows only beside "Load Model".
-        if settings.transcriptionEngine == .whisperKit, let reason = whisperKitEngine.loadFailureReason {
+        if let reason = engine.loadFailureReason {
             Text(reason)
                 .font(.caption)
                 .foregroundStyle(.red)
@@ -444,12 +448,23 @@ extension TranscriptionSettingsView {
             isOn: $settings.customVocabularyEnabled,
         )
         .accessibilityIdentifier(A11yID.customVocabularyToggle)
+        // The stored choice stays for the engines that read the file.
+        .disabled(!settings.transcriptionEngine.supportsCustomVocabulary)
     }
 
     /// Hidden while the switch is off, since no engine reads the file then.
+    /// For an engine that reads no file, the note below the switch says why it is disabled.
     @ViewBuilder private var customVocabularyFileRows: some View {
+        if !settings.transcriptionEngine.supportsCustomVocabulary {
+            Text(Self.vocabularyHelpText(for: settings.transcriptionEngine))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier(A11yID.cohereVocabularyNote)
+        }
         if settings.customVocabularyEnabled {
             customVocabularyRow
+                .disabled(!settings.transcriptionEngine.supportsCustomVocabulary)
             customVocabularyValidation
         }
     }

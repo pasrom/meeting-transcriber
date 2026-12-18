@@ -34,11 +34,18 @@ protocol TranscribingEngine: AnyObject {
     /// Drops the model from memory; files on disk stay. A load in flight is
     /// invalidated. Default: nothing to drop, for engines without a model.
     func releaseModel()
+    /// Why the last load failed, for Settings; nil when it did not or the
+    /// engine keeps no reason (Parakeet only logs).
+    var loadFailureReason: String? { get }
     func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment]
 }
 
 extension TranscribingEngine {
     func releaseModel() {}
+
+    var loadFailureReason: String? {
+        nil
+    }
 
     var supportsCaptionLanguageDetection: Bool {
         false

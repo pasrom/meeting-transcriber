@@ -43,8 +43,14 @@ extension TranscriptionSettingsView {
             "Caption backend follows your transcription language. It uses the low-latency "
                 + "Nemotron multilingual streaming model (~0.6-0.7 GB, downloads on first use)."
 
-        // `.none` cannot be reached with a language set: both engines support re-transcribe.
-        case .reTranscribe, .none:
+        // Only an engine without the re-transcribe hook (Cohere) gets here, with
+        // auto-detect or a language that has no streaming caption model.
+        case .none:
+            "Caption backend follows your transcription language. Cohere Transcribe has no live caption "
+                + "path of its own, so with auto-detect or this language there are no live captions. "
+                + "English and the languages of the Nemotron streaming model still get captions."
+
+        case .reTranscribe:
             if languageIsSet {
                 "Caption backend follows your transcription language. This language has no "
                     + "low-latency streaming model, so captions use the standard re-transcribe engine."
