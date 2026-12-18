@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Makeup gain for the built-in mic's raw array state (issue #1090), applied
 /// to the converted mono Float32 track before it is quantised to 16 bits.
@@ -15,7 +16,9 @@ import Foundation
 /// amplifies it the same way.
 ///
 /// The policy, every number a named constant below:
-/// - Starts at `initialGainDB` and stays within `minGainDB ... maxGainDB`.
+/// - Starts at the caller's start gain (a gain an earlier session earned on
+///   this device), else at `initialGainDB`, and stays within
+///   `minGainDB ... maxGainDB`.
 /// - Measures the input in windows of `windowSeconds` and adapts only on
 ///   speech-like ones: at least `speechAboveNoiseDB` over the noise estimate,
 ///   the quietest window of the last `noiseHistorySeconds`, for
@@ -37,12 +40,20 @@ import Foundation
 ///   engine splits it into buffers.
 /// - A non-finite input sample comes out as 0 and counts as an exact zero
 ///   in the measurement.
+/// - Its gain counts as earned once it has adapted on `earnedSpeechSeconds`
+///   of speech; only an earned gain is worth starting a later session at.
 ///
 /// Realtime-safe: one instance per engine session, fed only from that
 /// session's tap block, with scalar state and a level history allocated
-/// once in `init`; no allocation, lock, log or system call per buffer. A new session gets a new instance, so a gain never
-/// carries into a session that is not on the array.
-final class MicRawArrayGain {
+/// once in `init`; no allocation, lock, log or system call per buffer in
+/// `process`, and `publishEarned` only tries a lock, never waits on one. A
+/// new session gets a new instance, so a gain never
+/// carries into a session that is not on the array; a later array session
+/// can only start at a gain this one earned, through `MicRawArrayGainTracker`.
+/// `@unchecked Sendable`: built on the restart queue, fed only by its
+/// session's tap block, and read elsewhere only through `deviceUID` (a
+/// constant) and `publishedEarnedGainDB` (lock-guarded).
+final class MicRawArrayGain: @unchecked Sendable {
     static let initialGainDB: Float = 36
     static let minGainDB: Float = 0
     static let maxGainDB: Float = 50
@@ -67,14 +78,29 @@ final class MicRawArrayGain {
     /// -3 dBFS.
     static let peakCeiling: Float = 0.708
     static let limiterReleaseDBPerSecond: Float = 20
+    /// Speech the controller has to adapt on before its gain counts as
+    /// earned. At the slew limit 10 s of speech move the gain 20 dB, more
+    /// than the 14 dB between the default start and the cap that the measured
+    /// machines need. It does not mean the gain settled at the target; see
+    /// `recording.md` for the limits. A short recording (a test, a few words,
+    /// a cough) never stands for a call.
+    static let earnedSpeechSeconds = 10.0
 
     private let windowLength: Int
     private let slewPerWindowDB: Float
     private let releasePerSample: Float
     private let maxZerosPerWindow: Int
+    private let startGainDB: Float
+    /// The input device the session is on, which an earned gain belongs to.
+    let deviceUID: String?
+    private let earnedSpeechWindows: Int
 
-    private(set) var gainDB: Float = initialGainDB
-    private var gainLinear: Float = MicRawArrayGain.linear(initialGainDB)
+    private(set) var gainDB: Float
+    private var gainLinear: Float
+    /// Speech windows the controller adapted on since the start or a reset.
+    private var speechWindowsAdapted = 0
+    /// `earnedGainDB` as the tap block last published it, for the main queue.
+    private let publishedEarned = OSAllocatedUnfairLock<Float?>(initialState: nil)
     /// The limiter's share of the gain, 1 when it is not reducing.
     private var limiter: Float = 1
     private var windowSumOfSquares: Float = 0
@@ -88,7 +114,14 @@ final class MicRawArrayGain {
     private var speechRun = 0
     private var wasHolding = false
 
-    init(sampleRate: Double) {
+    /// `startGainDB` is clamped into range; a non-finite one is no value and
+    /// leaves `initialGainDB`.
+    init(sampleRate: Double, startGainDB: Float = initialGainDB, deviceUID: String? = nil) {
+        self.deviceUID = deviceUID
+        self.startGainDB = startGainDB.isFinite
+            ? min(Self.maxGainDB, max(Self.minGainDB, startGainDB)) : Self.initialGainDB
+        gainDB = self.startGainDB
+        gainLinear = Self.linear(self.startGainDB)
         windowLength = max(1, Int(sampleRate * Self.windowSeconds))
         let windowsPerSecond = Float(sampleRate) / Float(windowLength)
         slewPerWindowDB = Self.maxSlewDBPerSecond / windowsPerSecond
@@ -96,12 +129,35 @@ final class MicRawArrayGain {
         levelHistory = [Float](repeating: .infinity, count: historyLength)
         releasePerSample = Self.linear(Self.limiterReleaseDBPerSecond / Float(sampleRate))
         maxZerosPerWindow = Int(Float(windowLength) * Self.maxZeroFraction)
+        earnedSpeechWindows = Int((Self.earnedSpeechSeconds * Double(windowsPerSecond)).rounded())
     }
 
-    /// Back to a fresh session's state.
+    /// The gain once the controller adapted on `earnedSpeechSeconds` of
+    /// speech, nil before: what a later session on the same device may start
+    /// at. Live state, for the thread that feeds `process` only.
+    var earnedGainDB: Float? {
+        speechWindowsAdapted >= earnedSpeechWindows ? gainDB : nil
+    }
+
+    /// `earnedGainDB` as last published, safe to read from any thread.
+    var publishedEarnedGainDB: Float? {
+        publishedEarned.withLock { $0 }
+    }
+
+    /// From the tap block, after each buffer: hands `earnedGainDB` to the
+    /// main queue. A try-lock, so the audio thread never waits; a publish it
+    /// skips because the main queue holds the lock leaves the value one
+    /// buffer older, which the next buffer corrects.
+    func publishEarned() {
+        let earned = earnedGainDB
+        _ = publishedEarned.withLockIfAvailable { $0 = earned }
+    }
+
+    /// Back to this session's start, what it earned included.
     func reset() {
-        gainDB = Self.initialGainDB
+        gainDB = startGainDB
         gainLinear = Self.linear(gainDB)
+        speechWindowsAdapted = 0
         limiter = 1
         windowSumOfSquares = 0
         windowCount = 0
@@ -175,6 +231,8 @@ final class MicRawArrayGain {
         }
         speechRun += 1
         guard speechRun >= Self.speechWindowsToAdapt else { return }
+        // A window inside the deadband counts too: the gain was right for it.
+        speechWindowsAdapted += 1
         let error = Self.targetSpeechDBFS - (levelDB + gainDB)
         guard abs(error) > Self.deadbandDB else { return }
         let step = min(slewPerWindowDB, max(-slewPerWindowDB, error))
