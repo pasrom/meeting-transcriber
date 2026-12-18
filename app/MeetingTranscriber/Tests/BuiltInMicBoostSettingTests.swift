@@ -101,6 +101,34 @@ final class BuiltInMicBoostSettingTests: XCTestCase {
     func testTheRecorderFactoryCarriesTheSettingOff() async throws {
         try await factoryCarries(false)
     }
+
+    // MARK: - From the settings to the remembered start gains
+
+    /// The whole app side in one path: a gain the settings remember reaches
+    /// the configuration of a recorder the factory built, and only with the
+    /// boost on.
+    private func configurationThroughTheFactory(boost: Bool) async throws -> AudioCaptureConfiguration? {
+        let (built, seen) = try makeRecorder()
+        let controller = try makeWatchingController(
+            logDir: makeTempDirectory(prefix: "boost_gain_factory"),
+            // swiftlint:disable:next trailing_closure
+            makeRecorder: { built },
+        )
+        controller.settings.micRawArrayGainStore.remember(MicRawArraySettledGain(deviceUID: "built-in", gainDB: 45))
+        controller.settings.boostQuietBuiltInMic = boost
+        _ = await controller.makeRecorderFactory()()
+        return configuration(of: built, seen: seen)
+    }
+
+    func testTheRememberedGainsReachTheCaptureWithTheBoostOn() async throws {
+        let configuration = try await configurationThroughTheFactory(boost: true)
+        XCTAssertEqual(try XCTUnwrap(configuration).micRawArrayStartGains, ["built-in": 45])
+    }
+
+    func testNoRememberedGainReachesTheCaptureWithTheBoostOff() async throws {
+        let configuration = try await configurationThroughTheFactory(boost: false)
+        XCTAssertEqual(try XCTUnwrap(configuration).micRawArrayStartGains, [:])
+    }
 }
 
 @MainActor

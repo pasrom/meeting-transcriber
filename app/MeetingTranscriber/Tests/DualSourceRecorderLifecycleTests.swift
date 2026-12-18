@@ -14,65 +14,6 @@ import XCTest
 /// recovery and the orphan scan walk.
 @MainActor
 final class DualSourceRecorderLifecycleTests: XCTestCase {
-    // MARK: - Doubles
-
-    /// A capture session that touches nothing: it throws what the test staged,
-    /// records what the recorder asked for, and reports back the file the test
-    /// wrote.
-    private final class FakeCaptureSession: AudioCapturing {
-        var startError: (any Error)?
-        /// The mic track `stop()` reports, set by a test after `start()` has
-        /// picked the URL and the test has written fixture audio there.
-        var micTrack: URL?
-        /// The raw app temp `stop()` reports; nil for the mic-only tests.
-        var appTrack: URL?
-        var appLevelDBFS: Double = -120
-        var micLevelDBFS: Double = -120
-        var appCaptureGaveUp = false
-        var micCaptureGaveUp = false
-        var micCaptureStartTimedOut = false
-        var appSilentTrackWatchdogGaveUp = false
-        var micDeliveryUnrecovered = false
-        var appCarriesOnlyNoiseFloor = false
-        var micEnteredRawArrayState = false
-        var micOnRawArray = false
-        var micRawArrayBoosted = false
-        var micCaptureStall = MicCaptureStall()
-        var captureEvents = CaptureEventLogSnapshot.empty
-        var appSignalAges: ChannelSignalAges = .unknown
-        var micSignalAges: ChannelSignalAges = .unknown
-        /// The configuration the recorder handed the factory, so a test can
-        /// assert on the choices and write to the URLs it picked.
-        var lastConfiguration: AudioCaptureConfiguration?
-        /// False stands in for a microphone that failed to open.
-        var micOpen = true
-        var muteTimeline = MicMuteTimeline()
-        var micMuteIntervals: [MicMuteInterval] = []
-        var hasOpenMic: Bool {
-            micOpen
-        }
-
-        func setMicMuted(_ muted: Bool) -> MicMuteTimeline? {
-            guard micOpen else { return nil }
-
-            muteTimeline.setMuted(muted)
-            return muteTimeline
-        }
-
-        func start() throws {
-            if let startError { throw startError }
-        }
-
-        func stop() -> AudioCaptureResult {
-            var result = AudioCaptureResult(
-                appAudioFileURL: appTrack, micAudioFileURL: micTrack,
-                actualSampleRate: 16000, actualChannels: 1, micDelay: 0,
-            )
-            result.micMuteIntervals = micMuteIntervals
-            return result
-        }
-    }
-
     // MARK: - Helpers
 
     private func makeRecorder(dir: URL) -> (DualSourceRecorder, FakeCaptureSession) {
