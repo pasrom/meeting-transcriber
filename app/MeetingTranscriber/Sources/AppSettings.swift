@@ -335,6 +335,12 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(boostQuietBuiltInMic, forKey: "boostQuietBuiltInMic") }
     }
 
+    /// The raw-array boost's earned gain per input device, kept in these
+    /// defaults between recordings (issue #1090). Not a setting the user sees.
+    var micRawArrayGainStore: MicRawArrayGainStore {
+        MicRawArrayGainStore(defaults: defaults)
+    }
+
     var silentTrackWatchdogEnabled: Bool {
         didSet { defaults.set(silentTrackWatchdogEnabled, forKey: "silentTrackWatchdogEnabled") }
     }

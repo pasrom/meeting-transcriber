@@ -432,6 +432,10 @@ class DualSourceRecorder: RecordingProvider {
     /// from `AppSettings.boostQuietBuiltInMic`, like the properties above.
     var boostQuietBuiltInMic = true
 
+    /// Where the raw-array boost's earned gains are kept between recordings;
+    /// set by the recorder factory. Used only with the boost on.
+    var micRawArrayGainStore: MicRawArrayGainStore?
+
     func muteMicFromStart() {
         micStartsMuted = true
     }
@@ -512,6 +516,7 @@ class DualSourceRecorder: RecordingProvider {
                 micLiveSink: micLiveSink,
                 micStartsMuted: micStartsMuted && source.capturesAppAudio,
                 boostQuietBuiltInMic: boostQuietBuiltInMic,
+                micRawArrayStartGains: rawArrayStartGains,
             ))
             try session.start()
         } catch {
@@ -564,6 +569,7 @@ class DualSourceRecorder: RecordingProvider {
             throw RecorderError.noAudioData
         }
         let captureResult = session.stop()
+        rememberRawArrayGain(captureResult.micRawArraySettledGain)
         // After the stop, which seals both: no give-up or event follows.
         stopped = LastRecordingCapture(micGaveUp: session.micCaptureGaveUp, events: session.captureEvents)
         captureSession = nil
