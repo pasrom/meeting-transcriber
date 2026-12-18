@@ -64,6 +64,24 @@ final class TranscriptionSettingsCaptionFootnoteTests: XCTestCase {
         XCTAssertNoThrow(try view.inspect().find(text: footnote))
     }
 
+    /// English as the transcription language routes captions to the Parakeet
+    /// streaming model, whichever engine transcribes.
+    func testEnglishFootnoteNamesTheParakeetStreamingModel() throws {
+        let settings = makeSettings()
+        settings.transcriptionEngine = .whisperKit
+        settings.whisperLanguage = "en"
+        let view = TranscriptionSettingsView(
+            settings: settings,
+            whisperKitEngine: WhisperKitEngine(),
+            parakeetEngine: ParakeetEngine(),
+        )
+        let footnote = TranscriptionSettingsView.captionBackendFootnote(
+            strategy: TranscriptionSettingsView.captionStrategy(for: settings), languageIsSet: true, detectsLanguage: true,
+        )
+        XCTAssertTrue(footnote.contains("English uses the low-latency Parakeet streaming model"), footnote)
+        XCTAssertNoThrow(try view.inspect().find(text: footnote))
+    }
+
     /// The footnote is a plain String, so Markdown emphasis would show its asterisks.
     func testLiveTranscriptionFootnoteUsesPlainLoggingText() throws {
         let view = TranscriptionSettingsView(
