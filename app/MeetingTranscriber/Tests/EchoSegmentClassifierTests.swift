@@ -58,6 +58,22 @@ final class EchoSegmentClassifierTests: XCTestCase {
         XCTAssertEqual(out, [.echoOnly])
     }
 
+    /// A segment whose time is an estimate (no word times) cannot be compared
+    /// against the audio: the stretch it names is not where its words were.
+    /// It gets no verdict that could remove it, and the verdicts stay one per
+    /// segment.
+    func testAnEstimatedSegmentIsUndecided() {
+        let app = EchoTestAudio.speechLike(seconds: 30, seed: 1)
+        let mic = EchoTestAudio.bleed(app, delayMs: 15, gain: 0.5)
+        let estimated = TimestampedSegment(start: 5, end: 25, text: "x", timesEstimated: true)
+
+        let out = EchoSegmentClassifier.classify(
+            app: app, mic: mic, sampleRate: rate, micDelay: 0,
+            micSegments: [estimated, seg(5, 25)],
+        )
+        XCTAssertEqual(out, [.undecided, .echoOnly])
+    }
+
     /// The person speaks while the far end is silent. Nothing was playing, so
     /// nothing can have bled: this must survive untouched.
     func testSpeechOverASilentAppTrackIsOwnVoice() {

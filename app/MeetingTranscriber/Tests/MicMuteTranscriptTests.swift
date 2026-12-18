@@ -39,6 +39,27 @@ final class MicMuteTranscriptTests: XCTestCase {
         let kept = [TimestampedSegment(start: 12, end: 15, text: "said")].removingMuted([])
         XCTAssertEqual(kept.count, 1)
     }
+
+    /// A 90 s microphone track muted for its first 70 s, with one sentence
+    /// from the last 20 s and no word times: its estimated time spans the
+    /// whole track and lies mostly inside the mute. The estimate says nothing
+    /// about where the words were, so the sentence is kept.
+    func testAnEstimatedSegmentIsNotJudgedByItsTime() {
+        let estimated = TimestampedSegment(start: 0, end: 90, text: "spoken after the mute", timesEstimated: true)
+        let measured = TimestampedSegment(start: 0, end: 90, text: "measured")
+
+        let kept = [estimated, measured].removingMuted([MicMuteInterval(start: 0, end: 70)])
+
+        XCTAssertEqual(kept.map(\.text), ["spoken after the mute"])
+    }
+
+    /// Stored segments from before the flag existed decode as measured.
+    func testTheEstimateFlagRoundTripsAndDefaultsToMeasured() throws {
+        let encoded = try JSONEncoder().encode(TimestampedSegment(start: 0, end: 1, text: "x", timesEstimated: true))
+        XCTAssertTrue(try JSONDecoder().decode(TimestampedSegment.self, from: encoded).timesEstimated)
+        let old = Data(#"{"start":0,"end":1,"text":"x"}"#.utf8)
+        XCTAssertFalse(try JSONDecoder().decode(TimestampedSegment.self, from: old).timesEstimated)
+    }
 }
 
 final class MicMuteViabilityTests: XCTestCase {
