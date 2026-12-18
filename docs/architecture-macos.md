@@ -219,6 +219,9 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 | `AppSettings+WhisperKitModel.swift` | The WhisperKit model the settings ask for: a variant and where it comes from |
 | `ParakeetEngine.swift` | NVIDIA Parakeet TDT v3 via FluidAudio (25 EU languages, ~50 MB, ~10× faster) |
 | `ParakeetTokenGrouping.swift` | Pure token-grouping logic extracted from `ParakeetEngine` (testable) |
+| `CohereEngine.swift` | Cohere Transcribe 2.0 via FluidAudio (14 languages, opt-in, Beta): download, load and release like Parakeet, `transcribeLong` with silent windows skipped |
+| `CohereLoadFailureReason.swift` | The path-free sentence a failed Cohere model load or download is reported with in Settings, the job error and the log |
+| `CohereModelVariant.swift` | The two Cohere checkpoints (Nano INT8, full FP16) with their Settings labels and measured hints |
 | `CohereWordGrouping.swift` | Pure grouping of Cohere word times into transcript segments, with the decoded text as the source of truth and a defined fallback when alignment is missing |
 | `ParakeetVocabularyConfiguration.swift` | Identity of one Parakeet CTC vocabulary configuration (path + bookmark + file revision) and its preparation lifecycle |
 | `VocabularyFileAccess.swift` | Resolves persisted sandbox access for the shared custom-vocabulary/terminology files, brackets reads with the matching security scope |

@@ -18,7 +18,10 @@ import WhisperKit
 /// The list is narrow on purpose. Only reading the file counts: WhisperKit's
 /// decode, logits and segmenting errors and FluidAudio's `processingFailed`
 /// are thrown for model wiring (a tensor shape, a missing output), and
-/// `audioProcessingFailed` mixes the two, so each of those ends the job.
+/// `audioProcessingFailed` mixes the two, so each of those ends the job. The
+/// same holds for Cohere's `invalidInput`, which covers a too-short window as
+/// well as a broken tokenizer file; only the Cohere engine's own read of the
+/// file counts.
 enum TranscriptionFailureScope: Equatable {
     case file
     case engine
@@ -36,6 +39,9 @@ enum TranscriptionFailureScope: Equatable {
             default:
                 .engine
             }
+
+        case CohereEngineError.unreadableAudio:
+            .file
 
         case let error as ASRError:
             switch error {

@@ -29,7 +29,11 @@ let package = Package(
         .package(url: "https://github.com/nalexn/ViewInspector", from: "0.10.5"),
         .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", from: "1.19.1"),
         .package(url: "https://github.com/argmaxinc/WhisperKit.git", from: "1.0.0"),
-        // Floor 0.17.4, for two reasons. API: `Nemotron3Diarizer` streaming
+        // Floor 0.18.7: Cohere Transcribe's word times (`wordTimings`) and the
+        // corrected 2.0 exports (encoder v3, decoder v4) that `CohereEngine`
+        // loads first ship there; 0.18.6 builds neither.
+        //
+        // Before that, 0.17.4, for two reasons. API: `Nemotron3Diarizer` streaming
         // (`appendAudio` / `finishStream`) exists since 0.17.0. Behaviour:
         // the Nemotron 3 bundles that 0.17.0 to 0.17.3 load do not compile for
         // the Neural Engine on M3-class Macs (upstream issue 951); 0.17.2
@@ -38,7 +42,7 @@ let package = Package(
         // `monolithic/v2` bundles that compile there. It also keeps the older
         // 0.15.5 floor, below which the offline diarizer silently ignores the
         // `computeUnits` passed to `prepareModels` and falls back to Metal.
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", from: "0.17.4"),
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", from: "0.18.7"),
         .package(path: "../../tools/audiotap"),
     ],
     targets: [
