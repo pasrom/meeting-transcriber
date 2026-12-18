@@ -171,6 +171,9 @@ enum EchoSegmentClassifier {
         }
 
         func verdict(for segment: TimestampedSegment) -> EchoSegmentVerdict {
+            // An estimated time names a stretch the words were not measured in,
+            // so the audio there says nothing about them.
+            guard !segment.timesEstimated else { return .undecided }
             let first = max(0, Int(segment.start * framesPerSecond))
             let last = min(micEnvelope.count, Int(segment.end * framesPerSecond))
             guard last > first else { return .undecided }

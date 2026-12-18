@@ -20,17 +20,28 @@ struct TimestampedSegment: Codable {
     /// recoverable from the stored segments, and diarization still sees the
     /// timing. Only the rendered transcript leaves them out.
     var suppressed: Bool = false
+    /// Set when the times are not measured, or not for all of the text: Cohere
+    /// spreads text without word times over the stretch it was spoken in by
+    /// length, and lets a few untimed words ride on the time of the word
+    /// before them. Such a segment says nothing exact about when its words
+    /// were spoken, so the mute filter and the echo classifier do not judge
+    /// it by its time.
+    var timesEstimated: Bool = false
 
     /// Spelled out because a synthesized decoder requires every key, defaults or
-    /// not. `suppressed` is new on a shape that is already persisted in speaker
+    /// not. `suppressed` and `timesEstimated` are new on a shape that is already persisted in speaker
     /// naming data, and a throwing decode there would discard the whole file and
     /// with it a job's pending naming.
-    init(start: TimeInterval, end: TimeInterval, text: String, speaker: String = "", suppressed: Bool = false) {
+    init(
+        start: TimeInterval, end: TimeInterval, text: String, speaker: String = "", suppressed: Bool = false,
+        timesEstimated: Bool = false,
+    ) {
         self.start = start
         self.end = end
         self.text = text
         self.speaker = speaker
         self.suppressed = suppressed
+        self.timesEstimated = timesEstimated
     }
 
     init(from decoder: any Decoder) throws {
@@ -40,6 +51,7 @@ struct TimestampedSegment: Codable {
         text = try container.decode(String.self, forKey: .text)
         speaker = try container.decodeIfPresent(String.self, forKey: .speaker) ?? ""
         suppressed = try container.decodeIfPresent(Bool.self, forKey: .suppressed) ?? false
+        timesEstimated = try container.decodeIfPresent(Bool.self, forKey: .timesEstimated) ?? false
     }
 }
 
@@ -160,10 +172,13 @@ extension TimestampedSegment {
 extension [TimestampedSegment] {
     /// Drops text timed mostly inside a muted stretch. A zero-length segment is
     /// always kept, even one wholly inside a mute: it has no share to measure.
+    /// So is a segment whose times are estimated (`timesEstimated`): its time
+    /// says nothing about when the words were spoken.
     func removingMuted(_ intervals: [MicMuteInterval]) -> [TimestampedSegment] {
         guard !intervals.isEmpty else { return self }
 
         return filter { segment in
+            guard !segment.timesEstimated else { return true }
             let muted = intervals.reduce(0) { total, interval in
                 total + Swift.max(0, Swift.min(segment.end, interval.end) - Swift.max(segment.start, interval.start))
             }
