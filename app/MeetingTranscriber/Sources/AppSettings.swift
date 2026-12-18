@@ -50,6 +50,15 @@ enum TranscriptionEngineSetting: String, CaseIterable, Codable {
         case .cohere: false
         }
     }
+
+    /// Whether the engine reads the custom vocabulary file. Cohere Transcribe
+    /// has no prompt or boosting API; Settings disables the controls for it.
+    var supportsCustomVocabulary: Bool {
+        switch self {
+        case .whisperKit, .parakeet: true
+        case .cohere: false
+        }
+    }
 }
 
 enum DiarizerMode: String, CaseIterable, Codable {

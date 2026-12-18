@@ -44,6 +44,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
             settings: settings ?? makeSettings(),
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
+            cohereEngine: CohereEngine(),
             updateChecker: updateChecker,
             recognitionStatsLog: RecognitionStatsLog(),
             stageTimingLog: StageTimingLog(),

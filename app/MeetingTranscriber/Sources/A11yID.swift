@@ -215,6 +215,11 @@ enum A11yID {
     static let customVocabularyPathField = "customVocabularyPathField"
     static let customVocabularyToggle = "customVocabularyToggle"
     static let whisperKitModelPicker = "whisperKitModelPicker"
+    /// Cohere Transcribe rows in Settings → Transcription (`CohereSettingsRows`).
+    static let cohereModelPicker = "cohereModelPicker"
+    static let cohereLanguagePicker = "cohereLanguagePicker"
+    static let cohereLanguageWarning = "cohereLanguageWarning"
+    static let cohereVocabularyNote = "cohereVocabularyNote"
     static let whisperKitCustomRepoField = "whisperKitCustomRepoField"
     static let whisperKitCustomVariantField = "whisperKitCustomVariantField"
     static let whisperKitCustomModelFolderField = "whisperKitCustomModelFolderField"
