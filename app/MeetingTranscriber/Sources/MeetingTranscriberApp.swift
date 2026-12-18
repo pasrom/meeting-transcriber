@@ -316,6 +316,7 @@ struct MeetingTranscriberApp: App {
                 settings: appState.settings,
                 whisperKitEngine: appState.engines.whisperKit,
                 parakeetEngine: appState.engines.parakeetEngine,
+                cohereEngine: appState.engines.cohereEngine,
                 updateChecker: appState.updateChecker,
                 loginItem: loginItem,
                 notificationVisibility: appState.permissions.notificationVisibility,

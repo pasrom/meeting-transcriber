@@ -161,6 +161,19 @@
             XCTAssertEqual(try detection()["watchCustomApps"] as? [String], ["com.example.callapp", "com.example.other"])
         }
 
+        func test_snapshot_cohereSettingsAreMirroredAsStored() {
+            settings.transcriptionEngine = .cohere
+            settings.cohereModel = .full
+            settings.cohereLanguage = "sv"
+
+            let s = settings.rpcSettingsSnapshot()
+
+            XCTAssertEqual(s.transcription.engine, "cohere")
+            XCTAssertEqual(s.transcription.cohereModel, "full")
+            XCTAssertEqual(s.transcription.cohereModel, CohereModelVariant.full.rawValue)
+            XCTAssertEqual(s.transcription.cohereLanguage, "sv", "as stored, even when Cohere does not support it")
+        }
+
         // MARK: - Enum raw-value mapping is pinned
 
         func test_snapshot_enumRawValuesMatchSourceEnums() {
@@ -339,6 +352,7 @@
                 "recording.asymmetricSilenceWarningSeconds",
                 "transcription.engine", "transcription.whisperKitModel",
                 "transcription.whisperLanguage", "transcription.parakeetLanguage",
+                "transcription.cohereModel", "transcription.cohereLanguage",
                 "transcription.customVocabularyEnabled", "transcription.customVocabularyPath",
                 "transcription.unloadModelsWhenIdle",
                 "diarization.diarize", "diarization.mode", "diarization.numSpeakers",

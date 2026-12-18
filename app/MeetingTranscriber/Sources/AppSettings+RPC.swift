@@ -69,6 +69,8 @@
                 whisperKitModel: whisperKitModel,
                 whisperLanguage: whisperLanguage,
                 parakeetLanguage: parakeetLanguage,
+                cohereModel: cohereModel.rawValue,
+                cohereLanguage: cohereLanguage,
                 customVocabularyEnabled: customVocabularyEnabled,
                 customVocabularyPath: customVocabularyPath,
                 unloadModelsWhenIdle: unloadModelsWhenIdle,

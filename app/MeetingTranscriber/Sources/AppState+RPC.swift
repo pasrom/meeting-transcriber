@@ -454,6 +454,11 @@
                     customVocabularyPath: engines.parakeetEngine.customVocabularyPath,
                     modelState: String(describing: engines.parakeetEngine.modelState).lowercased(),
                 ),
+                cohere: .init(
+                    variant: engines.cohereEngine.variant.rawValue,
+                    language: engines.cohereEngine.language,
+                    modelState: String(describing: engines.cohereEngine.modelState).lowercased(),
+                ),
             )
         }
 

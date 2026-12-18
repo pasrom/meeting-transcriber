@@ -31,10 +31,15 @@ protocol TranscribingEngine: AnyObject {
     func detectLanguage(samples: [Float]) async throws -> CaptionLanguageDetection?
 
     func loadModel() async
+    /// Drops the model from memory; files on disk stay. A load in flight is
+    /// invalidated. Default: nothing to drop, for engines without a model.
+    func releaseModel()
     func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment]
 }
 
 extension TranscribingEngine {
+    func releaseModel() {}
+
     var supportsCaptionLanguageDetection: Bool {
         false
     }

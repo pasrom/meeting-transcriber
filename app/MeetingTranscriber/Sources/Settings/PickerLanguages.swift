@@ -1,4 +1,4 @@
-/// Picker entries for the WhisperKit and Parakeet language selectors.
+/// Picker entries for the WhisperKit, Parakeet and Cohere language selectors.
 /// Both include a leading `("", "Auto-detect")` sentinel when the engine
 /// supports nil-language inference. The lists are kept separate because the
 /// engines support different language sets (WhisperKit 99+, Parakeet 18)
@@ -64,5 +64,26 @@ enum PickerLanguages {
         ("be", "\u{0411}\u{0435}\u{043B}\u{0430}\u{0440}\u{0443}\u{0441}\u{043A}\u{0430}\u{044F}"),
         ("bg", "\u{0411}\u{044A}\u{043B}\u{0433}\u{0430}\u{0440}\u{0441}\u{043A}\u{0438}"),
         ("sr", "\u{0421}\u{0440}\u{043F}\u{0441}\u{043A}\u{0438}"),
+    ]
+
+    /// Cohere Transcribe 2.0 knows these 14 languages and nothing else
+    /// (`CohereAsrConfig.Language`); detection is the 2.0 models' own
+    /// `<|unklang|>` prompt.
+    static let cohere: [(code: String, label: String)] = [
+        ("", "Auto-detect"),
+        ("de", "Deutsch"),
+        ("en", "English"),
+        ("fr", "Fran\u{00E7}ais"),
+        ("es", "Espa\u{00F1}ol"),
+        ("it", "Italiano"),
+        ("nl", "Nederlands"),
+        ("pt", "Portugu\u{00EA}s"),
+        ("pl", "Polski"),
+        ("el", "\u{0395}\u{03BB}\u{03BB}\u{03B7}\u{03BD}\u{03B9}\u{03BA}\u{03AC}"),
+        ("ar", "\u{0627}\u{0644}\u{0639}\u{0631}\u{0628}\u{064A}\u{0629}"),
+        ("ja", "\u{65E5}\u{672C}\u{8A9E}"),
+        ("zh", "\u{4E2D}\u{6587}"),
+        ("ko", "\u{D55C}\u{AD6D}\u{C5B4}"),
+        ("vi", "Ti\u{1EBF}ng Vi\u{1EC7}t"),
     ]
 }

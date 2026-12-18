@@ -69,6 +69,26 @@
             )
         }
 
+        /// The engine's own values, after the controller's sync: the variant it
+        /// loads and the language it is told, nil for an unsupported stored code.
+        func test_snapshot_reflectsActiveEngine_cohere() throws {
+            settings.transcriptionEngine = .cohere
+            settings.cohereModel = .full
+            settings.cohereLanguage = "nl"
+            let state = try AppState(pipelineEnvironment: makeIsolatedPipelineEnvironment(), settings: settings)
+
+            var snapshot = state.rpcStateSnapshot()
+            XCTAssertEqual(snapshot.engines.active, .cohere)
+            XCTAssertEqual(snapshot.engines.cohere.variant, "full")
+            XCTAssertEqual(snapshot.engines.cohere.language, "nl")
+            XCTAssertEqual(snapshot.engines.cohere.modelState, "unloaded")
+
+            settings.cohereLanguage = "sv"
+            state.engines.syncEngineSettings()
+            snapshot = state.rpcStateSnapshot()
+            XCTAssertNil(snapshot.engines.cohere.language)
+        }
+
         func test_snapshot_exposesEngineModelStates() throws {
             let state = try AppState(pipelineEnvironment: makeIsolatedPipelineEnvironment(), settings: settings)
 
