@@ -17,14 +17,15 @@ runs:
     # KeychainHelper tests silent-fail. Re-assert per job; safe when both
     # legs run at once because every job writes the same value.
     #
-    # `set-keychain-settings -lut 36000` raises the auto-lock-on-idle
-    # timeout to 10 h. The default ~5 min fired mid-run on the Mini
-    # (sanitizer compile ~4 min + slower tests pushed read calls past
-    # the threshold), causing `SecItemCopyMatching` to silent-fail with
-    # `errSecAuthFailed` between two consecutive reads in
-    # `testOpenAIAPIKeyViaKeychainHelper`. Without `-l` the keychain
-    # also doesn't lock on system sleep, irrelevant inside a CI job
-    # but defensive.
+    # `set-keychain-settings` with no options turns auto-lock off. The
+    # default ~5 min idle lock fired mid-run on the Mini (sanitizer compile
+    # ~4 min + slower tests pushed read calls past it), so
+    # `SecItemCopyMatching` silent-failed with `errSecAuthFailed` between
+    # two consecutive reads in `testOpenAIAPIKeyViaKeychainHelper`. Any
+    # finite timeout also brings a password modal back on an idle Mini;
+    # the unlock-agent helper explains why and installs the login unlock
+    # (per job, because the runner account cannot be reached to re-run
+    # the setup script).
     #
     # The tests' test home does not change this: they keep the account's HOME,
     # through which the Security framework reads the default and search list
@@ -36,7 +37,8 @@ runs:
         security default-keychain -s "$MT_CI_KEYCHAIN"
         "$GITHUB_WORKSPACE/scripts/keychain-prepend.sh" "$MT_CI_KEYCHAIN"
         security unlock-keychain -p "" "$MT_CI_KEYCHAIN"
-        security set-keychain-settings -lut 36000 "$MT_CI_KEYCHAIN"
+        security set-keychain-settings "$MT_CI_KEYCHAIN"
+        "$GITHUB_WORKSPACE/scripts/ci-keychain-unlock-agent.sh" "$MT_CI_KEYCHAIN"
     # sanitizer-tests runs the full suite, ffmpeg-tier tests included, and
     # those fail rather than skip without ffmpeg (see setup-ffmpeg).
     - uses: ./.github/actions/setup-ffmpeg

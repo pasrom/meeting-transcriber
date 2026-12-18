@@ -234,6 +234,12 @@ else
 fi
 "$(dirname "$0")/keychain-prepend.sh" "$CI_KEYCHAIN"
 security default-keychain -s "$CI_KEYCHAIN"
+# No auto-lock, plus a login agent that unlocks it after a reboot (see the
+# helper for why a locked default keychain is a problem).
+security set-keychain-settings "$CI_KEYCHAIN"
+"$(dirname "$0")/ci-keychain-unlock-agent.sh" "$CI_KEYCHAIN" \
+    || fail "could not install the CI keychain unlock agent"
+log "Login agent installed to unlock the CI keychain at each login"
 
 # Spotlight must not index ~/Library/Keychains. Without this exclusion,
 # the first time `mds_stores` walks the directory macOS raises a modal
