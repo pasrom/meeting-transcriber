@@ -107,6 +107,37 @@ final class StandaloneCaptionsAppStateTests: XCTestCase {
         XCTAssertEqual(state.standaloneCaptions.failure, StandaloneCaptionsController.turnedOffMessage)
     }
 
+    /// The refusal and the turned-off reason name a state that a language with
+    /// captions ends, so they go away then, in Settings and the menu, without
+    /// starting captions again.
+    func testNoCaptionsReasonsClearWhenTheLanguageHasCaptionsAgain() async throws {
+        let state = try makeState()
+        let controller = state.standaloneCaptions
+        state.settings.transcriptionEngine = .cohere
+
+        state.settings.cohereLanguage = ""
+        controller.setEnabled(true)
+        XCTAssertEqual(controller.failure, StandaloneCaptionsController.unavailableMessage)
+        state.settings.cohereLanguage = "en"
+        await waitFor({ controller.failure == nil }, timeout: .seconds(2))
+        XCTAssertNil(controller.failure)
+        XCTAssertNil(state.standaloneCaptionsMenuItem.statusLine)
+        XCTAssertFalse(controller.isEnabled)
+
+        controller.setEnabled(true)
+        await controller.settled()
+        XCTAssertTrue(controller.isCapturing)
+        state.settings.cohereLanguage = ""
+        await waitFor({ controller.failure == StandaloneCaptionsController.turnedOffMessage }, timeout: .seconds(2))
+        await controller.settled()
+        state.settings.cohereLanguage = "en"
+        await waitFor({ controller.failure == nil }, timeout: .seconds(2))
+        await controller.settled()
+        XCTAssertNil(controller.failure)
+        XCTAssertFalse(controller.isEnabled)
+        XCTAssertFalse(controller.isCapturing)
+    }
+
     func testCapturingShowsInTheBadgeTheLabelAndTheOverlay() async throws {
         let state = try makeState()
         XCTAssertFalse(state.shouldShowLiveCaptions)

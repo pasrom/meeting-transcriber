@@ -42,7 +42,8 @@ final class StandaloneCaptionsController {
     private var awaitingFlush = false
     /// Counts flushes, so only the latest one clears `isFlushing`.
     private var flushCount = 0
-    /// Why the toggle went off on its own; cleared at the next toggle.
+    /// Why the toggle went off on its own or refused; cleared at the next toggle,
+    /// or when its cause (no app chosen, no captions) ends.
     private(set) var failure: String?
     /// Set when the capture has heard only zeros (grant hint, #524) or when the
     /// microphone gave up / entered raw-array mode.
@@ -474,6 +475,11 @@ final class StandaloneCaptionsController {
         return flush
     }
 
+    /// Drops `failure` when it is one of `messages`, whose cause has ended.
+    func clearFailure(ifAny messages: [String]) {
+        if let failure, messages.contains(failure) { self.failure = nil }
+    }
+
     func fail(_ message: String) {
         logger.error("Standalone live captions: \(message, privacy: .public)")
         failure = message
@@ -512,7 +518,7 @@ final class StandaloneCaptionsController {
             reconcile()
             return
         }
-        if failure == Self.noAppChosenMessage { failure = nil }
+        clearFailure(ifAny: [Self.noAppChosenMessage])
         if let active = activeCaptureInputs, active == currentCaptureInputs { return }
         restartIfCapturing()
     }
