@@ -30,13 +30,13 @@ on:
       # regex-style "one or more of the preceding char" quantifier, so a literal
       # `+` in a path never matches its file (`DebugRPCServer+UIPress.swift` was
       # silently unguarded). The `*` glob covers the `+…` suffix and all splits.
-      - 'app/MeetingTranscriber/Sources/DebugRPCServer*.swift'
-      - 'app/MeetingTranscriber/Sources/HTTPRequest.swift'
-      - 'app/MeetingTranscriber/Sources/HTTPResponse.swift'
+      - 'app/MeetingTranscriber/Sources/Automation/DebugRPCServer*.swift'
+      - 'app/MeetingTranscriber/Sources/Automation/HTTPRequest.swift'
+      - 'app/MeetingTranscriber/Sources/Automation/HTTPResponse.swift'
       # The injectors the /ui/* harness actuates through — as load-bearing for
       # this lane as the endpoints themselves, so a change to them must trigger it.
-      - 'app/MeetingTranscriber/Sources/KeyboardInjection.swift'
-      - 'app/MeetingTranscriber/Sources/MouseInjection.swift'
+      - 'app/MeetingTranscriber/Sources/Automation/KeyboardInjection.swift'
+      - 'app/MeetingTranscriber/Sources/Automation/MouseInjection.swift'
       # The Settings UI the lane drives. Omitting these was the lane's own blind
       # spot: a sidebar/identifier refactor is the likeliest thing to break it, and
       # without these globs such a PR merges unguarded and the breakage surfaces on
@@ -48,13 +48,13 @@ on:
     branches: [main]
     paths:
       # `*`, not a literal `+` (a GitHub filter-pattern quantifier — see above).
-      - 'app/MeetingTranscriber/Sources/DebugRPCServer*.swift'
-      - 'app/MeetingTranscriber/Sources/HTTPRequest.swift'
-      - 'app/MeetingTranscriber/Sources/HTTPResponse.swift'
+      - 'app/MeetingTranscriber/Sources/Automation/DebugRPCServer*.swift'
+      - 'app/MeetingTranscriber/Sources/Automation/HTTPRequest.swift'
+      - 'app/MeetingTranscriber/Sources/Automation/HTTPResponse.swift'
       # The injectors the /ui/* harness actuates through — as load-bearing for
       # this lane as the endpoints themselves, so a change to them must trigger it.
-      - 'app/MeetingTranscriber/Sources/KeyboardInjection.swift'
-      - 'app/MeetingTranscriber/Sources/MouseInjection.swift'
+      - 'app/MeetingTranscriber/Sources/Automation/KeyboardInjection.swift'
+      - 'app/MeetingTranscriber/Sources/Automation/MouseInjection.swift'
       # The Settings UI the lane drives. Omitting these was the lane's own blind
       # spot: a sidebar/identifier refactor is the likeliest thing to break it, and
       # without these globs such a PR merges unguarded and the breakage surfaces on
