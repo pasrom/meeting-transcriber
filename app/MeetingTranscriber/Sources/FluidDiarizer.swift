@@ -20,12 +20,17 @@ struct OfflineDiarizerTuning: Equatable {
     var minSegmentDurationSeconds: Double
     var excludeOverlap: Bool
 
-    /// Defaults matching FluidAudio's `Clustering.community` and `Embedding.community`.
+    /// Defaults matching FluidAudio's `Clustering.community` and `Embedding.community`,
+    /// except the minimum segment duration: 0 s instead of 1.0 s, so FluidAudio
+    /// no longer discards speaker turns shorter than 1 s from its result, which
+    /// keeps more overlapping speech. Embeddings do not change: FluidAudio
+    /// already requires about 2 s of a speaker's speech per 10 s window before
+    /// it embeds. Measurements are in docs/architecture/diarization.md.
     static let defaults = Self(
         clusterThreshold: 0.6,
         warmStartFa: 0.07,
         warmStartFb: 0.8,
-        minSegmentDurationSeconds: 1.0,
+        minSegmentDurationSeconds: 0.0,
         excludeOverlap: true,
     )
 

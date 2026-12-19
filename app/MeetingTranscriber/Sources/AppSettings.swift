@@ -677,13 +677,14 @@ final class AppSettings { // swiftlint:disable:this type_body_length
 
     // MARK: - Experimental: Diarization Tuning
 
-    /// Defaults mirroring `OfflineDiarizerConfig.Clustering.community` and `Embedding.community`.
+    /// Defaults mirroring `OfflineDiarizerConfig.Clustering.community` and `Embedding.community`,
+    /// except `minSegmentDurationSeconds` (see `OfflineDiarizerTuning.defaults`).
     /// Source of truth for both `resetDiarizerTuning()` and tests.
     enum DiarizerTuningDefaults {
         static let clusterThreshold: Double = 0.6
         static let warmStartFa: Double = 0.07
         static let warmStartFb: Double = 0.8
-        static let minSegmentDurationSeconds: Double = 1.0
+        static let minSegmentDurationSeconds: Double = 0.0
         static let excludeOverlap: Bool = true
     }
 
@@ -702,10 +703,16 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(warmStartFb, forKey: "diarizerWarmStartFb") }
     }
 
-    /// Skip embeddings for segments shorter than this duration (FluidAudio: embedding.minSegmentDurationSeconds).
+    /// Speaker turns shorter than this are discarded from the offline result
+    /// (FluidAudio: embedding.minSegmentDurationSeconds). Despite the name it
+    /// skips no embedding: FluidAudio embeds a speaker in a window only with at
+    /// least 20% of the window (about 2 s) of speech, and only above that does
+    /// this value pick whether overlapped frames are used for the embedding.
     var minSegmentDurationSeconds: Double {
-        didSet { defaults.set(minSegmentDurationSeconds, forKey: "diarizerMinSegmentDuration") }
+        didSet { defaults.set(minSegmentDurationSeconds, forKey: Self.minSegmentDurationKey) }
     }
+
+    static let minSegmentDurationKey = "diarizerMinSegmentDuration"
 
     /// Mask out frames where multiple speakers overlap during embedding extraction
     /// (FluidAudio: embedding.excludeOverlap).
@@ -713,7 +720,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(excludeOverlap, forKey: "diarizerExcludeOverlap") }
     }
 
-    /// Reset all 5 experimental diarization tuning knobs to their FluidAudio community defaults.
+    /// Reset all 5 experimental diarization tuning knobs to their defaults.
     func resetDiarizerTuning() {
         clusterThreshold = DiarizerTuningDefaults.clusterThreshold
         warmStartFa = DiarizerTuningDefaults.warmStartFa
@@ -1154,6 +1161,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         autoOpenSpeakerNaming = defaults.bool(forKey: "autoOpenSpeakerNaming", default: true)
         speakerRange = Self.loadSpeakerRange(from: defaults)
 
+        Self.migrateOldMinSegmentDurationDefault(in: defaults)
         let t = Self.loadDiarizerTuning(from: defaults)
         (clusterThreshold, warmStartFa, warmStartFb, minSegmentDurationSeconds, excludeOverlap) =
             (t.clusterThreshold, t.warmStartFa, t.warmStartFb, t.minSegmentDuration, t.excludeOverlap)
@@ -1277,6 +1285,21 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         let excludeOverlap: Bool
     }
 
+    /// The minimum segment duration defaulted to 1.0 s until it moved to 0.
+    /// Loading never stores it, but Reset to defaults stored 1.0, which looks
+    /// the same as a user picking 1.0. Once per installation a stored 1.0 is
+    /// taken for the old default and removed, so the user reads the current
+    /// default; any other value is kept. The marker keeps a 1.0 picked after
+    /// this from being removed on the next launch.
+    private static func migrateOldMinSegmentDurationDefault(in defaults: UserDefaults) {
+        let marker = "diarizerMinSegmentDurationDefaultMigrated"
+        guard !defaults.bool(forKey: marker) else { return }
+        if defaults.object(forKey: minSegmentDurationKey) as? Double == 1.0 {
+            defaults.removeObject(forKey: minSegmentDurationKey)
+        }
+        defaults.set(true, forKey: marker)
+    }
+
     private static func loadDiarizerTuning(from defaults: UserDefaults) -> LoadedDiarizerTuning {
         LoadedDiarizerTuning(
             clusterThreshold: defaults.object(forKey: "diarizerClusterThreshold") as? Double
@@ -1285,7 +1308,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
                 ?? DiarizerTuningDefaults.warmStartFa,
             warmStartFb: defaults.object(forKey: "diarizerWarmStartFb") as? Double
                 ?? DiarizerTuningDefaults.warmStartFb,
-            minSegmentDuration: defaults.object(forKey: "diarizerMinSegmentDuration") as? Double
+            minSegmentDuration: defaults.object(forKey: minSegmentDurationKey) as? Double
                 ?? DiarizerTuningDefaults.minSegmentDurationSeconds,
             excludeOverlap: defaults.bool(forKey: "diarizerExcludeOverlap", default: DiarizerTuningDefaults.excludeOverlap),
         )

@@ -489,7 +489,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.clusterThreshold, 0.6)
         XCTAssertEqual(settings.warmStartFa, 0.07)
         XCTAssertEqual(settings.warmStartFb, 0.8)
-        XCTAssertEqual(settings.minSegmentDurationSeconds, 1.0)
+        XCTAssertEqual(settings.minSegmentDurationSeconds, 0.0)
         XCTAssertTrue(settings.excludeOverlap)
         XCTAssertTrue(settings.diarizerTuningIsAllDefaults)
     }
@@ -532,7 +532,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.clusterThreshold, 0.6)
         XCTAssertEqual(settings.warmStartFa, 0.07)
         XCTAssertEqual(settings.warmStartFb, 0.8)
-        XCTAssertEqual(settings.minSegmentDurationSeconds, 1.0)
+        XCTAssertEqual(settings.minSegmentDurationSeconds, 0.0)
         XCTAssertTrue(settings.excludeOverlap)
         XCTAssertTrue(settings.diarizerTuningIsAllDefaults)
     }

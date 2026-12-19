@@ -4,23 +4,31 @@ import FluidAudio
 import XCTest
 
 /// Tests the `OfflineDiarizerTuning` struct and its `OfflineDiarizerConfig`
-/// projection. These verify defaults track FluidAudio's `community` configs
-/// and that the pure builder applies tuning without disturbing other knobs.
+/// projection. These verify the defaults track FluidAudio's `community`
+/// configs except where the app departs from them on purpose (minimum
+/// segment duration, segmentation step ratio), and that the pure builder
+/// applies tuning without disturbing other knobs.
 final class FluidDiarizerTuningTests: XCTestCase {
     // MARK: - Defaults
 
     func testTuningStructDefaults() {
         let tuning = OfflineDiarizerTuning.defaults
 
-        // Mirror FluidAudio's Clustering.community + Embedding.community.
+        // Mirror FluidAudio's Clustering.community + Embedding.community,
+        // except the minimum segment duration: 0 keeps speaker turns of any length.
         XCTAssertEqual(tuning.clusterThreshold, OfflineDiarizerConfig.Clustering.community.threshold)
         XCTAssertEqual(tuning.warmStartFa, OfflineDiarizerConfig.Clustering.community.warmStartFa)
         XCTAssertEqual(tuning.warmStartFb, OfflineDiarizerConfig.Clustering.community.warmStartFb)
-        XCTAssertEqual(
-            tuning.minSegmentDurationSeconds,
-            OfflineDiarizerConfig.Embedding.community.minSegmentDurationSeconds,
-        )
+        XCTAssertEqual(tuning.minSegmentDurationSeconds, 0.0)
         XCTAssertEqual(tuning.excludeOverlap, OfflineDiarizerConfig.Embedding.community.excludeOverlap)
+    }
+
+    /// The default tuning reaches FluidAudio as a 0 s minimum, which its
+    /// config validation accepts.
+    func testDefaultTuningPassesAZeroMinimumSegmentToFluidAudio() throws {
+        let config = FluidOfflineProcessor.makeConfig(tuning: .defaults, speakers: .auto)
+        XCTAssertEqual(config.embedding.minSegmentDurationSeconds, 0.0)
+        XCTAssertNoThrow(try config.validate())
     }
 
     // MARK: - apply(to:)
