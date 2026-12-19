@@ -182,6 +182,6 @@ final class NemotronAsrManagerTests: XCTestCase {
     private static func managerSource(file: StaticString = #filePath) -> URL {
         URL(fileURLWithPath: "\(file)")
             .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/NemotronAsrManager.swift")
+            .appendingPathComponent("Sources/Speech/NemotronAsrManager.swift")
     }
 }
