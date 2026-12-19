@@ -89,4 +89,4 @@ cd tools/mt-cli && swift build
 
 Loopback bind (`127.0.0.1` only) + Origin reject + bearer token. Two-layer
 defense against browser CSRF and cross-user access on shared Macs. See
-`app/MeetingTranscriber/Sources/DebugRPCServer.swift` for the threat model.
+`app/MeetingTranscriber/Sources/Automation/DebugRPCServer.swift` for the threat model.

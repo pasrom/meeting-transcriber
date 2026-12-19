@@ -164,10 +164,10 @@ git commit -m "feat(app): add LogRedaction with pseudonymized + redactedName hel
 Generalises the existing flag — same UserDefaults key reused so users keep their setting; new name reflects new scope.
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/AppSettings.swift:288-290, 363`
-- Modify: `app/MeetingTranscriber/Sources/AppState.swift:250, 308`
-- Modify: `app/MeetingTranscriber/Sources/WatchLoop.swift:54, 81, 94, 157, 265`
-- Modify: `app/MeetingTranscriber/Sources/Settings/AdvancedSettingsView.swift:59-65`
+- Modify: `app/MeetingTranscriber/Sources/Core/AppSettings.swift:288-290, 363`
+- Modify: `app/MeetingTranscriber/Sources/App/AppState.swift:250, 308`
+- Modify: `app/MeetingTranscriber/Sources/Pipeline/WatchLoop.swift:54, 81, 94, 157, 265`
+- Modify: `app/MeetingTranscriber/Sources/App/Settings/AdvancedSettingsView.swift:59-65`
 - Modify: `app/MeetingTranscriber/Tests/AppSettingsTests.swift` (any tests touching `audioDebugLogging`)
 
 **Step 1: Update test for new name + migration**
@@ -257,13 +257,13 @@ grep -rn "audioDebugLogging" app/MeetingTranscriber/Sources/ tools/audiotap/Sour
 Expected after edit: no matches in `Sources/` (legacy key only appears in the migration block in `AppSettings.swift`).
 
 Files to edit (use `Edit` tool, one occurrence at a time):
-- `app/MeetingTranscriber/Sources/AppState.swift:250` — `audioDebugLogging:` parameter label and value
-- `app/MeetingTranscriber/Sources/AppState.swift:308` — same
-- `app/MeetingTranscriber/Sources/WatchLoop.swift:54` — property
-- `app/MeetingTranscriber/Sources/WatchLoop.swift:81, 94` — init param + assignment
-- `app/MeetingTranscriber/Sources/WatchLoop.swift:157, 265` — call sites still pass `debugLogging:` to AudioCaptureSession (unchanged param name there) — *only rename the source, not the audiotap-side parameter*
+- `app/MeetingTranscriber/Sources/App/AppState.swift:250` — `audioDebugLogging:` parameter label and value
+- `app/MeetingTranscriber/Sources/App/AppState.swift:308` — same
+- `app/MeetingTranscriber/Sources/Pipeline/WatchLoop.swift:54` — property
+- `app/MeetingTranscriber/Sources/Pipeline/WatchLoop.swift:81, 94` — init param + assignment
+- `app/MeetingTranscriber/Sources/Pipeline/WatchLoop.swift:157, 265` — call sites still pass `debugLogging:` to AudioCaptureSession (unchanged param name there) — *only rename the source, not the audiotap-side parameter*
 
-In `app/MeetingTranscriber/Sources/Settings/AdvancedSettingsView.swift:59-65`:
+In `app/MeetingTranscriber/Sources/App/Settings/AdvancedSettingsView.swift:59-65`:
 
 ```swift
                 Toggle("Verbose Diagnostic Logging", isOn: $settings.verboseDiagnostics)
@@ -300,8 +300,8 @@ git commit -m "refactor(app): rename audioDebugLogging → verboseDiagnostics wi
 The pipeline runs transcription → diarization → protocol generation per job. Today the logs in each stage have no shared identifier. Add a UUID per job, log it at every stage entry/exit.
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/PipelineJob.swift`
-- Modify: `app/MeetingTranscriber/Sources/PipelineQueue.swift` (add `[\(job.shortID)]` prefix to existing log lines at stage boundaries — narrowed to ~5 spots, see Step 3)
+- Modify: `app/MeetingTranscriber/Sources/Pipeline/PipelineJob.swift`
+- Modify: `app/MeetingTranscriber/Sources/Pipeline/PipelineQueue.swift` (add `[\(job.shortID)]` prefix to existing log lines at stage boundaries — narrowed to ~5 spots, see Step 3)
 - Test: `app/MeetingTranscriber/Tests/PipelineJobTests.swift` (create if absent)
 
 **Step 1: Write the failing test**
@@ -344,7 +344,7 @@ Expected: missing-member error on `id` and `shortID`.
 
 **Step 3: Implement**
 
-In `app/MeetingTranscriber/Sources/PipelineJob.swift`, add:
+In `app/MeetingTranscriber/Sources/Pipeline/PipelineJob.swift`, add:
 
 ```swift
 struct PipelineJob: ... {  // existing properties unchanged
@@ -400,8 +400,8 @@ logger.info("[\(job.shortID, privacy: .public)] Transcription start")
 **Step 6: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/PipelineJob.swift \
-        app/MeetingTranscriber/Sources/PipelineQueue.swift \
+git add app/MeetingTranscriber/Sources/Pipeline/PipelineJob.swift \
+        app/MeetingTranscriber/Sources/Pipeline/PipelineQueue.swift \
         app/MeetingTranscriber/Tests/PipelineJobTests.swift
 git commit -m "feat(app): add per-PipelineJob UUID + shortID for log correlation"
 ```
@@ -497,7 +497,7 @@ git commit -m "feat(audiotap): translate tap-creation OSStatus to human-readable
 When transcription returns 0 segments, today the pipeline silently produces an empty protocol. Log a warning with input audio RMS so the cause is identifiable (silent input vs. ASR misconfiguration).
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/PipelineQueue.swift` (after the call site that runs transcription — find the line that calls `engine.transcribeSegments` or equivalent)
+- Modify: `app/MeetingTranscriber/Sources/Pipeline/PipelineQueue.swift` (after the call site that runs transcription — find the line that calls `engine.transcribeSegments` or equivalent)
 - Reuse existing RMS computation from `tools/audiotap/Sources/DebugRMSReporter.swift` if exposed; otherwise use a small inline helper.
 
 **Step 1: Add a public test helper for RMS-from-PCM-buffer**
@@ -556,7 +556,7 @@ log stream --predicate 'subsystem == "com.meetingtranscriber" && category == "Pi
 **Step 4: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/PipelineQueue.swift app/MeetingTranscriber/Sources/AudioMixer.swift app/MeetingTranscriber/Tests/AudioMixerTests.swift
+git add app/MeetingTranscriber/Sources/Pipeline/PipelineQueue.swift app/MeetingTranscriber/Sources/Audio/AudioMixer.swift app/MeetingTranscriber/Tests/AudioMixerTests.swift
 git commit -m "feat(app): log transcription summary + warn on empty result with input RMS"
 ```
 
@@ -565,7 +565,7 @@ git commit -m "feat(app): log transcription summary + warn on empty result with 
 ### Task 2.3: VAD round-trip validation log in `FluidVAD`
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/FluidVAD.swift:114-152` (around `extractSpeechSamples`)
+- Modify: `app/MeetingTranscriber/Sources/Speech/FluidVAD.swift:114-152` (around `extractSpeechSamples`)
 
 **Step 1: Manual verification only — no unit test**
 
@@ -606,7 +606,7 @@ cd app/MeetingTranscriber && swift build
 **Step 4: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/FluidVAD.swift
+git add app/MeetingTranscriber/Sources/Speech/FluidVAD.swift
 git commit -m "feat(app): log VAD trim summary + round-trip drift detection"
 ```
 
@@ -615,7 +615,7 @@ git commit -m "feat(app): log VAD trim summary + round-trip drift detection"
 ### Task 2.4: Mic-delay clamp logging in `AudioMixer`
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/AudioMixer.swift` (around `maxMicDelay` clamp, line ~29)
+- Modify: `app/MeetingTranscriber/Sources/Audio/AudioMixer.swift` (around `maxMicDelay` clamp, line ~29)
 
 **Step 1: Write a failing test**
 
@@ -668,7 +668,7 @@ cd app/MeetingTranscriber && swift test --filter AudioMixerDelayTests
 **Step 5: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/AudioMixer.swift app/MeetingTranscriber/Tests/AudioMixerDelayTests.swift
+git add app/MeetingTranscriber/Sources/Audio/AudioMixer.swift app/MeetingTranscriber/Tests/AudioMixerDelayTests.swift
 git commit -m "feat(app): warn when mic delay is clamped (likely device-switch artefact)"
 ```
 
@@ -677,8 +677,8 @@ git commit -m "feat(app): warn when mic delay is clamped (likely device-switch a
 ### Task 2.5: Log LLM errors in OpenAI + Claude CLI generators
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/OpenAIProtocolGenerator.swift:154`
-- Modify: `app/MeetingTranscriber/Sources/ClaudeCLIProtocolGenerator.swift:71` (and the silent declared-but-unused logger)
+- Modify: `app/MeetingTranscriber/Sources/ProtocolGen/OpenAIProtocolGenerator.swift:154`
+- Modify: `app/MeetingTranscriber/Sources/ProtocolGen/ClaudeCLIProtocolGenerator.swift:71` (and the silent declared-but-unused logger)
 
 **Step 1: Manual verification only**
 
@@ -726,7 +726,7 @@ cd app/MeetingTranscriber && swift build
 **Step 5: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/OpenAIProtocolGenerator.swift app/MeetingTranscriber/Sources/ClaudeCLIProtocolGenerator.swift
+git add app/MeetingTranscriber/Sources/ProtocolGen/OpenAIProtocolGenerator.swift app/MeetingTranscriber/Sources/ProtocolGen/ClaudeCLIProtocolGenerator.swift
 git commit -m "feat(app): log LLM generation errors and Claude CLI subprocess progress"
 ```
 
@@ -735,14 +735,14 @@ git commit -m "feat(app): log LLM generation errors and Claude CLI subprocess pr
 ### Task 2.6: Permission-denial logging in `Permissions` + `AXHelper`
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/Permissions.swift`
-- Modify: `app/MeetingTranscriber/Sources/AXHelper.swift`
+- Modify: `app/MeetingTranscriber/Sources/Pipeline/Permissions.swift`
+- Modify: `app/MeetingTranscriber/Sources/Detection/AXHelper.swift`
 
 **Step 1: Read both files first**
 
 ```bash
-cat app/MeetingTranscriber/Sources/Permissions.swift
-cat app/MeetingTranscriber/Sources/AXHelper.swift
+cat app/MeetingTranscriber/Sources/Pipeline/Permissions.swift
+cat app/MeetingTranscriber/Sources/Detection/AXHelper.swift
 ```
 
 (Adapt the snippets below to the actual function signatures.)
@@ -773,7 +773,7 @@ cd app/MeetingTranscriber && swift build
 **Step 4: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/Permissions.swift app/MeetingTranscriber/Sources/AXHelper.swift
+git add app/MeetingTranscriber/Sources/Pipeline/Permissions.swift app/MeetingTranscriber/Sources/Detection/AXHelper.swift
 git commit -m "feat(app): log permission and accessibility-API denials"
 ```
 
@@ -784,12 +784,12 @@ git commit -m "feat(app): log permission and accessibility-API denials"
 The Big One — logs top-2 candidates and which threshold check failed when a speaker is rejected. Uses `pseudonymized` from Task 1.1.
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/SpeakerMatcher.swift:176-182`
+- Modify: `app/MeetingTranscriber/Sources/Speech/SpeakerMatcher.swift:176-182`
 
 **Step 1: Read SpeakerMatcher first to understand the current matching code**
 
 ```bash
-sed -n '160,210p' app/MeetingTranscriber/Sources/SpeakerMatcher.swift
+sed -n '160,210p' app/MeetingTranscriber/Sources/Speech/SpeakerMatcher.swift
 ```
 
 **Step 2: Add forensic logs at the decision point**
@@ -825,7 +825,7 @@ cd app/MeetingTranscriber && swift build && swift test --filter SpeakerMatcher
 **Step 4: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/SpeakerMatcher.swift
+git add app/MeetingTranscriber/Sources/Speech/SpeakerMatcher.swift
 git commit -m "feat(app): log speaker-match decisions with pseudonymized names + reject reason"
 ```
 
@@ -836,7 +836,7 @@ git commit -m "feat(app): log speaker-match decisions with pseudonymized names +
 ### Task 3.1: `DiagnosticExporter.swift` reads `OSLogStore` and writes a redacted file
 
 **Files:**
-- Create: `app/MeetingTranscriber/Sources/DiagnosticExporter.swift`
+- Create: `app/MeetingTranscriber/Sources/Core/DiagnosticExporter.swift`
 - Test: `app/MeetingTranscriber/Tests/DiagnosticExporterTests.swift`
 
 **Step 1: Write a failing test for the header generator (pure function)**
@@ -869,7 +869,7 @@ cd app/MeetingTranscriber && swift test --filter DiagnosticExporterTests
 
 **Step 3: Implement**
 
-Create `app/MeetingTranscriber/Sources/DiagnosticExporter.swift`:
+Create `app/MeetingTranscriber/Sources/Core/DiagnosticExporter.swift`:
 
 ```swift
 import Foundation
@@ -939,7 +939,7 @@ Note: integration test of `export(to:)` can't be reliably written in unit tests 
 **Step 5: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/DiagnosticExporter.swift app/MeetingTranscriber/Tests/DiagnosticExporterTests.swift
+git add app/MeetingTranscriber/Sources/Core/DiagnosticExporter.swift app/MeetingTranscriber/Tests/DiagnosticExporterTests.swift
 git commit -m "feat(app): add DiagnosticExporter to write last-30-min OSLogStore entries"
 ```
 
@@ -948,7 +948,7 @@ git commit -m "feat(app): add DiagnosticExporter to write last-30-min OSLogStore
 ### Task 3.2: "Export Diagnostics" button in `AdvancedSettingsView`
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/Settings/AdvancedSettingsView.swift` (Diagnostics section)
+- Modify: `app/MeetingTranscriber/Sources/App/Settings/AdvancedSettingsView.swift` (Diagnostics section)
 
 **Step 1: Add the button + state**
 
@@ -1017,7 +1017,7 @@ private func exportDiagnostics() {
 **Step 3: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/Settings/AdvancedSettingsView.swift
+git add app/MeetingTranscriber/Sources/App/Settings/AdvancedSettingsView.swift
 git commit -m "feat(app): add Export Diagnostics button revealing log file in Finder"
 ```
 
@@ -1028,12 +1028,12 @@ git commit -m "feat(app): add Export Diagnostics button revealing log file in Fi
 ### Task 4.1: WhisperKitEngine NSLog → Logger
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/WhisperKitEngine.swift`
+- Modify: `app/MeetingTranscriber/Sources/Speech/WhisperKitEngine.swift`
 
 **Step 1: Find call sites**
 
 ```bash
-grep -n "NSLog" app/MeetingTranscriber/Sources/WhisperKitEngine.swift
+grep -n "NSLog" app/MeetingTranscriber/Sources/Speech/WhisperKitEngine.swift
 ```
 
 **Step 2: Add logger + replace each NSLog**
@@ -1055,7 +1055,7 @@ logger.error("...")  // for failures
 
 ```bash
 cd app/MeetingTranscriber && swift build
-git add app/MeetingTranscriber/Sources/WhisperKitEngine.swift
+git add app/MeetingTranscriber/Sources/Speech/WhisperKitEngine.swift
 git commit -m "chore(app): switch WhisperKitEngine from NSLog to os.Logger"
 ```
 
@@ -1081,16 +1081,16 @@ git commit -m "chore(app): switch Qwen3AsrEngine from NSLog to os.Logger"
 ### Task 4.3: NotificationManager print → Logger
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/NotificationManager.swift`
+- Modify: `app/MeetingTranscriber/Sources/App/NotificationManager.swift`
 
 ```bash
-grep -n "print(" app/MeetingTranscriber/Sources/NotificationManager.swift
+grep -n "print(" app/MeetingTranscriber/Sources/App/NotificationManager.swift
 ```
 
 Replace `print("...")` with `logger.warning("...")` or `logger.error("...")` based on context.
 
 ```bash
-git add app/MeetingTranscriber/Sources/NotificationManager.swift
+git add app/MeetingTranscriber/Sources/App/NotificationManager.swift
 git commit -m "chore(app): switch NotificationManager from print to os.Logger"
 ```
 
