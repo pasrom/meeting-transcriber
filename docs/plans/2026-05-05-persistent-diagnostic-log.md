@@ -33,7 +33,7 @@ git checkout -b feat/persistent-diagnostic-log origin/main
 ### Task 1.1: Define paths + cleanup policy as pure helpers
 
 **Files:**
-- Create: `app/MeetingTranscriber/Sources/PersistentDiagnosticLog.swift`
+- Create: `app/MeetingTranscriber/Sources/Core/PersistentDiagnosticLog.swift`
 - Test: `app/MeetingTranscriber/Tests/PersistentDiagnosticLogTests.swift`
 
 **Step 1: Write failing tests for pure helpers**
@@ -79,7 +79,7 @@ Expected: missing-symbol errors.
 
 **Step 3: Implement skeleton**
 
-Create `Sources/PersistentDiagnosticLog.swift`:
+Create `Sources/Core/PersistentDiagnosticLog.swift`:
 
 ```swift
 import Foundation
@@ -133,7 +133,7 @@ enum PersistentDiagnosticLog {
 **Step 5: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/PersistentDiagnosticLog.swift \
+git add app/MeetingTranscriber/Sources/Core/PersistentDiagnosticLog.swift \
         app/MeetingTranscriber/Tests/PersistentDiagnosticLogTests.swift
 git commit -m "feat(app): add PersistentDiagnosticLog path + cleanup policy helpers"
 ```
@@ -143,7 +143,7 @@ git commit -m "feat(app): add PersistentDiagnosticLog path + cleanup policy help
 ### Task 1.2: Cleanup of expired files
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/PersistentDiagnosticLog.swift`
+- Modify: `app/MeetingTranscriber/Sources/Core/PersistentDiagnosticLog.swift`
 - Test: `app/MeetingTranscriber/Tests/PersistentDiagnosticLogTests.swift`
 
 **Step 1: Failing test for cleanup**
@@ -203,7 +203,7 @@ static func cleanup(in directory: URL = logDirectory, retentionDays: Int = defau
 **Step 3: Test → pass + commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/PersistentDiagnosticLog.swift \
+git add app/MeetingTranscriber/Sources/Core/PersistentDiagnosticLog.swift \
         app/MeetingTranscriber/Tests/PersistentDiagnosticLogTests.swift
 git commit -m "feat(app): clean up persistent diagnostic logs older than 30 days"
 ```
@@ -213,7 +213,7 @@ git commit -m "feat(app): clean up persistent diagnostic logs older than 30 days
 ### Task 1.3: Background `log stream` subprocess management
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/PersistentDiagnosticLog.swift`
+- Modify: `app/MeetingTranscriber/Sources/Core/PersistentDiagnosticLog.swift`
 
 **Step 1: Manual verification only** — subprocess + live unified-log streaming can't be reliably unit-tested.
 
@@ -296,7 +296,7 @@ Manual: in `MeetingTranscriberApp.swift`, temporarily call `PersistentDiagnostic
 **Step 4: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/PersistentDiagnosticLog.swift
+git add app/MeetingTranscriber/Sources/Core/PersistentDiagnosticLog.swift
 git commit -m "feat(app): background log-stream subprocess writes to rotated file"
 ```
 
@@ -307,8 +307,8 @@ git commit -m "feat(app): background log-stream subprocess writes to rotated fil
 ### Task 2.1: Start streamer at launch, stop at shutdown
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/AppState.swift`
-- Modify: `app/MeetingTranscriber/Sources/MeetingTranscriberApp.swift` (cleanup hook)
+- Modify: `app/MeetingTranscriber/Sources/App/AppState.swift`
+- Modify: `app/MeetingTranscriber/Sources/App/MeetingTranscriberApp.swift` (cleanup hook)
 
 **Step 1: AppState owns the streamer**
 
@@ -361,8 +361,8 @@ In `MeetingTranscriberApp.swift`, observe `NSApplicationWillTerminate` (or `.sce
 **Step 4: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/AppState.swift \
-        app/MeetingTranscriber/Sources/MeetingTranscriberApp.swift
+git add app/MeetingTranscriber/Sources/App/AppState.swift \
+        app/MeetingTranscriber/Sources/App/MeetingTranscriberApp.swift
 git commit -m "feat(app): start/stop persistent log streamer with AppState lifecycle"
 ```
 
@@ -373,7 +373,7 @@ git commit -m "feat(app): start/stop persistent log streamer with AppState lifec
 ### Task 3.1: Read from persistent log when available
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/DiagnosticExporter.swift`
+- Modify: `app/MeetingTranscriber/Sources/Core/DiagnosticExporter.swift`
 - Test: `app/MeetingTranscriber/Tests/DiagnosticExporterTests.swift`
 
 **Step 1: Add a file-source path**
@@ -495,7 +495,7 @@ func test_exportFromFile_writesHeaderPlusLines() throws {
 **Step 4: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/DiagnosticExporter.swift \
+git add app/MeetingTranscriber/Sources/Core/DiagnosticExporter.swift \
         app/MeetingTranscriber/Tests/DiagnosticExporterTests.swift
 git commit -m "feat(app): DiagnosticExporter reads persistent file when available"
 ```
@@ -507,9 +507,9 @@ git commit -m "feat(app): DiagnosticExporter reads persistent file when availabl
 ### Task 4.1: `#if !APPSTORE` gates around subprocess code
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/PersistentDiagnosticLog.swift`
-- Modify: `app/MeetingTranscriber/Sources/AppState.swift`
-- Modify: `app/MeetingTranscriber/Sources/DiagnosticExporter.swift`
+- Modify: `app/MeetingTranscriber/Sources/Core/PersistentDiagnosticLog.swift`
+- Modify: `app/MeetingTranscriber/Sources/App/AppState.swift`
+- Modify: `app/MeetingTranscriber/Sources/Core/DiagnosticExporter.swift`
 
 **Step 1: Wrap subprocess sections**
 
@@ -540,7 +540,7 @@ git commit -m "build(app): gate persistent-log subprocess behind !APPSTORE"
 ### Task 5.1: "Open Diagnostic Logs Folder" button
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/Settings/AdvancedSettingsView.swift`
+- Modify: `app/MeetingTranscriber/Sources/App/Settings/AdvancedSettingsView.swift`
 
 A small UX win: a button next to "Export Diagnostics…" that reveals the persistent-log directory in Finder. Lets users browse historical logs without exporting a 30-min snapshot.
 
@@ -553,7 +553,7 @@ Button("Open Diagnostic Logs Folder") {
 Commit:
 
 ```bash
-git add app/MeetingTranscriber/Sources/Settings/AdvancedSettingsView.swift
+git add app/MeetingTranscriber/Sources/App/Settings/AdvancedSettingsView.swift
 git commit -m "feat(app): add 'Open Diagnostic Logs Folder' button in Advanced settings"
 ```
 

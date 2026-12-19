@@ -12,32 +12,32 @@
 ## Priority 1: Critical (Bugs, Security, Crash-Risiken)
 
 ### C1. Speaker naming continuation never resumed → pipeline hangs forever
-- **File:** `app/MeetingTranscriber/Sources/PipelineQueue.swift`, lines 57-61, 325
+- **File:** `app/MeetingTranscriber/Sources/Pipeline/PipelineQueue.swift`, lines 57-61, 325
 - **Problem:** If the speaker naming window is dismissed without calling `completeSpeakerNaming`, the `withCheckedContinuation` at line 325 is never resumed. The pipeline job hangs in `.diarizing` state indefinitely. No timeout or cancellation path exists.
 - **Fix:** Add a timeout around the continuation, or ensure `onDisappear` always calls `completeSpeakerNaming(result: .skipped)`. Use `withCheckedThrowingContinuation` and cancel if job is cancelled.
 
 ### C2. Stale index after `await` in `processNext()` — potential crash
-- **File:** `app/MeetingTranscriber/Sources/PipelineQueue.swift`, lines 171-301
+- **File:** `app/MeetingTranscriber/Sources/Pipeline/PipelineQueue.swift`, lines 171-301
 - **Problem:** `index` is captured for the `.waiting` job at line 171. After multiple `await` points (diarization calls), if any job is removed by the auto-removal timer, `index` could point to the wrong job or be out of bounds. The `participants` access on line 301 is the most concerning.
 - **Fix:** Copy all needed fields from `jobs[index]` into local variables before the first `await`, or use `jobs.first(where: { $0.id == jobID })` after await points.
 
 ### C3. `onDisappear` can double-resume continuation → crash
-- **File:** `app/MeetingTranscriber/Sources/SpeakerNamingView.swift`, lines 151-156
+- **File:** `app/MeetingTranscriber/Sources/App/SpeakerNamingView.swift`, lines 151-156
 - **Problem:** SwiftUI can call `onDisappear` before the Button action completes. If `onDisappear` fires before `completed = true` in the confirm button action, it sends `.skipped`, then the button action sends `.confirmed` — double-resuming `speakerNamingContinuation` crashes.
 - **Fix:** Use a single synchronized method for completion delivery, or have the parent close the window and remove the `onDisappear` fallback. Alternatively, use `@State private var result: SpeakerNamingResult?` and deliver only once.
 
 ### C4. Race condition in `loadModel()` — TOCTOU on `loadingTask`
-- **File:** `app/MeetingTranscriber/Sources/WhisperKitEngine.swift`, lines 43-83
+- **File:** `app/MeetingTranscriber/Sources/Speech/WhisperKitEngine.swift`, lines 43-83
 - **Problem:** `WhisperKitEngine` is `@Observable` but not `@MainActor`. The `loadingTask` check-and-set is not atomic. Two concurrent callers can both pass `if let existing = loadingTask` before either sets it, leading to two simultaneous loads.
 - **Fix:** Add `@MainActor` to `WhisperKitEngine` (all callers are already `@MainActor`).
 
 ### C5. `terminationHandler` set after process exit → permanent hang
-- **File:** `app/MeetingTranscriber/Sources/ProtocolGenerator.swift`, lines 148-152
+- **File:** `app/MeetingTranscriber/Sources/ProtocolGen/ProtocolGenerator.swift`, lines 148-152
 - **Problem:** `readStreamJSON` blocks until stdout EOF (line 140). By the time `withCheckedContinuation` sets `terminationHandler` at line 149, the process may have already exited. If `Process` doesn't retroactively fire the handler, the continuation never resumes.
 - **Fix:** Set `terminationHandler` before `process.run()`, or check `process.isRunning` after setting the handler (with a guard against double-resume).
 
 ### C6. stdin write can deadlock for large transcripts
-- **File:** `app/MeetingTranscriber/Sources/ProtocolGenerator.swift`, lines 136-137
+- **File:** `app/MeetingTranscriber/Sources/ProtocolGen/ProtocolGenerator.swift`, lines 136-137
 - **Problem:** `stdinPipe.fileHandleForWriting.write(promptData)` is synchronous. If the pipe buffer fills (64KB on macOS) and the process isn't reading, this deadlocks — stdout isn't being drained yet.
 - **Fix:** Move stdin write into a detached Task, or start reading stdout concurrently with writing stdin.
 
@@ -69,27 +69,27 @@
 ## Priority 2: Important (Code Quality, Edge Cases)
 
 ### I1. `readStreamJSON` blocks cooperative thread pool
-- **File:** `app/MeetingTranscriber/Sources/ProtocolGenerator.swift`, line 182
+- **File:** `app/MeetingTranscriber/Sources/ProtocolGen/ProtocolGenerator.swift`, line 182
 - **Problem:** `handle.availableData` is blocking synchronous. Inside an `async` function, this blocks a thread from Swift's cooperative pool. For 10-minute timeout, this holds a thread long.
 - **Fix:** Wrap in `Task.detached` or use `FileHandle.bytes.lines` (async sequence).
 
 ### I2. `onStateChange` closure → retain cycle
-- **File:** `app/MeetingTranscriber/Sources/MeetingTranscriberApp.swift`, lines 178-194
+- **File:** `app/MeetingTranscriber/Sources/App/MeetingTranscriberApp.swift`, lines 178-194
 - **Problem:** `onStateChange` closure captures `loop` strongly. `WatchLoop` owns `onStateChange` → retain cycle prevents deallocation.
 - **Fix:** Use `[weak loop]` in the capture list.
 
 ### I3. Duplicated audio processing logic
-- **File:** `app/MeetingTranscriber/Sources/DualSourceRecorder.swift`, lines 266-297
+- **File:** `app/MeetingTranscriber/Sources/Audio/DualSourceRecorder.swift`, lines 266-297
 - **Problem:** `stop()` manually performs mute masking, echo suppression, and delay alignment — same logic already in `AudioMixer.mix()`. If either copy is updated independently, they drift.
 - **Fix:** Call `AudioMixer.mix()` instead of duplicating.
 
 ### I4. Linear interpolation resampling → aliasing
-- **File:** `app/MeetingTranscriber/Sources/AudioMixer.swift`, lines 207-223
+- **File:** `app/MeetingTranscriber/Sources/Audio/AudioMixer.swift`, lines 207-223
 - **Problem:** Downsampling 48kHz→16kHz without anti-aliasing filter. Frequencies above 8kHz alias into output, potentially degrading WhisperKit transcription.
 - **Fix:** Use `AVAudioConverter` or apply low-pass filter with `vDSP` before decimation.
 
 ### I5. App audio accumulated in RAM without bound
-- **File:** `app/MeetingTranscriber/Sources/DualSourceRecorder.swift`, lines 28, 129
+- **File:** `app/MeetingTranscriber/Sources/Audio/DualSourceRecorder.swift`, lines 28, 129
 - **Problem:** All app audio in `appAudioFrames` array. 2h meeting at 48kHz stereo float32 = ~2.6 GB. Concatenation temporarily doubles memory.
 - **Fix:** Write app audio to temp file incrementally.
 
@@ -99,37 +99,37 @@
 - **Fix:** Install tap at requested rate (AVAudioEngine can convert) or use `AVAudioConverter`.
 
 ### I7. `CancellationError` treated as recording error
-- **File:** `app/MeetingTranscriber/Sources/WatchLoop.swift`, line 101
+- **File:** `app/MeetingTranscriber/Sources/Pipeline/WatchLoop.swift`, line 101
 - **Problem:** When `handleMeeting` throws `CancellationError`, it's logged as "Recording error" and sleeps 10s. Should break loop immediately.
 - **Fix:** Check `if error is CancellationError { return }` at top of catch block.
 
 ### I8. `FluidDiarizer.manager` force-unwrap after failed `prepareModels()`
-- **File:** `app/MeetingTranscriber/Sources/FluidDiarizer.swift`, lines 27, 33
+- **File:** `app/MeetingTranscriber/Sources/Speech/FluidDiarizer.swift`, lines 27, 33
 - **Problem:** If `prepareModels()` throws, `manager` is set but unprepared. Subsequent call skips re-init (because `manager != nil`) and uses unprepared manager.
 - **Fix:** Set `manager` only after `prepareModels()` succeeds.
 
 ### I9. WhisperKit model error state hidden
-- **File:** `app/MeetingTranscriber/Sources/SettingsView.swift`, lines 130-131
+- **File:** `app/MeetingTranscriber/Sources/App/SettingsView.swift`, lines 130-131
 - **Problem:** `default: EmptyView()` hides error state. If model loading fails, user sees nothing — no error, no retry button.
 - **Fix:** Add explicit `.error` case with error message and retry button.
 
 ### I10. Heavy I/O on main thread in speaker audio playback
-- **File:** `app/MeetingTranscriber/Sources/SpeakerNamingView.swift`, lines 225-271
+- **File:** `app/MeetingTranscriber/Sources/App/SpeakerNamingView.swift`, lines 225-271
 - **Problem:** `AudioMixer.loadWAVAsFloat32`, `AVAudioFile`, `saveWAV`, `AVAudioPlayer` — all synchronous file I/O on UI thread.
 - **Fix:** Wrap in `Task.detached`, switch to `@MainActor` only for `player?.play()`.
 
 ### I11. Non-atomic write in ParticipantReader
-- **File:** `app/MeetingTranscriber/Sources/ParticipantReader.swift`, lines 106-114
+- **File:** `app/MeetingTranscriber/Sources/Pipeline/ParticipantReader.swift`, lines 106-114
 - **Problem:** `removeItem` + `moveItem` is not atomic. Between the two, a reader could see no file.
 - **Fix:** Use `Data.write(to:options:.atomic)` directly (handles temp file internally).
 
 ### I12. Silent regex compilation failures in MeetingDetector
-- **File:** `app/MeetingTranscriber/Sources/MeetingDetector.swift`, line 54
+- **File:** `app/MeetingTranscriber/Sources/Detection/MeetingDetector.swift`, line 54
 - **Problem:** `compactMap { try? NSRegularExpression(pattern: $0) }` silently drops invalid patterns. A typo would silently break detection with no log.
 - **Fix:** Use `try!` for compile-time constants, or `assertionFailure` + log.
 
 ### I13. Hardcoded frame heights in SettingsView
-- **File:** `app/MeetingTranscriber/Sources/SettingsView.swift`, line 195
+- **File:** `app/MeetingTranscriber/Sources/App/SettingsView.swift`, line 195
 - **Problem:** `.frame(height: settings.diarize ? 610 : (settings.noMic ? 490 : 590))` — breaks with Dynamic Type, doesn't account for combined states.
 - **Fix:** Remove fixed height, use `.frame(width: 420)` and let Form size naturally.
 
@@ -168,7 +168,7 @@
 - **Fix:** Archive or delete.
 
 ### D5. KeychainHelper.swift — Dead code
-- **File:** `app/MeetingTranscriber/Sources/KeychainHelper.swift`
+- **File:** `app/MeetingTranscriber/Sources/Core/KeychainHelper.swift`
 - **Problem:** No production code references it. Only tests use it. HF tokens no longer needed.
 - **Fix:** Remove or document as test-only utility.
 
@@ -178,11 +178,11 @@
 - **Fix:** Add entries.
 
 ### D7. `chunkSize` computed but unused
-- **File:** `app/MeetingTranscriber/Sources/DualSourceRecorder.swift`, line 122
+- **File:** `app/MeetingTranscriber/Sources/Audio/DualSourceRecorder.swift`, line 122
 - **Fix:** Remove dead code.
 
 ### D8. `import Accelerate` unused
-- **File:** `app/MeetingTranscriber/Sources/AudioMixer.swift`, line 1
+- **File:** `app/MeetingTranscriber/Sources/Audio/AudioMixer.swift`, line 1
 - **Fix:** Remove (add back when vDSP is actually used).
 
 ### D9. audiotap listener block not correctly removed
@@ -195,15 +195,15 @@
 ## Priority 4: Nice-to-have (Optimizations, Future Improvements)
 
 ### N1. Scalar loops instead of vDSP in AudioMixer
-- **File:** `app/MeetingTranscriber/Sources/AudioMixer.swift`, lines 80-92
+- **File:** `app/MeetingTranscriber/Sources/Audio/AudioMixer.swift`, lines 80-92
 - **Fix:** Use `vDSP_vadd`/`vDSP_vsdiv` for better performance on large buffers.
 
 ### N2. Hallucination filter only catches consecutive identical segments
-- **File:** `app/MeetingTranscriber/Sources/WhisperKitEngine.swift`, lines 133-134
+- **File:** `app/MeetingTranscriber/Sources/Speech/WhisperKitEngine.swift`, lines 133-134
 - **Fix:** Add known-hallucination blocklist and sliding-window dedup.
 
 ### N3. DateFormatter created per call in ProtocolGenerator
-- **File:** `app/MeetingTranscriber/Sources/ProtocolGenerator.swift`, lines 284-286
+- **File:** `app/MeetingTranscriber/Sources/ProtocolGen/ProtocolGenerator.swift`, lines 284-286
 - **Fix:** Use `static let` cached formatter.
 
 ### N4. SPM dependencies use `from:` for pre-1.0 packages
@@ -215,11 +215,11 @@
 - **Fix:** Add more locale prefixes or match by AX identifier.
 
 ### N6. Non-injectable `UserDefaults.standard` in AppSettings
-- **File:** `app/MeetingTranscriber/Sources/AppSettings.swift`, line 3
+- **File:** `app/MeetingTranscriber/Sources/Core/AppSettings.swift`, line 3
 - **Fix:** Accept `UserDefaults` as init parameter for testability.
 
 ### N7. MeetingDetector not `@MainActor` annotated
-- **File:** `app/MeetingTranscriber/Sources/MeetingDetector.swift`, line 31
+- **File:** `app/MeetingTranscriber/Sources/Detection/MeetingDetector.swift`, line 31
 - **Fix:** Add `@MainActor` since it's only used from MainActor context.
 
 ---

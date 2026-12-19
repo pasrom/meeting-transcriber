@@ -47,7 +47,7 @@ Rule: test each behavior at the cheapest layer that can falsify it.
 5. **Snapshots** (dev-only, `XCTSkipIf(isCI)`): pixel truth; never CI-gated.
 
 **Identifiers:** add `.accessibilityIdentifier` on demand via the shared `A11yID`
-namespace (`Sources/A11yID.swift`) — the view modifier, the ViewInspector `find`, and
+namespace (`Sources/Core/A11yID.swift`) — the view modifier, the ViewInspector `find`, and
 the `/ui/press` allowlist all reference the constant so the compiler catches drift.
 Interaction tests locate by the `A11yID` constant, `Picker` and `Stepper`
 included. Both are findable by an identifier attached to the control itself, in

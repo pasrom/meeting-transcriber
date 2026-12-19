@@ -7,7 +7,11 @@ VERSION                    # App version (read by build scripts)
 app/MeetingTranscriber/    # Swift macOS menu-bar app (SPM)
   Package.swift            # WhisperKit + FluidAudio + AudioTapLib + CLocalVQE runtime deps;
                            #   ViewInspector + SnapshotTesting test deps
-  Sources/                 # @main app shell + AppState composition root wiring the concern
+  Sources/                 # One folder per layer, one target: Core, Audio, Speech, Detection,
+                           #   ProtocolGen, Pipeline, Automation, App. A file may use only the
+                           #   layers below its own; scripts/ci/layering-check enforces it in CI
+                           #   (graph and placement: docs/architecture-macos.md, Source layout).
+                           #   @main app shell + AppState composition root wiring the concern
                            #   controllers (engines, watching, pipeline, permissions, channel
                            #   health, live transcription, RPC). ASR engines: WhisperKitEngine
                            #   (99+ langs) + ParakeetEngine (25 EU langs, via FluidAudio) +
@@ -16,7 +20,7 @@ app/MeetingTranscriber/    # Swift macOS menu-bar app (SPM)
                            #   SpeakerMatcher. Recording: DualSourceRecorder (app audio + mic).
                            #   Post-processing: PipelineQueue (transcribe -> diarize -> protocol).
                            #   Live captions overlay + StreamingTranscriber. Settings UI
-                           #   (SettingsView + Settings/). Protocol generation:
+                           #   (SettingsView + App/Settings/). Protocol generation:
                            #   ClaudeCLIProtocolGenerator (#if !APPSTORE) / OpenAIProtocolGenerator,
                            #   with optional background export to Notion. DebugRPCServer + /v1
                            #   automation API (#if !APPSTORE).
@@ -91,6 +95,9 @@ gh workflow run quality-and-safety.yml -f run-sanitizer=true -f run-quality=fals
 
 # SwiftLint analyzer rules, as CI's analyze job runs them (clean build, slow)
 ./scripts/lint.sh --analyze
+
+# Which layer folder may use which (CI runs it in the lint job; under a second)
+scripts/ci/layering-check --summary
 
 # Pre-push parity check (release build — catches Sendable diagnostics
 # that debug-mode tolerates; flags App Store variant when --with-appstore)

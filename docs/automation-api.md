@@ -1164,7 +1164,7 @@ side.
 
 ## See also
 
-- `app/MeetingTranscriber/Sources/DebugRPCServer.swift` for the server, auth, and
+- `app/MeetingTranscriber/Sources/Automation/DebugRPCServer.swift` for the server, auth, and
   threat model, and `DebugRPCServer+V1.swift` for the `/v1` routing.
 - `tools/mt-cli/skill.md` for the inspection CLI.
 - `scripts/test_rpc.sh` for a live end-to-end smoketest.
