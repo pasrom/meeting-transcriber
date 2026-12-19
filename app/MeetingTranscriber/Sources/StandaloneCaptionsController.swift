@@ -196,20 +196,21 @@ final class StandaloneCaptionsController {
         )
     }
 
+    /// Why turning the toggle on is refused now, whatever the download consent.
+    /// Settings checks it first, so a refused Always changes no other setting.
+    var startRefusal: String? {
+        if isQuitting { return Self.quittingMessage }
+        if !captionsAvailable() { return Self.unavailableMessage }
+        if settings.standaloneCaptionsAppBundleIDOrNil == nil { return Self.noAppChosenMessage }
+        return nil
+    }
+
     /// The menu and Settings toggle. Only Settings asks before the first-use model
     /// download, so the menu refuses until it has been agreed to there.
     func setEnabled(_ enabled: Bool, downloadConsented: Bool = false) {
         failure = nil
-        if enabled, isQuitting {
-            failure = Self.quittingMessage
-            return
-        }
-        if enabled, !captionsAvailable() {
-            failure = Self.unavailableMessage
-            return
-        }
-        if enabled, settings.standaloneCaptionsAppBundleIDOrNil == nil {
-            failure = Self.noAppChosenMessage
+        if enabled, let refusal = startRefusal {
+            failure = refusal
             return
         }
         if enabled, !downloadConsented, needsModelDownload() {
