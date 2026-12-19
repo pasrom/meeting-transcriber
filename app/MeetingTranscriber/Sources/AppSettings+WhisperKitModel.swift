@@ -6,37 +6,6 @@ struct WhisperKitModelSelection: Equatable {
     let origin: WhisperKitModelOrigin
 }
 
-enum WhisperKitCustomModelValidation: Equatable {
-    case notConfigured
-    case invalidRepository
-    case invalidVariant
-    case repository(repoID: String, variant: String)
-    case folder(WhisperKitModelError)
-    case folderReady
-
-    var message: String {
-        switch self {
-        case .notConfigured:
-            "Enter a Hugging Face repository and variant, or choose a model folder. Until then the stock model is used."
-
-        case .invalidRepository:
-            "Repository must look like owner/name. Until then the stock model is used."
-
-        case .invalidVariant:
-            "Variant must be the name of one folder in the repository. Until then the stock model is used."
-
-        case let .repository(repoID, variant):
-            "Downloads \(variant) from \(repoID) on first use, then loads it offline."
-
-        case let .folder(problem):
-            problem.message
-
-        case .folderReady:
-            "Model folder contains a complete WhisperKit model."
-        }
-    }
-}
-
 /// Custom WhisperKit model: a variant from another Hugging Face repository, or a
 /// model folder on disk, used in place of the stock variants (for example a
 /// fine-tune for a dialect). The folder is handled like the custom vocabulary file:

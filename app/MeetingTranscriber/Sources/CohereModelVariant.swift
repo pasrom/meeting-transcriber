@@ -1,4 +1,3 @@
-import FluidAudio
 import Foundation
 
 /// The two Cohere Transcribe 2.0 checkpoints the app offers. Raw values are
@@ -11,13 +10,6 @@ import Foundation
 enum CohereModelVariant: String, CaseIterable, Codable {
     case nano
     case full
-
-    var model: CohereAsrConfig.Model {
-        switch self {
-        case .nano: .transcribe2Nano
-        case .full: .transcribe2
-        }
-    }
 
     var label: String {
         switch self {
