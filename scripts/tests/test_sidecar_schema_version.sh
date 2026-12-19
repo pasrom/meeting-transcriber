@@ -14,7 +14,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SIDECAR_SOURCE="$ROOT/app/MeetingTranscriber/Sources/RecordingSidecar.swift"
+SIDECAR_SOURCE="$ROOT/app/MeetingTranscriber/Sources/Audio/RecordingSidecar.swift"
 DRIVER="$ROOT/scripts/e2e-app.sh"
 PASSED=0
 

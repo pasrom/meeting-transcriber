@@ -136,7 +136,7 @@ install_bundled_licenses "$RESOURCES"
 
 # LocalVQE acoustic echo cancellation model.
 # Bundled rather than downloaded on first use; the reasoning is in the header of
-# app/MeetingTranscriber/Sources/LocalVQEModel.swift. Both variants get it: the
+# app/MeetingTranscriber/Sources/Audio/LocalVQEModel.swift. Both variants get it: the
 # model is a plain data file, so nothing here is sandbox-sensitive.
 #
 # The App Store bundle carries it ahead of any code that reads it, on purpose.
