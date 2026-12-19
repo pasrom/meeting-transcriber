@@ -1,0 +1,462 @@
+#!/usr/bin/env python3
+"""Fail when an app source file uses a layer its own layer may not use.
+
+The app is one SwiftPM target, but its sources are filed by layer under
+app/MeetingTranscriber/Sources/<Layer>/ so the target can later be cut into
+one module per layer. A module cut only works when every dependency points
+down the layer graph below; this check keeps it that way while the code is
+still one module, where the compiler cannot notice.
+
+Layers and what each may use (besides itself):
+
+    Core         nothing
+    Audio        Core
+    Speech       Core, Audio
+    Detection    Core
+    ProtocolGen  Core
+    Pipeline     Core, Audio, Speech, Detection, ProtocolGen
+    Automation   everything above except App
+    App          everything
+
+A file's layer is the first folder below Sources. A Swift file directly in
+Sources, or in a folder that is not a layer, is an error.
+
+Each layer may also import only some of the SwiftPM packages: Core and
+ProtocolGen none, Audio AudioTapLib and CLocalVQE, Detection AudioTapLib,
+Speech and everything above all of them. System frameworks are not limited.
+
+What counts as a dependency: a file names a type (class, struct, enum,
+protocol, actor, typealias) or a global function, constant or variable that
+another file declares at file scope and does not mark private or fileprivate.
+Every binding of a `let`/`var` counts (`let a = 0, b = 1`, `let (a, b) = ...`),
+and so does every declaration of a line split by `;` and an escaped name
+(`repeat`, which only an escaped use matches). Comments, string literals and
+extended regex literals (`#/.../#`) are skipped, string interpolations are not.
+
+A declaration is read from its first line only, so one split across lines (the
+keyword and the name on different lines, an attribute list spanning lines that
+ends in the declaration, a binding continued on the next line) is missed;
+SwiftFormat rarely lays code out that way, and the compiler enforces the layers
+once each one is its own module.
+
+File scope is read from indentation, not from counting braces: SwiftFormat
+indents this repository by four spaces and, with its default `--ifdef indent`,
+also indents the body of every `#if`. A declaration is at file scope when it
+starts at column 0, or four columns further in for each enclosing `#if` that
+itself sits at file scope. Counting braces would need a Swift lexer (a `{`
+inside a bare regex literal, an operator reference such as `reduce(0, /)`), and
+the lint job already fails on code SwiftFormat would reindent.
+
+This is static and approximate. It cannot see a member that an extension in
+another file adds to a type (a method called on an instance, a
+`Notification.Name` constant used as `.name`), so a clean run is necessary for
+a module cut but not sufficient; the compiler is the final judge once a layer
+is its own target.
+
+A name declared at file scope in more than one file (two `#if` branches, or
+overloads of one global function) counts as a dependency on every one of them,
+the file's own declaration included: without types the check cannot tell which
+overload a call picks, so a name that a forbidden layer also declares fails
+even when the call would resolve to the file's own overload. Rename one of
+them, or move it.
+
+A bare regex literal (`/.../`) is read as code, since telling it from division
+needs a Swift lexer. A name inside one counts as a use. A `"` inside one, or an
+escaped slash followed by `/`, hides the rest of its line; an escaped slash
+followed by `*` hides everything up to the next `*/`. The three bare literals
+in the tree at the time of writing hold none of these and no declared name;
+`#/.../#` avoids the question.
+
+Usage:
+    scripts/ci/layering-check [--sources DIR] [--summary]
+
+    --sources DIR  the sources folder (default: app/MeetingTranscriber/Sources
+                   below the repository root)
+    --summary      also print the file count per layer and the names each
+                   layer uses from each other layer
+
+Exit status: 0 clean, 1 an upward edge or a file without a layer, 2 usage.
+"""
+
+import argparse
+import collections
+import os
+import re
+import sys
+
+LAYERS = ["Core", "Audio", "Speech", "Detection", "ProtocolGen", "Pipeline", "Automation", "App"]
+ALLOWED = {
+    "Core": set(),
+    "Audio": {"Core"},
+    "Speech": {"Core", "Audio"},
+    "Detection": {"Core"},
+    "ProtocolGen": {"Core"},
+    "Pipeline": {"Core", "Audio", "Speech", "Detection", "ProtocolGen"},
+    "Automation": {"Core", "Audio", "Speech", "Detection", "ProtocolGen", "Pipeline"},
+    "App": set(LAYERS) - {"App"},
+}
+
+# The SwiftPM packages each layer may import. System frameworks are not
+# limited. Detection reads Core Audio process objects through AudioTapLib, so
+# it may import that package without depending on the Audio layer.
+_AUDIO = {"AudioTapLib", "CLocalVQE"}
+_ALL_PACKAGES = _AUDIO | {"WhisperKit", "FluidAudio"}
+PACKAGES = {
+    "Core": set(),
+    "Audio": _AUDIO,
+    "Speech": _ALL_PACKAGES,
+    "Detection": {"AudioTapLib"},
+    "ProtocolGen": set(),
+    "Pipeline": _ALL_PACKAGES,
+    "Automation": _ALL_PACKAGES,
+    "App": _ALL_PACKAGES,
+}
+
+
+def strip(src):
+    """Blank out comments, string literals and extended regex literals,
+    keeping string interpolations, indentation and line structure. Handles
+    nested block comments, multi-line and raw strings."""
+    out = []
+    n = len(src)
+
+    # Whether the block comment src[start:end] leads its source line: it
+    # opens and closes on that line, and only blanks and other such comments
+    # come before it there.
+    def leads_line(start, end):
+        if "\n" in src[start:end]:
+            return False
+        head = src[src.rfind("\n", 0, start) + 1 : start]
+        return not re.sub(r"/\*.*?\*/", "", head).strip()
+
+    # Code is copied through; a string literal is replaced by "" except for
+    # its interpolations, which are scanned as code up to their closing
+    # parenthesis.
+    def scan_code(i, stop_on_paren):
+        depth = 0
+        while i < n:
+            c = src[i]
+            if c == "/" and src.startswith("//", i):
+                j = src.find("\n", i)
+                i = n if j < 0 else j
+                continue
+            if c == "/" and src.startswith("/*", i):
+                start, level, i = i, 1, i + 2
+                while i < n and level:
+                    if src.startswith("/*", i):
+                        level, i = level + 1, i + 2
+                    elif src.startswith("*/", i):
+                        level, i = level - 1, i + 2
+                    else:
+                        if src[i] == "\n":
+                            out.append("\n")
+                        i += 1
+                # A one-line comment that leads its line takes the blanks
+                # after it along, so what follows keeps the comment's column.
+                # After a comment spanning lines, what follows keeps its own
+                # column.
+                if leads_line(start, i):
+                    while i < n and src[i] in " \t":
+                        i += 1
+                continue
+            if c == "#" or c == '"':
+                j = i
+                while j < n and src[j] == "#":
+                    j += 1
+                if j < n and src[j] == '"':
+                    i = scan_string(i, j - i)
+                    continue
+                if j > i and j < n and src[j] == "/":
+                    i = skip_regex(j + 1, "/" + "#" * (j - i))
+                    continue
+            if stop_on_paren:
+                if c == "(":
+                    depth += 1
+                elif c == ")":
+                    if depth == 0:
+                        out.append(" ")
+                        return i + 1
+                    depth -= 1
+            out.append(c)
+            i += 1
+        return i
+
+    # Skip an extended regex literal from just after its opening delimiter to
+    # past `close`; it may span lines, whose breaks are kept.
+    def skip_regex(i, close):
+        out.append('""')
+        while i < n:
+            if src[i] == "\\":
+                i += 2
+                continue
+            if src.startswith(close, i):
+                return i + len(close)
+            if src[i] == "\n":
+                out.append("\n")
+            i += 1
+        return i
+
+    def scan_string(i, hashes):
+        j = i + hashes
+        multi = src.startswith('"""', j)
+        quote = '"""' if multi else '"'
+        close = quote + "#" * hashes
+        escape = "\\" + "#" * hashes
+        i = j + len(quote)
+        out.append('""')
+        while i < n:
+            if src.startswith(close, i):
+                return i + len(close)
+            if src.startswith(escape, i):
+                k = i + len(escape)
+                if k < n and src[k] == "(":
+                    out.append(" ")
+                    i = scan_code(k + 1, True)
+                    continue
+                i = k + 1
+                continue
+            if src[i] == "\n":
+                out.append("\n")
+                if not multi:
+                    return i + 1
+            i += 1
+        return i
+
+    scan_code(0, False)
+    return "".join(out)
+
+
+ACCESS = r"(?:public|internal|private|fileprivate|package|open)"
+ATTRIBUTE = r"@\w+(?:\([^)]*\))?"
+MODIFIER = (r"(?:" + ACCESS + r"(?:\s*\(set\))?|final|indirect|nonisolated(?:\s*\(unsafe\))?|static|lazy|dynamic|"
+            + ATTRIBUTE + r")")
+DECL = re.compile(r"^\s*(?P<mods>(?:" + MODIFIER + r"\s+)*)(?P<kw>class|struct|enum|protocol|actor|typealias|func|let|var)\s+(?P<rest>.*)")
+TYPE_KEYWORDS = {"class", "struct", "enum", "protocol", "actor", "typealias"}
+# private or fileprivate, but not private(set), which only limits the setter.
+PRIVATE = re.compile(r"\b(?:private|fileprivate)\b(?!\s*\()")
+# A name, escaped in backticks (`repeat`) or not. A name declared escaped keeps
+# its backticks, so only an escaped use matches it, never the bare keyword.
+USE = re.compile(r"`[A-Za-z_]\w*`|\b[A-Za-z_]\w*\b")
+NAME = re.compile(r"(`?)([A-Za-z_]\w*)\1")
+IMPORT = re.compile(r"^\s*(?:(?:" + ATTRIBUTE + r"|" + ACCESS + r")\s+)*import\s+"
+                    r"(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(\w+)", re.M)
+
+
+def _split_top(text):
+    """Split at commas outside (), [], {} and generic argument lists. A `<`
+    right after a name opens a generic argument list (SwiftFormat puts blanks
+    around a less-than), a `>` closes one unless it is part of `->`."""
+    items, cur, depth, angles = [], [], 0, 0
+    for k, ch in enumerate(text):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth < 0:
+                break
+        elif ch == "<" and k and (text[k - 1].isalnum() or text[k - 1] in "_`"):
+            angles += 1
+        elif ch == ">" and angles and text[k - 1] != "-":
+            angles -= 1
+        elif ch == "," and depth == 0 and angles == 0:
+            items.append("".join(cur))
+            cur = []
+            continue
+        cur.append(ch)
+    items.append("".join(cur))
+    return items
+
+
+def _pattern(item):
+    """The binding pattern an item starts with, and the text after it:
+    `name` or a parenthesised tuple pattern, nested or not."""
+    item = item.lstrip()
+    if item.startswith("("):
+        depth = 0
+        for k, ch in enumerate(item):
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            if depth == 0:
+                return item[: k + 1], item[k + 1 :]
+        return item, ""
+    m = NAME.match(item)
+    return (m.group(0), item[m.end() :]) if m else (None, item)
+
+
+def binding_names(rest):
+    """The names a `let`/`var` binds, from the text after the keyword:
+    `a = 0, b = 1`, `(a, b) = ...` and `((a, b), c) = ...` alike. A comma
+    inside brackets or a generic argument list (`Dictionary<String, Int>()`)
+    does not start another binding, and a later item counts only when its
+    pattern ends there or is followed by `:` or `=`, which also covers a
+    generic list `_split_top` does not see (`Dictionary /* x */ <String,
+    Int>()`)."""
+    names = []
+    for index, item in enumerate(_split_top(rest)):
+        pattern, after = _pattern(item)
+        if pattern is None:
+            continue
+        if index and not re.match(r"\s*(?:[:=]|$)", after):
+            continue
+        names += [w for w in USE.findall(pattern) if w != "_"]
+    return names
+
+
+IF_DIRECTIVE = re.compile(r"#if\b")
+ENDIF_DIRECTIVE = re.compile(r"#endif\b")
+
+
+def _statements(body):
+    """Split a line at the `;`s outside (), [] and {}: `struct A {}; struct
+    B {}` declares both at the line's scope."""
+    parts, start, depth = [], 0, 0
+    for k, ch in enumerate(body):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == ";" and depth == 0:
+            parts.append(body[start:k])
+            start = k + 1
+    parts.append(body[start:])
+    return [p.strip() for p in parts if p.strip()]
+
+
+def file_scope_decls(stripped):
+    """Names declared at file scope and not private or fileprivate. File
+    scope is column 0 plus four columns per enclosing file-scope `#if`."""
+    types, values = [], []
+    # One entry per open `#if`: whether it sits at file scope.
+    ifs = []
+    for line in stripped.split("\n"):
+        body = line.lstrip()
+        if not body:
+            continue
+        column = len(line) - len(body)
+        scope = 4 * sum(ifs)
+        if IF_DIRECTIVE.match(body):
+            ifs.append(column == scope)
+            continue
+        if ENDIF_DIRECTIVE.match(body):
+            if ifs:
+                ifs.pop()
+            continue
+        if column != scope or body.startswith("#"):
+            continue
+        for statement in _statements(body):
+            m = DECL.match(statement)
+            if not m or PRIVATE.search(m.group("mods")):
+                continue
+            kw, rest = m.group("kw"), m.group("rest")
+            name = NAME.match(rest)
+            if kw in TYPE_KEYWORDS:
+                if name and name.group(2)[0].isupper():
+                    types.append(name.group(0))
+            elif kw == "func":
+                if name:
+                    values.append(name.group(0))
+            else:
+                values += binding_names(rest)
+    return types, values
+
+
+def load(sources):
+    files = {}
+    problems = []
+    for dirpath, dirnames, filenames in os.walk(sources):
+        dirnames.sort()
+        for fn in sorted(filenames):
+            if not fn.endswith(".swift"):
+                continue
+            path = os.path.join(dirpath, fn)
+            rel = os.path.relpath(path, sources)
+            head = rel.split(os.sep)[0]
+            layer = head if head in ALLOWED and os.sep in rel else None
+            if layer is None:
+                problems.append(f"{rel}: not in a layer folder (one of: {', '.join(LAYERS)})")
+                continue
+            with open(path, encoding="utf-8") as fh:
+                text = strip(fh.read())
+            types, values = file_scope_decls(text)
+            files[rel] = dict(layer=layer, text=text, types=types, values=values, imports=set(IMPORT.findall(text)))
+    return files, problems
+
+
+def analyse(files):
+    owners = collections.defaultdict(set)
+    for rel, f in files.items():
+        for name in f["types"] + f["values"]:
+            owners[name].add(rel)
+    # The file's own declarations are not subtracted: a name another file
+    # declares too (an overload, an `#if` twin) counts against that file.
+    refs = {}
+    for rel, f in files.items():
+        # An escaped use also names a bare declaration (`Later` for Later).
+        uses = set(USE.findall(f["text"]))
+        uses |= {u.strip("`") for u in uses}
+        refs[rel] = {
+            (name, other)
+            for name in uses
+            for other in owners.get(name, ())
+            if other != rel
+        }
+    return refs
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--sources")
+    parser.add_argument("--summary", action="store_true")
+    args = parser.parse_args()
+
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    sources = args.sources or os.path.join(root, "app", "MeetingTranscriber", "Sources")
+    if not os.path.isdir(sources):
+        print(f"layering-check: no sources folder at {sources}", file=sys.stderr)
+        return 2
+    files, problems = load(sources)
+    if not files and not problems:
+        print(f"layering-check: no Swift files below {sources}", file=sys.stderr)
+        return 2
+    refs = analyse(files)
+
+    violations = []
+    edges = collections.defaultdict(collections.Counter)
+    for rel in sorted(refs):
+        layer = files[rel]["layer"]
+        bad = []
+        for name, other in sorted(refs[rel]):
+            target = files[other]["layer"]
+            if target == layer:
+                continue
+            edges[(layer, target)][name] += 1
+            if target not in ALLOWED[layer]:
+                bad.append(f"{name} from {target} ({other})")
+        for package in sorted((files[rel]["imports"] & _ALL_PACKAGES) - PACKAGES[layer]):
+            bad.append(f"the package {package}")
+        if bad:
+            violations.append(f"{rel} ({layer}) uses " + ", ".join(bad))
+
+    if args.summary:
+        counts = collections.Counter(f["layer"] for f in files.values())
+        print("Files per layer: " + ", ".join(f"{l} {counts[l]}" for l in LAYERS))
+        print("Edges between layers (names used, most used first):")
+        for (a, b), c in sorted(edges.items(), key=lambda kv: (LAYERS.index(kv[0][0]), LAYERS.index(kv[0][1]))):
+            mark = "" if b in ALLOWED[a] else "  NOT ALLOWED"
+            top = ", ".join(f"{t} {k}" for t, k in c.most_common(6))
+            print(f"  {a} -> {b}: {len(c)} names{mark}  ({top})")
+
+    for p in problems:
+        print(f"error: {p}")
+    for v in violations:
+        print(f"error: {v}")
+    if problems or violations:
+        print(f"layering-check: {len(violations)} file(s) use what their layer may not, "
+              f"{len(problems)} file(s) without a layer ... FAIL. Allowed: "
+              + "; ".join(f"{l} uses {', '.join(sorted(ALLOWED[l], key=LAYERS.index)) or 'nothing'}" for l in LAYERS))
+        return 1
+    print(f"layering-check: {len(files)} files, each uses only the layers it may ... PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
