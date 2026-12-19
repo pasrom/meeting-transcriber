@@ -11,14 +11,17 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Standal
 /// stays under the 400-line type-body lint limit.
 @MainActor
 extension StandaloneCaptionsController {
-    /// Turns the toggle off when the engine and language stop having captions.
+    /// Turns the toggle off when the engine and language stop having captions,
+    /// and drops the reason once they have captions again, leaving the toggle off.
     func observeAvailability() {
         withObservationTracking {
             _ = captionsAvailable()
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                if self.isEnabled, !self.captionsAvailable() {
+                if self.captionsAvailable() {
+                    self.clearFailure(ifAny: [Self.unavailableMessage, Self.turnedOffMessage])
+                } else if self.isEnabled {
                     self.fail(Self.turnedOffMessage)
                     self.reconcile()
                 }
