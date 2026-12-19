@@ -75,7 +75,7 @@ final class AppPathsTests: XCTestCase {
     /// which folders it moves between. Read from the source: running it with
     /// the defaults would touch the user's own folders.
     func testTheMigrationDefaultsToTheLegacyAndTheIpcFolder() throws {
-        let source = try appSourceText("AppPaths.swift")
+        let source = try appSourceText("Core/AppPaths.swift")
         XCTAssertTrue(source.contains(
             "static func migrateIfNeeded(from legacyIpcDir: URL = legacyIpcDir, to ipcDir: URL = ipcDir)",
         ))
