@@ -1,28 +1,6 @@
 import Foundation
 import Observation
 
-/// Which capture source a caption came from. Distinct from the displayed
-/// speaker label — the channel identifies the audio source, the label is
-/// resolved live by matching the speech against the enrolled
-/// `speakers.json` registry (or falls back to `LiveCaptionsState.micLabel`
-/// / `.appLabel` when no match is confident enough). String raw values
-/// double as the RPC wire format — the
-/// `/state.liveCaptions.recentFinals[].channel` JSON field carries
-/// `"mic"` / `"app"` directly.
-enum LiveCaptionChannel: String, Hashable, Codable {
-    case mic
-    case app
-}
-
-/// A finalised utterance with its source channel and rendered speaker label.
-/// `speaker` starts as the channel-default fallback and can be replaced by
-/// the live match for this line. Later registry renames do not relabel it.
-struct LiveCaptionLine: Hashable, Codable {
-    let channel: LiveCaptionChannel
-    let text: String
-    let speaker: String
-}
-
 /// Observable state powering the live caption-bar overlay.
 ///
 /// Hypothesis is per-channel because mic and app audio can speak

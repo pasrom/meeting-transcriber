@@ -1,42 +1,10 @@
-// swiftlint:disable:this file_name - one file for the four template types (ID, name rules,
+// swiftlint:disable:this file_name - one file for the three template types (name rules,
 // store, migration), which change together; none of them is the file's single subject.
+// The ID they share is in ProtocolTemplateID.swift, because AppSettings stores one.
 import Foundation
 import os.log
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "ProtocolTemplates")
-
-/// Which meeting-notes template a job or the default setting names: the
-/// built-in prompt, or a Markdown file in the templates folder, by name.
-///
-/// Persisted as one string, `""` for the built-in and the name otherwise, in
-/// `AppSettings` and in the pipeline snapshot alike. A string rather than the
-/// synthesized enum encoding because every string decodes: a value this build
-/// does not know becomes a name that falls back to the built-in with a warning,
-/// where an unknown enum case would throw and drop the whole restored queue.
-enum ProtocolTemplateID: Hashable, Codable {
-    case builtIn
-    case file(name: String)
-
-    init(storedValue: String) {
-        self = storedValue.isEmpty ? .builtIn : .file(name: storedValue)
-    }
-
-    var storedValue: String {
-        switch self {
-        case .builtIn: ""
-        case let .file(name): name
-        }
-    }
-
-    init(from decoder: any Decoder) throws {
-        try self.init(storedValue: decoder.singleValueContainer().decode(String.self))
-    }
-
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(storedValue)
-    }
-}
 
 /// The rules for naming a new template. The name becomes the file name, so it
 /// must be one visible path component the store will list.
