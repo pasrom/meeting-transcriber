@@ -62,6 +62,51 @@ final class StandaloneCaptionsAppStateTests: XCTestCase {
         ) { _ in recorderStarted }
     }
 
+    /// Cohere has no re-transcribe hook, so standalone captions decide as a
+    /// recording does (`LiveCaptionsGate.strategy` on the same settings): every
+    /// Cohere language has a streaming caption model, auto-detect and an
+    /// unsupported stored code have none, and then they refuse to start, or stop
+    /// with a reason when the language changes to one of those while they run.
+    func testCohereStandaloneCaptionsDecideAsARecordingDoes() async throws {
+        let state = try makeState()
+        let settings = state.settings
+        settings.transcriptionEngine = .cohere
+        let codes = PickerLanguages.cohere.map(\.code) + ["xx"]
+        for code in codes {
+            settings.cohereLanguage = code
+            let recording = LiveCaptionsGate.strategy(
+                liveEnabled: true,
+                engineLanguage: settings.activeEngineLanguageOrNil,
+                engineSupportsLive: settings.transcriptionEngine.supportsLiveTranscription,
+            )
+            let expected: LiveCaptionsGate.Strategy =
+                code.isEmpty || code == "xx" ? .none : code == "en" ? .englishStreaming : .nemotronStreaming
+            XCTAssertEqual(recording, expected, code)
+            XCTAssertEqual(state.standaloneCaptions.captionsAvailable(), recording != .none, code)
+        }
+
+        settings.cohereLanguage = ""
+        state.standaloneCaptions.setEnabled(true)
+        await state.standaloneCaptions.settled()
+        XCTAssertFalse(state.standaloneCaptions.isEnabled)
+        XCTAssertFalse(state.standaloneCaptions.isCapturing)
+        XCTAssertEqual(state.standaloneCaptions.failure, StandaloneCaptionsController.unavailableMessage)
+
+        settings.cohereLanguage = "en"
+        state.standaloneCaptions.setEnabled(true)
+        await state.standaloneCaptions.settled()
+        XCTAssertTrue(state.standaloneCaptions.isCapturing)
+
+        settings.cohereLanguage = ""
+        for _ in 0 ..< 50 where state.standaloneCaptions.isEnabled {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        await state.standaloneCaptions.settled()
+        XCTAssertFalse(state.standaloneCaptions.isEnabled)
+        XCTAssertFalse(state.standaloneCaptions.isCapturing)
+        XCTAssertEqual(state.standaloneCaptions.failure, StandaloneCaptionsController.turnedOffMessage)
+    }
+
     func testCapturingShowsInTheBadgeTheLabelAndTheOverlay() async throws {
         let state = try makeState()
         XCTAssertFalse(state.shouldShowLiveCaptions)
