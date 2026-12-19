@@ -284,7 +284,9 @@ private struct TuningKnob {
         step: 0.1,
         format: "%.1f",
         suffix: "s",
-        help: "Skip embedding extraction for segments shorter than this duration. Larger values trade recall for stability.",
+        help: "Discard speaker turns shorter than this duration from the result. 0 s keeps short turns, "
+            + "which finds more overlapping speech. Speaker embeddings still need about 2 s of a speaker's "
+            + "speech in a 10 s window, whatever this is set to.",
     )
 }
 

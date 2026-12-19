@@ -371,6 +371,27 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         XCTAssertThrowsError(try body.find(text: "Experimental: Diarization Tuning"))
     }
 
+    /// The minimum segment duration defaults to 0, so the rendered row's
+    /// slider must reach 0 and write it to the setting, and its help must say
+    /// what the value does: it discards short speaker turns, it skips no
+    /// embedding.
+    func testMinSegmentDurationRowSaysWhatItDoesAndItsSliderReachesZero() throws {
+        let settings = makeSettings()
+        settings.diarize = true
+        settings.diarizerMode = .offline
+        settings.minSegmentDurationSeconds = 2.5
+        let body = try makeSpeakers(settings: settings).inspect()
+
+        let row = try body.find(text: "Min segment duration").find(ViewType.VStack.self, relation: .parent)
+        let help = try row.find(HelpBadge.self).actualView().text
+        XCTAssertTrue(help.contains("Discard speaker turns shorter than this duration"), help)
+        XCTAssertTrue(help.contains("0 s keeps short turns"), help)
+        XCTAssertFalse(help.localizedCaseInsensitiveContains("skip embedding"), help)
+
+        try row.find(ViewType.Slider.self).setValue(0)
+        XCTAssertEqual(settings.minSegmentDurationSeconds, 0)
+    }
+
     func testResetButtonDisabledWhenAllDefaults() {
         let settings = makeSettings()
         XCTAssertTrue(settings.diarizerTuningIsAllDefaults)
