@@ -41,8 +41,8 @@ on:
       # spot: a sidebar/identifier refactor is the likeliest thing to break it, and
       # without these globs such a PR merges unguarded and the breakage surfaces on
       # the nightly cron, where it misreads as macOS drift.
-      - 'app/MeetingTranscriber/Sources/SettingsView.swift'
-      - 'app/MeetingTranscriber/Sources/Settings/*.swift'
+      - 'app/MeetingTranscriber/Sources/App/SettingsView.swift'
+      - 'app/MeetingTranscriber/Sources/App/Settings/*.swift'
       - 'app/MeetingTranscriber/Sources/Core/A11yID.swift'
   push:
     branches: [main]
@@ -59,8 +59,8 @@ on:
       # spot: a sidebar/identifier refactor is the likeliest thing to break it, and
       # without these globs such a PR merges unguarded and the breakage surfaces on
       # the nightly cron, where it misreads as macOS drift.
-      - 'app/MeetingTranscriber/Sources/SettingsView.swift'
-      - 'app/MeetingTranscriber/Sources/Settings/*.swift'
+      - 'app/MeetingTranscriber/Sources/App/SettingsView.swift'
+      - 'app/MeetingTranscriber/Sources/App/Settings/*.swift'
       - 'app/MeetingTranscriber/Sources/Core/A11yID.swift'
       - 'scripts/e2e-settings-smoke.sh'
       - 'scripts/build_release.sh'

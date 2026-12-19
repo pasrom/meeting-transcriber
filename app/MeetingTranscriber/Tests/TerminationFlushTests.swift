@@ -206,7 +206,7 @@ final class TerminationFlushTests: XCTestCase {
     /// The app starts the streamer with the default folder, so the default is
     /// what puts the diagnostics where the export looks for them.
     func testTheStreamerDefaultsToTheDiagnosticsFolder() throws {
-        let source = try appSourceText("AppState.swift")
+        let source = try appSourceText("App/AppState.swift")
         XCTAssertTrue(source.contains(
             "func startPersistentLogStreamer(in directory: URL = PersistentDiagnosticLog.logDirectory)",
         ))
@@ -476,6 +476,6 @@ final class TerminationFlushTests: XCTestCase {
     private static func appSource(file: StaticString = #filePath) -> URL {
         URL(fileURLWithPath: "\(file)")
             .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/MeetingTranscriberApp.swift")
+            .appendingPathComponent("Sources/App/MeetingTranscriberApp.swift")
     }
 }
