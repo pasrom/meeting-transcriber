@@ -73,7 +73,7 @@ ignore:
   - "app/MeetingTranscriber/Sources/Assets.xcassets/**/*"
   # @main SwiftUI scene shell — NSOpenPanel / NSWorkspace bindings, no
   # mock-point, exercised end-to-end by e2e-app.yml (live recording).
-  - "app/MeetingTranscriber/Sources/MeetingTranscriberApp.swift"
+  - "app/MeetingTranscriber/Sources/App/MeetingTranscriberApp.swift"
   # AudioTapLib hardware-bound paths — exercised by e2e-app.yml (live
   # recording with BlackHole), not by xctest. The rest of `tools/audiotap/`
   # is covered by its own test suite and uploaded under the `audiotap` flag.
@@ -102,7 +102,7 @@ ignore:
   # LiveTranscriptionNemotronStreamingTests's build/fallback tests); this default
   # builder is the glue, exercised end-to-end by the gated NemotronFinishDriftTests
   # and live recording. `\\+` escapes the literal `+` in the filename.
-  - "app/MeetingTranscriber/Sources/LiveTranscriptionController\\+Nemotron.swift"
+  - "app/MeetingTranscriber/Sources/App/LiveTranscriptionController\\+Nemotron.swift"
   # Real-model seam implementations (NemotronAsrManager / FluidVADBoundaryDetector /
   # PartialCollector): wrap FluidAudio's Nemotron model + the Silero VAD, only
   # exercisable with the downloaded CoreML models (gated NemotronFinishDriftTests +
@@ -119,8 +119,8 @@ ignore:
   # is NSEvent global/local monitors, NSScreen frame checks, UserDefaults
   # position persistence, and a SwiftUI TimelineView body — none of which
   # has an xctest mock-point. Exercised end-to-end by e2e-live-captions.sh.
-  - "app/MeetingTranscriber/Sources/LiveCaptionsOverlay.swift"
-  - "app/MeetingTranscriber/Sources/LiveCaptionsWindowController.swift"
+  - "app/MeetingTranscriber/Sources/App/LiveCaptionsOverlay.swift"
+  - "app/MeetingTranscriber/Sources/App/LiveCaptionsWindowController.swift"
   # WeSpeaker post-hoc embedding extraction for Sortformer mode (Phase 1
   # of #165). Pulls a 150 MB CoreML model pair (pyannote_segmentation +
   # wespeaker_v2) the default xctest lane can't realistically download.

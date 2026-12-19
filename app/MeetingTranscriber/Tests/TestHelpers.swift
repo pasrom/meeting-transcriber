@@ -11,7 +11,8 @@ import XCTest
 /// The text of an app source file under `Sources/`, for the few properties
 /// only the source can show without touching the user's files: a default
 /// argument that names one of the app's own folders, or a call in an
-/// initialiser no test can build.
+/// initialiser no test can build. `name` is the path below `Sources/`, layer
+/// folder included (`Core/AppPaths.swift`).
 func appSourceText(_ name: String, file: StaticString = #filePath) throws -> String {
     let url = URL(fileURLWithPath: "\(file)")
         .deletingLastPathComponent().deletingLastPathComponent()

@@ -38,7 +38,7 @@
         /// file passed in reaches the server is pinned by `AppStateTests`.
         func testTheProductionServerPublishesToTheDataFolderFile() throws {
             XCTAssertEqual(DebugRPCServer.tokenFileURL, AppPaths.dataDir.appendingPathComponent(".rpc-token"))
-            let appState = try appSourceText("AppState.swift")
+            let appState = try appSourceText("App/AppState.swift")
             XCTAssertTrue(appState.contains("tokenFile: DebugRPCServer.tokenFileURL"))
         }
 

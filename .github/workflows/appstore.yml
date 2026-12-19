@@ -30,7 +30,7 @@ on:
       # so a PR that renames or moves it must prove the check still holds.
       - 'app/MeetingTranscriber/Sources/Core/AppPaths.swift'
       - 'app/MeetingTranscriber/Sources/Core/LivenessMarker.swift'
-      - 'app/MeetingTranscriber/Sources/AppLauncher.swift'
+      - 'app/MeetingTranscriber/Sources/App/AppLauncher.swift'
       # A model-pin bump edits only these and changes what the bundle
       # contains, so filtering on build_release.sh alone would let a
       # broken revision or checksum reach a release untested.
