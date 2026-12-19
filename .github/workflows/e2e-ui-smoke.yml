@@ -43,7 +43,7 @@ on:
       # the nightly cron, where it misreads as macOS drift.
       - 'app/MeetingTranscriber/Sources/SettingsView.swift'
       - 'app/MeetingTranscriber/Sources/Settings/*.swift'
-      - 'app/MeetingTranscriber/Sources/A11yID.swift'
+      - 'app/MeetingTranscriber/Sources/Core/A11yID.swift'
   push:
     branches: [main]
     paths:
@@ -61,7 +61,7 @@ on:
       # the nightly cron, where it misreads as macOS drift.
       - 'app/MeetingTranscriber/Sources/SettingsView.swift'
       - 'app/MeetingTranscriber/Sources/Settings/*.swift'
-      - 'app/MeetingTranscriber/Sources/A11yID.swift'
+      - 'app/MeetingTranscriber/Sources/Core/A11yID.swift'
       - 'scripts/e2e-settings-smoke.sh'
       - 'scripts/build_release.sh'
       # A model-pin bump edits only these and changes what the bundle
