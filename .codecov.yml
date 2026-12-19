@@ -108,7 +108,7 @@ ignore:
   # exercisable with the downloaded CoreML models (gated NemotronFinishDriftTests +
   # live recording). The session logic that drives them via the seam protocols is
   # unit-tested in NemotronStreamingCaptionSession.swift.
-  - "app/MeetingTranscriber/Sources/NemotronAsrManager.swift"
+  - "app/MeetingTranscriber/Sources/Speech/NemotronAsrManager.swift"
   # Thin installTap wrapper bridging the NSException to a throw. The bridging
   # shim itself is unit-tested (CExceptionCatcherTests); the installTap call is
   # hardware-bound (exercised by e2e-app.yml). `+` is a regex metachar — escape
@@ -133,7 +133,7 @@ ignore:
   # accidentally match `FluidDiarizerrSortformerEmbeddings.swift` etc.
   # and miss the real file. Backslash-escape with `\\+` to match the
   # literal `+`.
-  - "app/MeetingTranscriber/Sources/FluidDiarizer\\+SortformerEmbeddings.swift"
+  - "app/MeetingTranscriber/Sources/Speech/FluidDiarizer\\+SortformerEmbeddings.swift"
   # Nemotron 3 model load (HuggingFace download + CoreML load), only
   # exercisable with the ~200 MB CoreML model. Exercised by the Nemotron rows
   # of FluidDiarizerQualityTests and SortformerEmbeddingsE2ETests under
@@ -144,7 +144,7 @@ ignore:
   # only under RUN_QUALITY_TESTS=1: the stub cannot return a non-empty chunk
   # (FluidAudio's Nemotron3ChunkResult has no public initialiser), and the
   # embedding pass needs its own model download.
-  - "app/MeetingTranscriber/Sources/FluidDiarizer\\+NemotronModelLoad.swift"
+  - "app/MeetingTranscriber/Sources/Speech/FluidDiarizer\\+NemotronModelLoad.swift"
   # CLI-only / tools targets — separate test suites, not part of the app.
   - "tools/meeting-simulator/**/*"
   - "tools/mt-cli/**/*"
