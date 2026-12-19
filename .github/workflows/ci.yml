@@ -164,6 +164,12 @@ jobs:
         run: bash scripts/lint.sh --format-only
       - name: SwiftLint
         run: swiftlint lint --strict --reporter github-actions-logging
+      # The app's sources are filed by layer (Sources/<Layer>/) and a file may
+      # use only the layers below its own, so the one target can later be cut
+      # into modules. The layer graph and what the check can and cannot see
+      # are in the script's header.
+      - name: Layering check
+        run: scripts/ci/layering-check
       # Globbed, not enumerated: the list used to name two of the four files and
       # nobody noticed, and a script test nobody runs is indistinguishable from
       # no test at all. The naming pattern is therefore the contract — a
