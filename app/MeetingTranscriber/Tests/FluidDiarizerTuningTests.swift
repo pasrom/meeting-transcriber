@@ -87,6 +87,18 @@ final class FluidDiarizerTuningTests: XCTestCase {
         XCTAssertNil(config.clustering.maxSpeakers)
     }
 
+    /// The segmentation window advances by a tenth of its length, not
+    /// FluidAudio's fifth, on every speaker-range branch. The literal is
+    /// deliberate: a test against the app's own constant would stay green if
+    /// the constant reverted.
+    func testMakeConfigUsesAStepRatioOfOneTenth() {
+        let ranges: [SpeakerCountRange] = [.auto, .exactly(4), SpeakerCountRange(min: 2, max: 6)]
+        for range in ranges {
+            let config = FluidOfflineProcessor.makeConfig(tuning: .defaults, speakers: range)
+            XCTAssertEqual(config.segmentation.stepRatio, 0.1, "speakers \(range)")
+        }
+    }
+
     func testMakeConfigForcesExactSpeakerCount() {
         // Equal bounds force an exact count, see makeConfig.
         let config = FluidOfflineProcessor.makeConfig(tuning: .defaults, speakers: .exactly(4))

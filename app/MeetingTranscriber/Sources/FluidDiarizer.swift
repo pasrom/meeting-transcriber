@@ -478,11 +478,19 @@ struct FluidOfflineProcessor: OfflineDiarizationProcessing {
         self.prepareModels = prepareModels
     }
 
+    /// How far the segmentation window advances, as a fraction of its length.
+    /// FluidAudio's default is 0.2. At 0.1 every frame is seen by twice as many
+    /// overlapping windows, which mostly lowers speaker confusion in calls with
+    /// many speakers, and the segmentation work about doubles. Measurements are
+    /// in docs/architecture/diarization.md.
+    static let segmentationStepRatio = 0.1
+
     /// Build the `OfflineDiarizerConfig` from a tuning struct + speaker range.
     /// Pure helper so unit tests can verify the produced config without standing up
     /// the actual CoreML manager.
     static func makeConfig(tuning: OfflineDiarizerTuning, speakers: SpeakerCountRange) -> OfflineDiarizerConfig {
         var config = tuning.apply(to: OfflineDiarizerConfig())
+        config.segmentation.stepRatio = segmentationStepRatio
         if let n = speakers.exactCount {
             // Equal bounds force EXACTLY n through `numSpeakers`, which makes
             // FluidAudio re-cluster to n whenever detection differs from it.
