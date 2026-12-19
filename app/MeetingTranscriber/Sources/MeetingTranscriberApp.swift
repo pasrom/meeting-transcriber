@@ -6,9 +6,6 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Launch"
 
 extension Notification.Name {
     static let autoWatchStart = Notification.Name("autoWatchStart")
-    static let showSpeakerNaming = Notification.Name("showSpeakerNaming")
-    static let showSettings = Notification.Name("showSettings")
-    static let closeSettings = Notification.Name("closeSettings")
 }
 
 /// Renders the menu-bar icon and ticks the animation frame in its own
