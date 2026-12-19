@@ -80,15 +80,22 @@ struct CaptionModeSettings: View {
     }
 
     private func choose(_ newMode: CaptionMode) {
-        if newMode == .always, settings.standaloneCaptionsAppBundleIDOrNil == nil {
-            activeController?.setEnabled(true)
-            return
-        }
+        if refusesAlways(newMode) { return }
         if mode == .off, newMode != .off, needsModelConsent {
             pendingMode = newMode
         } else {
             apply(newMode)
         }
+    }
+
+    /// A refused Always leaves the mode as it was and shows why: turning on
+    /// During recordings as a side effect would skip the download question the
+    /// next time captions become available.
+    private func refusesAlways(_ newMode: CaptionMode) -> Bool {
+        guard newMode == .always else { return false }
+        guard settings.standaloneCaptionsAppBundleIDOrNil == nil || activeController?.startRefusal != nil else { return false }
+        activeController?.setEnabled(true)
+        return true
     }
 
     /// The consent, when needed, was given before this runs.

@@ -31,14 +31,14 @@ final class StandaloneCaptionsSettingsTests: XCTestCase {
         return settings
     }
 
-    private func makeController(_ settings: AppSettings) -> StandaloneCaptionsController {
+    private func makeController(_ settings: AppSettings, available: Bool = true) -> StandaloneCaptionsController {
         StandaloneCaptionsController(
             settings: settings,
             coordinator: LiveTranscriptionCoordinator(
                 captions: LiveCaptionsState(), liveEnabled: { false }, engineSupportsLive: { false }, verboseDiagnostics: { false },
             ),
             isRecording: { true },
-            captionsAvailable: { true },
+            captionsAvailable: { available },
             makeCaptureSession: { _ in throw RecorderError.unsupportedOS },
         )
     }
@@ -120,6 +120,25 @@ final class StandaloneCaptionsSettingsTests: XCTestCase {
         try select(.recordings, in: makeView(settings, controller: controller))
         XCTAssertTrue(settings.liveTranscriptionEnabled)
         XCTAssertFalse(controller.isEnabled)
+    }
+
+    /// Selecting Always while the engine and language have no captions (Cohere on
+    /// auto-detect) refuses as a missing app does: captions stay Off, so a later
+    /// language with captions cannot start the first model download unasked.
+    func testPickerRefusesAlwaysWithNoCaptionsAndLeavesCaptionsOff() throws {
+        for needsModelConsent in [false, true] {
+            let settings = AppSettings(defaults: defaults)
+            settings.liveTranscriptionEnabled = false
+            settings.standaloneCaptionsAppBundleID = "com.example.player"
+            let controller = makeController(settings, available: false)
+            let view = makeView(settings, controller: controller, needsModelConsent: needsModelConsent)
+
+            try select(.always, in: view)
+            XCTAssertFalse(settings.liveTranscriptionEnabled, "consent \(needsModelConsent)")
+            XCTAssertFalse(controller.isEnabled)
+            XCTAssertEqual(controller.failure, StandaloneCaptionsController.unavailableMessage)
+            XCTAssertNoThrow(try view.inspect().find(text: StandaloneCaptionsController.unavailableMessage))
+        }
     }
 
     func testSourcePickerOffersNoneInsteadOfAllSystemAudioAndWritesTheChosenApp() throws {
