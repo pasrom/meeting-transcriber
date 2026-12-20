@@ -1,7 +1,7 @@
 /// The state of the custom WhisperKit model fields, with the line Settings shows
 /// under them. Held by `AppSettings.whisperKitCustomModelValidation`, not
 /// persisted; computed by `refreshWhisperKitCustomModelValidation()` in
-/// `AppSettings+WhisperKitModel.swift`.
+/// `AppSettings+WhisperKitCustomModel.swift`.
 enum WhisperKitCustomModelValidation: Equatable {
     case notConfigured
     case invalidRepository
