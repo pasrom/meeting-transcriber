@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import Detection
 import Foundation
 import Observation
 import os.log

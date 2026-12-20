@@ -11,7 +11,7 @@ import Foundation
 /// prompting so a decline suppresses re-prompts for `cooldown` seconds instead
 /// of spamming. Value type with an injected `now` so it is deterministically
 /// testable (pattern: `WatchLoopEndPolicy`, `ManualRecordingMonitorPolicy`).
-struct BrowserConsentPolicy {
+package struct BrowserConsentPolicy {
     /// How long an explicit "no" suppresses the next question. Long, because
     /// the user answered: asking again while they are still in the same call
     /// is the behaviour that turns a working prompt into nagging.
@@ -25,7 +25,7 @@ struct BrowserConsentPolicy {
     /// Per-app instant until which prompting is suppressed after a decline.
     private var suppressedUntil: [String: Date] = [:]
 
-    enum Decision: Equatable {
+    package enum Decision: Equatable {
         /// No active suppression — prompt the user.
         case ask
         /// A recent decline still suppresses this app until the given instant.
@@ -35,7 +35,7 @@ struct BrowserConsentPolicy {
         case denied
     }
 
-    init(declineCooldown: TimeInterval = 600, expiryCooldown: TimeInterval = 60) {
+    package init(declineCooldown: TimeInterval = 600, expiryCooldown: TimeInterval = 60) {
         self.declineCooldown = declineCooldown
         self.expiryCooldown = expiryCooldown
     }
@@ -51,7 +51,7 @@ struct BrowserConsentPolicy {
     /// `ConsentDenyList`) while this policy is in-memory debounce state, and
     /// merging the two lifetimes would mean either persisting the cooldowns or
     /// losing the denials on relaunch.
-    func decision(app: String, now: Date, isDenied: Bool = false) -> Decision {
+    package func decision(app: String, now: Date, isDenied: Bool = false) -> Decision {
         // Checked first, and without consulting `now`: a denial is an answer
         // about the app, so no amount of elapsed time may revive the question.
         if isDenied { return .denied }
@@ -62,13 +62,13 @@ struct BrowserConsentPolicy {
     }
 
     /// Record an explicit refusal — suppress re-prompts for `declineCooldown`.
-    mutating func recordDecline(app: String, now: Date) {
+    package mutating func recordDecline(app: String, now: Date) {
         suppressedUntil[app] = now.addingTimeInterval(declineCooldown)
     }
 
     /// Record that nobody answered — suppress re-prompts for the much shorter
     /// `expiryCooldown`, since no one refused anything.
-    mutating func recordExpiry(app: String, now: Date) {
+    package mutating func recordExpiry(app: String, now: Date) {
         suppressedUntil[app] = now.addingTimeInterval(expiryCooldown)
     }
 }

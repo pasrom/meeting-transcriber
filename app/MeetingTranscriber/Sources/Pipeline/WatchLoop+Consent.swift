@@ -1,4 +1,5 @@
 import Core
+import Detection
 import Foundation
 import os.log
 

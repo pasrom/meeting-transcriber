@@ -21,7 +21,7 @@ import UserNotifications
 /// recording and accessibility, and warning the user with a notification would
 /// be self-defeating. Hence a Settings-side warning, decided here so the rule is
 /// testable without a notification centre.
-enum BrowserConsentReadiness: Equatable {
+package enum BrowserConsentReadiness: Equatable {
     /// Browser watching is off, so there is nothing to warn about even if
     /// notifications are denied.
     case disabled
@@ -42,7 +42,7 @@ enum BrowserConsentReadiness: Equatable {
     /// meetings tend to happen. The only partial failure of the set.
     case timeSensitiveOff
 
-    static func evaluate(
+    package static func evaluate(
         browserMeetingsEnabled: Bool,
         visibility: NotificationVisibility,
     ) -> Self {
@@ -74,7 +74,7 @@ enum BrowserConsentReadiness: Equatable {
     /// Headline for the Settings warning, or nil when there is nothing to say.
     /// Only the states that stop every browser meeting claim that outright: an
     /// overstated warning is one users learn to scroll past.
-    var headline: String? {
+    package var headline: String? {
         switch self {
         case .disabled, .ready: nil
         case .denied, .undetermined, .quiet, .bannersOff: "Browser meetings cannot be recorded."
@@ -85,7 +85,7 @@ enum BrowserConsentReadiness: Equatable {
     /// User-facing explanation, or nil when the prompt will be visible. Each
     /// case names the consequence (no recording) and not just the state,
     /// because "allow notifications" on its own reads as optional polish.
-    var warning: String? {
+    package var warning: String? {
         switch self {
         case .disabled, .ready:
             nil

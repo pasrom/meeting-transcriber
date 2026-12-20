@@ -11,11 +11,11 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "PowerAs
 /// assertions during calls. This detector reads those assertions via
 /// `IOPMCopyAssertionsByProcess()` — sandbox-safe, no entitlement needed.
 @Observable
-class PowerAssertionDetector: MeetingDetecting {
+package class PowerAssertionDetector: MeetingDetecting {
     /// Known meeting apps and their assertion keywords.
-    struct AssertionPattern {
-        let appName: String
-        let processNames: [String]
+    package struct AssertionPattern {
+        package let appName: String
+        package let processNames: [String]
         let keywords: [String]
         /// Display-sleep assertion *types* that count as an active call for this
         /// app even when the assertion name carries no keyword. Newer Zoom builds
@@ -124,7 +124,7 @@ class PowerAssertionDetector: MeetingDetecting {
         }
     }
 
-    static let defaultPatterns: [AssertionPattern] = [
+    package static let defaultPatterns: [AssertionPattern] = [
         AssertionPattern(
             appName: "Microsoft Teams",
             processNames: ["MSTeams", "Microsoft Teams", "Microsoft Teams WebView", "Microsoft Teams (work or school)"],
@@ -182,7 +182,7 @@ class PowerAssertionDetector: MeetingDetecting {
     /// toggles on — the default — this returns every pattern, i.e. unchanged
     /// behaviour; with an empty selection only the simulator remains, so no
     /// user-facing app auto-detects (the user opted them all out).
-    static func patterns(watching watchedAppNames: [String]) -> [AssertionPattern] {
+    package static func patterns(watching watchedAppNames: [String]) -> [AssertionPattern] {
         let watched = Set(watchedAppNames)
         return defaultPatterns.filter { pattern in
             pattern.appName == AppMeetingPattern.simulator.appName || watched.contains(pattern.appName)
@@ -220,14 +220,14 @@ class PowerAssertionDetector: MeetingDetecting {
     /// accumulated count and be detected late or not at all. A denied identity
     /// also cannot occupy the single consent slot or a poll's one returned
     /// meeting if it never confirms.
-    var isIdentityDenied: (String) -> Bool = { _ in false }
+    package var isIdentityDenied: (String) -> Bool = { _ in false }
 
     /// Compiled title matcher per watched app, so the window-title lookup
     /// classifies titles the same way `MeetingDetector` does (idle-tab titles
     /// skipped, meeting-pattern titles preferred).
     private let matchers: [String: MeetingTitleMatcher]
 
-    init(
+    package init(
         patterns: [AssertionPattern] = PowerAssertionDetector.defaultPatterns,
         confirmationCount: Int = 2,
     ) {
@@ -251,7 +251,7 @@ class PowerAssertionDetector: MeetingDetecting {
         }
     }
 
-    func checkOnce() -> DetectedMeeting? {
+    package func checkOnce() -> DetectedMeeting? {
         let assertions = assertionProvider()
         var hitsThisRound: Set<String> = []
         // Every identity whose assertion matched, including the ones skipped
@@ -392,11 +392,11 @@ class PowerAssertionDetector: MeetingDetecting {
         (candidate.identity.requiresRecordingConsent ? 1 : 0, candidate.key)
     }
 
-    func isMeetingActive(_ meeting: DetectedMeeting) -> Bool {
+    package func isMeetingActive(_ meeting: DetectedMeeting) -> Bool {
         assertionProvider().values.joined().contains { matchingPattern(of: $0, for: meeting) != nil }
     }
 
-    func activeCalls(_ meeting: DetectedMeeting) -> ActiveCalls {
+    package func activeCalls(_ meeting: DetectedMeeting) -> ActiveCalls {
         let identifiesCall = patterns.contains { pattern in
             pattern.assertionIdentifiesCall
                 && pattern.identifies(meetingAppName: meeting.pattern.appName, processName: meeting.ownerName)
@@ -433,7 +433,7 @@ class PowerAssertionDetector: MeetingDetecting {
         }
     }
 
-    func reset(appName: String? = nil) {
+    package func reset(appName: String? = nil) {
         consecutiveHits.removeAll()
         if let appName {
             cooldownUntil[appName] = Date().addingTimeInterval(cooldownDuration)

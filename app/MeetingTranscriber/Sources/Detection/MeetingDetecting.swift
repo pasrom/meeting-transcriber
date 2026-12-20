@@ -3,18 +3,18 @@ import CoreGraphics
 import Foundation
 
 /// Represents a detected active meeting.
-struct DetectedMeeting: Equatable {
-    let pattern: AppMeetingPattern
-    let windowTitle: String
-    let ownerName: String
-    let windowPID: pid_t
+package struct DetectedMeeting: Equatable {
+    package let pattern: AppMeetingPattern
+    package let windowTitle: String
+    package let ownerName: String
+    package let windowPID: pid_t
     let detectedAt: Date
     /// `.meeting` only when a meeting-window pattern vouches for `windowTitle`
     /// and no other window title matches it too. `.placeholder` for the
     /// detector's "<App> Call" stand-in, and for a real window title nothing
     /// vouches for: the matcher's fallback (any window of the app that is not
     /// idle) or one of several titles that all match.
-    let titleOrigin: MeetingTitleOrigin
+    package let titleOrigin: MeetingTitleOrigin
 
     init(
         pattern: AppMeetingPattern,
@@ -53,7 +53,7 @@ struct DetectedMeeting: Equatable {
 }
 
 /// What a detector knows about which call a meeting app is in.
-enum ActiveCalls: Equatable {
+package enum ActiveCalls: Equatable {
     /// The detector cannot tell one call of an app from the next.
     case unidentified
     /// IDs of the calls active right now; empty when the app is in none.
@@ -61,7 +61,7 @@ enum ActiveCalls: Equatable {
 }
 
 /// Protocol for meeting detection strategies.
-protocol MeetingDetecting {
+package protocol MeetingDetecting {
     /// Single poll: check for active meetings. Returns a meeting after confirmation threshold.
     func checkOnce() -> DetectedMeeting?
 
@@ -76,7 +76,7 @@ protocol MeetingDetecting {
     func reset(appName: String?)
 }
 
-extension MeetingDetecting {
+package extension MeetingDetecting {
     func activeCalls(_: DetectedMeeting) -> ActiveCalls {
         .unidentified
     }

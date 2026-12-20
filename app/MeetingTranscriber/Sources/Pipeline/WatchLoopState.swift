@@ -1,3 +1,4 @@
+import Detection
 import Foundation
 
 /// Value-type snapshot of `WatchLoop`'s five observable fields. The class

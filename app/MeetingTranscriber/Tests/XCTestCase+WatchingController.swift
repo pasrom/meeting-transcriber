@@ -1,4 +1,5 @@
 @testable import Core
+@testable import Detection
 import Foundation
 @testable import MeetingTranscriber
 import XCTest

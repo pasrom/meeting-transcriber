@@ -1,6 +1,7 @@
 @testable import Core
 
 // swiftlint:disable single_test_class
+@testable import Detection
 @testable import MeetingTranscriber
 import XCTest
 

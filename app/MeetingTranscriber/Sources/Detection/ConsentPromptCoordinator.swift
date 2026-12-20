@@ -12,7 +12,7 @@ import Foundation
 ///
 /// `@unchecked Sendable`: `pending`/`timeouts` are guarded by `lock`, since the
 /// notification delegate and the timeout task resolve from arbitrary queues.
-final class ConsentPromptCoordinator: @unchecked Sendable {
+package final class ConsentPromptCoordinator: @unchecked Sendable {
     private let lock = NSLock()
     private var pending: [String: CheckedContinuation<ConsentAnswer, Never>] = [:]
     private var timeouts: [String: Task<Void, Never>] = [:]
@@ -22,7 +22,7 @@ final class ConsentPromptCoordinator: @unchecked Sendable {
     /// controllable one (instant to force a timeout, or long to let a resolve win).
     private let sleep: @Sendable (TimeInterval) async -> Void
 
-    init(
+    package init(
         timeout: TimeInterval = 60,
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { seconds in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
@@ -37,7 +37,7 @@ final class ConsentPromptCoordinator: @unchecked Sendable {
     /// can't race ahead of registration). Resolves via `resolve(id:granted:)`
     /// or, if unanswered, `.expired` after the timeout — reported separately
     /// from a decline because the re-prompt cooldown treats them differently.
-    func awaitDecision(id: String, onParked: @Sendable () -> Void) async -> ConsentAnswer {
+    package func awaitDecision(id: String, onParked: @Sendable () -> Void) async -> ConsentAnswer {
         await withCheckedContinuation { (continuation: CheckedContinuation<ConsentAnswer, Never>) in
             let sleep = self.sleep
             let timeout = self.timeout
@@ -66,7 +66,7 @@ final class ConsentPromptCoordinator: @unchecked Sendable {
 
     /// The full form: a timeout resolves `.expired` through here, an answer
     /// through the `granted:` overload above.
-    func resolve(id: String, answer: ConsentAnswer) {
+    package func resolve(id: String, answer: ConsentAnswer) {
         lock.lock()
         let continuation = pending.removeValue(forKey: id)
         let timeoutTask = timeouts.removeValue(forKey: id)
@@ -82,7 +82,7 @@ final class ConsentPromptCoordinator: @unchecked Sendable {
     /// driver poll until a prompt actually parks. The drain happens under the
     /// lock so two racing callers can't double-resume the same continuation.
     @discardableResult
-    func resolvePending(granted: Bool) -> Bool {
+    package func resolvePending(granted: Bool) -> Bool {
         lock.lock()
         let continuations = Array(pending.values)
         let timeoutTasks = Array(timeouts.values)

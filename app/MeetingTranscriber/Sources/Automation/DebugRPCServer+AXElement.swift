@@ -3,6 +3,7 @@
     // (same gap AXHelper/Permissions guard).
     import AppKit
     @preconcurrency import ApplicationServices
+    import Detection
 
     /// Shared HIServices accessibility plumbing for the in-process `/ui/*`
     /// `/ui/*` endpoints. Reads the app's OWN accessibility tree
