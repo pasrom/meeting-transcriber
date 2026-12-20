@@ -16,7 +16,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "LegacyD
 /// Does nothing in the sandboxed App Store build, which cannot read another
 /// identifier's preferences. That variant has no installed base under the old
 /// identifier, so there is nothing to carry over.
-enum LegacyDefaultsMigration {
+package enum LegacyDefaultsMigration {
     /// What each current identifier was called before the rename.
     ///
     /// A table rather than one constant, because the release and dev builds
@@ -84,7 +84,7 @@ enum LegacyDefaultsMigration {
     /// dev build reads the old dev domain rather than the release user's.
     /// Tests pass it explicitly; outside an app bundle there is no identifier
     /// and nothing to migrate.
-    static func run(into defaults: UserDefaults, legacyDomain: String? = nil) {
+    package static func run(into defaults: UserDefaults, legacyDomain: String? = nil) {
         guard !defaults.bool(forKey: markerKey) else { return }
         guard let legacyDomain = legacyDomain
             ?? Bundle.main.bundleIdentifier.flatMap(self.legacyDomain(for:))

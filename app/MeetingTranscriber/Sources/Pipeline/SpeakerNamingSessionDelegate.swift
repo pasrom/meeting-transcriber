@@ -1,4 +1,5 @@
 import AudioTapLib
+import Core
 import Foundation
 
 /// Collaborator that `PipelineQueue` calls for whatever it still owns while the

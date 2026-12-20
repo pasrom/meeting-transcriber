@@ -1,4 +1,5 @@
 import AudioTapLib
+import Core
 import Foundation
 
 /// The diagnostics lines `ChannelHealthController` writes, built here as pure

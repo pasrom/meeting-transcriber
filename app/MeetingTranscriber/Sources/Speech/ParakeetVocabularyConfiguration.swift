@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Immutable identity of a Parakeet vocabulary configuration. The file revision

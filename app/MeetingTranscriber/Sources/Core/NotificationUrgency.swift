@@ -12,7 +12,7 @@ import UserNotifications
 /// The raw values are the names the diagnostics log uses. They are the case
 /// names, so a rename would change the log text; `NotificationManagerTests`
 /// pins them for that reason.
-enum NotificationUrgency: String {
+package enum NotificationUrgency: String {
     /// A banner the user reads whenever they get round to it. Suppressed by any
     /// Focus mode, which is right for anything without a deadline.
     case standard
@@ -32,7 +32,7 @@ enum NotificationUrgency: String {
     /// Store one is not, which is a packaging gap this type cannot close.
     case timeSensitive
 
-    var interruptionLevel: UNNotificationInterruptionLevel {
+    package var interruptionLevel: UNNotificationInterruptionLevel {
         switch self {
         case .standard: .active
         case .timeSensitive: .timeSensitive

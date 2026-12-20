@@ -1,3 +1,4 @@
+import Core
 import FluidAudio
 
 /// The FluidAudio checkpoint behind each variant, for `CohereEngine`. Apart

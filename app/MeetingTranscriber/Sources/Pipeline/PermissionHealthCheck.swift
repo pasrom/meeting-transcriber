@@ -4,6 +4,7 @@
 @preconcurrency import ApplicationServices
 import AudioTapLib
 @preconcurrency import AVFoundation
+import Core
 import CoreGraphics
 import os
 

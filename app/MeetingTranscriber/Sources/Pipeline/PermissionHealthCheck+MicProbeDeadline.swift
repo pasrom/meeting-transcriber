@@ -12,6 +12,7 @@
 // probe on the same number, in the async shape the probe needs.
 import AudioTapLib
 @preconcurrency import AVFoundation
+import Core
 import Foundation
 import os
 

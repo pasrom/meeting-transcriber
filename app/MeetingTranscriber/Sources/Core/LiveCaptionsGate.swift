@@ -17,9 +17,9 @@
 /// for engines without the re-transcribe hook. Auto-detect (nil language) and
 /// languages outside `LiveCaptionLanguages` use the engine-driven `.reTranscribe`
 /// fallback when supported, otherwise captions are off.
-enum LiveCaptionsGate {
+package enum LiveCaptionsGate {
     /// Which per-channel pipeline strategy to build, or none.
-    enum Strategy: Equatable {
+    package enum Strategy: Equatable {
         /// Low-latency streaming session via Nemotron multilingual (an explicitly
         /// configured, trained non-English language). FluidAudio auto-selects the Latin or
         /// full multilingual model variant from the language. Engine-independent.
@@ -44,7 +44,7 @@ enum LiveCaptionsGate {
     ///     (ISO 639-1, e.g. `de`/`en`), or `nil` for auto-detect.
     ///   - engineSupportsLive: whether the active engine implements the
     ///     in-memory `transcribeSamples` re-transcribe hook.
-    static func strategy(
+    package static func strategy(
         liveEnabled: Bool,
         engineLanguage: String?,
         engineSupportsLive: Bool,
@@ -58,7 +58,7 @@ enum LiveCaptionsGate {
     /// Whether live captions are available at all (any non-`none` strategy).
     /// Drives the coordinator's eligibility gate. Overlay-window visibility is
     /// `overlayVisible`, which ANDs this with recording + the overlay toggle.
-    static func captionsAvailable(
+    package static func captionsAvailable(
         liveEnabled: Bool,
         engineLanguage: String?,
         engineSupportsLive: Bool,
@@ -73,7 +73,7 @@ enum LiveCaptionsGate {
     /// Whether the click-through caption bar should be on screen. Calls
     /// `captionsAvailable` (pipeline gate unchanged), then ANDs recording and
     /// the overlay toggle; `overlayEnabled` never changes the backend `strategy`.
-    static func overlayVisible(
+    package static func overlayVisible(
         liveEnabled: Bool,
         engineLanguage: String?,
         engineSupportsLive: Bool,
@@ -89,7 +89,7 @@ enum LiveCaptionsGate {
 
     /// Whether a recording's captions pause: they run only while something shows
     /// them, the caption bar or the recording's live transcript file.
-    static func captionsPaused(overlayEnabled: Bool, transcriptFileOpen: Bool) -> Bool {
+    package static func captionsPaused(overlayEnabled: Bool, transcriptFileOpen: Bool) -> Bool {
         !overlayEnabled && !transcriptFileOpen
     }
 }

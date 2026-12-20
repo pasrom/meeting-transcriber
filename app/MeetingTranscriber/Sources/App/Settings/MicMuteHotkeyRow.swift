@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import SwiftUI
 
 /// Settings row that captures the shortcut toggling the mic mute during a recording.

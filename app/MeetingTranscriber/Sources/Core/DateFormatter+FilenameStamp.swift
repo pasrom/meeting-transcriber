@@ -1,6 +1,6 @@
 import Foundation
 
-extension DateFormatter {
+package extension DateFormatter {
     /// A `DateFormatter` with the given format, pinned to the Gregorian calendar
     /// and the POSIX locale. Filename stamps are the primary sort key for saved
     /// files, so they must not resolve `yyyy` in the user's regional calendar

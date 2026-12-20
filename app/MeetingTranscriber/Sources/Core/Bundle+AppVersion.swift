@@ -1,6 +1,6 @@
 import Foundation
 
-extension Bundle {
+package extension Bundle {
     /// `CFBundleShortVersionString` from `Info.plist`, or `"?"` if missing.
     /// Surfaced in Settings → About and stamped into diagnostic
     /// log exports for support context.

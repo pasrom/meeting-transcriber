@@ -1,4 +1,5 @@
 import AudioTapLib
+import Core
 
 /// The notification copy `ChannelHealthController` posts: title, body and
 /// Focus behaviour for each capture fault, and the body for a recording that

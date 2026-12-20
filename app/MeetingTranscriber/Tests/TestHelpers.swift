@@ -1,5 +1,6 @@
 import AppKit
 @preconcurrency import AVFoundation
+@testable import Core
 import enum FluidAudio.ASRError
 import Foundation
 @testable import MeetingTranscriber

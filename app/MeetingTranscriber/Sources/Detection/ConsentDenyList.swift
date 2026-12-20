@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Apps the user answered "Never for this app" about, so the browser-meeting

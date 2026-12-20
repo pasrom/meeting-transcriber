@@ -1,3 +1,4 @@
+import Core
 import SwiftUI
 
 /// Connection picker with Add, Delete and Rename buttons at the top of the

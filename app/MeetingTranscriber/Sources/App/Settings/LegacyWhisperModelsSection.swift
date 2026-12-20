@@ -1,3 +1,4 @@
+import Core
 import SwiftUI
 
 /// The Storage section of the Transcription settings: WhisperKit models earlier

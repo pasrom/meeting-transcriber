@@ -1,5 +1,7 @@
 // `@preconcurrency import ScreenCaptureKit`: SCShareableContent isn't
 // Sendable on macos-26 SDK; call sites are @MainActor so it's safe.
+import Core
+
 #if !APPSTORE
     import AppKit
     import Foundation

@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import Core
 import os.log
 import SwiftUI
 
@@ -40,15 +41,16 @@ extension GlobalHotkey {
         if modifiers.contains(.option) { carbon |= UInt32(optionKey); name += "⌥" }
         if modifiers.contains(.shift) { carbon |= UInt32(shiftKey); name += "⇧" }
         if modifiers.contains(.command) { carbon |= UInt32(cmdKey); name += "⌘" }
-        self.keyCode = UInt32(keyCode)
-        self.carbonModifiers = carbon
         // Uppercasing can lengthen ("ß" to "SS"); the last character names the key.
         let upper = characters.uppercased()
         if let index = Self.functionKeyCodes.firstIndex(of: UInt32(keyCode)) {
-            self.displayName = name + "F\(index + 1)"
+            name += "F\(index + 1)"
         } else {
-            self.displayName = name + (upper.count == 1 ? upper : characters)
+            name += upper.count == 1 ? upper : characters
         }
+        // Through the stored init: the stored properties are declared in
+        // another module, which an initializer here may not assign directly.
+        self.init(keyCode: UInt32(keyCode), carbonModifiers: carbon, displayName: name)
     }
 }
 

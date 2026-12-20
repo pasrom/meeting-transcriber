@@ -1,3 +1,5 @@
+import Core
+
 // Where a recording goes once it has stopped: the pipeline queue, or the
 // record-only output folder. Split out of `WatchLoop.swift` to keep that file
 // under the line cap; nothing here touches the loop's private state.

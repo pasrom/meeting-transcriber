@@ -1,6 +1,7 @@
 // Where the caption bar is placed each time it is shown or resized. Pure,
 // over plain rects, so every case can be pinned without a display.
 import AppKit
+import Core
 
 /// One attached screen as the caption bar's placement sees it: the whole
 /// frame decides which screen a bar belongs to, the visible frame (without

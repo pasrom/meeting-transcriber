@@ -4,7 +4,7 @@ import os.log
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "TerminologyRules")
 
 /// What Settings reports about the terminology rules the next job will apply.
-enum TerminologyRulesStatus: Equatable {
+package enum TerminologyRulesStatus: Equatable {
     /// Rules parsed from the text area or from a readable rules file.
     case rules(TerminologyNormalizer.Diagnostics)
     /// A rules file is selected but cannot be read, is not a regular file or
@@ -12,7 +12,7 @@ enum TerminologyRulesStatus: Equatable {
     /// can explain afterwards.
     case fileUnavailable
 
-    var message: String {
+    package var message: String {
         switch self {
         case let .rules(diagnostics): diagnostics.message
         case .fileUnavailable: "Terminology rules file cannot be read. No rules are applied."
@@ -31,7 +31,7 @@ enum TerminologyRulesFileLoad: Equatable {
 /// for rules maintained outside the app. Selection and bookmark mirror the
 /// custom vocabulary file; the text area stays the source while no file is
 /// selected.
-extension AppSettings {
+package extension AppSettings {
     var usesTerminologyRulesFile: Bool {
         !terminologyRulesFilePath.isEmpty
     }
@@ -41,7 +41,7 @@ extension AppSettings {
     /// and a bookmarked selection never falls back to its display path, which
     /// has no sandbox grant. Writes nothing; a stale bookmark is repaired once
     /// at launch by `repairStaleBookmarks()`.
-    var terminologyRulesFile: URL? {
+    internal var terminologyRulesFile: URL? {
         VocabularyFileAccess.resolve(
             path: terminologyRulesFilePath,
             bookmark: terminologyRulesFileBookmark,
@@ -64,11 +64,11 @@ extension AppSettings {
         refreshTerminologyRulesValidation()
     }
 
-    func clearTerminologyRulesFile() {
+    internal func clearTerminologyRulesFile() {
         setTerminologyRulesFilePath("")
     }
 
-    func repairStaleTerminologyRulesFileBookmark() {
+    internal func repairStaleTerminologyRulesFileBookmark() {
         guard let bookmark = terminologyRulesFileBookmark,
               let repaired = VocabularyFileAccess.refreshedStaleBookmark(
                   bookmark,
@@ -119,7 +119,7 @@ extension AppSettings {
     /// first, since `resourceValues` and `attributesOfItem` both describe the
     /// link itself. The limit is applied to what was read, not to a size taken
     /// earlier, so it also holds for a file growing during the read.
-    static func readTerminologyRulesFile(at url: URL) -> TerminologyRulesFileLoad {
+    internal static func readTerminologyRulesFile(at url: URL) -> TerminologyRulesFileLoad {
         let target = url.resolvingSymlinksInPath()
         guard (try? target.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
               let handle = try? FileHandle(forReadingFrom: target)

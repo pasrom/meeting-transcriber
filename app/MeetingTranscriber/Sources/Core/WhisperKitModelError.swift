@@ -3,7 +3,7 @@ import Foundation
 /// Why a custom model cannot be loaded, worded for the user. None of the
 /// messages carries a path: they are shown in Settings and in a failed job's
 /// error text, and a path would carry the account name.
-enum WhisperKitModelError: LocalizedError, Equatable {
+package enum WhisperKitModelError: LocalizedError, Equatable {
     /// The folder is gone, or its sandbox grant no longer resolves.
     case folderUnavailable
     /// A file a load needs is not in the folder. `missing` is relative to it.
@@ -15,7 +15,7 @@ enum WhisperKitModelError: LocalizedError, Equatable {
     case variantNameMismatch(requested: String, repositoryFolder: String)
 
     /// Also shown as it is by the Settings validation line.
-    var message: String {
+    package var message: String {
         switch self {
         case .folderUnavailable:
             "Model folder cannot be read."
@@ -31,7 +31,7 @@ enum WhisperKitModelError: LocalizedError, Equatable {
         }
     }
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         message
     }
 }

@@ -8,26 +8,26 @@ import Foundation
 /// synthesized enum encoding because every string decodes: a value this build
 /// does not know becomes a name that falls back to the built-in with a warning,
 /// where an unknown enum case would throw and drop the whole restored queue.
-enum ProtocolTemplateID: Hashable, Codable {
+package enum ProtocolTemplateID: Hashable, Codable {
     case builtIn
     case file(name: String)
 
-    init(storedValue: String) {
+    package init(storedValue: String) {
         self = storedValue.isEmpty ? .builtIn : .file(name: storedValue)
     }
 
-    var storedValue: String {
+    package var storedValue: String {
         switch self {
         case .builtIn: ""
         case let .file(name): name
         }
     }
 
-    init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         try self.init(storedValue: decoder.singleValueContainer().decode(String.self))
     }
 
-    func encode(to encoder: any Encoder) throws {
+    package func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(storedValue)
     }

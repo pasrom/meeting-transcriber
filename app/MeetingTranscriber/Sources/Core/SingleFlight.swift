@@ -24,13 +24,15 @@ import os
 /// waiting, or comes next, wants its result. A caller that should not wait for
 /// it once cancelled uses `runUnlessCancelled`.
 @MainActor
-final class SingleFlight<Outcome: Sendable> {
+package final class SingleFlight<Outcome: Sendable> {
     private var flight: (task: Task<Outcome, Never>, joiners: Joiners<Outcome>)?
+
+    package init() {}
 
     /// Run `body`, deduplicating against any run already in flight. Returns once
     /// the run this call observed (its own, or the one it joined) has finished,
     /// yielding that run's outcome. Ignores the caller's cancellation.
-    func run(_ body: @escaping @MainActor () async -> Outcome) async -> Outcome {
+    package func run(_ body: @escaping @MainActor () async -> Outcome) async -> Outcome {
         await start(body).task.value
     }
 
@@ -38,7 +40,7 @@ final class SingleFlight<Outcome: Sendable> {
     /// cancelled instead of waiting for the run to finish. The run is started
     /// or joined even by a caller already cancelled, so it is under way for
     /// whoever comes next; only the wait ends early.
-    func runUnlessCancelled(_ body: @escaping @MainActor () async -> Outcome) async throws -> Outcome {
+    package func runUnlessCancelled(_ body: @escaping @MainActor () async -> Outcome) async throws -> Outcome {
         let joiners = start(body).joiners
         let id = joiners.makeID()
         return try await withTaskCancellationHandler {

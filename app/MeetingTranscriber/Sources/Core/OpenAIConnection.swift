@@ -6,9 +6,9 @@ import Foundation
 /// `AppSettings.openAIKeyAccount(for:)`. The selected connection's values are
 /// the live `openAI*` settings; this copy is refreshed from them when another
 /// connection is selected or added.
-struct OpenAIConnection: Codable, Equatable, Identifiable {
-    var id: UUID
-    var name: String
+package struct OpenAIConnection: Codable, Equatable, Identifiable {
+    package var id: UUID
+    package var name: String
     var endpoint: String
     var model: String
     var temperature: Double?
@@ -20,7 +20,7 @@ struct OpenAIConnection: Codable, Equatable, Identifiable {
     var usesOriginalKeychainItem = false
 
     /// Name shown in the picker, so a cleared name field still leaves a label.
-    var displayName: String {
+    package var displayName: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Untitled Connection" : trimmed
     }

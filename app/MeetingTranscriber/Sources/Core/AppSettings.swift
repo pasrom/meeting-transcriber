@@ -12,13 +12,13 @@ import SwiftUI
 // trips SwiftLint's `raw_value_for_camel_cased_codable_enum`; the rawValues
 // already match (the rule is a stability hint, not a behavioral requirement),
 // so disable the lint here rather than fight the formatter.
-enum TranscriptionEngineSetting: String, CaseIterable, Codable {
+package enum TranscriptionEngineSetting: String, CaseIterable, Codable {
     // swiftlint:disable:next raw_value_for_camel_cased_codable_enum
     case whisperKit
     case parakeet
     case cohere
 
-    var label: String {
+    package var label: String {
         switch self {
         case .whisperKit: "WhisperKit (Whisper)"
         case .parakeet: "Parakeet TDT v3 (NVIDIA)"
@@ -36,7 +36,7 @@ enum TranscriptionEngineSetting: String, CaseIterable, Codable {
     }
 
     /// Cases available on the current platform. Used in UI pickers instead of allCases.
-    static var availableCases: [Self] {
+    package static var availableCases: [Self] {
         allCases.filter(\.isAvailable)
     }
 
@@ -44,7 +44,7 @@ enum TranscriptionEngineSetting: String, CaseIterable, Codable {
     /// live-transcription pipeline can feed it VAD-bounded windows. Cohere does
     /// not: its captions come only from the engine-independent streaming
     /// sessions an explicit language selects (`LiveCaptionsGate`).
-    var supportsLiveTranscription: Bool {
+    package var supportsLiveTranscription: Bool {
         switch self {
         case .whisperKit, .parakeet: true
         case .cohere: false
@@ -53,7 +53,7 @@ enum TranscriptionEngineSetting: String, CaseIterable, Codable {
 
     /// Whether the engine reads the custom vocabulary file. Cohere Transcribe
     /// has no prompt or boosting API; Settings disables the controls for it.
-    var supportsCustomVocabulary: Bool {
+    package var supportsCustomVocabulary: Bool {
         switch self {
         case .whisperKit, .parakeet: true
         case .cohere: false
@@ -61,7 +61,7 @@ enum TranscriptionEngineSetting: String, CaseIterable, Codable {
     }
 }
 
-enum DiarizerMode: String, CaseIterable, Codable {
+package enum DiarizerMode: String, CaseIterable, Codable {
     // RawValues are implicit (= case name). Future case renames must
     // either keep the rawValue stable (`case foo = "offline"`) or add a
     // migration step — `AppSettingsTests.testDiarizerModeRawValuesPinJSONShape`
@@ -70,7 +70,7 @@ enum DiarizerMode: String, CaseIterable, Codable {
     case sortformer
     case nemotron
 
-    var label: String {
+    package var label: String {
         switch self {
         case .offline: "Offline (Clustering)"
         case .sortformer: "Sortformer (Overlap-aware)"
@@ -81,7 +81,7 @@ enum DiarizerMode: String, CaseIterable, Codable {
     /// Name without the qualifier, for the places that are too narrow for
     /// `label` (the naming dialog's re-run picker) or that already state the
     /// qualifier themselves (the speaker-cap hints).
-    var shortLabel: String {
+    package var shortLabel: String {
         switch self {
         case .offline: "Offline"
         case .sortformer: "Sortformer"
@@ -97,7 +97,7 @@ enum DiarizerMode: String, CaseIterable, Codable {
     /// and automatic detection (no bound set) is not capped at all. Surfaced
     /// as a single source of truth so the speaker menus in Settings, the
     /// SpeakerNamingView re-run UI and the cap-hint labels all agree.
-    var speakerCap: Int {
+    package var speakerCap: Int {
         switch self {
         case .offline: 20
         case .sortformer: 4
@@ -106,14 +106,14 @@ enum DiarizerMode: String, CaseIterable, Codable {
     }
 }
 
-enum ProtocolProvider: String, CaseIterable {
+package enum ProtocolProvider: String, CaseIterable {
     #if !APPSTORE
         case claudeCLI
     #endif
     case openAICompatible
     case none // swiftlint:disable:this discouraged_none_name
 
-    var label: String {
+    package var label: String {
         switch self {
         #if !APPSTORE
             case .claudeCLI: "Claude CLI"
@@ -128,15 +128,15 @@ enum ProtocolProvider: String, CaseIterable {
 
 // Codable for `OpenAIConnection`; the raw values are what UserDefaults already holds.
 // swiftlint:disable raw_value_for_camel_cased_codable_enum
-enum OpenAIAPIKeyPlacement: String, CaseIterable, Codable {
+package enum OpenAIAPIKeyPlacement: String, CaseIterable, Codable {
     case bearerToken
     case customHeader
     // swiftlint:enable raw_value_for_camel_cased_codable_enum
 
     /// The header name a fresh install starts with.
-    static let defaultHeaderName = "api-key"
+    package static let defaultHeaderName = "api-key"
 
-    var label: String {
+    package var label: String {
         switch self {
         case .bearerToken: "Bearer token"
         case .customHeader: "Custom header"
@@ -149,7 +149,7 @@ enum OpenAIAPIKeyPlacement: String, CaseIterable, Codable {
 /// override that is not set is left out of the request entirely, so the server
 /// applies its own default (LM Studio and Ollama keep a per-model one) rather
 /// than one invented here.
-enum OpenAISamplingParameter: String, CaseIterable {
+package enum OpenAISamplingParameter: String, CaseIterable {
     case temperature
     case topP = "top_p"
 
@@ -157,9 +157,9 @@ enum OpenAISamplingParameter: String, CaseIterable {
     /// API's documented default for both. Local servers often default lower
     /// (Ollama and LM Studio ship around 0.7 to 0.8 for temperature), so
     /// switching an override on is itself a change for them.
-    static let initialOverride = 1.0
+    package static let initialOverride = 1.0
 
-    var label: String {
+    package var label: String {
         switch self {
         case .temperature: "Temperature"
         case .topP: "Top P"
@@ -175,7 +175,7 @@ enum OpenAISamplingParameter: String, CaseIterable {
     }
 
     /// The range the OpenAI API accepts for this parameter.
-    var range: ClosedRange<Double> {
+    package var range: ClosedRange<Double> {
         switch self {
         case .temperature: 0 ... 2
         case .topP: 0 ... 1
@@ -193,7 +193,7 @@ enum OpenAISamplingParameter: String, CaseIterable {
 }
 
 @Observable
-final class AppSettings { // swiftlint:disable:this type_body_length
+package final class AppSettings { // swiftlint:disable:this type_body_length
     /// Backing store. Production callers pass nothing → `.standard`. Tests
     /// inject a scratch suite (`DefaultsSuite.open` in the tests) so parallel test
     /// processes don't race on the shared on-disk plist.
@@ -223,15 +223,15 @@ final class AppSettings { // swiftlint:disable:this type_body_length
 
     // MARK: - Apps to Watch
 
-    var watchTeams: Bool {
+    package var watchTeams: Bool {
         didSet { defaults.set(watchTeams, forKey: "watchTeams") }
     }
 
-    var watchZoom: Bool {
+    package var watchZoom: Bool {
         didSet { defaults.set(watchZoom, forKey: "watchZoom") }
     }
 
-    var watchWebex: Bool {
+    package var watchWebex: Bool {
         didSet { defaults.set(watchWebex, forKey: "watchWebex") }
     }
 
@@ -240,7 +240,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// (`MicInputDetector.safariPatterns`).
     /// Off by default — opt-in, and browser meetings prompt before recording
     /// (the WebRTC signal isn't meeting-exclusive), unlike native auto-start.
-    var watchBrowserMeetings: Bool {
+    package var watchBrowserMeetings: Bool {
         didSet { defaults.set(watchBrowserMeetings, forKey: "watchBrowserMeetings") }
     }
 
@@ -249,74 +249,74 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// to seed, because an app the user has approved is treated exactly like one
     /// never seen (both still get the per-meeting prompt), so only refusals are
     /// worth persisting.
-    var consentDeniedApps: [String] {
+    package var consentDeniedApps: [String] {
         didSet { defaults.set(consentDeniedApps, forKey: "consentDeniedApps") }
     }
 
     /// Mic-input-detected call apps (see `MicInputDetector`). Off by default —
     /// additive opt-in so existing installs see no new auto-recording behavior.
-    var watchWeChat: Bool {
+    package var watchWeChat: Bool {
         didSet { defaults.set(watchWeChat, forKey: "watchWeChat") }
     }
 
-    var watchTencentMeeting: Bool {
+    package var watchTencentMeeting: Bool {
         didSet { defaults.set(watchTencentMeeting, forKey: "watchTencentMeeting") }
     }
 
-    var watchFaceTime: Bool {
+    package var watchFaceTime: Bool {
         didSet { defaults.set(watchFaceTime, forKey: "watchFaceTime") }
     }
 
-    var watchWhatsApp: Bool {
+    package var watchWhatsApp: Bool {
         didSet { defaults.set(watchWhatsApp, forKey: "watchWhatsApp") }
     }
 
-    var watchSlack: Bool {
+    package var watchSlack: Bool {
         didSet { defaults.set(watchSlack, forKey: "watchSlack") }
     }
 
-    var watchDiscord: Bool {
+    package var watchDiscord: Bool {
         didSet { defaults.set(watchDiscord, forKey: "watchDiscord") }
     }
 
-    var watchCustomApps: [String] {
+    package var watchCustomApps: [String] {
         didSet { defaults.set(watchCustomApps, forKey: "watchCustomApps") }
     }
 
     /// Auto-start watching on app launch.
-    var autoWatch: Bool {
+    package var autoWatch: Bool {
         didSet { defaults.set(autoWatch, forKey: "autoWatch") }
     }
 
     // MARK: - Recording
 
-    var pollInterval: Double {
+    package var pollInterval: Double {
         didSet {
             if pollInterval < 1.0 { pollInterval = 1.0 }
             defaults.set(pollInterval, forKey: "pollInterval")
         }
     }
 
-    var endGrace: Double {
+    package var endGrace: Double {
         didSet {
             if endGrace < 1.0 { endGrace = 1.0 }
             defaults.set(endGrace, forKey: "endGrace")
         }
     }
 
-    var noMic: Bool {
+    package var noMic: Bool {
         didSet { defaults.set(noMic, forKey: "noMic") }
     }
 
     /// When true, skip the entire post-recording pipeline (VAD, transcription,
     /// diarization, protocol generation) and write a `<slug>_meta.json` sidecar
     /// next to the WAVs for an external pipeline to consume.
-    var recordOnly: Bool {
+    package var recordOnly: Bool {
         didSet { defaults.set(recordOnly, forKey: "recordOnly") }
     }
 
     /// CoreAudio device UID for mic selection. Empty string = system default.
-    var micDeviceUID: String {
+    package var micDeviceUID: String {
         didSet { defaults.set(micDeviceUID, forKey: "micDeviceUID") }
     }
 
@@ -324,7 +324,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// ~10 Hz poller runs while recording either way, because the capture-failure
     /// notifications it feeds must not depend on a preference about an icon.
     /// Default: on.
-    var perChannelIndicatorEnabled: Bool {
+    package var perChannelIndicatorEnabled: Bool {
         didSet { defaults.set(perChannelIndicatorEnabled, forKey: "perChannelIndicatorEnabled") }
     }
 
@@ -335,29 +335,29 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// restart wedge of issue #588, and a far end that is genuinely silent can
     /// trip it. Read when a recording starts, like the other capture options.
     /// Whether app recordings begin with the microphone muted in the recording.
-    var startRecordingsMicMuted: Bool {
+    package var startRecordingsMicMuted: Bool {
         didSet { defaults.set(startRecordingsMicMuted, forKey: "startRecordingsMicMuted") }
     }
 
     /// The shortcut that toggles the mute while a recording runs. Off when nil.
-    var micMuteHotkey: GlobalHotkey? {
+    package var micMuteHotkey: GlobalHotkey? {
         didSet { defaults.set(micMuteHotkey.flatMap { try? JSONEncoder().encode($0) }, forKey: "micMuteHotkey") }
     }
 
     /// Whether recordings lift the built-in mic when another app's voice
     /// processing leaves it in its quiet raw array state (issue #1090).
     /// Default on. Read when a recording starts, like the other capture options.
-    var boostQuietBuiltInMic: Bool {
+    package var boostQuietBuiltInMic: Bool {
         didSet { defaults.set(boostQuietBuiltInMic, forKey: "boostQuietBuiltInMic") }
     }
 
     /// The raw-array boost's earned gain per input device, kept in these
     /// defaults between recordings (issue #1090). Not a setting the user sees.
-    var micRawArrayGainStore: MicRawArrayGainStore {
+    package var micRawArrayGainStore: MicRawArrayGainStore {
         MicRawArrayGainStore(defaults: defaults)
     }
 
-    var silentTrackWatchdogEnabled: Bool {
+    package var silentTrackWatchdogEnabled: Bool {
         didSet { defaults.set(silentTrackWatchdogEnabled, forKey: "silentTrackWatchdogEnabled") }
     }
 
@@ -365,25 +365,25 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// shown in the caption overlay. Which backend runs is `LiveCaptionsGate`'s
     /// decision from the engine's configured language; both engines support it.
     /// Default: off.
-    var liveTranscriptionEnabled: Bool {
+    package var liveTranscriptionEnabled: Bool {
         didSet { defaults.set(liveTranscriptionEnabled, forKey: "liveTranscriptionEnabled") }
     }
 
     /// When on, each recording with live captions also writes its finalized lines
     /// to a JSON Lines file under `AppPaths.liveTranscriptsDir`, for a local agent
     /// to follow. Settings → Captions. Default: off.
-    var liveTranscriptFileEnabled: Bool {
+    package var liveTranscriptFileEnabled: Bool {
         didSet { defaults.set(liveTranscriptFileEnabled, forKey: "liveTranscriptFileEnabled") }
     }
 
     /// The bundle ID of the app standalone live captions hear, nil until one is
     /// chosen. Settings → Captions.
-    var standaloneCaptionsAppBundleID: String? {
+    package var standaloneCaptionsAppBundleID: String? {
         didSet { defaults.set(standaloneCaptionsAppBundleID, forKey: "standaloneCaptionsAppBundleID") }
     }
 
     /// Whether standalone live captions also hear the microphone. Default: off.
-    var standaloneCaptionsIncludeMic: Bool {
+    package var standaloneCaptionsIncludeMic: Bool {
         didSet { defaults.set(standaloneCaptionsIncludeMic, forKey: "standaloneCaptionsIncludeMic") }
     }
 
@@ -392,21 +392,21 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// the recording's caption pipeline (`LiveTranscriptionCoordinator.applyPause`).
     /// Default on, so existing users keep seeing the bar. Missing UserDefaults
     /// key reads as true (`defaults.bool(forKey:default: true)`).
-    var liveCaptionsOverlayEnabled: Bool {
+    package var liveCaptionsOverlayEnabled: Bool {
         didSet { defaults.set(liveCaptionsOverlayEnabled, forKey: "liveCaptionsOverlayEnabled") }
     }
 
     /// Size preset of the caption bar (font + panel, see `LiveCaptionsSize`).
     /// Default `.medium` is the pre-preset geometry, so an upgrade changes
     /// nothing; an unknown stored value also reads as `.medium`.
-    var liveCaptionsSize: LiveCaptionsSize {
+    package var liveCaptionsSize: LiveCaptionsSize {
         didSet { defaults.set(liveCaptionsSize.rawValue, forKey: "liveCaptionsSize") }
     }
 
     /// Seconds of continuous asymmetric silence before the indicator + notification
     /// fire. Clamped to [30, 300] on write — short enough to surface a dead channel
     /// inside a meeting, long enough not to trigger on normal speaking pauses.
-    var asymmetricSilenceWarningSeconds: Double {
+    package var asymmetricSilenceWarningSeconds: Double {
         didSet {
             // Conditional reassignment to avoid infinite didSet recursion under @Observable.
             if asymmetricSilenceWarningSeconds < 30 {
@@ -422,46 +422,46 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// Default "Me". Only a label; it does not decide whether the mic track
     /// is diarized. Stored as typed; `PipelineQueue` resolves an empty or
     /// whitespace-only name, and the reserved "Remote", to "Me".
-    var micName: String {
+    package var micName: String {
         didSet { defaults.set(micName, forKey: "micName") }
     }
 
     // MARK: - Transcription
 
-    var unloadModelsWhenIdle: Bool {
+    package var unloadModelsWhenIdle: Bool {
         didSet { defaults.set(unloadModelsWhenIdle, forKey: "unloadModelsWhenIdle") }
     }
 
-    var transcriptionEngine: TranscriptionEngineSetting {
+    package var transcriptionEngine: TranscriptionEngineSetting {
         didSet { defaults.set(transcriptionEngine.rawValue, forKey: "transcriptionEngine") }
     }
 
     /// Which Cohere Transcribe 2.0 checkpoint the Cohere engine loads.
-    var cohereModel: CohereModelVariant {
+    package var cohereModel: CohereModelVariant {
         didSet { defaults.set(cohereModel.rawValue, forKey: "cohereModel") }
     }
 
     /// Cohere's language as an ISO 639-1 code, empty for detection. Kept as
     /// stored even when Cohere does not support it; `cohereLanguageSelection`
     /// says what the engine makes of it.
-    var cohereLanguage: String {
+    package var cohereLanguage: String {
         didSet { defaults.set(cohereLanguage, forKey: "cohereLanguage") }
     }
 
     /// The stock variant picked in Settings. Stays a stock variant while a custom
     /// model is in use, and is what an unfinished custom model falls back to.
-    var whisperKitModel: String {
+    package var whisperKitModel: String {
         didSet { defaults.set(whisperKitModel, forKey: "whisperKitModel") }
     }
 
     /// Load `whisperKitCustomRepo`/`whisperKitCustomVariant` or the custom model
     /// folder instead of `whisperKitModel`. Resolved by `whisperKitModelSelection`.
-    var whisperKitCustomModelEnabled: Bool {
+    package var whisperKitCustomModelEnabled: Bool {
         didSet { defaults.set(whisperKitCustomModelEnabled, forKey: "whisperKitCustomModelEnabled") }
     }
 
     /// Hugging Face repository of the custom model, `owner/name`.
-    var whisperKitCustomRepo: String {
+    package var whisperKitCustomRepo: String {
         didSet {
             defaults.set(whisperKitCustomRepo, forKey: "whisperKitCustomRepo")
             refreshWhisperKitRepositoryValidation()
@@ -469,7 +469,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     }
 
     /// Variant folder inside `whisperKitCustomRepo`.
-    var whisperKitCustomVariant: String {
+    package var whisperKitCustomVariant: String {
         didSet {
             defaults.set(whisperKitCustomVariant, forKey: "whisperKitCustomVariant")
             refreshWhisperKitRepositoryValidation()
@@ -477,19 +477,19 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     }
 
     /// A model folder on disk; when set, it is used instead of the repository.
-    private(set) var whisperKitCustomModelFolderPath: String {
+    package private(set) var whisperKitCustomModelFolderPath: String {
         didSet { defaults.set(whisperKitCustomModelFolderPath, forKey: "whisperKitCustomModelFolderPath") }
     }
 
-    private(set) var whisperKitCustomModelFolderBookmark: Data? {
+    package private(set) var whisperKitCustomModelFolderBookmark: Data? {
         didSet { defaults.set(whisperKitCustomModelFolderBookmark, forKey: "whisperKitCustomModelFolderBookmark") }
     }
 
     /// Not persisted: derived from the fields above and the folder's contents.
-    var whisperKitCustomModelValidation: WhisperKitCustomModelValidation
+    package var whisperKitCustomModelValidation: WhisperKitCustomModelValidation
 
     /// Whisper transcription language. Empty string = auto-detect (maps to nil on WhisperKitEngine).
-    var whisperLanguage: String {
+    package var whisperLanguage: String {
         didSet { defaults.set(whisperLanguage, forKey: "whisperLanguage") }
     }
 
@@ -499,21 +499,21 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// Default is empty (auto-detect): FluidAudio's auto-ID works well on
     /// monolingual audio, unlike `whisperLanguage="de"` which had to be a
     /// concrete default for historical reasons (and hurt non-DE users in #256).
-    var parakeetLanguage: String {
+    package var parakeetLanguage: String {
         didSet { defaults.set(parakeetLanguage, forKey: "parakeetLanguage") }
     }
 
-    private(set) var customVocabularyPath: String {
+    package private(set) var customVocabularyPath: String {
         didSet { defaults.set(customVocabularyPath, forKey: "customVocabularyPath") }
     }
 
-    private(set) var customVocabularyBookmark: Data? {
+    package private(set) var customVocabularyBookmark: Data? {
         didSet { defaults.set(customVocabularyBookmark, forKey: "customVocabularyBookmark") }
     }
 
     /// Whether any engine reads the vocabulary file: Parakeet's CTC boosting and
     /// WhisperKit's experimental prompt, which can reduce transcript completeness.
-    var customVocabularyEnabled: Bool {
+    package var customVocabularyEnabled: Bool {
         didSet { defaults.set(customVocabularyEnabled, forKey: "customVocabularyEnabled") }
     }
 
@@ -538,7 +538,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         customVocabularyBookmark = bookmark
     }
 
-    var terminologyRulesText: String {
+    package var terminologyRulesText: String {
         didSet {
             defaults.set(terminologyRulesText, forKey: "terminologyRulesText")
             guard terminologyRulesFilePath.isEmpty else { return }
@@ -549,7 +549,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// Optional rules file that replaces the text area as the source of the
     /// terminology rules. Like the vocabulary file, the plain path is for
     /// display; reads go through the bookmark.
-    private(set) var terminologyRulesFilePath: String {
+    package private(set) var terminologyRulesFilePath: String {
         didSet { defaults.set(terminologyRulesFilePath, forKey: "terminologyRulesFilePath") }
     }
 
@@ -565,38 +565,38 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// Every persisted bookmark's stale repair, for the one launch-time call
     /// in `AppState`. `customVocabularyFile` also repairs from its getter; the
     /// others rely on this call, for the reason given there.
-    func repairStaleBookmarks() {
+    package func repairStaleBookmarks() {
         repairStaleCustomOutputDirBookmark()
         repairStaleCustomVocabularyBookmark()
         repairStaleTerminologyRulesFileBookmark()
         repairStaleWhisperKitCustomModelFolderBookmark()
     }
 
-    var terminologyRulesValidation: TerminologyRulesStatus
+    package var terminologyRulesValidation: TerminologyRulesStatus
 
     /// Ephemeral read-only preview of the selected rules file, refreshed with
     /// its status. Empty while the text area is the source.
-    var terminologyRulesFileContents: String
+    package var terminologyRulesFileContents: String
 
     /// Ephemeral UI status; recalculated when the selected vocabulary changes.
-    var customVocabularyValidation: CustomVocabularyValidation
+    package var customVocabularyValidation: CustomVocabularyValidation
 
-    var diarize: Bool {
+    package var diarize: Bool {
         didSet { defaults.set(diarize, forKey: "diarize") }
     }
 
     /// How long a meeting may wait for its speaker names before the next
     /// launch accepts the automatic names for it. One day by default, which is
     /// what the cleanup has always used, so an existing install keeps it.
-    var staleNamingTimeout: StaleNamingTimeout {
+    package var staleNamingTimeout: StaleNamingTimeout {
         didSet { defaults.set(staleNamingTimeout.rawValue, forKey: "staleNamingTimeout") }
     }
 
-    var vadEnabled: Bool {
+    package var vadEnabled: Bool {
         didSet { defaults.set(vadEnabled, forKey: "vadEnabled") }
     }
 
-    var vadThreshold: Float {
+    package var vadThreshold: Float {
         didSet { defaults.set(vadThreshold, forKey: "vadThreshold") }
     }
 
@@ -604,7 +604,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// (`EchoRemedy.cancellation`). Off by default: it has been measured on an
     /// archive with synthetic loudspeaker echo, never in the field, and it wins
     /// over the transcript dedup wherever both are on.
-    var echoCancellationEnabled: Bool {
+    package var echoCancellationEnabled: Bool {
         didSet { defaults.set(echoCancellationEnabled, forKey: "echoCancellationEnabled") }
     }
 
@@ -626,11 +626,11 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// default is therefore no longer waiting on a measurement, it is waiting
     /// on a repair, and the repair the project took is the acoustic
     /// cancellation a layer up rather than a better threshold here.
-    var echoDedupEnabled: Bool {
+    package var echoDedupEnabled: Bool {
         didSet { defaults.set(echoDedupEnabled, forKey: "echoDedupEnabled") }
     }
 
-    var diarizerMode: DiarizerMode {
+    package var diarizerMode: DiarizerMode {
         didSet { defaults.set(diarizerMode.rawValue, forKey: "diarizerMode") }
     }
 
@@ -642,14 +642,14 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// were), and the user opens the window from the menu bar
     /// ("Name Speakers...") when it suits them. The stale cleanup
     /// (`staleNamingTimeout`) applies either way.
-    var autoOpenSpeakerNaming: Bool {
+    package var autoOpenSpeakerNaming: Bool {
         didSet { defaults.set(autoOpenSpeakerNaming, forKey: "autoOpenSpeakerNaming") }
     }
 
     /// Bounds on the speaker count for the Offline diarizer; `.auto` detects
     /// it. Persisted as `minSpeakers` and `maxSpeakers`, 0 for an unset bound.
     /// Sortformer and Nemotron 3 ignore it.
-    var speakerRange: SpeakerCountRange {
+    package var speakerRange: SpeakerCountRange {
         didSet {
             defaults.set(speakerRange.min ?? 0, forKey: Self.minSpeakersKey)
             defaults.set(speakerRange.max ?? 0, forKey: Self.maxSpeakersKey)
@@ -693,17 +693,17 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     }
 
     /// Euclidean distance threshold for unit-normalized embeddings (FluidAudio: clustering.threshold).
-    var clusterThreshold: Double {
+    package var clusterThreshold: Double {
         didSet { defaults.set(clusterThreshold, forKey: "diarizerClusterThreshold") }
     }
 
     /// VBx warm-start Fa parameter — controls precision (FluidAudio: clustering.warmStartFa).
-    var warmStartFa: Double {
+    package var warmStartFa: Double {
         didSet { defaults.set(warmStartFa, forKey: "diarizerWarmStartFa") }
     }
 
     /// VBx warm-start Fb parameter — controls recall (FluidAudio: clustering.warmStartFb).
-    var warmStartFb: Double {
+    package var warmStartFb: Double {
         didSet { defaults.set(warmStartFb, forKey: "diarizerWarmStartFb") }
     }
 
@@ -712,7 +712,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// skips no embedding: FluidAudio embeds a speaker in a window only with at
     /// least 20% of the window (about 2 s) of speech, and only above that does
     /// this value pick whether overlapped frames are used for the embedding.
-    var minSegmentDurationSeconds: Double {
+    package var minSegmentDurationSeconds: Double {
         didSet { defaults.set(minSegmentDurationSeconds, forKey: Self.minSegmentDurationKey) }
     }
 
@@ -720,12 +720,12 @@ final class AppSettings { // swiftlint:disable:this type_body_length
 
     /// Mask out frames where multiple speakers overlap during embedding extraction
     /// (FluidAudio: embedding.excludeOverlap).
-    var excludeOverlap: Bool {
+    package var excludeOverlap: Bool {
         didSet { defaults.set(excludeOverlap, forKey: "diarizerExcludeOverlap") }
     }
 
     /// Reset all 5 experimental diarization tuning knobs to their defaults.
-    func resetDiarizerTuning() {
+    package func resetDiarizerTuning() {
         clusterThreshold = DiarizerTuningDefaults.clusterThreshold
         warmStartFa = DiarizerTuningDefaults.warmStartFa
         warmStartFb = DiarizerTuningDefaults.warmStartFb
@@ -734,7 +734,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     }
 
     /// True when all 5 tuning knobs are at their default values.
-    var diarizerTuningIsAllDefaults: Bool {
+    package var diarizerTuningIsAllDefaults: Bool {
         clusterThreshold == DiarizerTuningDefaults.clusterThreshold
             && warmStartFa == DiarizerTuningDefaults.warmStartFa
             && warmStartFb == DiarizerTuningDefaults.warmStartFb
@@ -744,11 +744,11 @@ final class AppSettings { // swiftlint:disable:this type_body_length
 
     // MARK: - Protocol Generation
 
-    var protocolProvider: ProtocolProvider {
+    package var protocolProvider: ProtocolProvider {
         didSet { defaults.set(protocolProvider.rawValue, forKey: "protocolProvider") }
     }
 
-    var protocolLanguage: String {
+    package var protocolLanguage: String {
         didSet { defaults.set(protocolLanguage, forKey: "protocolLanguage") }
     }
 
@@ -756,7 +756,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// generated (the provider failed), instead of the plain "Transcript Saved".
     /// On by default: a failure that only shows as a warning in the menu went
     /// unnoticed for weeks when the Claude CLI was signed out.
-    var notifyOnMeetingNotesFailure: Bool {
+    package var notifyOnMeetingNotesFailure: Bool {
         didSet { defaults.set(notifyOnMeetingNotesFailure, forKey: "notifyOnMeetingNotesFailure") }
     }
 
@@ -765,51 +765,51 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// with a warning when its notes are made, and the Settings picker shows it
     /// marked missing. Neither changes the setting, so restoring the file
     /// restores the default.
-    var defaultProtocolTemplate: ProtocolTemplateID {
+    package var defaultProtocolTemplate: ProtocolTemplateID {
         didSet { defaults.set(defaultProtocolTemplate.storedValue, forKey: Self.defaultProtocolTemplateKey) }
     }
 
     /// Stored as `ProtocolTemplateID.storedValue`. Shared with
     /// `ProtocolTemplateMigration`, which sets it when it is absent.
-    static let defaultProtocolTemplateKey = "defaultProtocolTemplate"
+    package static let defaultProtocolTemplateKey = "defaultProtocolTemplate"
 
     /// The app meeting-notes templates open in, by bundle identifier: the one
     /// last chosen under Open With or Other… in Settings → Output. Absent until
     /// one is chosen, which means the Mac's default app for Markdown files
     /// (`TemplateEditor.resolve`).
-    var templateEditorBundleIdentifier: String? {
+    package var templateEditorBundleIdentifier: String? {
         didSet { defaults.set(templateEditorBundleIdentifier, forKey: "templateEditorBundleIdentifier") }
     }
 
     /// Append the verbatim transcript to generated Markdown meeting minutes.
     /// Defaults to `true` to preserve the output format used before this option
     /// was introduced.
-    var includeFullTranscriptInProtocol: Bool {
+    package var includeFullTranscriptInProtocol: Bool {
         didSet { defaults.set(includeFullTranscriptInProtocol, forKey: "includeFullTranscriptInProtocol") }
     }
 
     /// Keep the raw transcript as a separate `.txt` artefact after processing.
     /// It remains while needed and is removed only after success with a saved protocol.
-    var saveRawTranscriptSeparately: Bool {
+    package var saveRawTranscriptSeparately: Bool {
         didSet { defaults.set(saveRawTranscriptSeparately, forKey: "saveRawTranscriptSeparately") }
     }
 
     /// Format output filenames using the AI-generated meeting title in snake_case without timestamps.
-    var useAITitleForFilenames: Bool {
+    package var useAITitleForFilenames: Bool {
         didSet { defaults.set(useAITitleForFilenames, forKey: "useAITitleForFilenames") }
     }
 
     /// Delete the audio the app recorded and moved into the output folder once
     /// its outputs are written and `recordingRetentionDays` have passed since
     /// the recording date. Off by default; imports are never touched.
-    var recordingRetentionEnabled: Bool {
+    package var recordingRetentionEnabled: Bool {
         didSet { defaults.set(recordingRetentionEnabled, forKey: "recordingRetentionEnabled") }
     }
 
     /// Convert the tracks of a finished recording in the output folder to
     /// lossless FLAC after its job is done (`RecordingCompaction`). Off by
     /// default. Capture, staging, record-only output and imports stay WAV.
-    var compressKeptRecordings: Bool {
+    package var compressKeptRecordings: Bool {
         didSet { defaults.set(compressKeptRecordings, forKey: "compressKeptRecordings") }
     }
 
@@ -819,13 +819,13 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// matched it exactly (`KeptMixProof`); the two tracks and the sidecar
     /// stay. Single-track recordings, imports and record-only output always
     /// keep every file.
-    var keepCombinedRecording: Bool {
+    package var keepCombinedRecording: Bool {
         didSet { defaults.set(keepCombinedRecording, forKey: "keepCombinedRecording") }
     }
 
     /// Days a recording is kept after its recording date; 0 deletes it as soon
     /// as its outputs are written. Never negative.
-    var recordingRetentionDays: Int {
+    package var recordingRetentionDays: Int {
         didSet {
             if recordingRetentionDays < 0 { recordingRetentionDays = 0 }
             defaults.set(recordingRetentionDays, forKey: "recordingRetentionDays")
@@ -837,7 +837,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// Off forgets the warning at once rather than on the next pass, which
     /// may never come before a queue is built with the age rule off too; a
     /// stale warning would skip the grace period when switched on again.
-    var recordingStorageLimitEnabled: Bool {
+    package var recordingStorageLimitEnabled: Bool {
         didSet {
             defaults.set(recordingStorageLimitEnabled, forKey: "recordingStorageLimitEnabled")
             if !recordingStorageLimitEnabled { recordingStorageAlarm.save(nil) }
@@ -845,7 +845,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     }
 
     /// The storage limit in gigabytes (10^9 bytes). Never below 1.
-    var recordingStorageLimitGB: Int {
+    package var recordingStorageLimitGB: Int {
         didSet {
             if recordingStorageLimitGB < 1 { recordingStorageLimitGB = 1 }
             defaults.set(recordingStorageLimitGB, forKey: "recordingStorageLimitGB")
@@ -854,15 +854,15 @@ final class AppSettings { // swiftlint:disable:this type_body_length
 
     /// The warning given when the recordings went over the storage limit, nil
     /// while under it. State, not a setting.
-    var recordingStorageAlarm: RecordingStorageAlarm {
+    package var recordingStorageAlarm: RecordingStorageAlarm {
         .defaults(defaults)
     }
 
     /// What the last storage-limit pass found, for Settings; nil until one
     /// runs or while the limit is off. Not persisted.
-    var recordingStorageStatus: RecordingStorageStatus?
+    package var recordingStorageStatus: RecordingStorageStatus?
 
-    static let protocolLanguages = [
+    package static let protocolLanguages = [
         "German", "English", "French", "Spanish", "Italian",
         "Dutch", "Portuguese", "Japanese", "Chinese", "Korean",
         "Russian", "Arabic", "Turkish", "Hindi", "Indonesian",
@@ -871,7 +871,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     ]
 
     #if !APPSTORE
-        var claudeBin: String {
+        package var claudeBin: String {
             didSet { defaults.set(claudeBin, forKey: "claudeBin") }
         }
     #endif
@@ -879,24 +879,24 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// Default OpenAI-compatible endpoint — Ollama's base URL. Both the base
     /// form (`.../v1`) and a full chat-completions URL are accepted on read
     /// (see `OpenAIProtocolGenerator.apiBaseURL`); the base form is canonical.
-    static let defaultOpenAIEndpoint = "http://localhost:11434/v1"
+    package static let defaultOpenAIEndpoint = "http://localhost:11434/v1"
 
-    var openAIEndpoint: String {
+    package var openAIEndpoint: String {
         didSet { defaults.set(openAIEndpoint, forKey: "openAIEndpoint") }
     }
 
-    var openAIModel: String {
+    package var openAIModel: String {
         didSet { defaults.set(openAIModel, forKey: "openAIModel") }
     }
 
     /// Sampling overrides for the OpenAI-compatible provider. Nil (the
     /// default) leaves the key out of the request so the server's own default
     /// applies; a set value is clamped into the API's range on write.
-    var openAITemperature: Double? {
+    package var openAITemperature: Double? {
         didSet { storeSamplingOverride(\.openAITemperature, .temperature) }
     }
 
-    var openAITopP: Double? {
+    package var openAITopP: Double? {
         didSet { storeSamplingOverride(\.openAITopP, .topP) }
     }
 
@@ -919,16 +919,16 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         (defaults.object(forKey: parameter.defaultsKey) as? Double).flatMap(parameter.normalized)
     }
 
-    var openAIAPIKeyPlacement: OpenAIAPIKeyPlacement {
+    package var openAIAPIKeyPlacement: OpenAIAPIKeyPlacement {
         didSet { defaults.set(openAIAPIKeyPlacement.rawValue, forKey: "openAIAPIKeyPlacement") }
     }
 
-    var openAIAPIKeyHeaderName: String {
+    package var openAIAPIKeyHeaderName: String {
         didSet { defaults.set(openAIAPIKeyHeaderName, forKey: "openAIAPIKeyHeaderName") }
     }
 
     /// API key of the selected connection.
-    var openAIAPIKey: String {
+    package var openAIAPIKey: String {
         get { KeychainHelper.read(key: activeOpenAIKeyAccount) ?? "" }
         set {
             if newValue.isEmpty {
@@ -943,13 +943,13 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// entry is refreshed from the live `openAI*` values only when the selection
     /// changes (see `AppSettings+OpenAIConnections.swift`), so between switches
     /// the live values are the truth for it.
-    var openAIConnections: [OpenAIConnection] {
+    package var openAIConnections: [OpenAIConnection] {
         didSet {
             defaults.set(try? JSONEncoder().encode(openAIConnections), forKey: "openAIConnections")
         }
     }
 
-    var activeOpenAIConnectionID: UUID {
+    package var activeOpenAIConnectionID: UUID {
         didSet { defaults.set(activeOpenAIConnectionID.uuidString, forKey: "activeOpenAIConnectionID") }
     }
 
@@ -967,7 +967,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
         /// API key for the Claude CLI protocol generator, entered by the user
         /// in Settings → Output → AI Provider. Empty means use the CLI's own
         /// `claude login` session; this is never populated automatically.
-        var claudeAPIKey: String {
+        package var claudeAPIKey: String {
             get { KeychainHelper.read(key: claudeAPIKeyAccount) ?? "" }
             set {
                 if newValue.isEmpty {
@@ -981,23 +981,23 @@ final class AppSettings { // swiftlint:disable:this type_body_length
 
     // MARK: - Notion Export
 
-    var notionExportEnabled: Bool {
+    package var notionExportEnabled: Bool {
         didSet { defaults.set(notionExportEnabled, forKey: "notionExportEnabled") }
     }
 
-    var notionDatabaseID: String {
+    package var notionDatabaseID: String {
         didSet { defaults.set(notionDatabaseID, forKey: "notionDatabaseID") }
     }
 
-    var notionSkipLocalMarkdownOnSuccess: Bool {
+    package var notionSkipLocalMarkdownOnSuccess: Bool {
         didSet { defaults.set(notionSkipLocalMarkdownOnSuccess, forKey: "notionSkipLocalMarkdownOnSuccess") }
     }
 
-    var notionSpeakerTagsEnabled: Bool {
+    package var notionSpeakerTagsEnabled: Bool {
         didSet { defaults.set(notionSpeakerTagsEnabled, forKey: "notionSpeakerTagsEnabled") }
     }
 
-    var notionAPIKey: String {
+    package var notionAPIKey: String {
         get {
             access(keyPath: \.notionAPIKey)
             return KeychainHelper.read(key: notionAPIKeyAccount) ?? ""
@@ -1017,7 +1017,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
 
     /// Security-scoped output-dir bookmark. Stored so `@Observable` can track it.
     /// Everything derived from it lives in `AppSettings+OutputDirectory.swift`.
-    var customOutputDirBookmark: Data? {
+    package var customOutputDirBookmark: Data? {
         didSet { defaults.set(customOutputDirBookmark, forKey: "customOutputDirBookmark") }
     }
 
@@ -1025,7 +1025,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// reached: `~/Downloads/MeetingTranscriber` in production. Injected, like
     /// `defaults`, so a test can exercise the fallback without resolving to the
     /// user's real Downloads folder, which is one step from writing into it.
-    let defaultOutputDir: URL
+    package let defaultOutputDir: URL
 
     // MARK: - Diagnostics
 
@@ -1037,23 +1037,23 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// default. Logs go to `com.meetingtranscriber` and
     /// `com.meetingtranscriber.audiotap`. Use the "Export Diagnostics"
     /// button in Settings → Advanced to attach a log to a bug report.
-    var verboseDiagnostics: Bool {
+    package var verboseDiagnostics: Bool {
         didSet { defaults.set(verboseDiagnostics, forKey: "verboseDiagnostics") }
     }
 
     #if !APPSTORE
-        var debugRPCEnabled: Bool {
+        package var debugRPCEnabled: Bool {
             didSet { defaults.set(debugRPCEnabled, forKey: "debugRPCEnabled") }
         }
     #endif
 
     // MARK: - Updates
 
-    var checkForUpdates: Bool {
+    package var checkForUpdates: Bool {
         didSet { defaults.set(checkForUpdates, forKey: "checkForUpdates") }
     }
 
-    var includePreReleases: Bool {
+    package var includePreReleases: Bool {
         didSet { defaults.set(includePreReleases, forKey: "includePreReleases") }
     }
 
@@ -1063,7 +1063,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     // `AppSettings+SpeechSupport.swift`, which passes the engines' checks;
     // `speechSupport` is required here so no instance is built without them.
     // swiftlint:disable:next function_body_length
-    init(
+    package init(
         speechSupport: SpeechSettingsSupport,
         defaults: UserDefaults = .standard,
         apiKeyAccount: String = "openAIAPIKey",

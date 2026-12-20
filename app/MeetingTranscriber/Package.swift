@@ -73,9 +73,23 @@ let package = Package(
             url: "https://github.com/pasrom/localvqe-xcframework/releases/download/1.0.3/LocalVQE.xcframework.zip",
             checksum: "15a7503e7d764012ee955ba04cef78a0b24f8d51856fc85b96d9be49d38624ba"
         ),
+        // The lowest layer (settings, paths, logging, small value types), cut
+        // out as its own module so the compiler enforces that it uses no other
+        // layer. What the layers above use from it is `package`, not `public`:
+        // one package, no API promise. Same Swift settings as the app target.
+        .target(
+            name: "Core",
+            path: "Sources/Core",
+            swiftSettings: [
+                .treatAllWarnings(as: .error),
+                typeCheckGate,
+                .enableUpcomingFeature("ExistentialAny"),
+            ]
+        ),
         .executableTarget(
             name: "MeetingTranscriber",
             dependencies: [
+                "Core",
                 .product(name: "WhisperKit", package: "WhisperKit"),
                 .product(name: "FluidAudio", package: "FluidAudio"),
                 .product(name: "AudioTapLib", package: "audiotap"),
@@ -87,7 +101,7 @@ let package = Package(
             // AppIcon.appiconset and turns them into AppIcon.icns with
             // `iconutil -c icns`. Excluding it silences "unhandled file" warnings
             // without changing the runtime bundle.
-            exclude: ["Info.plist", "Assets.xcassets"],
+            exclude: ["Info.plist", "Assets.xcassets", "Core"],
             // Treat any new compiler warning as a build failure so deprecations
             // and concurrency hints are caught at PR time, not on a future
             // dependency bump. Scoped to our targets only — does not propagate
@@ -110,6 +124,7 @@ let package = Package(
             name: "MeetingTranscriberTests",
             dependencies: [
                 "MeetingTranscriber",
+                "Core",
                 "ViewInspector",
                 .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
             ],

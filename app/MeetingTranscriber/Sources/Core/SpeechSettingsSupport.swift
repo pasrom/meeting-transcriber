@@ -9,9 +9,17 @@ import Foundation
 /// rather than set once in a static, so a settings object never exists without
 /// them: `init` already uses both (the validation line and the first-launch
 /// Cohere language).
-struct SpeechSettingsSupport: Sendable {
+package struct SpeechSettingsSupport: Sendable {
     /// Why a picked model folder cannot be loaded, or nil when it can.
     let checkWhisperKitModelFolder: @Sendable (URL) -> WhisperKitModelError?
     /// Whether Cohere Transcribe supports the ISO 639-1 code.
     let cohereSupports: @Sendable (String) -> Bool
+
+    package init(
+        checkWhisperKitModelFolder: @escaping @Sendable (URL) -> WhisperKitModelError?,
+        cohereSupports: @escaping @Sendable (String) -> Bool,
+    ) {
+        self.checkWhisperKitModelFolder = checkWhisperKitModelFolder
+        self.cohereSupports = cohereSupports
+    }
 }

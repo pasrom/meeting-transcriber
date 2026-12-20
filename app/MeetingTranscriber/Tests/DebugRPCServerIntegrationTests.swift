@@ -1,4 +1,6 @@
 // swiftlint:disable file_length
+@testable import Core
+
 #if !APPSTORE
     @testable import MeetingTranscriber
     import Network

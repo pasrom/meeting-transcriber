@@ -6,7 +6,7 @@ import Foundation
 /// Connection read; selecting a connection copies its values into them, and
 /// the key follows because `openAIAPIKey` reads the selected connection's
 /// Keychain item.
-extension AppSettings {
+package extension AppSettings {
     var activeOpenAIConnection: OpenAIConnection? {
         openAIConnections.first { $0.id == activeOpenAIConnectionID }
     }
@@ -28,7 +28,7 @@ extension AppSettings {
     }
 
     /// Make `target` the selected connection and its values the live settings.
-    func applyOpenAIConnection(_ target: OpenAIConnection) {
+    internal func applyOpenAIConnection(_ target: OpenAIConnection) {
         activeOpenAIConnectionID = target.id
         openAIEndpoint = target.endpoint
         openAIModel = target.model

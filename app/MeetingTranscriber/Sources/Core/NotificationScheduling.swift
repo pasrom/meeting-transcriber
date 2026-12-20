@@ -10,7 +10,7 @@ import UserNotifications
 /// The concrete `SystemNotificationScheduler` is the thin, deliberately-untested
 /// adapter — its pass-throughs are exercised by the e2e-app lane's real
 /// notifications, which unit coverage can't reach.
-protocol NotificationScheduling: AnyObject, Sendable {
+package protocol NotificationScheduling: AnyObject, Sendable {
     func add(_ request: UNNotificationRequest)
 
     /// Withdraw already-delivered notifications. Only the consent prompt needs
@@ -34,7 +34,9 @@ protocol NotificationScheduling: AnyObject, Sendable {
 /// Real adapter: forwards to `UNUserNotificationCenter.current()`. Sendable (its
 /// only state is a `Logger`), so its `requestAuthorization` completion — a
 /// `@Sendable` closure — can reference it.
-final class SystemNotificationScheduler: NotificationScheduling, Sendable {
+package final class SystemNotificationScheduler: NotificationScheduling, Sendable {
+    package init() {}
+
     private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "NotificationScheduler")
 
     /// Completion-handler form, only for the error. The fire-and-forget
@@ -43,7 +45,7 @@ final class SystemNotificationScheduler: NotificationScheduling, Sendable {
     /// notification where that difference decides whether a meeting is
     /// recorded. `.public` on the message: `localizedDescription`, never
     /// `String(describing:)`, which can carry a home-directory path.
-    func add(_ request: UNNotificationRequest) {
+    package func add(_ request: UNNotificationRequest) {
         // The identifier is lifted out because `UNNotificationRequest` is not
         // Sendable and the completion is a `@Sendable` closure.
         let id = request.identifier
@@ -58,15 +60,15 @@ final class SystemNotificationScheduler: NotificationScheduling, Sendable {
         }
     }
 
-    func removeDelivered(withIdentifiers identifiers: [String]) {
+    package func removeDelivered(withIdentifiers identifiers: [String]) {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
-    func setCategories(_ categories: Set<UNNotificationCategory>) {
+    package func setCategories(_ categories: Set<UNNotificationCategory>) {
         UNUserNotificationCenter.current().setNotificationCategories(categories)
     }
 
-    func setDelegate(_ delegate: (any UNUserNotificationCenterDelegate)?) {
+    package func setDelegate(_ delegate: (any UNUserNotificationCenterDelegate)?) {
         UNUserNotificationCenter.current().delegate = delegate
     }
 
@@ -74,7 +76,7 @@ final class SystemNotificationScheduler: NotificationScheduling, Sendable {
     /// contradict itself. The mapping is the untestable part by construction:
     /// `UNNotificationSettings` has no public initialiser, which is exactly why
     /// the port hands back a value type the decision logic can be tested on.
-    func visibility() async -> NotificationVisibility {
+    package func visibility() async -> NotificationVisibility {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         return NotificationVisibility(
             authorization: settings.authorizationStatus,
@@ -85,7 +87,7 @@ final class SystemNotificationScheduler: NotificationScheduling, Sendable {
         )
     }
 
-    func requestAuthorization() {
+    package func requestAuthorization() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
             if let error {
                 self.logger.error("Notification permission error: \(error.localizedDescription, privacy: .public)")

@@ -7,10 +7,12 @@ VERSION                    # App version (read by build scripts)
 app/MeetingTranscriber/    # Swift macOS menu-bar app (SPM)
   Package.swift            # WhisperKit + FluidAudio + AudioTapLib + CLocalVQE runtime deps;
                            #   ViewInspector + SnapshotTesting test deps
-  Sources/                 # One folder per layer, one target: Core, Audio, Speech, Detection,
-                           #   ProtocolGen, Pipeline, Automation, App. A file may use only the
-                           #   layers below its own; scripts/ci/layering-check enforces it in CI
-                           #   (graph and placement: docs/architecture-macos.md, Source layout).
+  Sources/                 # One folder per layer: Core, Audio, Speech, Detection,
+                           #   ProtocolGen, Pipeline, Automation, App. Core is its own library
+                           #   target (what other layers use from it is `package`); the rest is
+                           #   the app target. A file may use only the layers below its own; the
+                           #   compiler enforces it for Core, scripts/ci/layering-check in CI for
+                           #   all (graph and placement: docs/architecture-macos.md, Source layout).
                            #   @main app shell + AppState composition root wiring the concern
                            #   controllers (engines, watching, pipeline, permissions, channel
                            #   health, live transcription, RPC). ASR engines: WhisperKitEngine

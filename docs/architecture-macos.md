@@ -86,8 +86,10 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 
 ### Source layout
 
-The app is one SwiftPM target, with its sources filed by layer in
-`app/MeetingTranscriber/Sources/<Layer>/`. The tables below are grouped by topic
+The app's sources are filed by layer in `app/MeetingTranscriber/Sources/<Layer>/`.
+`Core` is its own SwiftPM library target; the other seven layers are still the
+one executable target, which depends on `Core`, and so does the one test target.
+The tables below are grouped by topic
 and name each file without its layer folder; `find app/MeetingTranscriber/Sources
 -name <file>` finds it.
 
@@ -113,9 +115,26 @@ enforces, and reads each declaration from its first line, so it misses one
 split across lines (keyword and name on different lines, say); the script
 header lists its limits. Type-checking each layer together with only the layers
 below it finds the member calls; the compiler enforces them once a layer is its
-own module. `AppSettings` has none left: the two answers it needs from the
-engines (`SpeechSettingsSupport`) come in through its `init`. A new
-file goes in the lowest layer whose code it
+own module.
+
+For `Core` it does: the target depends on no other layer, so a name from a layer
+above does not resolve there and a call up does not build. `AppSettings` needs two
+answers from the engines (`SpeechSettingsSupport`); they come in through its
+`init`. `layering-check` still runs over every layer, Core included. It is the only
+guard for the layers that share the app target and for where a file is filed, and
+it also keeps Core free of package imports: SwiftPM does not reliably reject an
+import of a package the target does not declare.
+
+What another layer uses from `Core` is declared `package`, never `public`: one
+package, no API promise. A new Core declaration that a file outside `Core` names
+must be `package` (for a type, also the members and the initializer that file
+uses; a memberwise or implicit initializer is internal, so it needs an explicit
+`package init`). One that only tests use stays internal: the tests reach it
+through `@testable import Core`. Every file outside `Core` that names a Core
+declaration has `import Core`, and every test file that does has
+`@testable import Core`.
+
+A new file goes in the lowest layer whose code it
 needs. When that would be a layer it may not use, the type it needs usually
 belongs lower, or the part that needs it belongs higher.
 

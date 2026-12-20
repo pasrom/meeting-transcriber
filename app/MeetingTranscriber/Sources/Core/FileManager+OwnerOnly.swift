@@ -1,6 +1,6 @@
 import Foundation
 
-extension FileManager {
+package extension FileManager {
     /// POSIX mode for owner-only read/write (`rw-------`). Single source of
     /// truth for the sensitive-file permission constant so every writer
     /// agrees and the value can't drift between call sites.

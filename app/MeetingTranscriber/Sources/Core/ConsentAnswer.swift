@@ -11,7 +11,7 @@ import Foundation
 /// Only `.granted` starts a recording. The distinction exists purely for
 /// `BrowserConsentPolicy`, which suppresses the next question for longer after
 /// a real refusal than after silence.
-enum ConsentAnswer: Equatable {
+package enum ConsentAnswer: Equatable {
     /// The user tapped Record.
     case granted
     /// The user said no: the Ignore action or the menu-bar "Don't Record". A
@@ -30,7 +30,7 @@ enum ConsentAnswer: Equatable {
     case never
 
     /// Whether a recording may start.
-    var isGranted: Bool {
+    package var isGranted: Bool {
         self == .granted
     }
 }

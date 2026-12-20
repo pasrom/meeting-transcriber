@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the Cohere engine makes of the stored `AppSettings.cohereLanguage`.
-enum CohereLanguageSelection: Equatable {
+package enum CohereLanguageSelection: Equatable {
     /// Empty: the model detects the language.
     case detect
     /// One of the 14 languages Cohere Transcribe was trained on.
@@ -15,7 +15,7 @@ enum CohereLanguageSelection: Equatable {
 
 /// Which languages Cohere supports comes from the engine, through
 /// `speechSupport` (`AppSettings.cohereSupports` in `AppSettings+Cohere.swift`).
-extension AppSettings {
+package extension AppSettings {
     var cohereLanguageSelection: CohereLanguageSelection {
         guard !cohereLanguage.isEmpty else { return .detect }
         guard speechSupport.cohereSupports(cohereLanguage) else { return .unsupported(cohereLanguage) }
@@ -32,7 +32,7 @@ extension AppSettings {
     /// Cohere's language before the user has set one: the WhisperKit language
     /// when Cohere supports it, so someone switching engines keeps the language
     /// they had, and detection otherwise rather than a language Cohere lacks.
-    static func initialCohereLanguage(whisperLanguage: String, supportedBy cohereSupports: (String) -> Bool) -> String {
+    internal static func initialCohereLanguage(whisperLanguage: String, supportedBy cohereSupports: (String) -> Bool) -> String {
         cohereSupports(whisperLanguage) ? whisperLanguage : ""
     }
 }

@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// The explanatory texts of the Transcription pane, kept apart from the view's

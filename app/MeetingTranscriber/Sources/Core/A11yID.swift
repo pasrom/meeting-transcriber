@@ -16,265 +16,265 @@ import Foundation
 /// are heterogeneous on purpose (some kebab-case, some camelCase — they mirror
 /// the pre-existing identifiers); don't "tidy" or otherwise change a value
 /// without updating every site.
-enum A11yID {
+package enum A11yID {
     // Settings — section anchors + record-only controls.
-    static let recordOnlyToggle = "recordOnlyToggle"
-    static let autoWatchToggle = "autoWatchToggle"
+    package static let recordOnlyToggle = "recordOnlyToggle"
+    package static let autoWatchToggle = "autoWatchToggle"
     /// Stays off the `/ui/press` allowlist: a live press would add a real login item.
-    static let launchAtLoginToggle = "launchAtLoginToggle"
-    static let launchAtLoginHint = "launchAtLoginHint"
-    static let startRecordingsMicMutedToggle = "startRecordingsMicMutedToggle"
-    static let boostQuietBuiltInMicToggle = "boostQuietBuiltInMicToggle"
-    static let micMuteHotkeyButton = "micMuteHotkeyButton"
-    static let micMuteHotkeyConflict = "micMuteHotkeyConflict"
-    static let watchBrowserToggle = "watchBrowserToggle"
-    static let watchSlackToggle = "watchSlackToggle"
-    static let watchDiscordToggle = "watchDiscordToggle"
-    static let browserConsentWarning = "browserConsentWarning"
-    static let consentDenyListSection = "consentDenyListSection"
+    package static let launchAtLoginToggle = "launchAtLoginToggle"
+    package static let launchAtLoginHint = "launchAtLoginHint"
+    package static let startRecordingsMicMutedToggle = "startRecordingsMicMutedToggle"
+    package static let boostQuietBuiltInMicToggle = "boostQuietBuiltInMicToggle"
+    package static let micMuteHotkeyButton = "micMuteHotkeyButton"
+    package static let micMuteHotkeyConflict = "micMuteHotkeyConflict"
+    package static let watchBrowserToggle = "watchBrowserToggle"
+    package static let watchSlackToggle = "watchSlackToggle"
+    package static let watchDiscordToggle = "watchDiscordToggle"
+    package static let browserConsentWarning = "browserConsentWarning"
+    package static let consentDenyListSection = "consentDenyListSection"
     /// Per-row Remove button in the never-record list, addressed by ROW INDEX,
     /// never by app name. `GET /ui/tree` publishes identifiers unredacted
     /// precisely because they are app-set and never user input; interpolating
     /// the app name would hand a holder of the local automation token the list
     /// of apps the user refused to have recorded, through the one field that
     /// endpoint deliberately does not sanitise.
-    static func consentDeniedAppRemove(_ index: Int) -> String {
+    package static func consentDeniedAppRemove(_ index: Int) -> String {
         "consentDeniedAppRemove.\(index)"
     }
 
-    static func watchCustomAppRemove(_ index: Int) -> String {
+    package static func watchCustomAppRemove(_ index: Int) -> String {
         "watchCustomAppRemove.\(index)"
     }
 
     /// Menu bar job row's Retry button, addressed by ROW INDEX like
     /// `consentDeniedAppRemove`, so every row's button has its own handle and
     /// no meeting title ends up in an identifier.
-    static func jobRetryButton(_ index: Int) -> String {
+    package static func jobRetryButton(_ index: Int) -> String {
         "jobRetryButton.\(index)"
     }
 
-    static func jobNotionRetryButton(_ index: Int) -> String {
+    package static func jobNotionRetryButton(_ index: Int) -> String {
         "jobNotionRetryButton.\(index)"
     }
 
-    static func jobNotesRetryButton(_ index: Int) -> String {
+    package static func jobNotesRetryButton(_ index: Int) -> String {
         "jobNotesRetryButton.\(index)"
     }
 
-    static let retryAllMeetingNotesButton = "retryAllMeetingNotesButton"
-    static let generateNotesFromTranscriptButton = "generateNotesFromTranscriptButton"
+    package static let retryAllMeetingNotesButton = "retryAllMeetingNotesButton"
+    package static let generateNotesFromTranscriptButton = "generateNotesFromTranscriptButton"
 
     /// Menu bar items that answer an open browser consent prompt.
-    static let menuRecordPendingConsent = "menuRecordPendingConsent"
-    static let menuDeclinePendingConsent = "menuDeclinePendingConsent"
+    package static let menuRecordPendingConsent = "menuRecordPendingConsent"
+    package static let menuDeclinePendingConsent = "menuDeclinePendingConsent"
 
     /// Menu bar item and status line of standalone live captions.
-    static let menuStandaloneCaptionsToggle = "menuStandaloneCaptionsToggle"
-    static let menuStandaloneCaptionsStatus = "menuStandaloneCaptionsStatus"
+    package static let menuStandaloneCaptionsToggle = "menuStandaloneCaptionsToggle"
+    package static let menuStandaloneCaptionsStatus = "menuStandaloneCaptionsStatus"
 
-    static let recordOnlyBanner = "recordOnlyBanner"
+    package static let recordOnlyBanner = "recordOnlyBanner"
     /// Settings → Advanced: the line saying where the diagnostics export went.
-    static let diagnosticExportStatus = "diagnosticExportStatus"
-    static let accessibilityPermissionRow = "accessibilityPermissionRow"
-    static let transcriptionSection = "transcriptionSection"
-    static let unloadModelsWhenIdleToggle = "unloadModelsWhenIdleToggle"
-    static let vocabularySection = "vocabularySection"
+    package static let diagnosticExportStatus = "diagnosticExportStatus"
+    package static let accessibilityPermissionRow = "accessibilityPermissionRow"
+    package static let transcriptionSection = "transcriptionSection"
+    package static let unloadModelsWhenIdleToggle = "unloadModelsWhenIdleToggle"
+    package static let vocabularySection = "vocabularySection"
     /// Opens a confirmation dialog, so it stays off the `/ui/press` allowlist.
-    static let legacyWhisperModelsTrashButton = "legacyWhisperModelsTrashButton"
+    package static let legacyWhisperModelsTrashButton = "legacyWhisperModelsTrashButton"
 
     /// Per-variant checkbox in the old-models row, addressed by ROW INDEX like
     /// `consentDeniedAppRemove`.
-    static func legacyWhisperModelToggle(_ index: Int) -> String {
+    package static func legacyWhisperModelToggle(_ index: Int) -> String {
         "legacyWhisperModelToggle.\(index)"
     }
 
-    static let protocolSection = "protocolSection"
-    static let protocolProviderSection = "protocolProviderSection"
-    static let openAIConnectionSection = "openAIConnectionSection"
-    static let notifyOnMeetingNotesFailureToggle = "notifyOnMeetingNotesFailureToggle"
-    static let protocolTemplateDefaultPicker = "protocolTemplateDefaultPicker"
+    package static let protocolSection = "protocolSection"
+    package static let protocolProviderSection = "protocolProviderSection"
+    package static let openAIConnectionSection = "openAIConnectionSection"
+    package static let notifyOnMeetingNotesFailureToggle = "notifyOnMeetingNotesFailureToggle"
+    package static let protocolTemplateDefaultPicker = "protocolTemplateDefaultPicker"
     /// New Template… opens a sheet, so it stays off the `/ui/press` allowlist.
-    static let protocolTemplateNewButton = "protocolTemplateNewButton"
-    static let protocolTemplateNewNameField = "protocolTemplateNewNameField"
-    static let protocolTemplateNewCancelButton = "protocolTemplateNewCancelButton"
-    static let protocolTemplateNewCreateButton = "protocolTemplateNewCreateButton"
-    static let protocolTemplatesOpenFolderButton = "protocolTemplatesOpenFolderButton"
+    package static let protocolTemplateNewButton = "protocolTemplateNewButton"
+    package static let protocolTemplateNewNameField = "protocolTemplateNewNameField"
+    package static let protocolTemplateNewCancelButton = "protocolTemplateNewCancelButton"
+    package static let protocolTemplateNewCreateButton = "protocolTemplateNewCreateButton"
+    package static let protocolTemplatesOpenFolderButton = "protocolTemplatesOpenFolderButton"
 
     /// A template row's split button Edit, addressed by ROW INDEX, never by
     /// template name: the name is user input, for the reason on
     /// `consentDeniedAppRemove`. Its arrow opens a menu, so it and the items
     /// below stay off the `/ui/press` allowlist.
-    static func protocolTemplateEdit(_ index: Int) -> String {
+    package static func protocolTemplateEdit(_ index: Int) -> String {
         "protocolTemplateEdit.\(index)"
     }
 
     /// Edit's menu item "Open in <app>", addressed like `protocolTemplateEdit`.
-    static func protocolTemplateOpenInEditor(_ index: Int) -> String {
+    package static func protocolTemplateOpenInEditor(_ index: Int) -> String {
         "protocolTemplateOpenInEditor.\(index)"
     }
 
     /// An app in the Open With submenu of row `index`, by its position there.
-    static func protocolTemplateOpenWithApp(_ index: Int, _ position: Int) -> String {
+    package static func protocolTemplateOpenWithApp(_ index: Int, _ position: Int) -> String {
         "protocolTemplateOpenWithApp.\(index).\(position)"
     }
 
     /// "Other…" in the Open With submenu of row `index`; it opens a panel.
-    static func protocolTemplateOpenWithOther(_ index: Int) -> String {
+    package static func protocolTemplateOpenWithOther(_ index: Int) -> String {
         "protocolTemplateOpenWithOther.\(index)"
     }
 
-    static func protocolTemplateShowInFinder(_ index: Int) -> String {
+    package static func protocolTemplateShowInFinder(_ index: Int) -> String {
         "protocolTemplateShowInFinder.\(index)"
     }
 
     /// A template row's Delete button, addressed like `protocolTemplateEdit`.
-    static func protocolTemplateDelete(_ index: Int) -> String {
+    package static func protocolTemplateDelete(_ index: Int) -> String {
         "protocolTemplateDelete.\(index)"
     }
 
     /// Move to Trash in the confirmation of row `index`'s Delete. It sits in
     /// a dialog, so it stays off the `/ui/press` allowlist too.
-    static func protocolTemplateConfirmDelete(_ index: Int) -> String {
+    package static func protocolTemplateConfirmDelete(_ index: Int) -> String {
         "protocolTemplateConfirmDelete.\(index)"
     }
 
-    static let includeFullTranscriptToggle = "includeFullTranscriptToggle"
-    static let saveRawTranscriptToggle = "saveRawTranscriptToggle"
-    static let useAITitleForFilenamesToggle = "useAITitleForFilenamesToggle"
-    static let openAIAPIKeyField = "openAIAPIKeyField"
-    static let openAIEndpointField = "openAIEndpointField"
-    static let openAIModelField = "openAIModelField"
-    static let claudeAPIKeyBillingNote = "claudeAPIKeyBillingNote"
-    static let openAIConnectionPicker = "openAIConnectionPicker"
-    static let openAIConnectionRenameButton = "openAIConnectionRenameButton"
-    static let openAIRefreshModelsButton = "openAIRefreshModelsButton"
-    static let openAIAdvancedToggle = "openAIAdvancedToggle"
-    static let openAIConnectionAddButton = "openAIConnectionAddButton"
-    static let openAIConnectionDeleteButton = "openAIConnectionDeleteButton"
-    static let claudeAPIKeyField = "claudeAPIKeyField"
-    static let openAIAPIKeyPlacementPicker = "openAIAPIKeyPlacementPicker"
-    static let openAIAPIKeyHeaderNameField = "openAIAPIKeyHeaderNameField"
-    static let openAIAPIKeyHeaderNameWarning = "openAIAPIKeyHeaderNameWarning"
-    static let openAITemperatureToggle = "openAITemperatureToggle"
-    static let openAITemperatureValue = "openAITemperatureValue"
-    static let openAITopPToggle = "openAITopPToggle"
-    static let openAITopPValue = "openAITopPValue"
-    static let notionSection = "notionSection"
-    static let notionExportToggle = "notionExportToggle"
-    static let notionConfigurationNotice = "notionConfigurationNotice"
-    static let notionSkipLocalMarkdownToggle = "notionSkipLocalMarkdownToggle"
-    static let notionSpeakerTagsToggle = "notionSpeakerTagsToggle"
-    static let notionConfirmDatabaseButton = "notionConfirmDatabaseButton"
-    static let notionAPIKeyField = "notionAPIKeyField"
-    static let notionDatabasePicker = "notionDatabasePicker"
-    static let notionDatabaseIDField = "notionDatabaseIDField"
-    static let notionTestConnectionButton = "notionTestConnectionButton"
-    static let notionParentPagePicker = "notionParentPagePicker"
-    static let notionParentPageField = "notionParentPageField"
-    static let notionInitDatabaseButton = "notionInitDatabaseButton"
-    static let notionUpgradeSchemaButton = "notionUpgradeSchemaButton"
-    static let notionRefreshButton = "notionRefreshButton"
-    static let outputFolderSection = "outputFolderSection"
-    static let recordingRetentionToggle = "recordingRetentionToggle"
-    static let recordingRetentionDaysStepper = "recordingRetentionDaysStepper"
-    static let recordingStorageLimitToggle = "recordingStorageLimitToggle"
-    static let recordingStorageLimitStepper = "recordingStorageLimitStepper"
-    static let recordingStorageStatus = "recordingStorageStatus"
-    static let compressKeptRecordingsToggle = "compressKeptRecordingsToggle"
-    static let compressKeptRecordingsUnavailable = "compressKeptRecordingsUnavailable"
-    static let keepCombinedRecordingToggle = "keepCombinedRecordingToggle"
-    static let compressExistingRecordingsButton = "compressExistingRecordingsButton"
-    static let compressExistingRecordingsCancelButton = "compressExistingRecordingsCancelButton"
-    static let compressExistingRecordingsProgress = "compressExistingRecordingsProgress"
-    static let compressExistingRecordingsSummary = "compressExistingRecordingsSummary"
-    static let compressExistingRecordingsUnavailable = "compressExistingRecordingsUnavailable"
-    static let exportCombinedRecordingButton = "exportCombinedRecordingButton"
-    static let exportCombinedRecordingCancelButton = "exportCombinedRecordingCancelButton"
-    static let exportCombinedRecordingStatus = "exportCombinedRecordingStatus"
-    static let vadSection = "vadSection"
-    static let staleNamingTimeoutPicker = "staleNamingTimeoutPicker"
-    static let echoCancellationToggle = "echoCancellationToggle"
-    static let echoDedupToggle = "echoDedupToggle"
-    static let diarizationSection = "diarizationSection"
-    static let autoOpenSpeakerNamingToggle = "autoOpenSpeakerNamingToggle"
-    static let captionsSection = "captionsSection"
-    static let captionModePicker = "captionModePicker"
-    static let liveCaptionsOverlayToggle = "liveCaptionsOverlayToggle"
-    static let liveCaptionsSizePicker = "liveCaptionsSizePicker"
-    static let liveTranscriptFileToggle = "liveTranscriptFileToggle"
-    static let liveTranscriptFolderButton = "liveTranscriptFolderButton"
-    static let standaloneCaptionsSourcePicker = "standaloneCaptionsSourcePicker"
-    static let standaloneCaptionsMicToggle = "standaloneCaptionsMicToggle"
-    static let liveCaptionsWarmupStatus = "liveCaptionsWarmupStatus"
-    static let liveCaptionsWarmupElapsed = "liveCaptionsWarmupElapsed"
-    static let channelIndicatorSection = "channelIndicatorSection"
-    static let silentTrackWatchdogToggle = "silentTrackWatchdogToggle"
-    static let experimentalTuningDisclosure = "experimentalTuningDisclosure"
-    static let speakerCapHint = "speaker-cap-hint"
+    package static let includeFullTranscriptToggle = "includeFullTranscriptToggle"
+    package static let saveRawTranscriptToggle = "saveRawTranscriptToggle"
+    package static let useAITitleForFilenamesToggle = "useAITitleForFilenamesToggle"
+    package static let openAIAPIKeyField = "openAIAPIKeyField"
+    package static let openAIEndpointField = "openAIEndpointField"
+    package static let openAIModelField = "openAIModelField"
+    package static let claudeAPIKeyBillingNote = "claudeAPIKeyBillingNote"
+    package static let openAIConnectionPicker = "openAIConnectionPicker"
+    package static let openAIConnectionRenameButton = "openAIConnectionRenameButton"
+    package static let openAIRefreshModelsButton = "openAIRefreshModelsButton"
+    package static let openAIAdvancedToggle = "openAIAdvancedToggle"
+    package static let openAIConnectionAddButton = "openAIConnectionAddButton"
+    package static let openAIConnectionDeleteButton = "openAIConnectionDeleteButton"
+    package static let claudeAPIKeyField = "claudeAPIKeyField"
+    package static let openAIAPIKeyPlacementPicker = "openAIAPIKeyPlacementPicker"
+    package static let openAIAPIKeyHeaderNameField = "openAIAPIKeyHeaderNameField"
+    package static let openAIAPIKeyHeaderNameWarning = "openAIAPIKeyHeaderNameWarning"
+    package static let openAITemperatureToggle = "openAITemperatureToggle"
+    package static let openAITemperatureValue = "openAITemperatureValue"
+    package static let openAITopPToggle = "openAITopPToggle"
+    package static let openAITopPValue = "openAITopPValue"
+    package static let notionSection = "notionSection"
+    package static let notionExportToggle = "notionExportToggle"
+    package static let notionConfigurationNotice = "notionConfigurationNotice"
+    package static let notionSkipLocalMarkdownToggle = "notionSkipLocalMarkdownToggle"
+    package static let notionSpeakerTagsToggle = "notionSpeakerTagsToggle"
+    package static let notionConfirmDatabaseButton = "notionConfirmDatabaseButton"
+    package static let notionAPIKeyField = "notionAPIKeyField"
+    package static let notionDatabasePicker = "notionDatabasePicker"
+    package static let notionDatabaseIDField = "notionDatabaseIDField"
+    package static let notionTestConnectionButton = "notionTestConnectionButton"
+    package static let notionParentPagePicker = "notionParentPagePicker"
+    package static let notionParentPageField = "notionParentPageField"
+    package static let notionInitDatabaseButton = "notionInitDatabaseButton"
+    package static let notionUpgradeSchemaButton = "notionUpgradeSchemaButton"
+    package static let notionRefreshButton = "notionRefreshButton"
+    package static let outputFolderSection = "outputFolderSection"
+    package static let recordingRetentionToggle = "recordingRetentionToggle"
+    package static let recordingRetentionDaysStepper = "recordingRetentionDaysStepper"
+    package static let recordingStorageLimitToggle = "recordingStorageLimitToggle"
+    package static let recordingStorageLimitStepper = "recordingStorageLimitStepper"
+    package static let recordingStorageStatus = "recordingStorageStatus"
+    package static let compressKeptRecordingsToggle = "compressKeptRecordingsToggle"
+    package static let compressKeptRecordingsUnavailable = "compressKeptRecordingsUnavailable"
+    package static let keepCombinedRecordingToggle = "keepCombinedRecordingToggle"
+    package static let compressExistingRecordingsButton = "compressExistingRecordingsButton"
+    package static let compressExistingRecordingsCancelButton = "compressExistingRecordingsCancelButton"
+    package static let compressExistingRecordingsProgress = "compressExistingRecordingsProgress"
+    package static let compressExistingRecordingsSummary = "compressExistingRecordingsSummary"
+    package static let compressExistingRecordingsUnavailable = "compressExistingRecordingsUnavailable"
+    package static let exportCombinedRecordingButton = "exportCombinedRecordingButton"
+    package static let exportCombinedRecordingCancelButton = "exportCombinedRecordingCancelButton"
+    package static let exportCombinedRecordingStatus = "exportCombinedRecordingStatus"
+    package static let vadSection = "vadSection"
+    package static let staleNamingTimeoutPicker = "staleNamingTimeoutPicker"
+    package static let echoCancellationToggle = "echoCancellationToggle"
+    package static let echoDedupToggle = "echoDedupToggle"
+    package static let diarizationSection = "diarizationSection"
+    package static let autoOpenSpeakerNamingToggle = "autoOpenSpeakerNamingToggle"
+    package static let captionsSection = "captionsSection"
+    package static let captionModePicker = "captionModePicker"
+    package static let liveCaptionsOverlayToggle = "liveCaptionsOverlayToggle"
+    package static let liveCaptionsSizePicker = "liveCaptionsSizePicker"
+    package static let liveTranscriptFileToggle = "liveTranscriptFileToggle"
+    package static let liveTranscriptFolderButton = "liveTranscriptFolderButton"
+    package static let standaloneCaptionsSourcePicker = "standaloneCaptionsSourcePicker"
+    package static let standaloneCaptionsMicToggle = "standaloneCaptionsMicToggle"
+    package static let liveCaptionsWarmupStatus = "liveCaptionsWarmupStatus"
+    package static let liveCaptionsWarmupElapsed = "liveCaptionsWarmupElapsed"
+    package static let channelIndicatorSection = "channelIndicatorSection"
+    package static let silentTrackWatchdogToggle = "silentTrackWatchdogToggle"
+    package static let experimentalTuningDisclosure = "experimentalTuningDisclosure"
+    package static let speakerCapHint = "speaker-cap-hint"
     /// Expected-speakers bounds in Settings → Speakers.
-    static let minSpeakersPicker = "min-speakers-picker"
-    static let maxSpeakersPicker = "max-speakers-picker"
+    package static let minSpeakersPicker = "min-speakers-picker"
+    package static let maxSpeakersPicker = "max-speakers-picker"
 
     /// Mic speaker-name field (Settings → Speakers). The `/ui/type` allowlist's
     /// only entry: a plain, non-secret text field whose write-back is readable in
     /// `/state`, which is what makes it a usable text-entry probe.
-    static let micNameField = "micNameField"
-    static let customVocabularyPathField = "customVocabularyPathField"
-    static let customVocabularyToggle = "customVocabularyToggle"
-    static let whisperKitModelPicker = "whisperKitModelPicker"
+    package static let micNameField = "micNameField"
+    package static let customVocabularyPathField = "customVocabularyPathField"
+    package static let customVocabularyToggle = "customVocabularyToggle"
+    package static let whisperKitModelPicker = "whisperKitModelPicker"
     /// Cohere Transcribe rows in Settings → Transcription (`CohereSettingsRows`).
-    static let cohereModelPicker = "cohereModelPicker"
-    static let cohereLanguagePicker = "cohereLanguagePicker"
-    static let cohereLanguageWarning = "cohereLanguageWarning"
-    static let cohereVocabularyNote = "cohereVocabularyNote"
-    static let whisperKitCustomRepoField = "whisperKitCustomRepoField"
-    static let whisperKitCustomVariantField = "whisperKitCustomVariantField"
-    static let whisperKitCustomModelFolderField = "whisperKitCustomModelFolderField"
-    static let terminologyRulesEditor = "terminologyRulesEditor"
-    static let terminologyRulesFilePathField = "terminologyRulesFilePathField"
-    static let terminologyRulesFilePreview = "terminologyRulesFilePreview"
+    package static let cohereModelPicker = "cohereModelPicker"
+    package static let cohereLanguagePicker = "cohereLanguagePicker"
+    package static let cohereLanguageWarning = "cohereLanguageWarning"
+    package static let cohereVocabularyNote = "cohereVocabularyNote"
+    package static let whisperKitCustomRepoField = "whisperKitCustomRepoField"
+    package static let whisperKitCustomVariantField = "whisperKitCustomVariantField"
+    package static let whisperKitCustomModelFolderField = "whisperKitCustomModelFolderField"
+    package static let terminologyRulesEditor = "terminologyRulesEditor"
+    package static let terminologyRulesFilePathField = "terminologyRulesFilePathField"
+    package static let terminologyRulesFilePreview = "terminologyRulesFilePreview"
 
     /// Settings sidebar row for one tab (`settings-tab-<rawValue>`). The detail
     /// pane renders only the selected tab, so a control in another tab is absent
     /// from the accessibility tree until its row is selected — a driver switches
     /// tabs through these before driving anything outside General.
-    static func settingsTab(_ rawValue: String) -> String {
+    package static func settingsTab(_ rawValue: String) -> String {
         "settings-tab-\(rawValue)"
     }
 
     /// A tab row the `/ui/press` allowlist admits. A named constant rather
     /// than a literal at the allowlist, so the identifier has a single home.
-    static let settingsTabSpeakers = settingsTab("speakers")
+    package static let settingsTabSpeakers = settingsTab("speakers")
 
     /// Same single-home pattern for the About tab.
-    static let settingsTabAbout = settingsTab("about")
+    package static let settingsTabAbout = settingsTab("about")
 
     // About tab, update actions: one per install route.
-    static let updateDownload = "update-download"
-    static let updateCopyBrewCommand = "update-copy-brew-command"
+    package static let updateDownload = "update-download"
+    package static let updateCopyBrewCommand = "update-copy-brew-command"
 
     // Speaker-naming dialog.
-    static let confirmButton = "confirm-button"
-    static let skipButton = "skip-button"
-    static let rerunButton = "rerun-button"
-    static let rerunMinPicker = "rerun-min-picker"
-    static let rerunMaxPicker = "rerun-max-picker"
-    static let rerunModePicker = "rerun-mode-picker"
+    package static let confirmButton = "confirm-button"
+    package static let skipButton = "skip-button"
+    package static let rerunButton = "rerun-button"
+    package static let rerunMinPicker = "rerun-min-picker"
+    package static let rerunMaxPicker = "rerun-max-picker"
+    package static let rerunModePicker = "rerun-mode-picker"
     /// The pending-meeting menu at the top of the naming window, shown once
     /// more than one meeting waits. `scripts/drive-naming-field.swift
     /// select-job` finds it by this value.
-    static let namingJobPicker = "naming-job-picker"
+    package static let namingJobPicker = "naming-job-picker"
     /// Why the session did not take the last answer (`SpeakerNamingRefusal`).
-    static let namingRefusalMessage = "naming-refusal-message"
+    package static let namingRefusalMessage = "naming-refusal-message"
 
     /// Per-speaker play button (`play-<label>`); the label varies at runtime.
-    static func play(_ speakerLabel: String) -> String {
+    package static func play(_ speakerLabel: String) -> String {
         "play-\(speakerLabel)"
     }
 
     /// Prefix for the per-participant name chips (`participant-name-<name>`);
     /// the name is appended at the call site.
-    static let participantNamePrefix = "participant-name-"
+    package static let participantNamePrefix = "participant-name-"
 
     /// Prefix for the per-speaker name fields (`speaker-name-<label>`).
     /// Consumed out of band by `scripts/drive-naming-field.swift` (the
@@ -284,22 +284,22 @@ enum A11yID {
     /// which PRs do not run, so change both together.
     static let speakerNamePrefix = "speaker-name-"
 
-    static func speakerName(_ speakerLabel: String) -> String {
+    package static func speakerName(_ speakerLabel: String) -> String {
         "\(speakerNamePrefix)\(speakerLabel)"
     }
 
-    static func knownName(_ name: String) -> String {
+    package static func knownName(_ name: String) -> String {
         "known-name-\(name)"
     }
 
-    static func knownMore(_ speakerLabel: String) -> String {
+    package static func knownMore(_ speakerLabel: String) -> String {
         "known-more-\(speakerLabel)"
     }
 
-    static func knownLess(_ speakerLabel: String) -> String {
+    package static func knownLess(_ speakerLabel: String) -> String {
         "known-less-\(speakerLabel)"
     }
 
     // Live captions overlay.
-    static let liveCaptionBackend = "liveCaptionBackend"
+    package static let liveCaptionBackend = "liveCaptionBackend"
 }

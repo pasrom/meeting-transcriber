@@ -1,3 +1,4 @@
+import Core
 import SwiftUI
 
 /// The Cohere Transcribe rows of Settings → Transcription: the variant with

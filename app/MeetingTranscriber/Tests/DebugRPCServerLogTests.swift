@@ -1,3 +1,5 @@
+@testable import Core
+
 #if !APPSTORE
     @testable import MeetingTranscriber
     import os

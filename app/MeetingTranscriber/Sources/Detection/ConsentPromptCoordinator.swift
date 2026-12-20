@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Coordinates an async yes/no prompt (issue #503): register a pending decision

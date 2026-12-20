@@ -1,3 +1,5 @@
+import Core
+
 // Row state for the speaker-naming dialog, held as a reference type so a
 // row's write is observable from outside the view.
 import Observation

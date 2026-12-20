@@ -6,7 +6,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Vocabul
 /// Resolves persisted sandbox access for terminology files and brackets each
 /// read with the matching security scope. Plain paths remain supported for
 /// existing non-sandbox installations that predate bookmarks.
-enum VocabularyFileAccess {
+package enum VocabularyFileAccess {
     /// Resolution that does not wait for a volume, with the security scope a
     /// sandboxed read needs. `.withoutUI` and
     /// `.withoutMounting` make a bookmark on a detached network share fail at once
@@ -17,9 +17,9 @@ enum VocabularyFileAccess {
     /// RPC settings snapshot passes its own fail-fast options. A
     /// load itself resolves with the default and may wait; it runs off the view
     /// path and needs the folder, not an answer.
-    static let failFastScopedResolution: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI, .withoutMounting]
+    package static let failFastScopedResolution: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI, .withoutMounting]
 
-    static func resolve(
+    package static func resolve(
         path: String,
         bookmark: Data?,
         options: URL.BookmarkResolutionOptions = .withSecurityScope,
@@ -82,7 +82,7 @@ enum VocabularyFileAccess {
         return (url, refreshed)
     }
 
-    static func withAccess<Result>(to url: URL, _ body: (URL) -> Result) -> Result {
+    package static func withAccess<Result>(to url: URL, _ body: (URL) -> Result) -> Result {
         let accessing = url.startAccessingSecurityScopedResource()
         defer {
             if accessing { url.stopAccessingSecurityScopedResource() }

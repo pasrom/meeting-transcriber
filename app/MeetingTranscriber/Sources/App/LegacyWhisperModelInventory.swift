@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// A WhisperKit variant folder an earlier build left in `Documents/huggingface`.

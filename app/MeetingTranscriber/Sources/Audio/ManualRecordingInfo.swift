@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Info about a manually started recording session, as opposed to one a

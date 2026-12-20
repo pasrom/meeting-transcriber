@@ -19,11 +19,11 @@ import Foundation
 ///
 /// A value rather than direct calls so a test can record which URL a scope was
 /// opened on and when. Production uses `live`.
-struct SecurityScopeAccess: Sendable {
-    let start: @Sendable (URL) -> Bool
-    let stop: @Sendable (URL) -> Void
+package struct SecurityScopeAccess: Sendable {
+    package let start: @Sendable (URL) -> Bool
+    package let stop: @Sendable (URL) -> Void
 
-    static let live = Self(
+    package static let live = Self(
         start: { $0.startAccessingSecurityScopedResource() },
         stop: { $0.stopAccessingSecurityScopedResource() },
     )

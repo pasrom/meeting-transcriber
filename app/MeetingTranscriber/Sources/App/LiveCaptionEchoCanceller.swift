@@ -1,5 +1,6 @@
 import AudioTapLib
 import CLocalVQE
+import Core
 import Foundation
 import os
 

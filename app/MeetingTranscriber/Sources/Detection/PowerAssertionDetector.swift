@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import IOKit.pwr_mgt
 import os.log

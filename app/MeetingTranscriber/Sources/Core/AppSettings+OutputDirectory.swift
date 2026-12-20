@@ -9,7 +9,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "AppSett
 /// the user asked for and the other is standing in for a folder that cannot be
 /// reached. `OutputDirectoryResolver` reports the latter; nothing reports the
 /// former.
-enum OutputDirectoryResolution: Equatable {
+package enum OutputDirectoryResolution: Equatable {
     /// No custom folder is configured; the default is the intended destination.
     case defaultLocation(URL)
     /// The chosen folder resolved.
@@ -22,7 +22,7 @@ enum OutputDirectoryResolution: Equatable {
     case fallback(URL, configuredPath: String?)
 
     /// The directory to use, whichever case applies.
-    var url: URL {
+    package var url: URL {
         switch self {
         case let .defaultLocation(url), let .custom(url), let .fallback(url, _):
             url
@@ -33,7 +33,7 @@ enum OutputDirectoryResolution: Equatable {
 /// Everything derived from `customOutputDirBookmark`. The bookmark itself has to
 /// stay a stored property on the class so `@Observable` can track it; the rest
 /// lives here to keep `AppSettings.swift` under its `file_length` budget.
-extension AppSettings {
+package extension AppSettings {
     /// Where output goes and why. A pure read: it never repairs the bookmark
     /// and never notifies. Views and the launch-time repair read this (through
     /// `effectiveOutputDir`); the two seams that decide a recording's
@@ -57,7 +57,7 @@ extension AppSettings {
     /// `body` reads this through `effectiveOutputDir`, and repairing here would
     /// write to observed state from inside a view update. `repairStaleCustomOutputDirBookmark()`
     /// does that once at launch instead.
-    var customOutputDir: URL? {
+    internal var customOutputDir: URL? {
         if case let .custom(url) = outputDirectoryResolution { return url }
         return nil
     }
@@ -95,7 +95,7 @@ extension AppSettings {
     /// Re-create the bookmark when macOS reports it stale (the folder moved or
     /// was renamed). Call once at launch, off the view-update path — see the note
     /// on `customOutputDir`. No-op when no bookmark is set or it still resolves.
-    func repairStaleCustomOutputDirBookmark() {
+    internal func repairStaleCustomOutputDirBookmark() {
         var isStale = false
         guard let url = resolveCustomOutputDir(isStale: &isStale), isStale,
               let refreshed = try? makeBookmark(for: url)

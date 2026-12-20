@@ -8,9 +8,11 @@ import Foundation
 /// `await`, so two callers of an async method would interleave inside it.
 /// Here the actor only guards the held flag and the waiting list; the work
 /// itself runs outside it, in `withGate`.
-actor AsyncSerialGate {
+package actor AsyncSerialGate {
     private var isHeld = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    package init() {}
 
     private func acquire() async {
         guard isHeld else {
@@ -32,7 +34,7 @@ actor AsyncSerialGate {
 
     /// Runs `body` once every earlier caller has left the gate. The gate is
     /// released whether `body` returns or throws.
-    nonisolated func withGate<T>(_ body: () async throws -> T) async rethrows -> T {
+    package nonisolated func withGate<T>(_ body: () async throws -> T) async rethrows -> T {
         await acquire()
         do {
             let result = try await body()

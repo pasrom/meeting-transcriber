@@ -13,11 +13,11 @@ import Foundation
 ///
 /// Only the Offline diarizer honours it. Sortformer and Nemotron 3 count
 /// speakers themselves and have no parameter for it.
-struct SpeakerCountRange: Equatable, Sendable {
+package struct SpeakerCountRange: Equatable, Sendable {
     /// Fewest speakers to report, or nil for no lower bound.
-    let min: Int?
+    package let min: Int?
     /// Most speakers to report, or nil for no upper bound.
-    let max: Int?
+    package let max: Int?
 
     /// A bound below 1 is no bound. A minimum above the maximum is lowered to
     /// it, as FluidAudio does, so the range never asks for the impossible.
@@ -32,25 +32,25 @@ struct SpeakerCountRange: Equatable, Sendable {
         }
     }
 
-    static let auto = Self(min: nil, max: nil)
+    package static let auto = Self(min: nil, max: nil)
 
-    static func exactly(_ count: Int) -> Self {
+    package static func exactly(_ count: Int) -> Self {
         Self(min: count, max: count)
     }
 
-    var isAuto: Bool {
+    package var isAuto: Bool {
         min == nil && max == nil
     }
 
     /// The count both bounds agree on, or nil when they differ or are unset.
-    var exactCount: Int? {
+    package var exactCount: Int? {
         guard let min, min == max else { return nil }
         return min
     }
 
     /// This range with a new minimum. Raising the minimum past the maximum
     /// raises the maximum with it, so the bound the user picked wins.
-    func withMin(_ value: Int?) -> Self {
+    package func withMin(_ value: Int?) -> Self {
         let lower = Self(min: value, max: nil).min
         guard let lower, let max, lower > max else { return Self(min: lower, max: max) }
         return .exactly(lower)
@@ -58,13 +58,13 @@ struct SpeakerCountRange: Equatable, Sendable {
 
     /// This range with a new maximum. Lowering the maximum below the minimum
     /// lowers the minimum with it, so the bound the user picked wins.
-    func withMax(_ value: Int?) -> Self {
+    package func withMax(_ value: Int?) -> Self {
         Self(min: min, max: value)
     }
 
     /// Each bound lowered to `cap`, the most a diarizer mode can offer
     /// (`DiarizerMode.speakerCap`). An unset bound stays unset.
-    func clamped(toCap cap: Int) -> Self {
+    package func clamped(toCap cap: Int) -> Self {
         Self(min: min.map { Swift.min($0, cap) }, max: max.map { Swift.min($0, cap) })
     }
 }

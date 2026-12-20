@@ -4,12 +4,12 @@ import Foundation
 /// `Canonical => spoken variant | another variant`. Matching is deliberately
 /// whole-word/phrase and case-insensitive. Rules are bounded before compiling
 /// regular expressions because this runs on the main-actor pipeline path.
-struct TerminologyNormalizer: Sendable {
+package struct TerminologyNormalizer: Sendable {
     static let maximumRulesTextBytes = 64 * 1024
     static let maximumRuleCount = 200
     static let maximumTermBytes = 512
 
-    struct Diagnostics: Equatable, Sendable {
+    package struct Diagnostics: Equatable, Sendable {
         let activeRuleCount: Int
         let ignoredLineCount: Int
         let isTooLarge: Bool
@@ -29,17 +29,17 @@ struct TerminologyNormalizer: Sendable {
     private let rules: [Rule]
     let diagnostics: Diagnostics
 
-    var isEmpty: Bool {
+    package var isEmpty: Bool {
         rules.isEmpty
     }
 
-    init(rulesText: String = "") {
+    package init(rulesText: String = "") {
         let result = Self.parse(rulesText)
         rules = result.rules
         diagnostics = result.diagnostics
     }
 
-    func normalize(_ text: String) -> String {
+    package func normalize(_ text: String) -> String {
         var candidates: [Replacement] = []
         let sourceRange = NSRange(text.startIndex..., in: text)
         for (ruleIndex, rule) in rules.enumerated() {

@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import SwiftUI
 
 /// Settings → Captions rows for the live transcript file (`LiveTranscriptFile`):

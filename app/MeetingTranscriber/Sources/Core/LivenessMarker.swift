@@ -6,7 +6,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Livenes
 
 /// How the previous run of this bundle ended, as far as the next launch can
 /// tell from the marker it left or did not leave.
-enum PreviousExit: Equatable {
+package enum PreviousExit: Equatable {
     /// No marker: the previous run quit through AppKit, or the app has never
     /// run on this machine. The two cannot be told apart and need not be.
     case clean
@@ -46,7 +46,7 @@ enum PreviousExit: Equatable {
 /// all of them leave the marker. That is the right side to err on: every one
 /// of them is a window in which no meeting was recorded, and a user who did
 /// the killing loses nothing by being told the window.
-enum LivenessMarker {
+package enum LivenessMarker {
     /// How often the marker is touched while the app runs. Bounds how stale
     /// the reported `lastAlive` can be; a minute is fine for a message about
     /// meetings and costs one `utimes` call per minute.
@@ -130,7 +130,7 @@ enum LivenessMarker {
     /// `terminate(_:)` calls `exit` as soon as the notification has been
     /// delivered, so a handler that hops to another queue may never run.
     @MainActor
-    static func arm(
+    package static func arm(
         at url: URL = AppPaths.livenessMarker,
         heartbeat interval: TimeInterval = heartbeatInterval,
         isAlive: (pid_t) -> Bool = isRunningInstance,

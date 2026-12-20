@@ -9,15 +9,15 @@ import Foundation
 /// like one that is idle, and the whole point of the app is that it records
 /// without being watched. It does not say "crashed", because a Force Quit or
 /// a power cut leave the same trace and the user may know better.
-struct PreviousExitNotice: Equatable {
-    static let title = "Meeting Transcriber was not running"
+package struct PreviousExitNotice: Equatable {
+    package static let title = "Meeting Transcriber was not running"
 
-    let body: String
+    package let body: String
 
     /// `lastAlive` is the previous run's last heartbeat and `now` this launch.
     /// The calendar, locale and time zone are injectable so a test can pin the
     /// wording without depending on the machine it runs on.
-    init(
+    package init(
         lastAlive: Date,
         now: Date,
         calendar: Calendar = .current,

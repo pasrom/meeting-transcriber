@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Which detection strategies auto-watch runs, and how the "Apps to Watch"

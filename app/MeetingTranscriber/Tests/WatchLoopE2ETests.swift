@@ -1,4 +1,5 @@
 import AVFoundation
+@testable import Core
 @testable import MeetingTranscriber
 import XCTest
 

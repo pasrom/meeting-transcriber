@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Fail when an app source file uses a layer its own layer may not use.
 
-The app is one SwiftPM target, but its sources are filed by layer under
-app/MeetingTranscriber/Sources/<Layer>/ so the target can later be cut into
-one module per layer. A module cut only works when every dependency points
-down the layer graph below; this check keeps it that way while the code is
-still one module, where the compiler cannot notice.
+The app's sources are filed by layer under app/MeetingTranscriber/Sources/<Layer>/.
+Core is its own SwiftPM target already; the other layers are still one target,
+which can later be cut into one module per layer. A module cut only works when
+every dependency points down the layer graph below; this check keeps it that
+way for the layers that still share a module, where the compiler cannot notice,
+and also runs over Core and over where each file is filed.
 
 Layers and what each may use (besides itself):
 
