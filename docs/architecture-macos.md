@@ -112,9 +112,9 @@ file scope from indentation, so it relies on the SwiftFormat layout the same job
 enforces, and reads each declaration from its first line, so it misses one
 split across lines (keyword and name on different lines, say); the script
 header lists its limits. Type-checking each layer together with only the layers
-below it finds the member calls: today these are the calls in `AppSettings` into
-the WhisperKit and Cohere settings extensions in Speech, which the module cut has
-to resolve; the compiler enforces the rest once a layer is its own module. A new
+below it finds the member calls; the compiler enforces them once a layer is its
+own module. `AppSettings` has none left: the two answers it needs from the
+engines (`SpeechSettingsSupport`) come in through its `init`. A new
 file goes in the lowest layer whose code it
 needs. When that would be a layer it may not use, the type it needs usually
 belongs lower, or the part that needs it belongs higher.
@@ -187,6 +187,8 @@ belongs lower, or the part that needs it belongs higher.
 | `AppSettings+Computed.swift` | Values derived from stored `AppSettings` toggles, split out to keep `AppSettings.swift` under the line cap |
 | `AppSettings+OutputDirectory.swift` | Everything derived from `customOutputDirBookmark`, split out to keep `AppSettings.swift` under the line cap |
 | `AppSettings+Vocabulary.swift` | Custom-vocabulary file selection, sandbox bookmark resolution, and validation state — shared by both ASR engines |
+| `AppSettings+WhisperKitCustomModel.swift` | Editing, stale-bookmark repair and validation of the custom WhisperKit model fields |
+| `AppSettings+CohereLanguage.swift` | Cohere's language selection (`.detect` / `.language` / `.unsupported`) and the language derived on first launch |
 | `SpeechSettingsSupport.swift` | The WhisperKit folder check and Cohere's language list, which `AppSettings` validates with; passed into its `init` by the engine layer, so no settings object exists without them |
 | `AppSettings+OpenAIConnections.swift` | Add, select, rename and delete saved OpenAI-compatible connections |
 | `AppSettings+TerminologyRules.swift` | Optional terminology-rules file: selection, bookmark, per-job read and the Settings status; the text area remains the default source |
@@ -273,7 +275,7 @@ belongs lower, or the part that needs it belongs higher.
 | `CohereModelVariant.swift` | The two Cohere checkpoints (Nano INT8, full FP16) with their Settings labels and measured hints |
 | `CohereModelVariant+FluidAudio.swift` | The FluidAudio checkpoint behind each Cohere variant, apart so the stored variant needs no FluidAudio |
 | `CohereWordGrouping.swift` | Pure grouping of Cohere word times into transcript segments, with the decoded text as the source of truth and a defined fallback when alignment is missing |
-| `AppSettings+Cohere.swift` | Cohere's language selection (`.detect` / `.language` / `.unsupported`) and the language derived on first launch |
+| `AppSettings+Cohere.swift` | Which language codes Cohere supports, from FluidAudio's list |
 | `ParakeetVocabularyConfiguration.swift` | Identity of one Parakeet CTC vocabulary configuration (path + bookmark + file revision) and its preparation lifecycle |
 | `VocabularyFileAccess.swift` | Resolves persisted sandbox access for the shared custom-vocabulary/terminology files, brackets reads with the matching security scope |
 | `TerminologyNormalizer.swift` | Opt-in post-ASR canonical-spelling rules (`Canonical => variant \| variant`), engine-independent |

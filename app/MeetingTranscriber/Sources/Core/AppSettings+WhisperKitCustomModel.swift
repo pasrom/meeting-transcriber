@@ -1,0 +1,94 @@
+import Foundation
+
+/// The custom WhisperKit model fields' editing, stale-bookmark repair and
+/// validation. Which model these resolve to is `whisperKitModelSelection`, next
+/// to the engine (`AppSettings+WhisperKitModel.swift`); the folder check comes
+/// from there too, through `speechSupport`.
+extension AppSettings {
+    func setWhisperKitCustomModelFolder(_ url: URL) {
+        let bookmark = VocabularyFileAccess.withAccess(to: url, VocabularyFileAccess.makeBookmark)
+        updateWhisperKitCustomModelFolder(path: url.path, bookmark: bookmark)
+    }
+
+    /// Re-create the bookmark when macOS reports it stale (the folder moved or was
+    /// renamed), and show the folder's current path. Called once at launch next to
+    /// the vocabulary and output-folder repairs, off the view-update path. A stale
+    /// bookmark still resolves, so this is about the shown path and the stored
+    /// data staying current, not about the next load. No-op without a bookmark or
+    /// while it is current.
+    func repairStaleWhisperKitCustomModelFolderBookmark() {
+        guard let bookmark = whisperKitCustomModelFolderBookmark,
+              let repaired = VocabularyFileAccess.refreshedStaleBookmark(bookmark)
+        else { return }
+        updateWhisperKitCustomModelFolder(path: repaired.url.path, bookmark: repaired.bookmark)
+    }
+
+    /// Handles manual path edits. A bookmark is tied to its original URL, so keeping
+    /// it after a different path was typed would load the wrong folder.
+    func setWhisperKitCustomModelFolderPath(_ path: String) {
+        guard path != whisperKitCustomModelFolderPath else { return }
+        updateWhisperKitCustomModelFolder(path: path, bookmark: nil)
+    }
+
+    /// Back to the repository fields. The one way to leave a picked folder that
+    /// needs no typing, which matters in the sandboxed build where a typed path
+    /// carries no grant anyway.
+    func clearWhisperKitCustomModelFolder() {
+        updateWhisperKitCustomModelFolder(path: "", bookmark: nil)
+    }
+
+    func refreshWhisperKitCustomModelValidation() {
+        whisperKitCustomModelValidation = currentWhisperKitCustomModelValidation()
+    }
+
+    /// For an edit to the repository or variant. While a folder is set it wins and
+    /// the validation line describes the folder, so there is nothing to recompute,
+    /// and recomputing would resolve the folder's bookmark and walk its files on
+    /// the main actor for a field that does not even apply.
+    func refreshWhisperKitRepositoryValidation() {
+        guard whisperKitCustomModelFolderPath.isEmpty else { return }
+        refreshWhisperKitCustomModelValidation()
+    }
+
+    private func currentWhisperKitCustomModelValidation() -> WhisperKitCustomModelValidation {
+        if !whisperKitCustomModelFolderPath.isEmpty {
+            // Fail-fast resolution: this runs in `init` and on the view path, where
+            // a bookmark on a detached volume must not block the main actor. The
+            // load resolves with the full options (`WhisperKitModelSource`).
+            guard let folder = VocabularyFileAccess.resolve(
+                path: whisperKitCustomModelFolderPath,
+                bookmark: whisperKitCustomModelFolderBookmark,
+                options: VocabularyFileAccess.failFastScopedResolution,
+            ) else { return .folder(.folderUnavailable) }
+            let problem = VocabularyFileAccess.withAccess(to: folder, speechSupport.checkWhisperKitModelFolder)
+            return problem.map(WhisperKitCustomModelValidation.folder) ?? .folderReady
+        }
+        let repoID = whisperKitCustomRepo.trimmingCharacters(in: .whitespaces)
+        let variant = whisperKitCustomVariant.trimmingCharacters(in: .whitespaces)
+        if repoID.isEmpty, variant.isEmpty { return .notConfigured }
+        guard Self.isValidRepoID(repoID) else { return .invalidRepository }
+        guard Self.isValidVariant(variant) else { return .invalidVariant }
+        return .repository(repoID: repoID, variant: variant)
+    }
+
+    /// `owner/name`, in the characters Hugging Face allows in either part.
+    static func isValidRepoID(_ repoID: String) -> Bool {
+        let parts = repoID.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.count == 2 && parts.allSatisfy { isValidPathComponent(String($0)) }
+    }
+
+    /// One folder name. The variant becomes a path component under the download
+    /// cache and a glob for WhisperKit's downloader, so separators, `..` and glob
+    /// characters are rejected rather than escaped.
+    static func isValidVariant(_ variant: String) -> Bool {
+        isValidPathComponent(variant)
+    }
+
+    private static func isValidPathComponent(_ component: String) -> Bool {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
+        return !component.isEmpty
+            && component != "."
+            && component != ".."
+            && component.unicodeScalars.allSatisfy { $0.isASCII && allowed.contains($0) }
+    }
+}
