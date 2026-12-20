@@ -1,3 +1,4 @@
+@testable import Core
 @testable import MeetingTranscriber
 
 // swiftlint:disable file_length

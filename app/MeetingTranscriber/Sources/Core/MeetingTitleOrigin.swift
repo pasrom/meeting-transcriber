@@ -10,7 +10,7 @@ import Foundation
 /// matching the text afterwards: the app's own titles ("<App> Call",
 /// "Microphone Recording", a file name) can look like any title a user would
 /// type.
-enum MeetingTitleOrigin: String, Codable {
+package enum MeetingTitleOrigin: String, Codable {
     /// Read from the meeting's window, vouched for by the app's meeting-window
     /// pattern, or typed by the user.
     case meeting
@@ -25,7 +25,7 @@ enum MeetingTitleOrigin: String, Codable {
 
     /// A value a later build added decodes as `.placeholder`, so a snapshot
     /// stays readable and the unknown title stays out of the prompt.
-    init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         self = Self(rawValue: raw) ?? .placeholder
     }
@@ -34,7 +34,12 @@ enum MeetingTitleOrigin: String, Codable {
 /// A job's title and whether it is known to name the meeting: decided
 /// together where the title is made and passed on as one value until the job
 /// is created.
-struct MeetingTitle: Equatable, Sendable {
-    let text: String
-    let origin: MeetingTitleOrigin
+package struct MeetingTitle: Equatable, Sendable {
+    package let text: String
+    package let origin: MeetingTitleOrigin
+
+    package init(text: String, origin: MeetingTitleOrigin) {
+        self.text = text
+        self.origin = origin
+    }
 }

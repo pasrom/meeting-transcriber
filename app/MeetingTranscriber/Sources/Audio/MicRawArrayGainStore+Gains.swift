@@ -1,4 +1,5 @@
 import AudioTapLib
+import Core
 import Foundation
 
 /// Reading and writing the earned gains. Apart from `MicRawArrayGainStore`

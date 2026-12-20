@@ -1,3 +1,4 @@
+@testable import Core
 import enum FluidAudio.ModelHub
 import enum FluidAudio.ModelNames
 import Foundation

@@ -2,6 +2,7 @@
 import AppKit
 import AudioTapLib
 import Carbon.HIToolbox
+@testable import Core
 @testable import MeetingTranscriber
 import SwiftUI
 import ViewInspector

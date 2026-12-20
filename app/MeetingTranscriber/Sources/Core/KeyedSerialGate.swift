@@ -9,11 +9,13 @@ import Foundation
 /// the running one's outcome. Unlike `AsyncSerialGate`, it is main-actor isolated,
 /// so a body can touch main-actor state, and one instance serves several keys.
 @MainActor
-final class KeyedSerialGate {
+package final class KeyedSerialGate {
+    package init() {}
+
     /// Per held key, the callers waiting for it, in arrival order.
     private var waiters: [String: [CheckedContinuation<Void, Never>]] = [:]
 
-    func run<T>(_ key: String, _ body: () async throws -> T) async rethrows -> T {
+    package func run<T>(_ key: String, _ body: () async throws -> T) async rethrows -> T {
         if waiters[key] == nil {
             waiters[key] = []
         } else {

@@ -1,3 +1,4 @@
+import Core
 import SwiftUI
 
 /// The selected OpenAI-compatible connection's endpoint and API key, with its

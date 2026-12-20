@@ -1,3 +1,5 @@
+import Core
+
 #if !APPSTORE
     import Foundation
     import Network

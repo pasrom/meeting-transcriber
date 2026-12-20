@@ -2,6 +2,7 @@
 // which the test-case accessibility rule keeps private.
 // swiftlint:disable file_length
 import AppKit
+@testable import Core
 @testable import MeetingTranscriber
 import XCTest
 

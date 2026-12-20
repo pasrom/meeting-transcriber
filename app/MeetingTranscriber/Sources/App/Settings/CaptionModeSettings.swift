@@ -1,3 +1,4 @@
+import Core
 import SwiftUI
 
 /// When live captions run, as one choice: never, during recordings

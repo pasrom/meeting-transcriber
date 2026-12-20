@@ -48,10 +48,10 @@ struct RestartPolicy: Equatable {
 /// `DiagnosticExporter` reads from these files when present, so users can
 /// reproduce a bug, wait, and still export hours-old logs — beyond the
 /// macOS unified-log retention window for `.info`-level entries.
-enum PersistentDiagnosticLog {
+package enum PersistentDiagnosticLog {
     /// `~/Library/Logs/MeetingTranscriber/` — Apple convention, picked up
     /// by Console.app's "Log Reports" tab and not auto-cleaned by macOS.
-    static var logDirectory: URL {
+    package static var logDirectory: URL {
         let logs = FileManager.default
             .urls(for: .libraryDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Logs", isDirectory: true)
@@ -135,7 +135,7 @@ enum PersistentDiagnosticLog {
         /// Convenience: open today's log file as the stream target. Returns the
         /// running streamer so the caller can stop it on app shutdown.
         @discardableResult
-        static func startForToday(in directory: URL = logDirectory) throws -> Streamer {
+        package static func startForToday(in directory: URL = logDirectory) throws -> Streamer {
             let streamer = try Streamer(logDirectory: directory)
             try streamer.start()
             return streamer
@@ -155,7 +155,7 @@ enum PersistentDiagnosticLog {
         /// SIGTERM is enough: `log stream` exits cleanly on it. No escalation —
         /// a process wedged hard enough to ignore TERM is rare and not worth the
         /// complexity here. Best-effort: a `ps` failure is logged and ignored.
-        static func reapOrphans() async {
+        package static func reapOrphans() async {
             let victims = await orphanPids(processTable: snapshotProcessTable(), ownPid: getpid())
             for pid in victims {
                 logger.info("reaping orphaned log stream pid=\(pid, privacy: .public)")
@@ -240,7 +240,7 @@ enum PersistentDiagnosticLog {
     /// Delete diagnostic-log files older than `retentionDays`. Non-matching files
     /// (anything not `diagnostics-YYYY-MM-DD.log`) are left alone. Safe to call
     /// multiple times; idempotent. Silently no-ops if the directory is missing.
-    static func cleanup(
+    package static func cleanup(
         in directory: URL = logDirectory,
         retentionDays: Int = defaultRetentionDays,
     ) {
@@ -284,7 +284,7 @@ enum PersistentDiagnosticLog {
         /// writes stay outside the queue — the OS serialises readability
         /// callbacks per pipe and the day-rotation tests exercise that path
         /// directly without spawning a real subprocess.
-        final class Streamer: @unchecked Sendable {
+        package final class Streamer: @unchecked Sendable {
             private var process = Process()
             private var pipe = Pipe()
             private let logDirectory: URL
@@ -497,7 +497,7 @@ enum PersistentDiagnosticLog {
                 logger.info("persistent_log_streamer_rotated date=\(today, privacy: .public)")
             }
 
-            func stop() {
+            package func stop() {
                 restartQueue.sync {
                     guard _isRunning else { return }
                     _isRunning = false

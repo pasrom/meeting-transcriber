@@ -4,7 +4,7 @@ import Foundation
 /// validation. Which model these resolve to is `whisperKitModelSelection`, next
 /// to the engine (`AppSettings+WhisperKitModel.swift`); the folder check comes
 /// from there too, through `speechSupport`.
-extension AppSettings {
+package extension AppSettings {
     func setWhisperKitCustomModelFolder(_ url: URL) {
         let bookmark = VocabularyFileAccess.withAccess(to: url, VocabularyFileAccess.makeBookmark)
         updateWhisperKitCustomModelFolder(path: url.path, bookmark: bookmark)
@@ -16,7 +16,7 @@ extension AppSettings {
     /// bookmark still resolves, so this is about the shown path and the stored
     /// data staying current, not about the next load. No-op without a bookmark or
     /// while it is current.
-    func repairStaleWhisperKitCustomModelFolderBookmark() {
+    internal func repairStaleWhisperKitCustomModelFolderBookmark() {
         guard let bookmark = whisperKitCustomModelFolderBookmark,
               let repaired = VocabularyFileAccess.refreshedStaleBookmark(bookmark)
         else { return }
@@ -45,7 +45,7 @@ extension AppSettings {
     /// the validation line describes the folder, so there is nothing to recompute,
     /// and recomputing would resolve the folder's bookmark and walk its files on
     /// the main actor for a field that does not even apply.
-    func refreshWhisperKitRepositoryValidation() {
+    internal func refreshWhisperKitRepositoryValidation() {
         guard whisperKitCustomModelFolderPath.isEmpty else { return }
         refreshWhisperKitCustomModelValidation()
     }

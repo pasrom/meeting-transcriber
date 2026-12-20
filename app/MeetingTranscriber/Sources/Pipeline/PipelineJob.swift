@@ -1,4 +1,5 @@
 import AudioTapLib
+import Core
 import Foundation
 
 enum JobState: String, Codable {

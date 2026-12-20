@@ -1,6 +1,7 @@
 // swiftlint:disable:this file_name - one file for the three template types (name rules,
 // store, migration), which change together; none of them is the file's single subject.
 // The ID they share is in ProtocolTemplateID.swift, because AppSettings stores one.
+import Core
 import Foundation
 import os.log
 

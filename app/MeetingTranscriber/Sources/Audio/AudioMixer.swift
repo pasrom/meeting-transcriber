@@ -2,6 +2,7 @@
 // AVAudioConverter input block runs synchronously, so the captured
 // AVAudioPCMBuffer is safe in practice.
 @preconcurrency import AVFoundation
+import Core
 import Foundation
 import os.log
 

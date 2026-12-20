@@ -1,3 +1,4 @@
+@testable import Core
 @testable import MeetingTranscriber
 import WhisperKit
 import XCTest

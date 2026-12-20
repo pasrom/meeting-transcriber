@@ -2,14 +2,14 @@ import Foundation
 import os.log
 
 /// Centralized path constants and logger subsystem for the app.
-enum AppPaths {
+package enum AppPaths {
     /// Logger subsystem for all os.log loggers.
-    static let logSubsystem = "com.meetingtranscriber"
+    package static let logSubsystem = "com.meetingtranscriber"
 
     /// App data directory: `~/Library/Application Support/MeetingTranscriber/`
     /// In sandbox, this automatically resolves to the container path.
     /// Falls back to `~/.MeetingTranscriber/` if Application Support is unavailable.
-    static let dataDir: URL = {
+    package static let dataDir: URL = {
         if let appSupport = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
             return appSupport.appendingPathComponent("MeetingTranscriber", isDirectory: true)
@@ -24,32 +24,32 @@ enum AppPaths {
     /// leak the account name. Anchored on the path separator (`home + "/"`) so a
     /// longer sibling like `/Users/speakerphone` is never mangled; a bare home
     /// path collapses to `~`.
-    nonisolated static func abbreviatingHome(in value: String, home: String) -> String {
+    package nonisolated static func abbreviatingHome(in value: String, home: String) -> String {
         guard !home.isEmpty else { return value }
         let abbreviated = value.replacingOccurrences(of: home + "/", with: "~/")
         return abbreviated == home ? "~" : abbreviated
     }
 
     /// IPC directory: under `dataDir` for sandbox compatibility.
-    static let ipcDir = dataDir.appendingPathComponent("ipc", isDirectory: true)
+    package static let ipcDir = dataDir.appendingPathComponent("ipc", isDirectory: true)
 
     /// Live transcript files (`LiveTranscriptFile`), one JSON Lines file per recording.
-    static let liveTranscriptsDir = dataDir.appendingPathComponent("live-transcripts", isDirectory: true)
+    package static let liveTranscriptsDir = dataDir.appendingPathComponent("live-transcripts", isDirectory: true)
 
     /// Recordings directory.
-    static let recordingsDir = dataDir.appendingPathComponent("recordings", isDirectory: true)
+    package static let recordingsDir = dataDir.appendingPathComponent("recordings", isDirectory: true)
 
     /// Files received by the automation API's `POST /v1/upload`, one per
     /// upload, kept until the job made from it no longer reads it. Nothing
     /// writes here in the App Store build, which has no automation API.
-    static let uploadsDir = dataDir.appendingPathComponent("uploads", isDirectory: true)
+    package static let uploadsDir = dataDir.appendingPathComponent("uploads", isDirectory: true)
 
     /// Protocols output directory (legacy, inside Application Support).
     static let protocolsDir = dataDir.appendingPathComponent("protocols", isDirectory: true)
 
     /// Default protocols output in Downloads: `~/Downloads/MeetingTranscriber/`
     /// In sandbox, `FileManager.urls(for: .downloadsDirectory)` resolves to the container-granted path.
-    static let downloadsProtocolsDir: URL = {
+    package static let downloadsProtocolsDir: URL = {
         guard let downloads = FileManager.default
             .urls(for: .downloadsDirectory, in: .userDomainMask).first
         else {
@@ -59,15 +59,15 @@ enum AppPaths {
     }()
 
     /// Speaker voice profiles DB.
-    static let speakersDB = dataDir.appendingPathComponent("speakers.json")
+    package static let speakersDB = dataDir.appendingPathComponent("speakers.json")
 
     /// The single custom prompt of builds before meeting-notes templates.
     /// Copied into `protocolTemplatesDir` by `ProtocolTemplateMigration` and
     /// never modified, because an older build sharing `dataDir` still reads it.
-    static let customPromptFile = dataDir.appendingPathComponent("protocol_prompt.md")
+    package static let customPromptFile = dataDir.appendingPathComponent("protocol_prompt.md")
 
     /// Meeting-notes templates, one Markdown file per template (`ProtocolTemplateStore`).
-    static let protocolTemplatesDir = dataDir.appendingPathComponent("Protocol Templates", isDirectory: true)
+    package static let protocolTemplatesDir = dataDir.appendingPathComponent("Protocol Templates", isDirectory: true)
 
     /// Exists exactly while a run of this bundle is alive; see `LivenessMarker`.
     /// Named per bundle identifier because the dev and release builds share
@@ -87,7 +87,7 @@ enum AppPaths {
     /// Safe to call multiple times — copyItem fails gracefully if destination exists.
     /// The folders are parameters so the migration can be exercised on temp
     /// folders rather than on the user's own.
-    static func migrateIfNeeded(from legacyIpcDir: URL = legacyIpcDir, to ipcDir: URL = ipcDir) {
+    package static func migrateIfNeeded(from legacyIpcDir: URL = legacyIpcDir, to ipcDir: URL = ipcDir) {
         let fm = FileManager.default
         guard fm.fileExists(atPath: legacyIpcDir.path) else { return }
 

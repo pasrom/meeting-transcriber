@@ -8,17 +8,17 @@ import os
 /// Stopping sends SIGTERM and, if the process is still running after the
 /// grace period, SIGKILL, both to the process group the child leads, so
 /// what it started in that group is stopped with it.
-final class BoundedProcess: Sendable {
-    enum Outcome: Equatable {
+package final class BoundedProcess: Sendable {
+    package enum Outcome: Equatable {
         case exited(Int32)
         case timedOut
     }
 
-    static let defaultTerminationGrace: TimeInterval = 1
+    package static let defaultTerminationGrace: TimeInterval = 1
 
     /// `timeout` in seconds for messages and logs: "300" for a whole number
     /// of seconds, "0.2" otherwise.
-    static func label(for timeout: TimeInterval) -> String {
+    package static func label(for timeout: TimeInterval) -> String {
         timeout == timeout.rounded() ? String(format: "%.0f", timeout) : String(format: "%.1f", timeout)
     }
 
@@ -37,7 +37,7 @@ final class BoundedProcess: Sendable {
     /// `terminationHandler` afterwards. The limit of `run` is measured on
     /// `clock`: the suspending clock, so time asleep does not count, or one
     /// a test moves itself so the limit passes at a point of its choosing.
-    init(
+    package init(
         _ process: Process,
         terminationGrace: TimeInterval = defaultTerminationGrace,
         clock: any Clock<Duration> = SuspendingClock(),
@@ -69,7 +69,7 @@ final class BoundedProcess: Sendable {
     /// cancelled, and whatever `Process.run()` throws when the process
     /// cannot be started. A process that survives SIGKILL (stuck in
     /// uninterruptible I/O) keeps the wait from ending.
-    func run(timeout: TimeInterval, onStop: @escaping @Sendable () -> Void = {}) async throws -> Outcome {
+    package func run(timeout: TimeInterval, onStop: @escaping @Sendable () -> Void = {}) async throws -> Outcome {
         try Task.checkCancellation()
         try process.run()
         let stopRun: @Sendable () -> Void = { [self] in

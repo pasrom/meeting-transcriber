@@ -7,11 +7,11 @@ import Foundation
 /// INT8 weights destroy its output (FluidAudio's Cohere notes). Both come from
 /// the corrected exports (`cohere_encoder_v3`, `cohere_decoder_cache_external_v4`),
 /// which the 2.0 repositories download by default.
-enum CohereModelVariant: String, CaseIterable, Codable {
+package enum CohereModelVariant: String, CaseIterable, Codable {
     case nano
     case full
 
-    var label: String {
+    package var label: String {
         switch self {
         case .nano: "2.0 Nano (fast, small)"
         case .full: "2.0 (most accurate, large)"
@@ -22,7 +22,7 @@ enum CohereModelVariant: String, CaseIterable, Codable {
     /// gigabyte download starts. Numbers from one measurement run on an
     /// Apple M3 Max with 128 GB, release build, long recordings; they are
     /// labelled as such because nothing was measured on an 8 GB Mac.
-    var hint: String {
+    package var hint: String {
         switch self {
         case .nano:
             "About 0.56 GB download and 0.35 to 0.7 GB of memory in use. "

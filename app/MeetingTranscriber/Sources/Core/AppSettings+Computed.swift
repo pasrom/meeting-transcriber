@@ -3,7 +3,7 @@ import Foundation
 /// Values derived from the stored `AppSettings` toggles. Split out of
 /// `AppSettings.swift` purely to keep that file under the `file_length` limit;
 /// there is no behavioural difference from declaring these inline.
-extension AppSettings {
+package extension AppSettings {
     /// WhisperKit language as an optional value. Empty string means the engine
     /// should auto-detect the language.
     var whisperLanguageOrNil: String? {

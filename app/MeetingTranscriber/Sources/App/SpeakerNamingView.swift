@@ -2,6 +2,7 @@
 // `@preconcurrency`: AVFoundation types lack Sendable annotations —
 // same gap as AudioMixer.swift; preemptively guarded.
 @preconcurrency import AVFoundation
+import Core
 import SwiftUI
 
 /// Format seconds as "Xs" or "M:SS".

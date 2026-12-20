@@ -1,3 +1,5 @@
+import Core
+
 // The cancellation half of the echo work: takes the far end out of the
 // microphone track before anything reads it. Sits beside
 // PipelineQueue+EchoBleed.swift, which measures, and is the other branch of

@@ -20,6 +20,7 @@
 // or protocol call can run for minutes, and an interrupted job already resumes
 // from what the snapshot recorded. Only the record itself is owed.
 import AppKit
+import Core
 import os.log
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Termination")

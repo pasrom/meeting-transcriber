@@ -1,3 +1,5 @@
+import Core
+
 // Process entry point. SwiftUI's App.main() is a protocol requirement, so a
 // conforming type cannot intercept its own launch without recursing into
 // itself; this separate @main enum makes the one pre-launch decision — divert

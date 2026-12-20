@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import SwiftUI
 
 /// Settings → Captions "Live captions source": what live captions without a

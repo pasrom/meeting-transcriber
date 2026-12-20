@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Real implementation: `NotificationManager` (AppKit, used in menu bar app).
 /// Test implementation: `RecordingNotifier` (records calls, no side effects).
-protocol AppNotifying {
+package protocol AppNotifying {
     /// The urgency is part of the requirement, not a defaulted convenience, so
     /// that a conformer which ignores it has to say so. The reverse shape (a
     /// 2-arg requirement plus a defaulted 3-arg extension) compiles just as
@@ -53,14 +53,14 @@ protocol AppNotifying {
 }
 
 #if !APPSTORE
-    extension AppNotifying {
+    package extension AppNotifying {
         var recentNotifications: [NotificationRingBuffer.Entry] {
             []
         }
     }
 #endif
 
-extension AppNotifying {
+package extension AppNotifying {
     /// Convenience for the majority of notifications, which have no deadline.
     /// Static dispatch on purpose: it cannot be witnessed, so it can never
     /// become a lossy override of the requirement above.

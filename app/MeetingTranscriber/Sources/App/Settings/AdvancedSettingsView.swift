@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import AudioTapLib
 import AVFoundation
+import Core
 import os.log
 import SwiftUI
 

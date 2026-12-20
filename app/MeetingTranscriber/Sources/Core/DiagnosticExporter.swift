@@ -9,14 +9,21 @@ import OSLog
 /// entry inside the window (it survives longer than OSLogStore retention).
 /// Otherwise fall back to `OSLogStore` (~1h window for `.info`-level entries),
 /// and when that yields nothing either, write a notice saying so.
-enum DiagnosticExporter {
+package enum DiagnosticExporter {
     /// Bundle of identity fields stamped into the export header. Keeps the
     /// `export(...)` parameter count manageable.
-    struct HeaderInfo {
+    package struct HeaderInfo {
         let appVersion: String
         let commit: String
         let macOSVersion: String
         let settings: [String: String]
+
+        package init(appVersion: String, commit: String, macOSVersion: String, settings: [String: String]) {
+            self.appVersion = appVersion
+            self.commit = commit
+            self.macOSVersion = macOSVersion
+            self.settings = settings
+        }
     }
 
     /// Shared formatter — `ISO8601DateFormatter` init is non-trivial.
@@ -77,7 +84,7 @@ enum DiagnosticExporter {
     /// nothing for the window. `read` returns the entries from `since` on,
     /// oldest first; `name` identifies the source in the export. Injectable
     /// so tests never touch the real `OSLogStore`.
-    struct LogSource: Sendable {
+    package struct LogSource: Sendable {
         let name: String
         let read: @Sendable (_ since: Date) throws -> [LogLine]
     }
@@ -127,7 +134,7 @@ enum DiagnosticExporter {
     /// than an error, and unlike a header-only file it cannot pass for a full
     /// one. Only the sources' reads are classified this way: failing to write
     /// the export itself throws.
-    static func export(
+    package static func export(
         to outputURL: URL,
         info: HeaderInfo,
         windowSeconds: TimeInterval = 1800,
@@ -235,7 +242,7 @@ enum DiagnosticExporter {
     /// An error as its domain and code only. The description is left out on
     /// purpose: it can carry a file path, and with it the user name. Also
     /// used by the debug `GET /log` route.
-    static func errorCode(_ error: any Error) -> String {
+    package static func errorCode(_ error: any Error) -> String {
         let nsError = error as NSError
         return "error domain \(nsError.domain), code \(nsError.code)"
     }

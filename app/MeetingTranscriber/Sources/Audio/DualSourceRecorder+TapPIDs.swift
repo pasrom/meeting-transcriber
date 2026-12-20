@@ -1,5 +1,6 @@
 import AppKit
 import AudioTapLib
+import Core
 import Foundation
 
 /// Which processes a recording taps, split out of `DualSourceRecorder.swift`

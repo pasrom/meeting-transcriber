@@ -1,8 +1,11 @@
+// swiftlint:disable file_length - at the 600-line cap before `import Core` was added for the
+// module cut; splitting the file is a move, which belongs in a change of its own.
 import AudioTapLib
 
 // `@preconcurrency`: AVFoundation types lack Sendable annotations —
 // same gap as AudioMixer.swift; preemptively guarded.
 @preconcurrency import AVFoundation
+import Core
 import Foundation
 import os.log
 

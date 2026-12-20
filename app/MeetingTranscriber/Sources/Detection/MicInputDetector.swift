@@ -1,5 +1,6 @@
 import AppKit
 import AudioTapLib
+import Core
 import CoreAudio
 import os.log
 

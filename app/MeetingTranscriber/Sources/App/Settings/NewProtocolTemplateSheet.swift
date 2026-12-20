@@ -2,6 +2,7 @@
 // as a sheet: a Name field, a note on what Create does, Cancel and Create. Its
 // state and writes are the `ProtocolTemplatesModel`'s.
 
+import Core
 import SwiftUI
 
 struct NewProtocolTemplateSheet: View {

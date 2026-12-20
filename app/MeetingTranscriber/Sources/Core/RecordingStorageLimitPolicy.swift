@@ -1,14 +1,19 @@
 import Foundation
 
 /// The storage-limit settings, read together on every pass.
-struct RecordingStorageLimitSettings: Equatable {
-    let enabled: Bool
-    let limitBytes: Int64
+package struct RecordingStorageLimitSettings: Equatable {
+    package let enabled: Bool
+    package let limitBytes: Int64
 
-    static let off = Self(enabled: false, limitBytes: 0)
+    package static let off = Self(enabled: false, limitBytes: 0)
 
-    static func gigabytes(_ gigabytes: Int, enabled: Bool) -> Self {
+    package static func gigabytes(_ gigabytes: Int, enabled: Bool) -> Self {
         Self(enabled: enabled, limitBytes: Int64(gigabytes) * 1_000_000_000)
+    }
+
+    package init(enabled: Bool, limitBytes: Int64) {
+        self.enabled = enabled
+        self.limitBytes = limitBytes
     }
 }
 
@@ -16,8 +21,8 @@ struct RecordingStorageLimitSettings: Equatable {
 /// when, under which limit, and for which output folder. It covers only the
 /// recordings already deletable when it was given, under a limit at least as
 /// low, in that folder.
-struct RecordingStorageWarning: Codable, Equatable {
-    let since: Date
+package struct RecordingStorageWarning: Codable, Equatable {
+    package let since: Date
     let limitBytes: Int64
     /// `RecordingRetentionPolicy.pathKey` of the pass's scope root, nil when
     /// the pass counts every root.
@@ -25,7 +30,7 @@ struct RecordingStorageWarning: Codable, Equatable {
 
     /// The first moment a recording it covers may be deleted. Wall-clock
     /// time: a pass after a long quit deletes at once.
-    var deletesFrom: Date {
+    package var deletesFrom: Date {
         since.addingTimeInterval(RecordingStorageLimitPolicy.gracePeriod)
     }
 
@@ -35,30 +40,45 @@ struct RecordingStorageWarning: Codable, Equatable {
 
     /// By when the recording became deletable, not when it was made: one
     /// whose notes are saved later, after a retry say, gets its own warning.
-    func covers(_ candidate: RecordingStorageLimitPolicy.Candidate) -> Bool {
+    package func covers(_ candidate: RecordingStorageLimitPolicy.Candidate) -> Bool {
         candidate.eligibleAt <= since
+    }
+
+    package init(since: Date, limitBytes: Int64, root: String?) {
+        self.since = since
+        self.limitBytes = limitBytes
+        self.root = root
     }
 }
 
 /// Decides what the storage limit does on one pass. Pure: sizes, dates and the
 /// recordings that may be deleted are passed in.
-enum RecordingStorageLimitPolicy {
+package enum RecordingStorageLimitPolicy {
     /// Time between the "limit reached" notification and the first delete.
-    static let gracePeriod: TimeInterval = 24 * 3600
+    package static let gracePeriod: TimeInterval = 24 * 3600
 
     /// One recording the age rules would let go of, with what its files weigh.
-    struct Candidate: Equatable {
-        let jobID: UUID
+    package struct Candidate: Equatable {
+        package let jobID: UUID
         /// With `jobID`, which entry it is: one job can have one per root.
-        let root: URL
+        package let root: URL
         let recordedAt: Date
         /// When its outputs were saved, so it became deletable.
         let eligibleAt: Date
-        let urls: [URL]
-        let bytes: Int64
+        package let urls: [URL]
+        package let bytes: Int64
+
+        package init(jobID: UUID, root: URL, recordedAt: Date, eligibleAt: Date, urls: [URL], bytes: Int64) {
+            self.jobID = jobID
+            self.root = root
+            self.recordedAt = recordedAt
+            self.eligibleAt = eligibleAt
+            self.urls = urls
+            self.bytes = bytes
+        }
     }
 
-    enum Step: Equatable {
+    package enum Step: Equatable {
         /// Under the limit or switched off: forget any earlier warning.
         case clear
         /// Over the limit with no warning that covers it: tell the user and
@@ -72,7 +92,7 @@ enum RecordingStorageLimitPolicy {
 
     /// A stored warning counts only for a limit at least as low as the one it
     /// named and for the same folder; a lower limit or another folder warns again.
-    static func step(
+    package static func step(
         totalBytes: Int64, settings: RecordingStorageLimitSettings, warning: RecordingStorageWarning?,
         root: String?, now: Date,
     ) -> Step {
@@ -83,7 +103,7 @@ enum RecordingStorageLimitPolicy {
 
     /// The oldest candidates whose removal brings `totalBytes` to the limit or
     /// below, or every candidate when even that is not enough.
-    static func selectForDeletion(
+    package static func selectForDeletion(
         _ candidates: [Candidate], totalBytes: Int64, limitBytes: Int64,
     ) -> [Candidate] {
         var remaining = totalBytes
@@ -99,7 +119,7 @@ enum RecordingStorageLimitPolicy {
     /// After a delete that still leaves the total over the limit: warn again
     /// when a recording the warning does not cover could go, so it is never
     /// deleted without a warning given after it became deletable.
-    static func needsNewWarning(
+    package static func needsNewWarning(
         remainingBytes: Int64, limitBytes: Int64, uncovered: [Candidate],
     ) -> Bool {
         remainingBytes > limitBytes && !uncovered.isEmpty
@@ -108,9 +128,9 @@ enum RecordingStorageLimitPolicy {
 
 /// The stored warning, kept across launches so a restart neither repeats the
 /// notification nor restarts the grace period.
-struct RecordingStorageAlarm {
-    let load: () -> RecordingStorageWarning?
-    let save: (RecordingStorageWarning?) -> Void
+package struct RecordingStorageAlarm {
+    package let load: () -> RecordingStorageWarning?
+    package let save: (RecordingStorageWarning?) -> Void
 
     static let key = "recordingStorageLimitWarning"
 
@@ -126,7 +146,7 @@ struct RecordingStorageAlarm {
     }
 
     /// Held in memory only, for tests.
-    static func inMemory() -> Self {
+    package static func inMemory() -> Self {
         final class Box { var warning: RecordingStorageWarning? }
         let box = Box()
         return Self(load: { box.warning }, save: { box.warning = $0 })
@@ -134,10 +154,16 @@ struct RecordingStorageAlarm {
 }
 
 /// What Settings shows about the storage limit, from the last pass.
-struct RecordingStorageStatus: Equatable {
-    let totalBytes: Int64
+package struct RecordingStorageStatus: Equatable {
+    package let totalBytes: Int64
     /// Counted in the total but not deletable now: outputs not written or
     /// missing, in use, or outside the recordings folder.
-    let keptBytes: Int64
-    let warning: RecordingStorageWarning?
+    package let keptBytes: Int64
+    package let warning: RecordingStorageWarning?
+
+    package init(totalBytes: Int64, keptBytes: Int64, warning: RecordingStorageWarning?) {
+        self.totalBytes = totalBytes
+        self.keptBytes = keptBytes
+        self.warning = warning
+    }
 }

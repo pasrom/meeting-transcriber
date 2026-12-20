@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 // The speaker-naming value types live in their own file (split out of

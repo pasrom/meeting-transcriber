@@ -14,28 +14,28 @@ import UserNotifications
 /// can't disagree with each other, and modelled as a value type because
 /// `UNNotificationSettings` has no public initialiser: the decision logic in
 /// `BrowserConsentReadiness` would otherwise be untestable.
-struct NotificationVisibility: Equatable {
+package struct NotificationVisibility: Equatable {
     /// Whether the app may post at all.
-    let authorization: UNAuthorizationStatus
+    package let authorization: UNAuthorizationStatus
     /// Whether alerts are enabled for the app.
-    let alert: UNNotificationSetting
+    package let alert: UNNotificationSetting
     /// How an alert is presented. `.none` means Notification Center only: no
     /// banner appears, so a prompt with a deadline expires unseen.
-    let alertStyle: UNAlertStyle
+    package let alertStyle: UNAlertStyle
     /// Whether the app may post `.timeSensitive` notifications. This is what
     /// carries the consent prompt through Focus and Do Not Disturb.
-    let timeSensitive: UNNotificationSetting
+    package let timeSensitive: UNNotificationSetting
     /// Whether delivery is batched into the scheduled summary. It does not get
     /// its own verdict: `.timeSensitive` bypasses the summary too, so the fix is
     /// the same switch. Carried for diagnostics, which is how the original field
     /// report was pinned down.
-    let scheduledDelivery: UNNotificationSetting
+    package let scheduledDelivery: UNNotificationSetting
 
     /// Nothing read yet — the pre-check placeholder and the default for
     /// notifiers with no real notification centre behind them. Deliberately
     /// pessimistic on every setting except authorisation, which is genuinely
     /// unknown rather than denied.
-    static let unread = Self(
+    package static let unread = Self(
         authorization: .notDetermined,
         alert: .notSupported,
         alertStyle: .none,
@@ -44,7 +44,7 @@ struct NotificationVisibility: Equatable {
     )
 }
 
-extension NotificationVisibility {
+package extension NotificationVisibility {
     /// One line for the diagnostics log, in the same names `/state` uses (the
     /// tables below). Only the system's own enum values, nothing about the user.
     var logDescription: String {
@@ -53,7 +53,7 @@ extension NotificationVisibility {
     }
 }
 
-extension UNAuthorizationStatus {
+package extension UNAuthorizationStatus {
     /// Stable name for the authorisation status, shared by two readers: the
     /// debug RPC `/state.permissionHealth` snapshot and the persisted
     /// `notification_settings` diagnostics line. Renaming a value breaks both,
@@ -72,7 +72,7 @@ extension UNAuthorizationStatus {
     }
 }
 
-extension UNNotificationSetting {
+package extension UNNotificationSetting {
     /// Stable name for the presentation settings that decide whether a
     /// notification is seen. Shared by `/state` and the diagnostics log like
     /// the authorisation table above, and hand-written for the same reason.
@@ -86,7 +86,7 @@ extension UNNotificationSetting {
     }
 }
 
-extension UNAlertStyle {
+package extension UNAlertStyle {
     /// Stable name for the alert style, shared by `/state` and the diagnostics
     /// log like the tables above. "none" is the interesting one: it means
     /// Notification Center only, no banner, which is how an authorised app can

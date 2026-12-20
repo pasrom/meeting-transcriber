@@ -1,5 +1,6 @@
 import AudioTapLib
 @preconcurrency import AVFoundation
+import Core
 import CoreMedia
 import Foundation
 import os.log

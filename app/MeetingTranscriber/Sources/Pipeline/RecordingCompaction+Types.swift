@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// The value types a compaction run is described by, beside the class.

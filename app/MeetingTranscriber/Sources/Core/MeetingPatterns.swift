@@ -1,21 +1,21 @@
 import CoreGraphics
 
 /// Pattern definition for detecting active meetings via window titles.
-struct AppMeetingPattern: Equatable {
-    let appName: String
-    let ownerNames: [String]
-    let meetingPatterns: [String]
-    let idlePatterns: [String]
-    let minWindowWidth: CGFloat
-    let minWindowHeight: CGFloat
+package struct AppMeetingPattern: Equatable {
+    package let appName: String
+    package let ownerNames: [String]
+    package let meetingPatterns: [String]
+    package let idlePatterns: [String]
+    package let minWindowWidth: CGFloat
+    package let minWindowHeight: CGFloat
     /// When true, a detected meeting for this app must be confirmed by the user
     /// before recording starts, instead of auto-recording. Browser meetings set
     /// this (issue #503): the WebRTC power assertion that detects them fires for
     /// any WebRTC use, not just meetings, so a prompt is the false-positive
     /// filter. Native desktop clients leave it false and keep auto-start.
-    let requiresRecordingConsent: Bool
+    package let requiresRecordingConsent: Bool
 
-    init(
+    package init(
         appName: String,
         ownerNames: [String],
         meetingPatterns: [String],
@@ -34,8 +34,8 @@ struct AppMeetingPattern: Equatable {
     }
 }
 
-extension AppMeetingPattern {
-    static let teams = AppMeetingPattern(
+package extension AppMeetingPattern {
+    internal static let teams = AppMeetingPattern(
         appName: "Microsoft Teams",
         ownerNames: ["Microsoft Teams", "Microsoft Teams (work or school)"],
         meetingPatterns: [
@@ -73,7 +73,7 @@ extension AppMeetingPattern {
         ],
     )
 
-    static let zoom = AppMeetingPattern(
+    internal static let zoom = AppMeetingPattern(
         appName: "Zoom",
         ownerNames: ["zoom.us"],
         meetingPatterns: [
@@ -88,7 +88,7 @@ extension AppMeetingPattern {
         ],
     )
 
-    static let webex = AppMeetingPattern(
+    internal static let webex = AppMeetingPattern(
         appName: "Webex",
         ownerNames: ["Webex", "Cisco Webex Meetings"],
         meetingPatterns: [
@@ -140,31 +140,31 @@ extension AppMeetingPattern {
     // and their call-window titles are localized/unstable, so `meetingPatterns`
     // stays empty and titles fall back to the "<App> Call" placeholder.
 
-    static let wechat = AppMeetingPattern(
+    internal static let wechat = AppMeetingPattern(
         appName: "WeChat",
         ownerNames: ["WeChat", "微信"],
         meetingPatterns: [],
     )
 
-    static let tencentMeeting = AppMeetingPattern(
+    internal static let tencentMeeting = AppMeetingPattern(
         appName: "Tencent Meeting",
         ownerNames: ["TencentMeeting", "腾讯会议", "WeMeet", "wemeetapp"],
         meetingPatterns: [],
     )
 
-    static let faceTime = AppMeetingPattern(
+    internal static let faceTime = AppMeetingPattern(
         appName: "FaceTime",
         ownerNames: ["FaceTime"],
         meetingPatterns: [],
     )
 
-    static let whatsApp = AppMeetingPattern(
+    internal static let whatsApp = AppMeetingPattern(
         appName: "WhatsApp",
         ownerNames: ["WhatsApp"],
         meetingPatterns: [],
     )
 
-    static let slack = AppMeetingPattern(
+    internal static let slack = AppMeetingPattern(
         appName: "Slack",
         ownerNames: ["Slack"],
         meetingPatterns: [],
@@ -182,7 +182,7 @@ extension AppMeetingPattern {
         teams, zoom, webex, simulator, browserMeetings, wechat, tencentMeeting, faceTime, whatsApp, slack, discord,
     ]
 
-    static let byName: [String: AppMeetingPattern] = {
+    internal static let byName: [String: AppMeetingPattern] = {
         var dict: [String: AppMeetingPattern] = [:]
         for p in all {
             dict[p.appName.lowercased()] = p

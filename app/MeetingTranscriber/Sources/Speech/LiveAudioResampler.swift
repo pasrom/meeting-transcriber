@@ -4,6 +4,7 @@ import AudioTapLib
 // annotations — same gap AudioMixer.swift / DualSourceRecorder.swift work
 // around for the batch path.
 @preconcurrency import AVFoundation
+import Core
 import Foundation
 import os.log
 

@@ -6,11 +6,11 @@ import os
 /// has exited, so end of file may never come; each stream can therefore
 /// also be ended from outside, which `run` does at the latest a drain grace
 /// after the exit.
-enum ProcessOutput {
+package enum ProcessOutput {
     /// How long output is still read after the process has exited. What it
     /// wrote before exiting is in the pipe by then; this only matters when
     /// end of file does not come.
-    static let defaultDrainGrace: TimeInterval = 1
+    package static let defaultDrainGrace: TimeInterval = 1
 
     /// How much of the end of a stream `collectTail` keeps by default.
     static let defaultTailLimit = 64 * 1024
@@ -32,7 +32,7 @@ enum ProcessOutput {
     /// none was. Returns once `read` has finished, throwing
     /// `CancellationError` if the task was cancelled by then, so a cancelled
     /// run never returns output.
-    static func run<Output: Sendable>(
+    package static func run<Output: Sendable>(
         _ process: BoundedProcess,
         timeout: TimeInterval,
         onStop: @escaping @Sendable () -> Void = {},
@@ -88,7 +88,7 @@ enum ProcessOutput {
     /// stream ends at end of file, or earlier when `end` is called, which
     /// reports whether it was the one to end it (end of file had not
     /// come). Either way the handler is removed.
-    static func chunks(of pipe: Pipe) -> (chunks: AsyncStream<Data>, end: @Sendable () -> Bool) {
+    package static func chunks(of pipe: Pipe) -> (chunks: AsyncStream<Data>, end: @Sendable () -> Bool) {
         let (chunks, continuation) = AsyncStream<Data>.makeStream()
         let open = OSAllocatedUnfairLock(initialState: true)
         let end: @Sendable () -> Bool = {
@@ -115,7 +115,7 @@ enum ProcessOutput {
     /// The last `limit` bytes of `chunks`, starting on a UTF-8 character
     /// boundary. Trimmed only once twice the limit has piled up, so a
     /// long stream is not copied on every chunk.
-    static func collectTail(of chunks: AsyncStream<Data>, limit: Int = defaultTailLimit) async -> Data {
+    package static func collectTail(of chunks: AsyncStream<Data>, limit: Int = defaultTailLimit) async -> Data {
         var data = Data()
         for await chunk in chunks {
             data.append(chunk)

@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import Foundation
 
 /// What is being typed into the custom WhisperKit model fields, kept out of

@@ -1,3 +1,5 @@
+import Core
+
 #if E2E_FAULT_INJECTION
     import AudioTapLib
     import Foundation

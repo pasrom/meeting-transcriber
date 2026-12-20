@@ -1,3 +1,4 @@
+@testable import Core
 import CoreML
 import FluidAudio
 @testable import MeetingTranscriber

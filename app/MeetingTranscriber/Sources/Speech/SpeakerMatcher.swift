@@ -1,3 +1,7 @@
+// swiftlint:disable file_length - at the 600-line cap before `import Core` was added for the
+// module cut; splitting the file is a move, which belongs in a change of its own.
+import Core
+
 // swiftlint:disable discouraged_optional_collection
 // Optional `[Float]?` is intentional throughout this file: nil signals
 // "no centroid yet" (legacy entries / dim-mismatch / empty input), which is

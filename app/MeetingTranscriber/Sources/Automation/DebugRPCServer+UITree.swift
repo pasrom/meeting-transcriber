@@ -1,3 +1,5 @@
+import Core
+
 #if !APPSTORE
     @preconcurrency import ApplicationServices
     import Foundation

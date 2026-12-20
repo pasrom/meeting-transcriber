@@ -8,13 +8,13 @@ import CoreGraphics
 ///
 /// Raw values are the `UserDefaults` wire format (`AppSettings.liveCaptionsSize`);
 /// `LiveCaptionsSizeTests` pins them.
-enum LiveCaptionsSize: String, CaseIterable, Codable {
+package enum LiveCaptionsSize: String, CaseIterable, Codable {
     case small
     case medium
     case large
 
     /// Point size of the caption rows.
-    var fontSize: CGFloat {
+    package var fontSize: CGFloat {
         switch self {
         case .small: 16
         case .medium: 22
@@ -25,7 +25,7 @@ enum LiveCaptionsSize: String, CaseIterable, Codable {
     /// Point size of the backend label above the rows: half the row size,
     /// which reproduces the 11 pt the label shipped with at `.medium`, but
     /// never below 10 pt, the smallest size AppKit uses for text anywhere.
-    var labelFontSize: CGFloat {
+    package var labelFontSize: CGFloat {
         max(10, fontSize / 2)
     }
 
@@ -35,7 +35,7 @@ enum LiveCaptionsSize: String, CaseIterable, Codable {
     /// about equally often at every preset; `LiveCaptionsSizeTests` pins the
     /// relation). `.medium` is the size the bar shipped with before the
     /// preset existed.
-    var panelSize: CGSize {
+    package var panelSize: CGSize {
         switch self {
         case .small: CGSize(width: 520, height: 160)
         case .medium: CGSize(width: 720, height: 200)
@@ -43,7 +43,7 @@ enum LiveCaptionsSize: String, CaseIterable, Codable {
         }
     }
 
-    var label: String {
+    package var label: String {
         switch self {
         case .small: "Small"
         case .medium: "Medium"

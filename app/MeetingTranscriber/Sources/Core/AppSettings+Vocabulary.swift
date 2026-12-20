@@ -1,6 +1,6 @@
 import Foundation
 
-enum CustomVocabularyValidation: Equatable {
+package enum CustomVocabularyValidation: Equatable {
     case notConfigured
     case empty
     case unavailable
@@ -9,7 +9,7 @@ enum CustomVocabularyValidation: Equatable {
     case termTooLong
     case ready(termCount: Int)
 
-    var message: String {
+    package var message: String {
         switch self {
         case .notConfigured: "No vocabulary file selected."
         case .empty: "Vocabulary file contains no terms."
@@ -36,7 +36,7 @@ extension AppSettings {
         return url
     }
 
-    func setCustomVocabularyFile(_ url: URL) {
+    package func setCustomVocabularyFile(_ url: URL) {
         let bookmark = VocabularyFileAccess.withAccess(to: url, VocabularyFileAccess.makeBookmark)
         updateCustomVocabularySelection(path: url.path, bookmark: bookmark)
         refreshCustomVocabularyValidation()
@@ -45,7 +45,7 @@ extension AppSettings {
     /// Handles manual path edits from the Settings text field. A bookmark is
     /// tied to its original URL, so retaining it after a different path was
     /// typed would silently read the wrong terminology file.
-    func setCustomVocabularyPath(_ path: String) {
+    package func setCustomVocabularyPath(_ path: String) {
         guard path != customVocabularyPath else { return }
         updateCustomVocabularySelection(path: path, bookmark: nil)
         refreshCustomVocabularyValidation()
@@ -64,7 +64,7 @@ extension AppSettings {
         refreshCustomVocabularyValidation()
     }
 
-    func refreshCustomVocabularyValidation() {
+    package func refreshCustomVocabularyValidation() {
         guard let url = customVocabularyFile else {
             customVocabularyValidation = customVocabularyPath.isEmpty ? .notConfigured : .unavailable
             return

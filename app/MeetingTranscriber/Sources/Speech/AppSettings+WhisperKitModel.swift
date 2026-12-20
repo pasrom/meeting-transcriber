@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// The WhisperKit model the settings ask for: a variant and where it comes from.

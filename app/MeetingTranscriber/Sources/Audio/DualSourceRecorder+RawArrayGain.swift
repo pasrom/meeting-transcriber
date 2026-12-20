@@ -1,4 +1,5 @@
 import AudioTapLib
+import Core
 import os.log
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "DualSourceRecorder")

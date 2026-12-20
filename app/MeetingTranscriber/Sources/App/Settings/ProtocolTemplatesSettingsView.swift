@@ -4,6 +4,7 @@
 // (`TemplateEditor`); the New Template window is `NewProtocolTemplateSheet`.
 
 import AppKit
+import Core
 import Observation
 import SwiftUI
 

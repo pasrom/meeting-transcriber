@@ -1,3 +1,4 @@
+import Core
 import SwiftUI
 
 /// What Settings → Advanced says after Export Diagnostics. An export that

@@ -1,3 +1,4 @@
+import Core
 import UserNotifications
 
 /// Whether a browser-meeting consent prompt can actually reach the user.

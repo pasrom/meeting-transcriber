@@ -2,6 +2,7 @@
 // (process-load-immutable in practice); SDK lacks Sendable annotations.
 @preconcurrency import ApplicationServices
 import AVFoundation
+import Core
 import CoreGraphics
 import Foundation
 import os

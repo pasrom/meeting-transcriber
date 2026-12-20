@@ -1,6 +1,8 @@
 /// Applying the rules to transcript segments. Apart from `TerminologyNormalizer`
 /// because the rules themselves are plain text that `AppSettings` validates,
 /// while segments are transcription output.
+import Core
+
 extension TerminologyNormalizer {
     /// The same segments with their text normalised. Copy-and-mutate, never a
     /// memberwise rebuild: a rebuild resets every field it does not name, and

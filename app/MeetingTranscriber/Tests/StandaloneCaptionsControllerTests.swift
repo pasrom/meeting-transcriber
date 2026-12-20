@@ -1,5 +1,6 @@
 import AppKit
 import AudioTapLib
+@testable import Core
 import Foundation
 @testable import MeetingTranscriber
 import XCTest

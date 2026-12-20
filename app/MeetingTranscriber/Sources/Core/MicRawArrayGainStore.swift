@@ -10,7 +10,7 @@ import Foundation
 /// the main actor; only while `AppSettings.boostQuietBuiltInMic` is on
 /// (`DualSourceRecorder`). The reads and writes, with their clamping, are in
 /// `MicRawArrayGainStore+Gains.swift`.
-struct MicRawArrayGainStore {
-    static let defaultsKey = "micRawArrayGainByDevice"
-    let defaults: UserDefaults
+package struct MicRawArrayGainStore {
+    package static let defaultsKey = "micRawArrayGainByDevice"
+    package let defaults: UserDefaults
 }

@@ -18,11 +18,11 @@
     /// `@unchecked Sendable`: `notify(...)` is invoked from arbitrary actors and
     /// framework queues, so the entry array is guarded by an `OSAllocatedUnfairLock`
     /// (same pattern as `LevelPublisher`).
-    final class NotificationRingBuffer: @unchecked Sendable {
-        struct Entry: Equatable {
-            let title: String
-            let body: String
-            let postedAt: Date
+    package final class NotificationRingBuffer: @unchecked Sendable {
+        package struct Entry: Equatable {
+            package let title: String
+            package let body: String
+            package let postedAt: Date
             /// Whether the app handed this notification to
             /// `UNUserNotificationCenter`. `false` means it only *decided* to
             /// notify and nothing was posted at all (no bundle / `setUp()` never
@@ -35,7 +35,7 @@
             /// 31 of 31 entries on the reported machine were flagged true while
             /// the user saw none of them. Read the presentation settings
             /// (`NotificationVisibility`) for the visibility half.
-            let posted: Bool
+            package let posted: Bool
         }
 
         /// Most entries retained; oldest evicted first once exceeded.
@@ -47,7 +47,7 @@
 
         /// `capacity` and `now` are injectable so the eviction/timestamp behaviour is
         /// unit-testable without posting the full 50 entries or leaning on wall-clock.
-        init(capacity: Int = NotificationRingBuffer.defaultCapacity, now: @escaping @Sendable () -> Date = { Date() }) {
+        package init(capacity: Int = NotificationRingBuffer.defaultCapacity, now: @escaping @Sendable () -> Date = { Date() }) {
             precondition(capacity > 0, "NotificationRingBuffer capacity must be positive")
             self.capacity = capacity
             self.now = now
@@ -55,7 +55,7 @@
 
         /// Append a notification the app decided to send, dropping the oldest if
         /// over capacity.
-        func record(title: String, body: String, posted: Bool) {
+        package func record(title: String, body: String, posted: Bool) {
             state.withLock { entries in
                 entries.append(Entry(title: title, body: body, postedAt: now(), posted: posted))
                 if entries.count > capacity {
@@ -66,7 +66,7 @@
 
         /// Snapshot of retained entries in chronological order (newest last), the
         /// same ordering the RPC `notifications` array contracts.
-        var entries: [Entry] {
+        package var entries: [Entry] {
             state.withLock { $0 }
         }
     }

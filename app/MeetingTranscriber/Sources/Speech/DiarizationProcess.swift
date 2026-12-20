@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Result from diarization.

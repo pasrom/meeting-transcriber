@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import SwiftUI
 
 struct OutputSettingsView: View {

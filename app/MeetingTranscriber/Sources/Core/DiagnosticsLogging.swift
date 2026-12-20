@@ -10,7 +10,7 @@ import os.log
 /// Lines arrive fully built and contain nothing private by construction (the
 /// builders only put in channel names, fault kinds, ages, levels, ids and
 /// system enum values), so the production sink writes them `.public`.
-protocol DiagnosticsLogging: Sendable {
+package protocol DiagnosticsLogging: Sendable {
     func notice(_ line: String)
     func warning(_ line: String)
 }
@@ -25,18 +25,18 @@ protocol DiagnosticsLogging: Sendable {
 /// streamer that failed to start) it falls back to `OSLogStore` scoped to the
 /// current process, which does not see lines from a previous run whatever
 /// their level.
-struct OSLogDiagnostics: DiagnosticsLogging {
+package struct OSLogDiagnostics: DiagnosticsLogging {
     private let logger: Logger
 
-    init(category: String) {
+    package init(category: String) {
         logger = Logger(subsystem: AppPaths.logSubsystem, category: category)
     }
 
-    func notice(_ line: String) {
+    package func notice(_ line: String) {
         logger.notice("\(line, privacy: .public)")
     }
 
-    func warning(_ line: String) {
+    package func warning(_ line: String) {
         logger.warning("\(line, privacy: .public)")
     }
 }
