@@ -199,6 +199,10 @@ final class AppSettings { // swiftlint:disable:this type_body_length
     /// processes don't race on the shared on-disk plist.
     @ObservationIgnored private let defaults: UserDefaults
 
+    /// The engine-side checks the WhisperKit and Cohere fields validate with;
+    /// see `SpeechSettingsSupport`.
+    @ObservationIgnored let speechSupport: SpeechSettingsSupport
+
     /// Keychain account backing `openAIAPIKey`. Production callers pass
     /// nothing → the real account. Tests inject a unique account so they never
     /// touch the key the user configured in the app: the Keychain is scoped
@@ -1055,14 +1059,19 @@ final class AppSettings { // swiftlint:disable:this type_body_length
 
     // MARK: - Init
 
+    // Callers above the settings layer use the convenience init in
+    // `AppSettings+SpeechSupport.swift`, which passes the engines' checks;
+    // `speechSupport` is required here so no instance is built without them.
     // swiftlint:disable:next function_body_length
     init(
+        speechSupport: SpeechSettingsSupport,
         defaults: UserDefaults = .standard,
         apiKeyAccount: String = "openAIAPIKey",
         claudeAPIKeyAccount: String = "claudeAPIKey",
         notionAPIKeyAccount: String = "notionAPIKey",
         defaultOutputDir: URL = AppPaths.downloadsProtocolsDir,
     ) {
+        self.speechSupport = speechSupport
         self.defaults = defaults
         self.apiKeyAccount = apiKeyAccount
         self.claudeAPIKeyAccount = claudeAPIKeyAccount
@@ -1123,7 +1132,7 @@ final class AppSettings { // swiftlint:disable:this type_body_length
             cohereLanguage = stored
         } else {
             // Written once, so the choice stays put when the WhisperKit language changes later.
-            let initial = Self.initialCohereLanguage(whisperLanguage: storedWhisperLanguage)
+            let initial = Self.initialCohereLanguage(whisperLanguage: storedWhisperLanguage, supportedBy: speechSupport.cohereSupports)
             cohereLanguage = initial
             defaults.set(initial, forKey: "cohereLanguage")
         }

@@ -95,7 +95,7 @@ extension AppSettings {
                 bookmark: whisperKitCustomModelFolderBookmark,
                 options: VocabularyFileAccess.failFastScopedResolution,
             ) else { return .folder(.folderUnavailable) }
-            let problem = VocabularyFileAccess.withAccess(to: folder, WhisperKitLocalSnapshot.checkModelFolder)
+            let problem = VocabularyFileAccess.withAccess(to: folder, speechSupport.checkWhisperKitModelFolder)
             return problem.map(WhisperKitCustomModelValidation.folder) ?? .folderReady
         }
         let repoID = whisperKitCustomRepo.trimmingCharacters(in: .whitespaces)
