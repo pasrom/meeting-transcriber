@@ -18,7 +18,7 @@ import Foundation
 /// Entries are process names exactly as the power assertion reports them, and
 /// they are matched exactly: the detector matches process names that way, and a
 /// looser rule here would silence an app the user was never asked about.
-struct ConsentDenyList: Equatable {
+package struct ConsentDenyList: Equatable {
     /// Insertion-ordered, so the Settings rows do not reshuffle between renders.
     private(set) var denied: [String]
 
@@ -51,11 +51,11 @@ struct ConsentDenyList: Equatable {
 /// and the Settings rows, so the list never needs to cross an actor boundary
 /// and cannot race the poll loop's reads.
 @MainActor
-protocol ConsentDenyListStoring: AnyObject {
+package protocol ConsentDenyListStoring: AnyObject {
     var denyList: ConsentDenyList { get set }
 }
 
-extension ConsentDenyListStoring {
+package extension ConsentDenyListStoring {
     func isDenied(_ app: String) -> Bool {
         denyList.isDenied(app)
     }
@@ -70,10 +70,10 @@ extension ConsentDenyListStoring {
 }
 
 /// Default for tests and for any `WatchLoop` built without an explicit store.
-final class InMemoryConsentDenyListStore: ConsentDenyListStoring {
-    var denyList: ConsentDenyList
+package final class InMemoryConsentDenyListStore: ConsentDenyListStoring {
+    package var denyList: ConsentDenyList
 
-    init(denyList: ConsentDenyList = ConsentDenyList()) {
+    package init(denyList: ConsentDenyList = ConsentDenyList()) {
         self.denyList = denyList
     }
 }
@@ -85,14 +85,14 @@ final class InMemoryConsentDenyListStore: ConsentDenyListStoring {
 /// tests round-trip it against a real defaults suite for exactly that reason: a
 /// Never that does not survive a relaunch is the failure the user would feel.
 @MainActor
-final class ConsentDenyListStore: ConsentDenyListStoring {
+package final class ConsentDenyListStore: ConsentDenyListStoring {
     private let settings: AppSettings
 
-    init(settings: AppSettings) {
+    package init(settings: AppSettings) {
         self.settings = settings
     }
 
-    var denyList: ConsentDenyList {
+    package var denyList: ConsentDenyList {
         get { ConsentDenyList(denied: settings.consentDeniedApps) }
         set { settings.consentDeniedApps = newValue.denied }
     }

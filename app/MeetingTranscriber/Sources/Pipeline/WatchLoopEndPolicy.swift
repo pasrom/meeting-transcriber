@@ -1,3 +1,4 @@
+import Detection
 import Foundation
 
 /// Decision returned by `WatchLoopEndPolicy.step` on each poll of

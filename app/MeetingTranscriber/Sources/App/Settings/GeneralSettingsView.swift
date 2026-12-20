@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import Detection
 import SwiftUI
 import UniformTypeIdentifiers
 import UserNotifications

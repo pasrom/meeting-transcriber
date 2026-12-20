@@ -1,4 +1,7 @@
+// swiftlint:disable file_length - at the 600-line cap before `import Detection` was added for
+// the module cut; splitting the file is a move, which belongs in a change of its own.
 import Core
+import Detection
 import Foundation
 import Observation
 

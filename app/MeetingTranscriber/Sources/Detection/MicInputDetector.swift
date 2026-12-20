@@ -36,10 +36,10 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "MicInpu
 /// and those patterns ask before recording exactly as the assertion-based
 /// browser channel does.
 @Observable
-class MicInputDetector: MeetingDetecting {
+package class MicInputDetector: MeetingDetecting {
     /// A call app watched by bundle ID.
-    struct MicPattern {
-        let appName: String
+    package struct MicPattern {
+        package let appName: String
         /// Bundle IDs whose audio processes count as this app (main app +
         /// helper/conference-daemon processes).
         let bundleIDs: [String]
@@ -59,7 +59,7 @@ class MicInputDetector: MeetingDetecting {
         /// with `usesBuiltInMeetingPattern` off; built-ins bring their own.
         var requiresRecordingConsent = false
 
-        func matches(bundleID: String) -> Bool {
+        package func matches(bundleID: String) -> Bool {
             bundleIDs.contains { $0 == bundleID || (matchesHelpers && bundleID.hasPrefix($0 + ".")) }
         }
 
@@ -75,7 +75,7 @@ class MicInputDetector: MeetingDetecting {
         }
     }
 
-    static let defaultPatterns: [MicPattern] = [
+    package static let defaultPatterns: [MicPattern] = [
         // WeChat calls run in the main app process. (Its sandboxed helpers
         // `.IPCHelper`, `.MiniProgram` and `.WeChatMacShare` are deliberately
         // not listed: a mini program recording audio is not a call.)
@@ -172,7 +172,7 @@ class MicInputDetector: MeetingDetecting {
     /// part in that: they claim only the GPU processes Safari is responsible
     /// for, so a custom `com.apple.WebKit.GPU` entry still sees the rest, and
     /// sits after them so a Safari call is filed under Safari.
-    static func patterns(watching watchedAppNames: [String], customBundleIDs: [String] = []) -> [MicPattern] {
+    package static func patterns(watching watchedAppNames: [String], customBundleIDs: [String] = []) -> [MicPattern] {
         let watched = Set(watchedAppNames)
         let builtIns = defaultPatterns.filter { watched.contains($0.appName) }
         #if APPSTORE
@@ -199,7 +199,7 @@ class MicInputDetector: MeetingDetecting {
         )
     }
 
-    static func appDisplayName(bundleID: String) -> String {
+    package static func appDisplayName(bundleID: String) -> String {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
         return url.deletingPathExtension().lastPathComponent
     }
@@ -235,7 +235,7 @@ class MicInputDetector: MeetingDetecting {
     /// `PowerAssertionDetector.isIdentityDenied`: a refused Safari that keeps
     /// its mic open would otherwise re-confirm every few polls and reset
     /// every other app's confirmation count each time the gate skipped it.
-    var isIdentityDenied: (String) -> Bool = { _ in false }
+    package var isIdentityDenied: (String) -> Bool = { _ in false }
 
     private let matchers: [String: MeetingTitleMatcher]
 
@@ -250,7 +250,7 @@ class MicInputDetector: MeetingDetecting {
         let bundleID: String
     }
 
-    init(
+    package init(
         patterns: [MicPattern] = MicInputDetector.defaultPatterns,
         confirmationCount: Int = 2,
     ) {
@@ -261,7 +261,7 @@ class MicInputDetector: MeetingDetecting {
         }
     }
 
-    func checkOnce() -> DetectedMeeting? {
+    package func checkOnce() -> DetectedMeeting? {
         // Every one of these toggles defaults to off, so most installs run
         // this detector with an empty pattern set. Skip the whole round then: no Core Audio
         // enumeration every poll, and no diagnostic naming every mic-using
@@ -318,7 +318,7 @@ class MicInputDetector: MeetingDetecting {
         )
     }
 
-    func isMeetingActive(_ meeting: DetectedMeeting) -> Bool {
+    package func isMeetingActive(_ meeting: DetectedMeeting) -> Bool {
         processProvider().contains { process in
             process.isRunningInput && claim(process)?.pattern.meetingPattern.appName == meeting.pattern.appName
         }
@@ -365,7 +365,7 @@ class MicInputDetector: MeetingDetecting {
         return ResponsibleApp(pid: owner, bundleID: bundleID)
     }
 
-    func reset(appName: String? = nil) {
+    package func reset(appName: String? = nil) {
         consecutiveHits.removeAll()
         if let appName {
             cooldownUntil[appName] = Date().addingTimeInterval(cooldownDuration)
@@ -471,10 +471,10 @@ class MicInputDetector: MeetingDetecting {
 /// strategy returns false for apps outside its own pattern set, so the OR is
 /// exact). Lets the assertion-based and mic-input-based channels coexist
 /// without WatchLoop knowing there are two.
-final class CompositeMeetingDetector: MeetingDetecting {
+package final class CompositeMeetingDetector: MeetingDetecting {
     private let detectors: [any MeetingDetecting]
 
-    init(_ detectors: [any MeetingDetecting]) {
+    package init(_ detectors: [any MeetingDetecting]) {
         self.detectors = detectors
     }
 
@@ -483,17 +483,17 @@ final class CompositeMeetingDetector: MeetingDetecting {
     /// a parked browser call is skipped by the loop on every poll, and
     /// stopping at it left the mic-input channel unpolled while the prompt
     /// was open. Polling all also keeps each confirmation count consecutive.
-    func checkOnce() -> DetectedMeeting? {
+    package func checkOnce() -> DetectedMeeting? {
         let hits = detectors.compactMap { $0.checkOnce() }
         return hits.first { !$0.pattern.requiresRecordingConsent } ?? hits.first
     }
 
-    func isMeetingActive(_ meeting: DetectedMeeting) -> Bool {
+    package func isMeetingActive(_ meeting: DetectedMeeting) -> Bool {
         detectors.contains { $0.isMeetingActive(meeting) }
     }
 
     /// Union of the strategies that can identify calls.
-    func activeCalls(_ meeting: DetectedMeeting) -> ActiveCalls {
+    package func activeCalls(_ meeting: DetectedMeeting) -> ActiveCalls {
         var union: Set<String> = []
         var identified = false
         for detector in detectors {
@@ -504,7 +504,7 @@ final class CompositeMeetingDetector: MeetingDetecting {
         return identified ? .ids(union) : .unidentified
     }
 
-    func reset(appName: String?) {
+    package func reset(appName: String?) {
         for detector in detectors {
             detector.reset(appName: appName)
         }

@@ -86,10 +86,28 @@ let package = Package(
                 .enableUpcomingFeature("ExistentialAny"),
             ]
         ),
+        // The meeting detectors and the browser-meeting consent prompt, cut out
+        // the same way so the compiler enforces that they use no layer but
+        // Core. AudioTapLib is for Core Audio process objects. Same Swift
+        // settings as the app target.
+        .target(
+            name: "Detection",
+            dependencies: [
+                "Core",
+                .product(name: "AudioTapLib", package: "audiotap"),
+            ],
+            path: "Sources/Detection",
+            swiftSettings: [
+                .treatAllWarnings(as: .error),
+                typeCheckGate,
+                .enableUpcomingFeature("ExistentialAny"),
+            ]
+        ),
         .executableTarget(
             name: "MeetingTranscriber",
             dependencies: [
                 "Core",
+                "Detection",
                 .product(name: "WhisperKit", package: "WhisperKit"),
                 .product(name: "FluidAudio", package: "FluidAudio"),
                 .product(name: "AudioTapLib", package: "audiotap"),
@@ -101,7 +119,7 @@ let package = Package(
             // AppIcon.appiconset and turns them into AppIcon.icns with
             // `iconutil -c icns`. Excluding it silences "unhandled file" warnings
             // without changing the runtime bundle.
-            exclude: ["Info.plist", "Assets.xcassets", "Core"],
+            exclude: ["Info.plist", "Assets.xcassets", "Core", "Detection"],
             // Treat any new compiler warning as a build failure so deprecations
             // and concurrency hints are caught at PR time, not on a future
             // dependency bump. Scoped to our targets only — does not propagate
@@ -125,6 +143,7 @@ let package = Package(
             dependencies: [
                 "MeetingTranscriber",
                 "Core",
+                "Detection",
                 "ViewInspector",
                 .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
             ],
