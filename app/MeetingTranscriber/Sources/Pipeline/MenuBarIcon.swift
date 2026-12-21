@@ -45,11 +45,10 @@ package enum BadgeKind: String, CaseIterable, Codable {
 /// - `.processing`: text lines appear sequentially (protocol being written)
 ///
 /// Rendered as template image — macOS handles light/dark mode automatically.
-/// `@MainActor` because cache initialisation, NSApp / NSAppearance reads, and
-/// `image(badge:…)` all need to run on the main actor. All known call sites
-/// (menu bar UI, `BadgeKind.compute(...)` consumers in AppState) are
-/// MainActor-bound already, so the annotation tightens the contract without
-/// breaking anyone.
+/// `@MainActor` because cache initialisation and `image(badge:…)` need to run
+/// on the main actor. All known call sites (menu bar UI, `BadgeKind.compute(...)`
+/// consumers in AppState) are MainActor-bound already, so the annotation
+/// tightens the contract without breaking anyone.
 @MainActor
 package enum MenuBarIcon {
     /// Number of distinct animation frames. Pure constant.
@@ -116,8 +115,8 @@ package enum MenuBarIcon {
     // MARK: - Cache
 
     /// Pre-rendered frames keyed by BadgeKind. Populated once eagerly when
-    /// the type is first referenced. The type is `@MainActor`, so the
-    /// initialiser runs on MainActor and can safely read NSApp/NSAppearance.
+    /// the type is first referenced. The images hold a drawing handler, not
+    /// pixels, so a cached one still follows a light/dark switch.
     private static let cache: [BadgeKind: [NSImage]] = {
         var result: [BadgeKind: [NSImage]] = [:]
         for badge in BadgeKind.allCases {
@@ -187,19 +186,14 @@ package enum MenuBarIcon {
             || recordOnlyOverlay
             || micSilentOverlay
             || appSilentOverlay
-        // Snapshot the dark-mode appearance on the calling thread (the cache
-        // builder runs at type init on the main thread; ad-hoc overlay
-        // renders also originate from `image(badge:…)` on MainActor). The
-        // NSImage closure can be invoked off-main during composition, so
-        // we cannot read NSApp from inside it under Swift 6.
-        let isDark = NSApp?.effectiveAppearance
-            .bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let image = NSImage(size: size, flipped: false) { rect in
-            if needsExplicitForeground {
-                (isDark ? NSColor.white : NSColor.black).setFill()
-            } else {
-                NSColor.black.setFill()
-            }
+            // Asked for on every draw, not when the image is made: the image is
+            // cached and stays in the status item across a light/dark switch.
+            // The app's own appearance would be the wrong one to ask, because
+            // the menu bar has its own and can be dark while the app is light.
+            let isDark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let foreground: NSColor = needsExplicitForeground && isDark ? .white : .black
+            foreground.setFill()
 
             drawBadgeBody(badge: badge, in: rect, frame: frame)
 
@@ -218,7 +212,7 @@ package enum MenuBarIcon {
             }
 
             if micMutedOverlay {
-                drawMutedStrike(in: rect, color: needsExplicitForeground && isDark ? .white : .black)
+                drawMutedStrike(in: rect, color: foreground)
             }
 
             // Overlay precedence: permission errors win over record-only because a permission
@@ -231,6 +225,9 @@ package enum MenuBarIcon {
 
             return true
         }
+        // AppKit may otherwise keep the pixels of one draw and reuse them in
+        // another appearance (measured after `tiffRepresentation`).
+        image.cacheMode = .never
         image.isTemplate = !needsExplicitForeground
         return image
     }

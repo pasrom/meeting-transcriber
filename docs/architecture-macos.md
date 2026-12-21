@@ -655,7 +655,7 @@ PipelineQueue: waiting → transcribing → [diarizing] → generatingProtocol �
 | **Protocol** | <img src="menu-bar-protocol.gif" width="60"> | `PipelineJob.state == .generatingProtocol` (lines appear sequentially) | `BadgeKind.processing` |
 | **Live captions** | | Standalone live captions capturing, no recording (static bars, two subtitle lines in the corner); outranks a queued job | `BadgeKind.captioning` |
 
-The icon is rendered as a SwiftUI `Image` template (auto-tinted by AppKit for light/dark mode) **unless** an overlay applies — overlays force non-template rendering to keep the colored badge intact.
+The icon is rendered as a SwiftUI `Image` template (auto-tinted by AppKit for light/dark mode) **unless** an overlay applies: overlays force non-template rendering to keep the colored badge intact. The error badge is non-template for the same reason. AppKit does not tint a non-template image, so its bars are drawn black or white by the image's drawing handler, from the appearance it is drawn in. That is the menu bar's own appearance, which can be dark while the app is light.
 
 ### Permission problem badge
 
