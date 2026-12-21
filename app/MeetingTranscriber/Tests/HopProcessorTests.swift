@@ -1,5 +1,6 @@
 // The hop loop's error plumbing. Model-gated like the rest of the canceller
 // tests: a real context is the only way to make the library reject anything.
+@testable import Audio
 import CLocalVQE
 @testable import MeetingTranscriber
 import XCTest

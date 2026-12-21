@@ -1,3 +1,4 @@
+import Audio
 import Foundation
 
 /// Plans the rename of one job's on-disk artifacts from one stem to another

@@ -1,4 +1,5 @@
 import AppKit
+@testable import Audio
 @preconcurrency import AVFoundation
 @testable import Core
 @testable import Detection

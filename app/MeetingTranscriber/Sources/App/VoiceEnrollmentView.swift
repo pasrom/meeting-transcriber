@@ -1,4 +1,5 @@
 import AppKit
+import Audio
 import Core
 import SwiftUI
 import UniformTypeIdentifiers

@@ -16,7 +16,7 @@ extension DualSourceRecorder {
     /// finds no PIDs under it. Otherwise taps every PID under the bundle,
     /// prepending the root if enumeration somehow missed it — order matters
     /// for the aggregate device's cosmetic name tag (root first).
-    static func resolveTapPIDs(rootPID: pid_t) -> ChromiumHelperFilter.Selection {
+    package static func resolveTapPIDs(rootPID: pid_t) -> ChromiumHelperFilter.Selection {
         let app = NSRunningApplication(processIdentifier: rootPID)
         return resolveTapPIDs(
             rootPID: rootPID,

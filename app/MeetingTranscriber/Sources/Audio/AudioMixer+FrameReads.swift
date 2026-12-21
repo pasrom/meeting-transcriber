@@ -6,7 +6,7 @@ private let frameReadsLogger = Logger(subsystem: AppPaths.logSubsystem, category
 
 /// Reading a span of an `AVAudioFile` a chunk at a time, split out of
 /// `AudioMixer.swift` to keep that file under the `file_length` limit.
-extension AudioMixer {
+package extension AudioMixer {
     /// Frames one read of `readFrames` asks for.
     private static let readChunkFrames = 65536
 

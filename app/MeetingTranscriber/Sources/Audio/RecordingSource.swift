@@ -13,7 +13,7 @@ import Foundation
 /// PID it targets, and the channel-health monitors need to know which channels
 /// exist at all — a level of `-120` cannot tell a deliberately absent channel
 /// from a dead one.
-enum RecordingSource: Equatable {
+package enum RecordingSource: Equatable {
     /// Tap the target process and record the microphone alongside it. The
     /// ordinary meeting and "Record App..." shape.
     case appAndMic(pid: pid_t)
@@ -26,7 +26,7 @@ enum RecordingSource: Equatable {
     case micOnly
 }
 
-extension RecordingSource {
+package extension RecordingSource {
     /// The process to tap, or nil when this source opens no tap. Also the
     /// process whose exit ends the recording — a microphone-only session has
     /// none, so only its duration cap applies.
@@ -69,7 +69,7 @@ extension RecordingSource {
 
     /// How this source names its target in logs. One wording so `PID 1234`
     /// finds every line about that recording, whichever subsystem wrote it.
-    var logDescription: String {
+    internal var logDescription: String {
         appPID.map { "PID \($0)" } ?? "microphone only"
     }
 }
@@ -85,9 +85,9 @@ extension RecordingSource {
 /// init stays private so the fourth combination stays unbuildable: a recording
 /// with neither channel is the state `RecordingSource` exists to rule out, and
 /// a projection of it must not quietly hand that state back.
-struct CapturedChannels: Equatable {
-    let mic: Bool
-    let app: Bool
+package struct CapturedChannels: Equatable {
+    package let mic: Bool
+    package let app: Bool
 
     private init(mic: Bool, app: Bool) {
         self.mic = mic
@@ -96,7 +96,7 @@ struct CapturedChannels: Equatable {
 
     /// The ordinary dual-source recording, and the default the monitors assume
     /// when nobody says otherwise.
-    static let micAndApp = Self(mic: true, app: true)
+    package static let micAndApp = Self(mic: true, app: true)
     /// "No Microphone (app audio only)".
     static let appOnly = Self(mic: false, app: true)
     /// A microphone-only recording (issue #633).

@@ -1,3 +1,4 @@
+@testable import Audio
 @testable import Core
 
 // swiftlint:disable file_length

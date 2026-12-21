@@ -10,10 +10,10 @@
     import CLocalVQE
     import Foundation
 
-    enum LocalVQESelftest {
+    package enum LocalVQESelftest {
         static let flag = "--localvqe-selftest"
 
-        enum Mode: Equatable {
+        package enum Mode: Equatable {
             /// Prove linking, backend registration, and error plumbing — no model.
             case linkOnly
             /// Additionally run synthetic audio through the full streaming seam.
@@ -32,7 +32,7 @@
         /// autoclosed because the caller is the pre-GUI launch path and the
         /// flag is absent on every real launch — eagerly evaluated, a bundle
         /// scan and a stat would run before every window the user ever sees.
-        static func parse(arguments: [String], bundledModel: @autoclosure () -> String?) -> Mode? {
+        package static func parse(arguments: [String], bundledModel: @autoclosure () -> String?) -> Mode? {
             guard let index = arguments.firstIndex(of: flag) else { return nil }
             if let next = arguments.dropFirst(index + 1).first, !next.hasPrefix("--") {
                 return .model(path: next)
@@ -58,7 +58,7 @@
 
         /// Runs the probe and returns the process exit code. Prints its verdict to
         /// stdout; the library reports registered backends on stderr.
-        static func run(_ mode: Mode) -> Int32 {
+        package static func run(_ mode: Mode) -> Int32 {
             print("localvqe-selftest: executable=\(CommandLine.arguments.first ?? "?")")
             // Prints every registered backend + device to stderr, no model needed —
             // the cheapest visible signal of backend registration.

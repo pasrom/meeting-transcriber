@@ -1,4 +1,5 @@
 import AppKit
+import Audio
 import AudioTapLib
 import Core
 import Foundation

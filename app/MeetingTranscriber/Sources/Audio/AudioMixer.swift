@@ -9,7 +9,7 @@ import os.log
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "AudioMixer")
 
 /// Audio mixing, echo suppression, mute masking, and resampling utilities.
-enum AudioMixer {
+package enum AudioMixer {
     // MARK: - Mix
 
     /// Maximum plausible mic-to-app delay (seconds). Values beyond this indicate
@@ -19,7 +19,7 @@ enum AudioMixer {
     /// Clamps `delay` to ±`maxMicDelay`. Logs a warning if clamping occurred —
     /// excessive deltas usually mean the output device was switched mid-recording,
     /// resetting the first-frame timestamp on one but not the other source.
-    static func clampMicDelay(_ delay: TimeInterval) -> TimeInterval {
+    package static func clampMicDelay(_ delay: TimeInterval) -> TimeInterval {
         let clamped = min(max(delay, -maxMicDelay), maxMicDelay)
         if clamped != delay {
             let delayStr = String(format: "%.2f", delay)
@@ -34,7 +34,7 @@ enum AudioMixer {
     /// Mix app and mic audio tracks into a single mono WAV.
     ///
     /// Applies echo suppression, delay alignment, then averages the two tracks.
-    static func mix(
+    package static func mix(
         appAudioPath: URL,
         micAudioPath: URL,
         outputPath: URL,
@@ -175,7 +175,7 @@ enum AudioMixer {
     // MARK: - Resampling
 
     /// Resample audio using AVAudioConverter (proper anti-aliasing filter).
-    static func resample(_ samples: [Float], from sourceRate: Int, to targetRate: Int) -> [Float] {
+    package static func resample(_ samples: [Float], from sourceRate: Int, to targetRate: Int) -> [Float] {
         guard sourceRate != targetRate, !samples.isEmpty else { return samples }
 
         guard let srcFormat = AVAudioFormat(
@@ -251,7 +251,7 @@ enum AudioMixer {
     /// Uses a 3-tier fallback: AVAudioFile → AVAsset → ffmpeg CLI.
     /// Known ffmpeg-only formats (MKV, WebM) skip Apple frameworks entirely.
     /// `ffmpegBinary` is the detected ffmpeg in production.
-    static func loadAudioAsFloat32(
+    package static func loadAudioAsFloat32(
         url: URL, ffmpegBinary: String? = FFmpegHelper.ffmpegPath,
     ) async throws -> (samples: [Float], sampleRate: Int) {
         // Short-circuit: known ffmpeg-only formats skip AVAudioFile + AVAsset
@@ -304,7 +304,7 @@ enum AudioMixer {
     /// Fast path: if the source already is a mono linear PCM WAV at `targetRate`, copies
     /// the file directly instead of decoding and re-encoding. Sources too large for one
     /// `AVAudioPCMBuffer` are streamed; ordinary sources keep the established buffered path.
-    static func resampleFile(from source: URL, to destination: URL, targetRate: Int = AudioConstants.targetSampleRate) async throws {
+    package static func resampleFile(from source: URL, to destination: URL, targetRate: Int = AudioConstants.targetSampleRate) async throws {
         // Probe the format without loading all samples — O(1) for WAV/MP3/M4A
         if let audioFile = try? AVAudioFile(forReading: source) {
             if isMonoPCMWAV(audioFile, at: source, sampleRate: targetRate) {
@@ -374,7 +374,7 @@ enum AudioMixer {
     /// for the only caller: neither has anything to transcribe, and the job
     /// keeping its other track is a better outcome than failing over a file
     /// nothing downstream could have used either.
-    static func frameCount(of url: URL) -> Int {
+    package static func frameCount(of url: URL) -> Int {
         guard let file = try? AVAudioFile(forReading: url) else { return 0 }
         return Int(file.length)
     }
@@ -403,7 +403,7 @@ enum AudioMixer {
 
     /// Convenience: RMS in dBFS for a WAV / AVAudioFile-readable file.
     /// Returns `nil` if the file cannot be read.
-    static func rmsDecibels(forFileAt url: URL) -> Float? {
+    package static func rmsDecibels(forFileAt url: URL) -> Float? {
         guard let samples = try? loadAudioFileAsFloat32(url: url) else { return nil }
         return rmsDecibels(samples: samples)
     }
@@ -508,7 +508,7 @@ enum AudioMixer {
     }
 
     /// Save Float32 mono samples to a 16-bit PCM WAV file.
-    static func saveWAV(samples: [Float], sampleRate: Int, url: URL) throws {
+    package static func saveWAV(samples: [Float], sampleRate: Int, url: URL) throws {
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: Double(sampleRate),
@@ -550,7 +550,7 @@ enum AudioMixer {
     }
 }
 
-enum AudioMixerError: LocalizedError {
+package enum AudioMixerError: LocalizedError {
     case bufferCreationFailed
     case noFloatData
     case formatCreationFailed
@@ -576,7 +576,7 @@ enum AudioMixerError: LocalizedError {
         return stops.contains { trimmed.hasSuffix($0) } ? trimmed : trimmed + "."
     }
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .bufferCreationFailed: "Failed to create audio buffer"
         case .noFloatData: "Audio buffer has no float data"

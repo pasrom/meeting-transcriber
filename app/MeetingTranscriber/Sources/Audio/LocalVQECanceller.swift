@@ -7,9 +7,13 @@
 import CLocalVQE
 import Foundation
 
-struct LocalVQECanceller: EchoCancelling {
+package struct LocalVQECanceller: EchoCancelling {
     /// Filesystem path to a LocalVQE AEC .gguf model.
     let modelPath: String
+
+    package init(modelPath: String) {
+        self.modelPath = modelPath
+    }
 
     /// Hops processed between cooperative `Task.yield()` calls. 64 hops are
     /// ~1 s of audio (~a few ms of compute), so a long recording cannot pin
@@ -59,14 +63,14 @@ struct LocalVQECanceller: EchoCancelling {
 ///
 /// Not an owner: `LocalVQECanceller` creates and frees the context around it,
 /// so this stays a plain struct that can be handed around inside one call.
-struct HopProcessor {
-    let ctx: localvqe_ctx_t
-    let hopLength: Int
+package struct HopProcessor {
+    package let ctx: localvqe_ctx_t
+    package let hopLength: Int
     private var micHop: [Float]
     private var refHop: [Float]
     private var outHop: [Float]
 
-    init(ctx: localvqe_ctx_t, hopLength: Int) {
+    package init(ctx: localvqe_ctx_t, hopLength: Int) {
         self.ctx = ctx
         self.hopLength = hopLength
         micHop = [Float](repeating: 0, count: hopLength)
@@ -82,7 +86,7 @@ struct HopProcessor {
     /// would be two chances to reset it on a boundary and produce audio that
     /// differs depending on which entry point the caller took. A block is a
     /// slice of one recording, never a fresh start.
-    mutating func process(
+    package mutating func process(
         mic: [Float], reference: [Float], emit: (ArraySlice<Float>) throws -> Void,
     ) throws {
         let chunking = EchoFrameChunking(totalSamples: mic.count, hopLength: hopLength)
@@ -103,7 +107,7 @@ struct HopProcessor {
     }
 }
 
-extension LocalVQECanceller {
+package extension LocalVQECanceller {
     /// The library's own error string, guarded. The C header carries no
     /// nullability annotations, so this imports as implicitly unwrapped and an
     /// unguarded read would crash in the one place a second failure is least

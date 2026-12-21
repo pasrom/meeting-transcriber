@@ -17,7 +17,7 @@
 import Foundation
 
 /// Errors surfaced by an `EchoCancelling` implementation.
-enum EchoCancellationError: Error {
+package enum EchoCancellationError: Error {
     /// The echo-cancellation model could not be loaded. The payload is the
     /// underlying library's own error message, passed through verbatim.
     case modelLoadFailed(String)
@@ -36,7 +36,7 @@ enum EchoCancellationError: Error {
 /// messages stay out: nothing promises they carry no path, and the line is
 /// logged public. Track shapes, return codes and frame positions are safe.
 extension EchoCancellationError: LocalizedError {
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .modelLoadFailed:
             "the echo cancellation model could not be loaded"
@@ -57,7 +57,7 @@ extension EchoCancellationError: LocalizedError {
 /// carries the reference level beside the reduction and draws no conclusion
 /// from either, because which windows count towards "did this work" is a
 /// policy that wants to be chosen from data without touching the canceller.
-struct EchoCancellationWindow: Equatable {
+package struct EchoCancellationWindow: Equatable {
     /// Level of the far-end reference in this window. The only gate a shipped
     /// check can apply, since nothing here knows who was speaking.
     let referenceDBFS: Float
@@ -66,8 +66,8 @@ struct EchoCancellationWindow: Equatable {
 }
 
 /// What one cancellation run did, per window and in order.
-struct EchoCancellationReport: Equatable {
-    let windows: [EchoCancellationWindow]
+package struct EchoCancellationReport: Equatable {
+    package let windows: [EchoCancellationWindow]
 }
 
 /// Removes far-end echo from a microphone recording, file to file.
@@ -95,7 +95,7 @@ struct EchoCancellationReport: Equatable {
 /// where `warnIfEchoBleed` reads through a bounded loader for the same reason.
 /// Here the ceiling is a property of the seam rather than of the caller's
 /// discipline.
-protocol EchoCancelling: Sendable {
+package protocol EchoCancelling: Sendable {
     /// - Parameter referenceLead: how far the reference has to be advanced to
     ///   line up with the microphone, in seconds. Positive when the microphone
     ///   started late, which is the sign convention `micDelay` already uses:

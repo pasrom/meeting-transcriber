@@ -4,7 +4,7 @@ import Foundation
 /// Abstraction for recording, enabling mock injection in tests. Class-bound:
 /// `ChannelHealthController` tells recorders apart by identity.
 @MainActor
-protocol RecordingProvider: AnyObject {
+package protocol RecordingProvider: AnyObject {
     func start(source: RecordingSource, micDeviceUID: String?, debugLogging: Bool) throws
     func stop() throws -> RecordingResult
 
@@ -202,7 +202,12 @@ extension RecordingProvider {
 /// value by `DualSourceRecorder` for its stopped session and by
 /// `ChannelHealthController` for the recording last watched, so the two are
 /// set and cleared together.
-struct LastRecordingCapture: Equatable {
-    var micGaveUp = false
-    var events = CaptureEventLogSnapshot.empty
+package struct LastRecordingCapture: Equatable {
+    package let micGaveUp: Bool
+    package let events: CaptureEventLogSnapshot
+
+    package init(micGaveUp: Bool = false, events: CaptureEventLogSnapshot = .empty) {
+        self.micGaveUp = micGaveUp
+        self.events = events
+    }
 }

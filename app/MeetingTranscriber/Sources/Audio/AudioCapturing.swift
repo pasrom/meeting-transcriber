@@ -15,7 +15,7 @@ import Foundation
 /// `DualSourceRecorder`'s stored properties — exactly what the type-erased
 /// `AnyObject` storage there used to be working around — and would also let a
 /// caller on 14.0 declare an `any AudioCapturing` it could never obtain.
-protocol AudioCapturing: AnyObject {
+package protocol AudioCapturing: AnyObject {
     func start() throws
     func stop() -> AudioCaptureResult
     var appLevelDBFS: Double { get }
@@ -76,10 +76,10 @@ extension AudioCaptureSession: AudioCapturing {}
 /// difference between a microphone-only recording and one with a tap. It is the
 /// capture library's own type rather than a struct of this module's; that type
 /// documents why.
-typealias CaptureSessionFactory = @MainActor (AudioCaptureConfiguration) throws -> any AudioCapturing
+package typealias CaptureSessionFactory = @MainActor (AudioCaptureConfiguration) throws -> any AudioCapturing
 
 /// The production capture session: real taps on real hardware.
-enum LiveCaptureSession {
+package enum LiveCaptureSession {
     /// The configuration this build is allowed to open a session with.
     ///
     /// Mic device-change e2e (issue #379): the fault makes the app self-trigger
@@ -112,7 +112,7 @@ enum LiveCaptureSession {
     }
 
     @MainActor
-    static func make(_ configuration: AudioCaptureConfiguration) throws -> any AudioCapturing {
+    package static func make(_ configuration: AudioCaptureConfiguration) throws -> any AudioCapturing {
         // The one place the 14.2 floor is stated, and the compiler requires it
         // here: `AudioCaptureSession` is gated and this function is not. Every
         // caller reaches a real session through here, so no copy of this check

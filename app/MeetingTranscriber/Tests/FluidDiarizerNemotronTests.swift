@@ -1,3 +1,4 @@
+@testable import Audio
 @testable import Core
 import CoreML
 import FluidAudio

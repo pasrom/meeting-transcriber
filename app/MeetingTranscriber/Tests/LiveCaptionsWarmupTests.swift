@@ -1,3 +1,4 @@
+@testable import Audio
 import AudioTapLib
 import AVFoundation
 @testable import Core

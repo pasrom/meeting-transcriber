@@ -1,10 +1,10 @@
 import Foundation
 
 /// Filename suffixes for the three audio files produced by a dual-source recording.
-enum RecordingFileSuffix {
-    static let mix = "_mix.wav"
-    static let app = "_app.wav"
-    static let mic = "_mic.wav"
+package enum RecordingFileSuffix {
+    package static let mix = "_mix.wav"
+    package static let app = "_app.wav"
+    package static let mic = "_mic.wav"
 
     /// Where the mix is written before it is renamed to `mix`, so a `_mix.wav`
     /// only ever exists complete. The mix is what says a recording finished
@@ -59,7 +59,7 @@ enum RecordingFileSuffix {
         filename.hasSuffix(inProgress) ? String(filename.dropLast(inProgress.count)) : nil
     }
 
-    static let all: [String] = [mix, app, mic]
+    package static let all: [String] = [mix, app, mic]
 
     /// Stem of a raw app temp filename (either format); nil for other files.
     static func stripAppRaw(from filename: String) -> String? {
@@ -73,7 +73,7 @@ enum RecordingFileSuffix {
     /// staging only ever holds WAV, and the scans that read it (orphan
     /// recovery, record-only) must not take a compressed file for a track.
     /// Readers of the output folder use `keptTrack(of:extensions:)`.
-    static func stripSuffix(from filename: String) -> (stem: String, suffix: String)? {
+    package static func stripSuffix(from filename: String) -> (stem: String, suffix: String)? {
         for suffix in all where filename.hasSuffix(suffix) {
             return (String(filename.dropLast(suffix.count)), suffix)
         }
@@ -81,24 +81,24 @@ enum RecordingFileSuffix {
     }
 
     /// The container every track is recorded and staged in.
-    static let wavExtension = "wav"
+    package static let wavExtension = "wav"
 
     /// The lossless container a finished recording's tracks may be converted
     /// to in the output folder (`RecordingCompaction`). Never written to staging.
-    static let compressedExtension = "flac"
+    package static let compressedExtension = "flac"
 
     /// The containers a track kept in the output folder can be in, WAV first.
     /// A reader that must find a kept track tries them in this order.
-    static let keptExtensions = [wavExtension, compressedExtension]
+    package static let keptExtensions = [wavExtension, compressedExtension]
 
     /// `suffix` (one of `all`) in the container `fileExtension`:
     /// `_mix.wav` becomes `_mix.flac`.
-    static func kept(_ suffix: String, extension fileExtension: String) -> String {
+    package static func kept(_ suffix: String, extension fileExtension: String) -> String {
         String(suffix.dropLast(wavExtension.count)) + fileExtension
     }
 
     /// The three track suffixes in the compressed container.
-    static let compressed: [String] = all.map { kept($0, extension: compressedExtension) }
+    package static let compressed: [String] = all.map { kept($0, extension: compressedExtension) }
 
     /// The stem, the track and the container of a kept track's file name, for
     /// a name ending in one of `all` in one of `extensions`. The track comes
@@ -106,7 +106,7 @@ enum RecordingFileSuffix {
     /// tracks apart without caring which container holds them. A hidden
     /// partial copy (`.<stem>_mix.partial.flac`) is no track: it does not end
     /// in a track suffix.
-    static func keptTrack(
+    package static func keptTrack(
         of filename: String, extensions: [String] = keptExtensions,
     ) -> (stem: String, suffix: String, fileExtension: String)? {
         for suffix in all {

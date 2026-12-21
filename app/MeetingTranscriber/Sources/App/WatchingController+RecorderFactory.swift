@@ -1,3 +1,4 @@
+import Audio
 import Foundation
 
 /// The recorder factory `WatchLoop` is handed: a fresh recorder per recording,

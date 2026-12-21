@@ -5,6 +5,7 @@
 //
 // Model-gated like LocalVQECancellerTests: set
 // MEETINGTRANSCRIBER_LOCALVQE_MODEL to a .gguf, or these skip.
+@testable import Audio
 import AVFoundation
 @testable import MeetingTranscriber
 import XCTest

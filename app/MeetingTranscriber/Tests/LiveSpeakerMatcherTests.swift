@@ -1,3 +1,4 @@
+@testable import Audio
 import CoreML
 @testable import MeetingTranscriber
 import XCTest

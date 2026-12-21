@@ -5,6 +5,7 @@
 // points at one: the model ships in the release bundle, not in the repository,
 // so a plain `swift test` has none. `scripts/fetch-localvqe-model.sh` prints a
 // path suitable for that variable.
+@testable import Audio
 @testable import MeetingTranscriber
 import XCTest
 

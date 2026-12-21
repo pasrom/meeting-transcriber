@@ -1,3 +1,4 @@
+import Audio
 import Foundation
 
 /// One recording the pipeline moved into the output folder itself, as the

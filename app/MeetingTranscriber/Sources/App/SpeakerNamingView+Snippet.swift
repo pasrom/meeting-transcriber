@@ -1,3 +1,5 @@
+import Audio
+
 // `@preconcurrency`: AVFoundation types lack Sendable annotations, the same
 // gap SpeakerNamingView.swift guards.
 @preconcurrency import AVFoundation

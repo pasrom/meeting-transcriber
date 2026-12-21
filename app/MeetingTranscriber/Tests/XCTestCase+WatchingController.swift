@@ -1,3 +1,4 @@
+@testable import Audio
 @testable import Core
 @testable import Detection
 import Foundation

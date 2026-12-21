@@ -1,3 +1,4 @@
+@testable import Audio
 @preconcurrency import AVFoundation
 @testable import MeetingTranscriber
 import XCTest

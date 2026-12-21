@@ -11,17 +11,17 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Recordi
 /// have to re-detect context the macOS client already knows. A recording the
 /// app processes itself carries the same content as
 /// `<basename>_recording.json`, for a later re-import.
-struct RecordingSidecar: Codable {
+package struct RecordingSidecar: Codable {
     /// Filename suffix appended to the recording basename to form the sidecar
     /// filename (e.g. `20260503_120000` → `20260503_120000_meta.json`).
-    static let filenameSuffix = "_meta.json"
+    package static let filenameSuffix = "_meta.json"
 
     /// The suffix of the sidecar of a recording the pipeline processes. Not
     /// `filenameSuffix`: those recordings end up in the same `recordings/`
     /// folder as record-only output, and a consumer of that folder can take a
     /// new `_meta.json` as the sign that a recording is complete and waiting
     /// for it. A re-import reads it after `filenameSuffix`.
-    static let recordingFilenameSuffix = "_recording.json"
+    package static let recordingFilenameSuffix = "_recording.json"
 
     /// Schema version stamped into every new sidecar. Bump when fields are
     /// added/removed/repurposed so downstream consumers can branch on it.
@@ -32,7 +32,7 @@ struct RecordingSidecar: Codable {
     /// the two: a very short auto capture is usually a false trigger worth
     /// discarding, while a short manual recording is deliberate. Without this
     /// the only downstream signal is duration, which cannot tell them apart.
-    enum Trigger: String, Codable {
+    package enum Trigger: String, Codable {
         /// Started by a meeting detector, including browser meetings where the
         /// user only confirmed a consent prompt the detector raised.
         case auto
@@ -41,15 +41,15 @@ struct RecordingSidecar: Codable {
     }
 
     let version: Int
-    let title: String
-    let appName: String
-    let startedAt: Date
+    package let title: String
+    package let appName: String
+    package let startedAt: Date
     let stoppedAt: Date
-    let participants: [String]
-    let micDelaySeconds: TimeInterval
+    package let participants: [String]
+    package let micDelaySeconds: TimeInterval
     /// Seconds of the mic track the user muted. Nil on sidecars before version 3.
     let micMuteIntervals: [MicMuteInterval]? // swiftlint:disable:this discouraged_optional_collection
-    private(set) var files: Files
+    package private(set) var files: Files
 
     /// Raw storage so an unrecognised value decodes as `nil` instead of
     /// throwing. `read()` swallows decode errors, so a strict `Trigger?` would
@@ -64,10 +64,10 @@ struct RecordingSidecar: Codable {
         triggerRaw.flatMap(Trigger.init(rawValue:))
     }
 
-    struct Files: Codable, Equatable {
+    package struct Files: Codable, Equatable {
         let mix: String
-        let app: String?
-        let mic: String?
+        package let app: String?
+        package let mic: String?
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -76,7 +76,7 @@ struct RecordingSidecar: Codable {
         case triggerRaw = "trigger"
     }
 
-    init(
+    package init(
         title: String,
         appName: String,
         startedAt: Date,
@@ -104,7 +104,7 @@ struct RecordingSidecar: Codable {
     /// The mute times for a reimport of these tracks. They apply to a mic track
     /// transcribed on its own: with the app track beside it, or in a recording
     /// that never had one. Otherwise the mix is transcribed, which holds the far end.
-    func micMuteIntervals(app: URL?, mic: URL?) -> [MicMuteInterval] {
+    package func micMuteIntervals(app: URL?, mic: URL?) -> [MicMuteInterval] {
         mic != nil && (app != nil || files.app == nil) ? micMuteIntervals ?? [] : []
     }
 
@@ -118,7 +118,7 @@ struct RecordingSidecar: Codable {
     }
 
     /// Writes the sidecar to `url`, owner-only.
-    func write(to url: URL) throws {
+    package func write(to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -136,7 +136,7 @@ struct RecordingSidecar: Codable {
 
     /// The sidecar a re-import of `<directory>/<basename>_*.wav` goes by: the
     /// record-only one, else the one the pipeline keeps beside its recordings.
-    static func readForReimport(fromDirectory directory: URL, basename: String) -> Self? {
+    package static func readForReimport(fromDirectory directory: URL, basename: String) -> Self? {
         read(fromDirectory: directory, basename: basename)
             ?? read(from: directory.appendingPathComponent("\(basename)\(recordingFilenameSuffix)"))
     }
@@ -147,7 +147,7 @@ struct RecordingSidecar: Codable {
     /// tracks would take the mic offset as zero and lose the mute times. A
     /// recording with one track has no offset to keep and gets none. A failed
     /// write is logged and costs only that re-import.
-    static func writeRecordingSidecar(
+    package static func writeRecordingSidecar(
         for recording: RecordingResult,
         title: String,
         appName: String,
@@ -184,7 +184,7 @@ struct RecordingSidecar: Codable {
     /// beside it. Nil for any other name. WAV only by default, which is what
     /// the staging paths need; a mix kept in the output folder passes
     /// `RecordingFileSuffix.keptExtensions`.
-    static func recordingSidecarURL(
+    package static func recordingSidecarURL(
         besideMix mix: URL, extensions: [String] = [RecordingFileSuffix.wavExtension],
     ) -> URL? {
         guard let track = RecordingFileSuffix.keptTrack(of: mix.lastPathComponent, extensions: extensions),
@@ -196,7 +196,7 @@ struct RecordingSidecar: Codable {
     /// recovery. Nil without one this build can read, and for one whose
     /// `files.mix` names another file: that sidecar was not written for this
     /// recording, and its offset would shift the merge as wrongly as zero.
-    static func recordedMicDelay(besideMix mix: URL) -> TimeInterval? {
+    package static func recordedMicDelay(besideMix mix: URL) -> TimeInterval? {
         guard let url = recordingSidecarURL(besideMix: mix), let sidecar = read(from: url),
               sidecar.files.mix == mix.lastPathComponent else { return nil }
         return sidecar.micDelaySeconds
@@ -210,7 +210,7 @@ struct RecordingSidecar: Codable {
     /// Returns the file written. Nil when `source` holds no sidecar this build
     /// can read or the write failed; `source` stays then.
     @discardableResult
-    static func moveRecordingSidecar(from source: URL, toDirectory directory: URL, stem: String) -> URL? {
+    package static func moveRecordingSidecar(from source: URL, toDirectory directory: URL, stem: String) -> URL? {
         guard var sidecar = read(from: source) else { return nil }
         func renamed(_ old: String, _ suffix: String) -> String {
             let fileExtension = RecordingFileSuffix.keptTrack(of: old)?.fileExtension ?? RecordingFileSuffix.wavExtension
@@ -241,14 +241,14 @@ struct RecordingSidecar: Codable {
     /// for a rewrite after the tracks changed container. Only the names
     /// change; `files.mix` is always written, whether or not that file is
     /// still there.
-    func withTrackNames(_ rename: (String) -> String) -> Self {
+    package func withTrackNames(_ rename: (String) -> String) -> Self {
         var copy = self
         copy.files = Files(mix: rename(files.mix), app: files.app.map(rename), mic: files.mic.map(rename))
         return copy
     }
 
     /// Decode the sidecar at `url`, or nil when missing/malformed.
-    static func read(from url: URL) -> Self? {
+    package static func read(from url: URL) -> Self? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601

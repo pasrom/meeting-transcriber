@@ -1,4 +1,5 @@
 #if E2E_FAULT_INJECTION
+    @testable import Audio
     import AudioTapLib
     @testable import MeetingTranscriber
     import XCTest

@@ -8,7 +8,7 @@ import Foundation
 /// fires once when either channel returns above `speechThresholdDBFS`, so
 /// downstream consumers (UI flag, notifier) learn the recording is alive
 /// again without polling for falsy reads.
-enum SilentRecordingEvent: Equatable {
+package enum SilentRecordingEvent: Equatable {
     case started(silenceSince: Date)
     case recovered
 }
@@ -28,10 +28,10 @@ enum SilentRecordingEvent: Equatable {
 /// timer running rather than resetting it — only **actual speech** on
 /// either side proves the recording isn't dead and discards the
 /// in-flight episode.
-struct SilentRecordingMonitor {
+package struct SilentRecordingMonitor {
     let silenceThresholdDBFS: Double
     let speechThresholdDBFS: Double
-    let debounceSeconds: TimeInterval
+    package let debounceSeconds: TimeInterval
 
     private var episode: Episode?
 
@@ -40,7 +40,7 @@ struct SilentRecordingMonitor {
         var started: Bool
     }
 
-    init(
+    package init(
         silenceThresholdDBFS: Double = -60,
         speechThresholdDBFS: Double = -50,
         debounceSeconds: TimeInterval = 90,
@@ -50,7 +50,7 @@ struct SilentRecordingMonitor {
         self.debounceSeconds = debounceSeconds
     }
 
-    mutating func update(micDBFS: Double, appDBFS: Double, now: Date) -> SilentRecordingEvent? {
+    package mutating func update(micDBFS: Double, appDBFS: Double, now: Date) -> SilentRecordingEvent? {
         let micSilent = micDBFS <= silenceThresholdDBFS
         let appSilent = appDBFS <= silenceThresholdDBFS
         let micSpeech = micDBFS >= speechThresholdDBFS
@@ -72,7 +72,7 @@ struct SilentRecordingMonitor {
         return nil
     }
 
-    mutating func reset() {
+    package mutating func reset() {
         episode = nil
     }
 

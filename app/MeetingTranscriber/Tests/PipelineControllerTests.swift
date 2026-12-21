@@ -1,5 +1,6 @@
 // swiftlint:disable file_length - at the 600-line cap before `import Core` was added for the
 // module cut; splitting the file is a move, which belongs in a change of its own.
+@testable import Audio
 @testable import Core
 @testable import MeetingTranscriber
 import XCTest

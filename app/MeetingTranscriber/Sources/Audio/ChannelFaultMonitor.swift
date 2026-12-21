@@ -6,7 +6,7 @@ import Foundation
 /// The raw values are the `/state` wire names. They are the case names, so a
 /// Swift rename would change the automation surface silently; `ChannelFaultMonitorTests`
 /// pins them for that reason.
-enum ChannelFault: String, Equatable {
+package enum ChannelFault: String, Equatable {
     /// Nothing arrives from this channel any more, or ever did.
     ///
     /// Both halves of that are real and the second is the common one: the
@@ -81,7 +81,7 @@ enum ChannelFault: String, Equatable {
 ///   when the silent side climbs back over the speech threshold, which a dead
 ///   channel never does, so a decision taken at that edge is taken exactly once
 ///   and can never be revisited.
-struct ChannelFaultMonitor {
+package struct ChannelFaultMonitor {
     /// How long a channel must be in the failed state before it is reported.
     /// Shares the user-facing "Warn after" setting with the tint, so there is
     /// one number to reason about rather than two.
@@ -147,7 +147,7 @@ struct ChannelFaultMonitor {
     /// own, as a fresh recording would be.
     private var windowStart: TimeInterval = 0
 
-    init(window: TimeInterval) {
+    package init(window: TimeInterval) {
         self.window = window
     }
 
@@ -198,7 +198,7 @@ struct ChannelFaultMonitor {
     ///   - noiseFloor: whether the capture layer's noise-floor sensor holds
     ///     that this channel carries only a level below one 16-bit step.
     ///     Defaulted because only the app channel has that sensor.
-    mutating func update(
+    package mutating func update(
         ages: ChannelSignalAges,
         gaveUp: Bool,
         elapsedSinceStart: TimeInterval,
@@ -292,7 +292,7 @@ struct ChannelFaultMonitor {
         return fault
     }
 
-    mutating func reset() {
+    package mutating func reset() {
         reportedSilence = false
         reportedGiveUp = false
         reportedDeliveryUnrecovered = false

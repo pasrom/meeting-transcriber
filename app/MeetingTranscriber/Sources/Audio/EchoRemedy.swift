@@ -15,7 +15,7 @@ import Foundation
 /// written down once and a test can pin it. It is deliberately not a `Bool`
 /// pair for the same reason `EchoVerdict` is not: three states, and collapsing
 /// them loses the one that matters.
-enum EchoRemedy: Equatable {
+package enum EchoRemedy: Equatable {
     /// Neither remedy is on. The transcript keeps both copies, which is what
     /// shipped before either existed. Not spelled `none`: as a `case` that
     /// name reads as `Optional.none` at every call site.
@@ -33,7 +33,7 @@ enum EchoRemedy: Equatable {
     /// that diarization) sees a microphone track with the far end already gone.
     /// The dedup only ever reached the transcript, and could not keep a bled-in
     /// voice out of a stored speaker centroid.
-    static func intended(cancellationEnabled: Bool, dedupEnabled: Bool) -> Self {
+    package static func intended(cancellationEnabled: Bool, dedupEnabled: Bool) -> Self {
         if cancellationEnabled { return .cancellation }
         return dedupEnabled ? .transcriptDedup : .neither
     }
@@ -49,7 +49,7 @@ enum EchoRemedy: Equatable {
     /// Deciding this from the settings alone meant a user with both switches on
     /// and a missing model got neither remedy, on every affected recording,
     /// with one warning line as the only sign.
-    static func applied(cancellationSucceeded: Bool, dedupEnabled: Bool) -> Self {
+    package static func applied(cancellationSucceeded: Bool, dedupEnabled: Bool) -> Self {
         if cancellationSucceeded { return .cancellation }
         return dedupEnabled ? .transcriptDedup : .neither
     }
