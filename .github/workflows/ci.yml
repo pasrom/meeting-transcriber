@@ -194,6 +194,24 @@ jobs:
     # The `swiftlint analyze` pass has grown with the code: typically 12 to 14 min
     # at around 820 files in mid-November, 20 to 22 min at 962-975 in December, on
     # top of some 6 min of build. At 30 the job started to be cancelled on clean code.
+    #
+    # On a pull request the job builds and reports but skips that pass, which then
+    # runs only after the merge: on a push to `main` or `mac`, and on a manual
+    # dispatch, which is how to run it on a branch before merging. Its one rule,
+    # `unused_declaration`, finds unused code rather than wrong behaviour, and the
+    # job took 17 to 33 min (typically 27, the pass some 20 of it) in the 64 runs
+    # from 11 to 20 December 2026 where it passed, against 8 to 19 (typically 11)
+    # for the slowest test leg, so the pass alone set how long every pull request
+    # waited. SwiftLint runs
+    # it on one thread on purpose (SourceKit got far slower under concurrent
+    # requests in Swift 5.6), so more cores do not help. The build stays on pull
+    # requests: it is the only xcodebuild build there, and it feeds the type-check
+    # report below.
+    # A stable tag still needs the pass: the tag ruleset requires `analyze`, and
+    # tags are cut from `main` by convention. The ruleset reads the tagged commit's
+    # checks only, so a tag on a pull request's head would pass on its build alone.
+    # A later push that cancels a run loses no finding, as each pass reads the
+    # whole tree, but the cancelled commit keeps no `analyze` result of its own.
     timeout-minutes: 45
     # No `Cancel run on failure` step, and so no `actions: write`, as in `lint`.
     # A compile error, the one failure this shares with `test`, fails the `test`
@@ -212,8 +230,9 @@ jobs:
       - name: Resolve packages
         timeout-minutes: 20
         run: cd app/MeetingTranscriber && bash "$GITHUB_WORKSPACE/scripts/ci/resolve-packages.sh" -scheme MeetingTranscriber
-      # `scripts/lint.sh --analyze` mirrors this step locally; keep the two in step.
-      - name: Build & Analyze
+      # `scripts/lint.sh --analyze` mirrors this step and the next locally; keep
+      # them in step.
+      - name: Build
         run: |
           # pipefail: without it `xcodebuild ... | tee` masks an xcodebuild
           # failure, leaving swiftlint analyze to pass against an empty log.
@@ -236,7 +255,13 @@ jobs:
           xcodebuild -scheme MeetingTranscriber -destination 'platform=macOS' SWIFT_SUPPRESS_WARNINGS=NO \
             OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -debug-time-function-bodies' build-for-testing 2>&1 \
             | tee /tmp/xcodebuild.log | bash "$GITHUB_WORKSPACE/scripts/ci/type-check-timings.sh" strip
-          cd "$GITHUB_WORKSPACE"
+      # Not on pull requests; see the job comment.
+      - name: Analyze
+        if: github.event_name != 'pull_request'
+        run: |
+          # pipefail: without it the exit status is the strip filter's 0, and
+          # findings would leave the pass green.
+          set -o pipefail
           # swiftlint analyze re-runs the compiler with the arguments it finds
           # in the log, timing flag included, so SourceKit prints the same lines
           # into swiftlint's output; stripped the same way. Its findings do not

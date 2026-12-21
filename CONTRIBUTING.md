@@ -9,9 +9,12 @@
 If you run `./scripts/lint.sh`, you also need SwiftLint and SwiftFormat 0.62.0 or
 newer; the format config disables rules older versions do not recognise and will
 reject outright. CI pins exact versions, listed in `scripts/tool-versions.sh`, and
-`lint.sh` warns when your local ones differ. CI also runs SwiftLint's analyzer
-rules, which plain `lint.sh` does not; `./scripts/lint.sh --analyze` runs them
-the same way (a clean build first, so it takes a few minutes).
+`lint.sh` warns when your local ones differ. SwiftLint's analyzer rules, which
+plain `lint.sh` does not run, run in CI only after the merge, not on pull
+requests, because the pass takes about 20 minutes on the CI runner.
+`./scripts/lint.sh --analyze` runs them the same way, a clean build included
+(about 13 minutes on an M3 Max); running it before you open a pull request
+spares a follow-up fix after the merge.
 
 ## Setup
 

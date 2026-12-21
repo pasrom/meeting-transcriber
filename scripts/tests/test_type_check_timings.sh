@@ -26,11 +26,11 @@
 #     which is the one thing the report must never say by accident.
 #   - `strip` removes exactly the timing lines, exits 0, and keeps everything
 #     the console must still show: the gate's own diagnostic, source excerpts,
-#     SwiftLint annotations. It runs inside the Build & Analyze pipeline under
-#     pipefail, where an overbroad filter would hide the very error that
-#     failed the build and a non-zero exit would fail a green one. That step
-#     has no continue-on-error, so this is the one part of the report that
-#     can turn the job red.
+#     SwiftLint annotations. It runs inside the Build and the Analyze steps'
+#     pipelines under pipefail, where an overbroad filter would hide the very
+#     error that failed the build and a non-zero exit would fail a green one.
+#     Neither step has continue-on-error, so this is the one part of the
+#     report that can turn the job red.
 
 set -uo pipefail   # NOT -e: harness keeps running on test failure
 
@@ -298,7 +298,7 @@ test_strip_removes_exactly_the_timing_lines() {
     bash "$SCRIPT" strip < "$fx" > "$fx.stripped"
     local rc=$?
     if [ "$rc" -ne 0 ]; then
-        echo; echo "  strip exited $rc; under pipefail that fails the Build & Analyze step"; return 1
+        echo; echo "  strip exited $rc; under pipefail that fails the Build or the Analyze step"; return 1
     fi
     # Byte-exact against the tagged list: every K line in order, including
     # the compile commands, the gate diagnostic and its excerpt, the SwiftLint
