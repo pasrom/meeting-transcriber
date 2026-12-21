@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// What the compactor does when the world moves under a run: the output

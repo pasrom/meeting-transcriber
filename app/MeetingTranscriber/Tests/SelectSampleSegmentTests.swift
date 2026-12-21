@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Tests for the pure helper that picks a temporally-pure sample segment

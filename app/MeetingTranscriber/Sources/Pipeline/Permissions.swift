@@ -9,7 +9,7 @@ import os
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Permissions")
 
-enum Permissions {
+package enum Permissions {
     /// Bridge the C global `kAXTrustedCheckOptionPrompt` once at type init.
     /// `String` is `Sendable`, and the import is `@preconcurrency` so the
     /// var-classified C global doesn't escape into the rest of the file.
@@ -17,7 +17,7 @@ enum Permissions {
         kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
 
     /// Check if Screen Recording permission is granted.
-    static func checkScreenRecording() -> Bool {
+    package static func checkScreenRecording() -> Bool {
         let granted = PermissionHealthCheck.checkScreenRecordingLive() == .healthy
         if !granted {
             logger.warning("permission_denied resource=screen_recording — required for meeting detection")
@@ -53,7 +53,7 @@ enum Permissions {
     /// The already-granted check comes first so a session that starts granted
     /// does not burn the one-shot flag: if the grant is revoked mid-session, the
     /// next watch start still asks.
-    static func ensureScreenRecordingAccess() {
+    package static func ensureScreenRecordingAccess() {
         guard !CGPreflightScreenCaptureAccess() else { return }
         guard claimFirst(screenRecordingPromptLock) else { return }
 
@@ -62,7 +62,7 @@ enum Permissions {
         }
     }
 
-    static func ensureMicrophoneAccess() async -> Bool {
+    package static func ensureMicrophoneAccess() async -> Bool {
         let status = AVCaptureDevice.authorizationStatus(for: .audio)
         if status == .authorized { return true }
         if status == .notDetermined {
@@ -95,7 +95,7 @@ enum Permissions {
     /// warning nobody caused into the diagnostics bundle users attach to bug
     /// reports. `PermissionHealthCheck` reports the real state on the next
     /// activation.
-    static func ensureAccessibilityAccess() {
+    package static func ensureAccessibilityAccess() {
         guard !AXIsProcessTrusted() else { return }
         // `kAXTrustedCheckOptionPrompt` is a C global imported as
         // `Unmanaged<CFString>!`, which Swift 6 treats as shared mutable

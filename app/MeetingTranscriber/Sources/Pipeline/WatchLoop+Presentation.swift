@@ -11,7 +11,7 @@ extension WatchLoop {
     }
 
     /// Map WatchLoop state to TranscriberState for compatibility with existing UI.
-    var transcriberState: TranscriberState {
+    package var transcriberState: TranscriberState {
         switch state {
         case .idle: .idle
         case .watching: .watching

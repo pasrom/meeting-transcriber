@@ -7,7 +7,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "StageTi
 /// A pipeline stage whose wall-clock duration we track. The raw values are the
 /// `stage_timing.jsonl` wire contract; map from a `JobState` via the
 /// `init?(jobState:)` below.
-enum StageKind: String, Codable, CaseIterable {
+package enum StageKind: String, Codable, CaseIterable {
     /// The echo canceller's run on the microphone track. Not a `JobState`: it
     /// happens inside `.transcribing`, before either track is transcribed, and
     /// is timed by the caller rather than by a state change. Its own kind
@@ -21,7 +21,7 @@ enum StageKind: String, Codable, CaseIterable {
     // swiftlint:disable:next raw_value_for_camel_cased_codable_enum
     case generatingProtocol
 
-    var label: String {
+    package var label: String {
         switch self {
         case .echoCancelling: "Echo cancellation"
         case .transcribing: "Transcribing"
@@ -33,7 +33,7 @@ enum StageKind: String, Codable, CaseIterable {
     /// Whether the engine and diarizer mode are comparability tags for this
     /// stage. The canceller's cost depends on neither, so its events carry
     /// neither and its average is not split by them.
-    var isEngineScoped: Bool {
+    package var isEngineScoped: Bool {
         self != .echoCancelling
     }
 
@@ -42,7 +42,7 @@ enum StageKind: String, Codable, CaseIterable {
     /// naming wait is its own state, so its human-paced duration is never
     /// attributed to diarization. Never `.echoCancelling`, which is a part of
     /// `.transcribing` rather than a state of its own.
-    init?(jobState: JobState) {
+    package init?(jobState: JobState) {
         switch jobState {
         case .transcribing: self = .transcribing
         case .diarizing: self = .diarizing
@@ -56,7 +56,7 @@ enum StageKind: String, Codable, CaseIterable {
 /// single job took, plus the audio length it processed so a real-time factor is
 /// derivable. `engine` / `diarizerMode` are context tags that make averages
 /// comparable (a Sortformer diarization is not the same cost as an offline one).
-struct StageTimingEvent: Codable, Equatable {
+package struct StageTimingEvent: Codable, Equatable {
     let ts: Date
     let jobID: UUID
     let stage: StageKind
@@ -71,26 +71,26 @@ struct StageTimingEvent: Codable, Equatable {
 /// mean something within a config: a Parakeet transcription is ~10x a WhisperKit
 /// one, and a Sortformer diarization is far slower than an offline one — so the
 /// norm must be per (stage, engine, diarizer-mode).
-struct StageConfig: Hashable {
-    let stage: StageKind
-    let engine: String?
-    let diarizerMode: String?
+package struct StageConfig: Hashable {
+    package let stage: StageKind
+    package let engine: String?
+    package let diarizerMode: String?
 }
 
-enum StageTimingStats {
+package enum StageTimingStats {
     /// Aggregate of one stage over a set of events. Returned keyed by stage, so
     /// the stage itself is the dictionary key, not a field here.
-    struct StageAggregate: Equatable {
-        let count: Int
+    package struct StageAggregate: Equatable {
+        package let count: Int
         /// Mean wall-clock duration — the intuitive "how long does it usually
         /// take" number shown in the menu and Settings.
-        let avgWallClockSeconds: Double
+        package let avgWallClockSeconds: Double
         /// Average real-time factor = processing-seconds per second of audio,
         /// computed as a ratio of totals (sum of wall-clock over sum of audio)
         /// so a long meeting weighs more than a short one — the right basis for
         /// "how long will THIS meeting take". `nil` when no event carried a
         /// positive audio duration (can't normalise).
-        let avgRTF: Double?
+        package let avgRTF: Double?
     }
 
     /// Compute the count / average wall-clock / average RTF for one group of
@@ -119,7 +119,7 @@ enum StageTimingStats {
 
     /// Group events by full (stage, engine, diarizer-mode) configuration, so the
     /// Settings view can show comparable per-config numbers.
-    static func aggregateByConfig(events: [StageTimingEvent]) -> [StageConfig: StageAggregate] {
+    package static func aggregateByConfig(events: [StageTimingEvent]) -> [StageConfig: StageAggregate] {
         Dictionary(grouping: events) { event in
             StageConfig(stage: event.stage, engine: event.engine, diarizerMode: event.diarizerMode)
         }.mapValues(aggregateGroup)
@@ -130,7 +130,7 @@ enum StageTimingStats {
     /// Requires BOTH a ratio overrun AND an absolute floor, so a tiny stage
     /// (whose average is a few seconds) doesn't trip on ordinary jitter — the
     /// same small-denominator guard the build-perf tracker uses.
-    static func isSlowerThanUsual(
+    package static func isSlowerThanUsual(
         elapsed: Double, average: Double,
         marginFactor: Double = 1.5, minOverrunSeconds: Double = 30,
     ) -> Bool {
@@ -142,14 +142,14 @@ enum StageTimingStats {
 /// owner-readable (chmod 0600 on first creation). Production callers use the
 /// no-arg `init()`; tests pass an explicit `path:` to avoid polluting the real
 /// log. Mirrors `RecognitionStatsLog`.
-actor StageTimingLog {
-    static let defaultPath = AppPaths.dataDir.appendingPathComponent("stage_timing.jsonl")
+package actor StageTimingLog {
+    package static let defaultPath = AppPaths.dataDir.appendingPathComponent("stage_timing.jsonl")
 
     private let path: URL
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
-    init(path: URL = StageTimingLog.defaultPath) {
+    package init(path: URL = StageTimingLog.defaultPath) {
         self.path = path
         self.encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -187,7 +187,7 @@ actor StageTimingLog {
 
     /// Load events with `ts` within the last `interval` seconds. Skips lines that
     /// fail to decode (forward-compat for future schema changes).
-    func loadRecent(within interval: TimeInterval, now: Date = Date()) -> [StageTimingEvent] {
+    package func loadRecent(within interval: TimeInterval, now: Date = Date()) -> [StageTimingEvent] {
         guard let data = try? Data(contentsOf: path),
               let text = String(data: data, encoding: .utf8) else { return [] }
         let cutoff = now.addingTimeInterval(-interval)

@@ -1,5 +1,6 @@
 @testable import Audio
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Every stop of a recording does its file work (reading the tracks back,

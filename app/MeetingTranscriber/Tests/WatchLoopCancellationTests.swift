@@ -1,6 +1,7 @@
 @testable import Core
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Regression coverage for the Stop-Watching-mid-recording data-loss bug

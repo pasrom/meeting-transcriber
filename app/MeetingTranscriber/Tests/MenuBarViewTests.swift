@@ -2,6 +2,7 @@
 @testable import MeetingTranscriber
 
 // swiftlint:disable file_length
+@testable import Pipeline
 @testable import ProtocolGen
 import ViewInspector
 import XCTest

@@ -1,5 +1,6 @@
 @testable import Audio
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Manual-recording ownership rules for `WatchingController`, in their own file

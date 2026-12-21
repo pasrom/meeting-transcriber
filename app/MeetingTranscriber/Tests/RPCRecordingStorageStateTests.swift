@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import Pipeline
     import XCTest
 
     /// The `/state.recordingStorage` object a lane waits on: the codec the

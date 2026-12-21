@@ -1,4 +1,5 @@
 import Foundation
+import Pipeline
 
 extension PipelineController {
     /// The first queue is otherwise built by a user action, so a failed or

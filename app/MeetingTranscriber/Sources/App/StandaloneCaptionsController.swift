@@ -5,6 +5,7 @@ import Core
 import Foundation
 import Observation
 import os
+import Pipeline
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "StandaloneCaptions")
 

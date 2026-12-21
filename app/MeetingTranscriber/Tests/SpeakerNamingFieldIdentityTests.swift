@@ -1,5 +1,6 @@
 import AppKit
 @testable import MeetingTranscriber
+@testable import Pipeline
 import SwiftUI
 import XCTest
 

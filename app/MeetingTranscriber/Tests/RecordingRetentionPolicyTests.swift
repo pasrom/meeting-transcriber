@@ -1,5 +1,6 @@
 @testable import Audio
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// The pure decision behind the recording retention setting. Every fact the

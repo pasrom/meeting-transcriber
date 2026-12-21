@@ -10,7 +10,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Recordi
 /// stall `SnapshotWriterActor` keeps away from the UI for the queue snapshot.
 /// Awaiting this actor is a real suspension, so the deletes never run on the
 /// caller's thread.
-actor RecordingFileDeleter {
+package actor RecordingFileDeleter {
     private let remove: @Sendable (URL) throws -> Void
 
     /// Removes one file with `unlink(2)`, which fails on a folder and removes
@@ -82,9 +82,9 @@ actor RecordingFileDeleter {
 /// - A process kill between the AI-title rename and the registry update
 ///   leaves that recording untracked.
 @MainActor
-final class RecordingRetention {
+package final class RecordingRetention {
     /// What one pass needs from the queue that asks for it.
-    struct SweepContext {
+    package struct SweepContext {
         /// Standardized paths of every track a job that is not finished holds,
         /// read once per pass, right before deciding.
         let excludedPaths: () -> Set<String>
@@ -93,15 +93,21 @@ final class RecordingRetention {
         /// rebuilt from a path carries no sandbox grant.
         let scopeRoot: URL?
         let securityScope: SecurityScopeAccess
+
+        package init(excludedPaths: @escaping () -> Set<String>, scopeRoot: URL?, securityScope: SecurityScopeAccess) {
+            self.excludedPaths = excludedPaths
+            self.scopeRoot = scopeRoot
+            self.securityScope = securityScope
+        }
     }
 
-    let registry: RecordingRetentionRegistry
+    package let registry: RecordingRetentionRegistry
 
     /// Paths held by the unfinished jobs of the queue currently in use, set by
     /// the controller. Read with the pass's own on every check, because a pass
     /// started from an earlier queue would otherwise not see jobs that arrive
     /// in the one that replaced it.
-    var heldPaths: () -> Set<String> = { [] }
+    package var heldPaths: () -> Set<String> = { [] }
 
     /// Whether a compaction run is expected to remove the WAV of a track an
     /// entry lists beside its FLAC, set by the controller from
@@ -110,7 +116,7 @@ final class RecordingRetention {
     /// once per measure and once per deleted recording, and the predicate it
     /// returns once per entry, so the output folder it compares with is
     /// resolved once per call rather than per entry.
-    var pairResolves: () -> (RetainedRecording) -> Bool = { { _ in false } }
+    package var pairResolves: () -> (RetainedRecording) -> Bool = { { _ in false } }
 
     private func inUse(_ context: SweepContext) -> Set<String> {
         context.excludedPaths().union(heldPaths())
@@ -138,7 +144,7 @@ final class RecordingRetention {
     /// `report` defaults to one info line per pass, so a log shows that a pass
     /// ran and why it kept what it kept. Public: the line holds counts and
     /// reason names only.
-    init(
+    package init(
         registry: RecordingRetentionRegistry,
         settings: @escaping () -> RecordingRetentionSettings,
         now: @escaping () -> Date = Date.init,
@@ -174,7 +180,7 @@ final class RecordingRetention {
     private var settling: Task<Void, Never>?
 
     /// Run `action` once no further call has arrived for `delay`.
-    func afterSettling(for delay: Duration, _ action: @escaping @MainActor () async -> Void) {
+    package func afterSettling(for delay: Duration, _ action: @escaping @MainActor () async -> Void) {
         settling?.cancel()
         settling = Task {
             try? await Task.sleep(for: delay)
@@ -189,7 +195,7 @@ final class RecordingRetention {
     /// Adopt the current settings as the ones a pass acts on. Called once a
     /// change has stopped moving, so a value the stepper only passes through
     /// never reaches any pass, whoever starts it.
-    func settle() {
+    package func settle() {
         settled = settings()
         settledStorage = storageLimit()
     }
@@ -198,12 +204,12 @@ final class RecordingRetention {
 
     /// The settings as they are now. Reading it inside
     /// `withObservationTracking` observes both underlying settings.
-    var currentSettings: RecordingRetentionSettings {
+    package var currentSettings: RecordingRetentionSettings {
         settings()
     }
 
     /// The storage limit as it is now; observed alongside `currentSettings`.
-    var currentStorageLimit: RecordingStorageLimitSettings {
+    package var currentStorageLimit: RecordingStorageLimitSettings {
         storageLimit()
     }
 
@@ -218,14 +224,14 @@ final class RecordingRetention {
     }
 
     /// Whether either rule could delete anything, so a pass is worth running.
-    var isActive: Bool {
+    package var isActive: Bool {
         effectiveSettings.enabled || effectiveStorageLimit.enabled
     }
 
     /// What a pass acts on: the settled settings, except that switching off
     /// and lengthening the period apply at once. Only the direction that
     /// deletes waits to settle.
-    var effectiveSettings: RecordingRetentionSettings {
+    package var effectiveSettings: RecordingRetentionSettings {
         let live = settings()
         return RecordingRetentionSettings(
             enabled: settled.enabled && live.enabled, days: max(settled.days, live.days),
@@ -234,7 +240,7 @@ final class RecordingRetention {
 
     /// Run one pass, or join the one already running and make sure another
     /// follows it. Returns once the work asked for is done.
-    func sweep(_ context: SweepContext) async {
+    package func sweep(_ context: SweepContext) async {
         if let running {
             pending = context
             await running.value

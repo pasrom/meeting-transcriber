@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// A call split (the app moves on to another call within the end grace) driven

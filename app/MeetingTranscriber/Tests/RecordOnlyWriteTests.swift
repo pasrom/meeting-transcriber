@@ -1,5 +1,6 @@
 @testable import Audio
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// A record-only write can be cut off part-way: on a quit it gets what is

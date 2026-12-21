@@ -2,6 +2,7 @@ import Core
 import Detection
 import Foundation
 import os.log
+import Pipeline
 import UserNotifications
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "NotificationManager")

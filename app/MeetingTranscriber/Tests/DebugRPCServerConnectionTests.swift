@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import Pipeline
     import XCTest
 
     /// The connection reader over real sockets: how a request that is not

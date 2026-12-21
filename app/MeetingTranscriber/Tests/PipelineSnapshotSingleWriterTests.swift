@@ -1,5 +1,6 @@
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// Every queue that writes a snapshot file writes it through one writer.

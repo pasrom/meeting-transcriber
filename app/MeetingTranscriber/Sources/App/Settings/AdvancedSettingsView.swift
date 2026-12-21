@@ -4,6 +4,7 @@ import AudioTapLib
 import AVFoundation
 import Core
 import os.log
+import Pipeline
 import SwiftUI
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "AdvancedSettingsView")

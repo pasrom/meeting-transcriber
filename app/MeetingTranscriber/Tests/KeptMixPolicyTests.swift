@@ -1,5 +1,6 @@
 @testable import Audio
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Which listed recordings a mix proof is tried on. Every answer but

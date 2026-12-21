@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Starts that were already under way when the quit began start nothing.

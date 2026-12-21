@@ -1,6 +1,7 @@
 @testable import Audio
 import AVFoundation
 @testable import MeetingTranscriber
+@testable import Pipeline
 @testable import SpeechProcessing
 import XCTest
 

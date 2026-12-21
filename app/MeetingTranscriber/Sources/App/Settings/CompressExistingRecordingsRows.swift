@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import Observation
+import Pipeline
 import SwiftUI
 
 /// What the "Compress Existing Recordings" rows in Settings → Output →

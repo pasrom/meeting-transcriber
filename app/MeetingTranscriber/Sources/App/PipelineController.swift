@@ -5,6 +5,7 @@ import Core
 import Foundation
 import Observation
 import os.log
+import Pipeline
 import ProtocolGen
 import SpeechProcessing
 

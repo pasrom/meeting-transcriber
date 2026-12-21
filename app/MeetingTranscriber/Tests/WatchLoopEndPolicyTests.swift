@@ -1,5 +1,6 @@
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Pure-function tests for the decision policy that drives

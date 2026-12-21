@@ -1,6 +1,7 @@
 @testable import Audio
 import AudioTapLib
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// The in-progress marker's whole life: written before capture opens, dropped

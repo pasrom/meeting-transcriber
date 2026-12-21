@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import Pipeline
     import XCTest
 
     /// `uploadID` in `POST /v1/transcribe` and `uploadIDs` in `POST /v1/jobs`,

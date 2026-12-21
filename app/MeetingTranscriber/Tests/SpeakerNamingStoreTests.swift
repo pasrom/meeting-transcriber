@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Unit tests for `SpeakerNamingStore` — the naming-sidecar persistence layer

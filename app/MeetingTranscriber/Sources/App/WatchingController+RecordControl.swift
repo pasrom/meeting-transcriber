@@ -1,5 +1,6 @@
 import Audio
 import Foundation
+import Pipeline
 
 /// The `/v1/record` control surface: microphone recording as an idempotent
 /// resource a remote caller can drive, alongside the watch control in

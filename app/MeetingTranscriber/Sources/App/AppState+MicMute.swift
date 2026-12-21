@@ -1,3 +1,4 @@
+import Pipeline
 import SwiftUI
 
 /// Hoisted out of the menu-bar body, which has a type-check budget the analyze

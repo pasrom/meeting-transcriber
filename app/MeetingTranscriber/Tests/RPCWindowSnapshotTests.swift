@@ -1,6 +1,7 @@
 #if !APPSTORE
     import AppKit
     @testable import MeetingTranscriber
+    @testable import Pipeline
     import XCTest
 
     /// Covers the `windows` field of the RPC `/state` snapshot: it projects each

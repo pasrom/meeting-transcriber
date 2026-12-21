@@ -26,7 +26,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Process
 /// A value type with no back-references into queue state, so it needs no
 /// delegate. It self-ensures `logDir` before writes (creating it only when
 /// absent) rather than sharing the queue's cached `logDirCreated` flag.
-struct ProcessedRecordingsLedger {
+package struct ProcessedRecordingsLedger {
     let logDir: URL
 
     var path: URL {

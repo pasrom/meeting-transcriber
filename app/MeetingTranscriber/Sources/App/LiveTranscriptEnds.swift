@@ -1,4 +1,5 @@
 import Foundation
+import Pipeline
 
 /// Ends of live transcript files still waiting for their events in flight
 /// (`LiveTranscriptFile.end(waitingUpTo:)`), and the stop-time caption flushes

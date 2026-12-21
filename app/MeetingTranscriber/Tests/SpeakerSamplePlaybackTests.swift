@@ -2,6 +2,7 @@
 @testable import Core
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import ViewInspector
 import XCTest
 

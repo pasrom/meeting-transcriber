@@ -21,7 +21,12 @@ import Foundation
 /// becomes key would also disable the buttons for someone who clicks into the
 /// window and then clicks Confirm, because the gate blocks clicks as well as
 /// keystrokes.
-struct NamingGraceKey: Hashable {
+package struct NamingGraceKey: Hashable {
     let revision: UUID
     let pendingJobCount: Int
+
+    package init(revision: UUID, pendingJobCount: Int) {
+        self.revision = revision
+        self.pendingJobCount = pendingJobCount
+    }
 }

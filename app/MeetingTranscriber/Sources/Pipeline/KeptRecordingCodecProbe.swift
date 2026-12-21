@@ -8,7 +8,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "KeptRec
 /// Whether this Mac can write the lossless container kept recordings are
 /// compressed to. Found out once per launch by `KeptRecordingCodecProbe`,
 /// held in memory only: an OS update can change the answer.
-enum KeptRecordingCodecStatus: Equatable, Sendable {
+package enum KeptRecordingCodecStatus: Equatable, Sendable {
     /// The probe has not finished, or failed for a reason that says nothing
     /// about the codec.
     case unknown
@@ -19,7 +19,7 @@ enum KeptRecordingCodecStatus: Equatable, Sendable {
 
     /// The name the log line and `/state` use: the codec that is usable, or
     /// `none` / `unknown`.
-    var codecName: String {
+    package var codecName: String {
         switch self {
         case .unknown: "unknown"
         case .available: RecordingFileSuffix.compressedExtension
@@ -28,7 +28,7 @@ enum KeptRecordingCodecStatus: Equatable, Sendable {
     }
 
     /// The probe's reason when FLAC is unavailable, else nil.
-    var unavailableReason: String? {
+    package var unavailableReason: String? {
         guard case let .unavailable(reason) = self else { return nil }
         return reason
     }
@@ -38,7 +38,7 @@ enum KeptRecordingCodecStatus: Equatable, Sendable {
 /// folder, through the same `KeptRecordingCompressor.prepare` the compactor
 /// uses, and checks the result is a native FLAC stream (`fLaC`), since a
 /// mislabelled container decodes fine through the same API that wrote it.
-enum KeptRecordingCodecProbe {
+package enum KeptRecordingCodecProbe {
     /// The compressor without its sync: the probe asks whether the codec
     /// works, and flushing the drive's cache for a temp file at every launch
     /// buys nothing.
@@ -50,7 +50,7 @@ enum KeptRecordingCodecProbe {
 
     /// Run the probe in a fresh folder under `parent` and remove it again.
     /// Synchronous and touching the disk: call it off the main actor.
-    static func run(
+    package static func run(
         in parent: URL = FileManager.default.temporaryDirectory,
         prepare: (URL, URL) throws -> Void = { try unsynced.prepare(source: $0, partial: $1) },
     ) -> KeptRecordingCodecStatus {

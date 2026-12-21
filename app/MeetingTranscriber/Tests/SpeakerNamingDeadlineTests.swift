@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// When the stale-naming cleanup gives up on a job left in the naming dialog.

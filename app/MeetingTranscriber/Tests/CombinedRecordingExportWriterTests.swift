@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// The write of an export and the destination rule, on files: the hidden

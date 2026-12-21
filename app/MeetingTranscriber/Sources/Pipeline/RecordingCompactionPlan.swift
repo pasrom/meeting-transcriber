@@ -11,9 +11,9 @@ import Foundation
 /// the output folder (that relocation never registers) and files renamed by
 /// hand are out of reach by construction, as for retention. A job cancelled
 /// after its audio was moved is listed, and its recording is converted.
-enum RecordingCompactionPlan {
+package enum RecordingCompactionPlan {
     /// Which entries a run takes.
-    enum Request: Sendable, Equatable {
+    package enum Request: Sendable, Equatable {
         /// Entries marked as owed `kind` when their job finished. The
         /// automatic runs (after `.done`, at launch) ask for these.
         case awaiting(CompactionKind)
@@ -25,7 +25,7 @@ enum RecordingCompactionPlan {
 
         /// Whether the user asked for this run. Such a run works with the
         /// FLAC setting off, and switching the setting does not stop it.
-        var isExplicit: Bool {
+        package var isExplicit: Bool {
             self == .everyEntry
         }
 
@@ -42,7 +42,7 @@ enum RecordingCompactionPlan {
     /// The order the automatic runs (after `.done`, at launch) do the work
     /// in: in a run that owes both for an entry, the mix part comes first,
     /// so the proof reads the files as they are.
-    static let automaticRequests: [Request] = [.awaiting(.mixDrop), .awaiting(.flac)]
+    package static let automaticRequests: [Request] = [.awaiting(.mixDrop), .awaiting(.flac)]
 
     /// The order queued requests run in: `automaticRequests`, with the user's
     /// run right before the automatic FLAC pass it covers, so the mix part
@@ -70,7 +70,7 @@ enum RecordingCompactionPlan {
 
     /// Why a whole entry is not worked on in this run. None of these clears
     /// the entry's mark: each can change before the next run.
-    enum EntrySkip: String, CaseIterable, Sendable {
+    package enum EntrySkip: String, CaseIterable, Sendable {
         /// The request does not cover it (not marked for this kind).
         case notAwaiting
         /// The explicit run: nothing is left as WAV (already FLAC, or the
@@ -211,7 +211,7 @@ enum RecordingCompactionPlan {
     }
 
     /// Why one track is not converted in this run.
-    enum TrackSkip: String, CaseIterable, Sendable {
+    package enum TrackSkip: String, CaseIterable, Sendable {
         case notRegularFile
         case evicted
         case lowSpace
@@ -297,9 +297,9 @@ enum RecordingCompactionPlan {
 
 /// What one compaction run did, for the line it logs and for `/state`.
 /// Counts and reason names only: a path or file name carries the meeting title.
-struct RecordingCompactionSummary: Equatable {
+package struct RecordingCompactionSummary: Equatable {
     /// Why a run the user asked for did not look at any entry.
-    enum NotRun: String, Equatable {
+    package enum NotRun: String, Equatable {
         /// The probe found that this Mac cannot write FLAC.
         case noFLAC
         /// The probe is still running, or failed for a reason that says
@@ -324,22 +324,22 @@ struct RecordingCompactionSummary: Equatable {
     /// The user asked for this run ("Compress Existing Recordings").
     var explicit = false
     var entries = 0
-    var compressed = 0
+    package internal(set) var compressed = 0
     /// What the converted tracks freed: each WAV's size less its copy's.
-    var bytesSaved: Int64 = 0
+    package internal(set) var bytesSaved: Int64 = 0
     /// Stopped by a cancel before it was through.
-    var cancelled = false
-    var notRun: NotRun?
+    package internal(set) var cancelled = false
+    package internal(set) var notRun: NotRun?
     /// Copies a cut-off run had committed, checked and finished now.
-    var resumed = 0
+    package internal(set) var resumed = 0
     /// Listed WAVs a cut-off run had removed but not yet forgotten.
     var forgotten = 0
     var marksCleared = 0
     var sweptPartials = 0
     var outsideFolder = 0
-    var registryNotSaved = false
-    var skippedEntries: [RecordingCompactionPlan.EntrySkip: Int] = [:]
-    var skippedTracks: [RecordingCompactionPlan.TrackSkip: Int] = [:]
+    package internal(set) var registryNotSaved = false
+    package internal(set) var skippedEntries: [RecordingCompactionPlan.EntrySkip: Int] = [:]
+    package internal(set) var skippedTracks: [RecordingCompactionPlan.TrackSkip: Int] = [:]
     /// The mix-drop part ("Keep combined recording" off): entries looked at,
     /// mixes removed after their proof, listed mixes found gone and
     /// forgotten, and why the others were kept.
@@ -376,9 +376,9 @@ struct RecordingCompactionSummary: Equatable {
 
 /// How far a run is, in WAV tracks attempted out of those its selection
 /// found. A rename the run follows can add tracks, so `done` stops at `total`.
-struct RecordingCompactionProgress: Equatable {
-    private(set) var done = 0
-    let total: Int
+package struct RecordingCompactionProgress: Equatable {
+    package private(set) var done = 0
+    package let total: Int
 
     mutating func advance() {
         done = min(done + 1, total)

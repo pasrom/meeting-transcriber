@@ -1,3 +1,5 @@
+import Pipeline
+
 // The watching side of a quit (see `TerminationFlush`): stop watching and
 // hand whatever is recording to the pipeline before the snapshot is flushed.
 //

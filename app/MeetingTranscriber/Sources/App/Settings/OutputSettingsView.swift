@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import Pipeline
 import ProtocolGen
 import SwiftUI
 

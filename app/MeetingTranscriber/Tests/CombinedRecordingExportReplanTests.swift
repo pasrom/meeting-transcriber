@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// "Export Combined Recording" when the recording changes while its save

@@ -16,7 +16,7 @@ import Foundation
 /// the single richest glanceable field — it folds transcribing/diarizing/
 /// processing/error/updateAvailable into one value, which is what lets a
 /// physical key render more than on/off.
-struct WatchStatusDTO: Codable, Equatable {
+package struct WatchStatusDTO: Codable, Equatable {
     /// Whether the watch loop is running *and* not owned by a manual recording.
     let watching: Bool
     /// `WatchLoop.State` raw value (`idle`/`watching`/`recording`/`error`), or
@@ -34,10 +34,26 @@ struct WatchStatusDTO: Codable, Equatable {
     /// treats an unknown result — the badge and this field must not disagree.
     let permissionsHealthy: Bool
 
+    package init(
+        watching: Bool,
+        state: String?,
+        badge: String,
+        manualRecording: Bool,
+        pendingConsentApp: String?,
+        permissionsHealthy: Bool,
+    ) {
+        self.watching = watching
+        self.state = state
+        self.badge = badge
+        self.manualRecording = manualRecording
+        self.pendingConsentApp = pendingConsentApp
+        self.permissionsHealthy = permissionsHealthy
+    }
+
     /// Fallback for the window between server start and `AppState` being
     /// reachable. Reports "not watching, nothing wrong" rather than failing the
     /// request, so a polling client sees a steady off state instead of an error.
-    static let notWatching = Self(
+    package static let notWatching = Self(
         watching: false,
         state: nil,
         badge: BadgeKind.inactive.rawValue,
@@ -54,7 +70,7 @@ struct WatchStatusDTO: Codable, Equatable {
 /// always slightly stale; if a meeting ended since its last poll, a blind
 /// toggle does exactly the wrong thing and stays inverted until someone
 /// notices. Idempotent verbs converge instead.
-enum WatchAction: String, Codable {
+package enum WatchAction: String, Codable {
     case start
     case stop
     case toggle
@@ -69,7 +85,7 @@ enum WatchAction: String, Codable {
 /// `watchStatusDTO()`. Publishing a wire conformance on a type that has no wire
 /// presence would invite a later change to serialise it, quietly promoting
 /// these case names into the compatibility promise this file exists to keep.
-enum WatchControlOutcome: Equatable {
+package enum WatchControlOutcome: Equatable {
     /// The request changed the watching state. → 200
     case changed
     /// Already in the requested state; nothing to do. → 200
@@ -83,6 +99,6 @@ enum WatchControlOutcome: Equatable {
 /// Request body for `POST /v1/watch`. An unrecognised action string fails to
 /// decode, which the route turns into a 400 — better than silently treating a
 /// typo'd verb as a toggle.
-struct WatchActionPayload: Codable, Equatable {
-    let action: WatchAction
+package struct WatchActionPayload: Codable, Equatable {
+    package let action: WatchAction
 }

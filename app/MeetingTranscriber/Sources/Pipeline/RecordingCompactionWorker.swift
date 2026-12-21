@@ -8,8 +8,8 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Recordi
 /// The file work of a compaction run, off the main actor. Every step is a
 /// closure so a test can block one, fail one, or copy the folder and the
 /// registry at the moment it is called; production uses `Steps.live`.
-actor RecordingCompactionWorker {
-    struct Steps: Sendable {
+package actor RecordingCompactionWorker {
+    package struct Steps: Sendable {
         /// The facts `RecordingCompactionPlan.action(for:destinationListed:)` decides on.
         var facts: @Sendable (_ source: URL, _ destination: URL) -> RecordingCompactionPlan.TrackFacts
         /// `KeptRecordingCompressor.prepare`: encode, verify, sync into the partial.
@@ -53,7 +53,7 @@ actor RecordingCompactionWorker {
 
     private let steps: Steps
 
-    init(steps: Steps = .live) {
+    package init(steps: Steps = .live) {
         self.steps = steps
     }
 

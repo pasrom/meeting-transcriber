@@ -26,7 +26,7 @@ extension PipelineQueue {
     }
 
     /// The jobs Retry All Meeting Notes would run, in queue order.
-    var jobsWithRetryableMeetingNotes: [PipelineJob] {
+    package var jobsWithRetryableMeetingNotes: [PipelineJob] {
         jobs.filter(\.hasRetryableMeetingNotes)
     }
 
@@ -41,7 +41,7 @@ extension PipelineQueue {
     /// overwrites notes: a `.md` of the job's stem or the transcript's name
     /// ends the offer with a warning, here and again after the model call.
     @discardableResult
-    func retryMeetingNotes(id: UUID) -> Bool {
+    package func retryMeetingNotes(id: UUID) -> Bool {
         guard canRetryMeetingNotes(id: id),
               let index = jobs.firstIndex(where: { $0.id == id }),
               let transcriptPath = jobs[index].transcriptPath else { return false }
@@ -150,7 +150,7 @@ extension PipelineQueue {
     /// Retries every job `jobsWithRetryableMeetingNotes` lists. They queue up
     /// and run one after another. Returns the IDs of the ones that started.
     @discardableResult
-    func retryAllMeetingNotes() -> [UUID] {
+    package func retryAllMeetingNotes() -> [UUID] {
         jobsWithRetryableMeetingNotes.map(\.id).filter { retryMeetingNotes(id: $0) }
     }
 
@@ -190,18 +190,18 @@ enum ProtocolGenerationOutcome {
 }
 
 /// What `enqueueNotes(fromTranscripts:)` did with each file it was given.
-struct NotesFromTranscriptOutcome: Equatable {
+package struct NotesFromTranscriptOutcome: Equatable {
     /// One job per transcript, in the order given.
-    var queued: [UUID] = []
+    package internal(set) var queued: [UUID] = []
     /// Transcripts with a `.md` of the same name next to them. Never overwritten.
-    var notesExist: [URL] = []
+    package internal(set) var notesExist: [URL] = []
     /// Not a `.txt`, missing, empty or larger than `maxTranscriptBytes`.
-    var unreadable: [URL] = []
+    package internal(set) var unreadable: [URL] = []
     /// Given twice, or already waiting in a notes-only job.
-    var alreadyQueued: [URL] = []
+    package internal(set) var alreadyQueued: [URL] = []
 
     /// The notification for files that were not queued, nil when all were.
-    var skippedNotice: (title: String, body: String)? {
+    package var skippedNotice: (title: String, body: String)? {
         var parts: [String] = []
         if !notesExist.isEmpty { parts.append("Notes already exist for \(Self.names(notesExist)).") }
         if !unreadable.isEmpty { parts.append("Could not read \(Self.names(unreadable)).") }
@@ -233,7 +233,7 @@ extension PipelineQueue {
     /// (`generateNotesOnly`). The same transcript is queued once, whether it
     /// is given twice or is already waiting in a notes-only job.
     @discardableResult
-    func enqueueNotes(fromTranscripts urls: [URL]) -> NotesFromTranscriptOutcome {
+    package func enqueueNotes(fromTranscripts urls: [URL]) -> NotesFromTranscriptOutcome {
         var outcome = NotesFromTranscriptOutcome()
         var queuedPaths = Set(
             jobs.filter { $0.generatesNotesOnly == true && !$0.state.isTerminal }

@@ -1,4 +1,5 @@
 import Foundation
+import Pipeline
 
 /// The `/v1/watch` control surface: meeting watching as an idempotent resource a
 /// remote caller can drive.

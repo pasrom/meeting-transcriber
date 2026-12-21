@@ -4,6 +4,7 @@ import Core
     import Foundation
     import Network
     import os.log
+    import Pipeline
 
     private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "DebugRPCServer")
 

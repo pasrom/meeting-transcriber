@@ -1,4 +1,5 @@
 import Foundation
+import Pipeline
 
 extension WatchingController {
     var isWatching: Bool {

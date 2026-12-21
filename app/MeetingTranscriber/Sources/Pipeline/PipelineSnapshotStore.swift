@@ -17,7 +17,7 @@
 import Foundation
 
 @MainActor
-final class PipelineSnapshotStore {
+package final class PipelineSnapshotStore {
     typealias Writer = @Sendable ([PipelineJob], URL) throws -> Void
 
     private static var live: [String: PipelineSnapshotStore] = [:]
@@ -30,7 +30,7 @@ final class PipelineSnapshotStore {
 
     /// The newest job list for `dir`: the one waiting to be written, else the
     /// file. Nil when there is neither; throws when the file is unreadable.
-    static func latestJobs(in dir: URL) throws -> [PipelineJob]? { // swiftlint:disable:this discouraged_optional_collection
+    package static func latestJobs(in dir: URL) throws -> [PipelineJob]? { // swiftlint:disable:this discouraged_optional_collection
         try existing(for: dir)?.latestSaved ?? PipelineSnapshot.load(from: dir)
     }
 

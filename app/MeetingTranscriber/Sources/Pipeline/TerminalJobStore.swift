@@ -17,12 +17,12 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Termina
 /// Writes are atomic (staging file + `replaceItemAt`, mirroring
 /// `PipelineSnapshot`) and owner-only; reads happen on `init`.
 @MainActor
-final class TerminalJobStore {
+package final class TerminalJobStore {
     private let path: URL
     private let cap: Int
     private(set) var records: [JobStatusDTO]
 
-    init(path: URL, cap: Int = 200) {
+    package init(path: URL, cap: Int = 200) {
         self.path = path
         self.cap = cap
         self.records = Self.load(from: path)
@@ -58,7 +58,7 @@ final class TerminalJobStore {
         save()
     }
 
-    func lookup(jobID: UUID) -> JobStatusDTO? {
+    package func lookup(jobID: UUID) -> JobStatusDTO? {
         records.last { $0.jobID == jobID.uuidString }
     }
 

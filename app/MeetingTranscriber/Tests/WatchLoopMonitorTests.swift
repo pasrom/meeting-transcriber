@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Drives `WatchLoop.monitorManualRecording` end-to-end through the

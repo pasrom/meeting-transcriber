@@ -2,13 +2,13 @@ import Foundation
 
 /// Pure derivations used by `OutputSettingsView`. Extracted so the wrapping
 /// logic can be unit-tested without instantiating a SwiftUI host.
-enum OutputSettingsLogic {
+package enum OutputSettingsLogic {
     /// Abbreviate `url` for display by replacing the home-directory prefix
     /// with `~` so paths inside the user's home stay compact. Falls back to
     /// the full path when `url` is outside `home`. Matches at the path-
     /// component boundary so `home="/Users/alice"` doesn't abbreviate
     /// `/Users/alicebob/...` to `~bob/...`.
-    static func displayPath(for url: URL, home: URL) -> String {
+    package static func displayPath(for url: URL, home: URL) -> String {
         let path = url.path
         let homePath = home.path
         if path == homePath { return "~" }
@@ -23,20 +23,20 @@ enum OutputSettingsLogic {
     /// offline cache), or a protocol language stored by an older build or set
     /// outside the app. Returns `available` unchanged when `selected` is empty
     /// or already present.
-    static func mergePickerOptions(available: [String], selected: String) -> [String] {
+    package static func mergePickerOptions(available: [String], selected: String) -> [String] {
         guard !selected.isEmpty, !available.contains(selected) else { return available }
         return [selected] + available
     }
 
     /// Why the FLAC toggle is disabled, or nil while it may be used. Only a
     /// probe that found no FLAC disables it; one still running does not.
-    static func flacUnavailableReason(_ status: KeptRecordingCodecStatus) -> String? {
+    package static func flacUnavailableReason(_ status: KeptRecordingCodecStatus) -> String? {
         status.unavailableReason.map { "FLAC cannot be written on this Mac (\($0)), so recordings stay WAV." }
     }
 
     /// The retention period as the Settings row shows it. Zero is spelled out,
     /// since "0 days" alone reads like "never".
-    static func retentionDaysLabel(_ days: Int) -> String {
+    package static func retentionDaysLabel(_ days: Int) -> String {
         switch days {
         case ...0: "0 days (right away)"
         case 1: "1 day"

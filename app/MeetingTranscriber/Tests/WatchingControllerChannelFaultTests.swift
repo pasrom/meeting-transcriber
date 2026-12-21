@@ -2,6 +2,7 @@
 import AudioTapLib
 @testable import Core
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// The wiring between a recording that `WatchingController` starts and the

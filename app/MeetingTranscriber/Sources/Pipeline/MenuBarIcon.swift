@@ -7,7 +7,7 @@ import Combine
 /// current badge directly (it encodes to the case-name raw value), letting a
 /// driver script assert the menu-bar state deterministically instead of
 /// pixel-matching a screenshot.
-enum BadgeKind: String, CaseIterable, Codable {
+package enum BadgeKind: String, CaseIterable, Codable {
     case inactive
     case recording
     case transcribing
@@ -51,7 +51,7 @@ enum BadgeKind: String, CaseIterable, Codable {
 /// MainActor-bound already, so the annotation tightens the contract without
 /// breaking anyone.
 @MainActor
-enum MenuBarIcon {
+package enum MenuBarIcon {
     /// Number of distinct animation frames. Pure constant.
     nonisolated static let frameCount = 6
 
@@ -70,7 +70,7 @@ enum MenuBarIcon {
     /// ticks anyway (`nextFrame`), so subscribing to the timer for it would only
     /// wake the main run loop 2.5 times a second while the app idles in the
     /// menu bar, which is its normal state.
-    static func animationTicks(for badge: BadgeKind) -> AnyPublisher<Date, Never> {
+    package static func animationTicks(for badge: BadgeKind) -> AnyPublisher<Date, Never> {
         guard badge.isAnimated else { return Empty().eraseToAnyPublisher() }
         return Timer.publish(every: 0.4, on: .main, in: animationRunLoopMode)
             .autoconnect()
@@ -81,7 +81,7 @@ enum MenuBarIcon {
     /// is non-animated. A static badge gets no ticks (`animationTicks`); this
     /// keeps the frame still should one arrive anyway. Pure math —
     /// `nonisolated` so it can be called from any context (tests, off-main).
-    nonisolated static func nextFrame(_ current: Int, badge: BadgeKind) -> Int {
+    package nonisolated static func nextFrame(_ current: Int, badge: BadgeKind) -> Int {
         guard badge.isAnimated else { return current }
         return (current + 1) % frameCount
     }
@@ -140,7 +140,7 @@ enum MenuBarIcon {
     /// would not survive template rendering. If `micMutedOverlay` is true, a diagonal strike
     /// crosses the waveform: the user muted the mic in this recording. It takes the mic-silent
     /// tint's place, which callers drop while muted.
-    static func image(
+    package static func image(
         badge: BadgeKind,
         animationFrame: Int = 0,
         permissionOverlay: Bool = false,
@@ -501,7 +501,7 @@ extension BadgeKind {
     ///
     /// This is a pure function with no object dependencies — tests can call it
     /// directly with any combination of inputs without driving WatchLoop into states.
-    static func compute(
+    package static func compute(
         watchLoopActive: Bool,
         watchLoopState: WatchLoop.State,
         transcriberState: TranscriberState,

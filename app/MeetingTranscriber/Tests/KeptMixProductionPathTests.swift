@@ -1,6 +1,7 @@
 @testable import Audio
 import AudioTapLib
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// "Keep combined recording" off on the production path end to end: the

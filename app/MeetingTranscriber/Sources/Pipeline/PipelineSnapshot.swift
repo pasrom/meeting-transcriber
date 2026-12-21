@@ -10,7 +10,7 @@ import Foundation
 /// File names mirror what `PipelineQueue` used inline before the
 /// extraction (`pipeline_queue.json` final, `pipeline_queue.tmp` staging)
 /// so existing on-disk snapshots load unchanged after upgrade.
-enum PipelineSnapshot {
+package enum PipelineSnapshot {
     static let snapshotFilename = "pipeline_queue.json"
     static let stagingFilename = "pipeline_queue.tmp"
 
@@ -39,7 +39,7 @@ enum PipelineSnapshot {
     ///   `[]` on missing-file would lose that distinction.
     /// - Throws: any read or `DecodingError` failure. Caller decides how
     ///   to recover (PipelineQueue logs + drops the load).
-    static func load(from logDir: URL) throws -> [PipelineJob]? {
+    package static func load(from logDir: URL) throws -> [PipelineJob]? {
         let snapshotPath = logDir.appendingPathComponent(snapshotFilename)
         guard FileManager.default.fileExists(atPath: snapshotPath.path) else {
             return nil

@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 // Temp-dir cleanup is registered via `makeTempDirectory`'s `addTeardownBlock`,

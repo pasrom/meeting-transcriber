@@ -1,5 +1,6 @@
 import AppKit
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Unit coverage for the pinning policy applied to the "Name Speakers" window

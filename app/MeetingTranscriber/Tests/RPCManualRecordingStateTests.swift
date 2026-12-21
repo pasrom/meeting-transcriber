@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import Pipeline
     import XCTest
 
     /// Covers the `isManualRecording` flag exposed in the RPC `/state` snapshot:

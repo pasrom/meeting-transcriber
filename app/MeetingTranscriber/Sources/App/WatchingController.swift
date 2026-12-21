@@ -5,6 +5,7 @@ import Core
 import Detection
 import Foundation
 import Observation
+import Pipeline
 
 // MARK: - WatchingController
 

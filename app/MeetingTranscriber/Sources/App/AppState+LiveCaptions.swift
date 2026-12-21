@@ -2,6 +2,7 @@ import Audio
 import AudioTapLib
 import Core
 import Foundation
+import Pipeline
 
 /// Capture seams for `StandaloneCaptionsController` so `AppState` tests can
 /// substitute fake sessions and running apps without touching Core Audio.

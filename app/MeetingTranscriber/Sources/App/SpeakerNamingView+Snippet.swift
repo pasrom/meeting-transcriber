@@ -3,6 +3,7 @@ import Audio
 // `@preconcurrency`: AVFoundation types lack Sendable annotations, the same
 // gap SpeakerNamingView.swift guards.
 @preconcurrency import AVFoundation
+import Pipeline
 
 extension SpeakerNamingView {
     /// The samples of `start..<end` seconds of `audioPath`, or nil when that

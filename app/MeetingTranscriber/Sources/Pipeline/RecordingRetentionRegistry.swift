@@ -21,13 +21,13 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Recordi
 /// account name and meeting titles. Unlike `TerminalJobStore` it has no cap:
 /// dropping an entry would make its files permanent.
 @MainActor
-final class RecordingRetentionRegistry {
-    static let filename = "retained_recordings.json"
+package final class RecordingRetentionRegistry {
+    package static let filename = "retained_recordings.json"
 
     let path: URL
-    private(set) var entries: [RetainedRecording]
+    package private(set) var entries: [RetainedRecording]
 
-    init(path: URL) {
+    package init(path: URL) {
         self.path = path
         entries = Self.load(from: path)
     }

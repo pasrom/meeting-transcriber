@@ -72,7 +72,7 @@ extension WatchLoop {
     /// is a decline with its full cooldown, not an expiry. Returns whether a
     /// prompt was waiting.
     @discardableResult
-    func answerParkedConsent(granted: Bool) -> Bool {
+    package func answerParkedConsent(granted: Bool) -> Bool {
         guard pendingConsentApp != nil else { return false }
         return notifier.resolveBrowserConsent(granted: granted)
     }

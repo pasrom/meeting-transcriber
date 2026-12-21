@@ -1,5 +1,6 @@
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// An import of an app and a mic track with no mix beside them has its mix

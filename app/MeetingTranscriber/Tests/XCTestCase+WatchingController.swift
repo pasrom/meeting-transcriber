@@ -3,6 +3,7 @@
 @testable import Detection
 import Foundation
 @testable import MeetingTranscriber
+@testable import Pipeline
 @testable import SpeechProcessing
 import XCTest
 
