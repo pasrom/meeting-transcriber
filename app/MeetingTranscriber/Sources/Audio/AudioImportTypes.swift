@@ -15,7 +15,7 @@ import UniformTypeIdentifiers
 /// silently by `compactMap` — removing the format from the panel with no build
 /// error. That is how the previous `UTType("public.flac")` never worked: the real
 /// identifier is `org.xiph.flac`.
-enum AudioImportTypes {
+package enum AudioImportTypes {
     /// 3GPP containers, named wherever they are wanted because they conform to
     /// `.audiovisualContent` only — an `.audio` filter hides them, and they are
     /// what a smartphone call recording arrives as.
@@ -31,12 +31,12 @@ enum AudioImportTypes {
     ] + (extraNativeExtensions + phoneContainerExtensions).compactMap { UTType(filenameExtension: $0) }
 
     /// Types for the batch import panel (⌘P).
-    static func pickerTypes(ffmpegAvailable: Bool) -> [UTType] {
+    package static func pickerTypes(ffmpegAvailable: Bool) -> [UTType] {
         nativeTypes + (ffmpegAvailable ? FFmpegHelper.ffmpegOnlyTypes : [])
     }
 
     /// Types for the voice-enrollment panel, which takes a single speech sample.
     /// `.audio` already covers most audio formats, `.amr` and `.opus` included.
-    static let enrollmentTypes: [UTType] = [.audio, .mpeg4Audio, .mp3, .wav]
+    package static let enrollmentTypes: [UTType] = [.audio, .mpeg4Audio, .mp3, .wav]
         + phoneContainerExtensions.compactMap { UTType(filenameExtension: $0) }
 }

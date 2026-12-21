@@ -1,5 +1,6 @@
 #if !APPSTORE
     import AppKit
+    import Audio
     import Foundation
     import UserNotifications
 

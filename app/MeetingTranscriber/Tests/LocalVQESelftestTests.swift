@@ -2,6 +2,7 @@
 // AppLauncher uses to divert a launch into the bundle probe instead of the
 // GUI. The probe itself runs only via scripts/localvqe-bundle-check.sh.
 #if !APPSTORE
+    @testable import Audio
     @testable import MeetingTranscriber
     import XCTest
 

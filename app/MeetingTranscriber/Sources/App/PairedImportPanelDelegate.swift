@@ -1,4 +1,5 @@
 import AppKit
+import Audio
 import Foundation
 
 /// `NSOpenPanel` delegate + accessory view that previews how the selected

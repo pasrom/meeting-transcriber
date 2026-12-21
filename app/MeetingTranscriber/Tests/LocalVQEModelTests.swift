@@ -3,6 +3,7 @@
 // deliberate refusal: an override that points at nothing must NOT quietly fall
 // back to the bundled model, because the whole reason to set the override is
 // to measure one specific model.
+@testable import Audio
 @testable import MeetingTranscriber
 import XCTest
 

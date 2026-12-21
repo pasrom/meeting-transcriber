@@ -86,6 +86,37 @@ let package = Package(
                 .enableUpcomingFeature("ExistentialAny"),
             ]
         ),
+        // Capture (DualSourceRecorder over AudioTapLib), mixing and import,
+        // channel health and echo cancellation over LocalVQE, cut out the same
+        // way so the compiler enforces that it uses no layer but Core. Same
+        // Swift settings as the app target.
+        .target(
+            name: "Audio",
+            dependencies: [
+                "Core",
+                .product(name: "AudioTapLib", package: "audiotap"),
+                "CLocalVQE",
+            ],
+            path: "Sources/Audio",
+            swiftSettings: [
+                .treatAllWarnings(as: .error),
+                typeCheckGate,
+                .enableUpcomingFeature("ExistentialAny"),
+            ],
+            linkerSettings: [
+                // CLocalVQE is C++ inside and uses Accelerate for its FFT.
+                // A static archive carries no autolink hints, so the consumer
+                // has to name both dependencies explicitly (proven necessary
+                // in the vendoring link spike). Declared here, on the lowest
+                // target that links it, so every product that links Audio
+                // (the app, the test bundle) gets them. The app target also
+                // calls the CLocalVQE C API directly
+                // (Sources/App/LiveCaptionEchoCanceller.swift) and gets the
+                // flags through Audio.
+                .linkedLibrary("c++"),
+                .linkedFramework("Accelerate"),
+            ]
+        ),
         // The meeting detectors and the browser-meeting consent prompt, cut out
         // the same way so the compiler enforces that they use no layer but
         // Core. AudioTapLib is for Core Audio process objects. Same Swift
@@ -121,6 +152,7 @@ let package = Package(
             name: "MeetingTranscriber",
             dependencies: [
                 "Core",
+                "Audio",
                 "Detection",
                 "ProtocolGen",
                 .product(name: "WhisperKit", package: "WhisperKit"),
@@ -134,7 +166,7 @@ let package = Package(
             // AppIcon.appiconset and turns them into AppIcon.icns with
             // `iconutil -c icns`. Excluding it silences "unhandled file" warnings
             // without changing the runtime bundle.
-            exclude: ["Info.plist", "Assets.xcassets", "Core", "Detection", "ProtocolGen"],
+            exclude: ["Info.plist", "Assets.xcassets", "Core", "Audio", "Detection", "ProtocolGen"],
             // Treat any new compiler warning as a build failure so deprecations
             // and concurrency hints are caught at PR time, not on a future
             // dependency bump. Scoped to our targets only — does not propagate
@@ -143,14 +175,6 @@ let package = Package(
                 .treatAllWarnings(as: .error),
                 typeCheckGate,
                 .enableUpcomingFeature("ExistentialAny"),
-            ],
-            linkerSettings: [
-                // CLocalVQE is C++ inside and uses Accelerate for its FFT.
-                // A static archive carries no autolink hints, so the consumer
-                // has to name both dependencies explicitly (proven necessary
-                // in the vendoring link spike).
-                .linkedLibrary("c++"),
-                .linkedFramework("Accelerate"),
             ]
         ),
         .testTarget(
@@ -158,6 +182,7 @@ let package = Package(
             dependencies: [
                 "MeetingTranscriber",
                 "Core",
+                "Audio",
                 "Detection",
                 "ProtocolGen",
                 "ViewInspector",

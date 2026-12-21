@@ -7,7 +7,7 @@ import Foundation
 /// building the loop, the notification) is identical. Carrying the difference
 /// as a value keeps that shared body in one place instead of two copies that
 /// drift.
-enum ManualRecordingRequest {
+package enum ManualRecordingRequest {
     case app(pid: pid_t, appName: String, title: String)
     case microphone
 }
@@ -20,7 +20,7 @@ enum ManualRecordingRequest {
 /// denied" and "the recorder failed" are a different answer to the same POST.
 /// Retrying the first changes nothing until someone opens System Settings,
 /// which is exactly the line between 412 and 503.
-enum ManualRecordingStartResult: Equatable {
+package enum ManualRecordingStartResult: Equatable {
     case started
 
     /// A recording was already in progress when the start reached the point of

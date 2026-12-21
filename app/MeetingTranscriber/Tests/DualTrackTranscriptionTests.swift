@@ -1,3 +1,4 @@
+@testable import Audio
 import enum FluidAudio.ASRError
 @testable import MeetingTranscriber
 import enum WhisperKit.WhisperError

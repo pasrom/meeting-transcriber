@@ -14,79 +14,79 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "DualSou
 /// Orchestrates app audio capture (via AudioTapLib) + mic recording, then mixes.
 @MainActor
 @Observable
-class DualSourceRecorder: RecordingProvider {
+package class DualSourceRecorder: RecordingProvider {
     /// The session capturing right now, nil between recordings. Held as the `AudioCapturing` role,
     /// which removes the `@available` gate the old type-erased `AnyObject` storage worked around.
     private var captureSession: (any AudioCapturing)?
-    private(set) var isRecording = false
+    package private(set) var isRecording = false
     private(set) var recordingStartDate: Date = .distantPast
     private var startTimestamp: String?
     @ObservationIgnored private var stopped = LastRecordingCapture() // polled, never observed
 
-    var appLevelDBFS: Double {
+    package var appLevelDBFS: Double {
         captureSession?.appLevelDBFS ?? -120
     }
 
-    var micLevelDBFS: Double {
+    package var micLevelDBFS: Double {
         captureSession?.micLevelDBFS ?? -120
     }
 
-    var appSignalAges: ChannelSignalAges {
+    package var appSignalAges: ChannelSignalAges {
         captureSession?.appSignalAges ?? .unknown
     }
 
-    var micSignalAges: ChannelSignalAges {
+    package var micSignalAges: ChannelSignalAges {
         captureSession?.micSignalAges ?? .unknown
     }
 
-    var appCaptureGaveUp: Bool {
+    package var appCaptureGaveUp: Bool {
         captureSession?.appCaptureGaveUp ?? false
     }
 
     /// After the stop the stopped session's flag, until the next start, so the stop's report
     /// still counts a give-up no level poll saw (`ChannelHealthController.recorderStopped`).
-    var micCaptureGaveUp: Bool {
+    package var micCaptureGaveUp: Bool {
         captureSession?.micCaptureGaveUp ?? stopped.micGaveUp
     }
 
-    var micCaptureStartTimedOut: Bool {
+    package var micCaptureStartTimedOut: Bool {
         captureSession?.micCaptureStartTimedOut ?? false
     }
 
-    var appSilentTrackWatchdogGaveUp: Bool {
+    package var appSilentTrackWatchdogGaveUp: Bool {
         captureSession?.appSilentTrackWatchdogGaveUp ?? false
     }
 
-    var micDeliveryUnrecovered: Bool {
+    package var micDeliveryUnrecovered: Bool {
         captureSession?.micDeliveryUnrecovered ?? false
     }
 
-    var appCarriesOnlyNoiseFloor: Bool {
+    package var appCarriesOnlyNoiseFloor: Bool {
         captureSession?.appCarriesOnlyNoiseFloor ?? false
     }
 
-    var micEnteredRawArrayState: Bool {
+    package var micEnteredRawArrayState: Bool {
         captureSession?.micEnteredRawArrayState ?? false
     }
 
-    var micOnRawArray: Bool {
+    package var micOnRawArray: Bool {
         captureSession?.micOnRawArray ?? false
     }
 
-    var micRawArrayBoosted: Bool {
+    package var micRawArrayBoosted: Bool {
         captureSession?.micRawArrayBoosted ?? false
     }
 
-    var micCaptureStall: MicCaptureStall {
+    package var micCaptureStall: MicCaptureStall {
         captureSession?.micCaptureStall ?? MicCaptureStall()
     }
 
     /// Kept past the stop like `micCaptureGaveUp`, for the same report.
-    var captureEvents: CaptureEventLogSnapshot {
+    package var captureEvents: CaptureEventLogSnapshot {
         captureSession?.captureEvents ?? stopped.events
     }
 
-    var captureEventsVersion: Int {
+    package var captureEventsVersion: Int {
         captureSession?.captureEventsVersion ?? stopped.events.version
     }
 
@@ -95,8 +95,8 @@ class DualSourceRecorder: RecordingProvider {
     /// mid-session; `AppAudioCapture` resamples every buffer to 16 kHz mono in
     /// the IOProc regardless, so the written file — and crash recovery — are
     /// always at the speech target rate, not this one.
-    nonisolated static let defaultRecordRate = 48000
-    nonisolated static let defaultAppChannels = 2
+    package nonisolated static let defaultRecordRate = 48000
+    package nonisolated static let defaultAppChannels = 2
 
     private let recordRate = DualSourceRecorder.defaultRecordRate
     private let targetRate = AudioConstants.targetSampleRate
@@ -129,7 +129,7 @@ class DualSourceRecorder: RecordingProvider {
     /// The defaults wrap the statics in closures rather than naming them: a
     /// bare reference to a static declared in another file compiles here and then
     /// fails to link.
-    init(
+    package init(
         recordingsDir: URL = DualSourceRecorder.defaultRecordingsDir,
         makeCaptureSession: @escaping CaptureSessionFactory = { try LiveCaptureSession.make($0) },
         selectTapPIDs: @escaping @MainActor (pid_t) -> ChromiumHelperFilter.Selection = { rootPID in
@@ -151,7 +151,7 @@ class DualSourceRecorder: RecordingProvider {
     /// watch-start fires immediately before the loop may begin a new recording;
     /// without the guard an unconditional delete could race a live temp and
     /// silently drop its app track. Same guard as `recoverCrashedRecordings`.
-    nonisolated static func cleanupTempFiles(
+    package nonisolated static func cleanupTempFiles(
         recordingsDir: URL,
         minAge: TimeInterval = 30,
         reapMarkersWrittenBefore: Date? = nil,
@@ -376,7 +376,7 @@ class DualSourceRecorder: RecordingProvider {
     /// select the same stem before either has mixed it. Production calls it
     /// through `StagingRecoveryGate`.
     @discardableResult
-    nonisolated static func recoverCrashedRecordings(
+    package nonisolated static func recoverCrashedRecordings(
         in dir: URL,
         minAge: TimeInterval = 30,
         now: Date = Date(),
@@ -413,42 +413,42 @@ class DualSourceRecorder: RecordingProvider {
     /// controller. Set before calling `start(...)` — the next capture session
     /// hands a copy of every mic/app buffer to these sinks alongside the
     /// existing file write. Default nil = batch-only behaviour preserved.
-    var micLiveSink: LiveAudioSink?
-    var appLiveSink: LiveAudioSink?
+    package var micLiveSink: LiveAudioSink?
+    package var appLiveSink: LiveAudioSink?
 
     /// Whether the next capture session runs the opt-in silent-track watchdog
     /// (issue #672). Set before `start(...)`, like the sinks above, by the
     /// recorder factory from `AppSettings.silentTrackWatchdogEnabled`. A
     /// property rather than another `start` argument so the `RecordingProvider`
     /// doubles, which record nothing, do not all have to learn it.
-    var silentTrackWatchdogEnabled = false
+    package var silentTrackWatchdogEnabled = false
 
     /// Whether the next recording silences its microphone from the first buffer.
     /// Set before `start(...)`, like the property above. A microphone-only
     /// recording ignores it: the microphone is the only thing it records.
     /// The watch loop sets it through `muteMicFromStart()` when it continues a
     /// muted call.
-    var micStartsMuted = false
+    package var micStartsMuted = false
 
     /// Whether the next capture session lifts the built-in mic's raw array
     /// state (issue #1090). Set before `start(...)` by the recorder factory
     /// from `AppSettings.boostQuietBuiltInMic`, like the properties above.
-    var boostQuietBuiltInMic = true
+    package var boostQuietBuiltInMic = true
 
     /// Where the raw-array boost's earned gains are kept between recordings;
     /// set by the recorder factory. Used only with the boost on.
-    var micRawArrayGainStore: MicRawArrayGainStore?
+    package var micRawArrayGainStore: MicRawArrayGainStore?
 
-    func muteMicFromStart() {
+    package func muteMicFromStart() {
         micStartsMuted = true
     }
 
-    private(set) var canMuteMic = false
-    private(set) var isMicMuted = false
+    package private(set) var canMuteMic = false
+    package private(set) var isMicMuted = false
 
     /// Mutes this recording only. The call, and the OS microphone indicator, are
     /// unaffected. Saved at each toggle so a crash cannot lose the mute times.
-    func setMicMuted(_ muted: Bool) {
+    package func setMicMuted(_ muted: Bool) {
         guard let timeline = captureSession?.setMicMuted(muted), let stem = startTimestamp else { return }
 
         isMicMuted = timeline.isMuted
@@ -456,7 +456,7 @@ class DualSourceRecorder: RecordingProvider {
     }
 
     /// Start recording whichever channels `source` asks for.
-    func start(
+    package func start(
         source: RecordingSource,
         micDeviceUID: String? = nil,
         debugLogging: Bool = false,
@@ -544,7 +544,7 @@ class DualSourceRecorder: RecordingProvider {
 
     /// Stop recording and produce a mixed WAV: `stopCapture` is the only
     /// hardware-bound part, `finish` the testable file work.
-    func stop() throws -> RecordingResult {
+    package func stop() throws -> RecordingResult {
         try Self.finish(stopCapture())
     }
 
@@ -553,7 +553,7 @@ class DualSourceRecorder: RecordingProvider {
     /// `stopCapture` stays on the main actor: the capture objects serialize
     /// their device and restart callbacks on the main queue, and their stop
     /// mutates the same state.
-    func stopOffMain() async throws -> RecordingResult {
+    package func stopOffMain() async throws -> RecordingResult {
         let stopped = try stopCapture()
         return try await Task.detached(priority: .userInitiated) { try Self.finish(stopped) }.value
     }

@@ -3,7 +3,7 @@ import Foundation
 /// Decision returned by `ManualRecordingMonitorPolicy.step` on each poll
 /// of `WatchLoop.monitorManualRecording`. Both stop cases carry their
 /// reason so the caller can emit the matching log line.
-enum ManualRecordingMonitorDecision: Equatable {
+package enum ManualRecordingMonitorDecision: Equatable {
     case continuePolling
     case stopPidExited
     case stopMaxDurationExceeded
@@ -16,7 +16,7 @@ enum ManualRecordingMonitorDecision: Equatable {
 /// targets no process at all, and the two ways to say that with a bool are both
 /// wrong: `true` claims a liveness check that never ran, `false` ends the
 /// recording immediately.
-enum ManualRecordingTarget: Equatable {
+package enum ManualRecordingTarget: Equatable {
     /// The monitored process is still running.
     case alive
     /// The monitored process has exited, which ends the recording.
@@ -34,7 +34,7 @@ enum ManualRecordingTarget: Equatable {
 /// Mirrors the `WatchLoopEndPolicy` shape established for
 /// `waitForMeetingEnd` — same split between the async runner (timing
 /// + side effects) and a pure-function decision.
-enum ManualRecordingMonitorPolicy {
+package enum ManualRecordingMonitorPolicy {
     /// Decide whether the monitor should keep polling or stop because
     /// the monitored process exited or the recording reached its
     /// duration cap.
@@ -50,7 +50,7 @@ enum ManualRecordingMonitorPolicy {
     ///   `.continuePolling`. Pid-exit wins on ties so a process that
     ///   dies exactly at the max-duration boundary surfaces as a clean
     ///   exit rather than a timeout.
-    static func step(
+    package static func step(
         target: ManualRecordingTarget,
         elapsed: TimeInterval,
         maxDuration: TimeInterval,

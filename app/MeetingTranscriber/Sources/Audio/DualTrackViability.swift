@@ -19,7 +19,7 @@ import Foundation
 /// A named decision rather than two `if`s in the stage, for the reason
 /// `EchoRemedy` is one: the precedence is written down once, and the arms can
 /// be pinned on a CI runner with no audio, no engine and no microphone.
-enum DualTrackViability: String, Codable, Equatable, Sendable {
+package enum DualTrackViability: String, Codable, Equatable, Sendable {
     // SwiftLint wants a raw value spelled out on a camelCased Codable case so a
     // rename cannot quietly change what is persisted; SwiftFormat deletes a raw
     // value equal to the case name. The two cannot both be satisfied, and the
@@ -60,7 +60,7 @@ enum DualTrackViability: String, Codable, Equatable, Sendable {
     ///     drift apart, so no backend inherits a floor it does not have, and so
     ///     the arms stay testable without any engine at all.
     ///   - micMutedFrames: How much of the microphone track the user muted.
-    static func resolve(appFrames: Int, micFrames: Int, minimumFrames: Int, micMutedFrames: Int = 0) -> Self {
+    package static func resolve(appFrames: Int, micFrames: Int, minimumFrames: Int, micMutedFrames: Int = 0) -> Self {
         // `>=`, not `>`: the engine accepts exactly its minimum, and a guard
         // that rejected what the engine would take would drop audio for no
         // reason.
@@ -74,19 +74,19 @@ enum DualTrackViability: String, Codable, Equatable, Sendable {
 
     /// Whether the app track holds audio. Read by the stages that would
     /// otherwise hand an empty file to a model.
-    var carriesAppAudio: Bool {
+    package var carriesAppAudio: Bool {
         self == .both || self == .appOnly || self == .appOnlyMicMuted
     }
 
     /// Whether the microphone track holds audio. Mirror of the above.
-    var carriesMicAudio: Bool {
+    package var carriesMicAudio: Bool {
         self == .both || self == .micOnly
     }
 
     /// What the job records about the track it dropped, or nil when nothing was
     /// dropped. `neither` carries none on purpose: that job fails, and its
     /// error is what the user sees.
-    var droppedTrackWarning: String? {
+    package var droppedTrackWarning: String? {
         switch self {
         case .both, .neither, .appOnlyMicMuted: nil
 
@@ -115,7 +115,7 @@ enum DualTrackViability: String, Codable, Equatable, Sendable {
     /// Worded for both ways a track is lost, empty or failing to transcribe:
     /// "carried nothing" would tell the user of a failed track that there was
     /// no audio to retry.
-    var transcriptNote: String? {
+    package var transcriptNote: String? {
         switch self {
         case .both, .neither: nil
 

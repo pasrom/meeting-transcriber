@@ -1,4 +1,5 @@
 // swiftlint:disable single_test_class
+@testable import Audio
 import AudioTapLib
 @testable import MeetingTranscriber
 import XCTest

@@ -18,12 +18,12 @@ import Foundation
 /// Pure, and separate from the canceller, so the threshold can be chosen from
 /// data without touching the code that produces the audio. That split is the
 /// same one `EchoReductionVerdict` makes for the bundle probe.
-enum EchoCancellationSelfCheck {
+package enum EchoCancellationSelfCheck {
     /// What the run achieved. Three cases and not a `Bool?`, for the same
     /// reason `EchoVerdict` is not one: *not enough evidence* is not *no*, and
     /// a caller that collapses them either warns about a recording nobody
     /// measured or stays quiet about one that failed.
-    enum Effect: Equatable {
+    package enum Effect: Equatable {
         /// The reduction cleared the threshold. The echo is gone.
         case removed
         /// The run completed and took essentially nothing off. The measured
@@ -100,7 +100,7 @@ enum EchoCancellationSelfCheck {
     /// windows to compare against. The second is exactly the situation where
     /// broad attenuation is indistinguishable from cancellation, so it is
     /// withheld rather than waved through.
-    static func effect(of report: EchoCancellationReport) -> Effect {
+    package static func effect(of report: EchoCancellationReport) -> Effect {
         // Both populations first, so a run nobody could measure is never
         // reported as one that was measured and failed. The two send the user
         // to different places: one is a fault worth chasing, the other is

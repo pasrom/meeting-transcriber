@@ -1,3 +1,4 @@
+@testable import Audio
 import AudioTapLib
 @testable import MeetingTranscriber
 import os

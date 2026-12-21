@@ -2,6 +2,7 @@
 // private state: what a stop that recorded nothing means while quitting.
 // `finishForQuit` stays in `WatchLoop.swift`, next to the watch task it waits
 // for; where a stopped recording goes is in `WatchLoop+Enqueue.swift`.
+import Audio
 import Foundation
 
 extension WatchLoop {

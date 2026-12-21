@@ -1,3 +1,4 @@
+@testable import Audio
 @testable import Core
 import Foundation
 @testable import MeetingTranscriber

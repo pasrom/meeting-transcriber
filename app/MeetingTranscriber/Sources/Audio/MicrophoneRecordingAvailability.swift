@@ -7,7 +7,7 @@ import Foundation
 /// than assembling the answer from two flags inline, so the reason a disabled
 /// item is disabled is decided in one testable place and shown to the user
 /// instead of leaving a dead control.
-enum MicrophoneRecordingAvailability: Equatable {
+package enum MicrophoneRecordingAvailability: Equatable {
     /// Nothing in the way.
     case ready
 
@@ -25,12 +25,12 @@ enum MicrophoneRecordingAvailability: Equatable {
     /// nothing.
     case blockedByNoMicSetting
 
-    var allowsStart: Bool {
+    package var allowsStart: Bool {
         self == .ready
     }
 
     /// Why the item is disabled, or nil when it is not. User-facing.
-    var disabledReason: String? {
+    package var disabledReason: String? {
         switch self {
         case .ready: nil
         case .recordingActive: "A recording is already running"
@@ -38,7 +38,7 @@ enum MicrophoneRecordingAvailability: Equatable {
         }
     }
 
-    static func resolve(isRecording: Bool, noMic: Bool) -> Self {
+    package static func resolve(isRecording: Bool, noMic: Bool) -> Self {
         if isRecording { return .recordingActive }
         if noMic { return .blockedByNoMicSetting }
         return .ready

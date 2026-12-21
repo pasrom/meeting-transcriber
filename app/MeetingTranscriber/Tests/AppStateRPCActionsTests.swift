@@ -1,3 +1,4 @@
+@testable import Audio
 @testable import Core
 
 #if !APPSTORE

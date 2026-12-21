@@ -16,7 +16,7 @@ import Foundation
 /// `LiveAudioBuffer.hostTime` carries. Pure value type (no actor
 /// isolation) so it can be observed from any context and unit-tested with
 /// synthetic buffers.
-struct SampleRateDriftDetector {
+package struct SampleRateDriftDetector {
     /// Trailing window for the observed-rate average. Long enough to
     /// smooth out per-buffer jitter (CATap typically delivers in 5–10 ms
     /// chunks), short enough to react to real drift in a few seconds.
@@ -39,16 +39,18 @@ struct SampleRateDriftDetector {
     private var entries: [Entry] = []
     private var lastWarningAt: Date = .distantPast
 
-    struct Report: Equatable {
-        let claimedRate: Double
-        let observedRate: Double
-        let driftFraction: Double
+    package init() {}
+
+    package struct Report: Equatable {
+        package let claimedRate: Double
+        package let observedRate: Double
+        package let driftFraction: Double
     }
 
     /// Record a buffer. Returns a `Report` exactly when (a) drift exceeds
     /// `driftThreshold` AND (b) the cooldown since the last warning has
     /// elapsed — caller logs. Returns nil otherwise.
-    mutating func observe(_ buffer: LiveAudioBuffer, now: Date = Date()) -> Report? {
+    package mutating func observe(_ buffer: LiveAudioBuffer, now: Date = Date()) -> Report? {
         let frames = buffer.samples.count / max(buffer.channelCount, 1)
         guard frames > 0 else { return nil }
         entries.append(Entry(
@@ -100,12 +102,12 @@ struct SampleRateDriftDetector {
         return info
     }()
 
-    static func machTicksToSeconds(_ ticks: UInt64) -> Double {
+    package static func machTicksToSeconds(_ ticks: UInt64) -> Double {
         let nanos = Double(ticks) * Double(machTimebase.numer) / Double(machTimebase.denom)
         return nanos / 1_000_000_000.0
     }
 
-    static func secondsToMachTicks(_ seconds: Double) -> UInt64 {
+    package static func secondsToMachTicks(_ seconds: Double) -> UInt64 {
         let nanos = seconds * 1_000_000_000
         return UInt64(nanos * Double(machTimebase.denom) / Double(machTimebase.numer))
     }

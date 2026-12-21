@@ -6,7 +6,7 @@ import Foundation
 /// `stop()` hands them over in `RecordingResult` and removes the file, so one
 /// still here means the recording never stopped. The audio itself is already
 /// silent either way: this is what lets a recovered job explain and filter it.
-enum MicMuteLog {
+package enum MicMuteLog {
     private static func url(stem: String, in dir: URL) -> URL {
         dir.appendingPathComponent(stem + RecordingFileSuffix.micMuteLog)
     }
@@ -27,7 +27,7 @@ enum MicMuteLog {
     /// `<stem>_mix.wav`. For the moment that mix leaves the staging folder: a
     /// recovered recording keeps its log until then, and the orphan scan
     /// leaves a log without a mix alone, so nothing else would delete it.
-    static func remove(besideMix mix: URL) {
+    package static func remove(besideMix mix: URL) {
         let name = mix.lastPathComponent
         guard name.hasSuffix(RecordingFileSuffix.mix) else { return }
         remove(stem: String(name.dropLast(RecordingFileSuffix.mix.count)), in: mix.deletingLastPathComponent())
@@ -45,7 +45,7 @@ enum MicMuteLog {
         return timeline.intervals(endingAt: duration)
     }
 
-    typealias RecoveryCandidate = (group: PairedRecordingResolver.Group, micMuted: [MicMuteInterval])
+    package typealias RecoveryCandidate = (group: PairedRecordingResolver.Group, micMuted: [MicMuteInterval])
 
     /// For the orphan scan: the mute times of each group it will recover, and the
     /// log of every finished stem it skips deleted, since nothing reads it again.
@@ -55,7 +55,7 @@ enum MicMuteLog {
     /// disk only once its snapshot write lands, and a process that dies before
     /// then recovers the recording again and reads the log again. That log
     /// goes when the recording leaves staging.
-    static func forRecovery(
+    package static func forRecovery(
         _ recoverable: [PairedRecordingResolver.Group], among entries: [URL], in dir: URL,
         keepingLogsOf accountedForMixPaths: Set<String>,
     ) -> [RecoveryCandidate] {

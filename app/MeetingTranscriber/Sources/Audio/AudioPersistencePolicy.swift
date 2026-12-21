@@ -1,7 +1,7 @@
 import Foundation
 
 /// What to do with a finished job's source audio when persisting its artifacts.
-enum AudioPersistenceAction: Equatable {
+package enum AudioPersistenceAction: Equatable {
     /// The app produced this file in its own staging directory, so it is the
     /// app's to relocate into the output folder.
     case move
@@ -26,8 +26,8 @@ enum AudioPersistenceAction: Equatable {
 /// the staging directory and picks a file there gets it relocated. That is
 /// harmless, since staging is not a folder anyone keeps files in, and it matches
 /// the behaviour before this policy existed.
-enum AudioPersistencePolicy {
-    static func action(source: URL, stagingDir: URL, destinationDir: URL) -> AudioPersistenceAction {
+package enum AudioPersistencePolicy {
+    package static func action(source: URL, stagingDir: URL, destinationDir: URL) -> AudioPersistenceAction {
         // Compare paths, not URLs: `deletingLastPathComponent()` yields a
         // directory URL with a trailing slash while the directories are passed in
         // without one, and URL equality is string-based, so every comparison

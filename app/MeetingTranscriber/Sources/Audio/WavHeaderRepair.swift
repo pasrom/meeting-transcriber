@@ -10,7 +10,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "WavHead
 /// unfinalized, so the file reads as 0 frames even though the PCM is intact).
 /// Rewrites the two size fields from the actual on-disk size so the audio is
 /// readable again.
-enum WavHeaderRepair {
+package enum WavHeaderRepair {
     /// Repairs `url` if its header looks unfinalized. Returns true if it
     /// rewrote the file, false if the header was already valid (or the file
     /// isn't a WAV we can repair). Operates at the byte level, so it works even
@@ -102,7 +102,7 @@ enum WavHeaderRepair {
     /// `now` is when the caller decided to repair; a caller that waited first
     /// (see `StagingRecoveryGate`) passes the time it asked.
     @discardableResult
-    static func repairUnfinalized(in dir: URL, minAge: TimeInterval = 30, now: Date = Date()) -> Int {
+    package static func repairUnfinalized(in dir: URL, minAge: TimeInterval = 30, now: Date = Date()) -> Int {
         let fm = FileManager.default
         guard let entries = try? fm.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: nil,

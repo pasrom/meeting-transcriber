@@ -1,3 +1,4 @@
+import Audio
 import Foundation
 
 /// The `/v1/record` control surface: microphone recording as an idempotent

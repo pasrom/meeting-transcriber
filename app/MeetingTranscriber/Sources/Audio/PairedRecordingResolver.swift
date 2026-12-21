@@ -9,21 +9,21 @@ import Foundation
 /// else). An import passes `RecordingFileSuffix.keptExtensions`, so tracks the
 /// app compressed in the output folder pair as they did as WAV; a stem with
 /// both spellings of one track takes the WAV.
-enum PairedRecordingResolver {
-    struct Group: Equatable {
-        let stem: String
-        let directory: URL
-        let mix: URL?
-        let app: URL?
-        let mic: URL?
+package enum PairedRecordingResolver {
+    package struct Group: Equatable {
+        package let stem: String
+        package let directory: URL
+        package let mix: URL?
+        package let app: URL?
+        package let mic: URL?
     }
 
-    struct Resolution: Equatable {
-        let paired: [Group]
-        let singletons: [URL]
+    package struct Resolution: Equatable {
+        package let paired: [Group]
+        package let singletons: [URL]
     }
 
-    static func resolve(
+    package static func resolve(
         urls: [URL], extensions: [String] = [RecordingFileSuffix.wavExtension],
     ) -> Resolution {
         struct Key: Hashable {

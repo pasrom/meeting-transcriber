@@ -1,6 +1,7 @@
 // Pure-logic tests for EchoFrameChunking: the hop arithmetic that slices a
 // signal into fixed-size frames for the LocalVQE streaming API, including the
 // zero-padded trailing partial hop. No model, no C library — runs everywhere.
+@testable import Audio
 @testable import MeetingTranscriber
 import XCTest
 

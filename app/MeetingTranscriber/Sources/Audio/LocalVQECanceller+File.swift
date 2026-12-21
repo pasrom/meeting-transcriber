@@ -18,7 +18,7 @@ extension LocalVQECanceller {
     /// size is ever tuned for throughput.
     static let reportWindowSamples = AudioConstants.targetSampleRate
 
-    func cancelEcho(
+    package func cancelEcho(
         micURL: URL, referenceURL: URL, outputURL: URL, referenceLead: TimeInterval,
     ) async throws -> EchoCancellationReport {
         let mic = try AVAudioFile(forReading: micURL)

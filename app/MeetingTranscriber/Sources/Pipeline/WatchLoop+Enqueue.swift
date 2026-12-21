@@ -1,3 +1,4 @@
+import Audio
 import Core
 
 // Where a recording goes once it has stopped: the pipeline queue, or the

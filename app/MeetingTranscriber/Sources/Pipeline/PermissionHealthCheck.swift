@@ -2,6 +2,7 @@
 // types lack Sendable annotations — same gaps as Permissions.swift /
 // AudioMixer.swift; preemptively guarded.
 @preconcurrency import ApplicationServices
+import Audio
 import AudioTapLib
 @preconcurrency import AVFoundation
 import Core

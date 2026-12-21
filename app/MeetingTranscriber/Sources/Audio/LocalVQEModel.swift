@@ -10,7 +10,7 @@
 // here has to tolerate its absence.
 import Foundation
 
-enum LocalVQEModel {
+package enum LocalVQEModel {
     /// Matched by prefix and extension rather than by exact filename, so
     /// `scripts/fetch-localvqe-model.sh` stays the single place the model
     /// identity is pinned. A name restated here would be a second pin with no
@@ -23,9 +23,9 @@ enum LocalVQEModel {
 
     /// Points the app at a different .gguf without a rebuild. Used by the
     /// bundle check and by measurement runs that compare model variants.
-    static let overrideEnvironmentKey = "MEETINGTRANSCRIBER_LOCALVQE_MODEL"
+    package static let overrideEnvironmentKey = "MEETINGTRANSCRIBER_LOCALVQE_MODEL"
 
-    enum Resolution: Equatable {
+    package enum Resolution: Equatable {
         /// A model to load, from the override or from the bundle. Which of the
         /// two is not a distinction any caller can act on, and the path says
         /// it anyway.
@@ -38,13 +38,13 @@ enum LocalVQEModel {
         /// No override, no bundled model. The normal state of a `swift build`.
         case absent
 
-        var path: String? {
+        package var path: String? {
             if case let .found(path) = self { return path }
             return nil
         }
     }
 
-    static func resolve(
+    package static func resolve(
         override: String?,
         bundledPath: String?,
         fileExists: (String) -> Bool,
@@ -59,7 +59,7 @@ enum LocalVQEModel {
         return .found(path: bundledPath)
     }
 
-    static func resolve() -> Resolution {
+    package static func resolve() -> Resolution {
         resolve(
             override: ProcessInfo.processInfo.environment[overrideEnvironmentKey],
             bundledPath: bundledModelPath(in: .main),
@@ -69,7 +69,7 @@ enum LocalVQEModel {
 
     /// `min()` so a bundle that somehow carries two models resolves the same
     /// way on every launch rather than depending on directory order.
-    static func bundledModelPath(in bundle: Bundle) -> String? {
+    package static func bundledModelPath(in bundle: Bundle) -> String? {
         bundle.urls(forResourcesWithExtension: resourceExtension, subdirectory: nil)?
             .filter { $0.lastPathComponent.hasPrefix(resourcePrefix) }
             .map(\.path)

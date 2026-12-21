@@ -5,7 +5,7 @@ import Foundation
 /// The raw values are the names the diagnostics log uses. They are the case
 /// names, so a rename would change the log text; `ChannelHealthLogLineTests`
 /// pins them for that reason.
-enum AudioChannel: String, Hashable {
+package enum AudioChannel: String, Hashable {
     case mic
     case app
 }
@@ -16,7 +16,7 @@ enum AudioChannel: String, Hashable {
 /// the other has been carrying speech (≥ speechThreshold) continuously for at least
 /// `debounceSeconds`. `.recovered` fires once when the dead channel returns above
 /// the speech threshold.
-enum ChannelHealthEvent: Equatable {
+package enum ChannelHealthEvent: Equatable {
     case started(channel: AudioChannel, quietSince: Date)
     case recovered(channel: AudioChannel)
 }
@@ -27,9 +27,9 @@ enum ChannelHealthEvent: Equatable {
 ///
 /// Callers feed in instantaneous per-channel dBFS levels at any cadence; the
 /// monitor returns at most one event per `update(...)` call.
-struct ChannelHealthMonitor {
+package struct ChannelHealthMonitor {
     let silenceThresholdDBFS: Double
-    let speechThresholdDBFS: Double
+    package let speechThresholdDBFS: Double
     let debounceSeconds: TimeInterval
 
     /// Which channels this recording actually opened. A channel that was never
@@ -45,7 +45,7 @@ struct ChannelHealthMonitor {
         var started: Bool
     }
 
-    init(
+    package init(
         silenceThresholdDBFS: Double = -60,
         speechThresholdDBFS: Double = -50,
         debounceSeconds: TimeInterval = 90,
@@ -57,7 +57,7 @@ struct ChannelHealthMonitor {
         self.channels = channels
     }
 
-    mutating func update(micDBFS: Double, appDBFS: Double, now: Date) -> ChannelHealthEvent? {
+    package mutating func update(micDBFS: Double, appDBFS: Double, now: Date) -> ChannelHealthEvent? {
         let asymmetric = asymmetricChannel(micDBFS: micDBFS, appDBFS: appDBFS)
 
         guard let channel = asymmetric else {
@@ -87,7 +87,7 @@ struct ChannelHealthMonitor {
         return nil
     }
 
-    mutating func reset() {
+    package mutating func reset() {
         episode = nil
     }
 

@@ -1,3 +1,4 @@
+import Audio
 import Foundation
 
 /// What "Export Combined Recording" makes of the files the user picked: the
