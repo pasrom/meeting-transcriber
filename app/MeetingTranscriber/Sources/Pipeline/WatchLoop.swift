@@ -128,6 +128,10 @@ package class WatchLoop {
     /// The task awaiting the parked answer. Held so `stop()` can let go of it.
     var consentTask: Task<Void, Never>?
 
+    /// Native calls asked about and not recording yet, by app; see
+    /// `WatchLoop+CallConsent.swift`.
+    var consentCalls: [String: ConsentCall] = [:]
+
     /// Forget the open question. Not a decline: `WatchLoop+Consent` decides
     /// what an answer (or the lack of one) means.
     func clearConsentState() {
@@ -209,6 +213,7 @@ package class WatchLoop {
         guard watchTask == nil else { return }
 
         mutedCallToContinue = nil
+        consentCalls = [:]
         returnToWatching()
         logger.info("Watch mode started (poll: \(self.pollInterval)s, grace: \(self.endGracePeriod)s)")
 
@@ -381,6 +386,7 @@ package class WatchLoop {
         while !Task.isCancelled {
             dropMutedCallIfItEnded()
             followCallsLeftAlone()
+            followConsentCalls()
             // A prompt answered since the last poll comes first: the answer
             // arrives out of band, but recordings only ever start here.
             // Re-checked because the answer may have landed while another
@@ -389,8 +395,8 @@ package class WatchLoop {
             if let approved = takeApprovedConsentMeeting(), detector.isMeetingActive(approved) {
                 if await runMeeting(approved, approved: true) { return }
             } else if let meeting = detector.checkOnce() {
-                // Browser meetings (issue #503) ask before recording; native
-                // meetings skip this (flag false). See WatchLoop+Consent.swift.
+                // Browser meetings (issue #503) and native apps set to ask first
+                // wait for a yes. See WatchLoop+Consent.swift.
                 // Asking does NOT block this loop — that is the whole point:
                 // an unanswered prompt used to stop `checkOnce()` from running
                 // for a full minute, so a Teams or Zoom call starting in that
@@ -411,7 +417,7 @@ package class WatchLoop {
     /// user said yes to this meeting; without it one that asks is not recorded,
     /// whichever way it got here.
     private func runMeeting(_ meeting: DetectedMeeting, approved: Bool = false) async -> Bool {
-        guard approved || !meeting.pattern.requiresRecordingConsent else {
+        guard approved || recordsWithoutAsking(meeting) else {
             logger.error("Not recording \(meeting.pattern.appName, privacy: .public): it asks first and nobody has said yes")
             return false
         }
@@ -438,7 +444,7 @@ package class WatchLoop {
             let next = Task.isCancelled ? nil : detector.checkOnce()
             // Only the same app's next call goes on here. With its app turned
             // off meanwhile, the poll can report another app's.
-            if let next, next.pattern == meeting.pattern, !next.pattern.requiresRecordingConsent {
+            if let next, next.pattern == meeting.pattern, recordsWithoutAsking(next) {
                 // Leave `.recording` first, as every other recording start
                 // does, so `onStateChange` fires for the next call. Both
                 // transitions run in one main-actor stretch, so no UI
@@ -533,6 +539,8 @@ package class WatchLoop {
         activeRecorder = nil
         // On a split the next call starts only once this one is enqueued, so
         // the queue keeps the order the calls happened in.
+        let consentFollower = followConsentCallsWhileBusy()
+        defer { consentFollower?.cancel() }
         try await Task { [participants = context.participants] in
             try await stopAndEnqueue(
                 recorder, title: meetingTitle, appName: appName, trigger: .auto, participants: participants,

@@ -5,9 +5,11 @@ import os.log
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "WatchLoopConsent")
 
-/// Browser-meeting recording-consent gate (issue #503), split out of `WatchLoop`
-/// to keep its body under the line-length cap. Only patterns with
-/// `requiresRecordingConsent` reach it; native meetings auto-start unchanged.
+/// Recording-consent gate, split out of `WatchLoop` to keep its body under the
+/// line-length cap. Two kinds of meeting reach it: a pattern with
+/// `requiresRecordingConsent` (browser meetings, issue #503), and a native app
+/// the user set to ask first, whose answer is about one call (see
+/// `WatchLoop+CallConsent.swift`). Other native meetings auto-start.
 ///
 /// The answer is awaited in its own task rather than inline in the poll loop
 /// (issue #543). Inline, `detector.checkOnce()` was not called at all while a
@@ -17,6 +19,16 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "WatchLo
 /// even join, so a stale link was enough to freeze native detection for a
 /// minute.
 extension WatchLoop {
+    /// Whether `meeting` may be recorded without the user being asked.
+    func recordsWithoutAsking(_ meeting: DetectedMeeting) -> Bool {
+        let app = meeting.pattern.appName
+        // A call that was asked about keeps to that, even if the app's switch
+        // is turned off while it goes on.
+        return !meeting.pattern.requiresRecordingConsent
+            && consentCalls[app] == nil
+            && !denyListStore.appsAskingFirst.contains(app)
+    }
+
     /// Whether this meeting has to wait for the user instead of recording now.
     /// Returns immediately in every case.
     ///
@@ -24,13 +36,15 @@ extension WatchLoop {
     /// decline still suppresses the question" — both reasons to skip the
     /// meeting, neither a reason to ask again.
     func requestConsentIfNeeded(for meeting: DetectedMeeting) -> Bool {
-        guard meeting.pattern.requiresRecordingConsent else { return false }
+        guard !recordsWithoutAsking(meeting) else { return false }
         // One question at a time. The WebRTC assertion re-detects the same call
         // every poll, so without this the loop would post a fresh prompt every
         // few seconds while the first one is still on screen.
         guard pendingConsentApp == nil else { return true }
 
         let app = meeting.pattern.appName
+        // An asked call is asked about again only after nobody answered.
+        guard consentCalls[app]?.isDueAgain(at: nowProvider()) ?? true else { return true }
         guard case .ask = consentPolicy.decision(
             app: app, now: nowProvider(), isDenied: denyListStore.isDenied(app),
         ) else {
@@ -39,7 +53,9 @@ extension WatchLoop {
         }
 
         pendingConsentApp = app
-        logger.info("Browser meeting in \(app, privacy: .public) detected, asking for consent")
+        let isBrowser = meeting.pattern.requiresRecordingConsent
+        if !isBrowser { followCall(of: meeting) }
+        logger.info("Meeting in \(app, privacy: .public) detected, asking for consent")
         // `app` is already the concrete browser: a browser meeting is carried
         // under the process that held the assertion, so the debounce above and
         // the name below refer to the same one browser. `ownerName` is kept as
@@ -50,9 +66,11 @@ extension WatchLoop {
         consentTask = Task { [weak self] in
             guard let self else { return }
             let answer = await notifier.askToRecord(
-                title: "Record browser meeting?",
-                body: "A meeting is active in \(browserName).",
+                title: isBrowser ? "Record browser meeting?" : "Record this call?",
+                body: isBrowser ? "A meeting is active in \(browserName)." : "A call is active in \(app).",
             )
+            // Cancelled: the call ended and the question was taken back.
+            guard !Task.isCancelled else { return }
             finishConsent(for: meeting, answer: answer)
         }
         return true
@@ -63,6 +81,9 @@ extension WatchLoop {
     /// cannot overlap.
     func takeApprovedConsentMeeting() -> DetectedMeeting? {
         defer { approvedConsentMeeting = nil }
+        if let approved = approvedConsentMeeting {
+            consentCalls[approved.pattern.appName] = nil
+        }
         return approvedConsentMeeting
     }
 
@@ -96,6 +117,12 @@ extension WatchLoop {
         clearConsentState()
 
         guard answer.isGranted else {
+            // The cooldowns below are the browser's. A native call's answer
+            // lasts as long as the call.
+            if consentCalls[app] != nil {
+                keepUnrecorded(app, answer: answer)
+                return
+            }
             // A refusal and a prompt nobody saw are different facts, and the
             // cooldown treats them differently: ten minutes of quiet after a
             // no, one minute after silence. Never is a third fact and outlives
@@ -138,9 +165,11 @@ extension WatchLoop {
         }
         // The call itself may also have ended while the question sat there.
         guard detector.isMeetingActive(meeting) else {
+            consentCalls[app] = nil
             detector.reset(appName: app)
             return
         }
+        consentCalls[app]?.answer = .granted
         approvedConsentMeeting = meeting
     }
 

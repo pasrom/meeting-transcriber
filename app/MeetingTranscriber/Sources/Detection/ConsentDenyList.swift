@@ -44,8 +44,9 @@ package struct ConsentDenyList: Equatable {
     }
 }
 
-/// Read/write access to the deny list, injected into `WatchLoop` so its tests
-/// need no defaults suite. `WatchingController` wires the persisting adapter.
+/// The stored consent choices: read/write access to the deny list, and the apps
+/// the user set to ask first. Injected into `WatchLoop` so its tests need no
+/// defaults suite. `WatchingController` wires the persisting adapter.
 ///
 /// Main-actor isolated: both readers are, the consent gate inside `WatchLoop`
 /// and the Settings rows, so the list never needs to cross an actor boundary
@@ -53,9 +54,15 @@ package struct ConsentDenyList: Equatable {
 @MainActor
 package protocol ConsentDenyListStoring: AnyObject {
     var denyList: ConsentDenyList { get set }
+    /// Native apps whose calls are asked about before they are recorded.
+    var appsAskingFirst: Set<String> { get }
 }
 
 package extension ConsentDenyListStoring {
+    var appsAskingFirst: Set<String> {
+        []
+    }
+
     func isDenied(_ app: String) -> Bool {
         denyList.isDenied(app)
     }
@@ -95,5 +102,9 @@ package final class ConsentDenyListStore: ConsentDenyListStoring {
     package var denyList: ConsentDenyList {
         get { ConsentDenyList(denied: settings.consentDeniedApps) }
         set { settings.consentDeniedApps = newValue.denied }
+    }
+
+    package var appsAskingFirst: Set<String> {
+        Set(settings.askBeforeRecordingApps)
     }
 }
