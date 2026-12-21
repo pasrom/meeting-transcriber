@@ -40,6 +40,23 @@ final class SerialWorkQueueTests: XCTestCase {
         XCTAssertTrue(ran)
     }
 
+    func testScheduleOnceDrainedRunsTheBodyOnlyAfterEveryQueuedJob() async {
+        let queue = SerialWorkQueue()
+        var log: [String] = []
+        let body: @MainActor () -> Void = { log.append(queue.isEmpty ? "drained" : "while queued") }
+        XCTAssertFalse(queue.scheduleOnceDrained(body), "nothing queued")
+        XCTAssertEqual(log, [], "the body is only for a queue that was not empty")
+
+        var release: CheckedContinuation<Void, Never>?
+        queue.enqueue { await withCheckedContinuation { release = $0 } }
+        XCTAssertTrue(queue.scheduleOnceDrained(body), "scheduled behind the queued job")
+        queue.enqueue { log.append("later job") }
+        await waitFor(release != nil)
+        release?.resume()
+        await waitFor(log.count == 2)
+        XCTAssertEqual(log, ["later job", "drained"], "after the job queued after it, with nothing queued")
+    }
+
     func testDrainedAlsoWaitsForJobsQueuedWhileWaiting() async {
         let queue = SerialWorkQueue()
         var log: [Int] = []
