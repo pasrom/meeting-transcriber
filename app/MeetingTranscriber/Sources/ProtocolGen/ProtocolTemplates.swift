@@ -9,17 +9,17 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Protoco
 
 /// The rules for naming a new template. The name becomes the file name, so it
 /// must be one visible path component the store will list.
-enum ProtocolTemplateName {
+package enum ProtocolTemplateName {
     static let maxLength = 80
 
-    enum Refusal: LocalizedError, Equatable {
+    package enum Refusal: LocalizedError, Equatable {
         case empty
         case tooLong
         case forbiddenCharacter
         case leadingDot
         case duplicate
 
-        var errorDescription: String? {
+        package var errorDescription: String? {
             switch self {
             case .empty: "Enter a name for the template."
             case .tooLong: "Use at most \(ProtocolTemplateName.maxLength) characters."
@@ -31,7 +31,7 @@ enum ProtocolTemplateName {
     }
 
     /// `raw` trimmed, when it can name a new template beside `existing`.
-    static func validate(_ raw: String, existing: [String]) throws -> String {
+    package static func validate(_ raw: String, existing: [String]) throws -> String {
         let name = stem(raw)
         if name.isEmpty { throw Refusal.empty }
         if name.count > maxLength { throw Refusal.tooLong }
@@ -43,7 +43,7 @@ enum ProtocolTemplateName {
 
     /// `raw` trimmed and without a trailing ".md" in any case, which the
     /// store adds itself: typing "Board.md" names the file "Board.md".
-    static func stem(_ raw: String) -> String {
+    package static func stem(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.lowercased().hasSuffix(".md") else { return trimmed }
         return String(trimmed.dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -59,18 +59,18 @@ enum ProtocolTemplateName {
 /// The templates folder: every `*.md` file directly inside it is a template
 /// named after the file. Every call reads the folder anew, so files added,
 /// renamed or removed in Finder show up without a restart.
-struct ProtocolTemplateStore {
-    let directory: URL
+package struct ProtocolTemplateStore {
+    package let directory: URL
     /// Reads a template file's text; a test passes one that records where it
     /// ran.
     private let readText: @Sendable (URL) -> String?
 
-    init(directory: URL, readText: @escaping @Sendable (URL) -> String? = { try? String(contentsOf: $0, encoding: .utf8) }) {
+    package init(directory: URL, readText: @escaping @Sendable (URL) -> String? = { try? String(contentsOf: $0, encoding: .utf8) }) {
         self.directory = directory
         self.readText = readText
     }
 
-    static let production = Self(directory: AppPaths.protocolTemplatesDir)
+    package static let production = Self(directory: AppPaths.protocolTemplatesDir)
 
     private static let fileExtension = "md"
 
@@ -84,7 +84,7 @@ struct ProtocolTemplateStore {
 
     /// Template names, in Finder's order. Hidden files, other extensions and
     /// folders are not templates.
-    func names() -> [String] {
+    package func names() -> [String] {
         // A name once, also when a case-sensitive volume holds it in two
         // spellings of the extension ("Board.md" and "Board.MD"): they show
         // as one row, and which of the two files `fileURL(named:)` reaches,
@@ -98,7 +98,7 @@ struct ProtocolTemplateStore {
     /// Where the template called `name` lives: its file as the folder spells
     /// it, or `<name>.md` for one that does not exist yet. The listing decides,
     /// not the path, so "Board.MD" is reached on a case-sensitive volume too.
-    func fileURL(named name: String) -> URL {
+    package func fileURL(named name: String) -> URL {
         templateFiles().first { $0.deletingPathExtension().lastPathComponent == name }
             ?? directory.appendingPathComponent(name).appendingPathExtension(Self.fileExtension)
     }
@@ -118,7 +118,7 @@ struct ProtocolTemplateStore {
 
     /// The built-in prompt, or the file's UTF-8 text. Nil for a file that is
     /// missing, unreadable or blank.
-    func text(for id: ProtocolTemplateID) -> String? {
+    package func text(for id: ProtocolTemplateID) -> String? {
         guard case let .file(name) = id else { return ProtocolGenerator.protocolPrompt }
         guard let url = existingFile(named: name),
               let text = readText(url),
@@ -149,14 +149,14 @@ struct ProtocolTemplateStore {
     /// Matched by /v1 clients and persisted jobs; keep the text stable. It
     /// carries the template's name, so a client can match only the text
     /// around it.
-    static func fallbackWarning(for id: ProtocolTemplateID) -> String {
+    package static func fallbackWarning(for id: ProtocolTemplateID) -> String {
         "Meeting notes template \"\(id.storedValue)\" was not found or is empty, so the built-in template was used"
     }
 
     /// The instructions a run sends for a template, and the warning to add to
     /// the job when the template fell back. The one place a job's choice
     /// becomes what the provider is asked.
-    func instructions(for id: ProtocolTemplateID) -> (instructions: ProtocolInstructions, warning: String?) {
+    package func instructions(for id: ProtocolTemplateID) -> (instructions: ProtocolInstructions, warning: String?) {
         let resolution = resolve(id)
         return (ProtocolInstructions(template: resolution.text), resolution.warning)
     }
@@ -165,7 +165,7 @@ struct ProtocolTemplateStore {
     /// holding the built-in text, and returns its file. Never overwrites a file
     /// that appeared since the folder was listed.
     @discardableResult
-    func create(name raw: String) throws -> URL {
+    package func create(name raw: String) throws -> URL {
         let name = try ProtocolTemplateName.validate(raw, existing: names())
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = fileURL(named: name)
@@ -175,7 +175,7 @@ struct ProtocolTemplateStore {
 
     /// Moves a template's file to the Trash. `trashItem` is a parameter so a
     /// test never touches the real Trash.
-    func trash(
+    package func trash(
         name: String,
         trashItem: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) },
     ) throws {
@@ -209,7 +209,7 @@ struct ProtocolTemplateStore {
 /// their UserDefaults: whichever build runs first copies the prompt, and each
 /// build adopts the default the marker names once. The legacy file is never
 /// modified or deleted, since an older build still reads it.
-enum ProtocolTemplateMigration {
+package enum ProtocolTemplateMigration {
     /// Hidden, so the store never lists it. Holds the migrated template's name,
     /// empty when there was nothing to copy.
     static let markerFilename = ".legacy-prompt-migrated"
@@ -219,7 +219,7 @@ enum ProtocolTemplateMigration {
     /// Runs on every launch, before `AppSettings` reads the default. Never
     /// throws: a failure is logged, leaves the default at the built-in for this
     /// launch, and the next launch tries again.
-    static func run(defaults: UserDefaults, legacyPrompt: URL, store: ProtocolTemplateStore) {
+    package static func run(defaults: UserDefaults, legacyPrompt: URL, store: ProtocolTemplateStore) {
         let marker = store.directory.appendingPathComponent(markerFilename)
         if !FileManager.default.fileExists(atPath: marker.path) {
             do {

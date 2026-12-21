@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import ProtocolGen
 import SwiftUI
 
 /// Notion database export configuration. Split out of `OutputSettingsView`

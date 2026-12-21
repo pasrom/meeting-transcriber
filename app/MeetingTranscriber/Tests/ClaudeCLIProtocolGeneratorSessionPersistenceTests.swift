@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import ProtocolGen
     import XCTest
 
     /// The meeting must not end up in the Claude CLI's session store: a

@@ -1,6 +1,7 @@
 // swiftlint:disable file_length
 import Foundation
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 // swiftlint:disable:next type_body_length

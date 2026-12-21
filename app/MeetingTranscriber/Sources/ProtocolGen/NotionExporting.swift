@@ -1,13 +1,13 @@
 import Foundation
 
 /// Result of a meeting export to Notion.
-struct NotionPageResult: Sendable, Equatable {
-    let pageID: String
-    let url: String?
+package struct NotionPageResult: Sendable, Equatable {
+    package let pageID: String
+    package let url: String?
     /// Optional values the target database could not accept because it has no
     /// recognized column for them. Never silently dropped: the job warning
     /// names them.
-    let omittedProperties: [String]
+    package let omittedProperties: [String]
     /// True when an earlier export of this job already created the page and
     /// this run updated its properties instead of creating another page.
     let updatedExistingPage: Bool
@@ -25,7 +25,7 @@ struct NotionPageResult: Sendable, Equatable {
 }
 
 /// Abstract interface for exporting meeting minutes to Notion.
-protocol NotionExporting: Sendable {
+package protocol NotionExporting: Sendable {
     /// Exports one meeting.
     ///
     /// `existingPageID` is the page a previous attempt created for this job.

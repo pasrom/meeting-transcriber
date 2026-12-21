@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// The meeting title a job takes from its notes, whatever template made them:

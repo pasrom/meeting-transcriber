@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import ProtocolGen
     import XCTest
 
     /// Sourcing a failed run's diagnostic message from the stream-json

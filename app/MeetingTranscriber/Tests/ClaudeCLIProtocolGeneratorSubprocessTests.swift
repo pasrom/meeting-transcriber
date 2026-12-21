@@ -2,6 +2,7 @@
 
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import ProtocolGen
     import XCTest
 
     /// A CLI run has to end however the CLI misbehaves: at its time limit

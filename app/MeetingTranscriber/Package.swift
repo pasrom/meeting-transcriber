@@ -103,11 +103,26 @@ let package = Package(
                 .enableUpcomingFeature("ExistentialAny"),
             ]
         ),
+        // Meeting-notes generation (Claude CLI, OpenAI-compatible), its
+        // templates and the Notion export, cut out the same way so the
+        // compiler enforces that it uses no layer but Core. Same Swift
+        // settings as the app target.
+        .target(
+            name: "ProtocolGen",
+            dependencies: ["Core"],
+            path: "Sources/ProtocolGen",
+            swiftSettings: [
+                .treatAllWarnings(as: .error),
+                typeCheckGate,
+                .enableUpcomingFeature("ExistentialAny"),
+            ]
+        ),
         .executableTarget(
             name: "MeetingTranscriber",
             dependencies: [
                 "Core",
                 "Detection",
+                "ProtocolGen",
                 .product(name: "WhisperKit", package: "WhisperKit"),
                 .product(name: "FluidAudio", package: "FluidAudio"),
                 .product(name: "AudioTapLib", package: "audiotap"),
@@ -119,7 +134,7 @@ let package = Package(
             // AppIcon.appiconset and turns them into AppIcon.icns with
             // `iconutil -c icns`. Excluding it silences "unhandled file" warnings
             // without changing the runtime bundle.
-            exclude: ["Info.plist", "Assets.xcassets", "Core", "Detection"],
+            exclude: ["Info.plist", "Assets.xcassets", "Core", "Detection", "ProtocolGen"],
             // Treat any new compiler warning as a build failure so deprecations
             // and concurrency hints are caught at PR time, not on a future
             // dependency bump. Scoped to our targets only — does not propagate
@@ -144,6 +159,7 @@ let package = Package(
                 "MeetingTranscriber",
                 "Core",
                 "Detection",
+                "ProtocolGen",
                 "ViewInspector",
                 .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
             ],

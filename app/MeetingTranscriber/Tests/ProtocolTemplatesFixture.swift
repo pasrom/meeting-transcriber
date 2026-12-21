@@ -1,6 +1,7 @@
 @testable import Core
 import Foundation
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// A templates folder in a temp directory, settings over a throwaway defaults

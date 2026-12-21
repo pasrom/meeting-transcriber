@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// Where and when the pipeline holds security-scoped access to the output folder.

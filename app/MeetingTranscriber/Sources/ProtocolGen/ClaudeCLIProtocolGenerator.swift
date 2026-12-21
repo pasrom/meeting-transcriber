@@ -8,7 +8,7 @@ import Core
     private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "ClaudeCLIProtocolGenerator")
 
     /// Claude CLI implementation that generates protocols via subprocess.
-    struct ClaudeCLIProtocolGenerator: ProtocolGenerating {
+    package struct ClaudeCLIProtocolGenerator: ProtocolGenerating {
         let claudeBin: String
         let language: String
 
@@ -41,7 +41,7 @@ import Core
         /// (`helpProbeTimeoutSeconds` in production).
         let helpProbeTimeout: TimeInterval
 
-        init(
+        package init(
             claudeBin: String,
             language: String,
             anthropicAPIKey: String? = nil,
@@ -73,7 +73,7 @@ import Core
 
         // MARK: - ProtocolGenerating
 
-        func generate(
+        package func generate(
             transcript: String,
             title: String?,
             diarized: Bool,
@@ -350,7 +350,7 @@ import Core
 
         /// Scan known install locations for executables starting with "claude".
         /// Always includes "claude" as a fallback even if not found.
-        static func availableClaudeBinaries() -> [String] {
+        package static func availableClaudeBinaries() -> [String] {
             let fm = FileManager.default
             var names = Set<String>()
 

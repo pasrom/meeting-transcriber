@@ -218,19 +218,19 @@ struct NotionDatabasePatchRequest: Encodable {
     }
 }
 
-struct NotionDatabaseSchemaStatus: Equatable, Sendable {
-    let databaseID: String
-    let title: String
+package struct NotionDatabaseSchemaStatus: Equatable, Sendable {
+    package let databaseID: String
+    package let title: String
     let titleColumnName: String
     let dateColumnName: String?
     let tagsColumnName: String?
     let hasTags: Bool
     let hasDate: Bool
-    let missingColumns: [String]
+    package let missingColumns: [String]
 
     /// True when every optional column is present. A database with only a
     /// title is still exportable; this only drives the Settings hint.
-    var hasAllOptionalColumns: Bool {
+    package var hasAllOptionalColumns: Bool {
         missingColumns.isEmpty
     }
 
@@ -308,14 +308,19 @@ struct NotionSearchResponse: Decodable {
     }
 }
 
-struct NotionDatabaseItem: Identifiable, Hashable, Sendable {
-    let id: String
-    let title: String
+package struct NotionDatabaseItem: Identifiable, Hashable, Sendable {
+    package let id: String
+    package let title: String
+
+    package init(id: String, title: String) {
+        self.id = id
+        self.title = title
+    }
 }
 
-struct NotionPageItem: Identifiable, Hashable, Sendable {
-    let id: String
-    let title: String
+package struct NotionPageItem: Identifiable, Hashable, Sendable {
+    package let id: String
+    package let title: String
 }
 
 // MARK: - Notion Page Models

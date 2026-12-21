@@ -2,7 +2,7 @@ import Foundation
 
 /// Failures of the Notion client, with the fixed cause text shown in a job warning
 /// (never Notion's response text, which can quote meeting content back).
-enum NotionClientError: LocalizedError, Equatable {
+package enum NotionClientError: LocalizedError, Equatable {
     case invalidID(String)
     case missingDatabaseID
     case missingTitleProperty
@@ -10,14 +10,14 @@ enum NotionClientError: LocalizedError, Equatable {
     case invalidResponse
     case httpError(statusCode: Int, code: String? = nil, message: String)
 
-    var httpStatusCode: Int? {
+    package var httpStatusCode: Int? {
         guard case let .httpError(status, _, _) = self else { return nil }
         return status
     }
 
     /// A short cause for the job warning. Fixed categories rather than the
     /// response text, which can quote meeting content back.
-    static func exportFailureReason(for error: any Error) -> String {
+    package static func exportFailureReason(for error: any Error) -> String {
         switch error {
         case let error as Self:
             error.exportFailureReason
@@ -68,7 +68,7 @@ enum NotionClientError: LocalizedError, Equatable {
         }
     }
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case let .invalidID(msg):
             msg

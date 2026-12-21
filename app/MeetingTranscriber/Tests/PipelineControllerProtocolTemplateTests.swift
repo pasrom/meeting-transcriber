@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// How the queue a `PipelineController` builds gets its meeting-notes

@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// The AI meeting title in a protocol heading and the file name slug built from it.

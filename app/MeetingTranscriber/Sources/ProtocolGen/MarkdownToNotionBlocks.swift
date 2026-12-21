@@ -1,7 +1,7 @@
 import Foundation
 
 /// Converts markdown strings into Notion block structures for API export.
-enum MarkdownToNotionBlocks {
+package enum MarkdownToNotionBlocks {
     /// Notion's limit for one rich text item, counted here in UTF-16 units.
     private static let maxTextLength = NotionRequestBatches.maxTextUnits
     private static let maxRichTextElements = NotionRequestBatches.maxArrayCount
@@ -15,7 +15,7 @@ enum MarkdownToNotionBlocks {
     /// Whether the Markdown has the heading that `convert` turns into the transcript toggle.
     /// A saved protocol carries its transcript under it, so a missing heading means the
     /// transcript cannot be recreated from that text.
-    static func hasFullTranscriptHeading(in markdown: String) -> Bool {
+    package static func hasFullTranscriptHeading(in markdown: String) -> Bool {
         lines(of: markdown)
             .contains { isFullTranscriptHeading($0.trimmingCharacters(in: .whitespaces)) }
     }

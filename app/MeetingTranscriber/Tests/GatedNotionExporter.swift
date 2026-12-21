@@ -1,5 +1,6 @@
 import Foundation
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 
 /// Holds every export open until the test releases it, and does not notice
 /// being cancelled: the stand-in for a Notion that never answers.

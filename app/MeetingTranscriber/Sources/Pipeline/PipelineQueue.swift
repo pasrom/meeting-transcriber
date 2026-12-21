@@ -3,6 +3,7 @@ import Core
 // swiftlint:disable file_length
 import Foundation
 import os.log
+import ProtocolGen
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "PipelineQueue")
 

@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// The New Template window's state and writes, on `ProtocolTemplatesModel`: what

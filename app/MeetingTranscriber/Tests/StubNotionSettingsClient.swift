@@ -1,5 +1,6 @@
 import Foundation
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 
 @MainActor
 final class StubNotionSettingsClient: NotionSettingsClient {

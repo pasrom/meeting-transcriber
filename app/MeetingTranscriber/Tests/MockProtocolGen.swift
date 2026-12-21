@@ -1,5 +1,6 @@
 import Foundation
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 
 /// Mock protocol generator that captures the transcript instead of calling Claude CLI.
 class MockProtocolGen: ProtocolGenerating {
