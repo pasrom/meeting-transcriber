@@ -5,6 +5,8 @@ package extension SettingID {
         switch self {
         case .watchCustomApps: "Add another app to watch"
 
+        case .askBeforeRecordingApps: "Apps that ask before recording"
+
         case .consentDeniedApps: "Apps never to record"
 
         case .microphone: "Recording microphone"

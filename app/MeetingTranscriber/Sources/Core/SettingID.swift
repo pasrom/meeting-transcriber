@@ -34,6 +34,7 @@ package enum SettingID: CaseIterable {
     case watchSlack
     case watchDiscord
     case watchCustomApps
+    case askBeforeRecordingApps
     case watchBrowserMeetings
     case consentDeniedApps
     case pollInterval

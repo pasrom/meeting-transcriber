@@ -18,6 +18,7 @@ package extension SettingRequirement {
         case .captionOverlay: Self.needs(.captionOverlay, "on")
         case .recordingStorageLimit: Self.needs(.recordingStorageLimit, "on")
         case .leftoverWhisperKitModels, .deniedApps: nil
+        case .watchedNativeApp: SettingRemedy(setting: .watchTeams, text: "Needs an app in \(SettingsSection.appsToWatch.title)")
         case .diarization: Self.needs(.diarization, "on")
         case let .diarizer(mode): Self.needs(.diarizer, mode.label)
         case .notionExport: Self.needs(.notionExport, "on")
@@ -70,6 +71,7 @@ package struct SettingConditions {
         case .leftoverWhisperKitModels: hasLeftoverWhisperKitModels
         case .diarization: settings.diarize
         case let .diarizer(mode): settings.diarizerMode == mode
+        case .watchedNativeApp: settings.watchesNativeApps
         case .deniedApps: !settings.consentDeniedApps.isEmpty
         case .notionExport: settings.notionExportEnabled
         case .notionConnection: isNotionConnected()
