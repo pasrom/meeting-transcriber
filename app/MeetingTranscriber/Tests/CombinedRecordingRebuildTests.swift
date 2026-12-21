@@ -1,6 +1,7 @@
 @testable import Audio
 import AudioTapLib
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Whether the mix `DualSourceRecorder.buildRecording` writes can be rebuilt

@@ -2,6 +2,7 @@ import AudioTapLib
 import AVFoundation
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// The microphone permission probe under a deadline (issue #778): the

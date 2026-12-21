@@ -1,6 +1,7 @@
 import AppKit
 @testable import MeetingTranscriber
 import Observation
+@testable import Pipeline
 import XCTest
 
 @MainActor

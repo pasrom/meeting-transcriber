@@ -2,7 +2,7 @@ import Core
 import Foundation
 
 /// The value types a compaction run is described by, beside the class.
-extension RecordingCompaction {
+package extension RecordingCompaction {
     /// What one run needs from the queue, or the controller, that asks for it.
     struct Context {
         /// Standardized paths a job that is not finished holds, read at
@@ -19,6 +19,20 @@ extension RecordingCompaction {
         /// length; nil when the caller holds none (a folder that needs none).
         let scopeRoot: URL?
         let securityScope: SecurityScopeAccess
+
+        package init(
+            excludedPaths: @escaping () -> Set<String>,
+            repointJobAudio: @escaping (_ jobID: UUID, _ from: URL, _ to: URL?) -> Void,
+            outputRoot: URL,
+            scopeRoot: URL?,
+            securityScope: SecurityScopeAccess,
+        ) {
+            self.excludedPaths = excludedPaths
+            self.repointJobAudio = repointJobAudio
+            self.outputRoot = outputRoot
+            self.scopeRoot = scopeRoot
+            self.securityScope = securityScope
+        }
     }
 
     /// Where the run the user asked for is, for Settings: the rows show

@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// The controller half of `/v1/record`: idempotent microphone start/stop, and

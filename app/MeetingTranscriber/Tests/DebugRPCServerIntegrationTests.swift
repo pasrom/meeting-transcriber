@@ -4,6 +4,7 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
     import Network
+    @testable import Pipeline
     @testable import SpeechProcessing
     import XCTest
 

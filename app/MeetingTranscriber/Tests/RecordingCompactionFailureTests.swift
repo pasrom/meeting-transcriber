@@ -1,6 +1,7 @@
 @testable import Core
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// The compactor when something stands in its way: a taken name, a failed

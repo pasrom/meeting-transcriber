@@ -1,5 +1,6 @@
 #if !APPSTORE
     import Foundation
+    import Pipeline
 
     /// What the `/v1` meeting-notes routes do, wired to `PipelineQueue` in
     /// `AppState.buildDebugRPCServer`. The defaults refuse, so a server built

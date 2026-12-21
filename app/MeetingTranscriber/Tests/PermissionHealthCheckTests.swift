@@ -1,5 +1,6 @@
 import AVFoundation
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 final class PermissionHealthCheckTests: XCTestCase {

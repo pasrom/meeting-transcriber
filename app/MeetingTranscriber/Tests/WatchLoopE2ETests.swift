@@ -3,6 +3,7 @@ import AVFoundation
 @testable import Core
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import Pipeline
 @testable import SpeechProcessing
 import XCTest
 

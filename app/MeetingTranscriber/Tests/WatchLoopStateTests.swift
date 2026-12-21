@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import Core
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Coverage for the `WatchLoopState` snapshot value type and the

@@ -3,6 +3,7 @@ import Core
 #if !APPSTORE
     import Foundation
     import os.log
+    import Pipeline
 
     private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "DebugRPCServer")
 

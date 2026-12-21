@@ -11,26 +11,26 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "WatchLo
 /// Orchestrates: meeting detection → recording → enqueue to PipelineQueue.
 @MainActor
 @Observable
-class WatchLoop {
-    enum State: String {
+package class WatchLoop {
+    package enum State: String {
         case idle
         case watching
         case recording
         case error
     }
 
-    private(set) var state: State = .idle
-    private(set) var currentMeeting: DetectedMeeting?
-    private(set) var lastError: String?
-    private(set) var detail: String = ""
+    package private(set) var state: State = .idle
+    package private(set) var currentMeeting: DetectedMeeting?
+    package private(set) var lastError: String?
+    package private(set) var detail: String = ""
 
     // Manual recording
-    private(set) var manualRecordingInfo: ManualRecordingInfo?
+    package private(set) var manualRecordingInfo: ManualRecordingInfo?
     /// Exposed for read-only access — AppState's per-channel level monitor polls
     /// `appLevelDBFS` / `micLevelDBFS` here at ~10 Hz to drive the asymmetric-silence
     /// indicator. Setter stays private so the recording lifecycle flows through
     /// this class only.
-    private(set) var activeRecorder: (any RecordingProvider)? {
+    package private(set) var activeRecorder: (any RecordingProvider)? {
         didSet {
             isMicMuted = activeRecorder?.isMicMuted ?? false
             canMuteMic = activeRecorder?.canMuteMic ?? false
@@ -39,26 +39,26 @@ class WatchLoop {
     }
 
     /// Mirrors of the recorder's state, which is not observable, reset by the `didSet`.
-    var isMicMuted = false
-    private(set) var canMuteMic = false
-    var onMicMuteAvailabilityChange: (() -> Void)?
+    package internal(set) var isMicMuted = false
+    package private(set) var canMuteMic = false
+    package var onMicMuteAvailabilityChange: (() -> Void)?
     /// Called by `stopAndEnqueue` once the recorder's stop returned or threw;
     /// the level poll no longer sees that recorder by then.
-    var onRecorderStopped: ((any RecordingProvider) -> Void)?
+    package var onRecorderStopped: ((any RecordingProvider) -> Void)?
     /// The call whose recording the loop itself ended while muted; see `WatchLoop+MicMute.swift`.
     var mutedCallToContinue: MutedCall?
 
     private var manualRecordingTask: Task<Void, Never>?
 
-    var isManualRecording: Bool {
+    package var isManualRecording: Bool {
         manualRecordingInfo != nil
     }
 
     // Dependencies
     let detector: any MeetingDetecting
     let recorderFactory: @MainActor () async -> any RecordingProvider
-    var pipelineQueue: PipelineQueue?
-    var permissionChecker: () async -> HealthCheckResult = { await PermissionHealthCheck.runLive() }
+    package var pipelineQueue: PipelineQueue?
+    package var permissionChecker: () async -> HealthCheckResult = { await PermissionHealthCheck.runLive() }
 
     // Settings
     let pollInterval: TimeInterval
@@ -114,7 +114,7 @@ class WatchLoop {
     /// this is what keeps a second prompt from going out on every poll while
     /// the first one waits. Internal (not `private(set)`) because
     /// `WatchLoop+Consent.swift` owns the transitions.
-    var pendingConsentApp: String?
+    package internal(set) var pendingConsentApp: String?
 
     /// A meeting the user approved, waiting for the loop to pick it up.
     /// Recordings start in the loop and nowhere else, so an answer arriving
@@ -143,9 +143,9 @@ class WatchLoop {
     private var manualStop: Task<Void, Never>?
 
     /// Hook called when state changes (for UI updates, notifications, etc.)
-    var onStateChange: ((State, State, PhaseChangeCause) -> Void)?
+    package var onStateChange: ((State, State, PhaseChangeCause) -> Void)?
 
-    init(
+    package init(
         detector: any MeetingDetecting = WatchLoop.defaultDetector(),
         recorderFactory: @MainActor @escaping () async -> any RecordingProvider = { DualSourceRecorder() },
         pipelineQueue: PipelineQueue? = nil,
@@ -201,7 +201,7 @@ class WatchLoop {
 
     // MARK: - Start / Stop
 
-    func start() {
+    package func start() {
         guard watchTask == nil else { return }
 
         mutedCallToContinue = nil
@@ -213,7 +213,7 @@ class WatchLoop {
         }
     }
 
-    func stop() {
+    package func stop() {
         watchTask?.cancel()
         watchTask = nil
         // Answer a parked prompt before the state goes idle: a question that
@@ -233,14 +233,14 @@ class WatchLoop {
     /// recording, or about to), a manual recording is running, or a recording
     /// that stopped is still being mixed and enqueued, also after `stop()`
     /// (and also one of another loop that shares `unfinishedWork`).
-    var hasWorkBeforeQuit: Bool {
+    package var hasWorkBeforeQuit: Bool {
         activeRecorder != nil || !unfinishedWork.isEmpty
     }
 
     /// Set by `finishForQuit`: a manual start still waiting for its recorder
     /// gives up instead of recording into the exit, and a stop that recorded
     /// nothing is not reported as a failure.
-    var finishingForQuit = false
+    package var finishingForQuit = false
 
     /// Stop for a quit, returning once whatever was recording has been
     /// enqueued (or written record-only). `stop()` is not enough: it drops a
@@ -250,7 +250,7 @@ class WatchLoop {
     /// runs (see `TerminationFlush.recordingBudget` for what it does not
     /// bound). A mix the exit cuts off is re-mixed by the next launch's crash
     /// recovery, without the title, app and participants.
-    func finishForQuit() async {
+    package func finishForQuit() async {
         finishingForQuit = true
         await stopManualRecording()
         stop()
@@ -261,7 +261,7 @@ class WatchLoop {
 
     /// `title` is what the user typed; with nothing typed the recording is
     /// named after the app, a name the app chose rather than the meeting's.
-    func startManualRecording(pid: pid_t, appName: String, title: String) async throws {
+    package func startManualRecording(pid: pid_t, appName: String, title: String) async throws {
         let typed = !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         try await startManualRecording(
             source: .forApp(pid: pid, noMic: noMic()),
@@ -278,7 +278,7 @@ class WatchLoop {
     /// this into a recording of nothing. Keeping the entry point out of reach
     /// while it is set is the menu's job, not this one's — a caller that got
     /// here asked for the microphone by name.
-    func startMicrophoneRecording() async throws {
+    package func startMicrophoneRecording() async throws {
         try await startManualRecording(
             source: .micOnly,
             appName: ManualRecordingInfo.microphoneAppName,
@@ -342,7 +342,7 @@ class WatchLoop {
     /// recording stays `.recording` until then. The stop runs in a task of
     /// its own, so a caller that is cancelled or stops waiting does not cut
     /// it short, and a quit that comes meanwhile waits for it.
-    func stopManualRecording() async {
+    package func stopManualRecording() async {
         if let (recorder, info) = takeManualRecording() {
             manualStop = unfinishedWork.track { [weak self] in
                 guard let self else { return }

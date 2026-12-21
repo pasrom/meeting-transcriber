@@ -1,3 +1,5 @@
+import Pipeline
+
 // The pipeline side of a quit (see `TerminationFlush`): whether a snapshot
 // write is still owed, and waiting for it.
 extension PipelineController {

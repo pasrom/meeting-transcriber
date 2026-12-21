@@ -18,16 +18,16 @@ import Observation
 /// action writes to, which is what `SpeakerNamingRowWritesTests` asserts on.
 @Observable
 @MainActor
-final class SpeakerNamingRowState {
+package final class SpeakerNamingRowState {
     /// What each row's name field holds, keyed by speaker label.
-    var names: [String: String]
+    package var names: [String: String]
     /// Labels of the rows showing the full known-names list instead of the
     /// top-N ranked subset.
-    var knownExpanded: Set<String> = []
+    package var knownExpanded: Set<String> = []
     /// The speaker range the Re-run will ask for, as the two re-run menus set it.
-    var rerunRange: SpeakerCountRange
+    package var rerunRange: SpeakerCountRange
 
-    init(names: [String: String], rerunRange: SpeakerCountRange) {
+    package init(names: [String: String], rerunRange: SpeakerCountRange) {
         self.names = names
         self.rerunRange = rerunRange
     }
@@ -44,7 +44,7 @@ final class SpeakerNamingRowState {
     /// collapsed rather than carried over: the next presentation's known-names
     /// list is a different list, so a row left expanded would be expanded
     /// against names the user never chose to see.
-    func reset(names: [String: String], rerunRange: SpeakerCountRange) {
+    package func reset(names: [String: String], rerunRange: SpeakerCountRange) {
         self.names = names
         knownExpanded.removeAll()
         self.rerunRange = rerunRange

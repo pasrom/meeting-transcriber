@@ -1,4 +1,5 @@
 import AppKit
+import Pipeline
 import SwiftUI
 
 /// Surfaces average per-stage processing durations from `stage_timing.jsonl` so

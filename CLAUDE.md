@@ -9,10 +9,10 @@ app/MeetingTranscriber/    # Swift macOS menu-bar app (SPM)
                            #   ViewInspector + SnapshotTesting test deps
   Sources/                 # One folder per layer: Core, Audio, SpeechProcessing,
                            #   Detection, ProtocolGen, Pipeline, Automation, App. All but the
-                           #   last three are library targets of their own (what other
+                           #   last two are library targets of their own (what other
                            #   layers use from them is `package`); the rest is the app target. A
                            #   file may use only the layers below its own; the compiler enforces
-                           #   it for those five, scripts/ci/layering-check in CI for all (graph
+                           #   it for those six, scripts/ci/layering-check in CI for all (graph
                            #   and placement: docs/architecture-macos.md, Source layout).
                            #   @main app shell + AppState composition root wiring the concern
                            #   controllers (engines, watching, pipeline, permissions, channel

@@ -4,14 +4,14 @@ import Foundation
 /// moved, says when a job finished with its outputs written, and runs the
 /// cleaner with the paths its unfinished jobs hold. Every call is a no-op on a
 /// queue built without a `RecordingRetention`.
-extension PipelineQueue {
+package extension PipelineQueue {
     /// Record the tracks stage 3 moved, as `persistAudioToOutput` reports
     /// them: never an import, a file already in the output folder or a failed
     /// move. Called right after the move, not at `.done`: a run restored after
     /// a quit finds its audio already in the output folder, reads it as
     /// "already at destination" and moves nothing, so an entry left for the
     /// end would never be written for it.
-    func registerRelocatedAudio(jobID: UUID, moved: [URL], root: URL) {
+    internal func registerRelocatedAudio(jobID: UUID, moved: [URL], root: URL) {
         guard let recordingRetention,
               let job = jobs.first(where: { $0.id == jobID }) else { return }
         recordingRetention.registry.register(
@@ -28,7 +28,7 @@ extension PipelineQueue {
     /// that could not write the names and a restore that lost the naming data
     /// all reach too. Before the job is done the cleaner still keeps the
     /// recording, since the job holds its tracks.
-    func markOutputWritten(jobID: UUID, output: URL?) {
+    internal func markOutputWritten(jobID: UUID, output: URL?) {
         // Named is not written: the file has to be there, with content.
         guard let recordingRetention, let output, RecordingRetentionPolicy.isWrittenFile(output) else { return }
         recordingRetention.registry.markEligible(jobID: jobID, output: output, at: Date())
@@ -60,7 +60,7 @@ extension PipelineQueue {
     /// tracks), and it can stay in memory for a while (a held export or notes
     /// retry); a later notes retry with an AI-title rename moves what the job
     /// names, so the job has to name the files that exist.
-    func repointFinishedJobAudio(jobID: UUID, from: URL, to: URL?) {
+    internal func repointFinishedJobAudio(jobID: UUID, from: URL, to: URL?) {
         guard let job = jobs.first(where: { $0.id == jobID }) else { return }
         let key = RecordingRetentionPolicy.pathKey(from)
         func moved(_ url: URL?) -> URL? {

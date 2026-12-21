@@ -2,6 +2,7 @@
 import AVFoundation
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// The FLAC copy of a kept track: it must decode to exactly the samples of

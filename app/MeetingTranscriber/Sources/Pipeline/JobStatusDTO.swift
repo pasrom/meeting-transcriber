@@ -5,11 +5,11 @@ import SpeechProcessing
 /// finished job already reaped from the queue. Served by `GET /v1/jobs/<id>` and
 /// persisted in `TerminalJobStore` (the wire shape and the stored shape are the
 /// same; if they ever need to diverge, split then).
-struct JobStatusDTO: Codable, Equatable {
+package struct JobStatusDTO: Codable, Equatable {
     let jobID: String
-    let state: JobState
+    package let state: JobState
     let meetingTitle: String
-    let transcriptPath: String?
+    package let transcriptPath: String?
     let protocolPath: String?
     /// Absent when no export was attempted, including export switched on but
     /// not configured, which the job's warnings explain.
@@ -48,7 +48,7 @@ struct JobStatusDTO: Codable, Equatable {
 
 /// Where a job's protocol was exported. Destination-neutral on the wire so a
 /// second destination is not a breaking change to `/v1`.
-struct JobExportDTO: Codable, Equatable {
+package struct JobExportDTO: Codable, Equatable {
     let destination: String
     let status: String
     /// Present as soon as the page exists, so a partial export can be retried.
@@ -63,7 +63,7 @@ struct JobExportDTO: Codable, Equatable {
         self.url = url
     }
 
-    init?(job: PipelineJob) {
+    package init?(job: PipelineJob) {
         guard let status = job.notionExportStatus else { return nil }
         self.init(
             status: status.rawValue,
@@ -77,7 +77,7 @@ struct JobExportDTO: Codable, Equatable {
     }
 }
 
-extension JobStatusDTO {
+package extension JobStatusDTO {
     /// Map a live pipeline job to its status shape (URL paths flattened to
     /// strings). Single source of the job→status mapping, shared by the live
     /// `GET /v1/jobs/<id>` lookup and the terminal-record persistence.

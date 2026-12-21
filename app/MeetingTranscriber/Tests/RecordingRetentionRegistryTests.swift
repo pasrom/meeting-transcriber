@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// The registry of relocated recordings on its own: what registering,

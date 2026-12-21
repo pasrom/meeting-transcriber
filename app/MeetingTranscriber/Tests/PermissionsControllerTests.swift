@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Unit tests for `PermissionsController` — the first concern-specific

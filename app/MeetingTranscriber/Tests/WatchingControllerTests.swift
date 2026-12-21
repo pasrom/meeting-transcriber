@@ -1,5 +1,6 @@
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Unit tests for `WatchingController` exercised on a bare controller (no full

@@ -1,5 +1,6 @@
 import Foundation
 @testable import MeetingTranscriber
+@testable import Pipeline
 @testable import ProtocolGen
 
 /// A `PipelineController.QueueEnvironment` confined to one directory.

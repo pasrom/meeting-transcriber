@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// The per-slug naming sidecars `removeNamingData` owns, as a fixture any suite

@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 // Doubles shared by the quit tests and the stop tests.

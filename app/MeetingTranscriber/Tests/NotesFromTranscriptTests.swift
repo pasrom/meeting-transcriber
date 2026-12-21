@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import Pipeline
 @testable import ProtocolGen
 @testable import SpeechProcessing
 import ViewInspector

@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import Pipeline
     import XCTest
 
     /// The `/v1/record` status projection: which recording it calls its own,

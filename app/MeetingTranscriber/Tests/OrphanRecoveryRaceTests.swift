@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Orphan recovery scans staging off the main actor and only then adds jobs.

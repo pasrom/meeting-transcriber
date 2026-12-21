@@ -1,6 +1,7 @@
 @testable import Core
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// A mic mute across the recording boundaries the watch loop draws by itself.

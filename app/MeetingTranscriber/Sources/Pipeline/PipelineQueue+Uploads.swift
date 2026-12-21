@@ -50,7 +50,7 @@ extension PipelineQueue {
     /// for speaker names reads only the sidecars stage 3 wrote, and a finished
     /// or failed one reads nothing; every earlier state may still run the
     /// audio through the pipeline.
-    static func stillReadsSourceAudio(_ state: JobState) -> Bool {
+    package static func stillReadsSourceAudio(_ state: JobState) -> Bool {
         !state.isTerminal && state != .speakerNamingPending
     }
 

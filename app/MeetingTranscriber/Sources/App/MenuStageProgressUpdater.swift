@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Pipeline
 
 /// Update progress on the existing native menu item. Rebuilding SwiftUI menu
 /// content on elapsed-time ticks or stage changes displaces Cancel's highlight.

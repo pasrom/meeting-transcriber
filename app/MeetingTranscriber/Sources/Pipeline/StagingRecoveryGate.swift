@@ -24,7 +24,7 @@ import Core
 import Foundation
 import os.log
 
-enum StagingRecoveryGate {
+package enum StagingRecoveryGate {
     private static let queue = DispatchQueue(label: "com.meetingtranscriber.staging-recovery", qos: .utility)
 
     /// The staging recovery production runs on each queue build: create the
@@ -38,7 +38,7 @@ enum StagingRecoveryGate {
     /// mix too, and the orphan scan would never queue it. Inside the gate, so
     /// an overlapping recovery cannot re-mix between this one's check for a
     /// ledger and its listing of the folder.
-    static func recover(
+    package static func recover(
         in staging: URL,
         seeding ledger: ProcessedRecordingsLedger,
         requestedAt: Date = Date(),

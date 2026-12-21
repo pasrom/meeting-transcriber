@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// The staging recovery repairs WAV headers, re-mixes crashed recordings and

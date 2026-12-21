@@ -26,9 +26,9 @@ import AppKit
 /// ignores the flags we want. SwiftUI's naming window ships with
 /// `.fullScreenNone`, which would defeat `.fullScreenAuxiliary` if left set.
 /// Unrelated flags are preserved.
-enum NamingWindowPolicy {
+package enum NamingWindowPolicy {
     @MainActor
-    static func apply(to window: NSWindow) {
+    package static func apply(to window: NSWindow) {
         window.hidesOnDeactivate = false
         window.level = .floating
         var behavior = window.collectionBehavior

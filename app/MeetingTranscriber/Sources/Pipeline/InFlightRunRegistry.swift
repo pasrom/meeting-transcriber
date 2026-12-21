@@ -45,7 +45,7 @@ enum RunClaim: Equatable {
 /// launch legitimately starts with none. Two instances of the app running
 /// against the same data directory are therefore not covered by this at all.
 @MainActor
-final class InFlightRunRegistry {
+package final class InFlightRunRegistry {
     static let shared = InFlightRunRegistry()
 
     /// Claimed job IDs, each mapped to the audio path claimed with it. Jobs

@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// "Keep combined recording" off: after a two-track job is done, the

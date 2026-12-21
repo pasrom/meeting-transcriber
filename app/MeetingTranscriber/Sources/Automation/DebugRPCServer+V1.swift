@@ -1,5 +1,6 @@
 #if !APPSTORE
     import Foundation
+    import Pipeline
 
     /// Response-only envelope for the `/v1` job-status endpoints: the persisted
     /// `JobStatusDTO` plus an optional inline `transcript`, flattened onto the

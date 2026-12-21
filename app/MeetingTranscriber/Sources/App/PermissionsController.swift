@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import Observation
+import Pipeline
 import UserNotifications
 
 // MARK: - PermissionsController

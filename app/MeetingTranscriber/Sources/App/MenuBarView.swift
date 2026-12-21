@@ -1,5 +1,6 @@
 import Audio
 import Core
+import Pipeline
 import SwiftUI
 
 struct MenuBarView: View {

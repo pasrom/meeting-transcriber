@@ -2,6 +2,7 @@
 @testable import Core
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// The storage limit's size pass over a recording whose track is listed and

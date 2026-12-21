@@ -11,14 +11,16 @@ import Foundation
 ///
 /// Per job rather than a single flag, so that when the window moves on to
 /// another pending job its buttons respond again.
-struct NamingAnswerGate: Equatable {
+package struct NamingAnswerGate: Equatable {
     private(set) var answeredJobID: UUID?
-    private(set) var refusalMessage: String?
+    package private(set) var refusalMessage: String?
+
+    package init() {}
 
     /// Hand `jobID`'s answer to `deliver`, which returns why the host refused
     /// it, nil when it took it. Returns whether `deliver` ran.
     @discardableResult
-    mutating func submit(jobID: UUID, _ deliver: () -> String?) -> Bool {
+    package mutating func submit(jobID: UUID, _ deliver: () -> String?) -> Bool {
         guard answeredJobID != jobID else { return false }
         refusalMessage = deliver()
         answeredJobID = refusalMessage == nil ? jobID : nil
@@ -26,7 +28,7 @@ struct NamingAnswerGate: Equatable {
     }
 
     /// Start over for a fresh presentation (a new job, or new data for it).
-    mutating func reset() {
+    package mutating func reset() {
         self = Self()
     }
 }

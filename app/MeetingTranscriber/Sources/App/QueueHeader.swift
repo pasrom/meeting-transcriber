@@ -1,3 +1,5 @@
+import Pipeline
+
 /// The heading and icon above the menu's job list, chosen from what the jobs
 /// are doing: still working, waiting on the user, all finished, or none of those
 /// (a failed job among finished ones). Pure, like `BadgeKind.compute`, so the

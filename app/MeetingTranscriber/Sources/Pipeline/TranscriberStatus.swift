@@ -1,14 +1,36 @@
 /// Matches the JSON status file written by the Python status emitter.
-struct TranscriberStatus: Codable {
+package struct TranscriberStatus: Codable {
     let version: Int
     let timestamp: String
-    let state: TranscriberState
-    let detail: String
-    let meeting: MeetingInfo?
-    let protocolPath: String?
-    let error: String?
+    package let state: TranscriberState
+    package let detail: String
+    package let meeting: MeetingInfo?
+    package let protocolPath: String?
+    package let error: String?
     let audioPath: String?
     let pid: Int?
+
+    package init(
+        version: Int,
+        timestamp: String,
+        state: TranscriberState,
+        detail: String,
+        meeting: MeetingInfo?,
+        protocolPath: String?,
+        error: String?,
+        audioPath: String?,
+        pid: Int?,
+    ) {
+        self.version = version
+        self.timestamp = timestamp
+        self.state = state
+        self.detail = detail
+        self.meeting = meeting
+        self.protocolPath = protocolPath
+        self.error = error
+        self.audioPath = audioPath
+        self.pid = pid
+    }
 
     enum CodingKeys: String, CodingKey {
         case version, timestamp, state, detail, meeting, error, pid
@@ -17,7 +39,7 @@ struct TranscriberStatus: Codable {
     }
 }
 
-enum TranscriberState: String, Codable {
+package enum TranscriberState: String, Codable {
     case idle
     case watching
     case recording
@@ -29,7 +51,7 @@ enum TranscriberState: String, Codable {
     case protocolReady = "protocol_ready"
     case error
 
-    var label: String {
+    package var label: String {
         switch self {
         case .idle: "Idle"
         case .watching: "Watching for Meetings..."
@@ -44,7 +66,7 @@ enum TranscriberState: String, Codable {
         }
     }
 
-    var icon: String {
+    package var icon: String {
         switch self {
         case .idle: "waveform.circle"
         case .watching: "eye.fill"
@@ -60,11 +82,17 @@ enum TranscriberState: String, Codable {
     }
 }
 
-struct MeetingInfo: Codable {
-    let app: String
-    let title: String
+package struct MeetingInfo: Codable {
+    package let app: String
+    package let title: String
     /// The process being recorded, or nil for a microphone-only recording,
     /// which has no owning process. Encodes as an absent key rather than a
     /// sentinel, so a reader cannot mistake it for a real PID.
-    let pid: Int?
+    package let pid: Int?
+
+    package init(app: String, title: String, pid: Int?) {
+        self.app = app
+        self.title = title
+        self.pid = pid
+    }
 }

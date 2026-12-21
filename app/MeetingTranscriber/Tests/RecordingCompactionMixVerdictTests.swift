@@ -1,5 +1,6 @@
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// Which verdicts of the mix part clear an entry's mark and which keep it:

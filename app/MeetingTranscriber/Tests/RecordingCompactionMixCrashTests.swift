@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// What a kill at each step of a run with "Keep combined recording" off and

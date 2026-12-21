@@ -3,7 +3,7 @@ import Detection
 import Foundation
 
 extension WatchLoop {
-    func toggleMicMute() {
+    package func toggleMicMute() {
         guard let activeRecorder, canMuteMic else { return }
 
         activeRecorder.setMicMuted(!isMicMuted)

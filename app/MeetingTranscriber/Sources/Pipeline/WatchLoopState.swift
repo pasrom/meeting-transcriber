@@ -27,7 +27,7 @@ struct WatchLoopState: Equatable {
 
 /// The read-only views of the loop's own state. They touch nothing private, so
 /// they live next to the value type they produce rather than in `WatchLoop.swift`.
-extension WatchLoop {
+package extension WatchLoop {
     var isActive: Bool {
         state != .idle
     }
@@ -55,7 +55,7 @@ extension WatchLoop {
     /// Value-type view of the five observable fields. Useful for tests,
     /// `AppState+RPC` snapshots, and as the input/output shape for the
     /// upcoming pure-function reducer slice.
-    var snapshot: WatchLoopState {
+    internal var snapshot: WatchLoopState {
         WatchLoopState(
             phase: state,
             currentMeeting: currentMeeting,

@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// The microphone picker and "No Microphone" are read when a recording starts,

@@ -1,5 +1,6 @@
 @testable import Audio
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Two-track recordings whose mix is what `AudioMixer.mix` makes of their

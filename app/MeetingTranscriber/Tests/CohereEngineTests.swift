@@ -3,6 +3,7 @@ import AudioTapLib
 @testable import Core
 import FluidAudio
 @testable import MeetingTranscriber
+@testable import Pipeline
 @testable import SpeechProcessing
 import XCTest
 

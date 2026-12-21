@@ -3,6 +3,7 @@ import AudioTapLib
 @testable import Core
 @testable import MeetingTranscriber
 import os
+@testable import Pipeline
 import XCTest
 
 /// "Export Combined Recording" end to end on files: the picked tracks and

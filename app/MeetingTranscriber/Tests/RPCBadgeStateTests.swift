@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import Pipeline
     import XCTest
 
     /// Covers the menu-bar `badge` field exposed in the RPC `/state` snapshot:

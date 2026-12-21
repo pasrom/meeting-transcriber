@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// The grace gate re-locks Confirm and Skip whenever `NamingGraceKey` changes,

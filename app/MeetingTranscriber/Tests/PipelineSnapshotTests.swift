@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Coverage for the pure-I/O `PipelineSnapshot` helpers extracted from

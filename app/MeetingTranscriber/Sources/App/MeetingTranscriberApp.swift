@@ -2,6 +2,7 @@ import Audio
 import Combine
 import Core
 import os.log
+import Pipeline
 import SpeechProcessing
 import SwiftUI
 

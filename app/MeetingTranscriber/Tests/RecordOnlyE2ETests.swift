@@ -3,6 +3,7 @@ import AVFoundation
 @testable import Core
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// End-to-end coverage for the auto-detect (`handleMeeting`) call site of the

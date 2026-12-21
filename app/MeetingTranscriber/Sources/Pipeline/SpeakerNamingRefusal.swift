@@ -3,7 +3,7 @@ import Foundation
 /// Why the naming session did not take an answer from the naming dialog. The
 /// dialog shows `message` and stays usable, instead of treating the answer as
 /// given and going dead until it is reopened.
-enum SpeakerNamingRefusal: Error, Equatable {
+package enum SpeakerNamingRefusal: Error, Equatable {
     /// The job is no longer waiting for names: a re-run or confirm for it is
     /// already under way, or it was cancelled or finished.
     case notAwaitingNaming
@@ -18,7 +18,7 @@ enum SpeakerNamingRefusal: Error, Equatable {
     /// naming it had before.
     case rerunFoundNoVoices
 
-    var message: String {
+    package var message: String {
         switch self {
         case .notAwaitingNaming:
             "This meeting is no longer waiting for speaker names."

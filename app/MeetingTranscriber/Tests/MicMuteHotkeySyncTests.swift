@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// The shortcut is held only while a recording can be muted, and a refusal is

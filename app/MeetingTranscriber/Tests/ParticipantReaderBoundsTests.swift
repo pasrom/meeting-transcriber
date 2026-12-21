@@ -1,5 +1,6 @@
 import ApplicationServices
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// The roster read runs on the main actor at the start of every Teams

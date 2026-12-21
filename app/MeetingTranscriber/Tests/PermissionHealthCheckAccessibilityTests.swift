@@ -1,5 +1,6 @@
 import ApplicationServices
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Accessibility permission verdicts, split out of `PermissionHealthCheckTests`

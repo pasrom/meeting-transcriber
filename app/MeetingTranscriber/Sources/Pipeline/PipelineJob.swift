@@ -5,7 +5,7 @@ import Foundation
 import ProtocolGen
 import SpeechProcessing
 
-enum JobState: String, Codable {
+package enum JobState: String, Codable {
     case waiting
     case transcribing
     case diarizing
@@ -17,12 +17,12 @@ enum JobState: String, Codable {
     case error
 
     /// A finished state the pipeline won't move out of on its own.
-    var isTerminal: Bool {
+    package var isTerminal: Bool {
         self == .done || self == .error
     }
 
     /// Human-readable label for this job state.
-    var label: String {
+    package var label: String {
         switch self {
         case .waiting: "Waiting..."
         case .transcribing: "Transcribing..."
@@ -36,7 +36,7 @@ enum JobState: String, Codable {
 }
 
 /// Page creation alone does not mean that all protocol blocks were exported.
-enum NotionExportStatus: String, Codable {
+package enum NotionExportStatus: String, Codable {
     case inProgress = "in_progress"
     case failed
     case completed
@@ -54,8 +54,8 @@ struct RelocatedAudioPaths {
     let mic: URL?
 }
 
-struct PipelineJob: Identifiable, Codable {
-    let id: UUID
+package struct PipelineJob: Identifiable, Codable {
+    package let id: UUID
 
     /// Short 8-hex-char form of `id`, used as a `[xxxxxxxx]` log prefix to
     /// correlate diagnostic lines across the transcribe → diarize → protocol
@@ -69,7 +69,7 @@ struct PipelineJob: Identifiable, Codable {
         String(id.uuidString.prefix(8).lowercased())
     }
 
-    let meetingTitle: String
+    package let meetingTitle: String
     /// Whether `meetingTitle` names the meeting or was made up by the app.
     /// nil for a job from a snapshot written before this field, which counts
     /// as `.placeholder`.
@@ -80,7 +80,7 @@ struct PipelineJob: Identifiable, Codable {
         titleOrigin == .meeting ? meetingTitle : nil
     }
 
-    let appName: String
+    package let appName: String
     /// nil when the job is a paired-import without a `_mix.wav` source — the
     /// pipeline mixes `appPath`+`micPath` directly to the workdir `mix_16k.wav`
     /// in that case, so no persistent mix file is written.
@@ -89,15 +89,15 @@ struct PipelineJob: Identifiable, Codable {
     /// stays the single writer after enqueue. Any other reassignment silently
     /// changes what the processed-recordings ledger records and what the
     /// snapshot restore judges the job by, and both failures are invisible.
-    private(set) var mixPath: URL?
+    package private(set) var mixPath: URL?
     private(set) var appPath: URL?
     private(set) var micPath: URL?
     let micDelay: TimeInterval
     /// The stretches of the mic track the user muted, in seconds of that track.
     /// Optional because a snapshot from before this field must still decode.
     private(set) var micMuteIntervals: [MicMuteInterval]? // swiftlint:disable:this discouraged_optional_collection
-    let participants: [String]
-    let enqueuedAt: Date
+    package let participants: [String]
+    package let enqueuedAt: Date
     /// Wall-clock time the recording started (meeting start), captured directly
     /// by the recorder at start (`RecordingResult.recordingStartDate`), not
     /// derived from `systemUptime` (which freezes during sleep). Used to anchor
@@ -181,24 +181,24 @@ struct PipelineJob: Identifiable, Codable {
     /// Whether a failed export has a Markdown backup recorded to retry from.
     /// State only, never the file system, so a view body can ask it; a file
     /// removed behind the app's back is found, and reported, by the retry.
-    var hasRetryableNotionBackup: Bool {
+    package var hasRetryableNotionBackup: Bool {
         state == .done && notionExportStatus == .failed && protocolPath != nil
     }
 
-    var hasPendingNotionExport: Bool {
+    package var hasPendingNotionExport: Bool {
         notionExportStatus == .inProgress || notionExportStatus == .failed
     }
 
     /// A finished meeting whose notes failed, with a transcript recorded to
     /// make them from. State only, never the file system, so a view body can
     /// ask it; the retry checks the transcript itself.
-    var hasRetryableMeetingNotes: Bool {
+    package var hasRetryableMeetingNotes: Bool {
         state == .done && notesFailure != nil && transcriptPath != nil
     }
 
     /// A finished job that stays listed, and in the snapshot, until the user
     /// acts on it: an export to retry or discard, or notes to retry or dismiss.
-    var isHeldAfterCompletion: Bool {
+    package var isHeldAfterCompletion: Bool {
         hasPendingNotionExport || hasRetryableMeetingNotes
     }
 
@@ -213,9 +213,9 @@ struct PipelineJob: Identifiable, Codable {
         SpeakerNamingStore.slug(title: meetingTitle, jobID: id, startTime: artifactStartTime)
     }
 
-    var state: JobState
-    var error: String?
-    var warnings: [String]
+    package internal(set) var state: JobState
+    package internal(set) var error: String?
+    package internal(set) var warnings: [String]
 
     /// Which of a dual-source recording's tracks had audio to transcribe. Nil
     /// for a single-source job and for snapshots written before this field
@@ -232,8 +232,8 @@ struct PipelineJob: Identifiable, Codable {
     /// The echo detector's verdict, once the transcription stage has run it.
     /// Nil for single-source jobs and whenever no verdict was possible.
     var echo: EchoDetectionDTO?
-    var transcriptPath: URL?
-    var protocolPath: URL?
+    package internal(set) var transcriptPath: URL?
+    package internal(set) var protocolPath: URL?
     /// Why the meeting notes could not be generated, when they could not. Nil
     /// when they were generated, were not asked for, or for snapshots written
     /// before this field existed.
@@ -263,14 +263,14 @@ struct PipelineJob: Identifiable, Codable {
     private(set) var notionDatabaseID: String?
     /// Optional for compatibility with snapshots written before export status
     /// was tracked independently from the page ID and URL.
-    private(set) var notionExportStatus: NotionExportStatus?
+    package private(set) var notionExportStatus: NotionExportStatus?
     /// Structured names retained for export-only retries; never reparse the
     /// rendered transcript to recover tags.
     private(set) var notionExportSpeakerNames: [String]? // swiftlint:disable:this discouraged_optional_collection
     /// Only set while an export is running. An older protocol on disk during a
     /// re-export must not pass for this run's output.
     private(set) var notionExportBackupSaved: Bool? // swiftlint:disable:this discouraged_optional_boolean
-    var namingSlug: String?
+    package internal(set) var namingSlug: String?
     // Output policy captured when this job enters the queue. Optional so
     // snapshots saved before transcript-output options existed still decode.
     // Nil falls back to the queue's legacy-compatible defaults.
@@ -418,7 +418,7 @@ struct PipelineJob: Identifiable, Codable {
     /// build reading a newer snapshot ignores the key.
     var namingStartedAt: Date?
 
-    init(
+    package init(
         meetingTitle: String,
         appName: String,
         mixPath: URL?,

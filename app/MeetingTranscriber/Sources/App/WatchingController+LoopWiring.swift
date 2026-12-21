@@ -1,4 +1,5 @@
 import Foundation
+import Pipeline
 
 /// What every loop the controller holds is wired to, whichever path built it.
 ///

@@ -8,18 +8,18 @@ import SpeechProcessing
 // `PipelineQueue.SpeakerNamingResult`) across the UI, RPC, persistence, and
 // tests keep resolving unchanged. The Codable wire format is namespace-
 // independent (no type name is encoded), so the move is purely organisational.
-extension PipelineQueue {
+package extension PipelineQueue {
     /// Data for the speaker naming popup.
     struct SpeakerNamingData: Codable {
-        let jobID: UUID
-        let meetingTitle: String
-        let mapping: [String: String] // label → auto-matched name or label
-        let speakingTimes: [String: TimeInterval]
+        package let jobID: UUID
+        package let meetingTitle: String
+        package let mapping: [String: String] // label → auto-matched name or label
+        package let speakingTimes: [String: TimeInterval]
         let embeddings: [String: [Float]]
-        let audioPath: URL? // 16kHz mix; the sample's fallback (`sampleSources`)
-        let segments: [Segment] // for extracting speaker snippets
-        let participants: [String] // Teams participant names as suggestions
-        let isDualSource: Bool
+        package let audioPath: URL? // 16kHz mix; the sample's fallback (`sampleSources`)
+        package let segments: [Segment] // for extracting speaker snippets
+        package let participants: [String] // Teams participant names as suggestions
+        package let isDualSource: Bool
         /// The separate app and microphone tracks of a dual-source recording,
         /// so a speaker's sample can be played from their own track rather
         /// than the mix. Nil for single-source recordings and for naming data
@@ -32,7 +32,33 @@ extension PipelineQueue {
         /// per-presentation reset never fires and consecutive Re-run clicks
         /// are silently swallowed by the dialog's answer gate (`NamingAnswerGate`). Excluded
         /// from CodingKeys so disk reloads regenerate it.
-        var revision: UUID = .init()
+        package internal(set) var revision: UUID = .init()
+
+        package init(
+            jobID: UUID,
+            meetingTitle: String,
+            mapping: [String: String],
+            speakingTimes: [String: TimeInterval],
+            embeddings: [String: [Float]],
+            audioPath: URL?,
+            segments: [Segment],
+            participants: [String],
+            isDualSource: Bool,
+            tracks: TrackAudio? = nil,
+            revision: UUID = .init(),
+        ) {
+            self.jobID = jobID
+            self.meetingTitle = meetingTitle
+            self.mapping = mapping
+            self.speakingTimes = speakingTimes
+            self.embeddings = embeddings
+            self.audioPath = audioPath
+            self.segments = segments
+            self.participants = participants
+            self.isDualSource = isDualSource
+            self.tracks = tracks
+            self.revision = revision
+        }
 
         private enum CodingKeys: String, CodingKey {
             case jobID, meetingTitle, mapping, speakingTimes, embeddings,
@@ -43,7 +69,7 @@ extension PipelineQueue {
         /// the offset the pipeline shifts the microphone's segments by onto
         /// the app (and mix) timeline, so a microphone sample is cut at the
         /// segment's time minus it.
-        struct TrackAudio: Codable, Equatable {
+        package struct TrackAudio: Codable, Equatable {
             let app: URL
             let mic: URL
             let micDelay: TimeInterval
@@ -64,10 +90,10 @@ extension PipelineQueue {
         }
 
         /// A file and the span of it that holds a speaker's sample.
-        struct SampleSource: Equatable, Sendable {
-            let url: URL
-            let start: TimeInterval
-            let end: TimeInterval
+        package struct SampleSource: Equatable, Sendable {
+            package let url: URL
+            package let start: TimeInterval
+            package let end: TimeInterval
         }
 
         /// The files and spans to try for `segment`'s sample, best first: the
@@ -80,7 +106,7 @@ extension PipelineQueue {
         /// track failed) has no track to choose. The mix stays in the list so
         /// that a track file that is missing, unreadable or shorter than the
         /// span still plays what it played before.
-        func sampleSources(for segment: Segment) -> [SampleSource] {
+        package func sampleSources(for segment: Segment) -> [SampleSource] {
             var sources: [SampleSource] = []
             if let tracks {
                 switch SpeakerKey(encoded: segment.speaker).track {
@@ -102,10 +128,16 @@ extension PipelineQueue {
             return sources
         }
 
-        struct Segment: Codable {
-            let start: TimeInterval
-            let end: TimeInterval
-            let speaker: String
+        package struct Segment: Codable {
+            package let start: TimeInterval
+            package let end: TimeInterval
+            package let speaker: String
+
+            package init(start: TimeInterval, end: TimeInterval, speaker: String) {
+                self.start = start
+                self.end = end
+                self.speaker = speaker
+            }
         }
     }
 

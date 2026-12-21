@@ -2,6 +2,7 @@
 @testable import Core
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 @MainActor

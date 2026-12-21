@@ -29,7 +29,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Recordi
 /// point leaves are in `docs/architecture/pipeline.md`.
 @Observable
 @MainActor
-final class RecordingCompaction {
+package final class RecordingCompaction {
     /// How old a partial copy must be before the sweep removes it. A run in
     /// progress names its own, so this only bounds leftovers of a run that
     /// was cut off, whatever the setting says now.
@@ -39,29 +39,29 @@ final class RecordingCompaction {
 
     /// What the launch probe found; the runs do nothing but the sweep until
     /// it says `available`.
-    var codecStatus: KeptRecordingCodecStatus = .unknown
+    package var codecStatus: KeptRecordingCodecStatus = .unknown
 
     /// True while a run is going.
-    private(set) var isRunning = false
+    package private(set) var isRunning = false
     /// The log line of the last run that looked at entries.
-    private(set) var lastRunSummary: String?
+    package private(set) var lastRunSummary: String?
     /// How far the run going on is, in tracks; nil before its selection and
     /// between runs.
-    private(set) var progress: RecordingCompactionProgress?
+    package private(set) var progress: RecordingCompactionProgress?
     /// What the last run the user asked for did, for Settings; nil while one
     /// is going and before the first.
-    private(set) var lastRequestedRun: RecordingCompactionSummary?
+    package private(set) var lastRequestedRun: RecordingCompactionSummary?
 
-    private(set) var requestedRun: RequestedRun = .idle
+    package private(set) var requestedRun: RequestedRun = .idle
 
     /// Paths of the entry being worked on, its copies' names and its partial
     /// copies, standardized. Composed into retention's held paths, so a pass
     /// during the run keeps the entry whole, and kept out of the sweep.
-    var inWorkPaths: Set<String> = []
+    package internal(set) var inWorkPaths: Set<String> = []
 
     /// Paths held by the unfinished jobs of the queue currently in use, set
     /// by the controller, as for `RecordingRetention.heldPaths`.
-    @ObservationIgnored var heldPaths: () -> Set<String> = { [] }
+    @ObservationIgnored package var heldPaths: () -> Set<String> = { [] }
 
     // Not private where `RecordingCompaction+MixDrop.swift` and
     // `RecordingCompaction+Track.swift` read them.
@@ -112,7 +112,7 @@ final class RecordingCompaction {
     /// worked on first. `rename` and `removeMix` run on the main actor in the
     /// commit turns and are injectable so a test can read the registry at
     /// that moment. `report` defaults to one public info line per run.
-    init(
+    package init(
         registry: RecordingRetentionRegistry,
         isEnabled: @escaping () -> Bool,
         dropsMix: @escaping () -> Bool = { false },
@@ -160,7 +160,7 @@ final class RecordingCompaction {
     /// recording is looked at on the main actor (the caller may resolve the
     /// output folder's bookmark, as the Output tab already does); what the
     /// files say (gone, evicted) is the run's to find and count.
-    func compressibleCount(under root: URL) -> Int {
+    package func compressibleCount(under root: URL) -> Int {
         RecordingCompactionPlan.select(registry.entries, request: .everyEntry, in: .init(
             outputRoot: root, now: now(), retention: retentionSettings(),
             environment: .byName(excludedPaths: heldPaths().union(inWorkPaths)),
@@ -168,7 +168,7 @@ final class RecordingCompaction {
     }
 
     /// Record that the run the user asked for could not start, for Settings.
-    func recordRequestedRunNotStarted(_ reason: RecordingCompactionSummary.NotRun) {
+    package func recordRequestedRunNotStarted(_ reason: RecordingCompactionSummary.NotRun) {
         lastRequestedRun = RecordingCompactionSummary(explicit: true, notRun: reason)
     }
 
@@ -188,7 +188,7 @@ final class RecordingCompaction {
     /// and on, or after a run returned early because its scope did not open:
     /// it waits for the next job to finish or the next launch, the only
     /// automatic events that start a run, or for the user's run.
-    func pairResolves(_ entry: RetainedRecording, idleRoot: URL?) -> Bool {
+    package func pairResolves(_ entry: RetainedRecording, idleRoot: URL?) -> Bool {
         // The FLAC part's entry only: the mix part resolves no pair.
         if activeRequest.kind == .flac, RecordingRetentionPolicy.isInUse(entry, excludedPaths: inWorkPaths) { return true }
         guard flacWillTake(entry) else { return false }
@@ -240,7 +240,7 @@ final class RecordingCompaction {
     /// that one, keeping what automatic requests owe, or, while it waits
     /// behind an automatic pass, its place in the queue, leaving that pass
     /// alone. What it leaves unconverted stays WAV.
-    func cancelRequestedRun() {
+    package func cancelRequestedRun() {
         let waiting = pending?.requests.contains(where: \.isExplicit) == true
         // A repeat queued behind a running one goes with it.
         if waiting {
@@ -278,7 +278,7 @@ final class RecordingCompaction {
     /// Run once, or join the run in progress and make sure another follows
     /// it with the newest context and what these requests add. Returns once
     /// the work asked for is done.
-    func run(_ context: Context, requests: [RecordingCompactionPlan.Request] = RecordingCompactionPlan.automaticRequests) async {
+    package func run(_ context: Context, requests: [RecordingCompactionPlan.Request] = RecordingCompactionPlan.automaticRequests) async {
         // The newest context, and every kind either caller asked for: a join
         // never drops work another caller queued.
         // A queue with nothing in it is nil.

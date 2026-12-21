@@ -2,12 +2,12 @@
 """Fail when an app source file uses a layer its own layer may not use.
 
 The app's sources are filed by layer under app/MeetingTranscriber/Sources/<Layer>/.
-Core, Audio, SpeechProcessing, Detection and ProtocolGen are SwiftPM targets of
-their own already; the other layers are still one target, which can later be cut
-into one module per layer. A module cut only works when every dependency points
-down the layer graph below; this check keeps it that way for the layers that
-still share a module, where the compiler cannot notice, and also runs over the
-five cut ones and over where each file is filed.
+Core, Audio, SpeechProcessing, Detection, ProtocolGen and Pipeline are SwiftPM
+targets of their own already; Automation and App are still one target, which can
+later be cut in two. A module cut only works when every dependency points down
+the layer graph below; this check keeps it that way for the layers that still
+share a module, where the compiler cannot notice, and also runs over the six cut
+ones and over where each file is filed.
 
 Layers and what each may use (besides itself):
 
@@ -25,8 +25,8 @@ Sources, or in a folder that is not a layer, is an error.
 
 Each layer may also import only some of the SwiftPM packages: Core and
 ProtocolGen none, Audio AudioTapLib and CLocalVQE, Detection AudioTapLib,
-SpeechProcessing AudioTapLib, WhisperKit and FluidAudio, everything above all of
-them. System frameworks are not limited.
+SpeechProcessing and Pipeline AudioTapLib, WhisperKit and FluidAudio, Automation
+and App all of them. System frameworks are not limited.
 
 A file may import the module of a layer only when its own layer may use that
 layer. The compiler does not reject such an import by itself: SwiftPM builds
@@ -115,7 +115,7 @@ PACKAGES = {
     "SpeechProcessing": {"AudioTapLib", "WhisperKit", "FluidAudio"},
     "Detection": {"AudioTapLib"},
     "ProtocolGen": set(),
-    "Pipeline": _ALL_PACKAGES,
+    "Pipeline": {"AudioTapLib", "WhisperKit", "FluidAudio"},
     "Automation": _ALL_PACKAGES,
     "App": _ALL_PACKAGES,
 }

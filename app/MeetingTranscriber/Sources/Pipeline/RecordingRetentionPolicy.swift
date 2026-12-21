@@ -9,7 +9,7 @@ import Foundation
 /// pipeline's own relocation writes one, which is what keeps imports, record-only
 /// output and everything recorded before this existed out of reach: the cleaner
 /// deletes only what is listed here and never looks at the folder itself.
-struct RetainedRecording: Codable, Equatable, Sendable {
+package struct RetainedRecording: Codable, Equatable, Sendable {
     let jobID: UUID
     /// The relocated tracks (`_mix.wav`, `_app.wav`, `_mic.wav`, whichever the
     /// job had), and the recording sidecar when one moved with them, which
@@ -57,7 +57,7 @@ struct RetainedRecording: Codable, Equatable, Sendable {
     /// reads. `awaiting` is read as names and a name this build does not know
     /// is dropped, so a kind a newer build added cannot make the whole entry,
     /// and with it the registry file, unreadable.
-    init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         jobID = try container.decode(UUID.self, forKey: .jobID)
         paths = try container.decode([URL].self, forKey: .paths)
@@ -72,7 +72,7 @@ struct RetainedRecording: Codable, Equatable, Sendable {
 
     /// `awaiting` is written only when it holds something, so an entry with
     /// nothing pending reads the same to an older build as before.
-    func encode(to encoder: any Encoder) throws {
+    package func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(jobID, forKey: .jobID)
         try container.encode(paths, forKey: .paths)
@@ -89,7 +89,7 @@ struct RetainedRecording: Codable, Equatable, Sendable {
 
 /// A kind of work `RecordingCompaction` does on a finished recording, each
 /// asked for by its own setting and marked and cleared on its own.
-enum CompactionKind: String, Codable, CaseIterable, Sendable {
+package enum CompactionKind: String, Codable, CaseIterable, Sendable {
     // SwiftFormat strips a raw value equal to the case name and SwiftLint asks
     // for one on a camel-cased case; resolved as on `DualTrackViability`.
     // swiftlint:disable raw_value_for_camel_cased_codable_enum
@@ -103,10 +103,15 @@ enum CompactionKind: String, Codable, CaseIterable, Sendable {
 }
 
 /// The two retention settings, read together on every pass.
-struct RecordingRetentionSettings: Equatable {
-    let enabled: Bool
+package struct RecordingRetentionSettings: Equatable {
+    package let enabled: Bool
     /// Days after the recording date; 0 deletes as soon as the outputs exist.
-    let days: Int
+    package let days: Int
+
+    package init(enabled: Bool, days: Int) {
+        self.enabled = enabled
+        self.days = days
+    }
 }
 
 /// What the cleaner does with one entry on one pass.
@@ -138,7 +143,7 @@ enum RecordingRetentionDecision: Equatable {
 /// Counts and reason names only: a path or file name carries the meeting
 /// title. Without it a pass that keeps everything leaves no trace, so a log
 /// cannot tell it from a pass that never ran.
-struct RecordingRetentionPassSummary {
+package struct RecordingRetentionPassSummary {
     private(set) var entries = 0
     private(set) var due = 0
     private(set) var dueFiles = 0

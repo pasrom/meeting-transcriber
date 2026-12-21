@@ -1,4 +1,5 @@
 import Foundation
+import Pipeline
 
 extension PipelineController {
     /// The notification when the provider is None, and nothing was queued.
