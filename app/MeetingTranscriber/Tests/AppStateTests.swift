@@ -2,6 +2,7 @@
 
 // swiftlint:disable file_length
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 @MainActor

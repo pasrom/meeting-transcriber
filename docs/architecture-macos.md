@@ -87,9 +87,10 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 ### Source layout
 
 The app's sources are filed by layer in `app/MeetingTranscriber/Sources/<Layer>/`.
-`Core` and `Detection` are SwiftPM library targets of their own, `Detection`
-depending on `Core`; the other six layers are still the one executable target,
-which depends on both, and so does the one test target.
+`Core`, `Detection` and `ProtocolGen` are SwiftPM library targets of their own,
+`Detection` and `ProtocolGen` depending on `Core`; the other five layers are still
+the one executable target, which depends on all three, and so does the one test
+target.
 The tables below are grouped by topic
 and name each file without its layer folder; `find app/MeetingTranscriber/Sources
 -name <file>` finds it.
@@ -118,25 +119,29 @@ header lists its limits. Type-checking each layer together with only the layers
 below it finds the member calls; the compiler enforces them once a layer is its
 own module.
 
-For `Core` and `Detection` it does: `Core` depends on no other layer and
-`Detection` only on `Core` (and the AudioTapLib package), so a name from a layer
-above does not resolve there and a call up does not build. `AppSettings` needs two
+For `Core`, `Detection` and `ProtocolGen` it does: `Core` depends on no other
+layer, `Detection` only on `Core` (and the AudioTapLib package) and `ProtocolGen`
+only on `Core`, so a name from a layer above does not resolve there and a call up
+does not build. `AppSettings` needs two
 answers from the engines (`SpeechSettingsSupport`); they come in through its
-`init`. `layering-check` still runs over every layer, these two included. It is
-the only guard for the layers that share the app target and for where a file is
-filed, and it also keeps the two free of package imports they may not use:
+`init`. `layering-check` still runs over every layer, these three included. It
+is the only guard for the layers that share the app target and for where a file is
+filed, and it also keeps the three free of package imports they may not use:
 SwiftPM does not reliably reject an import of a package the target does not
 declare.
 
-What another layer uses from `Core` or `Detection` is declared `package`, never
-`public`: one package, no API promise. A new declaration in either that a file
-outside its module names must be `package` (for a type, also the members and the
-initializer that file uses; a memberwise or implicit initializer is internal, so
-it needs an explicit `package init`). So must a witness of a `package` protocol
-requirement and a type that a `package` member's signature names. One that only
-tests use stays internal: the tests reach it through `@testable import`. Every
-file outside the module that names one of its declarations has `import Core` or
-`import Detection`, and every test file that does has the `@testable` form.
+What another layer uses from `Core`, `Detection` or `ProtocolGen` is declared
+`package`, never `public`: one package, no API promise. A new declaration in any
+of them that a file outside its module names must be `package` (for a type, also
+the members and the initializer that file uses; a memberwise or implicit
+initializer is internal, so it needs an explicit `package init`). So must a
+`package` type's witness of a protocol requirement, whether the protocol is a
+`package` one of the module or a system one such as `LocalizedError`, and a type
+that a `package` member's signature names. One that only tests use stays
+internal: the tests reach it through `@testable import`. Every file outside the
+module that names one of its declarations imports that module (`import Core`,
+`import Detection`, `import ProtocolGen`), and every test file that does has the
+`@testable` form.
 
 A new file goes in the lowest layer whose code it
 needs. When that would be a layer it may not use, the type it needs usually

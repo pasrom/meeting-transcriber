@@ -1,5 +1,6 @@
 import Foundation
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// The two texts a Notion failure produces: the message for the user and the

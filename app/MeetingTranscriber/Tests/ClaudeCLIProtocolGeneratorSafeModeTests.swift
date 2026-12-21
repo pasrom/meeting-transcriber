@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import ProtocolGen
     import XCTest
 
     /// A protocol run must not load the user's own Claude Code setup

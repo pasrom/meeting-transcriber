@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// A cancelled job writes nothing further: no naming data or sidecar, no

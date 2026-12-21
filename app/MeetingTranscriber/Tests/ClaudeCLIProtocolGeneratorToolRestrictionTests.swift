@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import ProtocolGen
     import XCTest
 
     /// The transcript is untrusted text, so the CLI session that reads it

@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// Shared set-up for the queue's retention tests: staging, output and log

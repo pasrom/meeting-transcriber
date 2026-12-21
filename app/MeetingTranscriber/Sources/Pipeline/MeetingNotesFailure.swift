@@ -1,4 +1,5 @@
 import Foundation
+import ProtocolGen
 
 /// Why a job's meeting notes could not be generated, as a kind with a fixed
 /// sentence. Decided in the catch of `PipelineQueue.generateProtocol`, where

@@ -5,7 +5,7 @@ import os.log
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "OpenAIProtocolGenerator")
 
 /// Generates meeting protocols via an OpenAI-compatible HTTP API (e.g. Ollama, LM Studio, llama.cpp).
-struct OpenAIProtocolGenerator: ProtocolGenerating {
+package struct OpenAIProtocolGenerator: ProtocolGenerating {
     let endpoint: URL
     let model: String
     let apiKey: String?
@@ -44,7 +44,7 @@ struct OpenAIProtocolGenerator: ProtocolGenerating {
     let topP: Double?
     let session: URLSession
 
-    init(
+    package init(
         endpoint: URL,
         model: String,
         language: String,
@@ -72,7 +72,7 @@ struct OpenAIProtocolGenerator: ProtocolGenerating {
         self.session = session
     }
 
-    func generate(
+    package func generate(
         transcript: String,
         title: String?,
         diarized: Bool,
@@ -475,7 +475,7 @@ struct OpenAIProtocolGenerator: ProtocolGenerating {
 
     /// Return whether `name` is a valid HTTP field name that is free to carry
     /// the API key.
-    static func isValidAPIKeyHeaderName(_ name: String) -> Bool {
+    package static func isValidAPIKeyHeaderName(_ name: String) -> Bool {
         !name.isEmpty
             && !reservedAPIKeyHeaderNames.contains(name.lowercased())
             && name.unicodeScalars.allSatisfy(apiKeyHeaderNameCharacters.contains)
@@ -501,7 +501,7 @@ struct OpenAIProtocolGenerator: ProtocolGenerating {
 
     /// Test connection to the API by querying available models.
     /// Returns model names on success.
-    static func testConnection(
+    package static func testConnection(
         endpoint: String,
         model _: String,
         apiKey: String?,

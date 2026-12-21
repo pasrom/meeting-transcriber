@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// Opening a template on `ProtocolTemplatesModel`: Edit opens it in the editor

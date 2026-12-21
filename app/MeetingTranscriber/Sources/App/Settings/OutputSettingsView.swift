@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import ProtocolGen
 import SwiftUI
 
 struct OutputSettingsView: View {

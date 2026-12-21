@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import ProtocolGen
     import XCTest
 
     /// The `/v1` wire shape is a stability contract. `JobStatusResponse` flattens

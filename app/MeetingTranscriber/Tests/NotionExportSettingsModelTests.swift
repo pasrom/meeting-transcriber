@@ -1,6 +1,7 @@
 import AppKit
 @testable import Core
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 @MainActor

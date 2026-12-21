@@ -1,5 +1,6 @@
 import Foundation
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// A replace that is interrupted part-way through its deletes must neither make

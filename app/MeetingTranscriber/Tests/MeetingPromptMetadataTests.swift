@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 final class MeetingPromptMetadataTests: XCTestCase {

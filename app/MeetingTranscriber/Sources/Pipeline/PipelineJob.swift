@@ -1,6 +1,7 @@
 import AudioTapLib
 import Core
 import Foundation
+import ProtocolGen
 
 enum JobState: String, Codable {
     case waiting

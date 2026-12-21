@@ -4,6 +4,7 @@ import Detection
 import Foundation
 import Observation
 import os.log
+import ProtocolGen
 import UserNotifications
 
 // MARK: - AppState

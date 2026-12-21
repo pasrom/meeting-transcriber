@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import ProtocolGen
     import XCTest
 
     final class ClaudeCLIProtocolGeneratorTests: XCTestCase {

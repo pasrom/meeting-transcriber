@@ -6,7 +6,7 @@ struct NotionExportDeadlineExceeded: Error {}
 /// Bounds one export as a whole. The Notion client limits each request, but an
 /// export is many of them (a replace of a long page is hundreds), so the sum
 /// needs a limit of its own.
-enum NotionExportDeadline {
+package enum NotionExportDeadline {
     /// Runs `operation` and gives up on it after `limit`, or as soon as the
     /// calling task is cancelled, whichever comes first.
     ///
@@ -16,7 +16,7 @@ enum NotionExportDeadline {
     /// very hang the limit exists for. An abandoned run is stopped at its next
     /// suspension point and its late result is dropped. `TerminationFlush.run`
     /// races a main-actor operation against a timer for the same reason.
-    static func run<T: Sendable>(
+    package static func run<T: Sendable>(
         limit: Duration,
         operation: @escaping @Sendable () async throws -> T,
     ) async throws -> T {

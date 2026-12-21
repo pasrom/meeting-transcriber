@@ -3,6 +3,7 @@ import AudioTapLib
 import Core
 import Foundation
 import os.log
+import ProtocolGen
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "PipelineQueue")
 

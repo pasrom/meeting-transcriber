@@ -5,7 +5,7 @@ import os.log
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "ProtocolGenerator")
 
 /// Abstraction for protocol generation, enabling mock injection in tests.
-protocol ProtocolGenerating {
+package protocol ProtocolGenerating {
     /// `title` is the meeting's own title, nil when the job only has one the
     /// app made up (`PipelineJob.promptTitle`).
     func generate(
@@ -20,12 +20,12 @@ protocol ProtocolGenerating {
 /// `{MEETING_TIME}` placeholders; `ProtocolGenerator.buildSystemPrompt` fills
 /// them in. A type of its own rather than a bare string, so a provider is
 /// handed what to ask for instead of reading a prompt file itself.
-struct ProtocolInstructions: Equatable {
+package struct ProtocolInstructions: Equatable {
     let template: String
 }
 
 /// Shared protocol utilities: prompts, file operations, and error types.
-enum ProtocolGenerator {
+package enum ProtocolGenerator {
     struct MeetingPromptMetadata: Equatable {
         let date: String
         let time: String
@@ -181,7 +181,7 @@ enum ProtocolGenerator {
     /// (see `SecurityScopeAccess`).
     ///
     /// - Returns: URL of the saved file
-    static func saveTranscript(_ text: String, basename: String, dir: URL) throws -> URL {
+    package static func saveTranscript(_ text: String, basename: String, dir: URL) throws -> URL {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("\(basename).txt")
         try text.write(to: url, atomically: true, encoding: .utf8)
@@ -199,7 +199,7 @@ enum ProtocolGenerator {
     /// Opens no security scope, as for `saveTranscript`.
     ///
     /// - Returns: URL of the saved file
-    static func saveProtocol(_ markdown: String, basename: String, dir: URL) throws -> URL {
+    package static func saveProtocol(_ markdown: String, basename: String, dir: URL) throws -> URL {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("\(basename).md")
         try markdown.write(to: url, atomically: true, encoding: .utf8)
@@ -259,7 +259,7 @@ enum ProtocolGenerator {
     /// two same-title meetings can't clobber each other's files. Empty
     /// components are dropped, so `shortID: ""` yields the plain
     /// `{yyyyMMdd_HHmm}_{slug}` shape.
-    static func basename(title: String, startTime: Date, shortID: String) -> String {
+    package static func basename(title: String, startTime: Date, shortID: String) -> String {
         let date = filenameFormatter.string(from: startTime)
         let slug = sanitizeSlug(title)
         return [date, slug, shortID].filter { !$0.isEmpty }.joined(separator: "_")
@@ -284,7 +284,7 @@ enum ProtocolGenerator {
     /// brackets. The model translates the template's `[Meeting Title]` into the
     /// protocol language, so no word list can cover it; a bracketed title is
     /// treated as the unfilled template and the caller keeps the timestamped name.
-    static func extractTitle(from markdown: String) -> String? {
+    package static func extractTitle(from markdown: String) -> String? {
         for line in markdown.components(separatedBy: .newlines) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             guard trimmed.hasPrefix("# ") else { continue }
@@ -377,7 +377,7 @@ enum ProtocolGenerator {
     /// `maxSlugBytes` on a character boundary. Returns `nil` if nothing
     /// alphanumeric remains, so the caller can keep the timestamped name rather
     /// than file every such meeting under one generic word.
-    static func toSnakeCase(_ text: String) -> String? {
+    package static func toSnakeCase(_ text: String) -> String? {
         var result = ""
         var pendingSeparator = false
         for scalar in text.precomposedStringWithCanonicalMapping.unicodeScalars {
@@ -402,7 +402,7 @@ enum ProtocolGenerator {
     }
 }
 
-enum ProtocolError: LocalizedError {
+package enum ProtocolError: LocalizedError {
     #if !APPSTORE
         case cliNotFound(String)
         case cliFailed(Int, String)
@@ -414,7 +414,7 @@ enum ProtocolError: LocalizedError {
     case generationTimedOut(Int)
     case protocolTruncated
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         #if !APPSTORE
             case let .cliNotFound(bin): "'\(bin)' CLI not found. Install: npm install -g @anthropic-ai/claude-code"

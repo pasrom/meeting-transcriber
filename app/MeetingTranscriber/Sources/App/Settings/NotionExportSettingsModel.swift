@@ -2,6 +2,7 @@ import AppKit
 import Core
 import Foundation
 import Observation
+import ProtocolGen
 
 /// The settings workflow uses a client boundary so connection and schema failures
 /// can be exercised without issuing requests from a SwiftUI view.

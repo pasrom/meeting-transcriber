@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import ProtocolGen
 import XCTest
 
 /// The system prompt a provider receives for the built-in template. The four

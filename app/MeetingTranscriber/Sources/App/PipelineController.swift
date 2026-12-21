@@ -4,6 +4,7 @@ import Core
 import Foundation
 import Observation
 import os.log
+import ProtocolGen
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "PipelineController")
 

@@ -4,7 +4,7 @@ import os.log
 private let logger = Logger(subsystem: "com.meetingtranscriber", category: "NotionClient")
 
 /// Native async Notion API client for creating databases and exporting meeting notes.
-actor NotionClient: NotionExporting {
+package actor NotionClient: NotionExporting {
     // Keep database IDs and schemas on the legacy API deliberately. Databases
     // with multiple data sources require 2025-09-03 and are rejected by Notion;
     // never guess which data source should receive the meeting.
@@ -20,7 +20,7 @@ actor NotionClient: NotionExporting {
     private let configuredDatabaseID: String?
     private let session: URLSession
 
-    init(apiKey: String, databaseID: String? = nil, session: URLSession? = nil) {
+    package init(apiKey: String, databaseID: String? = nil, session: URLSession? = nil) {
         self.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         self.configuredDatabaseID = databaseID.flatMap { NotionClient.extractID(from: $0) }
         if let session {
@@ -38,7 +38,7 @@ actor NotionClient: NotionExporting {
     // MARK: - ID Parser
 
     /// Extracts a 32-hex character Notion ID from a raw UUID or Notion page/database URL.
-    static func extractID(from input: String) -> String? {
+    package static func extractID(from input: String) -> String? {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
@@ -68,13 +68,13 @@ actor NotionClient: NotionExporting {
     // MARK: - Database Management
 
     /// Retrieves the current bot user and workspace name.
-    func getBotInfo() async throws -> (name: String, workspaceName: String?) {
+    package func getBotInfo() async throws -> (name: String, workspaceName: String?) {
         let decoded: NotionBotInfoResponse = try await perform("GET", path: "users/me")
         return (decoded.name ?? "Integration", decoded.bot?.workspaceName)
     }
 
     /// Checks the database schema and reports column compatibility.
-    func checkDatabaseCompatibility(id: String) async throws -> NotionDatabaseSchemaStatus {
+    package func checkDatabaseCompatibility(id: String) async throws -> NotionDatabaseSchemaStatus {
         let database = try await fetchDatabase(id: id)
         return NotionDatabaseSchemaStatus(
             databaseID: database.id,
@@ -84,7 +84,7 @@ actor NotionClient: NotionExporting {
     }
 
     /// Adds missing required columns to the database schema.
-    func upgradeDatabaseSchema(id: String, missingColumns: [String]) async throws -> NotionDatabaseSchemaStatus {
+    package func upgradeDatabaseSchema(id: String, missingColumns: [String]) async throws -> NotionDatabaseSchemaStatus {
         let database = try await fetchDatabase(id: id)
         let columns = NotionColumnDefinition.definitions(
             for: missingColumns,
@@ -110,7 +110,7 @@ actor NotionClient: NotionExporting {
     }
 
     /// Creates a new "Meeting Transcriber" database under the specified parent page.
-    func createDatabase(parentPageID: String, title: String = "Meeting Transcriber") async throws -> String {
+    package func createDatabase(parentPageID: String, title: String = "Meeting Transcriber") async throws -> String {
         guard let cleanParentID = Self.extractID(from: parentPageID) else {
             throw NotionClientError.invalidID("Invalid Parent Page ID or URL")
         }
@@ -197,7 +197,7 @@ actor NotionClient: NotionExporting {
     }
 
     /// Searches accessible databases shared with the integration.
-    func listDatabases() async throws -> [NotionDatabaseItem] {
+    package func listDatabases() async throws -> [NotionDatabaseItem] {
         let results = try await searchObjects(filterType: "database")
 
         return results
@@ -211,7 +211,7 @@ actor NotionClient: NotionExporting {
     }
 
     /// Searches accessible pages shared with the integration.
-    func listPages() async throws -> [NotionPageItem] {
+    package func listPages() async throws -> [NotionPageItem] {
         let results = try await searchObjects(filterType: "page")
 
         return results
@@ -232,7 +232,7 @@ actor NotionClient: NotionExporting {
 
     // MARK: - NotionExporting
 
-    func exportMeeting(
+    package func exportMeeting(
         title: String,
         date: Date?,
         tags: [String],
