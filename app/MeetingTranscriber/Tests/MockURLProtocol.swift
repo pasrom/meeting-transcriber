@@ -1,9 +1,8 @@
 import Foundation
 
-/// Test URL-loading shim: route a `URLSession` through this (set
-/// `configuration.protocolClasses = [MockURLProtocol.self]`) and drive responses
-/// via the static handlers. Set the relevant handler before the request and
-/// clear all of them in tearDown.
+/// Test URL-loading shim: take a `URLSession` from `makeSession()` and drive
+/// responses via the static handlers. Set the relevant handler before the
+/// request and clear all of them in tearDown.
 final class MockURLProtocol: URLProtocol {
     // URLSession serialises protocol callbacks per task; the handler is set
     // before the request is started and cleared in tearDown. No real race.
@@ -26,6 +25,29 @@ final class MockURLProtocol: URLProtocol {
     // The real loader drops `Authorization` itself on a redirect, so this hook
     // cannot stand in for the Bearer path.
     nonisolated(unsafe) static var redirectHandler: ((URLRequest) -> (status: Int, location: URL)?)?
+    /// Runs between announcing a redirect and delivering the 3xx, so a test can
+    /// stand in for the loader thread losing the CPU there.
+    nonisolated(unsafe) static var redirectGapHandler: (() -> Void)?
+
+    /// Delegate queue of every session from `makeSession()`, held by
+    /// `redirect(to:status:)`.
+    private static let delegateQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        return queue
+    }()
+
+    /// A session whose redirects end as its task delegate decides, or are
+    /// followed when the task has no delegate for them. A session built by hand
+    /// does not have that guarantee: its delegate queue is not held, so a
+    /// followed redirect can still report its own 3xx, and a redirect refused by
+    /// a session-level delegate, which a `URLProtocol` cannot see, never gets a
+    /// response.
+    static func makeSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockURLProtocol.self]
+        return URLSession(configuration: config, delegate: nil, delegateQueue: delegateQueue)
+    }
 
     override static func canInit(with _: URLRequest) -> Bool {
         true
@@ -80,10 +102,22 @@ final class MockURLProtocol: URLProtocol {
         ) else { return }
         var followUp = request
         followUp.url = location
+        // The delegate decides whether the hop is followed, and nothing tells
+        // this class the answer. So a task with such a delegate always gets the
+        // 3xx: it is the final response of a refused hop, as with the HTTP
+        // loader, and URLSession drops it for a followed one, but only if it
+        // arrived before the delegate answered. After an accepted hop it would
+        // still win over the follow-up load, which waits for this thread.
+        // Holding the delegate queue keeps the question unanswered until the 3xx
+        // is handed over.
+        Self.delegateQueue.isSuspended = true
+        defer { Self.delegateQueue.isSuspended = false }
         client?.urlProtocol(self, wasRedirectedTo: followUp, redirectResponse: response)
-        // A followed redirect stops this load and ignores the rest. A refused
-        // one makes the 3xx the final response, as the HTTP loader does, so it
-        // is delivered here.
+        Self.redirectGapHandler?()
+        // Without one the hop is accepted at once, so the 3xx would be late.
+        let decision = #selector((any URLSessionTaskDelegate)
+            .urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:))
+        guard task?.delegate?.responds(to: decision) == true else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocolDidFinishLoading(self)
     }
