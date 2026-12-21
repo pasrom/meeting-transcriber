@@ -50,7 +50,11 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
                 return pipeline
             },
         )
-        await waitFor({ coordinator.warmup == .ready }, timeout: .seconds(5))
+        // Uncaptioned recordings build no controller until standalone captions ask for
+        // one, so `.ready` would only come after the full timeout.
+        if captionRecordings {
+            await waitFor({ coordinator.warmup == .ready }, timeout: .seconds(5))
+        }
         return coordinator
     }
 
