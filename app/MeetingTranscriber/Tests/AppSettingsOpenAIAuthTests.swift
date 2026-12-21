@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 final class AppSettingsOpenAIAuthTests: XCTestCase {

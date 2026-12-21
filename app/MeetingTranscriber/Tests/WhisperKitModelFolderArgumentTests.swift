@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// `WhisperKitConfig` takes the model folder as a `String` and WhisperKit turns it

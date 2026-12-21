@@ -3,7 +3,7 @@
 /// while segments are transcription output.
 import Core
 
-extension TerminologyNormalizer {
+package extension TerminologyNormalizer {
     /// The same segments with their text normalised. Copy-and-mutate, never a
     /// memberwise rebuild: a rebuild resets every field it does not name, and
     /// here that was `suppressed`, which put the loudspeaker copies that echo

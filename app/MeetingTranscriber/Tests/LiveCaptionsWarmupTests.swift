@@ -3,6 +3,7 @@ import AudioTapLib
 import AVFoundation
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The warm-up state `LiveTranscriptionCoordinator` reports, and the cancel that

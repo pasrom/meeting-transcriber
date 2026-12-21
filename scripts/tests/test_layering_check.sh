@@ -123,6 +123,18 @@ struct Model {}'
     expect_fail "Core/Model.swift"
 }
 
+test_speechprocessing_imports_only_its_packages() {
+    base_tree
+    put SpeechProcessing/Asr.swift 'import AudioTapLib
+import FluidAudio
+import WhisperKit
+struct Asr {}'
+    expect_pass || return 1
+    put SpeechProcessing/Echo.swift 'import CLocalVQE
+struct Echo {}'
+    expect_fail "SpeechProcessing/Echo.swift"
+}
+
 test_layer_import_follows_the_graph() {
     base_tree
     put SpeechProcessing/Allowed.swift 'import Audio
@@ -395,6 +407,7 @@ run_test test_extension_of_higher_type_fails
 run_test test_file_directly_in_sources_fails
 run_test test_file_in_unknown_folder_fails
 run_test test_package_import_fails
+run_test test_speechprocessing_imports_only_its_packages
 run_test test_layer_import_follows_the_graph
 run_test test_detection_may_import_audiotaplib
 run_test test_indented_if_declaration_is_counted

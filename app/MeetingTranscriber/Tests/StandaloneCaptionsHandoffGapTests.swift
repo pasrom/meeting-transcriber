@@ -3,6 +3,7 @@ import AudioTapLib
 @testable import Core
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// A recording taking over from standalone captions while their caption model

@@ -2,6 +2,7 @@ import AppKit
 @testable import Core
 @testable import MeetingTranscriber
 @testable import ProtocolGen
+@testable import SpeechProcessing
 import XCTest
 
 @MainActor

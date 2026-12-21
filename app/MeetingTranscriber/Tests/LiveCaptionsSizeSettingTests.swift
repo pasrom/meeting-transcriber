@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The caption-size preference's write and read path, in its own file for the

@@ -1,6 +1,7 @@
 @testable import Audio
 import CoreML
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Unit tests for `LiveSpeakerMatcher`'s fallback + sentinel-detection

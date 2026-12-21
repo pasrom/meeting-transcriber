@@ -1,6 +1,7 @@
 @testable import Core
 @testable import MeetingTranscriber
 @testable import ProtocolGen
+@testable import SpeechProcessing
 import XCTest
 
 /// The queue `PipelineController` builds against the chosen output folder, and

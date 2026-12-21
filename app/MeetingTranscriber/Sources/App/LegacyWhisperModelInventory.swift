@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import SpeechProcessing
 
 /// A WhisperKit variant folder an earlier build left in `Documents/huggingface`.
 struct LegacyWhisperModel: Equatable {

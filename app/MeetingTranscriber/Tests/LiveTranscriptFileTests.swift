@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Pins the on-disk format of the live transcript: one JSON object per line,

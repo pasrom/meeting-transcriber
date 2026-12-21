@@ -1,5 +1,6 @@
 import FluidAudio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Cache pre-warmer for `swift test --parallel` against a cold ML model

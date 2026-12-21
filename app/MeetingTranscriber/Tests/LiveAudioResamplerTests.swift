@@ -1,5 +1,6 @@
 import AudioTapLib
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Sanity tests for `LiveAudioResampler`. Avoids assertions on the actual

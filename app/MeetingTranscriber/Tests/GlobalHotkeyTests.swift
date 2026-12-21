@@ -4,6 +4,7 @@ import AudioTapLib
 import Carbon.HIToolbox
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import SwiftUI
 import ViewInspector
 import XCTest

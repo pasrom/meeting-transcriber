@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import SpeechProcessing
 
 // The speaker-naming value types live in their own file (split out of
 // `PipelineQueue.swift`), but stay nested under `PipelineQueue` so the many

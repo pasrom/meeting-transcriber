@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Parakeet's side of a job cancelled while the model loads: the job ends at

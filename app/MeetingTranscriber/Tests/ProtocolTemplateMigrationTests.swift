@@ -1,6 +1,7 @@
 @testable import Core
 @testable import MeetingTranscriber
 @testable import ProtocolGen
+@testable import SpeechProcessing
 import XCTest
 
 /// The one-time carry-over of the custom prompt from before templates, against

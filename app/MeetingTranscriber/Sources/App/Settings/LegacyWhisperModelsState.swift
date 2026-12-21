@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import Observation
+import SpeechProcessing
 
 /// What the Settings row about leftover WhisperKit models in `Documents` shows,
 /// and the two things it does: look, and move the variants the user picked to

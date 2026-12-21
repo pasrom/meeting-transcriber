@@ -14,7 +14,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Whisper
 
 @MainActor
 @Observable
-final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
+package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
     /// A second, not a frame, and WhisperKit does not announce it: its
     /// `windowClipTime` defaults to 1.0 s and the decode loop runs
     /// `while seek < seekClipEnd - windowClipTime * sampleRate`, so a track of
@@ -23,11 +23,11 @@ final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
     /// a half-second utterance would therefore vanish from the transcript with
     /// nothing said about it, which is the exact failure the dropped-track
     /// note exists to report.
-    var minimumAudioFrames: Int {
+    package var minimumAudioFrames: Int {
         AudioConstants.targetSampleRate + 1
     }
 
-    var modelVariant = "openai_whisper-large-v3-v20240930_turbo" {
+    package internal(set) var modelVariant = "openai_whisper-large-v3-v20240930_turbo" {
         didSet {
             guard modelVariant != oldValue else { return }
             vocabularyPromptCache.invalidate()
@@ -44,18 +44,18 @@ final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
         }
     }
 
-    var language: String?
+    package var language: String?
     /// Path to the shared one-term-per-line vocabulary file. Whisper uses the
     /// terms as a soft decoder hint; unlike Parakeet CTC rescoring, it cannot
     /// guarantee a replacement in the resulting transcript.
-    var customVocabularyPath: String = "" {
+    package var customVocabularyPath: String = "" {
         didSet {
             guard customVocabularyPath != oldValue else { return }
             vocabularyPromptCache.invalidate()
         }
     }
 
-    var customVocabularyBookmark: Data? {
+    package var customVocabularyBookmark: Data? {
         didSet {
             guard customVocabularyBookmark != oldValue else { return }
             vocabularyPromptCache.invalidate()
@@ -65,7 +65,7 @@ final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
     /// An explicit opt-in for WhisperKit's experimental decoder prompt. It is
     /// off by default because a static glossary can reduce transcription
     /// completeness; Parakeet's CTC boosting does not carry that trade-off.
-    var vocabularyPromptEnabled = false {
+    package var vocabularyPromptEnabled = false {
         didSet {
             if !vocabularyPromptEnabled {
                 vocabularyPromptTokenCount = 0
@@ -73,17 +73,17 @@ final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
         }
     }
 
-    private(set) var modelState: EngineModelState = .unloaded
+    package private(set) var modelState: EngineModelState = .unloaded
     /// Why the last load attempt failed, worded for the user
     /// (`WhisperKitLoadFailureReason`), or nil while nothing has failed. Set only
     /// where a load or the launch download gives up with no model loaded, cleared when the next attempt
     /// starts, when a load succeeds, and when the requested model changes, so it
     /// never describes a model other than the one the state is about and never
     /// sits next to a working one.
-    private(set) var loadFailureReason: String?
-    private(set) var downloadProgress: Double = 0
+    package private(set) var loadFailureReason: String?
+    package private(set) var downloadProgress: Double = 0
     /// Transcription progress (0.0–1.0) based on WhisperKit's 30s window processing.
-    private(set) var transcriptionProgress: Double = 0
+    package private(set) var transcriptionProgress: Double = 0
     private var pipe: WhisperKit?
     /// The released model's kind, so Settings keeps describing it while it is unloaded.
     private var releasedModelIsEnglishOnly = false
@@ -109,6 +109,8 @@ final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
     /// Debug/quality diagnostic for the effective prompt budget of the most
     /// recent decode. Zero means the decode ran without a vocabulary hint.
     private(set) var vocabularyPromptTokenCount = 0
+
+    package init() {}
 
     /// Adopt `folder` as the loaded model. The one place the pipe is installed, so
     /// the mid-load reconcile below cannot be maintained in one branch and forgotten
@@ -262,7 +264,7 @@ final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
     /// reference, so clearing this one only affects the *next* load. No-op when
     /// neither changed. `origin` defaults to the stock repository, so a custom
     /// model only reaches the engine when a caller names its origin.
-    func applyModelVariant(_ variant: String, origin: WhisperKitModelOrigin = .stock) {
+    package func applyModelVariant(_ variant: String, origin: WhisperKitModelOrigin = .stock) {
         guard variant != modelVariant || origin != modelOrigin else { return }
         modelVariant = variant
         modelOrigin = origin
@@ -283,7 +285,7 @@ final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
         downloadProgress = 0
     }
 
-    func releaseModel() {
+    package func releaseModel() {
         modelGeneration += 1
         // A launch download holds no model; its status, progress and reason stay.
         if !downloadOnlyInFlight {
@@ -355,7 +357,7 @@ final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
     }
 
     /// Transcribe a WAV file and return structured segments.
-    func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment] {
+    package func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment] {
         try await ensureModel()
         guard let decodingClient else {
             throw TranscriptionError.modelNotLoaded()
@@ -398,7 +400,7 @@ final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
     /// returned string is the joined plain text (no timestamps, no
     /// segments) because the live overlay only renders one line at a time.
     /// Same hallucination filter as `transcribeSegments`.
-    func transcribeSamples(_ samples: [Float]) async throws -> String {
+    package func transcribeSamples(_ samples: [Float]) async throws -> String {
         try await ensureModel()
         guard let decodingClient else { throw TranscriptionError.modelNotLoaded() }
         // The explicit experimental prompt choice applies to both saved and
@@ -415,12 +417,12 @@ final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
     }
 
     /// Unknown until a model is loaded; an English-only model then reports false.
-    var supportsCaptionLanguageDetection: Bool {
+    package var supportsCaptionLanguageDetection: Bool {
         decodingClient?.isMultilingual ?? !releasedModelIsEnglishOnly
     }
 
     /// Probe the language, loading the model on demand as live caption transcription does.
-    func detectLanguage(samples: [Float]) async throws -> CaptionLanguageDetection? {
+    package func detectLanguage(samples: [Float]) async throws -> CaptionLanguageDetection? {
         try await ensureModel()
         guard let decodingClient else { throw TranscriptionError.modelNotLoaded() }
         guard decodingClient.isMultilingual else { return nil }
@@ -531,7 +533,7 @@ final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
     }
 }
 
-enum TranscriptionError: LocalizedError {
+package enum TranscriptionError: LocalizedError {
     /// `reason` is the engine's `loadFailureReason` when the load that was just
     /// attempted failed, so the job error says why; nil where nothing is known.
     /// The message keeps its prefix either way, which is what consumers match on.
@@ -541,7 +543,7 @@ enum TranscriptionError: LocalizedError {
     /// `TranscriptionFailureScope` can still tell a bad file from a bad model.
     case transcriptionFailed(underlying: any Error)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case let .modelNotLoaded(reason): "WhisperKit model not loaded" + (reason.map { ": \($0)" } ?? "")
         case .streamingNotSupported: "This engine does not support sample-based live transcription"
@@ -556,7 +558,7 @@ extension WhisperKitEngine {
     /// A `modelLoad` flight, so a job's load joins it instead of downloading twice.
     /// True when this call downloaded the files; a release does not stop or hide it.
     @discardableResult
-    func downloadModelIfMissing() async -> Bool {
+    package func downloadModelIfMissing() async -> Bool {
         await modelLoad.run { [self] in await performDownload() }.downloadedOnly
     }
 

@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// `ModelWarmupQueue` serializes model warm-up loads so the ASR engine and the

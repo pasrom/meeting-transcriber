@@ -12,7 +12,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "EouStre
 /// timestamp surface this session needs, so we declare exactly the methods
 /// we consume and conform the concrete actor via extension. Also the mock
 /// seam for unit tests.
-protocol EouStreamingAsrManaging: Actor {
+package protocol EouStreamingAsrManaging: Actor {
     func loadModels() async throws
     func appendAudio(_ buffer: AVAudioPCMBuffer) throws
     func processBufferedAudio() async throws
@@ -87,7 +87,7 @@ private final class CallbackCollector: Sendable {
 /// - `reset()` is cheap (clears decoding + buffer state, models stay loaded) and
 ///   restarts the manager's millisecond timeline at 0 — so flush resets all of
 ///   our session state too.
-actor EouStreamingCaptionSession: LiveCaptionPipeline {
+package actor EouStreamingCaptionSession: LiveCaptionPipeline {
     private let asr: any EouStreamingAsrManaging
     private let channelLabel: String
     private let onEvent: StreamingTranscriber.EventSink
@@ -114,7 +114,7 @@ actor EouStreamingCaptionSession: LiveCaptionPipeline {
     private let collector = CallbackCollector()
 
     /// Nearest enrolled voice of a short window, for cutting lines where the voice changes.
-    typealias VoiceProbe = @Sendable ([Float]) async -> LiveSpeakerMatch
+    package typealias VoiceProbe = @Sendable ([Float]) async -> LiveSpeakerMatch
     private let voiceProbe: VoiceProbe?
     private var voiceDetector = VoiceChangeDetector()
     /// End of the next window to probe, in samples.
@@ -132,7 +132,7 @@ actor EouStreamingCaptionSession: LiveCaptionPipeline {
     /// the captions catching up, so those windows are skipped and break the detector's run.
     static let maxProbeBacklog: TimeInterval = VoiceChangeDetector.window
 
-    init(
+    package init(
         asr: any EouStreamingAsrManaging,
         channelLabel: String,
         splitter: StreamingCaptionSplitter = StreamingCaptionSplitter(),
@@ -148,11 +148,11 @@ actor EouStreamingCaptionSession: LiveCaptionPipeline {
 
     /// Load the streaming models. Rethrows so the caller decides whether to fall
     /// back to another strategy when the EOU models are unavailable.
-    func prepare() async throws {
+    package func prepare() async throws {
         try await asr.loadModels()
     }
 
-    func reset() async {
+    package func reset() async {
         await asr.reset()
         _ = collector.drain()
         resetSessionState()
@@ -168,7 +168,7 @@ actor EouStreamingCaptionSession: LiveCaptionPipeline {
     /// order — see the `LiveCaptionPipeline` contract), which is what keeps
     /// ring order == manager feed order and the EOU-ms → ring-slice mapping
     /// valid without any re-entrancy machinery here.
-    func ingest(_ buffer: LiveAudioBuffer, backlog: @Sendable () -> TimeInterval) async {
+    package func ingest(_ buffer: LiveAudioBuffer, backlog: @Sendable () -> TimeInterval) async {
         guard buffer.channelCount == 1, buffer.sampleRate == 16000 else { return }
         await installCallbacksIfNeeded()
         guard let pcm = Self.makeBuffer(buffer.samples) else { return }
@@ -232,7 +232,7 @@ actor EouStreamingCaptionSession: LiveCaptionPipeline {
     /// been ingested when this runs. Idempotent: a second flush (or a flush
     /// before any ingest) emits nothing and never calls `finish()` again,
     /// because the reset zeroes `ingestedSamples`.
-    func flush() async {
+    package func flush() async {
         guard ingestedSamples > 0 else { return }
 
         do {

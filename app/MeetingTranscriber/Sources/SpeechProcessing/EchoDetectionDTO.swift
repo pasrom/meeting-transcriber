@@ -9,7 +9,7 @@ import Foundation
 /// their own, because both are gated on it: a nil `echo` means the answer
 /// belongs to no measurement, which is the same reason neither is recorded
 /// without one.
-struct EchoDetectionDTO: Codable, Equatable {
+package struct EchoDetectionDTO: Codable, Equatable {
     /// Whether the verdict cleared every floor, i.e. whether the warning fired.
     let detected: Bool
     /// Share of analysed windows carrying the same audio on both tracks, 0...1.
@@ -21,7 +21,7 @@ struct EchoDetectionDTO: Codable, Equatable {
     /// caller might otherwise go looking for, and because it is the only
     /// machine-readable evidence that the dedup did anything: a transcript that
     /// simply never had duplicates looks the same from outside.
-    var suppressedSegments: Int = 0
+    package var suppressedSegments: Int = 0
 
     /// Whether the far end was taken out of the microphone audio, or nil when
     /// the cancellation stage was never reached on this recording.
@@ -54,7 +54,7 @@ struct EchoDetectionDTO: Codable, Equatable {
     /// `Bool` cannot grow a third value. And the outer `echo` already spells
     /// "not measured" as absence, so a second absence inside it reads the same
     /// way instead of introducing a second idiom for the same idea.
-    var removed: Bool? // swiftlint:disable:this discouraged_optional_boolean
+    package var removed: Bool? // swiftlint:disable:this discouraged_optional_boolean
 
     /// Wall-clock seconds the canceller spent on the microphone track, or nil
     /// when it never processed it.
@@ -75,7 +75,7 @@ struct EchoDetectionDTO: Codable, Equatable {
     /// processed and a near-zero here would read as a run that cost nothing.
     /// So `removed: false` with this absent is a run that never got going, and
     /// with it present a run the self-check or the file swap turned down.
-    var cancellationSeconds: Double?
+    package var cancellationSeconds: Double?
 
     /// The microphone delay, in seconds and already clamped, that the lag
     /// search was centred on. Without it the per-window lags in a field
@@ -88,7 +88,7 @@ struct EchoDetectionDTO: Codable, Equatable {
     /// The detector's own result, narrowed to what belongs on a wire and in a
     /// persisted job. The per-window series stays behind: it grows with the
     /// recording, and a caller polling a job does not want it.
-    init(_ result: EchoBleedDetector.Result) {
+    package init(_ result: EchoBleedDetector.Result) {
         detected = result.isAffected
         affectedWindowShare = result.affectedWindowShare
         windowsScored = result.windowsScored
@@ -100,7 +100,7 @@ struct EchoDetectionDTO: Codable, Equatable {
     /// is persisted in the pipeline snapshot and in finished-job records, so a
     /// throwing decode on a field added later would discard a user's whole job
     /// history at the next launch.
-    init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         detected = try container.decode(Bool.self, forKey: .detected)
         affectedWindowShare = try container.decode(Double.self, forKey: .affectedWindowShare)

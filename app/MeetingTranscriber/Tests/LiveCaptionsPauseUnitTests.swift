@@ -1,5 +1,6 @@
 import AudioTapLib
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The pieces a pause is made of: the feed that drops and discards audio, and the

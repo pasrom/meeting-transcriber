@@ -1,6 +1,7 @@
 import AudioTapLib
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Shared setup for the two suites that drive `ChannelHealthController` through

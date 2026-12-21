@@ -1,5 +1,6 @@
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Opt-in check that a real custom WhisperKit model loads and transcribes through the

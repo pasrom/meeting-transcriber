@@ -1,6 +1,7 @@
 @testable import Core
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Saved OpenAI-compatible connections (Settings → Output → AI Provider): the live

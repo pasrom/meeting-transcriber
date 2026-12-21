@@ -1,4 +1,5 @@
 import AppKit
+import SpeechProcessing
 import SwiftUI
 
 /// Surfaces aggregate counts from `recognition_log.jsonl` so the user can

@@ -1,5 +1,6 @@
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 
 /// Synthetic audio for the echo-bleed tests, shared so the detector's unit
 /// tests and the pipeline-level tests measure the same signal. They did not

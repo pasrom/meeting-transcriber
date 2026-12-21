@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The temp tree the leftover-model inventory tests run on: two variants (one

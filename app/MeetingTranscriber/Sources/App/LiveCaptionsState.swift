@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import Observation
+import SpeechProcessing
 
 /// Observable state powering the live caption-bar overlay.
 ///

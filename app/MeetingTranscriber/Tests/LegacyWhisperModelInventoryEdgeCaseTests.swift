@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Edge cases of the leftover-model inventory: in-flight changes, symlinked or

@@ -1,4 +1,5 @@
 import Foundation
+import SpeechProcessing
 
 /// A job's status plus its result paths, for either a live (in-flight) job or a
 /// finished job already reaped from the queue. Served by `GET /v1/jobs/<id>` and

@@ -3,6 +3,7 @@ import AudioTapLib
 @testable import Core
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// How `AppState` reads standalone live captions: the badge, the

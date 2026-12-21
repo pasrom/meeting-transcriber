@@ -1,5 +1,6 @@
 import AudioTapLib
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Auto-detect captions across recordings: replay, EOU load reuse and failure, model kinds.

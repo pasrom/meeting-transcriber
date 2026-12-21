@@ -20,8 +20,8 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Streami
 /// Conforms to `LiveCaptionPipeline` — the VAD-driven strategy behind that
 /// seam. Calls are serialized by the driver (see the protocol contract), so
 /// `ingest`/`flush` never interleave and need no re-entrancy guards.
-actor StreamingTranscriber: LiveCaptionPipeline {
-    enum Event {
+package actor StreamingTranscriber: LiveCaptionPipeline {
+    package enum Event {
         case partial(String)
         /// Finalized utterance. `audio` carries the buffered 16 kHz mono
         /// speech samples that drove the transcription so downstream
@@ -34,11 +34,11 @@ actor StreamingTranscriber: LiveCaptionPipeline {
         case voiceChanged(String)
     }
 
-    typealias EventSink = @Sendable (Event) -> Void
+    package typealias EventSink = @Sendable (Event) -> Void
     /// Sample-based transcription closure. Wraps any `TranscribingEngine`
     /// from outside the actor's isolation — typically the caller binds the
     /// engine in a `@Sendable` closure on the main actor.
-    typealias TranscribeFunction = @Sendable ([Float]) async throws -> String
+    package typealias TranscribeFunction = @Sendable ([Float]) async throws -> String
 
     private let transcribe: TranscribeFunction
     private let channelLabel: String
@@ -70,7 +70,7 @@ actor StreamingTranscriber: LiveCaptionPipeline {
     /// Finals below 1 second are dropped as noise, including at flush.
     private static let minFinalSamples = 16000
 
-    init(
+    package init(
         channelLabel: String,
         vad: FluidVAD,
         transcribe: @escaping TranscribeFunction,
@@ -94,7 +94,7 @@ actor StreamingTranscriber: LiveCaptionPipeline {
         self.onEvent = onEvent
     }
 
-    func reset() async {
+    package func reset() async {
         inputAccumulator = []
         speechSamples = []
         isSpeaking = false
@@ -108,7 +108,7 @@ actor StreamingTranscriber: LiveCaptionPipeline {
     /// app channels are normalized to that shape upstream (mic via
     /// `MicCaptureHandler`, app via `LiveAudioResampler` in
     /// `LiveTranscriptionController`) before reaching here.
-    func ingest(_ buffer: LiveAudioBuffer, backlog: @Sendable () -> TimeInterval) async {
+    package func ingest(_ buffer: LiveAudioBuffer, backlog: @Sendable () -> TimeInterval) async {
         guard buffer.channelCount == 1, buffer.sampleRate == 16000 else { return }
         inputAccumulator.append(contentsOf: buffer.samples)
         await drainChunks(backlog: backlog)
@@ -117,7 +117,7 @@ actor StreamingTranscriber: LiveCaptionPipeline {
     /// Recording stop — include any incomplete VAD chunk in active
     /// speech, then decode the pending tail if it meets the one-second noise
     /// cutoff. No subsequent audio will reach this pipeline.
-    func flush() async {
+    package func flush() async {
         if !inputAccumulator.isEmpty { await drainChunks() }
         // drainChunks only consumes full VAD chunks. Preserve the original
         // unpadded remainder when speech is active instead of abandoning it.

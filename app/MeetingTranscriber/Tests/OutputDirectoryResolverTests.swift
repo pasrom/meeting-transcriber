@@ -1,6 +1,7 @@
 @testable import Core
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// `OutputDirectoryResolver`: the destination a recording gets, and the one

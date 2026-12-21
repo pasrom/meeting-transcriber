@@ -13,30 +13,30 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Parakee
 /// as the FluidAudio diarization models).
 @MainActor
 @Observable
-final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
-    private(set) var modelState: EngineModelState = .unloaded
-    private(set) var downloadProgress: Double = 0
-    private(set) var transcriptionProgress: Double = 0
+package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
+    package private(set) var modelState: EngineModelState = .unloaded
+    package private(set) var downloadProgress: Double = 0
+    package private(set) var transcriptionProgress: Double = 0
 
     /// FluidAudio refuses anything shorter with
     /// `Invalid audio data provided. Must be at least 300ms of 16kHz audio`.
     /// Taken from its own constant so the threshold the pipeline checks and the
     /// one the engine enforces cannot drift apart, and stated here rather than
     /// in the pipeline so no other backend inherits a floor it does not have.
-    var minimumAudioFrames: Int {
+    package var minimumAudioFrames: Int {
         ASRConstants.minimumRequiredSamples(forSampleRate: AudioConstants.targetSampleRate)
     }
 
     /// Path to a custom vocabulary file for CTC boosting. A change while the
     /// model is loaded is applied to the next transcription without restart.
-    var customVocabularyPath: String = "" {
+    package var customVocabularyPath: String = "" {
         didSet {
             guard customVocabularyPath != oldValue else { return }
             invalidateVocabularyConfiguration()
         }
     }
 
-    var customVocabularyBookmark: Data? {
+    package var customVocabularyBookmark: Data? {
         didSet {
             guard customVocabularyBookmark != oldValue else { return }
             invalidateVocabularyConfiguration()
@@ -47,7 +47,7 @@ final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
     /// v3 TDT decoder picks the script freely, which can drift Cyrillic ↔ Latin
     /// on multi-script audio). Codes that don't match `FluidAudio.Language`
     /// fall back to nil. Set from `AppSettings.parakeetLanguageOrNil`.
-    var language: String?
+    package var language: String?
 
     /// Maps `language` to the FluidAudio enum at call time. Kept private so
     /// the public surface stays `String?` and AppState doesn't need to import
@@ -87,6 +87,8 @@ final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
     private var vocabularyPreparationState: ParakeetVocabularyPreparationState?
     private var vocabularyRefreshGate = ParakeetVocabularyRefreshGate()
 
+    package init() {}
+
     private func invalidateVocabularyConfiguration() {
         _ = vocabularyRefreshGate.invalidate()
         vocabularyPreparationState = nil
@@ -96,11 +98,11 @@ final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
         vocabularyBooster = nil
     }
 
-    func loadModel() async {
+    package func loadModel() async {
         try? await loadModel(untilCancelled: false)
     }
 
-    func releaseModel() {
+    package func releaseModel() {
         modelGeneration += 1
         clearModel()
     }
@@ -179,7 +181,7 @@ final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
         logger.info("Parakeet: model loaded successfully")
     }
 
-    func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment] {
+    package func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment] {
         try await ensureModel()
         await ensureVocabularyConfiguration()
 
@@ -209,7 +211,7 @@ final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
     /// timestamps — `StreamingTranscriber` only needs the string to emit a
     /// partial/final caption. Each call gets a fresh decoder state so callers
     /// can be stateless across VAD segments.
-    func transcribeSamples(_ samples: [Float]) async throws -> String {
+    package func transcribeSamples(_ samples: [Float]) async throws -> String {
         try await ensureModel()
         let result = try await decodeSamples(samples)
         return result.text.trimmingCharacters(in: .whitespaces)
@@ -511,7 +513,7 @@ extension ParakeetEngine {
     }
 
     /// A `modelLoad` flight, so a job's load joins it instead of downloading twice.
-    func downloadModelIfMissing() async {
+    package func downloadModelIfMissing() async {
         _ = await modelLoad.run { [self] in await performDownload() }
     }
 

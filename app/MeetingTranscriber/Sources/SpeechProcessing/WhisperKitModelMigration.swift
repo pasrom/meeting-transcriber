@@ -19,7 +19,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Whisper
 ///
 /// Every failure is non-fatal: whatever is not moved stays where it was, the
 /// locator finds nothing at the new location, and the engine downloads instead.
-enum WhisperKitModelMigration {
+package enum WhisperKitModelMigration {
     /// What `migrate` did, which is what the log line reports.
     enum Outcome: Equatable {
         /// A complete copy moved from the old location to the new one.
@@ -38,14 +38,14 @@ enum WhisperKitModelMigration {
     /// default, because it names folders that already exist, which a later change
     /// of that default would not move. In the sandboxed build this is the
     /// container's own `Documents`, which iCloud does not sync.
-    static let legacyDownloadBase: URL? = FileManager.default
+    package static let legacyDownloadBase: URL? = FileManager.default
         .urls(for: .documentDirectory, in: .userDomainMask).first?
         .appendingPathComponent("huggingface", isDirectory: true)
 
     /// `<base>/models/<repo>`, the layout earlier builds left on disk. Spelled out
     /// for the same reason as `legacyDownloadBase`, and because a `HubApiWrapper`
     /// would start a network path monitor just to build this path.
-    static func legacyRepoRoot(for repoID: String, base: URL) -> URL {
+    package static func legacyRepoRoot(for repoID: String, base: URL) -> URL {
         base.appendingPathComponent("models", isDirectory: true)
             .appendingPathComponent(repoID, isDirectory: true)
     }
@@ -55,7 +55,7 @@ enum WhisperKitModelMigration {
     /// download/<variant>`, as `HubApi.snapshot` lays it out. The library keeps
     /// this internal, hence spelled out. Moved with the variant so a later
     /// download at the new base finds the files current instead of fetching them.
-    static func downloadMetadataFolder(variant: String, in repoRoot: URL) -> URL {
+    package static func downloadMetadataFolder(variant: String, in repoRoot: URL) -> URL {
         repoRoot.appendingPathComponent(".cache/huggingface/download", isDirectory: true)
             .appendingPathComponent(variant, isDirectory: true)
     }
@@ -74,7 +74,7 @@ enum WhisperKitModelMigration {
     /// while it trashes it, so a load never moves a folder that is half in the
     /// Trash. Per variant, case-folded like the volume, so trashing one model
     /// never stalls a load of another.
-    static func withLegacyFolderLock<Result>(variant: String, _ body: () throws -> Result) rethrows -> Result {
+    package static func withLegacyFolderLock<Result>(variant: String, _ body: () throws -> Result) rethrows -> Result {
         try legacyFolderLock(for: variant).withLock(body)
     }
 
@@ -256,7 +256,7 @@ enum WhisperKitModelMigration {
     }
 
     /// What `migrate` decides before it touches anything.
-    enum Decision: Equatable {
+    package enum Decision: Equatable {
         /// The new location already has the variant.
         case keptCurrent
         /// No complete, fully local copy at the old location.
@@ -270,7 +270,7 @@ enum WhisperKitModelMigration {
     /// at the old location. `migrate` acts on it, and
     /// `LegacyWhisperModelInventory` keeps a `.willMove` copy of the selected
     /// variant out of the Trash, so the two cannot disagree.
-    static func decision(
+    package static func decision(
         variant: String,
         from legacyRepoRoot: URL,
         to repoRoot: URL,
@@ -285,7 +285,7 @@ enum WhisperKitModelMigration {
     }
 
     /// Whether iCloud has evicted `file`, leaving only a placeholder on disk.
-    static func isEvictedPlaceholder(_ file: URL) -> Bool {
+    package static func isEvictedPlaceholder(_ file: URL) -> Bool {
         (try? file.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?
             .ubiquitousItemDownloadingStatus == .notDownloaded
     }

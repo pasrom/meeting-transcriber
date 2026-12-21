@@ -30,28 +30,28 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "CohereE
 ///   Engine), which keep the encoder off the GPU and its gigabytes of memory.
 @MainActor
 @Observable
-final class CohereEngine: TranscribingEngine {
-    private(set) var modelState: EngineModelState = .unloaded
-    private(set) var downloadProgress: Double = 0
-    private(set) var transcriptionProgress: Double = 0
+package final class CohereEngine: TranscribingEngine {
+    package private(set) var modelState: EngineModelState = .unloaded
+    package private(set) var downloadProgress: Double = 0
+    package private(set) var transcriptionProgress: Double = 0
 
     /// The checkpoint to load. Set through `applyVariant`, which drops a model
     /// of the other variant.
-    private(set) var variant: CohereModelVariant = .nano
+    package private(set) var variant: CohereModelVariant = .nano
 
     /// ISO 639-1 code of a Cohere language, or nil to let the model detect it.
     /// `EngineController` sets it from `AppSettings.cohereLanguageOrNil`, which
     /// is nil for a stored code Cohere does not support.
-    var language: String?
+    package var language: String?
 
     /// The mel front-end needs one 10 ms hop of audio; anything shorter has no
     /// frame and `CoherePipeline` throws "Audio too short to extract mel features".
-    var minimumAudioFrames: Int {
+    package var minimumAudioFrames: Int {
         CohereAsrConfig.MelSpec.hopLength
     }
 
     /// Why the last load failed, carried into the job error.
-    private(set) var loadFailureReason: String?
+    package private(set) var loadFailureReason: String?
 
     /// Folder the model repositories live in: FluidAudio's own models folder,
     /// where the Parakeet, VAD and diarization models are kept too (inside the
@@ -95,24 +95,24 @@ final class CohereEngine: TranscribingEngine {
         )
     }
 
-    init(modelsRoot: URL = MLModelConfigurationUtils.defaultModelsDirectory()) {
+    package init(modelsRoot: URL = MLModelConfigurationUtils.defaultModelsDirectory()) {
         self.modelsRoot = modelsRoot
     }
 
     /// Switch the checkpoint. A loaded model of the other variant is released,
     /// and a load in flight is invalidated like any release (see `releaseModel`).
-    func applyVariant(_ next: CohereModelVariant) {
+    package func applyVariant(_ next: CohereModelVariant) {
         guard next != variant else { return }
         variant = next
         loadFailureReason = nil
         releaseModel()
     }
 
-    func loadModel() async {
+    package func loadModel() async {
         try? await loadModel(untilCancelled: false)
     }
 
-    func releaseModel() {
+    package func releaseModel() {
         modelGeneration += 1
         clearModel()
     }
@@ -224,7 +224,7 @@ final class CohereEngine: TranscribingEngine {
         }
     }
 
-    func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment] {
+    package func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment] {
         try await ensureModel()
         let samples = try await samples(from: audioPath)
         // A variant picked while the audio was read released the model.
@@ -383,7 +383,7 @@ final class CohereEngine: TranscribingEngine {
 
 extension CohereEngine {
     /// A `modelLoad` flight, so a job's load joins it instead of downloading twice.
-    func downloadModelIfMissing() async {
+    package func downloadModelIfMissing() async {
         _ = await modelLoad.run { [self] in await performDownload() }
     }
 
@@ -456,12 +456,12 @@ extension CohereEngine {
     }
 #endif
 
-enum CohereEngineError: LocalizedError {
+package enum CohereEngineError: LocalizedError {
     case modelNotLoaded(reason: String?)
     /// The audio file could not be read. Belongs to the file, not the engine.
     case unreadableAudio(underlying: any Error)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case let .modelNotLoaded(reason):
             "Cohere Transcribe model not loaded" + (reason.map { ": \($0)" } ?? "")

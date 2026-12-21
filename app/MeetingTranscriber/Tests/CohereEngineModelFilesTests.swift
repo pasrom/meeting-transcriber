@@ -1,6 +1,7 @@
 @testable import Core
 import FluidAudio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// `CohereEngine` deciding from FluidAudio's own cache check whether the model

@@ -32,9 +32,9 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "ModelWa
 /// The trade-off (an op that was slow rather than stuck then runs beside the
 /// next) is in `docs/architecture/transcription.md`.
 @MainActor
-final class ModelWarmupQueue {
+package final class ModelWarmupQueue {
     /// Waits for the stall deadline; injectable so tests decide when it passes.
-    typealias Sleep = @MainActor (Duration) async throws -> Void
+    package typealias Sleep = @MainActor (Duration) async throws -> Void
 
     /// Five times the longest warm-up measured (59.9 s, a first Nemotron
     /// warm-up); a slow first ASR model download, which runs inside the queue,
@@ -43,14 +43,14 @@ final class ModelWarmupQueue {
 
     /// How long an op may hold the queue before it is reported as stalled and
     /// the ops after it stop waiting for it.
-    let stallDeadline: Duration
+    package let stallDeadline: Duration
     private let sleep: Sleep
 
     /// The most recently enqueued op. Each new op waits until this one has
     /// finished or given up its place, then becomes the new tail.
     private var tail: Slot?
 
-    init(
+    package init(
         stallDeadline: Duration = ModelWarmupQueue.defaultStallDeadline,
         // The suspending clock, so a Mac asleep with a load in flight does not
         // wake to a stall: only time awake counts.
@@ -65,7 +65,7 @@ final class ModelWarmupQueue {
     /// from ops that stalled. `label` names the op in the log; `onStall` runs
     /// once if the op is still running `stallDeadline` after it started, as it
     /// gives up its place.
-    func run(
+    package func run(
         _ label: String,
         onStall: (@MainActor () -> Void)? = nil,
         _ op: @escaping @MainActor () async -> Void,

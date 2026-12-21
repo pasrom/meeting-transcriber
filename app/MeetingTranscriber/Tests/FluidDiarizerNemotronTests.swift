@@ -4,6 +4,7 @@ import CoreML
 import FluidAudio
 @testable import MeetingTranscriber
 import os
+@testable import SpeechProcessing
 import XCTest
 
 private typealias NemotronLoader = (MLComputeUnits) -> (any NemotronStreamingDiarizing, MLComputeUnits)
@@ -100,7 +101,7 @@ final class FluidDiarizerNemotronTests: XCTestCase {
         var offline = MockOfflineProcessor()
         offline.onProcess = { _ in
             offlineCalls.withLock { $0 += 1 }
-            return MeetingTranscriber.DiarizationResult(segments: [], speakingTimes: [:], autoNames: [:], embeddings: nil)
+            return SpeechProcessing.DiarizationResult(segments: [], speakingTimes: [:], autoNames: [:], embeddings: nil)
         }
         let load: NemotronLoader = { units in
             loads.withLock { $0 += 1 }

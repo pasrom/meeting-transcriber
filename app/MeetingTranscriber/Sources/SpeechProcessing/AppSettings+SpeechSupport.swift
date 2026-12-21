@@ -10,7 +10,7 @@ extension SpeechSettingsSupport {
     )
 }
 
-extension AppSettings {
+package extension AppSettings {
     /// What every caller outside the settings layer uses: the designated init
     /// with the engines' checks (`SpeechSettingsSupport.live`) passed in.
     convenience init(

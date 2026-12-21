@@ -1,6 +1,7 @@
 @testable import Audio
 import AudioTapLib
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// End-to-end coverage for the live-transcription pipeline. Drives the

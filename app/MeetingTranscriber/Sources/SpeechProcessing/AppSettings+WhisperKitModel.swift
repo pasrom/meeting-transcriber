@@ -2,9 +2,9 @@ import Core
 import Foundation
 
 /// The WhisperKit model the settings ask for: a variant and where it comes from.
-struct WhisperKitModelSelection: Equatable {
-    let variant: String
-    let origin: WhisperKitModelOrigin
+package struct WhisperKitModelSelection: Equatable {
+    package let variant: String
+    package let origin: WhisperKitModelOrigin
 }
 
 /// Custom WhisperKit model: a variant from another Hugging Face repository, or a
@@ -12,7 +12,7 @@ struct WhisperKitModelSelection: Equatable {
 /// fine-tune for a dialect). The folder is handled like the custom vocabulary file:
 /// the plain path is kept for display, reads go through the security-scoped
 /// bookmark so the sandboxed build keeps access after a relaunch.
-extension AppSettings {
+package extension AppSettings {
     /// The model the WhisperKit engine should load.
     ///
     /// A folder wins over a repository, since picking one is the more deliberate

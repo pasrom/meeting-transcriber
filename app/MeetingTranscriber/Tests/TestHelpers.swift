@@ -6,6 +6,7 @@ import AppKit
 import enum FluidAudio.ASRError
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import UserNotifications
 import XCTest
 

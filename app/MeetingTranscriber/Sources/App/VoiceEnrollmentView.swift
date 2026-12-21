@@ -1,6 +1,7 @@
 import AppKit
 import Audio
 import Core
+import SpeechProcessing
 import SwiftUI
 import UniformTypeIdentifiers
 

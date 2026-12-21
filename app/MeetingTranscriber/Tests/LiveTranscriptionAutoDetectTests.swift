@@ -1,6 +1,7 @@
 import AudioTapLib
 @preconcurrency import AVFoundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Recording-level language probing with model and VAD inference replaced by fakes.

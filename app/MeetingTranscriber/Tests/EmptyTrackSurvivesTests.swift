@@ -1,6 +1,7 @@
 @testable import Audio
 import enum FluidAudio.ASRError
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// A dual-source recording with one empty track still produces a transcript.

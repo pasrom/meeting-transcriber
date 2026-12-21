@@ -1,5 +1,6 @@
 import FluidAudio
 import Foundation
+import SpeechProcessing
 import WhisperKit
 
 /// Whether a transcription failure belongs to the file that was being

@@ -41,7 +41,7 @@ extension SpeakerMatcher {
     }
 
     /// Whether the change a `mutateDB` block made reached `speakers.json`.
-    enum Persistence: Equatable {
+    package enum Persistence: Equatable {
         case saved
         /// The DB on disk could not be used and was left as it is, so nothing
         /// was written.
@@ -53,7 +53,7 @@ extension SpeakerMatcher {
     /// A `mutateDB` block's result plus whether its change was persisted.
     /// Callers that report success to someone (enrollment, RPC) must look at
     /// `persistence`: the block runs either way.
-    struct Mutation<Value> {
+    package struct Mutation<Value> {
         let value: Value
         let persistence: Persistence
         /// Where an undecodable or partly undecodable DB was copied before this
@@ -63,7 +63,7 @@ extension SpeakerMatcher {
         /// and every cached view of the DB is stale.
         var replacedCorruptDB: URL?
 
-        var saved: Bool {
+        package var saved: Bool {
             persistence == .saved
         }
 
@@ -76,18 +76,18 @@ extension SpeakerMatcher {
     }
 
     /// What `updateDB` did with a confirmation.
-    struct ConfirmationOutcome: Equatable {
+    package struct ConfirmationOutcome: Equatable {
         /// Names whose voice is now on disk. Empty when nothing was saved.
-        let stored: [String]
+        package let stored: [String]
         /// Names left out because their only embedding had a NaN/Inf value,
         /// which FluidAudio emits for a too-short or too-quiet segment.
-        let unusableVoice: [String]
-        let persistence: Persistence
+        package let unusableVoice: [String]
+        package let persistence: Persistence
     }
 
     /// What went wrong with the DB in a `mutateDB`, passed to `onDBProblem` so
     /// the user learns their voices are not being kept.
-    enum DBProblem: Equatable {
+    package enum DBProblem: Equatable {
         /// Undecodable (or an array with nothing usable); copied to this path
         /// unchanged and replaced by a fresh DB.
         case copiedAside(URL)
@@ -340,7 +340,7 @@ extension SpeakerMatcher {
     /// How production builds matchers: on `dbPath`, reporting DB problems
     /// through the app's injected notifier, which every write path (pipeline,
     /// Settings, RPC) shares, so tests and e2e lanes post nothing real.
-    static func factory(dbPath: URL, notifier: any AppNotifying) -> () -> SpeakerMatcher {
+    package static func factory(dbPath: URL, notifier: any AppNotifying) -> () -> SpeakerMatcher {
         { SpeakerMatcher(dbPath: dbPath) { notifyDBProblem($0, via: notifier) } }
     }
 

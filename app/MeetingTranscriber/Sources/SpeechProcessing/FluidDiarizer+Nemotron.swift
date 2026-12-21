@@ -6,7 +6,7 @@ import os
 /// The part of `Nemotron3Diarizer` that `FluidDiarizer` streams audio
 /// through. A protocol so tests can drive the streaming loop without the
 /// ~200 MB model: `Nemotron3Diarizer` cannot be built without one.
-protocol NemotronStreamingDiarizing: AnyObject {
+package protocol NemotronStreamingDiarizing: AnyObject {
     func reset()
     func appendAudio(_ samples: [Float])
     func processBufferedAudio() throws -> [Nemotron3ChunkResult]
@@ -55,7 +55,7 @@ extension FluidDiarizer {
     /// `FluidDiarizer+NemotronModelLoad.swift` needs the downloaded model.
     /// The real model runs in `FluidDiarizerQualityTests` and
     /// `SortformerEmbeddingsE2ETests` under `RUN_QUALITY_TESTS=1`.
-    func runNemotron(audioPath: URL, speakers: SpeakerCountRange) async throws -> MeetingTranscriber.DiarizationResult {
+    func runNemotron(audioPath: URL, speakers: SpeakerCountRange) async throws -> SpeechProcessing.DiarizationResult {
         if !speakers.isAuto {
             nemotronLogger.info(
                 "Nemotron 3 counts speakers itself; requested range min=\(speakers.min ?? 0, privacy: .public) max=\(speakers.max ?? 0, privacy: .public) is not applied",

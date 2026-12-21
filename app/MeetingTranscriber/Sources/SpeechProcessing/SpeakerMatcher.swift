@@ -11,7 +11,7 @@ import os.log
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "SpeakerMatcher")
 
-class SpeakerMatcher {
+package class SpeakerMatcher {
     private let dbPath: URL
     let threshold: Float
     private let confidenceMargin: Float
@@ -48,7 +48,7 @@ class SpeakerMatcher {
     /// timer.
     private let settleBeforeReread: () -> Void
 
-    init(
+    package init(
         dbPath: URL? = nil,
         threshold: Float = 0.40,
         confidenceMargin: Float = 0.10,
@@ -82,7 +82,7 @@ class SpeakerMatcher {
     /// copied. The block still runs in that case, because callers need its
     /// result; `persistence` says whether the change reached the disk.
     @discardableResult
-    func mutateDB<R>(_ block: (inout [StoredSpeaker]) -> R) -> Mutation<R> {
+    package func mutateDB<R>(_ block: (inout [StoredSpeaker]) -> R) -> Mutation<R> {
         var mayQuarantine = false
         while true {
             let attempt = Self.dbLock.withLock { lockedMutate(block, mayQuarantine: mayQuarantine) }
@@ -191,24 +191,24 @@ class SpeakerMatcher {
     /// recent-samples FIFO, never replacing them. This preserves the
     /// previous algorithm's behaviour on identical-sample queries while
     /// adding the centroid's drift-resistance for free.
-    func match(embeddings: [String: [Float]]) -> [String: String] {
+    package func match(embeddings: [String: [Float]]) -> [String: String] {
         matchVerbose(embeddings: embeddings).mapValues(\.assignedName)
     }
 
     /// Per-label match result. Reuses `TopCandidate` so the matcher and the
     /// JSONL log share one shape — eliminates a field-by-field re-pack at the
     /// call site.
-    struct VerboseMatch {
+    package struct VerboseMatch {
         /// Real speaker name when the threshold + margin checks pass; the
         /// label itself otherwise.
-        let assignedName: String
+        package let assignedName: String
         /// Candidates sorted by `hybrid` ascending; empty if the DB is empty.
-        let topCandidates: [TopCandidate]
+        package let topCandidates: [TopCandidate]
     }
 
     /// Match each label against the stored DB, returning the top candidates
     /// with their per-anchor distances; `against` is a kept `matchableSpeakers()`.
-    func matchVerbose(embeddings: [String: [Float]], topK: Int = 3, against: [StoredSpeaker]? = nil)
+    package func matchVerbose(embeddings: [String: [Float]], topK: Int = 3, against: [StoredSpeaker]? = nil)
         -> [String: VerboseMatch] {
         let stored = against ?? matchableSpeakers()
         var result: [String: VerboseMatch] = [:]
@@ -320,7 +320,7 @@ class SpeakerMatcher {
     ///   the same confirmation too. The outcome names it so the caller can
     ///   tell the user that voice was not learned.
     @discardableResult
-    func updateDB(
+    package func updateDB(
         mapping: [String: String],
         embeddings: [String: [Float]],
         speakingTimes: [String: TimeInterval] = [:],
@@ -495,7 +495,7 @@ class SpeakerMatcher {
     /// here, a partly undecodable one as the entries that can be salvaged,
     /// and either is left in place; only `mutateDB` copies it aside, under
     /// the lock, before it would write.
-    func loadDB() -> [StoredSpeaker] {
+    package func loadDB() -> [StoredSpeaker] {
         readDB().usableSpeakers
     }
 
@@ -503,7 +503,7 @@ class SpeakerMatcher {
     /// used first, then by `useCount` descending, then alphabetically. Speakers
     /// without `lastUsed` (legacy entries) are sorted alphabetically at the end.
     /// This is the source-of-truth ordering for the "Known voices" row.
-    func allSpeakerNames() -> [String] {
+    package func allSpeakerNames() -> [String] {
         Self.rankByRecency(speakers: loadDB()).map(\.name)
     }
 
@@ -512,7 +512,7 @@ class SpeakerMatcher {
     /// 1. Speakers with `lastUsed != nil`, most recent first.
     /// 2. Within that group, ties (same timestamp) broken by `useCount` desc.
     /// 3. Speakers without `lastUsed` come last, alphabetically.
-    static func rankByRecency(speakers: [StoredSpeaker]) -> [StoredSpeaker] {
+    package static func rankByRecency(speakers: [StoredSpeaker]) -> [StoredSpeaker] {
         let used = speakers.filter { $0.lastUsed != nil }
         let unused = speakers.filter { $0.lastUsed == nil }
         let sortedUsed = used.sorted { lhs, rhs in
@@ -558,7 +558,7 @@ class SpeakerMatcher {
     ///   - speakingTimes: Speaking time per label
     ///   - participants: Meeting participant names (e.g. from Teams)
     /// - Returns: The mapping, with at most one participant pre-filled
-    static func preMatchParticipants(
+    package static func preMatchParticipants(
         mapping: [String: String],
         speakingTimes: [String: TimeInterval],
         participants: [String],

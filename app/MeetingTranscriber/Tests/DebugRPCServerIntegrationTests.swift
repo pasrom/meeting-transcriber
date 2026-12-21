@@ -4,6 +4,7 @@
 #if !APPSTORE
     @testable import MeetingTranscriber
     import Network
+    @testable import SpeechProcessing
     import XCTest
 
     /// Real socket roundtrips: build a server, hit it via URLSession on the

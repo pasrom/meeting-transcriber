@@ -1,7 +1,7 @@
 import Foundation
 
 /// Text-only boundaries over a prefix-monotonic cumulative transcript; never resets the decoder.
-struct StreamingCaptionSplitter {
+package struct StreamingCaptionSplitter {
     static let defaultMaxWords = 14
     static let defaultPauseSeconds: TimeInterval = 0.7
 

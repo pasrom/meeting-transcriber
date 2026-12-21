@@ -6,7 +6,7 @@ import os.log
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "FluidDiarizer")
 
-protocol OfflineDiarizationProcessing {
+package protocol OfflineDiarizationProcessing {
     mutating func prepare(speakers: SpeakerCountRange) async throws
     func process(audioPath: URL) async throws -> DiarizationResult
 }
@@ -14,7 +14,7 @@ protocol OfflineDiarizationProcessing {
 /// User-tunable subset of `OfflineDiarizerConfig` exposed via Settings.
 /// Decouples `FluidOfflineProcessor` from `AppSettings`/UserDefaults so the
 /// plumbing stays unit-testable.
-struct OfflineDiarizerTuning: Equatable {
+package struct OfflineDiarizerTuning: Equatable {
     var clusterThreshold: Double
     var warmStartFa: Double
     var warmStartFb: Double
@@ -34,6 +34,20 @@ struct OfflineDiarizerTuning: Equatable {
         minSegmentDurationSeconds: 0.0,
         excludeOverlap: true,
     )
+
+    package init(
+        clusterThreshold: Double,
+        warmStartFa: Double,
+        warmStartFb: Double,
+        minSegmentDurationSeconds: Double,
+        excludeOverlap: Bool,
+    ) {
+        self.clusterThreshold = clusterThreshold
+        self.warmStartFa = warmStartFa
+        self.warmStartFb = warmStartFb
+        self.minSegmentDurationSeconds = minSegmentDurationSeconds
+        self.excludeOverlap = excludeOverlap
+    }
 
     /// Apply this tuning to an `OfflineDiarizerConfig`, preserving everything else
     /// (segmentation, vbx, postProcessing, export, speaker count constraints).
@@ -55,8 +69,8 @@ struct OfflineDiarizerTuning: Equatable {
 /// parallel. The lazily set `offlineProcessor` / `sortformerDiarizer` state is
 /// not synchronised and relies on that order. Nemotron 3 mode does not: its
 /// stream state is not thread-safe, so its runs go through `nemotronRunGate`.
-final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
-    let mode: DiarizerMode
+package final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
+    package let mode: DiarizerMode
     private var offlineProcessor: any OfflineDiarizationProcessing
 
     private var sortformerDiarizer: SortformerDiarizer?
@@ -90,11 +104,11 @@ final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
     /// `sortformerEmbeddingModels`.
     let loadEmbeddingModels: (MLComputeUnits) async throws -> DiarizerModels
 
-    var isAvailable: Bool {
+    package var isAvailable: Bool {
         true
     }
 
-    init(
+    package init(
         mode: DiarizerMode = .offline,
         tuning: OfflineDiarizerTuning = .defaults,
         offlineProcessor: (any OfflineDiarizationProcessing)? = nil,
@@ -123,11 +137,11 @@ final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
         id.replacingOccurrences(of: "Speaker ", with: "SPEAKER_")
     }
 
-    func run(
+    package func run(
         audioPath: URL,
         speakers: SpeakerCountRange,
         meetingTitle _: String,
-    ) async throws -> MeetingTranscriber.DiarizationResult {
+    ) async throws -> SpeechProcessing.DiarizationResult {
         switch mode {
         case .offline:
             try await runOffline(audioPath: audioPath, speakers: speakers)
@@ -145,7 +159,7 @@ final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
     private func runOffline(
         audioPath: URL,
         speakers: SpeakerCountRange,
-    ) async throws -> MeetingTranscriber.DiarizationResult {
+    ) async throws -> SpeechProcessing.DiarizationResult {
         try await offlineProcessor.prepare(speakers: speakers)
 
         logger.info("Starting offline diarization: \(audioPath.lastPathComponent)")
@@ -188,7 +202,7 @@ final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
         units == .cpuAndNeuralEngine ? "cpuAndNeuralEngine" : "rawValue \(units.rawValue)"
     }
 
-    private func runSortformer(audioPath: URL) async throws -> MeetingTranscriber.DiarizationResult {
+    private func runSortformer(audioPath: URL) async throws -> SpeechProcessing.DiarizationResult {
         if sortformerDiarizer == nil {
             let (diarizer, routed) = try await makeSortformerDiarizer(Self.sortformerComputeUnits)
             sortformerDiarizer = diarizer
@@ -215,11 +229,11 @@ final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
     /// (`SPEAKER_<slot>`, the same key the post-hoc embeddings use). Shared by
     /// the Sortformer and Nemotron 3 modes, which both end in a
     /// `DiarizerTimeline`. Pure so unit tests can pin it without a model.
-    static func segments(from timeline: DiarizerTimeline) -> [MeetingTranscriber.DiarizationResult.Segment] {
+    static func segments(from timeline: DiarizerTimeline) -> [SpeechProcessing.DiarizationResult.Segment] {
         timeline.speakers.flatMap { index, speaker in
             let label = normalizeSpeakerId(speaker.name ?? "Speaker \(index)")
             return speaker.finalizedSegments.map { seg in
-                MeetingTranscriber.DiarizationResult.Segment(
+                SpeechProcessing.DiarizationResult.Segment(
                     start: TimeInterval(seg.startTime),
                     end: TimeInterval(seg.endTime),
                     speaker: label,
@@ -437,9 +451,9 @@ final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
     // MARK: - Shared Result Conversion
 
     static func buildResult(
-        segments unsorted: [MeetingTranscriber.DiarizationResult.Segment],
+        segments unsorted: [SpeechProcessing.DiarizationResult.Segment],
         speakerDatabase: [String: [Float]]?, // swiftlint:disable:this discouraged_optional_collection
-    ) -> MeetingTranscriber.DiarizationResult {
+    ) -> SpeechProcessing.DiarizationResult {
         let segments = unsorted.sorted { $0.start < $1.start }
 
         var speakingTimes: [String: TimeInterval] = [:]
@@ -457,7 +471,7 @@ final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
 
         logger.info("Diarization complete: \(segments.count) segments, \(speakingTimes.count) speakers")
 
-        return MeetingTranscriber.DiarizationResult(
+        return SpeechProcessing.DiarizationResult(
             segments: segments,
             speakingTimes: speakingTimes,
             autoNames: [:],

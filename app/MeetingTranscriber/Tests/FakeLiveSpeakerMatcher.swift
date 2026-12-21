@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 
 /// In-memory `LiveSpeakerMatching` fake. Returns canned names by call
 /// order (`canned[call % canned.count]`); empty `canned` means every

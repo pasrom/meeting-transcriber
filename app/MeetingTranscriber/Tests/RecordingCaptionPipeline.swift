@@ -1,6 +1,7 @@
 import AudioTapLib
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 
 /// Continuation-controlled pipeline for deterministic feed drain and overflow tests.
 actor RecordingCaptionPipeline: LiveCaptionPipeline {

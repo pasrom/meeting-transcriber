@@ -1,4 +1,5 @@
 import FluidAudio
+import SpeechProcessing
 
 // Nemotron streaming-pipeline construction, split out of LiveTranscriptionController
 // (file-length cap) and behind an injectable factory so tests can exercise the

@@ -3,6 +3,7 @@
 @testable import Audio
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Unit tests for `PipelineController`'s queue lifecycle — exercised on a bare

@@ -1,6 +1,7 @@
 @testable import Audio
 import FluidAudio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The sentence a failed Cohere load or download is reported with, and the

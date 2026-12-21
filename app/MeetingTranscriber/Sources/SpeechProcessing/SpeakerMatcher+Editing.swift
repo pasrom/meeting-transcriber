@@ -9,7 +9,7 @@ import Foundation
 /// name may be among the dropped ones, and the file did change. An edit that
 /// did find its name among the salvaged entries answers as usual; that
 /// already tells callers to refresh.
-extension SpeakerMatcher {
+package extension SpeakerMatcher {
     enum RenameResult: Equatable {
         case renamed
         case merged

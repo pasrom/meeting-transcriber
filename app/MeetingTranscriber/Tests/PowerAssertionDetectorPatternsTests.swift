@@ -1,6 +1,7 @@
 @testable import Core
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Tests for `PowerAssertionDetector.patterns(watching:)` — the "Apps to Watch"

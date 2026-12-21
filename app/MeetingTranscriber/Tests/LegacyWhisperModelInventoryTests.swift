@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Leftover WhisperKit models in `Documents/huggingface` (issue #640): what is

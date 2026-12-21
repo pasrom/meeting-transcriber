@@ -2,17 +2,17 @@ import Core
 import Foundation
 
 /// Result from diarization.
-struct DiarizationResult {
-    struct Segment {
-        let start: TimeInterval
-        let end: TimeInterval
-        let speaker: String
+package struct DiarizationResult {
+    package struct Segment {
+        package let start: TimeInterval
+        package let end: TimeInterval
+        package let speaker: String
     }
 
-    let segments: [Segment]
-    let speakingTimes: [String: TimeInterval]
-    let autoNames: [String: String]
-    var embeddings: [String: [Float]]? // swiftlint:disable:this discouraged_optional_collection
+    package let segments: [Segment]
+    package let speakingTimes: [String: TimeInterval]
+    package let autoNames: [String: String]
+    package internal(set) var embeddings: [String: [Float]]? // swiftlint:disable:this discouraged_optional_collection
 }
 
 /// Abstraction for diarization, enabling mock injection in tests.
@@ -23,7 +23,7 @@ struct DiarizationResult {
 /// serialises them: `FluidDiarizer` in Offline and Sortformer mode keeps
 /// unsynchronised state and relies on that order, while its Nemotron 3 mode
 /// serialises its own runs. Mocks may assume the same order.
-protocol DiarizationProvider: Sendable {
+package protocol DiarizationProvider: Sendable {
     var isAvailable: Bool { get }
     /// The diarizer mode this provider was instantiated with. Read post-run
     /// by `PipelineQueue` to record `PipelineJob.usedDiarizerMode`, so the
@@ -34,12 +34,12 @@ protocol DiarizationProvider: Sendable {
 }
 
 /// Speaker assignment utilities.
-enum DiarizationProcess {
+package enum DiarizationProcess {
     /// Speaker tag carried by app/remote-audio segments in a dual-source mix.
     /// Written by `mergeDualSourceSegments` and read back here when splitting
     /// cached segments per track — both sides must agree, so the literal lives
     /// in one place.
-    static let remoteSpeakerLabel = "Remote"
+    package static let remoteSpeakerLabel = "Remote"
 
     /// Label and merge pre-transcribed app/mic segments by timestamp: app
     /// segments become `remoteSpeakerLabel`, mic segments take `micLabel`, the
@@ -56,7 +56,7 @@ enum DiarizationProcess {
     /// remove: it leaves every segment exactly as it was before this existed.
     /// A short array is treated the same way, because a mismatched count means
     /// the verdicts belong to different segments than these.
-    static func mergeDualSourceSegments(
+    package static func mergeDualSourceSegments(
         appSegments: [TimestampedSegment],
         micSegments: [TimestampedSegment],
         micDelay: TimeInterval = 0,
@@ -147,7 +147,7 @@ enum DiarizationProcess {
     /// assignment mislabels mic-side segments. `speakingTimes` (durations),
     /// `autoNames`, and `embeddings` are timeline-independent, so they pass
     /// through unchanged. A zero offset is a no-op (returns the input verbatim).
-    static func shiftSegments(_ result: DiarizationResult, by offset: TimeInterval) -> DiarizationResult {
+    package static func shiftSegments(_ result: DiarizationResult, by offset: TimeInterval) -> DiarizationResult {
         guard offset != 0 else { return result }
         return DiarizationResult(
             segments: result.segments.map { seg in
@@ -161,7 +161,7 @@ enum DiarizationProcess {
 
     /// Merge two separate diarization results (app + mic) into one,
     /// prefixing speaker IDs with `R_` (remote/app) and `M_` (mic/local).
-    static func mergeDualTrackDiarization(
+    package static func mergeDualTrackDiarization(
         appDiarization: DiarizationResult,
         micDiarization: DiarizationResult,
     ) -> DiarizationResult {
@@ -248,7 +248,7 @@ enum DiarizationProcess {
     /// Merge consecutive segments from the same speaker into single blocks.
     /// Preserves the start timestamp of the first segment and end timestamp of the last.
     /// Text is joined with spaces. A silence gap > `mergeGapThreshold` forces a break.
-    static func mergeConsecutiveSpeakers(
+    package static func mergeConsecutiveSpeakers(
         _ segments: [TimestampedSegment],
     ) -> [TimestampedSegment] {
         guard var current = segments.first else { return [] }
@@ -290,7 +290,7 @@ enum DiarizationProcess {
     }
 }
 
-extension DiarizationProcess {
+package extension DiarizationProcess {
     /// The diarization topologies the pipeline produces, each carrying the data
     /// its speaker assignment needs (single-source, dual-track, and the app-only
     /// and mic-only single-track fallbacks). `labelSegments` collapses what used
@@ -388,11 +388,11 @@ extension DiarizationProcess {
     }
 }
 
-enum DiarizationError: LocalizedError {
+package enum DiarizationError: LocalizedError {
     case notAvailable
     case notPrepared
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .notAvailable: "Diarization not available"
         case .notPrepared: "Offline diarization manager not prepared"

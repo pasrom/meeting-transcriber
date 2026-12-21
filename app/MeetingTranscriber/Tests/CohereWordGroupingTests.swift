@@ -1,5 +1,6 @@
 import FluidAudio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Pure tests for turning Cohere's transcript text plus its word times into

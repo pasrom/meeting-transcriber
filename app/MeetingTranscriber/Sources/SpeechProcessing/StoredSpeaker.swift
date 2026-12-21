@@ -4,16 +4,16 @@
 // collection cannot express.
 import Foundation
 
-struct StoredSpeaker: Codable, Identifiable {
-    var id: String {
+package struct StoredSpeaker: Codable, Identifiable {
+    package var id: String {
         name
     }
 
-    let name: String
+    package let name: String
     /// Recent quality samples (FIFO, max `SpeakerMatcher.maxRecentSamples`).
     /// Used as a fallback when the centroid match is borderline, and as the
     /// seed for `centroid` on first confirmation after the v3 schema upgrade.
-    let embeddings: [[Float]]
+    package let embeddings: [[Float]]
     /// Running mean of all quality-filtered embeddings ever confirmed for this
     /// speaker. The primary match anchor in v3+. nil for legacy entries, which
     /// match on their samples alone until their first confirmation persists
@@ -29,16 +29,16 @@ struct StoredSpeaker: Codable, Identifiable {
     /// Wall-clock time when this speaker was last confirmed by the user via
     /// `updateDB`. Used to rank suggestion chips by recency. nil for entries
     /// migrated from older DB versions that didn't track usage.
-    let lastUsed: Date?
+    package let lastUsed: Date?
     /// Number of times this speaker has been confirmed by the user across
     /// recordings. Defaults to 0 for entries that pre-date usage tracking.
-    let useCount: Int
+    package let useCount: Int
     /// True for entries seeded by the debug RPC `seedSpeaker` action, which
     /// writes random embeddings for testing. Synthetic entries are skipped
     /// in `match()`/`matchVerbose()` so a poisoned random vector can never
     /// auto-name a real speaker. Defaults to false for legacy entries and
     /// for every user-confirmed speaker.
-    let isSynthetic: Bool
+    package let isSynthetic: Bool
 
     /// `centroid` unless it has no direction: merging two centroids with a
     /// count of 0 used to write an all-zero vector, which counts as absent.
@@ -56,7 +56,7 @@ struct StoredSpeaker: Codable, Identifiable {
     // Migrate old single-embedding format automatically (legacy `embedding`
     // key); default lastUsed/useCount for entries before recency tracking;
     // default centroid/centroidSampleCount for entries before v3 schema.
-    init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = try container.decode(String.self, forKey: .name)
         // The first voice field that decodes wins, as before; a damaged
@@ -90,7 +90,7 @@ struct StoredSpeaker: Codable, Identifiable {
         isSynthetic = try container.decodeIfPresent(Bool.self, forKey: .isSynthetic) ?? false
     }
 
-    init(
+    package init(
         name: String,
         embeddings: [[Float]],
         centroid: [Float]? = nil,
@@ -115,7 +115,7 @@ struct StoredSpeaker: Codable, Identifiable {
              awaitsQualifyingSample, lastUsed, useCount, isSynthetic
     }
 
-    func encode(to encoder: any Encoder) throws {
+    package func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(name, forKey: .name)
         try container.encode(embeddings, forKey: .embeddings)

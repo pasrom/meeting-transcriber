@@ -1,6 +1,7 @@
 @testable import Audio
 import AudioTapLib
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Driven through `enqueue` + `processNext`, because what mute times must change

@@ -6,7 +6,7 @@
 /// double as the RPC wire format — the
 /// `/state.liveCaptions.recentFinals[].channel` JSON field carries
 /// `"mic"` / `"app"` directly.
-enum LiveCaptionChannel: String, Hashable, Codable {
+package enum LiveCaptionChannel: String, Hashable, Codable {
     case mic
     case app
 }

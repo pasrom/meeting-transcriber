@@ -1,6 +1,7 @@
 @testable import ArgmaxCore
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// A Hub download is accepted only when the folder it returns carries exactly the

@@ -9,23 +9,23 @@ import Foundation
 /// and the diarization merge. Raw diarizer ids are `SPEAKER_\d+` (they never
 /// begin with `R_` or `M_`), so the round-trip is bijective:
 /// `SpeakerKey(encoded: key.encoded) == key` for every key.
-struct SpeakerKey: Hashable, Comparable {
+package struct SpeakerKey: Hashable, Comparable {
     /// Which diarized track a speaker id belongs to. `single` is the
     /// unprefixed single-source form.
-    enum Track: String, Codable {
+    package enum Track: String, Codable {
         case app, mic, single
     }
 
-    let track: Track
+    package let track: Track
     /// Raw diarizer id, e.g. `"SPEAKER_0"` (never carries a track prefix).
     let id: String
 }
 
-extension SpeakerKey {
+package extension SpeakerKey {
     /// The exact legacy string form. This is the ONE place the prefix strings
     /// live: `R_` for the remote/app track, `M_` for the mic track, and the
     /// bare id for single-source.
-    var encoded: String {
+    internal var encoded: String {
         switch track {
         case .app: "R_\(id)"
         case .mic: "M_\(id)"
