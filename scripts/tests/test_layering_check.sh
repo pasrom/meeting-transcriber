@@ -10,6 +10,7 @@
 #   - a sideways use the layer graph does not allow        -> exit 1
 #   - a Swift file directly in Sources or in another folder -> exit 1
 #   - a package import the layer may not use               -> exit 1
+#   - an import of a layer the layer may not use           -> exit 1
 #   - a type declared inside an indented `#if` block        -> still counted
 #   - a name inside a string interpolation                 -> still counted
 #   - an import with an access modifier or attribute       -> still checked
@@ -120,6 +121,17 @@ test_package_import_fails() {
     put Core/Model.swift 'import FluidAudio
 struct Model {}'
     expect_fail "Core/Model.swift"
+}
+
+test_layer_import_follows_the_graph() {
+    base_tree
+    put SpeechProcessing/Allowed.swift 'import Audio
+import Core
+struct Allowed {}'
+    expect_pass || return 1
+    put SpeechProcessing/Sideways.swift '@testable import Detection
+struct Sideways {}'
+    expect_fail "SpeechProcessing/Sideways.swift"
 }
 
 test_detection_may_import_audiotaplib() {
@@ -383,6 +395,7 @@ run_test test_extension_of_higher_type_fails
 run_test test_file_directly_in_sources_fails
 run_test test_file_in_unknown_folder_fails
 run_test test_package_import_fails
+run_test test_layer_import_follows_the_graph
 run_test test_detection_may_import_audiotaplib
 run_test test_indented_if_declaration_is_counted
 run_test test_comments_and_string_text_are_ignored
