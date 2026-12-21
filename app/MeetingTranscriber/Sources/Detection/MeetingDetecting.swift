@@ -74,12 +74,20 @@ package protocol MeetingDetecting {
 
     /// Reset confirmation counters and start cooldown for the given app.
     func reset(appName: String?)
+
+    /// Leave these apps out of `checkOnce()`'s result, so its one meeting per
+    /// poll goes to a call the loop can act on. Replaces the previous set and
+    /// resets nothing: their polls still count, and `isMeetingActive` still
+    /// answers for them.
+    func holdBack(_ apps: Set<String>)
 }
 
 package extension MeetingDetecting {
     func activeCalls(_: DetectedMeeting) -> ActiveCalls {
         .unidentified
     }
+
+    func holdBack(_: Set<String>) {}
 
     func reset() {
         reset(appName: nil)
