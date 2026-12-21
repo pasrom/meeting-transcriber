@@ -162,6 +162,10 @@
 
             settings.watchCustomApps = ["com.example.callapp", "com.example.other"]
             XCTAssertEqual(try detection()["watchCustomApps"] as? [String], ["com.example.callapp", "com.example.other"])
+
+            XCTAssertEqual(before["askBeforeRecordingApps"] as? [String], [])
+            settings.askBeforeRecordingApps = ["WhatsApp"]
+            XCTAssertEqual(try detection()["askBeforeRecordingApps"] as? [String], ["WhatsApp"])
         }
 
         func test_snapshot_cohereSettingsAreMirroredAsStored() {
@@ -346,6 +350,7 @@
                 "detection.watchWhatsApp", "detection.watchSlack", "detection.watchDiscord",
                 "detection.watchBrowserMeetings",
                 "detection.watchCustomApps",
+                "detection.askBeforeRecordingApps",
                 "detection.autoWatch", "detection.pollIntervalSeconds",
                 "recording.endGraceSeconds", "recording.noMic", "recording.recordOnly",
                 "recording.micDeviceUID", "recording.micName",

@@ -332,6 +332,8 @@ import Core
                 /// Bundle IDs added under Apps to Watch with "Add App…", in
                 /// the order Settings lists them.
                 let watchCustomApps: [String]
+                /// Apps whose calls are asked about before they are recorded.
+                let askBeforeRecordingApps: [String]
                 let autoWatch: Bool
                 let pollIntervalSeconds: Double
 
@@ -340,7 +342,7 @@ import Core
                     watchWeChat: false, watchTencentMeeting: false, watchFaceTime: false,
                     watchWhatsApp: false, watchSlack: false, watchDiscord: false,
                     watchBrowserMeetings: false,
-                    watchCustomApps: [], autoWatch: false, pollIntervalSeconds: 0,
+                    watchCustomApps: [], askBeforeRecordingApps: [], autoWatch: false, pollIntervalSeconds: 0,
                 )
             }
 
