@@ -214,6 +214,7 @@ package class MicInputDetector: MeetingDetecting {
     private var loggedMissBundles: Set<String> = []
     /// Denied identities already logged, once per session each.
     private var loggedDenied: Set<String> = []
+    private var heldBackApps: Set<String> = []
 
     /// Injectable process snapshot for tests. Production reads Core Audio.
     var processProvider: () -> [AudioProcessSnapshot] = MicInputDetector.systemAudioProcesses
@@ -303,7 +304,7 @@ package class MicInputDetector: MeetingDetecting {
         // slot from a WhatsApp call starting during the prompt (as on the
         // assertion channel, issue #814).
         let pick = firstMatch
-            .filter { consecutiveHits[$0.key, default: 0] >= confirmationCount }
+            .filter { consecutiveHits[$0.key, default: 0] >= confirmationCount && !heldBackApps.contains($0.key) }
             .min { lhs, rhs in
                 (lhs.value.pattern.requiresRecordingConsent ? 1 : 0, lhs.key)
                     < (rhs.value.pattern.requiresRecordingConsent ? 1 : 0, rhs.key)
@@ -316,6 +317,10 @@ package class MicInputDetector: MeetingDetecting {
             ownerName: appName,
             windowPID: match.pid,
         )
+    }
+
+    package func holdBack(_ apps: Set<String>) {
+        heldBackApps = apps
     }
 
     package func isMeetingActive(_ meeting: DetectedMeeting) -> Bool {
@@ -507,6 +512,12 @@ package final class CompositeMeetingDetector: MeetingDetecting {
     package func reset(appName: String?) {
         for detector in detectors {
             detector.reset(appName: appName)
+        }
+    }
+
+    package func holdBack(_ apps: Set<String>) {
+        for detector in detectors {
+            detector.holdBack(apps)
         }
     }
 }
