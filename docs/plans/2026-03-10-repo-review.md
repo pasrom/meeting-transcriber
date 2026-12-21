@@ -27,7 +27,7 @@
 - **Fix:** Use a single synchronized method for completion delivery, or have the parent close the window and remove the `onDisappear` fallback. Alternatively, use `@State private var result: SpeakerNamingResult?` and deliver only once.
 
 ### C4. Race condition in `loadModel()` — TOCTOU on `loadingTask`
-- **File:** `app/MeetingTranscriber/Sources/Speech/WhisperKitEngine.swift`, lines 43-83
+- **File:** `app/MeetingTranscriber/Sources/SpeechProcessing/WhisperKitEngine.swift`, lines 43-83
 - **Problem:** `WhisperKitEngine` is `@Observable` but not `@MainActor`. The `loadingTask` check-and-set is not atomic. Two concurrent callers can both pass `if let existing = loadingTask` before either sets it, leading to two simultaneous loads.
 - **Fix:** Add `@MainActor` to `WhisperKitEngine` (all callers are already `@MainActor`).
 
@@ -104,7 +104,7 @@
 - **Fix:** Check `if error is CancellationError { return }` at top of catch block.
 
 ### I8. `FluidDiarizer.manager` force-unwrap after failed `prepareModels()`
-- **File:** `app/MeetingTranscriber/Sources/Speech/FluidDiarizer.swift`, lines 27, 33
+- **File:** `app/MeetingTranscriber/Sources/SpeechProcessing/FluidDiarizer.swift`, lines 27, 33
 - **Problem:** If `prepareModels()` throws, `manager` is set but unprepared. Subsequent call skips re-init (because `manager != nil`) and uses unprepared manager.
 - **Fix:** Set `manager` only after `prepareModels()` succeeds.
 
@@ -199,7 +199,7 @@
 - **Fix:** Use `vDSP_vadd`/`vDSP_vsdiv` for better performance on large buffers.
 
 ### N2. Hallucination filter only catches consecutive identical segments
-- **File:** `app/MeetingTranscriber/Sources/Speech/WhisperKitEngine.swift`, lines 133-134
+- **File:** `app/MeetingTranscriber/Sources/SpeechProcessing/WhisperKitEngine.swift`, lines 133-134
 - **Fix:** Add known-hallucination blocklist and sliding-window dedup.
 
 ### N3. DateFormatter created per call in ProtocolGenerator

@@ -57,7 +57,7 @@ base_tree() {
     fresh
     put Core/Settings.swift 'struct Settings {}'
     put Audio/Recorder.swift 'final class Recorder { let s = Settings() }'
-    put Speech/Engine.swift 'struct Engine { let r: Recorder }'
+    put SpeechProcessing/Engine.swift 'struct Engine { let r: Recorder }'
     put Detection/Detector.swift 'struct Detector { let s: Settings }'
     put ProtocolGen/Generator.swift 'struct Generator { let s: Settings }'
     put Pipeline/Queue.swift 'final class Queue { var e: Engine?; var d: Detector?; var g: Generator? }'
@@ -99,8 +99,8 @@ test_sideways_use_fails() {
 
 test_extension_of_higher_type_fails() {
     base_tree
-    put Speech/Engine+Queue.swift 'extension Queue { func drain() {} }'
-    expect_fail "Speech/Engine+Queue.swift"
+    put SpeechProcessing/Engine+Queue.swift 'extension Queue { func drain() {} }'
+    expect_fail "SpeechProcessing/Engine+Queue.swift"
 }
 
 test_file_directly_in_sources_fails() {
@@ -159,8 +159,8 @@ test_string_interpolation_is_counted() {
 test_global_function_is_counted() {
     base_tree
     put App/Helpers.swift 'func appOnlyHelper() -> Int { 1 }'
-    put Speech/Uses.swift 'let speechValue = appOnlyHelper()'
-    expect_fail "Speech/Uses.swift"
+    put SpeechProcessing/Uses.swift 'let speechValue = appOnlyHelper()'
+    expect_fail "SpeechProcessing/Uses.swift"
 }
 
 test_import_with_modifier_is_checked() {

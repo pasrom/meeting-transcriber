@@ -7,8 +7,8 @@ VERSION                    # App version (read by build scripts)
 app/MeetingTranscriber/    # Swift macOS menu-bar app (SPM)
   Package.swift            # WhisperKit + FluidAudio + AudioTapLib + CLocalVQE runtime deps;
                            #   ViewInspector + SnapshotTesting test deps
-  Sources/                 # One folder per layer: Core, Audio, Speech, Detection,
-                           #   ProtocolGen, Pipeline, Automation, App. Core, Audio, Detection
+  Sources/                 # One folder per layer: Core, Audio, SpeechProcessing,
+                           #   Detection, ProtocolGen, Pipeline, Automation, App. Core, Audio, Detection
                            #   and ProtocolGen are library targets of their own (what other
                            #   layers use from them is `package`); the rest is the app target. A
                            #   file may use only the layers below its own; the compiler enforces

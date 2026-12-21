@@ -99,15 +99,20 @@ and name each file without its layer folder; `find app/MeetingTranscriber/Source
 |-------|-------|---------|
 | `Core` | `AppSettings` and the value types it stores, `AppPaths`, logging and diagnostics, notification plumbing (`AppNotifying`), concurrency helpers, the meeting app patterns | nothing |
 | `Audio` | Capture (`DualSourceRecorder`), mixing, echo cancellation, channel health, recording files and sidecars | Core |
-| `Speech` | ASR engines, diarization and VAD, speaker matching, live caption sessions, the echo verdict | Core, Audio |
+| `SpeechProcessing` | ASR engines, diarization and VAD, speaker matching, live caption sessions, the echo verdict | Core, Audio |
 | `Detection` | Meeting detectors and the browser-meeting consent prompt | Core |
 | `ProtocolGen` | Meeting-notes generation (Claude CLI, OpenAI-compatible), templates, Notion | Core |
 | `Pipeline` | `PipelineQueue` and its stages, jobs and snapshots, speaker naming, the watch loop, permission health, recording retention | the five above |
 | `Automation` | The debug RPC server and the `/v1` API, all `#if !APPSTORE` | all but App |
 | `App` | `@main`, `AppState` and the controllers, every view including `Settings/` | everything |
 
-Packages are limited the same way: WhisperKit and FluidAudio from Speech up,
-AudioTapLib and CLocalVQE from Audio up, and Detection may import AudioTapLib for
+`SpeechProcessing` is not called `Speech` because macOS ships a framework of that
+name. A module of our own called `Speech` would shadow it: the app could never
+import Apple's, and neither could a dependency built after ours (swift-custom-dump,
+which swift-snapshot-testing brings along, has a target that does).
+
+Packages are limited the same way: WhisperKit and FluidAudio from SpeechProcessing
+up, AudioTapLib and CLocalVQE from Audio up, and Detection may import AudioTapLib for
 Core Audio process objects. `scripts/ci/layering-check` enforces both in the lint
 job. It matches names, not symbols, so it cannot see a call to a member that an
 extension in a higher layer adds, nor tell which of several overloads a call

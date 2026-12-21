@@ -565,7 +565,7 @@ git commit -m "feat(app): log transcription summary + warn on empty result with 
 ### Task 2.3: VAD round-trip validation log in `FluidVAD`
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/Speech/FluidVAD.swift:114-152` (around `extractSpeechSamples`)
+- Modify: `app/MeetingTranscriber/Sources/SpeechProcessing/FluidVAD.swift:114-152` (around `extractSpeechSamples`)
 
 **Step 1: Manual verification only — no unit test**
 
@@ -606,7 +606,7 @@ cd app/MeetingTranscriber && swift build
 **Step 4: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/Speech/FluidVAD.swift
+git add app/MeetingTranscriber/Sources/SpeechProcessing/FluidVAD.swift
 git commit -m "feat(app): log VAD trim summary + round-trip drift detection"
 ```
 
@@ -784,12 +784,12 @@ git commit -m "feat(app): log permission and accessibility-API denials"
 The Big One — logs top-2 candidates and which threshold check failed when a speaker is rejected. Uses `pseudonymized` from Task 1.1.
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/Speech/SpeakerMatcher.swift:176-182`
+- Modify: `app/MeetingTranscriber/Sources/SpeechProcessing/SpeakerMatcher.swift:176-182`
 
 **Step 1: Read SpeakerMatcher first to understand the current matching code**
 
 ```bash
-sed -n '160,210p' app/MeetingTranscriber/Sources/Speech/SpeakerMatcher.swift
+sed -n '160,210p' app/MeetingTranscriber/Sources/SpeechProcessing/SpeakerMatcher.swift
 ```
 
 **Step 2: Add forensic logs at the decision point**
@@ -825,7 +825,7 @@ cd app/MeetingTranscriber && swift build && swift test --filter SpeakerMatcher
 **Step 4: Commit**
 
 ```bash
-git add app/MeetingTranscriber/Sources/Speech/SpeakerMatcher.swift
+git add app/MeetingTranscriber/Sources/SpeechProcessing/SpeakerMatcher.swift
 git commit -m "feat(app): log speaker-match decisions with pseudonymized names + reject reason"
 ```
 
@@ -1028,12 +1028,12 @@ git commit -m "feat(app): add Export Diagnostics button revealing log file in Fi
 ### Task 4.1: WhisperKitEngine NSLog → Logger
 
 **Files:**
-- Modify: `app/MeetingTranscriber/Sources/Speech/WhisperKitEngine.swift`
+- Modify: `app/MeetingTranscriber/Sources/SpeechProcessing/WhisperKitEngine.swift`
 
 **Step 1: Find call sites**
 
 ```bash
-grep -n "NSLog" app/MeetingTranscriber/Sources/Speech/WhisperKitEngine.swift
+grep -n "NSLog" app/MeetingTranscriber/Sources/SpeechProcessing/WhisperKitEngine.swift
 ```
 
 **Step 2: Add logger + replace each NSLog**
@@ -1055,7 +1055,7 @@ logger.error("...")  // for failures
 
 ```bash
 cd app/MeetingTranscriber && swift build
-git add app/MeetingTranscriber/Sources/Speech/WhisperKitEngine.swift
+git add app/MeetingTranscriber/Sources/SpeechProcessing/WhisperKitEngine.swift
 git commit -m "chore(app): switch WhisperKitEngine from NSLog to os.Logger"
 ```
 
