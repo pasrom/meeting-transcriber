@@ -50,6 +50,16 @@ package enum A11yID {
     package static let gracePeriodStepper = "gracePeriodStepper"
     package static let browserConsentWarning = "browserConsentWarning"
     package static let consentDenyListSection = "consentDenyListSection"
+    package static let askBeforeRecordingApps = "askBeforeRecordingApps"
+    package static let askBeforeRecordingWarning = "askBeforeRecordingWarning"
+    package static let askBeforeRecordingNotificationSettingsButton = "askBeforeRecordingNotificationSettingsButton"
+
+    /// Per watched app, addressed by ROW INDEX like `consentDeniedAppRemove`:
+    /// an added app's name is the user's input, and identifiers are published.
+    package static func askBeforeRecordingToggle(_ index: Int) -> String {
+        "askBeforeRecordingToggle.\(index)"
+    }
+
     /// Per-row Remove button in the never-record list, addressed by ROW INDEX,
     /// never by app name. `GET /ui/tree` publishes identifiers unredacted
     /// precisely because they are app-set and never user input; interpolating
