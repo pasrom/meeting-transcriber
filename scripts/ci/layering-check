@@ -11,21 +11,22 @@ where each file is filed.
 
 Layers and what each may use (besides itself):
 
-    Core         nothing
-    Audio        Core
-    Speech       Core, Audio
-    Detection    Core
-    ProtocolGen  Core
-    Pipeline     Core, Audio, Speech, Detection, ProtocolGen
-    Automation   everything above except App
-    App          everything
+    Core              nothing
+    Audio             Core
+    SpeechProcessing  Core, Audio
+    Detection         Core
+    ProtocolGen       Core
+    Pipeline          Core, Audio, SpeechProcessing, Detection, ProtocolGen
+    Automation        everything above except App
+    App               everything
 
 A file's layer is the first folder below Sources. A Swift file directly in
 Sources, or in a folder that is not a layer, is an error.
 
 Each layer may also import only some of the SwiftPM packages: Core and
 ProtocolGen none, Audio AudioTapLib and CLocalVQE, Detection AudioTapLib,
-Speech and everything above all of them. System frameworks are not limited.
+SpeechProcessing and everything above all of them. System frameworks are not
+limited.
 
 What counts as a dependency: a file names a type (class, struct, enum,
 protocol, actor, typealias) or a global function, constant or variable that
@@ -86,15 +87,15 @@ import os
 import re
 import sys
 
-LAYERS = ["Core", "Audio", "Speech", "Detection", "ProtocolGen", "Pipeline", "Automation", "App"]
+LAYERS = ["Core", "Audio", "SpeechProcessing", "Detection", "ProtocolGen", "Pipeline", "Automation", "App"]
 ALLOWED = {
     "Core": set(),
     "Audio": {"Core"},
-    "Speech": {"Core", "Audio"},
+    "SpeechProcessing": {"Core", "Audio"},
     "Detection": {"Core"},
     "ProtocolGen": {"Core"},
-    "Pipeline": {"Core", "Audio", "Speech", "Detection", "ProtocolGen"},
-    "Automation": {"Core", "Audio", "Speech", "Detection", "ProtocolGen", "Pipeline"},
+    "Pipeline": {"Core", "Audio", "SpeechProcessing", "Detection", "ProtocolGen"},
+    "Automation": {"Core", "Audio", "SpeechProcessing", "Detection", "ProtocolGen", "Pipeline"},
     "App": set(LAYERS) - {"App"},
 }
 
@@ -106,7 +107,7 @@ _ALL_PACKAGES = _AUDIO | {"WhisperKit", "FluidAudio"}
 PACKAGES = {
     "Core": set(),
     "Audio": _AUDIO,
-    "Speech": _ALL_PACKAGES,
+    "SpeechProcessing": _ALL_PACKAGES,
     "Detection": {"AudioTapLib"},
     "ProtocolGen": set(),
     "Pipeline": _ALL_PACKAGES,
