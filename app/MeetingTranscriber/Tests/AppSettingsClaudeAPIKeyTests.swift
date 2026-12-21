@@ -3,6 +3,7 @@
 #if !APPSTORE
     import Foundation
     @testable import MeetingTranscriber
+    @testable import SpeechProcessing
     import XCTest
 
     /// `AppSettings.claudeAPIKey`: the user-supplied, explicit-opt-in key for

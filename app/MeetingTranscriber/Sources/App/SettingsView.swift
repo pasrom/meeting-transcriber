@@ -1,4 +1,5 @@
 import Core
+import SpeechProcessing
 import SwiftUI
 import UserNotifications
 

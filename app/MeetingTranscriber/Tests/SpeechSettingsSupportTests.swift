@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// `AppSettings` validates its WhisperKit folder and Cohere language through the

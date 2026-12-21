@@ -14,7 +14,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Nemotro
 /// FluidAudio's callback only extends prior text, including with blank rescue;
 /// the implementation drains a callback FIFO, so the session reads it once
 /// per chunk and caches the value for the partial + final reads.
-protocol NemotronStreamingAsrManaging: Actor {
+package protocol NemotronStreamingAsrManaging: Actor {
     /// Bind to the shared models + language (real impl: `loadFromShared` + `setLanguage`).
     func prepare() async throws
     /// Feed one audio chunk (16 kHz mono Float32).
@@ -30,7 +30,7 @@ protocol NemotronStreamingAsrManaging: Actor {
 /// Per-channel streaming utterance-boundary detector. Wraps `FluidVAD`'s
 /// state-threading so the session (and its tests) see only `speechStart` /
 /// `speechEnd`, never the opaque `StreamState`.
-protocol UtteranceBoundaryDetecting: Actor {
+package protocol UtteranceBoundaryDetecting: Actor {
     /// Feed one 4096-sample chunk; returns a boundary kind if one occurred.
     func boundary(in chunk: [Float]) async throws -> FluidVAD.StreamEvent.Kind?
     /// Drop the streaming state so the next chunk starts a fresh stream.
@@ -68,7 +68,7 @@ extension UtteranceBoundaryDetecting {
 ///
 /// Calls are serialized by the driver (the `LiveCaptionPipeline` contract), so
 /// `ingest`/`flush` never interleave and need no re-entrancy guards.
-actor NemotronStreamingCaptionSession: LiveCaptionPipeline {
+package actor NemotronStreamingCaptionSession: LiveCaptionPipeline {
     private let manager: any NemotronStreamingAsrManaging
     private let detector: any UtteranceBoundaryDetecting
     private let channelLabel: String
@@ -96,7 +96,7 @@ actor NemotronStreamingCaptionSession: LiveCaptionPipeline {
     /// 5 s at 16 kHz — force a final when speech keeps going without an end event.
     private static let forceFlushSamples = 16000 * 5
 
-    init(
+    package init(
         manager: any NemotronStreamingAsrManaging,
         detector: any UtteranceBoundaryDetecting,
         channelLabel: String,
@@ -110,16 +110,16 @@ actor NemotronStreamingCaptionSession: LiveCaptionPipeline {
 
     /// Load the models for this channel. Rethrows so the controller can fall
     /// back when the load fails.
-    func prepare() async throws {
+    package func prepare() async throws {
         try await manager.prepare()
     }
 
-    func reset() async {
+    package func reset() async {
         await resetStream()
         onEvent(.partial(""))
     }
 
-    func ingest(_ buffer: LiveAudioBuffer, backlog _: @Sendable () -> TimeInterval) async {
+    package func ingest(_ buffer: LiveAudioBuffer, backlog _: @Sendable () -> TimeInterval) async {
         guard buffer.channelCount == 1, buffer.sampleRate == 16000 else { return }
         inputAccumulator.append(contentsOf: buffer.samples)
         await drainChunks()
@@ -128,7 +128,7 @@ actor NemotronStreamingCaptionSession: LiveCaptionPipeline {
     /// Recording stopped — commit any pending speech as a final (the recorder
     /// can stop mid-utterance, so no VAD `speechEnd` ever arrives for the tail),
     /// then reset both collaborators to a clean idle state.
-    func flush() async {
+    package func flush() async {
         if !inputAccumulator.isEmpty { await drainChunks() }
         if !speechSamples.isEmpty { await commitFinal() }
         await resetStream()

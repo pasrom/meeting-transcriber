@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Verifies that `AppSettings` changes propagate to the engine instances at

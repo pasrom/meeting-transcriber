@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Tests for `DiarizationProcess.mergeDualSourceSegments` — labelling + merging

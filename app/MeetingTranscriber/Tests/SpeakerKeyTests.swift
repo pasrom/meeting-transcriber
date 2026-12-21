@@ -1,5 +1,6 @@
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 final class SpeakerKeyTests: XCTestCase {

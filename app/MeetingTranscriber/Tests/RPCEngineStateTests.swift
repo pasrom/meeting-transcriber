@@ -2,6 +2,7 @@
 
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import SpeechProcessing
     import XCTest
 
     /// Verifies that `rpcStateSnapshot()` exposes the live engine state so

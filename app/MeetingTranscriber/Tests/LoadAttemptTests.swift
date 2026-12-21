@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The decision a caller makes after observing one load attempt, its own or one it

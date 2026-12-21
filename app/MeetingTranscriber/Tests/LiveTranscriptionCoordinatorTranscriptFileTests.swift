@@ -2,6 +2,7 @@
 import AudioTapLib
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The coordinator's side of the live transcript file: the setting read per

@@ -1,6 +1,7 @@
 @testable import Core
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Flags written with an untyped `defaults write <domain> <key> 1` (issue #814).

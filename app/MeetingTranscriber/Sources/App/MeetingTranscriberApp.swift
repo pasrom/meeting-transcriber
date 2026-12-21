@@ -2,6 +2,7 @@ import Audio
 import Combine
 import Core
 import os.log
+import SpeechProcessing
 import SwiftUI
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Launch")

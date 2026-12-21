@@ -2,6 +2,7 @@
 @testable import Audio
 import AudioTapLib
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 final class MicMuteTranscriptTests: XCTestCase {

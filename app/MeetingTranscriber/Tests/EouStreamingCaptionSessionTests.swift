@@ -2,6 +2,7 @@ import AudioTapLib
 @preconcurrency import AVFoundation
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Unit coverage for `EouStreamingCaptionSession` — the streaming-EOU strategy

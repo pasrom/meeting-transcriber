@@ -1,6 +1,7 @@
 import AudioTapLib
 @preconcurrency import AVFoundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Behaviour pins for the English low-latency streaming path on

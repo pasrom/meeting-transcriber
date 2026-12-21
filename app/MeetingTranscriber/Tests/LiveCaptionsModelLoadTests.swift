@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The streaming caption models across rebuilt controllers: a first download runs

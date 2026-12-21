@@ -1,6 +1,7 @@
 import Audio
 import AVFoundation
 import Foundation
+import SpeechProcessing
 
 /// Decides which speaker embeddings from an echo-affected recording may reach
 /// the persistent speaker database.

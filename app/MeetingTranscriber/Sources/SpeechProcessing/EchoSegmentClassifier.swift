@@ -2,7 +2,7 @@ import Audio
 import Foundation
 
 /// What one microphone segment turned out to be.
-enum EchoSegmentVerdict: Equatable {
+package enum EchoSegmentVerdict: Equatable {
     /// Everything audible in the segment is explained by the app track: the
     /// loudspeaker coming back through the microphone. Safe to drop from the
     /// transcript, because a copy of it is already there from the other track.
@@ -55,7 +55,7 @@ enum EchoSegmentVerdict: Equatable {
 /// who turned cancellation on, which is off by default as well: with the dedup
 /// alone nothing here defends the local speaker, and that is the standing
 /// reason `AppSettings.echoDedupEnabled` stays off.
-enum EchoSegmentClassifier {
+package enum EchoSegmentClassifier {
     /// One envelope frame. Long enough to be cheap, short enough that a syllable
     /// of local speech inside an otherwise-echo segment still shows up.
     static let frameSeconds = 0.010
@@ -107,7 +107,7 @@ enum EchoSegmentClassifier {
     /// alone cannot know — `micDelay` only says when the files started, not
     /// how long the sound took to travel. Empty means nobody measured, and
     /// the alignment falls back to `micDelay`.
-    static func classify(
+    package static func classify(
         app: [Float],
         mic: [Float],
         sampleRate: Int,

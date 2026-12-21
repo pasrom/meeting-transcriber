@@ -2,6 +2,7 @@ import Core
 import FluidAudio
 import Foundation
 import os
+import SpeechProcessing
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "LiveTranscription")
 

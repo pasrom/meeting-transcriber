@@ -1,6 +1,7 @@
 @testable import Core
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// `AppSettings.outputDirectoryResolution`: where output goes and why. In its

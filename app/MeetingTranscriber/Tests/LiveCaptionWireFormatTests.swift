@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// `LiveCaptionLine` + `LiveCaptionChannel` are serialised into the RPC

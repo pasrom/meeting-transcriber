@@ -3,6 +3,7 @@
 
 #if !APPSTORE
     @testable import MeetingTranscriber
+    @testable import SpeechProcessing
     import XCTest
 
     /// Direct coverage for `AppState.makeSpeakerDBActions()` closures.

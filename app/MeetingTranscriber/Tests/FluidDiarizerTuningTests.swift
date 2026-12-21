@@ -2,6 +2,7 @@
 import CoreML
 import FluidAudio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Tests the `OfflineDiarizerTuning` struct and its `OfflineDiarizerConfig`

@@ -5,7 +5,7 @@ import os.log
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "RecognitionStats")
 
 /// What the user did with the matcher's auto-name suggestion for one speaker label.
-enum RecognitionAction: String, Codable, CaseIterable {
+package enum RecognitionAction: String, Codable, CaseIterable {
     case accepted, corrected, added, skipped, dismissed
 }
 
@@ -13,7 +13,7 @@ enum RecognitionAction: String, Codable, CaseIterable {
 /// acting in the dialog from the paths that resolve naming on their own, which
 /// otherwise produce byte-identical rows — the question that had to be answered
 /// by hand when triaging a naming window that closed without anyone deciding.
-enum RecognitionSource: String, Codable {
+package enum RecognitionSource: String, Codable {
     /// The "Name Speakers" window: someone clicked Confirm or Skip.
     case dialog
     /// Resolved over the automation API rather than by a person at the screen.
@@ -41,7 +41,7 @@ enum RecognitionTrack: String, Codable {
 }
 
 /// One row in the JSONL recognition log: a single speaker-label decision.
-struct RecognitionEvent: Codable, Equatable {
+package struct RecognitionEvent: Codable, Equatable {
     let ts: Date
     let jobID: UUID
     let meetingTitle: String
@@ -49,7 +49,7 @@ struct RecognitionEvent: Codable, Equatable {
     let label: String
     let autoName: String?
     let userName: String?
-    let action: RecognitionAction
+    package let action: RecognitionAction
     // Top candidates the matcher considered, with per-anchor distances.
     // Optional so old log lines without this field still decode.
     // swiftlint:disable:next discouraged_optional_collection
@@ -82,7 +82,7 @@ struct RecognitionEvent: Codable, Equatable {
 
 /// Per-candidate distance forensics for a single match decision. Used both
 /// as the matcher's ranked-candidate value and as the JSONL log schema.
-struct TopCandidate: Codable, Equatable {
+package struct TopCandidate: Codable, Equatable {
     let name: String
     /// Min cosine distance over the speaker's recent samples.
     let sample: Float
@@ -97,7 +97,7 @@ struct TopCandidate: Codable, Equatable {
     }
 }
 
-enum RecognitionStats {
+package enum RecognitionStats {
     /// Maps the (auto, user) pair to a RecognitionAction. Caller passes
     /// `userName == nil` to signal `.dismissed` (timeout / cancel paths).
     static func classify(autoName: String?, userName: String?) -> RecognitionAction {
@@ -113,7 +113,7 @@ enum RecognitionStats {
 
     /// Build one event per speaker label. Pass `userMapping == nil` to mark all
     /// rows `.dismissed` (timeout / cancel); otherwise rows are classified.
-    static func buildEvents(
+    package static func buildEvents(
         suggested: [String: String],
         // swiftlint:disable:next discouraged_optional_collection
         userMapping: [String: String]?,
@@ -152,9 +152,9 @@ enum RecognitionStats {
         return value
     }
 
-    struct Aggregate: Equatable {
-        let total: Int
-        let counts: [RecognitionAction: Int]
+    package struct Aggregate: Equatable {
+        package let total: Int
+        package let counts: [RecognitionAction: Int]
 
         var acceptanceRate: Double {
             guard total > 0 else { return 0 }
@@ -167,7 +167,7 @@ enum RecognitionStats {
         }
     }
 
-    static func aggregate(events: [RecognitionEvent], from: Date, to: Date) -> Aggregate {
+    package static func aggregate(events: [RecognitionEvent], from: Date, to: Date) -> Aggregate {
         let inRange = events.filter { $0.ts >= from && $0.ts <= to }
         var counts: [RecognitionAction: Int] = [:]
         for e in inRange {
@@ -181,14 +181,14 @@ enum RecognitionStats {
 /// owner-readable (chmod 0600 on first creation). Production callers use the
 /// no-arg `init()`; tests should pass an explicit `path:` to avoid polluting
 /// the user's real log.
-actor RecognitionStatsLog {
-    static let defaultPath = AppPaths.dataDir.appendingPathComponent("recognition_log.jsonl")
+package actor RecognitionStatsLog {
+    package static let defaultPath = AppPaths.dataDir.appendingPathComponent("recognition_log.jsonl")
 
     private let path: URL
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
-    init(path: URL = RecognitionStatsLog.defaultPath) {
+    package init(path: URL = RecognitionStatsLog.defaultPath) {
         self.path = path
         self.encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -197,7 +197,7 @@ actor RecognitionStatsLog {
         decoder.dateDecodingStrategy = .iso8601
     }
 
-    func append(_ events: [RecognitionEvent]) {
+    package func append(_ events: [RecognitionEvent]) {
         guard !events.isEmpty else { return }
         do {
             try FileManager.default.createDirectory(
@@ -226,7 +226,7 @@ actor RecognitionStatsLog {
 
     /// Load events with `ts` within the last `interval` seconds. Skips lines that
     /// fail to decode (forward-compat for future schema changes).
-    func loadRecent(within interval: TimeInterval, now: Date = Date()) -> [RecognitionEvent] {
+    package func loadRecent(within interval: TimeInterval, now: Date = Date()) -> [RecognitionEvent] {
         guard let data = try? Data(contentsOf: path),
               let text = String(data: data, encoding: .utf8) else { return [] }
         let cutoff = now.addingTimeInterval(-interval)

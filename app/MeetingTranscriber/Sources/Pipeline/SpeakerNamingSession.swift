@@ -2,6 +2,7 @@ import Core
 import Foundation
 import os.log
 import ProtocolGen
+import SpeechProcessing
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "SpeakerNamingSession")
 

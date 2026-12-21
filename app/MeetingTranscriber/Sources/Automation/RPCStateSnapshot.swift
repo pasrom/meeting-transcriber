@@ -2,6 +2,7 @@ import Core
 
 #if !APPSTORE
     import Foundation
+    import SpeechProcessing
 
     /// JSON-serialisable snapshot of state useful for shell inspection.
     /// Deliberately minimal — extend as endpoints need it.

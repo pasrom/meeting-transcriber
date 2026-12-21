@@ -4,6 +4,7 @@ import enum FluidAudio.ModelHub
 import enum FluidAudio.ModelNames
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Cohere Transcribe against the real models: speech in German and English,

@@ -1,6 +1,7 @@
 @testable import Core
 @testable import Detection
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The persisting adapter. Every other test of the deny list injects the

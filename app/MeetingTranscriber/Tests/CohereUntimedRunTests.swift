@@ -1,5 +1,6 @@
 import FluidAudio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// `CohereWordGrouping` with text the alignment left partly untimed: a few
@@ -346,7 +347,7 @@ final class CohereUntimedRunTests: XCTestCase {
     /// a regression leaves fewer segments.
     private func segment(
         _ result: CohereWordGrouping.Result, _ index: Int, file: StaticString = #filePath, line: UInt = #line,
-    ) throws -> MeetingTranscriber.TimestampedSegment {
+    ) throws -> SpeechProcessing.TimestampedSegment {
         try XCTUnwrap(
             result.segments.indices.contains(index) ? result.segments[index] : nil,
             "no segment \(index) among \(result.segments.count)", file: file, line: line,
@@ -354,7 +355,7 @@ final class CohereUntimedRunTests: XCTestCase {
     }
 
     private func assertInside(
-        _ segment: MeetingTranscriber.TimestampedSegment, from: Double, to: Double, file: StaticString = #filePath, line: UInt = #line,
+        _ segment: SpeechProcessing.TimestampedSegment, from: Double, to: Double, file: StaticString = #filePath, line: UInt = #line,
     ) {
         XCTAssertGreaterThanOrEqual(segment.start, from, segment.text, file: file, line: line)
         XCTAssertLessThanOrEqual(segment.end, to + 1e-9, segment.text, file: file, line: line)

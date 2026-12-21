@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// A queue `rebuild()` replaced writes nothing more to the snapshot file.

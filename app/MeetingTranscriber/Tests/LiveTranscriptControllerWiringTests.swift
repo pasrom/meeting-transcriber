@@ -1,5 +1,6 @@
 import AudioTapLib
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The controller writes every engine's finals through the one event sink, and

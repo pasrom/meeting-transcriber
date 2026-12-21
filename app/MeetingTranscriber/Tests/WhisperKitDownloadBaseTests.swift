@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Issue #640: WhisperKit models are kept out of `Documents`, which iCloud

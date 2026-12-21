@@ -5,6 +5,7 @@
 @testable import MeetingTranscriber
 import os
 @testable import ProtocolGen
+@testable import SpeechProcessing
 import XCTest
 
 @MainActor

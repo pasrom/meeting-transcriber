@@ -2,6 +2,7 @@ import Audio
 import AudioTapLib
 import Core
 import Foundation
+import SpeechProcessing
 
 /// Collaborator that `PipelineQueue` calls for whatever it still owns while the
 /// naming session runs. Strictly id-based (never index-based): a job index goes

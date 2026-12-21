@@ -6,6 +6,7 @@ import Foundation
 import Observation
 import os.log
 import ProtocolGen
+import SpeechProcessing
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "PipelineController")
 

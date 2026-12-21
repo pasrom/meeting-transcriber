@@ -1,6 +1,7 @@
 @testable import Core
 import FluidAudio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import WhisperKit
 import XCTest
 

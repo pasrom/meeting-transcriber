@@ -9,9 +9,9 @@ import Foundation
 /// rebuild instead silently resets whatever it forgot to pass — that is how
 /// the delay shift once dropped `suppressed` and reintroduced the very
 /// duplicates it marks (issue #581).
-struct TimestampedSegment: Codable {
+package struct TimestampedSegment: Codable {
     var start: TimeInterval // seconds
-    var end: TimeInterval // seconds
+    package internal(set) var end: TimeInterval // seconds
     var text: String
     var speaker: String = ""
     /// Set when this microphone segment is the loudspeaker output coming back
@@ -19,7 +19,7 @@ struct TimestampedSegment: Codable {
     /// already carries. Left in place rather than deleted: the words are still
     /// recoverable from the stored segments, and diarization still sees the
     /// timing. Only the rendered transcript leaves them out.
-    var suppressed: Bool = false
+    package internal(set) var suppressed: Bool = false
     /// Set when the times are not measured, or not for all of the text: Cohere
     /// spreads text without word times over the stretch it was spoken in by
     /// length, and lets a few untimed words ride on the time of the word
@@ -44,7 +44,7 @@ struct TimestampedSegment: Codable {
         self.timesEstimated = timesEstimated
     }
 
-    init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         start = try container.decode(TimeInterval.self, forKey: .start)
         end = try container.decode(TimeInterval.self, forKey: .end)
@@ -55,7 +55,7 @@ struct TimestampedSegment: Codable {
     }
 }
 
-extension [TimestampedSegment] {
+package extension [TimestampedSegment] {
     /// The transcript as written to disk, without the segments that are only the
     /// loudspeaker coming back, and under the recording-level note when there is
     /// one. One helper rather than a filter at each of the three rendering
@@ -123,7 +123,7 @@ extension MicMuteInterval {
     }
 }
 
-extension [MicMuteInterval] {
+package extension [MicMuteInterval] {
     func shifted(by offset: TimeInterval) -> [MicMuteInterval] {
         map { MicMuteInterval(start: $0.start + offset, end: $0.end + offset) }
     }
@@ -169,7 +169,7 @@ extension TimestampedSegment {
     static let maxMutedShare = 0.5
 }
 
-extension [TimestampedSegment] {
+package extension [TimestampedSegment] {
     /// Drops text timed mostly inside a muted stretch. A zero-length segment is
     /// always kept, even one wholly inside a mute: it has no share to measure.
     /// So is a segment whose times are estimated (`timesEstimated`): its time

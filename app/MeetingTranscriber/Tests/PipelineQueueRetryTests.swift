@@ -1,5 +1,6 @@
 @testable import Audio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 extension PipelineQueue {

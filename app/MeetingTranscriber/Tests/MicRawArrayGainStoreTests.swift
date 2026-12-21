@@ -2,6 +2,7 @@
 import AudioTapLib
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The raw-array boost's earned gain per input device, kept between

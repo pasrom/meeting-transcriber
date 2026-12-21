@@ -1,6 +1,7 @@
 import AudioTapLib
 import Foundation
 import os
+import SpeechProcessing
 
 /// A duration-bounded audio queue with one serialized consumer per channel.
 @MainActor

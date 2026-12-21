@@ -1,5 +1,6 @@
 @testable import Audio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The cancellation stage: what it does to the microphone track, and what it

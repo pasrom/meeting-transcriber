@@ -1,5 +1,6 @@
 import AudioTapLib
 import Foundation
+import SpeechProcessing
 
 /// A bounded recording-level decision, independent of caption text or ASR finals.
 struct CaptionLanguageProbeDecision {

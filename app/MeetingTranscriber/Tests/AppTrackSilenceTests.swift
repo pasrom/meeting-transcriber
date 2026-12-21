@@ -1,5 +1,6 @@
 @testable import Audio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Pins the evidence half of the echo quarantine: which microphone speakers did

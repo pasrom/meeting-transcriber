@@ -6,6 +6,7 @@ import Foundation
 import Observation
 import os.log
 import ProtocolGen
+import SpeechProcessing
 import UserNotifications
 
 // MARK: - AppState

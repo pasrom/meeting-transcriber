@@ -22,12 +22,12 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Whisper
 /// snapshot without contacting the Hub, the way FluidAudio's `AsrModels.download`
 /// already does with its `modelsExist` early-out. Then `loadModel()` can call the
 /// downloader unconditionally again and this file goes away.
-enum WhisperKitLocalSnapshot {
+package enum WhisperKitLocalSnapshot {
     /// The repository `WhisperKit.download` defaults to, and the one the stock
     /// variants come from. Passed explicitly to the downloader as well, so the
     /// locator and the download cannot end up pointing at different repositories.
     /// A custom model names its own (`WhisperKitModelOrigin.hub`).
-    static let repoID = "argmaxinc/whisperkit-coreml"
+    package static let repoID = "argmaxinc/whisperkit-coreml"
 
     /// The CoreML bundles `WhisperKit.loadModels` requires before it will run.
     /// Borrowed knowledge: this mirrors the three `detectModelURL` calls there, and
@@ -61,7 +61,7 @@ enum WhisperKitLocalSnapshot {
     ///
     /// The bare path, for lookups that must not touch the disk. Anything that
     /// writes there goes through `downloadBase`.
-    static let downloadBaseLocation = AppPaths.dataDir.appendingPathComponent("huggingface", isDirectory: true)
+    package static let downloadBaseLocation = AppPaths.dataDir.appendingPathComponent("huggingface", isDirectory: true)
 
     /// `downloadBaseLocation`, created and excluded from backup on first access,
     /// once per process. What WhisperKit is handed as `downloadBase`, so no
@@ -96,7 +96,7 @@ enum WhisperKitLocalSnapshot {
 
     /// The root the downloader writes `repoID`'s variants into, so a custom
     /// repository is looked up where its own download put it.
-    static func repoRoot(for repoID: String) -> URL {
+    package static func repoRoot(for repoID: String) -> URL {
         hub.localRepoLocation(HubApiWrapper.Repo(id: repoID, type: .models))
     }
 

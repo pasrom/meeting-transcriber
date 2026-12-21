@@ -1,5 +1,6 @@
 @testable import Audio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// A file the automation API received belongs to the job made from its upload

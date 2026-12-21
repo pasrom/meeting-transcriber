@@ -1,6 +1,7 @@
 @testable import Core
 @testable import MeetingTranscriber
 @testable import ProtocolGen
+@testable import SpeechProcessing
 import XCTest
 
 /// A slow or hanging Notion export must not hold anything but its own job:

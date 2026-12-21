@@ -1,5 +1,6 @@
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 
 /// A `speakers.json` in a temp directory and the helpers the DB persistence
 /// tests share, so the quarantine name and the write-blocking trick live in

@@ -15,12 +15,12 @@ import Foundation
 /// distinction. A second stored copy could go stale against the first, and the
 /// way it would fail is silent — a recording that was affected reading as
 /// unmeasured, which lifts the quarantine on the audio that most needs it.
-enum EchoVerdict: Equatable {
+package enum EchoVerdict: Equatable {
     case notMeasured
     case clean
     case affected
 
-    init(_ detection: EchoDetectionDTO?) {
+    package init(_ detection: EchoDetectionDTO?) {
         guard let detection else {
             self = .notMeasured
             return
@@ -50,12 +50,12 @@ enum EchoVerdict: Equatable {
 /// a per-window correlation of 0.7, one borderline case sat at 4 %, and twenty
 /// clean recordings sat at exactly 0 %. `affectedShareThreshold` is placed in
 /// that gap.
-enum EchoBleedDetector {
+package enum EchoBleedDetector {
     /// Envelope resolution. Correlating envelopes rather than waveforms is what
     /// makes this robust to the two capture chains having different gain and
     /// frequency response, which they always do.
     static let frameSeconds = 0.010
-    static let windowSeconds = 10.0
+    package static let windowSeconds = 10.0
     /// The lag search around the recorder's own alignment, in seconds, and
     /// asymmetric on purpose. Positive means the microphone copy arrives later.
     ///
@@ -111,7 +111,7 @@ enum EchoBleedDetector {
 
     /// Which rule called a recording affected, for the log line that makes a
     /// field report diagnosable.
-    enum Route: String {
+    package enum Route: String {
         /// Hot windows over every scored window: the original rule.
         case share
         /// Hot windows over the windows the far end talked in.
@@ -124,9 +124,9 @@ enum EchoBleedDetector {
     /// the audio. The lag is what separates real bleed from a coincidence: bleed
     /// peaks at a stable lag near the recorder's own track offset, whereas two
     /// tracks that merely happen to rise and fall together peak wherever.
-    struct WindowScore: Equatable {
-        let correlation: Double
-        let lagSeconds: Double
+    package struct WindowScore: Equatable {
+        package let correlation: Double
+        package let lagSeconds: Double
         /// Share of this window's frames in which the far end was talking.
         let farEndActivity: Double
 
@@ -145,34 +145,34 @@ enum EchoBleedDetector {
         }
     }
 
-    struct Result: Equatable {
+    package struct Result: Equatable {
         /// Every analysed window in order, `nil` where an envelope was flat and
         /// the window could not be scored. Kept with its gaps so the n-th entry
         /// is the n-th ten seconds of the recording.
-        let windows: [WindowScore?]
+        package let windows: [WindowScore?]
         /// The microphone delay the search was centred on, so a lag can be
         /// read relative to the centre.
         let micDelay: TimeInterval
 
         /// The scored windows only, in order, which is what every rule counts.
         /// Never empty: a `Result` is only produced once a window scored.
-        var windowScores: [WindowScore] {
+        package var windowScores: [WindowScore] {
             windows.compactMap(\.self)
         }
 
-        var windowsScored: Int {
+        package var windowsScored: Int {
             windowScores.count
         }
 
         /// Derived rather than counted alongside the series, so the summary and
         /// the evidence it summarises cannot disagree — and so the threshold
         /// lives next to the field it defines instead of in the scoring loop.
-        var windowsAffected: Int {
+        package var windowsAffected: Int {
             windowScores.count(where: \.isHot)
         }
 
         /// Share of 10 s windows whose two tracks carry the same audio.
-        var affectedWindowShare: Double {
+        package var affectedWindowShare: Double {
             windowsScored > 0 ? Double(windowsAffected) / Double(windowsScored) : 0
         }
 
@@ -207,7 +207,7 @@ enum EchoBleedDetector {
         /// with windows nothing came out of the loudspeaker in. The lag lock
         /// catches bleed masked by a louder local talker, which keeps all but a
         /// few windows under the per-window threshold but not off the path.
-        var routes: [Route] {
+        package var routes: [Route] {
             let scores = windowScores
             let hot = scores.count(where: \.isHot)
             var fired: [Route] = []
@@ -268,7 +268,7 @@ enum EchoBleedDetector {
     /// search window late (a Bluetooth device spinning up manages this) would
     /// put real bleed outside the window and read as clean. A false negative
     /// there is invisible, which is the worst kind.
-    static func analyse(
+    package static func analyse(
         app: [Float],
         mic: [Float],
         sampleRate: Int,

@@ -117,6 +117,31 @@ let package = Package(
                 .linkedFramework("Accelerate"),
             ]
         ),
+        // The ASR engines (WhisperKit, Parakeet, Cohere), diarization, VAD,
+        // speaker matching, live caption sessions and the echo verdict, cut out
+        // the same way so the compiler enforces that they use no layer but Core
+        // and Audio. Same Swift settings as the app target.
+        //
+        // Not named `Speech`: Apple's framework has that name, and SwiftPM puts
+        // our modules ahead of the SDK's on the search path, so neither the app
+        // nor a dependency built after ours could import Apple's any more
+        // (swift-custom-dump, from swift-snapshot-testing, does).
+        .target(
+            name: "SpeechProcessing",
+            dependencies: [
+                "Core",
+                "Audio",
+                .product(name: "WhisperKit", package: "WhisperKit"),
+                .product(name: "FluidAudio", package: "FluidAudio"),
+                .product(name: "AudioTapLib", package: "audiotap"),
+            ],
+            path: "Sources/SpeechProcessing",
+            swiftSettings: [
+                .treatAllWarnings(as: .error),
+                typeCheckGate,
+                .enableUpcomingFeature("ExistentialAny"),
+            ]
+        ),
         // The meeting detectors and the browser-meeting consent prompt, cut out
         // the same way so the compiler enforces that they use no layer but
         // Core. AudioTapLib is for Core Audio process objects. Same Swift
@@ -153,6 +178,7 @@ let package = Package(
             dependencies: [
                 "Core",
                 "Audio",
+                "SpeechProcessing",
                 "Detection",
                 "ProtocolGen",
                 .product(name: "WhisperKit", package: "WhisperKit"),
@@ -166,7 +192,7 @@ let package = Package(
             // AppIcon.appiconset and turns them into AppIcon.icns with
             // `iconutil -c icns`. Excluding it silences "unhandled file" warnings
             // without changing the runtime bundle.
-            exclude: ["Info.plist", "Assets.xcassets", "Core", "Audio", "Detection", "ProtocolGen"],
+            exclude: ["Info.plist", "Assets.xcassets", "Core", "Audio", "SpeechProcessing", "Detection", "ProtocolGen"],
             // Treat any new compiler warning as a build failure so deprecations
             // and concurrency hints are caught at PR time, not on a future
             // dependency bump. Scoped to our targets only — does not propagate
@@ -183,6 +209,7 @@ let package = Package(
                 "MeetingTranscriber",
                 "Core",
                 "Audio",
+                "SpeechProcessing",
                 "Detection",
                 "ProtocolGen",
                 "ViewInspector",

@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Unit tests for `DiarizationProcess.shiftSegments` — the pure timeline shift

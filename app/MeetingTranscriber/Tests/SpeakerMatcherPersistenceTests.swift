@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// `speakers.json` is the one persisted store whose loss cannot be recovered

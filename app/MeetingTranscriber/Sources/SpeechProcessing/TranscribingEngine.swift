@@ -2,7 +2,7 @@ import Foundation
 
 /// Common interface for transcription engine implementations (WhisperKit, Parakeet, …).
 @MainActor
-protocol TranscribingEngine: AnyObject {
+package protocol TranscribingEngine: AnyObject {
     var modelState: EngineModelState { get }
     var downloadProgress: Double { get }
     var transcriptionProgress: Double { get } // swiftlint:disable:this unused_declaration
@@ -40,8 +40,8 @@ protocol TranscribingEngine: AnyObject {
     func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment]
 }
 
-extension TranscribingEngine {
-    func releaseModel() {}
+package extension TranscribingEngine {
+    internal func releaseModel() {}
 
     var loadFailureReason: String? {
         nil
@@ -63,7 +63,7 @@ extension TranscribingEngine {
     }
 
     /// Only an engine with a documented floor of its own overrides this.
-    var minimumAudioFrames: Int {
+    internal var minimumAudioFrames: Int {
         1
     }
 }
@@ -77,12 +77,12 @@ extension TranscribingEngine {
 /// cast is the static equivalent of
 /// `TranscriptionEngineSetting.supportsLiveTranscription`.
 @MainActor
-protocol StreamingTranscribingEngine: TranscribingEngine {
+package protocol StreamingTranscribingEngine: TranscribingEngine {
     func transcribeSamples(_ samples: [Float]) async throws -> String
 }
 
 /// One standalone language probe; probability is linear, in the range 0...1.
-struct CaptionLanguageDetection: Sendable {
-    let language: String
-    let probability: Float
+package struct CaptionLanguageDetection: Sendable {
+    package let language: String
+    package let probability: Float
 }

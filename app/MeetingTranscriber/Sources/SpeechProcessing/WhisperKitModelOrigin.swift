@@ -6,7 +6,7 @@ import Foundation
 /// the folder name of the model it was trained from, so two origins can carry a
 /// variant of the same name. `WhisperKitEngine` therefore treats a change of origin
 /// exactly like a change of variant.
-enum WhisperKitModelOrigin: Equatable, Sendable {
+package enum WhisperKitModelOrigin: Equatable, Sendable {
     /// A Hugging Face repository laid out like argmaxinc/whisperkit-coreml, one
     /// folder per variant. Fetched into WhisperKit's download cache on first use and
     /// loaded from there afterwards without contacting the Hub.

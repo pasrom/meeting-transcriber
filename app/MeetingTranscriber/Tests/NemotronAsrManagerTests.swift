@@ -1,6 +1,7 @@
 @testable import Core
 @testable import MeetingTranscriber
 import os
+@testable import SpeechProcessing
 import XCTest
 
 final class NemotronAsrManagerTests: XCTestCase {

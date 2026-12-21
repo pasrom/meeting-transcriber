@@ -1,6 +1,7 @@
 import AudioTapLib
 @preconcurrency import AVFoundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Contract pins for the per-channel caption feed in

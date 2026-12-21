@@ -3,7 +3,7 @@ import Foundation
 /// The model load's retry loop. Its own file because the engine's is at the
 /// length limit.
 extension WhisperKitEngine {
-    func loadModel() async {
+    package func loadModel() async {
         try? await loadModel(untilCancelled: false)
     }
 

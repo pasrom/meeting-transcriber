@@ -16,7 +16,7 @@ import Foundation
 /// already ingested). Implementations may rely on this — no interleaved
 /// `ingest`/`reset`/`flush` callers, no re-entrancy guards needed. Tests driving a
 /// pipeline directly must call sequentially (`await` each call).
-protocol LiveCaptionPipeline: Actor {
+package protocol LiveCaptionPipeline: Actor {
     /// `backlog` reports current queued seconds beyond this buffer; streaming backends may ignore it.
     func ingest(_ buffer: LiveAudioBuffer, backlog: @Sendable () -> TimeInterval) async
     /// Audio was dropped — discard pending speech before accepting the next buffer.

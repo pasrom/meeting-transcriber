@@ -3,6 +3,7 @@
 @testable import Detection
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Builds a `WatchingController` wired to real (but inert) sibling controllers

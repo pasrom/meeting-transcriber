@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// `LiveCaptionsState` around a voice change heard by `VoiceChangeDetector`.

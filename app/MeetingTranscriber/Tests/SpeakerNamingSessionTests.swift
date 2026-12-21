@@ -2,6 +2,7 @@
 import AudioTapLib
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Focused unit tests for `SpeakerNamingSession` exercised directly against a

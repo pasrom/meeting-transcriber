@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// End-to-end coverage for Phase 1 of issue #165: Sortformer mode must

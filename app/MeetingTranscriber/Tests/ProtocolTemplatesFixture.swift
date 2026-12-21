@@ -2,6 +2,7 @@
 import Foundation
 @testable import MeetingTranscriber
 @testable import ProtocolGen
+@testable import SpeechProcessing
 import XCTest
 
 /// A templates folder in a temp directory, settings over a throwaway defaults

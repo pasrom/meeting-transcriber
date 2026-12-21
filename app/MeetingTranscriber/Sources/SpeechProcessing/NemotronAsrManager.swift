@@ -34,7 +34,7 @@ private final class PartialCollector: Sendable {
 /// Real manager seam: wraps `StreamingNemotronMultilingualAsrManager` bound to a
 /// shared model set + an explicit locale (e.g. `de-DE`). The shared models are
 /// loaded once by the controller (`preloadShared`) and shared across channels.
-actor NemotronAsrManager: NemotronStreamingAsrManaging {
+package actor NemotronAsrManager: NemotronStreamingAsrManaging {
     enum LanguageError: Error {
         case missingPrompt(String)
     }
@@ -44,12 +44,12 @@ actor NemotronAsrManager: NemotronStreamingAsrManaging {
     private let languageCode: String
     private let collector = PartialCollector()
 
-    init(shared: SharedNemotronMultilingualModels, languageCode: String) {
+    package init(shared: SharedNemotronMultilingualModels, languageCode: String) {
         self.shared = shared
         self.languageCode = languageCode
     }
 
-    func prepare() async throws {
+    package func prepare() async throws {
         try await Self.prepare(
             languageCode, promptDictionary: shared.config.promptDictionary,
             load: { [manager, shared] in try await manager.loadFromShared(shared) },
@@ -108,19 +108,19 @@ actor NemotronAsrManager: NemotronStreamingAsrManaging {
         await setLanguage(resolved)
     }
 
-    func process(_ samples: [Float]) async throws {
+    package func process(_ samples: [Float]) async throws {
         _ = try await manager.process(samples: samples)
     }
 
-    func latestTranscript() -> String? {
+    package func latestTranscript() -> String? {
         collector.drainLast()
     }
 
-    func finish() async throws -> String {
+    package func finish() async throws -> String {
         try await manager.finish()
     }
 
-    func reset() async {
+    package func reset() async {
         await manager.reset()
     }
 }
@@ -128,15 +128,15 @@ actor NemotronAsrManager: NemotronStreamingAsrManaging {
 /// Real boundary detector: `FluidVAD` streaming with the `StreamState` threaded
 /// internally so the session sees only boundary events. Created lazily on the
 /// first chunk and dropped by `reset()`.
-actor FluidVADBoundaryDetector: UtteranceBoundaryDetecting {
+package actor FluidVADBoundaryDetector: UtteranceBoundaryDetecting {
     private let vad: FluidVAD
     private var state: FluidVAD.StreamState?
 
-    init(vad: FluidVAD) {
+    package init(vad: FluidVAD) {
         self.vad = vad
     }
 
-    func boundary(in chunk: [Float]) async throws -> FluidVAD.StreamEvent.Kind? {
+    package func boundary(in chunk: [Float]) async throws -> FluidVAD.StreamEvent.Kind? {
         if state == nil { state = try await vad.makeStreamState() }
         guard let current = state else { return nil }
         let result = try await vad.processStreamingChunk(chunk, state: current)
@@ -144,7 +144,7 @@ actor FluidVADBoundaryDetector: UtteranceBoundaryDetecting {
         return result.event?.kind
     }
 
-    func reset() {
+    package func reset() {
         state = nil
     }
 }

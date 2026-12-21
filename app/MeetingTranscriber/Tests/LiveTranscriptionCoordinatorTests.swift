@@ -2,6 +2,7 @@
 @testable import Core
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Unit tests for `LiveTranscriptionCoordinator.attachSinks`'s gate — that live

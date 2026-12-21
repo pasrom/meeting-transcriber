@@ -1,6 +1,7 @@
 @testable import Core
 import FluidAudio
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Fails a self-hosted CI run whose tests resolve the account's real home instead

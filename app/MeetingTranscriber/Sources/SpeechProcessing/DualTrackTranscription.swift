@@ -14,17 +14,17 @@ import Foundation
 /// Only a failure scoped to the file of a `.both` pair reaches this type
 /// (`TranscriptionFailureScope`); the caller throws everything else, an
 /// engine-wide failure before the second track is tried.
-enum DualTrackTranscription {
-    typealias Attempt = Result<[TimestampedSegment], any Error>
+package enum DualTrackTranscription {
+    package typealias Attempt = Result<[TimestampedSegment], any Error>
 
-    struct Kept {
-        let app: [TimestampedSegment]
-        let mic: [TimestampedSegment]
+    package struct Kept {
+        package let app: [TimestampedSegment]
+        package let mic: [TimestampedSegment]
         /// The verdict after the passes: `.appOnly`/`.micOnly` for a pair
         /// that lost one track to a failure, otherwise the one passed in.
-        let viability: DualTrackViability
+        package let viability: DualTrackViability
         /// One per dropped track, for the job's warnings.
-        let warnings: [String]
+        package let warnings: [String]
     }
 
     /// - Parameters:
@@ -35,7 +35,7 @@ enum DualTrackTranscription {
     ///   track produced a segment: with nothing transcribed, the failure is
     ///   the explanation, and reporting "Empty transcript" instead would hide
     ///   it.
-    static func resolve(app: Attempt?, mic: Attempt?, viability: DualTrackViability) throws -> Kept {
+    package static func resolve(app: Attempt?, mic: Attempt?, viability: DualTrackViability) throws -> Kept {
         let failures = [app, mic].compactMap { attempt -> (any Error)? in
             if case let .failure(error)? = attempt { error } else { nil }
         }

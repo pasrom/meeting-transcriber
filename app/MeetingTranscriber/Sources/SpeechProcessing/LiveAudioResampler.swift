@@ -26,7 +26,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "LiveAud
 /// path, where raw device-rate buffers (e.g. 48 kHz interleaved stereo)
 /// come through. The mic sink runs through `MicCaptureHandler`'s own
 /// converter and bypasses this resampler entirely.
-final class LiveAudioResampler {
+package final class LiveAudioResampler {
     private var converter: AVAudioConverter?
     private var inputFormat: AVAudioFormat?
     private var driftDetector = SampleRateDriftDetector()
@@ -34,10 +34,12 @@ final class LiveAudioResampler {
     static let targetSampleRate: Double = 16000
     static let targetChannels: AVAudioChannelCount = 1
 
+    package init() {}
+
     /// Resample `buffer` to 16 kHz mono. Returns nil when the input is empty
     /// or the converter setup fails. Already-16-kHz-mono buffers short-circuit
     /// and pass through unchanged.
-    func resample(_ buffer: LiveAudioBuffer) -> LiveAudioBuffer? {
+    package func resample(_ buffer: LiveAudioBuffer) -> LiveAudioBuffer? {
         guard !buffer.samples.isEmpty else { return nil }
         if let report = driftDetector.observe(buffer) {
             let claimed = String(format: "%.0f", report.claimedRate)

@@ -1,5 +1,6 @@
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 
 /// Transcription engine that parks inside `transcribeSegments` until the test
 /// releases it. Lets a test hold one pipeline run mid-stage, past the point

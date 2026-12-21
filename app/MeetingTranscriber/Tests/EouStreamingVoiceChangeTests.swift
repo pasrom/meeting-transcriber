@@ -1,6 +1,7 @@
 import AudioTapLib
 @preconcurrency import AVFoundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// `EouStreamingCaptionSession` ending a line where the voice changes.

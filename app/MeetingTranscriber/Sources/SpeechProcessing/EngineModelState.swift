@@ -10,7 +10,7 @@ import Foundation
 /// must keep producing "unloaded"/"downloading"/"loading"/"loaded".
 /// `scripts/e2e-cpu-load.sh` waits for `modelState == "loaded"` to know preload
 /// finished, and `RPCEngineStateTests` pins the spelling.
-enum EngineModelState: Equatable {
+package enum EngineModelState: Equatable {
     case unloaded
     case downloading
     case loading

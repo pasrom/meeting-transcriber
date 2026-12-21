@@ -2,6 +2,7 @@
     import AppKit
     import Audio
     import Foundation
+    import SpeechProcessing
     import UserNotifications
 
     @MainActor

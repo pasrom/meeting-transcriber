@@ -1,6 +1,7 @@
 @testable import Audio
 import AVFoundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 final class ResamplingIntegrationTests: XCTestCase { // swiftlint:disable:this balanced_xctest_lifecycle

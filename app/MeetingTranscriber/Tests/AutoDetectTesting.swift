@@ -2,6 +2,7 @@ import AudioTapLib
 @preconcurrency import AVFoundation
 @testable import MeetingTranscriber
 import os
+@testable import SpeechProcessing
 import XCTest
 
 /// Shared helpers and fakes for the auto-detect caption tests; model and VAD inference are replaced.

@@ -1,5 +1,6 @@
 // swiftlint:disable file_length
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 // swiftlint:disable:next type_body_length balanced_xctest_lifecycle

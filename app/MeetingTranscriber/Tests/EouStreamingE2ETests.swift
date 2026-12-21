@@ -2,6 +2,7 @@ import AudioTapLib
 import FluidAudio
 import Foundation
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// Real-model end-to-end proof for the English low-latency streaming-captions

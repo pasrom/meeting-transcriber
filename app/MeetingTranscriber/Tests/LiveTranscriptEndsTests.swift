@@ -1,4 +1,5 @@
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// The ends a quit waits for, and the `end` the exit writes for what is left.

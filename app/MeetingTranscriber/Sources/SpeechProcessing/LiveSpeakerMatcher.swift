@@ -9,7 +9,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "LiveSpe
 /// Protocol-injection seam so `LiveTranscriptionController` can take a
 /// fake matcher in tests (returns canned names without loading a real
 /// CoreML model). Production binds the real `LiveSpeakerMatcher`.
-protocol LiveSpeakerMatching: Sendable {
+package protocol LiveSpeakerMatching: Sendable {
     /// Pre-warm any backing model state. Idempotent.
     func prepare() async throws
     /// The matched speaker, or none if no enrolled voice passes the matcher's
@@ -20,11 +20,11 @@ protocol LiveSpeakerMatching: Sendable {
     func probe(audio: [Float]) async -> LiveSpeakerMatch
 }
 
-struct LiveSpeakerMatch: Equatable, Sendable {
+package struct LiveSpeakerMatch: Equatable, Sendable {
     /// Set when an enrolled voice passes threshold and margin.
-    var name: String?
+    package internal(set) var name: String?
     /// The closest enrolled voice, when it lies within `nearestSlack` of the match threshold.
-    var nearest: String?
+    package internal(set) var nearest: String?
     /// Set by `probe` only: the closest enrolled voice at any distance, for `VoiceChangeDetector`,
     /// which applies its own bound.
     var closest: String?
@@ -90,7 +90,7 @@ extension LiveSpeakerMatch {
 /// + ~150 MB resident RAM after the first use. The cache key includes
 /// `ModelNames.Diarizer.segmentationFile` so a FluidAudio model rename
 /// (the likely failure mode) invalidates the cache automatically.
-actor LiveSpeakerMatcher: LiveSpeakerMatching {
+package actor LiveSpeakerMatcher: LiveSpeakerMatching {
     /// `UserDefaults` key for the cached WeSpeaker mask frame count.
     /// Includes the FluidAudio segmentation model filename so a rename
     /// (e.g. `pyannote_segmentation` → `pyannote_segmentation_v4`)
@@ -126,7 +126,7 @@ actor LiveSpeakerMatcher: LiveSpeakerMatching {
     /// The two FluidAudio load calls, one per launch path, each handed the
     /// compute units to load with. Injectable so tests can see which units
     /// each path asks for without loading a model.
-    struct ModelLoaders: Sendable {
+    package struct ModelLoaders: Sendable {
         /// Cache hit: the embedding model alone.
         var embeddingModel: @Sendable (MLComputeUnits) async throws -> MLModel
         /// Cache miss: segmentation + embedding, to derive the frame count.
@@ -179,7 +179,7 @@ actor LiveSpeakerMatcher: LiveSpeakerMatching {
         let allOnesMask: [[Float]]
     }
 
-    init(
+    package init(
         speakerMatcher: SpeakerMatcher = SpeakerMatcher(),
         readCachedFrameCount: @escaping @Sendable () -> Int? = LiveSpeakerMatcher.defaultReadCachedFrameCount,
         writeCachedFrameCount: @escaping @Sendable (Int) -> Void = LiveSpeakerMatcher.defaultWriteCachedFrameCount,
@@ -210,7 +210,7 @@ actor LiveSpeakerMatcher: LiveSpeakerMatching {
     /// installation, also loads the segmentation model once to derive +
     /// cache the WeSpeaker mask frame count. Safe to call multiple times
     /// — deduped via single-flight `loadingTask`.
-    func prepare() async throws {
+    package func prepare() async throws {
         if loadedModels != nil { return }
         if let existing = loadingTask {
             _ = try await existing.value
@@ -235,7 +235,7 @@ actor LiveSpeakerMatcher: LiveSpeakerMatching {
     /// (caller falls back to a channel default otherwise). Errors during
     /// embedding extraction also return `.unknown` so a transient inference
     /// failure degrades to "unknown speaker" rather than blocking the caption.
-    func match(audio: [Float]) async -> LiveSpeakerMatch {
+    package func match(audio: [Float]) async -> LiveSpeakerMatch {
         do {
             try await prepare()
         } catch {
@@ -274,7 +274,7 @@ actor LiveSpeakerMatcher: LiveSpeakerMatching {
     }
 
     /// With fewer than two voices the closest is always the same one, so no change can be found.
-    func probe(audio: [Float]) -> LiveSpeakerMatch {
+    package func probe(audio: [Float]) -> LiveSpeakerMatch {
         guard probeVoices.count >= 2, let models = loadedModels,
               let embedding = try? models.extractor.getEmbeddings(audio: audio, masks: models.allOnesMask).first,
               !embedding.allSatisfy({ $0 == 0 })

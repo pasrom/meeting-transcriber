@@ -1,8 +1,11 @@
+// swiftlint:disable file_length - at the 600-line cap before `import SpeechProcessing` was
+// added for the module cut; splitting the file is a move, which belongs in a change of its own.
 import Audio
 import Core
 import Foundation
 import Observation
 import os
+import SpeechProcessing
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "LiveTranscription")
 

@@ -10,14 +10,18 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "FluidVA
 
 /// Configuration for Voice Activity Detection.
 /// Used by PipelineQueue: `nil` means disabled, non-nil means enabled.
-struct VADConfig {
-    let threshold: Float
+package struct VADConfig {
+    package let threshold: Float
+
+    package init(threshold: Float) {
+        self.threshold = threshold
+    }
 }
 
 // MARK: - SpeechRegion
 
 /// A contiguous region of detected speech.
-struct SpeechRegion {
+package struct SpeechRegion {
     let start: TimeInterval
     let end: TimeInterval
 
@@ -30,17 +34,17 @@ struct SpeechRegion {
 
 /// Maps between trimmed (speech-only) and original audio timelines.
 /// Pure value type — no FluidAudio dependency, fully testable.
-struct VadSegmentMap {
-    let segments: [SpeechRegion]
+package struct VadSegmentMap {
+    package let segments: [SpeechRegion]
     let sampleRate: Int
 
     /// Duration of the original audio (last segment's end, or 0).
-    var originalDuration: TimeInterval {
+    package var originalDuration: TimeInterval {
         segments.last?.end ?? 0
     }
 
     /// Total duration of speech-only audio.
-    var trimmedDuration: TimeInterval {
+    package var trimmedDuration: TimeInterval {
         segments.reduce(0) { $0 + $1.duration }
     }
 
@@ -62,7 +66,7 @@ struct VadSegmentMap {
     /// Copy-and-mutate rather than a memberwise rebuild, so fields the remap
     /// does not touch survive it (the rebuild form is how the dual-source
     /// delay shift once lost `suppressed`).
-    func remapTimestamps(_ transcript: [TimestampedSegment]) -> [TimestampedSegment] {
+    package func remapTimestamps(_ transcript: [TimestampedSegment]) -> [TimestampedSegment] {
         transcript.map { seg in
             var out = seg
             out.start = toOriginalTime(seg.start)
@@ -72,7 +76,7 @@ struct VadSegmentMap {
     }
 
     /// Extract speech-only samples from the full audio buffer.
-    func extractSpeechSamples(from audio: [Float]) -> [Float] {
+    package func extractSpeechSamples(from audio: [Float]) -> [Float] {
         let totalSamples = segments.reduce(0) { acc, seg in
             acc + max(0, Int(seg.end * Double(sampleRate)) - Int(seg.start * Double(sampleRate)))
         }
@@ -99,7 +103,7 @@ struct VadSegmentMap {
 /// `detectSpeech` concurrently. The mutable `manager` / `loadingTask`
 /// fields are protected by `loadLock`; concurrent first callers all
 /// await the same single-flight `Task` instead of racing on lazy init.
-final class FluidVAD: @unchecked Sendable {
+package final class FluidVAD: @unchecked Sendable {
     private static let mergeGapSeconds: TimeInterval = 0.3
     private static let minRegionSeconds: TimeInterval = 0.15
 
@@ -108,7 +112,7 @@ final class FluidVAD: @unchecked Sendable {
     private var manager: VadManager?
     private var loadingTask: Task<VadManager, any Error>?
 
-    init(threshold: Float = 0.5) {
+    package init(threshold: Float = 0.5) {
         self.threshold = threshold
     }
 
@@ -175,7 +179,7 @@ final class FluidVAD: @unchecked Sendable {
     }
 
     /// Detect speech regions from pre-loaded audio samples (16kHz Float32).
-    func detectSpeech(samples: [Float]) async throws -> VadSegmentMap {
+    package func detectSpeech(samples: [Float]) async throws -> VadSegmentMap {
         let mgr = try await ensureManager()
         let results = try await mgr.process(samples)
         return buildSegmentMap(from: results)
@@ -232,8 +236,8 @@ final class FluidVAD: @unchecked Sendable {
     /// A speech boundary detected by the streaming hysteresis state machine.
     /// Wraps `FluidAudio.VadStreamEvent` so callers don't have to import
     /// FluidAudio just to switch on the event kind.
-    struct StreamEvent: Equatable {
-        enum Kind: Equatable {
+    package struct StreamEvent: Equatable {
+        package enum Kind: Equatable {
             case speechStart
             case speechEnd
         }

@@ -1,5 +1,6 @@
 @testable import ArgmaxCore
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import XCTest
 
 /// A Hugging Face token the Hub no longer accepts must not block a public model.
