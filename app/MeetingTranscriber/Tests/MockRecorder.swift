@@ -128,6 +128,15 @@ class MockRecorder: RecordingProvider {
         if muteFromStart { isMicMuted = true }
     }
 
+    /// Awaited before the stop returns, for a test that needs the loop to be
+    /// busy mixing while something else happens.
+    var stopGate: (() async -> Void)?
+
+    func stopOffMain() async throws -> RecordingResult {
+        await stopGate?()
+        return try stop()
+    }
+
     func stop() throws -> RecordingResult {
         stopCalled = true
         // Like `DualSourceRecorder`, whose every stop clears the mute: a caller

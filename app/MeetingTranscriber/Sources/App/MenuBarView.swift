@@ -39,7 +39,7 @@ struct MenuBarView: View {
     let onProcessFiles: () -> Void
     let onDismissJob: (UUID) -> Void
     let onQuit: () -> Void
-    /// The browser whose recording-consent prompt is open, nil when none is.
+    /// The app whose recording-consent prompt is open, nil when none is.
     /// Mirrors the notification in the menu so a prompt hidden by Focus, screen
     /// sharing or a notification style of None can still be answered (issue #814).
     var pendingConsentApp: String?

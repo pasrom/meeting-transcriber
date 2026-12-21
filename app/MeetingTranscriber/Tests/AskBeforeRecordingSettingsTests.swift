@@ -3,9 +3,24 @@
 @testable import MeetingTranscriber
 import XCTest
 
-/// The detectors' hold-back, which lets the loop keep an app out of a poll.
+/// The setting and the detectors' hold-back behind "Ask before recording".
+/// `AskBeforeRecordingTests` covers the watch loop that uses them.
 @MainActor
 final class AskBeforeRecordingSettingsTests: XCTestCase {
+    // MARK: - Setting
+
+    func testNoAppAsksByDefaultAndTheChoiceSurvivesAReload() throws {
+        let suite = "AskBeforeRecordingSettingsTests-\(getpid())-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(DefaultsSuite.open(suite))
+        addTeardownBlock { DefaultsSuite.remove(suite) }
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertEqual(settings.askBeforeRecordingApps, [])
+
+        settings.askBeforeRecordingApps = ["FaceTime"]
+
+        XCTAssertEqual(AppSettings(defaults: defaults).askBeforeRecordingApps, ["FaceTime"])
+    }
+
     // MARK: - Detectors
 
     func testAHeldBackAppLeavesTheOtherAppsCountsAlone() {

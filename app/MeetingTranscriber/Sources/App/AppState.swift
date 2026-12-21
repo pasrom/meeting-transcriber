@@ -437,7 +437,7 @@ final class AppState {
         watching.watchLoop?.isManualRecording == true
     }
 
-    /// The browser whose consent prompt is open, for the menu-bar item that
+    /// The app whose consent prompt is open, for the menu-bar item that
     /// mirrors it. Hoisted for the same type-check-budget reason as
     /// `isManualRecording`.
     var pendingConsentApp: String? {

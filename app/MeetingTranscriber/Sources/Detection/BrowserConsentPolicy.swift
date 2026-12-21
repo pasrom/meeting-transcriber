@@ -1,8 +1,9 @@
 import Foundation
 
 /// Pure decision logic for the browser-meeting "ask before recording" prompt
-/// (issue #503). Native meeting apps auto-start; browser meetings prompt, and a
-/// declined prompt must not re-appear on every poll while the user stays in the
+/// (issue #503). Native meeting apps auto-start unless set to ask first, and
+/// then the answer is about the call, not this policy. Browser meetings prompt,
+/// and a declined prompt must not re-appear on every poll while the user stays in the
 /// call. This is the *prompt* policy — distinct from `PowerAssertionDetector`'s
 /// 5 s detection debounce (`cooldownDuration`), which only entprellt detection.
 ///
@@ -21,7 +22,7 @@ package struct BrowserConsentPolicy {
     /// and the next call must be able to ask again (issue #543).
     /// Both are independent of `NotificationManager.consentPromptTimeout`,
     /// which is how long a single question stays open.
-    let expiryCooldown: TimeInterval
+    package let expiryCooldown: TimeInterval
     /// Per-app instant until which prompting is suppressed after a decline.
     private var suppressedUntil: [String: Date] = [:]
 

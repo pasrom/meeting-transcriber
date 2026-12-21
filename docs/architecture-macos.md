@@ -269,7 +269,8 @@ belongs lower, or the part that needs it belongs higher.
 | `ConsentAnswer.swift` | Three-way outcome of a consent prompt (yes / no / unanswered) — kept distinct from a `Bool` so a decline and a timeout get different re-prompt cooldowns (issue #543) |
 | `BrowserConsentReadiness.swift` | Whether a browser-meeting consent prompt can actually reach the user — polls `NotificationVisibility` since the prompt is itself a notification and a broken notification channel can't report its own brokenness |
 | `ConsentPromptCoordinator.swift` | Coordinates an async yes/no recording-consent prompt: register pending decision by id, resolve once via answer or timeout |
-| `WatchLoop+Consent.swift` | Browser-meeting consent gate, split out of `WatchLoop`; only patterns with `requiresRecordingConsent` reach it |
+| `WatchLoop+Consent.swift` | Recording-consent gate, split out of `WatchLoop`: browser meetings (`requiresRecordingConsent`) and native apps set to ask first |
+| `WatchLoop+CallConsent.swift` | Follows a native call that was asked about until it ends, so the answer is about that call |
 | `WatchLoop+MicMute.swift` | Toggles the active recording's mic mute, split out of `WatchLoop` |
 | `WatchLoop+Quit.swift` | What an empty stop means while quitting, the part of a quit `WatchLoop` answers for without its private state |
 | `UnfinishedWork.swift` | Tasks a quit waits for (a watch task finishing its recording, a manual stop), shared by the loops of one `WatchingController` |

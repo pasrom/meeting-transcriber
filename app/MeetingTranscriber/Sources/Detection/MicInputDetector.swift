@@ -27,8 +27,8 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "MicInpu
 /// call. There is no minimum-duration filter downstream to catch that. What
 /// limits the blast radius today: every one of these apps is off by default,
 /// detection needs N consecutive polls, and a 5 s cooldown follows a reset.
-/// `AppMeetingPattern.requiresRecordingConsent` would be the stronger lever,
-/// as the browser channel uses it, but it is not enabled for these patterns.
+/// The stronger lever is asking before recording, which the user can switch on
+/// per app (`AppSettings.askBeforeRecordingApps`); it is off by default.
 ///
 /// The one exception is Safari (`safariPatterns`), selected by the Browser
 /// Web Meetings toggle rather than an app toggle of its own: WebKit holds no

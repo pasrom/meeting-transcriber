@@ -27,6 +27,15 @@ package enum PhaseChangeCause: Equatable {
 /// to keep its body under the length cap. The decisions themselves live in
 /// `WatchLoopEndPolicy`; this is the poll loop around them.
 extension WatchLoop {
+    /// Whether `meeting` is live on this poll, and in which calls.
+    func presence(of meeting: DetectedMeeting) -> (active: Bool, calls: ActiveCalls) {
+        let calls = detector.activeCalls(meeting)
+        // A live call already proves the meeting active, which spares a second
+        // assertion snapshot that could disagree with the first.
+        if case let .ids(ids) = calls, !ids.isEmpty { return (true, calls) }
+        return (detector.isMeetingActive(meeting), calls)
+    }
+
     @discardableResult
     func waitForMeetingEnd(_ meeting: DetectedMeeting) async throws -> MeetingEndReason {
         var graceStart: Date?
@@ -38,14 +47,9 @@ extension WatchLoop {
         )
 
         while !Task.isCancelled {
-            let currentCalls = detector.activeCalls(meeting)
-            // A live call already proves the meeting active, which spares a
-            // second assertion snapshot that could disagree with the first.
-            let meetingActive = if case let .ids(ids) = currentCalls, !ids.isEmpty {
-                true
-            } else {
-                detector.isMeetingActive(meeting)
-            }
+            // A question asked about another app follows its own call meanwhile.
+            followConsentCalls()
+            let (meetingActive, currentCalls) = presence(of: meeting)
             let decision = WatchLoopEndPolicy.step(
                 config: config,
                 now: nowProvider(),

@@ -239,7 +239,8 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     /// WebRTC power assertion, Safari by its WebKit GPU process holding the mic
     /// (`MicInputDetector.safariPatterns`).
     /// Off by default — opt-in, and browser meetings prompt before recording
-    /// (the WebRTC signal isn't meeting-exclusive), unlike native auto-start.
+    /// (the WebRTC signal isn't meeting-exclusive). Native apps ask only when
+    /// listed in `askBeforeRecordingApps`.
     package var watchBrowserMeetings: Bool {
         didSet { defaults.set(watchBrowserMeetings, forKey: "watchBrowserMeetings") }
     }
@@ -251,6 +252,13 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     /// worth persisting.
     package var consentDeniedApps: [String] {
         didSet { defaults.set(consentDeniedApps, forKey: "consentDeniedApps") }
+    }
+
+    /// Native call apps, by the name they are watched under, whose calls wait
+    /// for a yes before they are recorded, as browser meetings always do.
+    /// Empty by default: every native app records on its own.
+    package var askBeforeRecordingApps: [String] {
+        didSet { defaults.set(askBeforeRecordingApps, forKey: "askBeforeRecordingApps") }
     }
 
     /// Mic-input-detected call apps (see `MicInputDetector`). Off by default —
@@ -1083,6 +1091,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         watchWebex = defaults.bool(forKey: "watchWebex", default: true)
         watchBrowserMeetings = defaults.bool(forKey: "watchBrowserMeetings", default: false)
         consentDeniedApps = defaults.stringArray(forKey: "consentDeniedApps") ?? []
+        askBeforeRecordingApps = defaults.stringArray(forKey: "askBeforeRecordingApps") ?? []
         watchWeChat = defaults.bool(forKey: "watchWeChat", default: false)
         watchTencentMeeting = defaults.bool(forKey: "watchTencentMeeting", default: false)
         watchFaceTime = defaults.bool(forKey: "watchFaceTime", default: false)

@@ -23,7 +23,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, App
     // MARK: - Browser meeting consent prompt (issue #503)
 
     /// Notification category + action identifiers for the "record this browser
-    /// meeting?" prompt. The category is registered in `setUp()`; the action
+    /// meeting?" prompt, which a native app set to ask first uses too. The category is registered in `setUp()`; the action
     /// identifier the user taps maps to an answer via `consentAnswer(for:)`.
     static let consentCategoryID = "BROWSER_MEETING_CONSENT"
     static let recordActionID = "BROWSER_MEETING_RECORD"
