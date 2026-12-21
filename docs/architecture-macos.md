@@ -134,7 +134,8 @@ answers from the engines (`SpeechSettingsSupport`); they come in through its
 is the only guard for the layers that share the app target and for where a file is
 filed, and it also keeps the four free of package imports they may not use:
 SwiftPM does not reliably reject an import of a package the target does not
-declare.
+declare. The same goes for an import of another layer's module, which the check
+rejects as well.
 
 What another layer uses from `Core`, `Audio`, `Detection` or `ProtocolGen` is
 declared `package`, never `public`: one package, no API promise. A new declaration

@@ -28,6 +28,11 @@ ProtocolGen none, Audio AudioTapLib and CLocalVQE, Detection AudioTapLib,
 SpeechProcessing and everything above all of them. System frameworks are not
 limited.
 
+A file may import the module of a layer only when its own layer may use that
+layer. The compiler does not reject such an import by itself: SwiftPM builds
+every module into one folder, so a module the target does not depend on is found
+there once it is built.
+
 What counts as a dependency: a file names a type (class, struct, enum,
 protocol, actor, typealias) or a global function, constant or variable that
 another file declares at file scope and does not mark private or fileprivate.
@@ -434,6 +439,8 @@ def main():
             edges[(layer, target)][name] += 1
             if target not in ALLOWED[layer]:
                 bad.append(f"{name} from {target} ({other})")
+        for module in sorted((files[rel]["imports"] & set(LAYERS)) - ALLOWED[layer] - {layer}, key=LAYERS.index):
+            bad.append(f"the module {module}")
         for package in sorted((files[rel]["imports"] & _ALL_PACKAGES) - PACKAGES[layer]):
             bad.append(f"the package {package}")
         if bad:
