@@ -47,24 +47,20 @@ final class LiveTranscriptionCoordinator {
     /// owner weakly, so it returns nil once the owner is gone.
     private var engineProvider: (() -> (any TranscribingEngine)?)?
 
-    /// Whether a recording is currently in progress. Set by `beginPrewarm`;
-    /// defaults to "not recording". Drives the mid-recording re-warm defer in
-    /// `handleSettingsChange`.
+    /// Whether a recording is in progress, which binds the controller (`deferIfControllerIsBound`).
+    /// Set by `beginPrewarm`; "not recording" until then.
     private var isRecording: () -> Bool = { false }
 
-    /// Set when a settings change arrived during a recording and its re-warm was
-    /// deferred; applied at the next idle `flush()`.
+    /// Set when a settings change came while the controller was bound; the next idle work applies it.
     private(set) var needsRewarmWhenIdle = false
 
     /// Set by standalone captions while they are on ("Always"): they need the caption
     /// model, and caption recordings too, even with `liveEnabled` off.
     var standaloneRequested = false
 
-    /// True while `attachSinks` is mid-flight (it awaits `prepareForNextRecording()`
-    /// between reading the controller and installing its sinks). The deferred
-    /// re-warm in `flush()` must not swap the controller out during that window,
-    /// or a fast manual stop→restart could leave the new recording feeding an
-    /// orphaned controller the coordinator no longer owns.
+    /// True while `attachSinks` is mid-flight (it awaits `prepareForNextRecording()` between reading the
+    /// controller and installing its sinks). It binds the controller (`deferIfControllerIsBound`), or a fast
+    /// manual stop→restart could leave the new recording feeding a controller the coordinator no longer owns.
     private(set) var attachInFlight = false
 
     private let captions: LiveCaptionsState
@@ -94,8 +90,8 @@ final class LiveTranscriptionCoordinator {
     /// standalone captions resume only when the recording they yielded to ended,
     /// not an earlier one whose flush finished late.
     var recordingCaptionsEnded: (@MainActor (Int) -> Void)?
-    /// Called when a settings change is deferred because audio feeds the captions.
-    /// A recording ends on its own; standalone captions restart to apply it.
+    /// Called when a settings change is deferred while the controller is bound (`deferIfControllerIsBound`).
+    /// A recording ends on its own and queued resets drain; standalone captions restart to apply it.
     var settingsChangeDeferred: (@MainActor () -> Void)?
     /// Counts `attachSinks` calls: which recording a yield or an end belongs to.
     private(set) var recordingGeneration = 0
@@ -393,12 +389,10 @@ final class LiveTranscriptionCoordinator {
         }
     }
 
-    /// Once idle, applies a re-warm deferred by a mid-recording settings change, and
-    /// drops a controller nothing may use any more (standalone captions turned off
-    /// with recordings uncaptioned). Skipped while an `attachSinks` is mid-flight:
-    /// swapping the controller then would orphan the one it is binding.
+    /// Once nothing binds the controller (`deferIfControllerIsBound`), applies a re-warm deferred while something
+    /// did, and drops a controller nothing may use any more (standalone captions off, recordings uncaptioned).
     func applyIdleWork() {
-        guard !isRecording(), !attachInFlight else { return }
+        guard !deferIfControllerIsBound() else { return }
         if needsRewarmWhenIdle {
             needsRewarmWhenIdle = false
             dropController()
@@ -467,17 +461,15 @@ final class LiveTranscriptionCoordinator {
         }
     }
 
-    /// React to a toggle / engine / language change. While idle, drop the cached
-    /// controller and rebuild against the new settings immediately. While a
-    /// recording is in progress, DEFER: keep the current meeting's warm
-    /// controller (so no CoreML recompile lands mid-recording and the overlay
-    /// stays live on the current engine), re-arm the observer, and apply the
-    /// rebuild at the next idle `flush()`. Either way the engine change takes
-    /// effect on the next recording. An `attachSinks` in flight counts as a
-    /// recording: a manual start builds its recorder before the state says so,
-    /// and dropping the controller it is binding would cancel its warm-up.
+    /// React to a toggle / engine / language change. While idle, drop the cached controller and rebuild
+    /// against the new settings immediately. While the controller is bound (`deferIfControllerIsBound`), DEFER:
+    /// keep the warm controller (so no CoreML recompile lands mid-recording and the overlay stays live on the
+    /// current engine), re-arm the observer, and let the idle work rebuild it: after a recording's stop, or once
+    /// the queued deferred resets drained. Either way the change takes effect on the next recording. An
+    /// `attachSinks` in flight binds it because a manual start builds its recorder before the state says so;
+    /// a queued reset binds it because it would open the recording's transcript on a dropped controller.
     private func handleSettingsChange() {
-        guard !isRecording(), !attachInFlight else {
+        guard !deferIfControllerIsBound() else {
             needsRewarmWhenIdle = true
             observeSettings()
             settingsChangeDeferred?()
@@ -485,6 +477,14 @@ final class LiveTranscriptionCoordinator {
         }
         dropController()
         prewarmAndObserve()
+    }
+
+    /// Whether the controller may not be dropped now: a recording, an `attachSinks` in flight or a queued
+    /// deferred reset binds it, and a reset run on a dropped controller opens a transcript nothing discards.
+    /// A recording's stop runs the idle work again; for queued resets this schedules it for once they drained.
+    private func deferIfControllerIsBound() -> Bool {
+        if isRecording() || attachInFlight { return true }
+        return deferredResets.scheduleOnceDrained { [weak self] in self?.applyIdleWork() }
     }
 
     /// Drop the controller and stop the rest of its warm-up, so a stale one does

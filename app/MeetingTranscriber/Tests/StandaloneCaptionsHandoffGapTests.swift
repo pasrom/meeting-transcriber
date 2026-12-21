@@ -36,12 +36,12 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
 
     private func makeCoordinator(
         recorderStarted: Bool = true, captionRecordings: Bool = true, transcriptFile: URL? = nil,
-        settings: AppSettings? = nil,
+        settings: AppSettings? = nil, engineLanguage: @escaping () -> String? = { "ja" },
     ) async -> LiveTranscriptionCoordinator {
         let coordinator = fixture.makeCoordinator(
             recorderStarted: recorderStarted,
             captionRecordings: captionRecordings,
-            engineLanguage: { "ja" },
+            engineLanguage: engineLanguage,
             transcriptFile: transcriptFile,
             overlayEnabled: { settings?.liveCaptionsOverlayEnabled ?? true },
             reTranscribePipelineFactory: { [pipelines] channel, _, _ in
@@ -162,12 +162,162 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
         await attachWithoutWaiting(DualSourceRecorder(), coordinator: coordinator, backlog: standalone)
         controller.setEnabled(false)
         await standalone.release()
+        // The recording's deferred reset and the discard queued behind it.
+        await coordinator.waitForCaptionBacklog()
         await waitFor({ coordinator.warmup == .idle }, timeout: .seconds(5))
         await controller.settled()
 
         XCTAssertEqual(coordinator.warmup, .idle, "nothing captions any more, so the model goes")
         XCTAssertEqual(try Self.transcripts(in: directory).count, filesBefore, "no file left for the failed recording")
         XCTAssertEqual(fixture.stage.sessions.count, sessionsBefore)
+    }
+
+    /// Idle work that runs while the failed recording's deferred reset still waits
+    /// for the backlog must not drop the controller under it: the reset would then
+    /// open the recording's transcript on a dropped controller, after which the
+    /// discard queued behind it no longer finds it, and the file stays.
+    func testIdleWorkDuringTheGapWaitsForTheDeferredResetBeforeDroppingTheModel() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("handoff-gap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let coordinator = await makeCoordinator(recorderStarted: false, captionRecordings: false, transcriptFile: directory)
+        let (controller, standalone) = try await startBackloggedCaptions(coordinator: coordinator)
+        let filesBefore = try Self.transcripts(in: directory).count
+
+        await attachWithoutWaiting(DualSourceRecorder(), coordinator: coordinator, backlog: standalone)
+        controller.setEnabled(false)
+        // The moment the standalone flush's own task calls the idle work: its side of
+        // the flush is over, so the captions no longer count as audio in use, while the
+        // recording's reset still waits. Pinned here because which of the two runs
+        // first is up to the scheduler.
+        fixture.stage.holdsCaptions = { false }
+        coordinator.applyIdleWork()
+        XCTAssertNotEqual(coordinator.warmup, .idle, "the deferred reset still needs the controller")
+
+        await standalone.release()
+        await coordinator.waitForCaptionBacklog()
+        await waitFor({ coordinator.warmup == .idle }, timeout: .seconds(5))
+        await controller.settled()
+
+        XCTAssertEqual(coordinator.warmup, .idle, "dropped once the deferred reset ran")
+        XCTAssertEqual(try Self.transcripts(in: directory).count, filesBefore, "no file left for the failed recording")
+    }
+
+    /// The same moment, from the coordinator alone: the standalone flush's own idle
+    /// work is the only caller, so it must come back once the deferred reset and the
+    /// discard behind it ran, or nothing drops the unused model.
+    func testTheFlushsIdleWorkDropsTheUnusedModelOnceTheDeferredResetRan() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("handoff-gap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let coordinator = await makeCoordinator(recorderStarted: false, captionRecordings: false, transcriptFile: directory)
+        coordinator.standaloneRequested = true
+        _ = await coordinator.prepareSinks(forRecording: false)
+        await waitFor({ coordinator.warmup == .ready }, timeout: .seconds(5))
+        pipelines.blockNext = true
+        let prepared = await coordinator.prepareSinks(forRecording: false)
+        let sinks = try XCTUnwrap(prepared)
+        pipelines.blockNext = false
+        let standalone = try XCTUnwrap(pipelines.app.last)
+        sinks.app(Self.buffer(0.1))
+        await standalone.waitUntilBlocked()
+        let filesBefore = try Self.transcripts(in: directory).count
+
+        let flush = coordinator.beginFinishingCaptions()
+        coordinator.yieldStandaloneCapture = { _ in true }
+        await attachWithoutWaiting(DualSourceRecorder(), coordinator: coordinator, backlog: standalone)
+        coordinator.standaloneRequested = false
+        await standalone.release()
+        await flush.value
+        await coordinator.waitForCaptionBacklog()
+        await waitFor({ coordinator.warmup == .idle }, timeout: .seconds(5))
+
+        XCTAssertEqual(coordinator.warmup, .idle, "dropped once the deferred reset ran")
+        XCTAssertEqual(try Self.transcripts(in: directory).count, filesBefore, "no file left for the failed recording")
+    }
+
+    /// A settings change in that window, from the coordinator alone, with captions still wanted: nothing
+    /// but the drained queue runs the idle work again, so the deferred rebuild must
+    /// land there, not wait for a stop that never comes.
+    func testASettingsChangeDuringTheGapRebuildsOnceTheDeferredResetRan() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("handoff-gap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = fixture.makeSettings()
+        // Observed, so a change reaches the coordinator; the captions stay on "ja".
+        let language: () -> String? = { [settings] in
+            _ = settings.parakeetLanguage
+            return "ja"
+        }
+        let coordinator = await makeCoordinator(
+            recorderStarted: false, captionRecordings: false, transcriptFile: directory, engineLanguage: language,
+        )
+        coordinator.standaloneRequested = true
+        _ = await coordinator.prepareSinks(forRecording: false)
+        await waitFor({ coordinator.warmup == .ready }, timeout: .seconds(5))
+        pipelines.blockNext = true
+        let prepared = await coordinator.prepareSinks(forRecording: false)
+        let sinks = try XCTUnwrap(prepared)
+        pipelines.blockNext = false
+        let standalone = try XCTUnwrap(pipelines.app.last)
+        sinks.app(Self.buffer(0.1))
+        await standalone.waitUntilBlocked()
+        let filesBefore = try Self.transcripts(in: directory).count
+
+        let flush = coordinator.beginFinishingCaptions()
+        coordinator.yieldStandaloneCapture = { _ in true }
+        await attachWithoutWaiting(DualSourceRecorder(), coordinator: coordinator, backlog: standalone)
+        settings.parakeetLanguage = settings.parakeetLanguage == "de" ? "en" : "de"
+        await waitFor(coordinator.needsRewarmWhenIdle || coordinator.warmup != .ready) // deferred, or dropped
+        XCTAssertTrue(coordinator.needsRewarmWhenIdle, "deferred: the deferred reset still needs the controller")
+
+        await standalone.release()
+        await flush.value
+        await coordinator.waitForCaptionBacklog()
+        await waitFor({ !coordinator.needsRewarmWhenIdle && coordinator.warmup == .ready }, timeout: .seconds(5))
+
+        XCTAssertFalse(coordinator.needsRewarmWhenIdle, "applied once the deferred reset ran")
+        XCTAssertEqual(coordinator.warmup, .ready, "rebuilt, since standalone captions still want the model")
+        XCTAssertEqual(try Self.transcripts(in: directory).count, filesBefore, "no file left for the failed recording")
+    }
+
+    /// A settings change in that window waits for the deferred reset like one during a
+    /// recording: rebuilding the controller under it would leave the failed
+    /// recording's transcript behind, as dropping it from the idle work did.
+    func testASettingsChangeDuringTheGapWaitsForTheDeferredResetBeforeRebuilding() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("handoff-gap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = fixture.makeSettings()
+        // Observed, so a change reaches the coordinator; the captions stay on "ja".
+        let language: () -> String? = { [settings] in
+            _ = settings.parakeetLanguage
+            return "ja"
+        }
+        let coordinator = await makeCoordinator(
+            recorderStarted: false, captionRecordings: false, transcriptFile: directory, settings: settings,
+            engineLanguage: language,
+        )
+        let (controller, standalone) = try await startBackloggedCaptions(coordinator: coordinator, settings: settings)
+        let filesBefore = try Self.transcripts(in: directory).count
+
+        await attachWithoutWaiting(DualSourceRecorder(), coordinator: coordinator, backlog: standalone)
+        controller.setEnabled(false)
+        // As above: the captions no longer count as audio in use, the reset still waits.
+        fixture.stage.holdsCaptions = { false }
+        settings.parakeetLanguage = settings.parakeetLanguage == "de" ? "en" : "de"
+        await waitFor(coordinator.needsRewarmWhenIdle || coordinator.warmup == .idle) // deferred, or dropped
+        XCTAssertTrue(coordinator.needsRewarmWhenIdle, "deferred: the deferred reset still needs the controller")
+        XCTAssertNotEqual(coordinator.warmup, .idle)
+
+        await standalone.release()
+        await coordinator.waitForCaptionBacklog()
+        await waitFor({ coordinator.warmup == .idle }, timeout: .seconds(5))
+        await controller.settled()
+
+        XCTAssertFalse(coordinator.needsRewarmWhenIdle, "applied once the deferred reset ran")
+        XCTAssertEqual(coordinator.warmup, .idle, "nothing captions any more, so the rebuild builds nothing")
+        XCTAssertEqual(try Self.transcripts(in: directory).count, filesBefore, "no file left for the failed recording")
     }
 
     /// A start that fails during the gap removes only its own transcript file:

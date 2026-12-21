@@ -39,6 +39,18 @@ package final class SerialWorkQueue {
         body()
     }
 
+    /// When something is queued, schedules `body` to run once the queue drained, also
+    /// of what was queued while waiting: from a task, not as a job. Returns whether it
+    /// did; with nothing queued, `body` does not run.
+    package func scheduleOnceDrained(_ body: @escaping @MainActor () -> Void) -> Bool {
+        guard !isEmpty else { return false }
+        Task { @MainActor [weak self] in
+            await self?.drained()
+            body()
+        }
+        return true
+    }
+
     /// Returns once nothing is queued, also what was queued while waiting.
     package func drained() async {
         while let tail {
