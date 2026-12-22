@@ -859,3 +859,24 @@ jobs:
         run: |
           echo "::warning title=quality-results not uploaded::The artifact upload failed; this run has no quality-results.json baseline. bless_quality_baseline.sh needs another run's artifact or a local measurement."
           echo "### ⚠️ quality-results.json was not uploaded" >> "$GITHUB_STEP_SUMMARY"
+      # A crash in the suite ("unexpected signal code 11") names no thread in
+      # the log; only the crash report does, and it goes with the VM. macOS
+      # writes it after the process is gone: 19 to 32 s later for the first
+      # crash on a fresh VM, measured on three VMs. ReportCrashService runs
+      # only while a report is being written, so waiting for it to exit costs
+      # a failure without a crash nothing. These steps belong on a GitHub-hosted
+      # runner only: artifacts are public, and the reports on a self-hosted Mac
+      # may have nothing to do with the run.
+      - name: Wait for a crash report in progress
+        if: failure()
+        continue-on-error: true
+        timeout-minutes: 2
+        run: while pgrep -qf ReportCrashService; do sleep 1; done
+      - name: Upload crash reports on failure
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: quality-crash-reports
+          path: ~/Library/Logs/DiagnosticReports/xctest-*.ips
+          if-no-files-found: ignore
