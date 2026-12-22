@@ -76,24 +76,28 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
         )
     }
 
-    /// A small-preset controller on a throwaway defaults suite, with `saved`
-    /// as the saved origin when given.
-    private func makeController(saved: CGPoint? = nil) throws -> (LiveCaptionsWindowController, UserDefaults) {
-        let name = "captions-panel-\(getpid())-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(DefaultsSuite.open(name))
-        addTeardownBlock { DefaultsSuite.remove(name) }
-        if let saved {
-            defaults.set(["x": saved.x, "y": saved.y], forKey: LiveCaptionsWindowController.originDefaultsKey)
-        }
+    /// A small-preset controller on defaults held in memory, with `saved`
+    /// as the saved origin when given. That the origin gets through real
+    /// `UserDefaults` is `testADropIsSavedInUserDefaultsAndANewControllerOpensThere`.
+    private func makeController(saved: CGPoint? = nil) -> (LiveCaptionsWindowController, InMemoryDefaults) {
+        let defaults = InMemoryDefaults()
+        if let saved { defaults.set(plist(saved), forKey: LiveCaptionsWindowController.originDefaultsKey) }
+        return (makeController(on: defaults), defaults)
+    }
+
+    private func makeController(on defaults: UserDefaults) -> LiveCaptionsWindowController {
         let mouse = mouse
         // Read at each call, so a test can change the screen between events.
-        let controller = LiveCaptionsWindowController(
+        return LiveCaptionsWindowController(
             state: LiveCaptionsState(), size: .small, defaults: defaults,
             buttonPressed: { mouse.pressed }, mouseLocation: { mouse.location },
             screens: { [weak self] in self.map { [$0.screen] } ?? [] },
             mainScreen: { [weak self] in self?.screen },
         )
-        return (controller, defaults)
+    }
+
+    private func plist(_ origin: CGPoint) -> [String: Double] {
+        ["x": origin.x, "y": origin.y]
     }
 
     /// The saved origin, or nil when nothing is saved.
@@ -163,7 +167,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     }
 
     func testOptionDragEventsMoveAndSaveThePanelUntilMouseUp() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         let start = panel.frame.origin
         try await setOption(true, on: panel)
@@ -187,7 +191,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     }
 
     func testDraggedEventsClampAndSaveThePanelInsideTheVisibleFrame() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         try await setOption(true, on: panel)
         mouse.location = panel.frame.origin
@@ -205,7 +209,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// relocating the panel when a display is unplugged or reconfigured,
     /// leaves the saved position alone; a drag is saved.
     func testOnlyAMoveDuringADragIsSaved() throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
 
         panel.setFrameOrigin(CGPoint(x: visible.minX + 120, y: visible.minY + 70))
@@ -217,7 +221,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     }
 
     func testAPlacementInDragModeWithoutADragIsNotSaved() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         try await setOption(true, on: panel)
         let placed = panel.frame.origin
@@ -234,7 +238,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     }
 
     func testMovesAfterOptionIsReleasedMidDragAreSaved() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         let start = panel.frame.origin
         try await setOption(true, on: panel)
@@ -255,7 +259,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     }
 
     func testADragCutOffByHideSavesNoLaterMove() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         try await setOption(true, on: panel)
         mouse.location = panel.frame.origin
@@ -275,7 +279,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     }
 
     func testShowingAgainMidDragSavesNoLaterMove() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         try await setOption(true, on: panel)
         mouse.location = panel.frame.origin
@@ -291,7 +295,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     }
 
     func testAMouseDownInAnotherWindowCancelsTheDrag() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         try await setOption(true, on: panel)
         mouse.location = panel.frame.origin
@@ -317,7 +321,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// a drag: a preset change while the button is down saves only the
     /// re-centred saved origin, never where the live panel was placed.
     func testAPresetChangeDuringADragDoesNotSaveTheLivePlacement() throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         try send(.leftMouseDown, to: panel)
         let parked = CGPoint(x: visible.maxX - LiveCaptionsSize.small.panelSize.width, y: visible.minY + 60)
@@ -336,7 +340,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// The system's relocation of a bar dropped with the pointer on a screen
     /// edge is neither saved nor left standing.
     func testAMoveAfterMouseUpIsNotSavedAndIsUndone() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         let dragged = try await optionDrag(panel, to: CGPoint(x: visible.minX + 120, y: visible.minY + 70))
 
@@ -352,7 +356,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// drop is where the drag last put the panel, so the panel goes back there,
     /// and a further move in the window is undone to it too, not to the jump.
     func testAMoveHandledBeforeMouseUpIsUndoneToTheDrop() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         let dragged = try await optionPressAndDrag(panel, to: CGPoint(x: visible.minX + 120, y: visible.minY + 70))
 
@@ -370,7 +374,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// the drag's own move; the mouse-up then puts back both the panel and
     /// the saved origin, so the next `show()` does not open at the jump.
     func testAMoveSavedBeforeMouseUpIsUndoneAndUnsaved() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         let dragged = try await optionPressAndDrag(panel, to: CGPoint(x: visible.minX + 120, y: visible.minY + 70))
 
@@ -387,7 +391,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// mouse-up is handled: nothing is left to undo on screen, and the jump
     /// must not stay saved.
     func testAMoveSavedAndRevertedBeforeMouseUpIsUnsaved() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         let dragged = try await optionPressAndDrag(panel, to: CGPoint(x: visible.minX + 120, y: visible.minY + 70))
 
@@ -406,7 +410,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// drop: the panel stays where the system put it, but the drop is what is
     /// saved, so a later `show()` puts the bar back there once the screen returns.
     func testAScreenGoneBeforeMouseUpKeepsTheDropSaved() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         let dragged = try await optionPressAndDrag(panel, to: CGPoint(x: visible.minX + 120, y: visible.minY + 70))
 
@@ -426,11 +430,50 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
         XCTAssertEqual(panel.frame.origin, dragged)
     }
 
+    /// A `UserDefaults` read after the drop's save may still return the jump
+    /// saved just before it. Neither the next `show()` nor a preset change may
+    /// start from that.
+    func testADropIsUsedWhenDefaultsStillReadBackTheJump() async throws {
+        let (controller, defaults) = makeController()
+        let panel = try showPanel(controller)
+        let dragged = try await optionPressAndDrag(panel, to: CGPoint(x: visible.minX + 220, y: visible.minY + 70))
+        let jumped = CGPoint(x: visible.midX - 260, y: visible.minY + 300)
+        panel.setFrameOrigin(jumped)
+        XCTAssertEqual(stored(in: defaults), jumped, "fixture: the move was not taken as the drag's")
+        try send(.leftMouseUp, to: panel, buttonPressed: false)
+        defaults.staleRead = plist(jumped)
+
+        controller.show()
+        XCTAssertEqual(panel.frame.origin, dragged)
+
+        controller.apply(size: .large)
+        defaults.staleRead = nil
+        XCTAssertEqual(stored(in: defaults), CGPoint(x: dragged.x - 200, y: dragged.y))
+    }
+
+    /// The one case on a real suite: the drop is in `UserDefaults` itself, and
+    /// a controller made later, as at the next launch, opens the bar there.
+    /// Every write of this drag is the same origin, so a read that returns
+    /// the previous write cannot fail it.
+    func testADropIsSavedInUserDefaultsAndANewControllerOpensThere() async throws {
+        let name = "captions-panel-\(getpid())-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(DefaultsSuite.open(name))
+        addTeardownBlock { DefaultsSuite.remove(name) }
+        let controller = makeController(on: defaults)
+        let panel = try showPanel(controller)
+        let dragged = try await optionDrag(panel, to: CGPoint(x: visible.minX + 120, y: visible.minY + 70))
+        XCTAssertEqual(stored(in: defaults), dragged)
+        controller.hide()
+
+        let next = makeController(on: defaults)
+        XCTAssertEqual(try showPanel(next).frame.origin, dragged)
+    }
+
     /// A visible frame that shrank between the last dragged event and the
     /// mouse-up (a display change, say) is no system move: the mouse-up
     /// neither moves the bar nor saves anything over the drop.
     func testAVisibleFrameThatShrankBeforeMouseUpLeavesTheDrop() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         let topFlush = CGPoint(x: visible.minX + 100, y: visible.maxY - panel.frame.height)
         let dragged = try await optionPressAndDrag(panel, to: topFlush)
@@ -446,7 +489,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// smaller puts the bar back inside it, but the user's drop stays saved,
     /// so the next `show()` returns to it once the display is back.
     func testUndoingInsideAShrunkVisibleFrameKeepsTheDropSaved() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         let topFlush = CGPoint(x: visible.minX + 100, y: visible.maxY - panel.frame.height)
         let dragged = try await optionDrag(panel, to: topFlush)
@@ -462,7 +505,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// events no longer move the bar, a move with the button still down is
     /// not saved as the user's, and the mouse-up leaves the re-centred bar.
     func testAPresetChangeDuringAnOptionDragEndsTheDrag() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         _ = try await optionPressAndDrag(panel, to: CGPoint(x: visible.minX + 120, y: visible.minY + 70))
         controller.apply(size: .large)
@@ -489,7 +532,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// An Option-click that never moves the panel is no drop: a move before
     /// its mouse-up stands.
     func testAnOptionClickWithoutADragHoldsNoDrop() async throws {
-        let (controller, _) = try makeController()
+        let (controller, _) = makeController()
         let panel = try showPanel(controller)
         try await setOption(true, on: panel)
         mouse.location = panel.frame.origin
@@ -506,7 +549,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// Past `dropRelocationWindow`, a move by the system (a display going
     /// away, say) stands, as it does without a drag.
     func testAMoveLongAfterMouseUpStands() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         let dragged = try await optionDrag(panel, to: CGPoint(x: visible.minX + 120, y: visible.minY + 70))
 
@@ -522,7 +565,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// behind a main-thread stall is, does not move the panel either, so
     /// what stands and what is saved stay the same.
     func testADraggedEventWithTheButtonUpDoesNotMoveThePanel() async throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         let start = panel.frame.origin
         try await setOption(true, on: panel)
@@ -564,7 +607,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// two are told apart.
     func testABarParkedOverTheDockKeepsItsPositionAcrossAPresetChange() throws {
         let frame = screen.frame
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
         try drag(panel, to: CGPoint(x: frame.midX - 260, y: frame.minY))
 
@@ -586,7 +629,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// first assertion pass.
     func testShowingTheBarDoesNotSaveWhereAppKitPutIt() throws {
         let saved = CGPoint(x: visible.minX + 100.3, y: visible.minY + 60.7)
-        let (controller, defaults) = try makeController(saved: saved)
+        let (controller, defaults) = makeController(saved: saved)
 
         let panel = try showPanel(controller)
         XCTAssertEqual(stored(in: defaults), saved)
@@ -605,7 +648,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     func testAPresetChangeAfterARestoreMoveDoesNotSaveTheMove() throws {
         let small = LiveCaptionsSize.small.panelSize
         let saved = CGPoint(x: visible.maxX - small.width + 200, y: visible.minY + 60)
-        let (controller, defaults) = try makeController(saved: saved)
+        let (controller, defaults) = makeController(saved: saved)
 
         let panel = try showPanel(controller)
         XCTAssertEqual(panel.frame.origin.x, visible.maxX - small.width, "fixture: the restore did not move the bar")
@@ -624,7 +667,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// `show()`.
     func testAPresetChangeGrowsAPanelMovedWithoutADragWhereItStands() throws {
         let saved = CGPoint(x: visible.minX + 100, y: visible.minY + 60)
-        let (controller, defaults) = try makeController(saved: saved)
+        let (controller, defaults) = makeController(saved: saved)
         let panel = try showPanel(controller)
         let moved = CGPoint(x: visible.midX - 260, y: visible.minY + 300)
         panel.setFrameOrigin(moved)
@@ -639,7 +682,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     /// follows the size; a preset change with a live panel saves nothing, so
     /// it keeps following it.
     func testAPresetChangeOfAPanelNeverMovedSavesNothing() throws {
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
         _ = try showPanel(controller)
 
         controller.apply(size: .large)
@@ -654,7 +697,7 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
     func testAPresetChangeAfterAUserMoveSavesTheRecentredOriginAndKeepsThePanelOnScreen() throws {
         let small = LiveCaptionsSize.small.panelSize
         let large = LiveCaptionsSize.large.panelSize
-        let (controller, defaults) = try makeController()
+        let (controller, defaults) = makeController()
 
         let panel = try showPanel(controller)
         try drag(panel, to: CGPoint(x: visible.maxX - small.width, y: visible.minY + 60))

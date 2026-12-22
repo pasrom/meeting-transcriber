@@ -37,12 +37,10 @@ final class LiveCaptionsSavedOriginTests: XCTestCase {
     /// Allowed ulp overshoot of `maxX - width + width` in `assertRestored`; not the placement's own edge tolerance.
     private let slack: CGFloat = 0.001
 
-    /// A small-preset controller on a throwaway defaults suite, with `saved`
+    /// A small-preset controller on defaults held in memory, with `saved`
     /// as the saved origin when given.
-    private func makeController(saved: CGPoint? = nil) throws -> (LiveCaptionsWindowController, UserDefaults) {
-        let name = "captions-origin-\(getpid())-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(DefaultsSuite.open(name))
-        addTeardownBlock { DefaultsSuite.remove(name) }
+    private func makeController(saved: CGPoint? = nil) -> (LiveCaptionsWindowController, UserDefaults) {
+        let defaults = InMemoryDefaults()
         if let saved {
             defaults.set(["x": saved.x, "y": saved.y], forKey: LiveCaptionsWindowController.originDefaultsKey)
         }
@@ -155,7 +153,7 @@ final class LiveCaptionsSavedOriginTests: XCTestCase {
             (CGPoint(x: 992, y: 60), CGPoint(x: 592, y: 60)),
             (CGPoint(x: 0, y: 60), CGPoint(x: 0, y: 60)),
         ] {
-            let (controller, defaults) = try makeController(saved: saved)
+            let (controller, defaults) = makeController(saved: saved)
 
             controller.apply(size: .large)
 
@@ -377,7 +375,7 @@ final class LiveCaptionsSavedOriginTests: XCTestCase {
     /// so a changed default goes red even if the mapping changed with it.
     func testTheDefaultScreensAreTheAttachedDisplays() throws {
         try XCTSkipIf(NSScreen.screens.isEmpty, "no screen attached")
-        let (controller, _) = try makeController()
+        let (controller, _) = makeController()
         func plainMapped(_ screen: NSScreen) -> CaptionScreen {
             CaptionScreen(frame: screen.frame, visibleFrame: screen.visibleFrame)
         }
