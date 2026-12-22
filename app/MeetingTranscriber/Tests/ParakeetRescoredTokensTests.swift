@@ -30,12 +30,9 @@ final class ParakeetRescoredTokensTests: XCTestCase {
         var rescoredTimings: [TokenTiming] = []
         engine.installVocabularyRescoringForTesting { _, timings in
             rescoredTimings = timings
-            return ParakeetRescoredTokens.Pass(
-                text: "We use Zentrivox. It works.",
-                detectedTerms: ["Zentrivox"],
-                appliedTerms: ["Zentrivox"],
-                replacements: [.init(tokenRange: 2 ..< 5, term: "Zentrivox")],
-            )
+            return try ("We use Zentrivox. It works.", [
+                Self.rescoringResult("Zantrivox.", "Zentrivox", wordRange: 2 ..< 3, tokenRange: 2 ..< 5),
+            ])
         }
 
         let segments = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/input.wav"))
@@ -44,6 +41,28 @@ final class ParakeetRescoredTokensTests: XCTestCase {
         XCTAssertEqual(segments.map(\.text), ["We use Zentrivox.", "It works."])
         XCTAssertEqual(segments.map(\.start), [0.0, 1.5])
         XCTAssertEqual(segments.map(\.end), [1.0, 2.0])
+    }
+
+    // MARK: - FluidAudio results
+
+    func testPassTakesTheTermAndTokenRangeOfEachAppliedResult() throws {
+        let pass = try ParakeetRescoredTokens.Pass((
+            text: "Zentrivox and Telewest met Speakmac",
+            results: [
+                Self.rescoringResult("Zantrivox", "Zentrivox", wordRange: 0 ..< 1, tokenRange: 0 ..< 3),
+                Self.rescoringResult("tell us", "Telewest", wordRange: 2 ..< 4, tokenRange: nil),
+                Self.rescoringResult("met", "Metz", wordRange: 4 ..< 5, tokenRange: 6 ..< 7, shouldReplace: false),
+                Self.rescoringResult("speak Mac", "Speakmac", wordRange: 5 ..< 7, tokenRange: 7 ..< 10),
+            ],
+        ))
+
+        XCTAssertEqual(pass.text, "Zentrivox and Telewest met Speakmac")
+        XCTAssertEqual(pass.replacements, [
+            .init(tokenRange: 0 ..< 3, term: "Zentrivox"),
+            .init(tokenRange: 7 ..< 10, term: "Speakmac"),
+        ])
+        XCTAssertEqual(pass.appliedTerms, ["Zentrivox", "Telewest", "Speakmac"])
+        XCTAssertEqual(pass.detectedTerms, ["Zentrivox", "Telewest", "Metz", "Speakmac"])
     }
 
     // MARK: - Token timings
@@ -99,6 +118,29 @@ final class ParakeetRescoredTokensTests: XCTestCase {
         XCTAssertEqual(ParakeetRescoredTokens.renderedToken(term: "Acme Inc.", replacing: " acme ink."), " Acme Inc.")
         XCTAssertEqual(ParakeetRescoredTokens.renderedToken(term: "Speakmac", replacing: " Speak Mac?"), " Speakmac?")
         XCTAssertEqual(ParakeetRescoredTokens.renderedToken(term: "Zentrivox", replacing: " ..."), " Zentrivox")
+    }
+
+    /// A result as FluidAudio encodes it; the type has no public initialiser.
+    private static func rescoringResult(
+        _ original: String,
+        _ replacement: String,
+        wordRange: Range<Int>,
+        tokenRange: Range<Int>?,
+        shouldReplace: Bool = true,
+    ) throws -> VocabularyRescorer.RescoringResult {
+        var fields: [String: Any] = [
+            "originalWord": original,
+            "originalScore": -5,
+            "replacementWord": replacement,
+            "replacementScore": -1,
+            "shouldReplace": shouldReplace,
+            "reason": "test",
+            "wordRange": [wordRange.lowerBound, wordRange.upperBound],
+        ]
+        if let tokenRange { fields["tokenRange"] = [tokenRange.lowerBound, tokenRange.upperBound] }
+        return try JSONDecoder().decode(
+            VocabularyRescorer.RescoringResult.self, from: JSONSerialization.data(withJSONObject: fields),
+        )
     }
 
     private static func timing(

@@ -76,7 +76,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     // production CTC models would make lifecycle tests impractical.
     #if DEBUG
         private var vocabularyPreparationOverride: (([String]) async throws -> Void)?
-        private var vocabularyRescoringOverride: ((String, [TokenTiming]) async throws -> ParakeetRescoredTokens.Pass?)?
+        private var vocabularyRescoringOverride: ((String, [TokenTiming]) async throws -> ParakeetRescoredTokens.RescorerOutput?)?
         private var fileTranscriptionOverride: ((URL) async throws -> ASRResult)?
         private var sampleTranscriptionOverride: (([Float]) async throws -> ASRResult)?
         private var modelLoadOverride: (@MainActor () async -> AsrManager?)?
@@ -250,9 +250,10 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         timings: [TokenTiming],
         audioPath: URL,
     ) async throws -> ASRResult {
-        guard let pass = try await rescoreVocabulary(transcript: result.text, timings: timings, audioPath: audioPath)
+        guard let output = try await rescoreVocabulary(transcript: result.text, timings: timings, audioPath: audioPath)
         else { return result }
 
+        let pass = ParakeetRescoredTokens.Pass(output)
         logger.info("Parakeet: vocabulary rescoring applied \(pass.appliedTerms.count) replacement(s)")
         // The rescorer rewrites the text only. The segments are built from the
         // token timings, so the replaced words are written into them too.
@@ -277,9 +278,10 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         }
 
         /// Replaces the CTC spotting and rescoring pass, which needs the CTC
-        /// models and real audio. Receives the decoded text and token timings.
+        /// models and real audio. Receives the decoded text and token timings,
+        /// and returns the rescorer's own results, so the mapping still runs.
         func installVocabularyRescoringForTesting(
-            _ rescore: @escaping (String, [TokenTiming]) async throws -> ParakeetRescoredTokens.Pass?,
+            _ rescore: @escaping (String, [TokenTiming]) async throws -> ParakeetRescoredTokens.RescorerOutput?,
         ) {
             vocabularyRescoringOverride = rescore
         }
@@ -504,12 +506,12 @@ extension ParakeetEngine {
         return vocabularyBooster != nil
     }
 
-    /// The rescoring pass, or nil when it changed nothing.
+    /// The rescorer's text and results, or nil when it changed nothing.
     private func rescoreVocabulary(
         transcript: String,
         timings: [TokenTiming],
         audioPath: URL,
-    ) async throws -> ParakeetRescoredTokens.Pass? {
+    ) async throws -> ParakeetRescoredTokens.RescorerOutput? {
         #if DEBUG
             if let vocabularyRescoringOverride {
                 return try await vocabularyRescoringOverride(transcript, timings)
@@ -531,7 +533,7 @@ extension ParakeetEngine {
             logProbs: spotResult.logProbs,
             frameDuration: spotResult.frameDuration,
         )
-        return rescoreOutput.wasModified ? ParakeetRescoredTokens.Pass(rescoreOutput) : nil
+        return rescoreOutput.wasModified ? (rescoreOutput.text, rescoreOutput.replacements) : nil
     }
 }
 
