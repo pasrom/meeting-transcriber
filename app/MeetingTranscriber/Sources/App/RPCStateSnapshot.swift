@@ -282,6 +282,10 @@ import Core
             }
 
             struct Parakeet: Codable {
+                /// The checkpoint the engine loads (`ParakeetModelSetting` raw
+                /// value). Behind `settings.transcription.parakeetModel` while a
+                /// switch waits for running work.
+                let model: String
                 let customVocabularyPath: String
                 let modelState: String
             }
@@ -298,7 +302,7 @@ import Core
             static let empty = Self(
                 active: .whisperKit,
                 whisperKit: .init(modelVariant: "", language: nil, modelState: ""),
-                parakeet: .init(customVocabularyPath: "", modelState: ""),
+                parakeet: .init(model: "", customVocabularyPath: "", modelState: ""),
                 cohere: .init(variant: "", language: nil, modelState: ""),
             )
         }
@@ -374,6 +378,8 @@ import Core
                 /// Empty string = auto-detect (mirrors the UserDefaults sentinel).
                 let whisperLanguage: String
                 let parakeetLanguage: String
+                /// `ParakeetModelSetting` raw value ("v3" | "ultra").
+                let parakeetModel: String
                 /// `CohereModelVariant` raw value ("nano" | "full").
                 let cohereModel: String
                 /// As stored, so a code Cohere does not support shows here
@@ -385,7 +391,7 @@ import Core
 
                 static let empty = Self(
                     engine: "", whisperKitModel: "", whisperLanguage: "",
-                    parakeetLanguage: "", cohereModel: "", cohereLanguage: "",
+                    parakeetLanguage: "", parakeetModel: "", cohereModel: "", cohereLanguage: "",
                     customVocabularyEnabled: false, customVocabularyPath: "",
                     unloadModelsWhenIdle: true,
                 )

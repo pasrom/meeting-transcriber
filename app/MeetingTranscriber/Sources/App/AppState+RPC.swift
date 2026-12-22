@@ -461,6 +461,7 @@
                     modelState: String(describing: engines.whisperKit.modelState).lowercased(),
                 ),
                 parakeet: .init(
+                    model: engines.parakeetEngine.modelVersion.rawValue,
                     customVocabularyPath: engines.parakeetEngine.customVocabularyPath,
                     modelState: String(describing: engines.parakeetEngine.modelState).lowercased(),
                 ),

@@ -71,6 +71,7 @@ import Core
                 whisperKitModel: whisperKitModel,
                 whisperLanguage: whisperLanguage,
                 parakeetLanguage: parakeetLanguage,
+                parakeetModel: parakeetModel.rawValue,
                 cohereModel: cohereModel.rawValue,
                 cohereLanguage: cohereLanguage,
                 customVocabularyEnabled: customVocabularyEnabled,

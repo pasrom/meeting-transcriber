@@ -62,12 +62,14 @@
 
         func test_snapshot_reflectsActiveEngine_parakeet() throws {
             settings.transcriptionEngine = .parakeet
+            settings.parakeetModel = .ultra
             let state = try AppState(pipelineEnvironment: makeIsolatedPipelineEnvironment(), settings: settings)
             state.engines.parakeetEngine.customVocabularyPath = "/tmp/parakeet-vocab.txt"
 
             let snapshot = state.rpcStateSnapshot()
 
             XCTAssertEqual(snapshot.engines.active, .parakeet)
+            XCTAssertEqual(snapshot.engines.parakeet.model, "ultra")
             XCTAssertEqual(
                 snapshot.engines.parakeet.customVocabularyPath, "/tmp/parakeet-vocab.txt",
             )
