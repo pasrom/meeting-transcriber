@@ -136,8 +136,11 @@ extension MicCaptureHandler {
         let candidate = sessionFactory()
         var started: MicEngineStart?
         var thrown: (any Error)?
+        var createdOutputFile = false
         do {
-            started = try startEngine(deviceUID: deviceUID, on: candidate, generation: generation)
+            started = try startEngine(deviceUID: deviceUID, on: candidate, generation: generation) {
+                createdOutputFile = true
+            }
         } catch {
             thrown = error
         }
@@ -173,6 +176,9 @@ extension MicCaptureHandler {
             // nothing shared, so it tears its own work down and says nothing.
             logger.info("Mic: discarding a restart attempt that outlived its deadline")
             candidate.teardown()
+            // Only the recovery of a first start finds no file open and
+            // creates it (issue #1092); every other restart keeps its own.
+            if createdOutputFile { removeOutputFileOfStaleAttempt() }
         }
     }
 

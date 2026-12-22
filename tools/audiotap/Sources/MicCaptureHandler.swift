@@ -22,8 +22,8 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 /// adoption are totally ordered rather than racing. `outputFile` is created in
 /// `startEngine` on `restartQueue` (first start and every attempt), only when
 /// `mayCreateOutputFile` allows it; it is nilled on the main queue by stop and
-/// give-up, and on `restartQueue` by a stale first start, which only the
-/// terminal `.gaveUp` and `.stopped` reach. The render-thread tap block reads it
+/// give-up, and on `restartQueue` by a stale attempt that created it, before
+/// any other attempt can run. The render-thread tap block reads it
 /// through optional chaining behind an `isCapturing` check, so a buffer arriving
 /// after a seal is a dropped write rather than a write to a closed file. Per-buffer
 /// level state is guarded by `LevelPublisher`. `@unchecked Sendable` reflects
@@ -40,7 +40,7 @@ public class MicCaptureHandler: @unchecked Sendable {
     ///
     /// Lock-backed because three threads touch it: it is created on the restart
     /// queue, which runs `startEngine`, nilled on the main queue by stop and give-up
-    /// (and on the restart queue by a stale first start), and read by
+    /// (and on the restart queue by a stale attempt), and read by
     /// the render-thread tap block for every buffer. As a plain stored property
     /// that is a load racing a store-and-release. The getter hands out a strong
     /// reference and the write then happens outside the lock, so a buffer
