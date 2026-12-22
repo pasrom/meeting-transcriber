@@ -71,7 +71,8 @@ struct RestartArbiter: Equatable {
         case firstStartOverdue(generation: Int)
         /// The overdue first start came back and released its engine. One
         /// recovery attempt on a fresh session waits for `recoveryDue`, which
-        /// the handler sends once the app track has delivered (issue #693).
+        /// the handler sends once the app track has delivered (issue #693), or
+        /// for `recoveryWaitElapsed` if it never does.
         /// Nothing is in flight and no engine is held.
         case recoveryPending
         /// `stop()` was honoured. Terminal.
@@ -119,6 +120,9 @@ struct RestartArbiter: Equatable {
         case lateReturnWindowElapsed(generation: Int)
         /// The recovery of an overdue first start may launch now.
         case recoveryDue
+        /// The recovery of an overdue first start waited its whole bound for
+        /// the app track to deliver. Gives the microphone up for good.
+        case recoveryWaitElapsed
     }
 
     enum Action: Equatable {
@@ -302,7 +306,7 @@ struct RestartArbiter: Equatable {
         case (_, .attemptTimedOut), (_, .deviceChanged), (_, .startSucceeded),
              (_, .stopRequested), (_, .retryDue), (_, .retryBudgetExhausted),
              (_, .progressDeadlineElapsed), (_, .progressBudgetExhausted), (_, .firstStartRequested),
-             (_, .lateReturnWindowElapsed), (_, .recoveryDue):
+             (_, .lateReturnWindowElapsed), (_, .recoveryDue), (_, .recoveryWaitElapsed):
             return .ignore
         }
     }
@@ -330,6 +334,11 @@ struct RestartArbiter: Equatable {
             return .rejectStaleAndRecover
 
         case let (.firstStartOverdue(current), .lateReturnWindowElapsed(reported)) where reported == current:
+            phase = .gaveUp
+            deviceReadsRefused = true
+            return .giveUp
+
+        case (.recoveryPending, .recoveryWaitElapsed):
             phase = .gaveUp
             deviceReadsRefused = true
             return .giveUp

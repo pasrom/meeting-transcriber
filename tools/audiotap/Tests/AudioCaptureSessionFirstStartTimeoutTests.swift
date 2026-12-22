@@ -182,6 +182,28 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
         _ = session.stop()
     }
 
+    /// An app tap that never delivers: the microphone is reported lost, as
+    /// the first start's timeout, and the recording has no track for it.
+    func testARecoveryThatWaitsInVainForTheAppTrackIsReportedAsGivenUp() throws {
+        let clock = ManualMainClock()
+        let (session, factory, micURL, handler) = makeRecoveringSession(clock: clock) { false }
+        defer { factory.sessions.forEach { $0.release() } }
+
+        XCTAssertNoThrow(try session.start())
+        let mic = try XCTUnwrap(handler())
+        factory.sessions[0].release()
+        settle(mic)
+        XCTAssertFalse(session.micCaptureGaveUp, "the app track may still deliver")
+        clock.advance(by: MicCaptureHandler.recoveryGateTimeout + MicCaptureHandler.recoveryGatePollInterval)
+
+        XCTAssertTrue(session.micCaptureGaveUp)
+        XCTAssertTrue(session.micCaptureStartTimedOut, "told as the first start's timeout")
+        XCTAssertEqual(factory.sessions.count, 1)
+        XCTAssertNil(session.stop().micAudioFileURL)
+        XCTAssertEqual(session.captureEvents.events.map(\.detail), [.giveUp])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: micURL.path))
+    }
+
     /// The give-up lands in the recording's event log when it happens, at
     /// the end of the window for a late return, not at the deadline.
     func testATimedOutFirstStartIsRecordedAsAMicrophoneGiveUp() throws {

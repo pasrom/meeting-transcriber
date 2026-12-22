@@ -11,6 +11,9 @@ final class MicFirstStartRecovery: @unchecked Sendable {
     /// opening the input under a tap that has not run its first cycle is what
     /// left that tap silent in issue #693.
     var mayLaunch: (() -> Bool)?
+    /// When the recovery began to wait for `mayLaunch`, on the handler's
+    /// clock; nil until it had to wait.
+    fileprivate(set) var waitingSince: TimeInterval?
     /// Called once the recovery was adopted and the microphone is capturing.
     var onRecovered: (() -> Void)?
     /// A recovery attempt is out, so the next adoption is it.
@@ -30,13 +33,30 @@ final class MicFirstStartRecovery: @unchecked Sendable {
 /// misses its deadline is given up for good, its late return discarded.
 ///
 /// A first start that never comes back is given up after
-/// `firstStartLateReturnWindow`, so the user hears about it within seconds.
+/// `firstStartLateReturnWindow`, and one whose recovery waits in vain for the
+/// app track after `recoveryGateTimeout`, so the user hears about it.
 /// Until then nothing reports the microphone lost, since it may still recover.
 extension MicCaptureHandler {
     /// How long an overdue first start may take to come back and still be
     /// recovered. In the field report on issue #1092 it came back 1.1 s after
     /// the deadline; how long others take is not measured.
     static let firstStartLateReturnWindow: TimeInterval = RestartArbiter.attemptTimeout
+
+    /// How long the recovery waits for `mayLaunch`, the app track's first
+    /// buffer, before the microphone is given up. Without a bound a tap that
+    /// never delivers (issues #693, #791) left the microphone neither
+    /// recovered nor reported.
+    ///
+    /// Bounded from both sides. A healthy tap delivers well within a second
+    /// (`NoFirstBufferProbeSchedule`), and one the silent-track watchdog
+    /// rebuilds at its first probe, 5 s in, still makes it. Above, the first
+    /// start's deadline and grace, the late-return window and this wait
+    /// together stay under the 30 s that the recorder corrects between the two
+    /// tracks' first buffers. The microphone track begins at the capture's
+    /// start, so an app track that began later than that would sit early
+    /// against it. The sum is also what bounds the silence the recovered
+    /// track's first buffer writes.
+    static let recoveryGateTimeout: TimeInterval = 15
 
     /// Polling interval while the recovery waits for `mayLaunch`.
     static let recoveryGatePollInterval: TimeInterval = 0.1
@@ -72,16 +92,29 @@ extension MicCaptureHandler {
         )
         // A file the attempt created before it wedged is closed; the attempt
         // removes it should it ever return.
+        abandonRecovery()
+    }
+
+    private func abandonRecovery() {
         outputFile = nil
         recordEvent(.giveUp)
         onGiveUp?()
     }
 
     /// Main queue, once the overdue first start released its engine. Waits
-    /// for `mayLaunch`, or for a stop, which moves the phase on.
+    /// for `mayLaunch`, for `recoveryGateTimeout` at most, or for a stop,
+    /// which moves the phase on. The gate is asked before the time, so a main
+    /// queue that was held up past the bound still launches a recovery whose
+    /// gate has opened meanwhile.
     func launchFirstStartRecoveryWhenAllowed() {
         guard arbiter.withLock({ $0.phase == .recoveryPending }) else { return }
         if let mayLaunch = firstStartRecovery.mayLaunch, !mayLaunch() {
+            let waitingSince = firstStartRecovery.waitingSince ?? clock()
+            firstStartRecovery.waitingSince = waitingSince
+            guard clock() - waitingSince < Self.recoveryGateTimeout else {
+                handleRecoveryWaitElapsed()
+                return
+            }
             scheduleOnMain(Self.recoveryGatePollInterval) { [weak self] in
                 self?.launchFirstStartRecoveryWhenAllowed()
             }
@@ -95,6 +128,14 @@ extension MicCaptureHandler {
         installDeviceChangeListener()
         // The late attempt released its engine itself.
         launchRestartAttempt(deviceUID: currentRestartTarget(), generation: generation, outgoingReleased: true)
+    }
+
+    private func handleRecoveryWaitElapsed() {
+        guard case .giveUp = arbiter.withLock({ $0.handle(.recoveryWaitElapsed) }) else { return }
+        logger.error(
+            "Mic: the app track delivered nothing within \(Self.recoveryGateTimeout, privacy: .public)s of the first start's return, giving up on the microphone track",
+        )
+        abandonRecovery()
     }
 
     /// From `adopt`, after the session is published.
