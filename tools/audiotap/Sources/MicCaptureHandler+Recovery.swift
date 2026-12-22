@@ -123,6 +123,7 @@ extension MicCaptureHandler {
         guard case let .launchAttempt(generation) = arbiter.withLock({ $0.handle(.recoveryDue) }) else { return }
         logger.info("Mic: the first start came back after its deadline; starting the microphone on a fresh engine")
         firstStartRecovery.launched = true
+        recordEvent(.restart(.firstStartRecovery))
         // `start()` threw before arming these; a restart needs both.
         progress.lastKnownDeliveryAt = clock()
         installDeviceChangeListener()
