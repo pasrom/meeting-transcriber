@@ -8,6 +8,10 @@ import Foundation
 /// timings untouched, and the segments are built from the timings, so without
 /// this step every replacement would be lost from the transcript.
 enum ParakeetRescoredTokens {
+    /// What `VocabularyRescorer` returns, less `RescoreOutput` itself: that has
+    /// no public initialiser, while a test can decode a `RescoringResult`.
+    typealias RescorerOutput = (text: String, results: [VocabularyRescorer.RescoringResult])
+
     /// One applied replacement: `term` replaces the tokens in `tokenRange`, a
     /// half-open index range into the token timings passed to rescoring.
     struct Replacement: Equatable {
@@ -22,26 +26,17 @@ enum ParakeetRescoredTokens {
         let appliedTerms: [String]
         let replacements: [Replacement]
 
-        init(text: String, detectedTerms: [String], appliedTerms: [String], replacements: [Replacement]) {
-            self.text = text
-            self.detectedTerms = detectedTerms
-            self.appliedTerms = appliedTerms
-            self.replacements = replacements
-        }
-
-        init(_ output: VocabularyRescorer.RescoreOutput) {
-            let applied = output.replacements.filter(\.shouldReplace)
-            self.init(
-                text: output.text,
-                detectedTerms: output.replacements.compactMap(\.replacementWord),
-                appliedTerms: applied.compactMap(\.replacementWord),
-                // A replacement whose tokens are not contiguous has no range;
-                // its tokens keep the decoded text.
-                replacements: applied.compactMap { result in
-                    guard let term = result.replacementWord, let range = result.tokenRange else { return nil }
-                    return Replacement(tokenRange: range, term: term)
-                },
-            )
+        init(_ output: RescorerOutput) {
+            let applied = output.results.filter(\.shouldReplace)
+            text = output.text
+            detectedTerms = output.results.compactMap(\.replacementWord)
+            appliedTerms = applied.compactMap(\.replacementWord)
+            // A replacement whose tokens are not contiguous has no range;
+            // its tokens keep the decoded text.
+            replacements = applied.compactMap { result in
+                guard let term = result.replacementWord, let range = result.tokenRange else { return nil }
+                return Replacement(tokenRange: range, term: term)
+            }
         }
     }
 
