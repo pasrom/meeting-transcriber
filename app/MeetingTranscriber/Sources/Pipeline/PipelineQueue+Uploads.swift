@@ -36,6 +36,7 @@ extension PipelineQueue {
         for index in loaded.indices where lost.contains(loaded[index].id) {
             loaded[index].state = .error
             loaded[index].error = Self.uploadGoneOnRestore
+            loaded[index].recordFinishTime()
             let shortID = loaded[index].shortID
             logger.warning("[\(shortID, privacy: .public)] restored upload job failed: its upload is gone")
             eventLog.append(
