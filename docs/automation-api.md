@@ -740,7 +740,11 @@ Scope and limits:
   state for that run. A notes-only retry or an export update keeps the original
   time. A full retry of a job in `error` clears it and records a new time when
   that run finishes. The field is absent before a finish time has been recorded,
-  including for older persisted records.
+  including for older persisted records. A job that finished before the app
+  recorded finish times gets one when it next finishes, so a notes-only retry
+  dates it to the retry.
+  Use `state`, not this field, to tell whether a job has finished: while a
+  notes-only retry runs, the job already carries its original time.
 - `transcriptPath` / `protocolPath`: absolute paths, present once produced
   (`protocolPath` stays absent when protocol generation is disabled or skipped).
 - `export`: absent when no export was attempted, including export switched on but

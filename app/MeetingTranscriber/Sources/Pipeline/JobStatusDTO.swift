@@ -22,8 +22,10 @@ package struct JobStatusDTO: Codable, Equatable {
     /// possible (a silent track, or less than one analysis window).
     let echo: EchoDetectionDTO?
 
-    /// Spelled out so `echo` and `finishedAt` can default to nil for callers
-    /// without an echo verdict or a recorded finish time.
+    /// Spelled out rather than left to the memberwise init so `echo` and
+    /// `finishedAt` can default to nil: both are additions to an existing wire
+    /// shape, and every caller that predates them means exactly "no verdict"
+    /// and "no recorded finish time".
     init(
         jobID: String,
         state: JobState,
