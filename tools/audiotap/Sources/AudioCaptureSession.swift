@@ -181,18 +181,19 @@ public class AudioCaptureSession {
     /// from cached` is the only place it shows.
     ///
     /// Three costs, accepted rather than fixed here. A slow first microphone open
-    /// now delays app capture by that much. A microphone open that wedges
-    /// delays it by `RestartArbiter.attemptTimeout`, the first start's deadline
-    /// (issue #778), and the recording then goes on without the microphone;
-    /// with the tap first it would have left a running tap behind it and lost
-    /// nothing of the app track. Before that deadline existed the same wedge
-    /// prevented app capture outright. A device change mid-recording restarts the two channels
+    /// now delays app capture by that much. A microphone open that wedges delays it
+    /// by `RestartArbiter.attemptTimeout`, the first start's deadline (issue #778),
+    /// and the recording then goes on without the microphone until the open comes
+    /// back and is recovered, or for good if it does not (issue #1092); with the
+    /// tap first it would have left a running tap behind it and lost nothing of the
+    /// app track. Before that deadline existed the same wedge prevented app capture
+    /// outright. A device change mid-recording restarts the two channels
     /// independently, so the same race stays reachable there. And an app-only
-    /// recording opens no microphone at all, so the ordering buys it nothing:
-    /// the meeting app opening its own input is the same trigger in the same
-    /// window, which only a delivery check after the fact can catch. That
-    /// check exists behind the opt-in silent-track watchdog: a no-first-buffer
-    /// probe that finds a tapped process rendering rebuilds the tap, see
+    /// recording opens no microphone at all, so the ordering buys it nothing: the
+    /// meeting app opening its own input is the same trigger in the same window,
+    /// which only a delivery check after the fact can catch. That check exists
+    /// behind the opt-in silent-track watchdog: a no-first-buffer probe that finds
+    /// a tapped process rendering rebuilds the tap, see
     /// `AppAudioCapture+SilentTrackWatchdog.swift`.
     public func start() throws {
         guard !config.hasMixedRecordedAndLiveOnly else {
