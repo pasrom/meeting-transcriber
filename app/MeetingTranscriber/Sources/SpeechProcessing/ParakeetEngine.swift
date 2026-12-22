@@ -331,23 +331,13 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     /// makes an edit to an existing file take effect on the next transcription,
     /// and avoids an unstructured background task racing the decode.
     func ensureVocabularyConfiguration() async {
-        let configuration = vocabularyConfiguration(for: customVocabularyPath, bookmark: customVocabularyBookmark)
+        let configuration = ParakeetVocabularyConfiguration.current(path: customVocabularyPath, bookmark: customVocabularyBookmark)
         guard vocabularyPreparationState?.configuration != configuration else { return }
         await configureVocabulary(
             configuration,
             attempt: vocabularyRefreshGate.current,
             requiresCurrentSelection: true,
         )
-    }
-
-    private func vocabularyConfiguration(for path: String, bookmark: Data?) -> ParakeetVocabularyConfiguration {
-        guard let vocabularyURL = VocabularyFileAccess.resolve(path: path, bookmark: bookmark) else {
-            return ParakeetVocabularyConfiguration(path: path, bookmark: bookmark, revision: nil)
-        }
-        let revision = VocabularyFileAccess.withAccess(to: vocabularyURL) { url in
-            WhisperVocabularyPrompt.fileRevision(at: url.path)
-        }
-        return ParakeetVocabularyConfiguration(path: path, bookmark: bookmark, revision: revision)
     }
 
     private func configureVocabulary(
@@ -369,7 +359,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
             return
         }
 
-        guard let terms = vocabularyTerms(for: configuration), !terms.isEmpty else {
+        guard let terms = configuration.terms(), !terms.isEmpty else {
             adoptNoVocabulary(configuration, attempt: attempt, requiresCurrentSelection: requiresCurrentSelection)
             logger.warning("Parakeet: vocabulary file is unavailable or contains no usable terms")
             return
@@ -455,18 +445,6 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         #endif
     }
 
-    // swiftlint:disable:next discouraged_optional_collection
-    private func vocabularyTerms(for configuration: ParakeetVocabularyConfiguration) -> [String]? {
-        guard let vocabularyURL = VocabularyFileAccess.resolve(
-            path: configuration.path, bookmark: configuration.bookmark,
-        ) else { return nil }
-        // swiftlint:disable:next discouraged_optional_collection
-        return VocabularyFileAccess.withAccess(to: vocabularyURL) { url -> [String]? in
-            guard let revision = WhisperVocabularyPrompt.fileRevision(at: url.path) else { return nil }
-            return WhisperVocabularyPrompt.terms(fromFileAt: url.path, revision: revision)
-        }
-    }
-
     private func adoptNoVocabulary(
         _ configuration: ParakeetVocabularyConfiguration,
         attempt: Int,
@@ -500,9 +478,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     ) -> Bool {
         guard requiresCurrentSelection else { return true }
         return vocabularyRefreshGate.isCurrent(attempt)
-            && configuration == vocabularyConfiguration(
-                for: customVocabularyPath, bookmark: customVocabularyBookmark,
-            )
+            && configuration == .current(path: customVocabularyPath, bookmark: customVocabularyBookmark)
     }
 }
 
