@@ -119,12 +119,14 @@ extension MicCaptureHandler {
         // From here on a stop is the in-flight case the arbiter already
         // handles, and a retry goes through the arbiter too.
         guard arbiter.withLock({ $0.phase == .attemptInFlight(generation: generation) }) else {
-            logger.info("Mic: restart attempt ended while writing the stall's silence; not starting an engine")
+            logger.info("Mic: restart attempt ended while writing the missed time's silence; not starting an engine")
             return
         }
         // The deadline is for the engine, so it starts once the bridge is
         // written: after a long stall that write takes real time, and counted
         // against the deadline it would give a healthy revival up for good.
+        // The recovery of a first start has no file yet and writes its silence
+        // in `startEngine`, under the deadline: at most some 25 s of it.
         // Armed on the main queue, where every timer of this path lives.
         DispatchQueue.main.async { [weak self] in
             self?.scheduleOnMain(RestartArbiter.attemptTimeout) { [weak self] in

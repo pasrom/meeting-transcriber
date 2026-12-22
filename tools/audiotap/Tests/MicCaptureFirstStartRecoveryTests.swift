@@ -170,6 +170,28 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         XCTAssertEqual(seconds, waited + buffer, accuracy: buffer, "the wait, once, and the buffer after it")
     }
 
+    /// The silence is written before the recovery's engine starts, so its
+    /// first buffer does not write up to 25 s of it in its callback.
+    func testTheWaitIsInTheFileBeforeTheRecoveredEngineDelivers() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, _) = makeHandler(clock: clock)
+
+        XCTAssertThrowsError(try handler.start())
+        let wait: TimeInterval = 0.5
+        Thread.sleep(forTimeInterval: wait)
+        letTheFirstStartComeBack(handler, factory)
+        XCTAssertTrue(handler.isRecording)
+
+        // No buffer was delivered yet, so all of this came from the attempt.
+        let events = handler.eventLog.snapshot().events.map(\.detail)
+        XCTAssertEqual(events.first, .restart(.firstStartRecovery))
+        XCTAssertEqual(events.last, .engineStart(sampleRate: 48000))
+        let silences = events.compactMap { if case let .silencePadding(seconds) = $0 { seconds } else { nil } }
+        XCTAssertEqual(events.count, 3)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(silences.first), wait)
+        handler.stop()
+    }
+
     /// One that never comes back stays given up, and says so once its window
     /// has passed; nothing is reported lost before that.
     func testAFirstStartThatNeverReturnsRecoversNothing() throws {
