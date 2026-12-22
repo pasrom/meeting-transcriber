@@ -132,6 +132,8 @@ the server closes the connection after the response.
 | `POST` | `/v1/watch` | Start, stop or toggle meeting watching. |
 | `GET`  | `/v1/record` | Read whether a microphone-only recording is running. |
 | `POST` | `/v1/record` | Start, stop or toggle a microphone-only recording. |
+| `GET`  | `/v1/mic-mute` | Read the current recording's microphone mute state. |
+| `POST` | `/v1/mic-mute` | Set the current recording's microphone mute state. |
 
 A query string is stripped before routing, so `/v1/jobs/<id>?foo=bar` still
 resolves the id. Two query parameters have meaning: `filename` on
@@ -666,6 +668,53 @@ second channel to fall back on, so the same machine state means nothing at all
 would be captured, and reporting success would be a lie a client could not
 detect until it went looking for the file.
 
+### GET /v1/mic-mute
+
+Read the same mute shown in the menu bar. This works for any active recording
+with a microphone track, including a detected meeting. It affects only the
+recorded microphone audio. The call, app audio and system microphone settings
+are unchanged.
+
+```sh
+curl -sS "$BASE/v1/mic-mute" -H "Authorization: Bearer $TOKEN"
+```
+
+Returns `200` with `{"canMute":true,"muted":false}` for an unmuted track.
+With **Start Recordings with Mic Muted** on, an app recording starts with
+`muted:true`. A recording that ends muted can also pass its mute to the next
+recording of the same app at a call split or the recording length limit.
+Browser meetings ask for consent again and do not carry the mute over.
+
+When idle or recording without a microphone, the response is
+`{"canMute":false,"muted":false}`. Check `canMute` before using `muted`.
+This response can also be temporary while an automatic recording starts or
+between recordings. The old recorder stops accepting changes before it
+finishes writing files. At the length limit the app also has to detect
+the call again.
+
+### POST /v1/mic-mute
+
+Send a JSON boolean for `muted`. Use `true` to mute and `false` to unmute.
+Repeating a request leaves the same state in place. Each request applies to
+the recording active when it arrives.
+
+```sh
+curl -sS -X POST "$BASE/v1/mic-mute" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"muted":true}'
+```
+
+A successful write returns `200` with the resulting state in the GET format.
+A missing or invalid boolean returns `400`. If no microphone track can be
+muted, the server returns `409` without starting a recording or queuing a
+change. If the recorder does not apply the requested state, it returns `503`.
+Both control failures include the actual state.
+
+If you sync mute from a call, keep the latest desired state for that call
+while GET reports `canMute:false` or POST returns `409`. Poll GET until
+`canMute:true`, then POST the latest state again, even if it is an unmute.
+For example, an unmute refused during a split leaves the next recording
+muted until you retry. Stop retrying when the call ends or you can no
+longer tell which call you are controlling. The API does not identify it.
+
 ## Idempotency
 
 `POST /v1/jobs` and `POST /v1/transcribe` honour an `Idempotency-Key` request
@@ -1057,14 +1106,14 @@ and cleared when the next recording attempt starts, the same lifecycle as
 | `401` | Missing or wrong bearer token. |
 | `403` | Rejected by the Origin or Host guard. |
 | `404` | Unknown job id, or an unknown `uploadID` (never issued, dropped, or from before a restart) or one whose job can no longer be read, on `POST /v1/transcribe` and `POST /v1/jobs`; a `path` that does not exist is `400` instead. Also `GET /v1/jobs/<id>/naming` when the job is not awaiting naming (the GET folds wrong-state into `404`; the POST naming routes use `409` instead). |
-| `409` | Confirm/skip naming on a job that exists but is not awaiting naming. Also `POST /v1/jobs/<id>/notes/retry` on a job with no failed notes to retry, or whose retry was refused, and `POST /v1/jobs/notes/generate` while the notes provider is None. Also `POST /v1/watch` while a manual recording owns the watch loop, and `POST /v1/record` while any other recording owns it. |
+| `409` | Confirm/skip naming on a job that exists but is not awaiting naming. Also `POST /v1/jobs/<id>/notes/retry` on a job with no failed notes to retry, or whose retry was refused, and `POST /v1/jobs/notes/generate` while the notes provider is None. Also `POST /v1/watch` while a manual recording owns the watch loop, and `POST /v1/record` while any other recording owns it. Also `POST /v1/mic-mute` with no mutable microphone track. |
 | `411` | The request has a `Transfer-Encoding` (chunked) body; send a `Content-Length` instead. Also `POST /v1/upload` without a `Content-Length`. See [Request size](#request-size). |
 | `412` | `POST /v1/record` only: nothing would be captured ("No Microphone" is set, or the mic permission is denied/broken). Stable until a setting changes, so do not retry. |
 | `413` | Head and body together exceed 64 KiB; for `POST /v1/upload`, a body over 1 GiB. See [Request size](#request-size). |
 | `415` | `POST /v1/upload` only: the `filename` extension is not a type the import panel accepts. |
 | `429` | `POST /v1/upload` only: two uploads are already being received (retry shortly), or the uploads folder is full of files jobs still read (retry when jobs have finished). |
 | `500` | A server-side fault: `POST /v1/upload` could not create or write its file. |
-| `503` | Any route: more than 32 connections are open (see [Request size](#request-size)); retry once one has finished. Also `POST /v1/watch` and `POST /v1/record`: the action was attempted and did not take. On `/v1/watch` that means the state did not settle within 20 seconds; on `/v1/record` also a recorder that would not start, or a stop whose audio could not be handed to the pipeline. Retryable, unlike `412`. On `/v1/watch` a *denied* microphone gives `200`, not this; on `/v1/record` it gives `412`. |
+| `503` | Any route: more than 32 connections are open (see [Request size](#request-size)); retry once one has finished. Also `POST /v1/watch`, `POST /v1/record` and `POST /v1/mic-mute`: the action was attempted and did not take. On `/v1/watch` that means the state did not settle within 20 seconds; on `/v1/record` also a recorder that would not start, or a stop whose audio could not be handed to the pipeline. Retryable, unlike `412`. On `/v1/watch` a *denied* microphone gives `200`, not this; on `/v1/record` it gives `412`. |
 | `507` | `POST /v1/upload` only: the body is larger than the free space on the app's volume minus a 1 GiB reserve. |
 
 ## Typical flows

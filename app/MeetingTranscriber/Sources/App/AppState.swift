@@ -364,6 +364,7 @@ final class AppState {
                 watchControl: watch.control,
                 recordStatus: record.status,
                 recordControl: record.control,
+                micMute: { [weak self] action in self?.handleMicMute(action) ?? .unavailable },
                 meetingNotes: meetingNotesRPCActions(),
                 uploads: uploadRPCActions(),
             )
