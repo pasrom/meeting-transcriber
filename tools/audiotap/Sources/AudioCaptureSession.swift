@@ -94,8 +94,8 @@ public class AudioCaptureSession {
     /// The microphone's first start missed its deadline and its handler was
     /// kept to recover it (issue #1092). Its track counts only if it did.
     private var micKeptForRecovery = false
-    /// Test seam for whether the app track has delivered, which gates that
-    /// recovery. Nil reads the app capture's first frame time.
+    /// Test seam for whether the app tap in place has delivered, which gates that
+    /// recovery. Nil asks the app capture.
     private let appHasDelivered: (() -> Bool)?
 
     /// Each option is documented on `AudioCaptureConfiguration`.
@@ -203,6 +203,8 @@ public class AudioCaptureSession {
             throw AudioCaptureSessionError.noTracksRequested
         }
         eventLog.begin()
+        // Of an earlier recording: left set, `stop()` deletes a good track.
+        (micKeptForRecovery, micCaptureStartTimedOut) = (false, false)
 
         // Ahead of both channels, because it is the one app-track precondition
         // that cannot touch the audio route. Failing it here costs nothing;
@@ -320,9 +322,9 @@ public class AudioCaptureSession {
     /// then recovered (issue #1092). With an app track the handler is kept
     /// for that, and nothing is reported lost yet: the handler gives up
     /// through `onGiveUp` if the start does not come back in time or the
-    /// recovery fails. The recovery waits for the app track's first buffer,
-    /// so the input does not open under a tap that has not run its first
-    /// cycle (issue #693). Without an app track the timeout is thrown.
+    /// recovery fails. The recovery waits for the app tap's first buffer, so
+    /// the input does not open under a tap that has not run its first cycle
+    /// (issue #693). Without an app track the timeout is thrown.
     private func keepForRecovery(_ mic: MicCaptureHandler, after error: any Error) -> Bool {
         guard case MicCaptureError.firstStartTimedOut = error, config.capturesApp,
               mic.firstStartMayRecover else { return false }
@@ -330,7 +332,7 @@ public class AudioCaptureSession {
         micKeptForRecovery = true
         wireMicCallbacks(mic)
         mic.firstStartRecovery.mayLaunch = appHasDelivered ?? { [weak self] in
-            (self?.appCapture?.appFirstFrameTime ?? 0) != 0
+            self?.appCapture?.allowsOpeningTheInput ?? false
         }
         mic.firstStartRecovery.onRecovered = { [weak self] in self?.micCaptureStartTimedOut = false }
         logger.error("Mic: first start timed out; continuing with app audio and recovering the microphone if its start comes back")

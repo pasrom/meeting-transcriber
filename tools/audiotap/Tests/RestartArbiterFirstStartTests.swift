@@ -114,6 +114,19 @@ final class RestartArbiterFirstStartTests: XCTestCase {
         XCTAssertEqual(arbiter.handle(.recoveryDue), .ignore)
     }
 
+    /// The same for a retry of the recovery, which waits in its backoff.
+    func testARetryThatWaitedItsWholeBoundGivesUp() {
+        var arbiter = RestartArbiter()
+        _ = arbiter.handle(.firstStartRequested)
+        _ = arbiter.handle(.attemptTimedOut(generation: 1))
+        _ = arbiter.handle(.attemptReturned(generation: 1, succeeded: true))
+        _ = arbiter.handle(.recoveryDue)
+        _ = arbiter.handle(.attemptReturned(generation: 2, succeeded: false))
+        XCTAssertEqual(arbiter.handle(.recoveryWaitElapsed), .giveUp)
+        XCTAssertEqual(arbiter.phase, .gaveUp)
+        XCTAssertEqual(arbiter.handle(.retryDue), .ignore)
+    }
+
     /// Once launched, the recovery is an attempt under its own deadline.
     func testAWaitThatEndsAfterTheRecoveryLaunchedIsIgnored() {
         var arbiter = RestartArbiter()

@@ -1,5 +1,6 @@
 import CoreAudio
 import Foundation
+import os
 
 /// The HAL calls a session makes when it gives its objects back, injectable so
 /// the release choreography can be asserted without audio hardware. The real
@@ -36,8 +37,10 @@ struct AppTapSessionHAL {
 /// `@unchecked Sendable` because a built session is handed from the queue that
 /// built it to the main queue for adoption. Safety comes from ownership, not from
 /// locking: exactly one thread holds a session at a time, the handoff goes through
-/// a queue hop that establishes happens-before, and the only mutable state is
-/// `procID` (attached before the handoff) and `destroyed`. Destroying from a
+/// a queue hop that establishes happens-before, and the only mutable state
+/// is `procID` (attached before the handoff), `destroyed` and `delivered`, which
+/// alone is shared, between the IOProc and the main queue, and has a lock for
+/// it. Destroying from a
 /// second thread concurrently would be a data race, which is why the rule is
 /// ownership rather than a defensive flag.
 @available(macOS 14.2, *)
@@ -61,6 +64,9 @@ final class AppTapSession: @unchecked Sendable {
     private(set) var resolvedSampleRate = 0
     private(set) var procID: AudioDeviceIOProcID?
 
+    /// Whether this tap has delivered a buffer. Stamped by its own IOProc and
+    /// read on the main queue, hence the lock.
+    private let delivered = OSAllocatedUnfairLock(initialState: false)
     private let hal: AppTapSessionHAL
     private let drain: () -> Void
     private var destroyed = false
@@ -75,6 +81,14 @@ final class AppTapSession: @unchecked Sendable {
         self.tappedProcesses = tappedProcesses
         self.hal = hal
         self.drain = drain
+    }
+
+    var hasDelivered: Bool {
+        delivered.withLock { $0 }
+    }
+
+    func noteDelivered() {
+        delivered.withLock { $0 = true }
     }
 
     /// The aggregate wraps the tap, so it can only exist once the tap does. The

@@ -11,8 +11,8 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 /// Most mutable state is serialized through `writeQueue` (`audiotap.writer`,
 /// userInteractive QoS) or driven from the CoreAudio IOProc callback which
 /// never overlaps with itself for a given tap. The two fields the main thread
-/// and the IOProc genuinely touch concurrently — `actualSampleRate` and
-/// `isRunning` — are instead `OSAllocatedUnfairLock`-backed so each access is
+/// and the IOProc genuinely touch concurrently (`actualSampleRate` and
+/// `isRunning`) are instead `OSAllocatedUnfairLock`-backed so each access is
 /// atomic. `@unchecked Sendable` reflects that this serialization is manual
 /// rather than expressible to the compiler.
 @available(macOS 14.2, *)
@@ -48,7 +48,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// installed. Main-queue confined: only `start()`, the restart adoption and
     /// `stopCapture` touch it, and all three run there. An attempt in flight
     /// holds its own session locally and never reads this.
-    private var tapSession: AppTapSession?
+    private(set) var tapSession: AppTapSession?
     /// Gates the IOProc callback (read on `writeQueue`), set on the start/stop
     /// path on the main thread. It is set only by `start()` and by the restart
     /// adoption, never by `startCapture` itself, and must follow `AudioDeviceStart`,
@@ -263,6 +263,15 @@ public class AppAudioCapture: @unchecked Sendable {
         noteTapInstalledForWatchdog()
     }
 
+    /// From the IOProc, for every buffer, with the tap it belongs to. Only the
+    /// recording's very first one is timed, not the first after a restart, as
+    /// in `MicCaptureHandler`: overwritten mid-recording, the time corrupted
+    /// micDelay and produced a mix.wav at 2x duration (see #99).
+    func noteBuffer(from tap: AppTapSession) {
+        tap.noteDelivered()
+        if appFirstFrameTime == 0 { appFirstFrameTime = mach_absolute_time() }
+    }
+
     /// Follow a device that renegotiated its sample rate without the default
     /// output device changing, which is the one case nothing else notices
     /// (issue #673). Called for every buffer from `writeCapturedBuffer`, on the
@@ -433,6 +442,7 @@ public class AppAudioCapture: @unchecked Sendable {
             // Not `inInputData.pointee.mBuffers`: on an output device with
             // inputs that is the device's microphone, not the tap (#803).
             guard let tapBuffer = Self.tapBuffer(in: inInputData) else { return }
+            self.noteBuffer(from: session)
 
             // Log format on first callback
             if !self.didLogFormat {
@@ -443,13 +453,6 @@ public class AppAudioCapture: @unchecked Sendable {
                 // any thread, and it takes only the diagnostics object's own
                 // lock, never the HAL.
                 self.silentTrackDiagnostics.cancelNoBufferProbes()
-                // Only record the very first frame time — not after device restarts.
-                // MicCaptureHandler uses the same guard. Without this, a device change
-                // mid-recording overwrites the timestamp, corrupting the micDelay
-                // calculation and producing a mix.wav at 2× duration (see #99).
-                if self.appFirstFrameTime == 0 {
-                    self.appFirstFrameTime = mach_absolute_time()
-                }
                 self.actualChannels = Int(tapBuffer.mNumberChannels)
 
                 // Device is running — query the measured actual rate
