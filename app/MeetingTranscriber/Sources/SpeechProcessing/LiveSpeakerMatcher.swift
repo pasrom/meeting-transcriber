@@ -321,7 +321,15 @@ package actor LiveSpeakerMatcher: LiveSpeakerMatching {
     }
 }
 
-enum LiveSpeakerMatcherError: Error {
+/// Only logged: captions run on without speaker names.
+enum LiveSpeakerMatcherError: LocalizedError {
     case modelLoadFailed
     case modelShapeUnavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .modelLoadFailed: "Speaker model for live captions could not be loaded"
+        case .modelShapeUnavailable: "Speaker model for live captions has an unexpected output format"
+        }
+    }
 }
