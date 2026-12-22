@@ -101,5 +101,36 @@ final class ParakeetCheckpointEngineTests: XCTestCase {
         XCTAssertEqual(engine.modelVersion, .ultra)
     }
 
+    // MARK: - Launch download
+
+    /// The status and progress shown belong to the checkpoint picked now.
+    func testALaunchDownloadOfTheOtherCheckpointIsNotShownAsThePickedOne() async throws {
+        let engine = ParakeetEngine()
+        var report: (@MainActor (Double) -> Void)?
+        engine.installModelDownloadForTesting(onDisk: false) { [self] progress in
+            report = progress
+            await gate.wait()
+        }
+        let download = Task { await engine.downloadModelIfMissing() }
+        await waitFor(gate.hasWaiter, timeout: regressionCeiling)
+        let progress = try XCTUnwrap(report)
+        progress(0.25)
+        XCTAssertEqual(engine.modelState, .downloading)
+
+        engine.applyModelVersion(.ultra)
+        progress(0.5)
+        XCTAssertEqual(engine.modelState, .unloaded, "the v3 download is shown as Ultra's")
+        XCTAssertEqual(engine.downloadProgress, 0)
+
+        engine.applyModelVersion(.v3)
+        progress(0.75)
+        XCTAssertEqual(engine.modelState, .downloading)
+        XCTAssertEqual(engine.downloadProgress, 0.75)
+
+        gate.open()
+        await download.value
+        XCTAssertEqual(engine.modelState, .unloaded)
+    }
+
     private static let result = ASRResult(text: "hello", confidence: 1, duration: 1, processingTime: 0.01)
 }

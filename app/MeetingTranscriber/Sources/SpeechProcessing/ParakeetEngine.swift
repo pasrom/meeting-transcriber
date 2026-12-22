@@ -69,8 +69,9 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     private var asrManager: AsrManager?
     private let modelLoad = SingleFlight<Int>()
     private var modelGeneration = 0
-    /// True while `downloadModelIfMissing` fetches files; there is no model to release then.
-    private var downloadOnlyInFlight = false
+    /// The checkpoint `downloadModelIfMissing` is fetching files for; there is no
+    /// model to release then. Nil when no launch download runs.
+    private var launchDownloadVersion: ParakeetModelSetting?
     private var modelSource = ParakeetModelSource.fluidAudio
 
     // CTC vocabulary boosting state
@@ -119,8 +120,9 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     private func clearModel() {
         asrManager = nil
         invalidateVocabularyConfiguration()
-        // A launch download holds no model; its status and progress stay.
-        guard !downloadOnlyInFlight else { return }
+        // A launch download holds no model; its status and progress stay, as
+        // long as they belong to the checkpoint picked now.
+        guard launchDownloadVersion != modelVersion else { return }
         modelState = .unloaded
         downloadProgress = 0
     }
@@ -562,11 +564,14 @@ extension ParakeetEngine {
         guard asrManager == nil, !modelSource.isOnDisk(version.asrVersion) else { return joinersRetry }
         modelState = .downloading
         downloadProgress = 0
-        downloadOnlyInFlight = true
-        defer { downloadOnlyInFlight = false }
+        launchDownloadVersion = version
+        defer { launchDownloadVersion = nil }
         do {
+            // A release leaves this download running and its status standing. A
+            // switch to the other checkpoint takes the status away, and back.
             try await modelSource.download(version.asrVersion) { [weak self] fraction in
-                guard let self, downloadOnlyInFlight else { return }
+                guard let self, launchDownloadVersion == modelVersion else { return }
+                modelState = .downloading
                 downloadProgress = fraction
             }
         } catch {
