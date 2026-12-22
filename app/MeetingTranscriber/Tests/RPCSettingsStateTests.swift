@@ -182,6 +182,7 @@
         func test_snapshot_enumRawValuesMatchSourceEnums() {
             settings.transcriptionEngine = .parakeet
             settings.parakeetLanguage = "fr"
+            settings.parakeetModel = .ultra
             settings.diarizerMode = .sortformer
             settings.protocolProvider = .openAICompatible
 
@@ -193,6 +194,7 @@
             XCTAssertEqual(s.transcription.engine, "parakeet")
             XCTAssertEqual(s.transcription.engine, TranscriptionEngineSetting.parakeet.rawValue)
             XCTAssertEqual(s.transcription.parakeetLanguage, "fr")
+            XCTAssertEqual(s.transcription.parakeetModel, "ultra")
             XCTAssertEqual(s.diarization.mode, "sortformer")
             XCTAssertEqual(s.diarization.mode, DiarizerMode.sortformer.rawValue)
             XCTAssertEqual(s.protocolGeneration.provider, "openAICompatible")
@@ -355,6 +357,7 @@
                 "recording.asymmetricSilenceWarningSeconds",
                 "transcription.engine", "transcription.whisperKitModel",
                 "transcription.whisperLanguage", "transcription.parakeetLanguage",
+                "transcription.parakeetModel",
                 "transcription.cohereModel", "transcription.cohereLanguage",
                 "transcription.customVocabularyEnabled", "transcription.customVocabularyPath",
                 "transcription.unloadModelsWhenIdle",
