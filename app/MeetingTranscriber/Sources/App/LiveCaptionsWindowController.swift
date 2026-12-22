@@ -373,11 +373,17 @@ final class LiveCaptionsWindowController {
         dragTranslation?.lastOrigin = panel.frame.origin
     }
 
-    /// Holds where the drag left the panel and, when the system already moved
-    /// it before this mouse-up was handled, puts it back at once.
+    /// Saves and holds where the drag left the panel and, when the system
+    /// already moved it before this mouse-up was handled, puts it back at once.
+    /// Saved wherever the panel stands now: a system move handled while the
+    /// button still read down was saved as the drag's, and may be reverted by
+    /// now. The drop itself, not the restored origin, so a screen that is
+    /// smaller or gone for a moment does not overwrite the user's choice;
+    /// until it is back, `show()` clamps the drop or uses the default position.
     private func endDrag(_ panel: NSPanel) {
         dragSession.mouseUp()
         if let dropped = dragTranslation?.lastOrigin {
+            persistOrigin(dropped)
             holdDroppedOrigin(dropped)
             if panel.frame.origin != dropped { undoRelocation(of: panel, to: dropped) }
         }
@@ -385,16 +391,12 @@ final class LiveCaptionsWindowController {
     }
 
     /// Puts a panel the system moved after a drop back where the drag left
-    /// it, through `restoredOrigin` so a screen that has gone is not reused,
-    /// and saves the drop itself: a system move handled while the button
-    /// still read down was saved as the drag's. The drop, not the restored
-    /// origin, so a screen that is smaller for a moment does not overwrite
-    /// the user's choice; `show()` clamps it again if it still has to.
+    /// it, through `restoredOrigin` so a screen that has gone is not reused.
+    /// Saves nothing: `endDrag` saved the drop.
     private func undoRelocation(of panel: NSPanel, to dropped: CGPoint) {
         guard let origin = CaptionBarPlacement.restoredOrigin(dropped, size: size, screens: screens()),
               origin != panel.frame.origin else { return }
         place(panel, at: origin)
-        persistOrigin(dropped)
     }
 
     private func holdDroppedOrigin(_ origin: CGPoint) {
