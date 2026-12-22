@@ -127,6 +127,11 @@ final class MicStartSeams: @unchecked Sendable {
     /// On the restart queue, after the attempt was allowed to create the
     /// output file and before it does.
     var beforeOutputFile: @Sendable () -> Void = {}
+    /// Restricts the file just created to its owner; a test makes it throw.
+    var restrictToOwner: @Sendable (URL) throws -> Void = { url in
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
     /// On the restart queue, after the first start reported back to the
     /// arbiter and before its outcome is stored.
     var afterFirstStartReport: @Sendable () -> Void = {}

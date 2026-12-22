@@ -272,6 +272,36 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         XCTAssertEqual(factory.sessions[1].teardowns, 1)
     }
 
+    /// Restricting the new file to its owner fails once and the attempt is
+    /// retried. The retry must not find the unrestricted file already open.
+    func testARetryAfterFailedPermissionsRecordsIntoAnOwnerOnlyFile() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, url) = makeHandler(clock: clock)
+        let production = handler.startSeams.restrictToOwner
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        handler.startSeams.restrictToOwner = { url in
+            let isFirst = calls.withLock { count in
+                count += 1
+                return count == 1
+            }
+            if isFirst { throw CocoaError(.fileWriteNoPermission) }
+            try production(url)
+        }
+
+        XCTAssertThrowsError(try handler.start())
+        letTheFirstStartComeBack(handler, factory)
+        XCTAssertFalse(handler.isRecording, "precondition: the first recovery attempt failed")
+        XCTAssertNil(handler.outputFile)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "no unrestricted file stays behind")
+
+        clock.advance(by: CaptureRestartRetryPolicy.baseBackoff)
+        settle(handler)
+        XCTAssertTrue(handler.isRecording, "the retry must come up")
+        let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600)
+        handler.stop()
+    }
+
     /// The bound: a recovery that misses its own deadline gives the
     /// microphone up for good, and its late return recovers nothing more.
     func testARecoveryThatMissesItsDeadlineIsTheLastAttempt() throws {
