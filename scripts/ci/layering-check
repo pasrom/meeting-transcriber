@@ -2,12 +2,10 @@
 """Fail when an app source file uses a layer its own layer may not use.
 
 The app's sources are filed by layer under app/MeetingTranscriber/Sources/<Layer>/.
-Core, Audio, SpeechProcessing, Detection, ProtocolGen and Pipeline are SwiftPM
-targets of their own already; Automation and App are still one target, which can
-later be cut in two. A module cut only works when every dependency points down
-the layer graph below; this check keeps it that way for the layers that still
-share a module, where the compiler cannot notice, and also runs over the six cut
-ones and over where each file is filed.
+Every layer is a SwiftPM target of its own, so the compiler rejects a use that
+points up the graph below. What it lets pass is what this check is for: an import
+of a layer or package the target does not depend on, and a file filed outside a
+layer. It also names an upward use without a build.
 
 Layers and what each may use (besides itself):
 
@@ -23,10 +21,10 @@ Layers and what each may use (besides itself):
 A file's layer is the first folder below Sources. A Swift file directly in
 Sources, or in a folder that is not a layer, is an error.
 
-Each layer may also import only some of the SwiftPM packages: Core and
-ProtocolGen none, Audio AudioTapLib and CLocalVQE, Detection AudioTapLib,
-SpeechProcessing and Pipeline AudioTapLib, WhisperKit and FluidAudio, Automation
-and App all of them. System frameworks are not limited.
+Each layer may also import only some of the SwiftPM packages: Core,
+ProtocolGen and Automation none, Audio AudioTapLib and CLocalVQE, Detection AudioTapLib,
+SpeechProcessing and Pipeline AudioTapLib, WhisperKit and FluidAudio, App all
+of them. System frameworks are not limited.
 
 A file may import the module of a layer only when its own layer may use that
 layer. The compiler does not reject such an import by itself: SwiftPM builds
@@ -44,8 +42,7 @@ extended regex literals (`#/.../#`) are skipped, string interpolations are not.
 A declaration is read from its first line only, so one split across lines (the
 keyword and the name on different lines, an attribute list spanning lines that
 ends in the declaration, a binding continued on the next line) is missed;
-SwiftFormat rarely lays code out that way, and the compiler enforces the layers
-once each one is its own module.
+SwiftFormat rarely lays code out that way, and the compiler still sees it.
 
 File scope is read from indentation, not from counting braces: SwiftFormat
 indents this repository by four spaces and, with its default `--ifdef indent`,
@@ -57,9 +54,7 @@ the lint job already fails on code SwiftFormat would reindent.
 
 This is static and approximate. It cannot see a member that an extension in
 another file adds to a type (a method called on an instance, a
-`Notification.Name` constant used as `.name`), so a clean run is necessary for
-a module cut but not sufficient; the compiler is the final judge once a layer
-is its own target.
+`Notification.Name` constant used as `.name`); the compiler is the final judge.
 
 A name declared at file scope in more than one file (two `#if` branches, or
 overloads of one global function) counts as a dependency on every one of them,
@@ -116,7 +111,7 @@ PACKAGES = {
     "Detection": {"AudioTapLib"},
     "ProtocolGen": set(),
     "Pipeline": {"AudioTapLib", "WhisperKit", "FluidAudio"},
-    "Automation": _ALL_PACKAGES,
+    "Automation": set(),
     "App": _ALL_PACKAGES,
 }
 

@@ -10,7 +10,7 @@ import Core
     /// What `POST /v1/upload` needs from the app, wired in
     /// `AppState.buildDebugRPCServer`. Without a `store`, the default, the
     /// route answers 404, so a server built without it has no uploads.
-    struct UploadActions {
+    package struct UploadActions {
         /// The uploads of this server, in its uploads folder
         /// (`QueueEnvironment.uploadsDir`). One per server, so an upload ID
         /// is unknown after a restart, like the token.
@@ -18,13 +18,25 @@ import Core
         /// The audio files of jobs that may still read them, live and in the
         /// newest snapshot: the start sweep keeps those. Throws when the
         /// snapshot cannot be read, and the sweep then deletes nothing.
-        var filesInUse: () throws -> [URL] = { [] }
+        package var filesInUse: () throws -> [URL]
         /// Enqueue an upload as one job that owns its file, with
         /// `autoSkipNaming`. Nil when the pipeline cannot take a job now
         /// (answered 503).
-        var enqueue: (UploadStore.Unused, Bool) -> UUID? = { _, _ in nil }
+        package var enqueue: (UploadStore.Unused, Bool) -> UUID?
         /// Wait for a job to reach a terminal state, at most the given seconds.
-        var wait: (UUID, Double) async -> BlockingTranscribeResult = { _, _ in .timedOut(nil) }
+        package var wait: (UUID, Double) async -> BlockingTranscribeResult
+
+        package init(
+            store: UploadStore? = nil,
+            filesInUse: @escaping () throws -> [URL] = { [] },
+            enqueue: @escaping (UploadStore.Unused, Bool) -> UUID? = { _, _ in nil },
+            wait: @escaping (UUID, Double) async -> BlockingTranscribeResult = { _, _ in .timedOut(nil) },
+        ) {
+            self.store = store
+            self.filesInUse = filesInUse
+            self.enqueue = enqueue
+            self.wait = wait
+        }
     }
 
     /// `POST /v1/upload?filename=<name>`: store one audio or video file and

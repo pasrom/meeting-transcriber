@@ -196,6 +196,29 @@ let package = Package(
                 .enableUpcomingFeature("ExistentialAny"),
             ]
         ),
+        // The debug RPC server and the `/v1` automation API, cut out the same
+        // way so the compiler enforces that they use everything below the app
+        // but never the app. Same Swift settings as the app target. Every file
+        // is `#if !APPSTORE`, so the App Store build compiles this target to
+        // empty objects; a manifest cannot see that flag, which arrives as
+        // `-Xswiftc -DAPPSTORE`, so the target is always declared.
+        .target(
+            name: "Automation",
+            dependencies: [
+                "Core",
+                "Audio",
+                "SpeechProcessing",
+                "Detection",
+                "ProtocolGen",
+                "Pipeline",
+            ],
+            path: "Sources/Automation",
+            swiftSettings: [
+                .treatAllWarnings(as: .error),
+                typeCheckGate,
+                .enableUpcomingFeature("ExistentialAny"),
+            ]
+        ),
         .executableTarget(
             name: "MeetingTranscriber",
             dependencies: [
@@ -205,6 +228,7 @@ let package = Package(
                 "Detection",
                 "ProtocolGen",
                 "Pipeline",
+                "Automation",
                 .product(name: "WhisperKit", package: "WhisperKit"),
                 .product(name: "FluidAudio", package: "FluidAudio"),
                 .product(name: "AudioTapLib", package: "audiotap"),
@@ -216,7 +240,7 @@ let package = Package(
             // AppIcon.appiconset and turns them into AppIcon.icns with
             // `iconutil -c icns`. Excluding it silences "unhandled file" warnings
             // without changing the runtime bundle.
-            exclude: ["Info.plist", "Assets.xcassets", "Core", "Audio", "SpeechProcessing", "Detection", "ProtocolGen", "Pipeline"],
+            exclude: ["Info.plist", "Assets.xcassets", "Core", "Audio", "SpeechProcessing", "Detection", "ProtocolGen", "Pipeline", "Automation"],
             // Treat any new compiler warning as a build failure so deprecations
             // and concurrency hints are caught at PR time, not on a future
             // dependency bump. Scoped to our targets only — does not propagate
@@ -237,6 +261,7 @@ let package = Package(
                 "Detection",
                 "ProtocolGen",
                 "Pipeline",
+                "Automation",
                 "ViewInspector",
                 .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
             ],

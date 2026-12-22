@@ -3,7 +3,7 @@
 
     // MARK: - Speaker DB action types
 
-    enum SpeakerActionOutcome: String {
+    package enum SpeakerActionOutcome: String {
         case ok
         case noop
         case merged
@@ -25,13 +25,25 @@
     /// `@MainActor`-isolated closures so the struct is `Sendable` (every
     /// invocation happens on MainActor anyway — RPC routing is itself
     /// MainActor-bound — so the isolation doesn't change call-site semantics).
-    struct SpeakerDBActions {
+    package struct SpeakerDBActions {
         let rename: @MainActor (String, String) -> SpeakerActionOutcome
         let delete: @MainActor (String) -> SpeakerActionOutcome
         let merge: @MainActor (String, String) -> SpeakerActionOutcome
         /// Insert a synthetic speaker with a random embedding. Test-only path
         /// — production never calls this.
         let seed: @MainActor (String) -> SpeakerActionOutcome
+
+        package init(
+            rename: @escaping @MainActor (String, String) -> SpeakerActionOutcome,
+            delete: @escaping @MainActor (String) -> SpeakerActionOutcome,
+            merge: @escaping @MainActor (String, String) -> SpeakerActionOutcome,
+            seed: @escaping @MainActor (String) -> SpeakerActionOutcome,
+        ) {
+            self.rename = rename
+            self.delete = delete
+            self.merge = merge
+            self.seed = seed
+        }
 
         static let noop = Self(
             rename: { _, _ in .invalid },

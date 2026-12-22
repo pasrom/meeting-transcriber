@@ -2,6 +2,7 @@
 @testable import Core
 
 #if !APPSTORE
+    @testable import Automation
     @testable import MeetingTranscriber
     import Network
     @testable import Pipeline

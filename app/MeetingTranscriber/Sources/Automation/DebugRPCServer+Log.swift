@@ -5,7 +5,7 @@ import Core
     import OSLog
 
     /// One unified-log entry as `GET /log` returns it.
-    struct RPCLogEntry: Encodable, Sendable {
+    package struct RPCLogEntry: Encodable, Sendable {
         let date: Date
         /// `info`, `notice`, `error`, `fault` or `undefined`; `debug` only
         /// when debug logging was enabled for the process (a logging profile
@@ -101,7 +101,7 @@ import Core
         /// Hands `visit` the entries from `since` on, oldest first, one at a
         /// time, so the caller decides what to keep. The production reader is
         /// `osLogStoreReader`; tests inject their own.
-        typealias LogReader = @Sendable (_ since: Date, _ visit: (RPCLogEntry) -> Void) throws -> Void
+        package typealias LogReader = @Sendable (_ since: Date, _ visit: (RPCLogEntry) -> Void) throws -> Void
 
         /// `GET /log` handler. Debug only and deliberately not under `/v1`:
         /// log lines can carry meeting titles and participant names, so they
