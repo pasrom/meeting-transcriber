@@ -88,7 +88,8 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
     /// manual clock; the first wedges and its deadline passes once it is in.
     private func makeRecoveringSession(
         clock: ManualMainClock,
-        appHasDelivered: @escaping () -> Bool = { true },
+        appHasDelivered: (() -> Bool)? = { true },
+        liveOnlySink: LiveAudioSink? = nil,
     ) -> (AudioCaptureSession, ScriptedSessionFactory, URL, () -> MicCaptureHandler?) {
         let factory = ScriptedSessionFactory()
         let stem = UUID().uuidString
@@ -104,7 +105,7 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
         }
         let makeHandler: (URL?, CaptureEventLog) -> MicCaptureHandler = { outputURL, eventLog in
             let handler = MicCaptureHandler(
-                outputURL: outputURL, sessionFactory: make,
+                outputURL: outputURL, liveSink: liveOnlySink, sessionFactory: make,
                 scheduleOnMain: clock.scheduler, clock: clock.reading,
                 awaitFirstStart: onceWedged, eventLog: eventLog,
             )
@@ -113,7 +114,10 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
             return handler
         }
         let config = AudioCaptureConfiguration(
-            pids: [1], appOutputURL: appURL, micOutputURL: micURL, sampleRate: 48000, channels: 2,
+            pids: [1], appOutputURL: liveOnlySink == nil ? appURL : nil,
+            micOutputURL: liveOnlySink == nil ? micURL : nil, sampleRate: 48000, channels: 2,
+            appLiveSink: liveOnlySink, micLiveSink: liveOnlySink,
+            liveOnlyChannels: liveOnlySink == nil ? [] : [.app, .mic],
         )
         let session = AudioCaptureSession(
             config, appAttemptBody: { nil }, micSessionFactory: nil, micHandlerFactory: makeHandler,
@@ -202,6 +206,72 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
         XCTAssertNil(session.stop().micAudioFileURL)
         XCTAssertEqual(session.captureEvents.events.map(\.detail), [.giveUp])
         XCTAssertFalse(FileManager.default.fileExists(atPath: micURL.path))
+    }
+
+    /// Every recovery attempt creates or finds the track's file and then
+    /// fails, until the retries run out. The result reports no microphone,
+    /// so the file goes with the stop.
+    func testAFailedRecoveryLeavesNoMicrophoneFile() throws {
+        let clock = ManualMainClock()
+        let (session, factory, micURL, handler) = makeRecoveringSession(clock: clock)
+        defer { factory.sessions.forEach { $0.release() } }
+        let failing: @Sendable (ScriptedMicSession) -> Void = { $0.throwsOnInstallTap = true }
+        factory.script(Array(repeating: failing, count: CaptureRestartRetryPolicy.maxAttempts + 1))
+
+        XCTAssertNoThrow(try session.start())
+        let mic = try XCTUnwrap(handler())
+        factory.sessions[0].release()
+        settle(mic)
+        settle(mic)
+        clock.advance(by: 20) { settle(mic) }
+
+        XCTAssertTrue(session.micCaptureGaveUp)
+        XCTAssertTrue(session.micCaptureStartTimedOut, "it never came back, so this is still why")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: micURL.path), "precondition: an attempt created it")
+        XCTAssertNil(session.stop().micAudioFileURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: micURL.path))
+    }
+
+    /// The microphone counts as open while it may recover, so a mute in that
+    /// time is taken and covers the recovered track from its start.
+    func testAMuteWhileTheMicrophoneIsOutCoversTheRecoveredTrack() throws {
+        let clock = ManualMainClock()
+        let (session, factory, _, handler) = makeRecoveringSession(clock: clock)
+        defer { factory.sessions.forEach { $0.release() } }
+
+        XCTAssertNoThrow(try session.start())
+        XCTAssertNotNil(session.setMicMuted(true))
+        let mic = try XCTUnwrap(handler())
+        factory.sessions[0].release()
+        settle(mic)
+        settle(mic)
+        factory.sessions[1].deliver()
+
+        let muted = session.stop().micMuteIntervals
+        XCTAssertEqual(muted.count, 1)
+        XCTAssertEqual(muted.first?.start, 0)
+    }
+
+    /// Live captions alone write no files; the microphone recovers for them
+    /// just the same, next to an app channel that writes none either.
+    func testALiveOnlyMicrophoneRecoversToo() throws {
+        let clock = ManualMainClock()
+        let received = OSAllocatedUnfairLock(initialState: 0)
+        let sink: LiveAudioSink = { _ in received.withLock { $0 += 1 } }
+        let (session, factory, _, handler) = makeRecoveringSession(clock: clock, liveOnlySink: sink)
+        defer { factory.sessions.forEach { $0.release() } }
+
+        XCTAssertNoThrow(try session.start())
+        XCTAssertFalse(session.micCaptureGaveUp)
+        let mic = try XCTUnwrap(handler())
+        factory.sessions[0].release()
+        settle(mic)
+        settle(mic)
+        XCTAssertTrue(mic.isRecording)
+        factory.sessions[1].deliver()
+
+        XCTAssertEqual(received.withLock { $0 }, 1)
+        XCTAssertNil(session.stop().micAudioFileURL)
     }
 
     /// The give-up lands in the recording's event log when it happens, at
