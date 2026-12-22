@@ -70,6 +70,10 @@ final class LiveCaptionEchoSelectionTests: XCTestCase {
         XCTAssertNil(controller.echoReference.end, "reference must stop collecting once echo cancellation is off")
     }
 
+    /// The next piece goes in once the earlier ones have come out, so the queue
+    /// stays as short as in a recording. With all 4 s queued at once, one stall
+    /// of the model makes the canceller pass the rest of the microphone through,
+    /// as it should with more than 1 s waiting.
     func testDefaultFactoryCancelsEchoWithBundledModel() async throws {
         _ = try requireLocalVQEModel()
         let micPipeline = SelectionPipeline()
@@ -82,6 +86,13 @@ final class LiveCaptionEchoSelectionTests: XCTestCase {
             let end = 10 + Double(first + 1600) / 16000
             controller.appSink(buffer(Array(farEnd[first ..< first + 1600]), endingAt: end))
             controller.micSink(buffer(Array(mic[first ..< first + 1600]), endingAt: end))
+            // Not this piece: its last partial hop waits for the next one.
+            let earlierPieces = await micPipeline.expectation(ofSamples: first)
+            let result = await XCTWaiter().fulfillment(of: [earlierPieces], timeout: 60)
+            guard result == .completed else {
+                XCTFail("the first \(Double(first) / 16000) s of microphone audio never came out")
+                return
+            }
         }
         await controller.flush()
 
@@ -221,8 +232,25 @@ private final class SelectionHop: LiveCaptionHopCancelling {
 
 private actor SelectionPipeline: LiveCaptionPipeline {
     private(set) var samples: [Float] = []
+    private var awaited: (count: Int, reached: XCTestExpectation)?
+
     func ingest(_ buffer: LiveAudioBuffer, backlog _: @Sendable () -> TimeInterval) {
         samples.append(contentsOf: buffer.samples)
+        fulfillIfReached()
+    }
+
+    /// Fulfilled as soon as `count` samples have arrived in all.
+    func expectation(ofSamples count: Int) -> XCTestExpectation {
+        let reached = XCTestExpectation(description: "\(count) samples")
+        awaited = (count, reached)
+        fulfillIfReached()
+        return reached
+    }
+
+    private func fulfillIfReached() {
+        guard let awaited, samples.count >= awaited.count else { return }
+        awaited.reached.fulfill()
+        self.awaited = nil
     }
 
     func reset() {
