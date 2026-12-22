@@ -383,6 +383,49 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
         XCTAssertEqual(stored(in: defaults), dragged)
     }
 
+    /// The same jump, but the system has put the panel back by the time the
+    /// mouse-up is handled: nothing is left to undo on screen, and the jump
+    /// must not stay saved.
+    func testAMoveSavedAndRevertedBeforeMouseUpIsUnsaved() async throws {
+        let (controller, defaults) = try makeController()
+        let panel = try showPanel(controller)
+        let dragged = try await optionPressAndDrag(panel, to: CGPoint(x: visible.minX + 120, y: visible.minY + 70))
+
+        let jumped = CGPoint(x: visible.midX - 260, y: visible.minY + 300)
+        panel.setFrameOrigin(jumped)
+        XCTAssertEqual(stored(in: defaults), jumped, "fixture: the move was not taken as the drag's")
+        mouse.pressed = false
+        panel.setFrameOrigin(dragged)
+        try send(.leftMouseUp, to: panel, buttonPressed: false)
+
+        XCTAssertEqual(panel.frame.origin, dragged)
+        XCTAssertEqual(stored(in: defaults), dragged)
+    }
+
+    /// The jump because the screen went away, with no other screen under the
+    /// drop: the panel stays where the system put it, but the drop is what is
+    /// saved, so a later `show()` puts the bar back there once the screen returns.
+    func testAScreenGoneBeforeMouseUpKeepsTheDropSaved() async throws {
+        let (controller, defaults) = try makeController()
+        let panel = try showPanel(controller)
+        let dragged = try await optionPressAndDrag(panel, to: CGPoint(x: visible.minX + 120, y: visible.minY + 70))
+
+        let jumped = CGPoint(x: visible.midX - 260, y: visible.minY + 300)
+        panel.setFrameOrigin(jumped)
+        XCTAssertEqual(stored(in: defaults), jumped, "fixture: the move was not taken as the drag's")
+        let home = screen
+        screen = CaptionScreen(
+            frame: home.frame.offsetBy(dx: 10000, dy: 0), visibleFrame: home.visibleFrame.offsetBy(dx: 10000, dy: 0),
+        )
+        try send(.leftMouseUp, to: panel, buttonPressed: false)
+
+        XCTAssertEqual(panel.frame.origin, jumped)
+        XCTAssertEqual(stored(in: defaults), dragged)
+        screen = home
+        controller.show()
+        XCTAssertEqual(panel.frame.origin, dragged)
+    }
+
     /// A visible frame that shrank between the last dragged event and the
     /// mouse-up (a display change, say) is no system move: the mouse-up
     /// neither moves the bar nor saves anything over the drop.
