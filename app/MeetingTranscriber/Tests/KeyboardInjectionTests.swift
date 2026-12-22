@@ -1,5 +1,6 @@
 #if !APPSTORE
     import AppKit
+    @testable import Automation
     @testable import MeetingTranscriber
     import SwiftUI
     import XCTest

@@ -87,11 +87,10 @@ State writes to `AppPaths.dataDir`; IPC + queue snapshots to `ipcDir`.
 ### Source layout
 
 The app's sources are filed by layer in `app/MeetingTranscriber/Sources/<Layer>/`.
-`Core`, `Audio`, `SpeechProcessing`, `Detection`, `ProtocolGen` and `Pipeline` are
-SwiftPM library targets of their own. The other five depend on `Core`,
-`SpeechProcessing` on `Audio` too, and `Pipeline` on all five before it.
-`Automation` and `App` are still the one executable target, which depends on all
-six, and so does the one test target. The tables below are grouped by topic and
+Every layer but `App` is a SwiftPM library target of its own. The other six depend
+on `Core`, `SpeechProcessing` on `Audio` too, `Pipeline` on all five before it and
+`Automation` on all six. `App` is the executable target, which depends on all
+seven, and so does the one test target. The tables below are grouped by topic and
 name each file without its layer folder;
 `find app/MeetingTranscriber/Sources -name <file>` finds it.
 
@@ -111,35 +110,38 @@ name. A module of our own called `Speech` would shadow it: the app could never
 import Apple's, and neither could a dependency built after ours (swift-custom-dump,
 which swift-snapshot-testing brings along, has a target that does).
 
-Packages are limited the same way: WhisperKit and FluidAudio from SpeechProcessing
-up, AudioTapLib from Audio up, CLocalVQE in Audio and from Automation up, and
-Detection may import AudioTapLib for Core Audio process objects.
+Packages are limited the same way: WhisperKit and FluidAudio in SpeechProcessing,
+Pipeline and App, AudioTapLib in those and in Audio, CLocalVQE in Audio and App.
+Detection may import AudioTapLib for Core Audio process objects; Core, ProtocolGen
+and Automation import none.
 `scripts/ci/layering-check` enforces both in the lint job. It matches names, not
 symbols, so it cannot see a call to a member that an extension in a higher layer
 adds, nor tell which of several overloads a call picks (it fails when any of them
 is in a layer the file may not use). It reads file scope from indentation, so it
 relies on the SwiftFormat layout the same job enforces, and reads each declaration
 from its first line, so it misses one split across lines (keyword and name on
-different lines, say); the script header lists its limits. Type-checking each
-layer together with only the layers below it finds the member calls; the compiler
-enforces them once a layer is its own module.
+different lines, say); the script header lists its limits.
 
-For the six library targets it does: `Core` depends on no other layer, `Audio`
-only on `Core` (and the AudioTapLib and CLocalVQE packages), `SpeechProcessing`
-only on `Core` and `Audio` (and WhisperKit, FluidAudio and AudioTapLib),
-`Detection` only on `Core` (and AudioTapLib), `ProtocolGen` only on `Core` and
-`Pipeline` on those five (and WhisperKit, FluidAudio and AudioTapLib), so a name
-from any other app layer does not resolve there and such a call does not build.
+The compiler enforces the graph, member calls included: `Core` depends on no other
+layer, `Audio` only on `Core` (and the AudioTapLib and CLocalVQE packages),
+`SpeechProcessing` only on `Core` and `Audio` (and WhisperKit, FluidAudio and AudioTapLib),
+`Detection` only on `Core` (and AudioTapLib), `ProtocolGen` only on `Core`,
+`Pipeline` on those five (and WhisperKit, FluidAudio and AudioTapLib) and
+`Automation` on those six. A name from any other app layer does
+not resolve there, so such a call does not build.
 `AppSettings` needs two answers from the engines (`SpeechSettingsSupport`); they
-come in through its `init`. `layering-check` still runs over every layer, these
-six included. It is the only guard for the layers that share the app target and
-for where a file is filed, and it also keeps the six free of package imports they
-may not use: SwiftPM does not reliably reject an import of a package the target
-does not declare. The same goes for an import of another layer's module, which the
-check rejects as well.
+come in through its `init`. `layering-check` still runs over every layer. It is the
+only guard for where a file is filed, and it also keeps the layers free of package
+imports they may not use: SwiftPM does not reliably reject an import of a package
+the target does not declare. The same goes for an import of another layer's module,
+which the check rejects as well.
 
-What another layer uses from one of the six is declared `package`, never `public`:
-one package, no API promise. A new declaration in any of them that a file outside
+`Automation` is a target in the App Store build too, where every file in it is empty
+(`#if !APPSTORE`) and so is the module: the flag comes in through `-Xswiftc`, which
+the manifest cannot see. The app may import it there; there is nothing in it to use.
+
+What another layer uses from one of the seven libraries is declared `package`,
+never `public`: one package, no API promise. A new declaration in any of them that a file outside
 its module names must be `package` (for a type, also the members and the
 initializer that file uses; a memberwise or implicit initializer is internal, so
 it needs an explicit `package init`). So must a `package` type's witness of a
@@ -148,8 +150,8 @@ system one such as `LocalizedError`, and a type that a `package` member's
 signature names. One that only tests use stays internal: the tests reach it
 through `@testable import`. Every file outside the module that names one of its
 declarations imports that module (`import Core`, `import Audio`,
-`import SpeechProcessing`, `import Detection`, `import ProtocolGen`, `import Pipeline`),
-and every test file that does has the `@testable` form.
+`import SpeechProcessing`, `import Detection`, `import ProtocolGen`, `import Pipeline`,
+`import Automation`), and every test file that does has the `@testable` form.
 
 A new file goes in the lowest layer whose code it
 needs. When that would be a layer it may not use, the type it needs usually

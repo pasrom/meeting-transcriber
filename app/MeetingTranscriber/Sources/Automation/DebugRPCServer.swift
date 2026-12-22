@@ -21,10 +21,10 @@ import Core
     ///   defense-in-depth against compromised processes that lack read access
     ///   to the user's data dir.
     @MainActor
-    final class DebugRPCServer {
+    package final class DebugRPCServer {
         nonisolated static let envVar = "MEETINGTRANSCRIBER_DEBUG_RPC"
-        nonisolated static let defaultPort: UInt16 = 9876
-        nonisolated static let tokenFileURL = AppPaths.dataDir.appendingPathComponent(".rpc-token")
+        nonisolated package static let defaultPort: UInt16 = 9876
+        nonisolated package static let tokenFileURL = AppPaths.dataDir.appendingPathComponent(".rpc-token")
         /// Target of every connection's serial callback queue: concurrent, so
         /// one connection never waits for another, and not the main queue, so a
         /// route that holds the main thread does not stop accepted connections
@@ -120,11 +120,11 @@ import Core
         /// that bind to port 0 and need to know where to connect back.
         private(set) var boundPort: UInt16?
 
-        nonisolated static var enabled: Bool {
+        nonisolated package static var enabled: Bool {
             ProcessInfo.processInfo.environment[envVar] == "1"
         }
 
-        init(
+        package init(
             port: UInt16,
             token: String,
             tokenFile: URL? = nil,
@@ -177,7 +177,7 @@ import Core
 
         /// A fresh 32-byte hex token. `RPCServerController` makes one for every
         /// server start, so a token never outlives the server it was made for.
-        nonisolated static func makeToken() -> String {
+        nonisolated package static func makeToken() -> String {
             var bytes = [UInt8](repeating: 0, count: 32)
             // SecRandomCopyBytes returning non-zero means the buffer is
             // unmodified (all zeros), so it must not become the token.
@@ -216,7 +216,7 @@ import Core
 
         /// Start listening. Failures (port in use, etc.) are logged and the
         /// server stays down — the app still functions normally.
-        func start() {
+        package func start() {
             guard listener == nil else { return }
             do {
                 let params = NWParameters.tcp
@@ -301,7 +301,7 @@ import Core
         }
 
         /// Cancel the listener and free the port. Idempotent.
-        func stop() {
+        package func stop() {
             // Sever the handlers before dropping the reference. The handlers only
             // capture `[weak self]` (no self-cycle — see `start()`), but a callback
             // can still be in flight on `.main` after `cancel()`; clearing them

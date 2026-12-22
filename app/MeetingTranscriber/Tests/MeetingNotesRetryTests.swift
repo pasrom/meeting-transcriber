@@ -1,3 +1,4 @@
+@testable import Automation
 @testable import Core
 @testable import MeetingTranscriber
 @testable import Pipeline

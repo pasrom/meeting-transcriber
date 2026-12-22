@@ -1,4 +1,5 @@
 #if !APPSTORE
+    import Automation
     import Foundation
     import Observation
 

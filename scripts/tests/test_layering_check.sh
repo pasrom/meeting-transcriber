@@ -147,6 +147,15 @@ struct Echo {}'
     expect_fail "Pipeline/Echo.swift"
 }
 
+test_automation_imports_no_package() {
+    base_tree
+    put Automation/Events.swift '#if !APPSTORE
+    import AudioTapLib
+    struct Events {}
+#endif'
+    expect_fail "Automation/Events.swift"
+}
+
 test_layer_import_follows_the_graph() {
     base_tree
     put SpeechProcessing/Allowed.swift 'import Audio
@@ -421,6 +430,7 @@ run_test test_file_in_unknown_folder_fails
 run_test test_package_import_fails
 run_test test_speechprocessing_imports_only_its_packages
 run_test test_pipeline_imports_only_its_packages
+run_test test_automation_imports_no_package
 run_test test_layer_import_follows_the_graph
 run_test test_detection_may_import_audiotaplib
 run_test test_indented_if_declaration_is_counted

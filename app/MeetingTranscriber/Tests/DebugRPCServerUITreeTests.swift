@@ -1,4 +1,5 @@
 #if !APPSTORE
+    @testable import Automation
     @testable import MeetingTranscriber
     import XCTest
 

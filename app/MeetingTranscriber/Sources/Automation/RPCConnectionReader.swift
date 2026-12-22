@@ -11,7 +11,7 @@ import Core
 
     /// Connection limits of `DebugRPCServer`. The defaults are the production
     /// values; tests pass smaller ones.
-    struct RPCConnectionLimits {
+    package struct RPCConnectionLimits {
         /// Bytes a refused request may still push before the connection is
         /// closed with them unread. Draining lets the client finish writing and
         /// read the status; closing earlier with unread bytes makes the kernel

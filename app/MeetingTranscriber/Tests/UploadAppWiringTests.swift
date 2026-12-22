@@ -1,6 +1,7 @@
 @testable import Core
 
 #if !APPSTORE
+    @testable import Automation
     @testable import MeetingTranscriber
     @testable import Pipeline
     import XCTest

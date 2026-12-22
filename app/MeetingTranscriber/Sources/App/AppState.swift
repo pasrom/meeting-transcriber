@@ -1,5 +1,6 @@
 import AppKit
 import Audio
+import Automation
 import Core
 import Detection
 import Foundation

@@ -1,6 +1,7 @@
 #if !APPSTORE
     import AppKit
     import Audio
+    import Automation
     import Foundation
     import Pipeline
     import SpeechProcessing
