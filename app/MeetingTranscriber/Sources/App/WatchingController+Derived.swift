@@ -12,6 +12,14 @@ extension WatchingController {
         watchLoop?.state == .recording
     }
 
+    /// Whether a loop Stop Watching let go of may still be mixing a recording it
+    /// has yet to enqueue: `isRecording` is false by then and the queue does not
+    /// know the job. Only without a current loop, whose own watch task counts as
+    /// unfinished work for as long as it watches.
+    var mayStillEnqueueStoppedRecording: Bool {
+        watchLoop == nil && !unfinishedRecordingWork.isEmpty
+    }
+
     /// Whether a manual (app-picker) recording owns the loop, or is on its way
     /// to owning it. Exposed because `toggleWatching` silently refuses in that
     /// state, and a silent refusal is invisible to a remote caller — the

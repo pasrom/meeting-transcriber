@@ -223,6 +223,7 @@ package enum A11yID {
     package static let customVocabularyToggle = "customVocabularyToggle"
     package static let whisperKitModelPicker = "whisperKitModelPicker"
     package static let parakeetModelPicker = "parakeetModelPicker"
+    package static let parakeetModelPending = "parakeetModelPending"
     /// Cohere Transcribe rows in Settings → Transcription (`CohereSettingsRows`).
     package static let cohereModelPicker = "cohereModelPicker"
     package static let cohereLanguagePicker = "cohereLanguagePicker"

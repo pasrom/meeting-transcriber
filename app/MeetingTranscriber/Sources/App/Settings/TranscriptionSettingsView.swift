@@ -143,7 +143,7 @@ struct TranscriptionSettingsView: View {
     @ViewBuilder
     private var parakeetOrCohereRows: some View { // swiftlint:disable:this attributes
         if settings.transcriptionEngine == .parakeet {
-            ParakeetPickers(settings: settings)
+            ParakeetPickers(settings: settings, engine: parakeetEngine)
         } else if settings.transcriptionEngine == .cohere {
             CohereSettingsRows(settings: settings)
         }

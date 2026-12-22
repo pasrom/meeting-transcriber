@@ -217,6 +217,8 @@ final class AppState {
             queue: { [weak self] in self?.pipeline.queue },
             isRecording: { [weak self] in self?.keepsEngineForCaptions == true },
             captionsUseEngine: { [weak self] in self?.liveTranscription.captionsUseEngine == true },
+            isCapturingForCaptions: { [weak self] in self?.capturesForCaptions == true },
+            awaitsRecordingJob: { [weak self] in self?.watching.mayStillEnqueueStoppedRecording == true },
         )
 
         #if !APPSTORE
