@@ -342,26 +342,8 @@ public class MicCaptureHandler: @unchecked Sendable {
         let fileSampleRate = speechSampleRate
         if outputFile == nil, let outputURL, arbiter.withLock({ $0.mayCreateOutputFile }) {
             startSeams.beforeOutputFile()
-            let wavSettings: [String: Any] = [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: fileSampleRate,
-                AVNumberOfChannelsKey: 1,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMIsBigEndianKey: false,
-                AVLinearPCMIsNonInterleaved: false,
-            ]
-            outputFile = try AVAudioFile(forWriting: outputURL, settings: wavSettings)
+            outputFile = try createOutputFile(at: outputURL)
             onOutputFileCreated()
-            // Restrict permissions to owner-only (0600) — audio may contain sensitive meeting content
-            try FileManager.default.setAttributes(
-                [.posixPermissions: 0o600],
-                ofItemAtPath: outputURL.path,
-            )
-            // A fresh file gets a fresh wall-clock anchor, kept at the
-            // capture's start for a track restarted before it delivered
-            // (`+Timeline`). Restarts keep the file and the anchor.
-            resetTimelineAnchorForNewFile(rate: Int(fileSampleRate))
         }
 
         // Locals, captured by value below. Sharing them across sessions loses
