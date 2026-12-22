@@ -98,7 +98,10 @@ class MockRecorder: RecordingProvider {
     var canMuteMic = false
     var isMicMuted = false
 
+    private(set) var setMicMutedCallCount = 0
+
     func setMicMuted(_ muted: Bool) {
+        setMicMutedCallCount += 1
         isMicMuted = muted
     }
 

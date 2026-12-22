@@ -240,6 +240,12 @@
             return (status, control)
         }
 
+        func handleMicMute(_ action: MicMuteAction) -> MicMuteStatusDTO {
+            guard let loop = watching.watchLoop, loop.canMuteMic else { return .unavailable }
+            if case let .set(muted) = action { loop.setMicMuted(muted) }
+            return MicMuteStatusDTO(canMute: true, muted: loop.isMicMuted)
+        }
+
         /// The three per-job speaker-naming seams, bundled for the same reason as
         /// `watchRPCClosures`: `buildDebugRPCServer` is a flat wiring list, and
         /// grouping the closures that belong to one route family keeps it one.

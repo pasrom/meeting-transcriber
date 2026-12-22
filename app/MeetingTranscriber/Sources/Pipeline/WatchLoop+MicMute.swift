@@ -4,9 +4,15 @@ import Foundation
 
 extension WatchLoop {
     package func toggleMicMute() {
-        guard let activeRecorder, canMuteMic else { return }
+        setMicMuted(!isMicMuted)
+    }
 
-        activeRecorder.setMicMuted(!isMicMuted)
+    /// Skip repeated requests so `DualSourceRecorder` does not rewrite
+    /// the mute log every time a client reasserts the same state.
+    package func setMicMuted(_ muted: Bool) {
+        guard let activeRecorder, canMuteMic, muted != isMicMuted else { return }
+
+        activeRecorder.setMicMuted(muted)
         isMicMuted = activeRecorder.isMicMuted
     }
 
