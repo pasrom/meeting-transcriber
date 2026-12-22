@@ -273,6 +273,8 @@ final class MicProbeDeadlineTests: XCTestCase {
         await waitFor(discarded.values == [1], timeout: regressionCeiling)
         XCTAssertEqual(entered.values, [1], "the refused bring-up was never enqueued")
 
+        // The lane reopens just after the discard returns, not inside it.
+        await waitFor(!lane.isWedged, timeout: regressionCeiling)
         let reopened = await PermissionHealthCheck.awaitBringUp(
             deadline: 2.0,
             on: lane,
