@@ -157,13 +157,17 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         Thread.sleep(forTimeInterval: wait)
         letTheFirstStartComeBack(handler, factory)
         XCTAssertTrue(handler.isRecording)
-        factory.sessions[1].deliver()
+        let presented = mach_absolute_time()
+        factory.sessions[1].deliver(hostTime: presented)
         handler.stop()
 
         XCTAssertEqual(handler.firstFrameTime, handler.captureStartTicks, "the track's reported start is the capture's start")
         let file = try AVAudioFile(forReading: url)
         let seconds = Double(file.length) / file.processingFormat.sampleRate
-        XCTAssertGreaterThanOrEqual(seconds, wait, "the wait must be in the file as silence")
+        let waited = machTicksToSeconds(presented) - machTicksToSeconds(handler.captureStartTicks)
+        XCTAssertGreaterThanOrEqual(waited, wait, "precondition")
+        let buffer = 480.0 / 48000
+        XCTAssertEqual(seconds, waited + buffer, accuracy: buffer, "the wait, once, and the buffer after it")
     }
 
     /// One that never comes back stays given up, and says so once its window
