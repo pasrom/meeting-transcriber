@@ -35,7 +35,10 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
 
     /// A handler whose first session wedges and whose deadline passes once it
     /// is inside the wedging call.
-    private func makeHandler(clock: ManualMainClock) -> (MicCaptureHandler, ScriptedSessionFactory, URL) {
+    private func makeHandler(
+        clock: ManualMainClock,
+        reading: (@Sendable () -> TimeInterval)? = nil,
+    ) -> (MicCaptureHandler, ScriptedSessionFactory, URL) {
         let factory = ScriptedSessionFactory()
         factories.append(factory)
         let url = FileManager.default.temporaryDirectory
@@ -49,7 +52,7 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         }
         let handler = MicCaptureHandler(
             outputURL: url, sessionFactory: make,
-            scheduleOnMain: clock.scheduler, clock: clock.reading,
+            scheduleOnMain: clock.scheduler, clock: reading ?? clock.reading,
             awaitFirstStart: onceWedged,
         )
         factory.sessions[0].shouldWedge = true
@@ -176,6 +179,69 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
 
         XCTAssertEqual(factory.sessions.count, 1, "a stopped recording opens no microphone")
         XCTAssertEqual(clock.pendingCount, 0, "the gate's poll ends with the stop")
+    }
+
+    /// A gate that never opens, an app tap that never delivers: the wait
+    /// ends in a give-up, once, and a gate that opens later opens nothing.
+    func testARecoveryWhoseGateNeverOpensIsGivenUp() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, _) = makeHandler(clock: clock)
+        let open = OSAllocatedUnfairLock(initialState: false)
+        handler.firstStartRecovery.mayLaunch = { open.withLock { $0 } }
+        var gaveUp = 0
+        handler.onGiveUp = { gaveUp += 1 }
+
+        XCTAssertThrowsError(try handler.start())
+        letTheFirstStartComeBack(handler, factory)
+        clock.advance(by: MicCaptureHandler.recoveryGateTimeout - MicCaptureHandler.recoveryGatePollInterval)
+        XCTAssertEqual(gaveUp, 0, "the app track may still deliver")
+        clock.advance(by: 2 * MicCaptureHandler.recoveryGatePollInterval)
+        XCTAssertEqual(gaveUp, 1, "a wait without a bound would never report the microphone lost")
+        XCTAssertFalse(handler.firstStartMayRecover)
+        XCTAssertEqual(handler.eventLog.snapshot().events.map(\.detail), [.giveUp])
+
+        open.withLock { $0 = true }
+        clock.advance(by: 60)
+        settle(handler)
+        XCTAssertEqual(factory.sessions.count, 1, "given up for good")
+        XCTAssertEqual(clock.pendingCount, 0, "the poll ends with the give-up")
+        XCTAssertEqual(gaveUp, 1)
+        handler.stop()
+    }
+
+    /// A main queue held up past the bound, by a slow tap start say, finds
+    /// both the bound passed and the gate open: the microphone is wanted, so
+    /// the open gate wins.
+    func testAGateThatOpenedWhileTheMainQueueWasHeldUpStillRecovers() throws {
+        let held = OSAllocatedUnfairLock<TimeInterval>(initialState: 0)
+        let clock = ManualMainClock()
+        let reading: @Sendable () -> TimeInterval = { clock.now + held.withLock { $0 } }
+        let (handler, factory, _) = makeHandler(clock: clock, reading: reading)
+        let open = OSAllocatedUnfairLock(initialState: false)
+        handler.firstStartRecovery.mayLaunch = { open.withLock { $0 } }
+        var gaveUp = 0
+        handler.onGiveUp = { gaveUp += 1 }
+
+        XCTAssertThrowsError(try handler.start())
+        letTheFirstStartComeBack(handler, factory)
+        open.withLock { $0 = true }
+        held.withLock { $0 = MicCaptureHandler.recoveryGateTimeout + 1 }
+        clock.advance(by: MicCaptureHandler.recoveryGatePollInterval)
+        settle(handler)
+
+        XCTAssertTrue(handler.isRecording)
+        XCTAssertEqual(gaveUp, 0)
+        handler.stop()
+    }
+
+    /// The recovered track begins at the capture's start and the app track
+    /// at its own first buffer. The recorder aligns the two for up to 30 s
+    /// (`AudioMixer.maxMicDelay` in the app, not readable from here), so the
+    /// longest wait that still recovers has to stay under it.
+    func testTheLongestWaitStaysWithinWhatTheRecorderAligns() {
+        let longest = RestartArbiter.attemptTimeout + MicCaptureHandler.firstStartReportGrace
+            + MicCaptureHandler.firstStartLateReturnWindow + MicCaptureHandler.recoveryGateTimeout
+        XCTAssertLessThan(longest, 30)
     }
 
     /// The bound: a recovery that misses its own deadline gives the

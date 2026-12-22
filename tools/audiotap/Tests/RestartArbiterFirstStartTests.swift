@@ -100,6 +100,31 @@ final class RestartArbiterFirstStartTests: XCTestCase {
         XCTAssertEqual(arbiter.phase, .gaveUp)
     }
 
+    /// The recovery's wait for the app track ran out: given up for good, and
+    /// an app track that delivers after that launches nothing.
+    func testARecoveryThatWaitedItsWholeBoundGivesUp() {
+        var arbiter = RestartArbiter()
+        _ = arbiter.handle(.firstStartRequested)
+        XCTAssertEqual(arbiter.handle(.recoveryWaitElapsed), .ignore, "only a pending recovery waits")
+        _ = arbiter.handle(.attemptTimedOut(generation: 1))
+        _ = arbiter.handle(.attemptReturned(generation: 1, succeeded: true))
+        XCTAssertEqual(arbiter.handle(.recoveryWaitElapsed), .giveUp)
+        XCTAssertEqual(arbiter.phase, .gaveUp)
+        XCTAssertFalse(arbiter.mayCreateOutputFile)
+        XCTAssertEqual(arbiter.handle(.recoveryDue), .ignore)
+    }
+
+    /// Once launched, the recovery is an attempt under its own deadline.
+    func testAWaitThatEndsAfterTheRecoveryLaunchedIsIgnored() {
+        var arbiter = RestartArbiter()
+        _ = arbiter.handle(.firstStartRequested)
+        _ = arbiter.handle(.attemptTimedOut(generation: 1))
+        _ = arbiter.handle(.attemptReturned(generation: 1, succeeded: true))
+        _ = arbiter.handle(.recoveryDue)
+        XCTAssertEqual(arbiter.handle(.recoveryWaitElapsed), .ignore)
+        XCTAssertEqual(arbiter.phase, .attemptInFlight(generation: 2))
+    }
+
     /// A stop while the recovery waits has no engine to release.
     func testAStopBeforeTheRecoveryLaunchesHasNothingToRelease() {
         var arbiter = RestartArbiter()
