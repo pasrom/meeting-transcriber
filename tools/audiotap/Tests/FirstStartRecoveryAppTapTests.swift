@@ -297,4 +297,21 @@ final class FirstStartRecoveryAppTapTests: XCTestCase {
         XCTAssertEqual(rig.session.stop().micAudioFileURL, rig.micURL)
         XCTAssertGreaterThan(try AVAudioFile(forReading: rig.micURL).length, 0)
     }
+
+    /// The recovered track begins at the capture's start and the app track at
+    /// its first buffer, so the delay is negative and exactly that long.
+    func testTheRecoveredTracksDelayRunsFromTheCapturesStartToTheAppsFirstBuffer() throws {
+        let (rig, app, mic) = try makeStartedRig()
+        Thread.sleep(forTimeInterval: 0.3)
+        deliver(0, of: rig, to: app)
+        rig.microphones.sessions[0].release()
+        settle(mic)
+        settle(mic)
+        try XCTUnwrap(rig.microphones.sessions.last).deliver()
+
+        let expected = machTicksToSeconds(mic.captureStartTicks) - machTicksToSeconds(app.appFirstFrameTime)
+        let result = rig.session.stop()
+        XCTAssertLessThanOrEqual(expected, -0.3, "precondition: the microphone's track begins first")
+        XCTAssertEqual(result.micDelay, expected, accuracy: 0.001)
+    }
 }
