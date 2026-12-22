@@ -17,16 +17,7 @@ final class ParakeetRescoredTokensTests: XCTestCase {
             Self.timing(" It", 1.5, 1.7),
             Self.timing(" works.", 1.7, 2.0),
         ]
-        let engine = ParakeetEngine()
-        engine.installTranscriptionForTesting(
-            file: { _ in
-                ASRResult(
-                    text: "We use Zantrivox. It works.", confidence: 1, duration: 2,
-                    processingTime: 0.01, tokenTimings: timings,
-                )
-            },
-            samples: { _ in ASRResult(text: "", confidence: 1, duration: 0, processingTime: 0) },
-        )
+        let engine = Self.engine(decoding: "We use Zantrivox. It works.", timings)
         var rescoredTimings: [TokenTiming] = []
         engine.installVocabularyRescoringForTesting { _, timings in
             rescoredTimings = timings
@@ -41,6 +32,32 @@ final class ParakeetRescoredTokensTests: XCTestCase {
         XCTAssertEqual(segments.map(\.text), ["We use Zentrivox.", "It works."])
         XCTAssertEqual(segments.map(\.start), [0.0, 1.5])
         XCTAssertEqual(segments.map(\.end), [1.0, 2.0])
+    }
+
+    func testReplacementOfTwoWordsReachesTheSegments() async throws {
+        let engine = Self.engine(decoding: "Record with Speak Mac. It works.", [
+            Self.timing(" Re", 0.0, 0.2),
+            Self.timing("cord", 0.2, 0.4),
+            Self.timing(" with", 0.4, 0.6),
+            Self.timing(" Speak", 0.6, 0.8),
+            Self.timing(" Mac", 0.8, 1.0),
+            Self.timing(".", 1.0, 1.1),
+            Self.timing(" It", 1.5, 1.7),
+            Self.timing(" works", 1.7, 2.0),
+            Self.timing(".", 2.0, 2.1),
+        ])
+        engine.installVocabularyRescoringForTesting { _, _ in
+            // FluidAudio counts a separate "." token to the word before it.
+            try ("Record with Speakmac. It works.", [
+                Self.rescoringResult("Speak Mac.", "Speakmac", wordRange: 2 ..< 4, tokenRange: 3 ..< 6),
+            ])
+        }
+
+        let segments = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/input.wav"))
+
+        XCTAssertEqual(segments.map(\.text), ["Record with Speakmac.", "It works."])
+        XCTAssertEqual(segments.map(\.start), [0.0, 1.5])
+        XCTAssertEqual(segments.map(\.end), [1.1, 2.1])
     }
 
     // MARK: - FluidAudio results
@@ -118,6 +135,17 @@ final class ParakeetRescoredTokensTests: XCTestCase {
         XCTAssertEqual(ParakeetRescoredTokens.renderedToken(term: "Acme Inc.", replacing: " acme ink."), " Acme Inc.")
         XCTAssertEqual(ParakeetRescoredTokens.renderedToken(term: "Speakmac", replacing: " Speak Mac?"), " Speakmac?")
         XCTAssertEqual(ParakeetRescoredTokens.renderedToken(term: "Zentrivox", replacing: " ..."), " Zentrivox")
+    }
+
+    private static func engine(decoding text: String, _ timings: [TokenTiming]) -> ParakeetEngine {
+        let engine = ParakeetEngine()
+        engine.installTranscriptionForTesting(
+            file: { _ in
+                ASRResult(text: text, confidence: 1, duration: 2, processingTime: 0.01, tokenTimings: timings)
+            },
+            samples: { _ in ASRResult(text: "", confidence: 1, duration: 0, processingTime: 0) },
+        )
+        return engine
     }
 
     /// A result as FluidAudio encodes it; the type has no public initialiser.
