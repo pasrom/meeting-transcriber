@@ -234,7 +234,7 @@ belongs lower, or the part that needs it belongs higher.
 | `LoginItemController.swift` | Launch at login via `SMAppService.mainApp`, behind `LoginItemRegistering` so tests use a fake; the status is read from macOS and never stored in `AppSettings` |
 | `UpdateChecker.swift` | Checks GitHub releases for newer versions, drives the menu bar update badge |
 | `UpdateInstallRoute.swift` | Routes an available update to the right install path: a Homebrew-managed cask vs. a manually dragged `.app` |
-| `Settings/ParakeetPickers.swift` | Parakeet rows of Settings → Transcription (model and language), shown while Parakeet is the engine |
+| `Settings/ParakeetPickers.swift` | Parakeet rows of Settings → Transcription (model, whether a switch still waits, and language), shown while Parakeet is the engine |
 | `Settings/PickerLanguages.swift` | Language picker entries for the WhisperKit, Parakeet and Cohere language selectors |
 | `LiveCaptionsState.swift` | `@Observable` live-captions state (per-channel hypotheses + finalised utterances) |
 | `LiveCaptionChannel.swift` | Which capture source a caption came from; the raw values are the `/state` wire format |

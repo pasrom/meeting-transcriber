@@ -172,6 +172,24 @@ final class ParakeetModelSettingTests: XCTestCase {
         XCTAssertEqual(engines.parakeetEngine.modelVersion, .v3)
     }
 
+    /// A switch can still wait when another engine is picked. Handed on only with
+    /// Parakeet, it would miss a return to Parakeet during a job, which would
+    /// load, or download, v3 while Settings says Ultra. Set after `init`, which
+    /// seeds a stored choice by itself.
+    func testTheChoiceReachesTheEngineWhileAnotherEngineIsSelected() async throws {
+        for engine in TranscriptionEngineSetting.allCases {
+            let settings = try makeIsolatedSettings()
+            settings.transcriptionEngine = engine
+            let engines = EngineController(settings: settings)
+            XCTAssertEqual(engines.parakeetEngine.modelVersion, .v3)
+
+            settings.parakeetModel = .ultra
+
+            await waitFor(engines.parakeetEngine.modelVersion == .ultra)
+            XCTAssertEqual(engines.parakeetEngine.modelVersion, .ultra, engine.rawValue)
+        }
+    }
+
     // MARK: - Settings picker
 
     private func modelPicker(_ settings: AppSettings) throws -> InspectableView<ViewType.Picker> {
@@ -188,6 +206,20 @@ final class ParakeetModelSettingTests: XCTestCase {
         try modelPicker(settings).select(value: ParakeetModelSetting.ultra)
 
         XCTAssertEqual(settings.parakeetModel, .ultra)
+    }
+
+    func testAWaitingSwitchIsShownUntilTheEngineHasTakenIt() throws {
+        let settings = AppSettings(defaults: defaults)
+        settings.transcriptionEngine = .parakeet
+        settings.parakeetModel = .ultra
+        let engine = ParakeetEngine()
+        let view = TranscriptionSettingsView(settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: engine)
+        let note = { try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.parakeetModelPending).text().string() }
+
+        XCTAssertTrue(try note().contains("Parakeet TDT v3 stays in use"))
+
+        engine.applyModelVersion(.ultra)
+        XCTAssertThrowsError(try note())
     }
 
     /// `select(value:)` does not check the value is offered, so the entries are pinned.

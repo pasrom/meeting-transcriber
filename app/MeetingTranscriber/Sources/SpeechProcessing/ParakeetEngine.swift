@@ -59,16 +59,17 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     }
 
     /// Which checkpoint loads, downloads and is looked for on disk. Follows
-    /// `AppSettings.parakeetModel` through `applyModelVersion(_:)`.
-    package var modelVersion: ParakeetModelSetting {
-        checkpoint.current
-    }
-
-    private var checkpoint = ParakeetCheckpointSwitch()
+    /// `AppSettings.parakeetModel` through `applyModelVersion(_:)`. Observed, unlike
+    /// `checkpoint`, whose decode count changes with every caption chunk.
+    package private(set) var modelVersion = ParakeetModelSetting.v3
+    @ObservationIgnored private var checkpoint = ParakeetCheckpointSwitch()
 
     private var asrManager: AsrManager?
     private let modelLoad = SingleFlight<Int>()
     private var modelGeneration = 0
+    /// The generation of the latest checkpoint switch. A load released by a switch
+    /// moves on to the new checkpoint; one released for any other reason gives up.
+    private var switchGeneration: Int?
     /// The checkpoint `downloadModelIfMissing` is fetching files for; there is no
     /// model to release then. Nil when no launch download runs.
     private var launchDownloadVersion: ParakeetModelSetting?
@@ -128,16 +129,23 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     }
 
     private func loadModel(untilCancelled: Bool) async throws {
-        let generation = modelGeneration
+        var generation = modelGeneration
         while true {
             let attempt = if untilCancelled {
-                try await modelLoad.runUnlessCancelled { [self] in await performLoad(generation: generation) }
+                try await modelLoad.runUnlessCancelled { [self, generation] in await performLoad(generation: generation) }
             } else {
-                await modelLoad.run { [self] in await performLoad(generation: generation) }
+                await modelLoad.run { [self, generation] in await performLoad(generation: generation) }
             }
-            guard generation == modelGeneration, attempt != generation else { return }
-            // A new caller joined a load invalidated by an earlier release.
-            // The old caller returns; this one still needs its own model.
+            if generation != modelGeneration {
+                // A plain release: this caller gives up its load. A checkpoint
+                // switch: it still wants a model, now the other one.
+                guard modelGeneration == switchGeneration else { return }
+                generation = modelGeneration
+            } else if attempt == generation {
+                return
+            }
+            // Otherwise this caller joined a load invalidated by an earlier
+            // release. The old caller returns; this one still needs its own model.
         }
     }
 
@@ -153,6 +161,8 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
                 modelVersion.asrVersion,
                 { [weak self] in self?.reportDownloadProgress($0, generation: generation) },
                 { [self] in
+                    // Released meanwhile: a switch must not take this for a wanted load.
+                    guard generation == modelGeneration else { return }
                     modelState = .loading
                     downloadProgress = 1
                 },
@@ -186,7 +196,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
 
     package func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment] {
         checkpoint.beginDecode()
-        defer { if checkpoint.endDecode() { releaseOtherCheckpoint() } }
+        defer { if checkpoint.endDecode() { adoptCheckpoint() } }
         try await ensureModel()
         await ensureVocabularyConfiguration()
 
@@ -218,7 +228,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     /// can be stateless across VAD segments.
     package func transcribeSamples(_ samples: [Float]) async throws -> String {
         checkpoint.beginDecode()
-        defer { if checkpoint.endDecode() { releaseOtherCheckpoint() } }
+        defer { if checkpoint.endDecode() { adoptCheckpoint() } }
         try await ensureModel()
         let result = try await decodeSamples(samples)
         return result.text.trimmingCharacters(in: .whitespaces)
@@ -534,13 +544,16 @@ extension ParakeetEngine {
 extension ParakeetEngine {
     /// Unchanged → no-op. A switch waits for running decodes (`ParakeetCheckpointSwitch`),
     /// then releases the other checkpoint's model or preload; its files stay in FluidAudio's cache.
+    /// `EngineController` decides when to call it, so whole jobs stay on one checkpoint.
     package func applyModelVersion(_ version: ParakeetModelSetting) {
-        if checkpoint.request(version) { releaseOtherCheckpoint() }
+        if checkpoint.request(version) { adoptCheckpoint() }
     }
 
-    private func releaseOtherCheckpoint() {
+    private func adoptCheckpoint() {
+        modelVersion = checkpoint.current
         guard asrManager != nil || modelState != .unloaded else { return }
         releaseModel()
+        switchGeneration = modelGeneration
     }
 }
 

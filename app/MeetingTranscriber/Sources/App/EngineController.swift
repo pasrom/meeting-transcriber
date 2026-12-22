@@ -38,6 +38,10 @@ final class EngineController {
     private var queueProvider: () -> PipelineQueue? = { nil }
     private var isRecording: () -> Bool = { false }
     private var captionsUseEngine: () -> Bool = { false }
+    private var isCapturingForCaptions: () -> Bool = { false }
+    private var awaitsRecordingJob: () -> Bool = { false }
+    /// The Parakeet checkpoint `applyParakeetModel()` last saw in use.
+    private var seenParakeetModel: ParakeetModelSetting
     private var previousLifetimeState: LifetimeState?
     private var pendingIdlePreferenceChange = false
     private var pendingInactiveRelease = false
@@ -49,6 +53,12 @@ final class EngineController {
         let engine: TranscriptionEngineSetting
         let busy: Bool
         let captionsUseEngine: Bool
+        /// Standalone captions decode on the engine now. Not part of `busy`:
+        /// they queue no job, so they hold no other engine and no drain.
+        let captionsDecoding: Bool
+        /// A stopped recording is still being mixed and has no job yet. Not part
+        /// of `busy` either, whose end unloads the model.
+        let awaitsRecordingJob: Bool
         let drainID: UUID?
         // Keep the previous queue until the next observation turn: a rebuild
         // must not hide a drain that occurred just before the replacement.
@@ -62,6 +72,8 @@ final class EngineController {
             engine: settings.transcriptionEngine,
             busy: isRecording() || Self.hasWork(queue),
             captionsUseEngine: captionsUseEngine(),
+            captionsDecoding: captionsUseEngine() && isCapturingForCaptions(),
+            awaitsRecordingJob: awaitsRecordingJob(),
             drainID: Self.lastDrainID(of: queue),
             queue: queue,
         )
@@ -119,6 +131,7 @@ final class EngineController {
     init(settings: AppSettings, warmupQueue: ModelWarmupQueue = ModelWarmupQueue()) {
         self.settings = settings
         self.warmupQueue = warmupQueue
+        self.seenParakeetModel = settings.parakeetModel
         self.whisperKit = Self.makeWhisperKit()
         self.parakeetEngine = Self.makeParakeet()
         self.cohereEngine = Self.makeCohere()
@@ -126,7 +139,9 @@ final class EngineController {
 
         // Bring engines in line with the current settings up front so the first
         // transcription doesn't run against stale defaults, then start observing
-        // for runtime changes.
+        // for runtime changes. The stored checkpoint is seeded, or the first sync
+        // would take it for a switch and load it for captions beside their warm-up.
+        parakeetEngine.applyModelVersion(settings.parakeetModel)
         syncEngineSettings()
         observeEngineSettings()
     }
@@ -211,6 +226,7 @@ final class EngineController {
     /// watchers (`applyModelVariant` self-guards the same way).
     func syncEngineSettings() {
         defer { updateModelLifetime() }
+        applyParakeetModel()
         switch settings.transcriptionEngine {
         case .whisperKit:
             let model = settings.whisperKitModelSelection
@@ -227,7 +243,6 @@ final class EngineController {
             }
 
         case .parakeet:
-            parakeetEngine.applyModelVersion(settings.parakeetModel)
             let vocabularyOn = settings.customVocabularyEnabled
             let nextVocab = vocabularyOn ? settings.customVocabularyPath : ""
             if parakeetEngine.customVocabularyPath != nextVocab { parakeetEngine.customVocabularyPath = nextVocab }
@@ -245,14 +260,47 @@ final class EngineController {
         }
     }
 
+    /// Hand the Parakeet checkpoint on only while nothing uses the engine. A
+    /// two-track job decodes twice and captions decode once per chunk, so a
+    /// switch between two decodes would mix checkpoints in one transcript, and a
+    /// failed download of the new one would fail the job with a finished track
+    /// thrown away. The observer runs this again once the work has ended.
+    ///
+    /// Runs whichever engine is selected, so Parakeet already has the choice
+    /// when a switch to it lands during a job.
+    private func applyParakeetModel() {
+        let state = lifetimeState
+        if !state.busy, !state.captionsDecoding, !state.awaitsRecordingJob {
+            parakeetEngine.applyModelVersion(settings.parakeetModel)
+        }
+        // Compared with the last run: the engine takes a switch later when a
+        // decode of its own is under way, and the observer reports that too.
+        guard parakeetEngine.modelVersion != seenParakeetModel else { return }
+        seenParakeetModel = parakeetEngine.modelVersion
+        // The switch released the model the captions were warmed up with. Load
+        // the new one now, or the next recording's first caption would download it.
+        Task { [weak self] in await self?.reloadParakeetForCaptions() }
+    }
+
+    private func reloadParakeetForCaptions() async {
+        await warmupQueue.run("ASR preload") { [self] in
+            guard settings.transcriptionEngine == .parakeet, captionsUseEngine(), parakeetEngine.modelState != .loaded else { return }
+            await parakeetEngine.loadModel()
+        }
+    }
+
     func activateModelLifetime(
         queue: @escaping () -> PipelineQueue?,
         isRecording: @escaping () -> Bool,
         captionsUseEngine: @escaping () -> Bool = { false },
+        isCapturingForCaptions: @escaping () -> Bool = { false },
+        awaitsRecordingJob: @escaping () -> Bool = { false },
     ) {
         queueProvider = queue
         self.isRecording = isRecording
         self.captionsUseEngine = captionsUseEngine
+        self.isCapturingForCaptions = isCapturingForCaptions
+        self.awaitsRecordingJob = awaitsRecordingJob
         syncEngineSettings()
         observeEngineSettings()
     }
@@ -318,6 +366,7 @@ final class EngineController {
             _ = settings.customVocabularyEnabled
             _ = settings.parakeetLanguage
             _ = settings.parakeetModel
+            _ = parakeetEngine.modelVersion
             _ = settings.cohereModel
             _ = settings.cohereLanguage
         } onChange: { [weak self] in

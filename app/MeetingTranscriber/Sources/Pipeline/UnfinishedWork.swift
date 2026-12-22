@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// Tasks a quit has to wait for, each removing itself when it ends: a watch
 /// task, which goes on after `WatchLoop.stop()` cancels it to finish the
@@ -7,8 +8,9 @@ import Foundation
 ///
 /// `WatchingController` hands one to every loop it builds, so a loop it has
 /// already let go of (Stop Watching in the middle of a meeting) is still
-/// waited for by a quit.
+/// waited for by a quit. Observable, so an engine change can wait for the same.
 @MainActor
+@Observable
 package final class UnfinishedWork {
     private var tasks: [UUID: Task<Void, Never>] = [:]
 
