@@ -4,6 +4,7 @@ import AVFoundation
 @testable import Core
 @testable import MeetingTranscriber
 @testable import SpeechProcessing
+import ViewInspector
 import XCTest
 
 /// The warm-up state `LiveTranscriptionCoordinator` reports, and the cancel that
@@ -127,6 +128,26 @@ final class LiveCaptionsWarmupTests: XCTestCase {
         await waitFor(!coordinator.warmup.isPreparing, timeout: .seconds(5))
 
         XCTAssertEqual(coordinator.warmup, .failed(error.localizedDescription))
+    }
+
+    /// The app's own error reads as a sentence in the Captions settings, not as
+    /// the system's "The operation couldn't be completed" with a type name.
+    func testAMissingLanguagePromptIsExplainedInTheCaptionsSettings() async throws {
+        let coordinator = makeCoordinator(
+            engineSupportsLive: false, engineLanguage: "de",
+            streamingLoadError: NemotronAsrManager.LanguageError.missingPrompt("de"),
+        )
+
+        coordinator.beginPrewarm { WarmupTestNonStreamingEngine() }
+        await waitFor(!coordinator.warmup.isPreparing, timeout: .seconds(5))
+
+        let line = try CaptionWarmupStatus(warmup: coordinator.warmup).inspect()
+            .find(viewWithAccessibilityIdentifier: A11yID.liveCaptionsWarmupStatus).text().string()
+        XCTAssertEqual(
+            line,
+            "Live captions unavailable: The live caption model does not support German. "
+                + "Choose another language in Settings → Transcription.\nTurn live captions off and on to retry.",
+        )
     }
 
     /// A streaming session runs on its own models; the engine's state does not count.

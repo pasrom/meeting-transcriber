@@ -193,6 +193,17 @@ final class LiveSpeakerMatcherTests: XCTestCase {
         XCTAssertEqual(loads.embeddingUnits, [], "cache miss must not take the embedding-only path")
     }
 
+    /// A failed load costs the captions only their speaker names, so its reason
+    /// goes to the log, through `localizedDescription` like any other error's.
+    func testLoadErrorsSayWhatHappened() {
+        let messages = [LiveSpeakerMatcherError.modelLoadFailed, .modelShapeUnavailable]
+            .map { ($0 as any Error).localizedDescription }
+        XCTAssertEqual(messages, [
+            "Speaker model for live captions could not be loaded",
+            "Speaker model for live captions has an unexpected output format",
+        ])
+    }
+
     /// Pre-warm errors must not propagate — the controller relies on
     /// `match` returning nil on any model-load failure so a transient
     /// network blip during the WeSpeaker download doesn't break captions.
