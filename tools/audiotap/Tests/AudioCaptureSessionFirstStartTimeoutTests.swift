@@ -147,6 +147,9 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
         let result = session.stop()
         XCTAssertEqual(result.micAudioFileURL, micURL)
         XCTAssertEqual(mic.firstFrameTime, mic.captureStartTicks, "the track starts at the capture's start")
+        let events = session.captureEvents.events.map(\.detail)
+        XCTAssertEqual(Array(events.prefix(2)), [.restart(.firstStartRecovery), .engineStart(sampleRate: 48000)])
+        XCTAssertFalse(events.contains(.giveUp))
     }
 
     /// It never comes back: given up once the window has passed, and no track.

@@ -24,7 +24,7 @@
             /// `restart` only: defaultInputChange, configurationChange,
             /// progressDeadlineRebuild, revival, retry, outputDeviceChange,
             /// silentTrackWatchdogRebuild, deliveryRateChange,
-            /// deliveryMovedEngine, deliveryFallback.
+            /// deliveryMovedEngine, deliveryFallback, firstStartRecovery.
             private(set) var reason: String?
             /// `pinnedDeviceUnavailable` only: absent, refused, notAdopted.
             private(set) var pinFailure: String?

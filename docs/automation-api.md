@@ -1081,7 +1081,9 @@ the other keys its kind has; a key that does not apply is omitted, never
   (its last rebuild before the bound, brought up on the system default for
   this once; a `retry` after it, if the default does not come up, goes back
   to the configured microphone). A delivery rebuild is recorded only when
-  its restart was actually launched.
+  its restart was actually launched. `firstStartRecovery` is the microphone's
+  new attempt after a first start that missed its deadline and then came back
+  (issue #1092); no `engineStart` comes before it.
 - `deviceBefore`, `deviceAfter`: tokens, not device identifiers. Equal tokens
   within one recording mean the same device; across recordings they mean
   nothing, and a token cannot be turned back into a device (an HMAC under a key

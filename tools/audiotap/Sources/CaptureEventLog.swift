@@ -37,6 +37,9 @@ public enum CaptureRestartReason: String, Sendable {
     /// The delivery watch's last rebuild before its bound, brought up on the
     /// system default input for this once (microphone, issue #1107).
     case deliveryFallback
+    /// The first start missed its deadline and then came back, so the
+    /// microphone is started on a fresh engine (issue #1092).
+    case firstStartRecovery
 }
 
 /// Why a configured microphone is not the one the recording is on.
