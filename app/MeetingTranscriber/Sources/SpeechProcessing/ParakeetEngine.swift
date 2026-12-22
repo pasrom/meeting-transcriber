@@ -255,17 +255,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
 
         let pass = ParakeetRescoredTokens.Pass(output)
         logger.info("Parakeet: vocabulary rescoring \(pass.logSummary, privacy: .public)")
-        // The rescorer rewrites the text only. The segments are built from the
-        // token timings, so the replaced words are written into them too.
-        return ASRResult(
-            text: pass.text,
-            confidence: result.confidence,
-            duration: result.duration,
-            processingTime: result.processingTime,
-            tokenTimings: ParakeetRescoredTokens.applying(pass.replacements, to: timings),
-            ctcDetectedTerms: pass.detectedTerms.isEmpty ? nil : pass.detectedTerms,
-            ctcAppliedTerms: pass.appliedTerms.isEmpty ? nil : pass.appliedTerms,
-        )
+        return pass.rewriting(result, timings: timings)
     }
 
     // MARK: - Custom Vocabulary
