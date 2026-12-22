@@ -102,7 +102,7 @@ extension MicCaptureHandler {
         }
         bridgeGate.lock.withLock { recordBridgedPadding(closing: false) }
         if Self.shouldLogGapFill(frames: total, sampleRate: Double(timelineAnchor.rate)) {
-            logger.info("Mic: bridged \(total) silent frames of the stall to keep the track aligned to wall-clock")
+            logger.info("Mic: bridged \(total) silent frames of missed time to keep the track aligned to wall-clock")
         }
     }
 

@@ -148,7 +148,8 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
         XCTAssertEqual(result.micAudioFileURL, micURL)
         XCTAssertEqual(mic.firstFrameTime, mic.captureStartTicks, "the track starts at the capture's start")
         let events = session.captureEvents.events.map(\.detail)
-        XCTAssertEqual(Array(events.prefix(2)), [.restart(.firstStartRecovery), .engineStart(sampleRate: 48000)])
+        let decisions = events.filter { if case .silencePadding = $0 { false } else { true } }
+        XCTAssertEqual(decisions, [.restart(.firstStartRecovery), .engineStart(sampleRate: 48000)])
         XCTAssertFalse(events.contains(.giveUp))
     }
 

@@ -344,6 +344,9 @@ public class MicCaptureHandler: @unchecked Sendable {
             startSeams.beforeOutputFile()
             outputFile = try createOutputFile(at: outputURL)
             onOutputFileCreated()
+            // A recovered first start owes the whole wait as silence; written
+            // here, its first buffer's callback has only the rest to write.
+            writePendingTimelineBridge(generation: generation)
         }
 
         // Locals, captured by value below. Sharing them across sessions loses
