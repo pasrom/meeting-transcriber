@@ -82,6 +82,19 @@ final class ParakeetRescoredTokensTests: XCTestCase {
         XCTAssertEqual(pass.detectedTerms, ["Zentrivox", "Telewest", "Metz", "Speakmac"])
     }
 
+    func testLogSummaryCountsWhatReachesTheSegments() throws {
+        let pass = try ParakeetRescoredTokens.Pass((
+            text: "Zentrivox and Telewest met Speakmac",
+            results: [
+                Self.rescoringResult("Zantrivox", "Zentrivox", wordRange: 0 ..< 1, tokenRange: 0 ..< 3),
+                Self.rescoringResult("tell us", "Telewest", wordRange: 2 ..< 4, tokenRange: nil),
+                Self.rescoringResult("speak Mac", "Speakmac", wordRange: 5 ..< 7, tokenRange: 7 ..< 10),
+            ],
+        ))
+
+        XCTAssertEqual(pass.logSummary, "applied 2 replacement(s), 1 without a token range left as decoded")
+    }
+
     // MARK: - Token timings
 
     func testReplacementKeepsTheSpanTimesAndTheOtherTokens() {

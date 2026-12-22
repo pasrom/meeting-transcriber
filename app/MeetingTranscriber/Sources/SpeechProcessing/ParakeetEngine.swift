@@ -254,7 +254,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         else { return result }
 
         let pass = ParakeetRescoredTokens.Pass(output)
-        logger.info("Parakeet: vocabulary rescoring applied \(pass.appliedTerms.count) replacement(s)")
+        logger.info("Parakeet: vocabulary rescoring \(pass.logSummary, privacy: .public)")
         // The rescorer rewrites the text only. The segments are built from the
         // token timings, so the replaced words are written into them too.
         return ASRResult(
