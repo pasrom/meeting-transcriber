@@ -38,6 +38,13 @@ enum ParakeetRescoredTokens {
                 return Replacement(tokenRange: range, term: term)
             }
         }
+
+        /// Counts what reaches the segments, not what the rescorer applied to
+        /// the text. No terms, so the log can carry it in the clear.
+        var logSummary: String {
+            let skipped = appliedTerms.count - replacements.count
+            return "applied \(replacements.count) replacement(s), \(skipped) without a token range left as decoded"
+        }
     }
 
     /// Replace each replacement's tokens with one token that spans their time
