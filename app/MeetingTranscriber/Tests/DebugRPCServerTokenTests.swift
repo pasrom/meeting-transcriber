@@ -49,7 +49,7 @@
         @MainActor
         func testAServerWritesItsTokenOnceItListens() async throws {
             let url = makeTempFile(suffix: "-rpc-token")
-            let server = DebugRPCServer(port: 0, token: "this-server", tokenFile: url) { .empty }
+            let server = DebugRPCServer(port: 0, token: "this-server", tokenFile: url) { try RPCStateSnapshot.empty.jsonData() }
             server.start()
             defer { server.stop() }
             await waitFor(server.boundPort != nil, timeout: regressionCeiling)
@@ -62,7 +62,7 @@
         @MainActor
         func testAServerThatCannotWriteItsTokenStops() async throws {
             // A port known to be bindable: take one from the OS, then free it.
-            let probe = DebugRPCServer(port: 0, token: "probe") { .empty }
+            let probe = DebugRPCServer(port: 0, token: "probe") { try RPCStateSnapshot.empty.jsonData() }
             probe.start()
             await waitFor(probe.boundPort != nil, timeout: regressionCeiling)
             let port = try XCTUnwrap(probe.boundPort, "the probe never came up")
@@ -72,7 +72,7 @@
             let blocker = makeTempFile(suffix: "-not-a-folder")
             XCTAssertTrue(FileManager.default.createFile(atPath: blocker.path, contents: Data()))
             let url = blocker.appendingPathComponent(".rpc-token")
-            let server = DebugRPCServer(port: port, token: "unwritten", tokenFile: url) { .empty }
+            let server = DebugRPCServer(port: port, token: "unwritten", tokenFile: url) { try RPCStateSnapshot.empty.jsonData() }
             server.start()
             defer { server.stop() }
             // Same settle time as the bind-failure test below.
@@ -81,7 +81,7 @@
 
             // Not reporting a port is not enough: the listener must be gone, so
             // the port is free for the next server.
-            let next = DebugRPCServer(port: port, token: "next") { .empty }
+            let next = DebugRPCServer(port: port, token: "next") { try RPCStateSnapshot.empty.jsonData() }
             next.start()
             defer { next.stop() }
             await waitFor(next.boundPort != nil, timeout: regressionCeiling)
@@ -94,7 +94,7 @@
         /// that the server actually listening never accepts.
         @MainActor
         func testAServerThatCannotBindLeavesTheTokenFileAlone() async throws {
-            let holder = DebugRPCServer(port: 0, token: "holder") { .empty }
+            let holder = DebugRPCServer(port: 0, token: "holder") { try RPCStateSnapshot.empty.jsonData() }
             holder.start()
             defer { holder.stop() }
             await waitFor(holder.boundPort != nil, timeout: regressionCeiling)
@@ -102,7 +102,7 @@
 
             let url = makeTempFile(suffix: "-rpc-token")
             XCTAssertTrue(DebugRPCServer.writeToken("holder", to: url))
-            let loser = DebugRPCServer(port: port, token: "loser", tokenFile: url) { .empty }
+            let loser = DebugRPCServer(port: port, token: "loser", tokenFile: url) { try RPCStateSnapshot.empty.jsonData() }
             loser.start()
             defer { loser.stop() }
             // A fixed wait, not a measured bound: there is no event for "the

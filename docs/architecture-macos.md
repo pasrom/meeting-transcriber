@@ -104,7 +104,7 @@ name each file without its layer folder;
 | `ProtocolGen` | Meeting-notes generation (Claude CLI, OpenAI-compatible), templates, Notion | Core |
 | `Pipeline` | `PipelineQueue` and its stages, jobs and snapshots, speaker naming, the watch loop, permission health, recording retention | the five above |
 | `Automation` | The debug RPC server and the `/v1` API, all `#if !APPSTORE` | all but App |
-| `App` | `@main`, `AppState` and the controllers, every view including `Settings/` | everything |
+| `App` | `@main`, `AppState` and the controllers, every view including `Settings/`, the `/state` snapshot | everything |
 
 `SpeechProcessing` is not called `Speech` because macOS ships a framework of that
 name. A module of our own called `Speech` would shadow it: the app could never
@@ -601,7 +601,7 @@ belongs lower, or the part that needs it belongs higher.
 | `IdempotencyStore.swift` | Bounded FIFO map of `Idempotency-Key` → created job IDs for the `/v1` enqueue routes |
 | `TerminalJobStore.swift` | File-backed store of recent finished-job statuses (survives queue reaping + app restart) |
 | `AppSettings+RPC.swift` | Builds the read-only settings projection for the debug RPC `/state` endpoint |
-| `AppState+RPC.swift` | Builds `RPCStateSnapshot` from live `AppState` for the `/state` endpoint (`#if !APPSTORE`) |
+| `AppState+RPC.swift` | Builds `RPCStateSnapshot` from live `AppState` for the `/state` endpoint; the server gets it encoded, as `Data`, and knows none of its fields (`#if !APPSTORE`) |
 | `RPCStateSnapshot.swift` | JSON-serializable RPC state snapshot type (`#if !APPSTORE`) |
 | `RPCStateSnapshot+ChannelHealth.swift` | Its `channelHealth` object: capture faults, levels, signal ages, stall and give-up counts (`#if !APPSTORE`) |
 | `RPCStateSnapshot+CaptureEvents.swift` | One entry of `channelHealth.events`, the recording's capture event log flattened for JSON (`#if !APPSTORE`) |

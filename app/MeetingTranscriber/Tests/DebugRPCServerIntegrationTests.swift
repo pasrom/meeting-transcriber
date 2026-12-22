@@ -58,7 +58,7 @@
             let server = DebugRPCServer(
                 port: 0,
                 token: Self.testToken,
-                snapshot: { snapshot },
+                snapshot: { try snapshot.jsonData() },
                 confirmBrowserConsent: confirmBrowserConsent,
                 enqueueFile: enqueueFile,
                 enqueueFiles: enqueueFiles,
@@ -451,7 +451,7 @@
         /// reports `boundPort`. Caller owns the returned strong ref (so the leak
         /// test can drop it deliberately). Does NOT store into `self.server`.
         private func startServerPinned(port: UInt16) async throws -> DebugRPCServer {
-            let server = DebugRPCServer(port: port, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: port, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             server.start()
             for _ in 0 ..< 50 {
                 if server.boundPort != nil { return server }
@@ -481,7 +481,7 @@
 
             // B pinned to A's port → its bind fails (Address already in use). The
             // failure path must confine itself to B's own listener.
-            let serverB = DebugRPCServer(port: portA, token: Self.testToken) { .empty }
+            let serverB = DebugRPCServer(port: portA, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             serverB.start()
 
             // Re-assert the survivor invariant repeatedly instead of sleeping a

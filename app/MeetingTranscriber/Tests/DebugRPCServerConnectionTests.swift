@@ -27,7 +27,7 @@
             limits: RPCConnectionLimits = RPCConnectionLimits(),
             enqueueReturningIDs: @escaping ([URL]) -> [UUID] = { _ in [] },
             jobStatus: @escaping (UUID) -> JobStatusDTO? = { _ in nil },
-            snapshot: @escaping () -> RPCStateSnapshot = { .empty },
+            snapshot: @escaping () throws -> Data = { try RPCStateSnapshot.empty.jsonData() },
         ) async throws -> UInt16 {
             let server = DebugRPCServer(
                 port: 0,
@@ -195,10 +195,10 @@
         func testOtherConnectionsAreRefusedWhileARouteHoldsTheMainThread() async throws {
             let entered = DispatchSemaphore(value: 0)
             let release = DispatchSemaphore(value: 0)
-            let blockingSnapshot: () -> RPCStateSnapshot = {
+            let blockingSnapshot: () throws -> Data = {
                 entered.signal()
                 _ = release.wait(timeout: .now() + 10)
-                return .empty
+                return try RPCStateSnapshot.empty.jsonData()
             }
             let port = try await startServer(snapshot: blockingSnapshot)
             let held = try await connect(port)

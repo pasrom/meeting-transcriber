@@ -359,7 +359,7 @@ final class MeetingNotesRetryTests: XCTestCase {
             let queue = makeQueue()
             let id = try insertFailedNotesJob(into: queue)
             let server = DebugRPCServer(
-                port: 0, token: "t", snapshot: { .empty },
+                port: 0, token: "t", snapshot: { try RPCStateSnapshot.empty.jsonData() },
                 jobStatus: { id in queue.jobs.first { $0.id == id }.map { JobStatusDTO(job: $0) } },
                 meetingNotes: MeetingNotesActions(
                     retry: { queue.retryMeetingNotes(id: $0) },

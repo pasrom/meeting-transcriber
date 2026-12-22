@@ -70,7 +70,9 @@ import Core
         }
 
         private let port: NWEndpoint.Port
-        private let snapshot: () -> RPCStateSnapshot
+        /// The JSON body of `GET /state`, encoded by the app, which owns the
+        /// snapshot's shape. A throw answers with an empty body.
+        private let snapshot: () throws -> Data
         private let speakerActions: SpeakerDBActions
         private let skipNaming: () -> Void
         /// Resolves a parked browser-meeting consent prompt (issue #503) with the
@@ -126,7 +128,7 @@ import Core
             port: UInt16,
             token: String,
             tokenFile: URL? = nil,
-            snapshot: @escaping () -> RPCStateSnapshot,
+            snapshot: @escaping () throws -> Data,
             speakerActions: SpeakerDBActions = .noop,
             skipNaming: @escaping () -> Void = {},
             confirmBrowserConsent: @escaping (Bool) -> Bool = { _ in false },
@@ -403,7 +405,7 @@ import Core
 
             switch (request.method, request.path) {
             case ("GET", "/state"):
-                let json = try? snapshot().jsonData()
+                let json = try? snapshot()
                 return HTTPResponse.ok(body: json ?? Data(), contentType: "application/json")
 
             case ("GET", "/healthz"):
