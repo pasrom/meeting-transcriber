@@ -4,7 +4,7 @@ import XCTest
 
 /// Production-model Parakeet quality tests. Skipped by default — gated by
 /// `RUN_QUALITY_TESTS=1` so a normal `swift test` run on a dev machine
-/// doesn't pull the ~50 MB FluidAudio model bundle. CI's quality job sets
+/// doesn't pull the ~480 MB FluidAudio model bundle. CI's quality job sets
 /// the env var.
 ///
 /// Computes WER per fixture and appends rows to `QualityResultsWriter`.

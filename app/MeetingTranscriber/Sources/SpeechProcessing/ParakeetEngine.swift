@@ -10,8 +10,8 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Parakee
 /// post-training, `modelVersion`) via FluidAudio CoreML.
 ///
 /// Supports 25 European languages with ~10× faster transcription than Whisper Large v3
-/// and lower hallucination risk. Model download is ~50 MB (CoreML, same infrastructure
-/// as the FluidAudio diarization models).
+/// and lower hallucination risk. The model is about 480 MB on disk for v3 and 630 MB
+/// for Ultra (CoreML, same infrastructure as the FluidAudio diarization models).
 @MainActor
 @Observable
 package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {

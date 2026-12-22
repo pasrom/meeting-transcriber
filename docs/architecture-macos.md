@@ -307,9 +307,10 @@ belongs lower, or the part that needs it belongs higher.
 | `AppSettings+WhisperKitModel.swift` | The WhisperKit model the settings ask for: a variant and where it comes from |
 | `AppSettings+SpeechSupport.swift` | `SpeechSettingsSupport.live` (the engines' real checks) and the `AppSettings` init every caller above the settings layer uses, which passes it |
 | `WhisperKitCustomModelValidation.swift` | State of the custom WhisperKit model fields and the line Settings shows for it, held (not persisted) by `AppSettings` |
-| `ParakeetEngine.swift` | NVIDIA Parakeet TDT v3 (or its Ultra post-training) via FluidAudio (25 EU languages, ~50 MB, ~10× faster) |
+| `ParakeetEngine.swift` | NVIDIA Parakeet TDT v3 (or its Ultra post-training) via FluidAudio (25 EU languages, ~480 MB, Ultra ~630 MB, ~10× faster) |
+| `ParakeetModelSource.swift` | The FluidAudio calls that look for, download and load a Parakeet checkpoint, each handed the version, and the setting → version mapping |
 | `ParakeetModelSetting.swift` | The Parakeet checkpoint setting (v3 / Ultra), kept free of FluidAudio types |
-| `ParakeetCheckpointSwitch.swift` | Holds a Parakeet checkpoint switch until running decodes end |
+| `ParakeetCheckpointSwitch.swift` | Holds a Parakeet checkpoint switch until running decodes end; `EngineController` holds it for whole jobs, recordings and captions |
 | `ParakeetTokenGrouping.swift` | Pure token-grouping logic extracted from `ParakeetEngine` (testable) |
 | `ParakeetRescoredTokens.swift` | Writes the CTC vocabulary replacements FluidAudio reports into the token timings, so they reach the segments `ParakeetTokenGrouping` builds |
 | `CohereEngine.swift` | Cohere Transcribe 2.0 via FluidAudio (14 languages, opt-in, Beta): download, load and release like Parakeet, `transcribeLong` with silent windows skipped |
@@ -750,11 +751,11 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 
 `TranscribingEngine` protocol abstracts ASR backends. `AppSettings.transcriptionEngine` selects the active engine.
 
-| | WhisperKit | Parakeet TDT v3 | Cohere Transcribe 2.0 (Beta) |
+| | WhisperKit | Parakeet TDT v3 / Ultra | Cohere Transcribe 2.0 (Beta) |
 |---|---|---|---|
 | **Languages** | 99+ | 25 European | 14 |
-| **Model size** | ~800 MB–1.5 GB | ~50 MB | Nano ~0.56 GB, full ~4.1 GB |
-| **Speed** | ~10–20× RTF (M4 Pro) | ~110× RTF (M4 Pro) | Nano ~55×, full ~21× RTF (M3 Max, one run) |
+| **Model size** | ~800 MB–1.5 GB | v3 ~480 MB, Ultra ~630 MB | Nano ~0.56 GB, full ~4.1 GB |
+| **Speed** | ~10–20× RTF (M4 Pro) | v3 ~110× RTF (M4 Pro) | Nano ~55×, full ~21× RTF (M3 Max, one run) |
 | **Language selection** | Manual or auto-detect | Auto-detect only | Manual (14) or auto-detect |
 | **Timestamps** | Per-segment | Per-token | Per-word (alignment heads) |
 | **macOS** | 14+ | 14+ | 14+ |

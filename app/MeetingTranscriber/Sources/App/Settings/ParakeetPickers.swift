@@ -19,7 +19,8 @@ struct ParakeetPickers: View {
         .help(
             "Parakeet Ultra is a post-training of v3 with the same languages. FluidAudio's "
                 + "benchmarks put its word error rate below v3's at about the same speed. "
-                + "About 630 MB, downloaded the first time it is used.",
+                + "About 630 MB (v3: 480 MB), downloaded the first time it is used. A change waits "
+                + "until recordings, queued jobs and captions are done.",
         )
 
         if engine.modelVersion != settings.parakeetModel {

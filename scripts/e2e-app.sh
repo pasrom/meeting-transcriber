@@ -841,7 +841,7 @@ IS_DEFAULT_FIXTURE=false
 
 # --- timing budgets -------------------------------------------------------
 
-# Cold first run downloads ~50 MB Parakeet model — give it room. Hot run
+# Cold first run downloads the ~480 MB Parakeet model — give it room. Hot run
 # under 10 s easily.
 RPC_READY_TIMEOUT_S=30
 PIPELINE_TIMEOUT_S=240
