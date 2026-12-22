@@ -71,7 +71,7 @@ struct RestartArbiter: Equatable {
         case firstStartOverdue(generation: Int)
         /// The overdue first start came back and released its engine. One
         /// recovery attempt on a fresh session waits for `recoveryDue`, which
-        /// the handler sends once the app track has delivered (issue #693), or
+        /// the handler sends once the app tap in place delivered (issue #693), or
         /// for `recoveryWaitElapsed` if it never does.
         /// Nothing is in flight and no engine is held.
         case recoveryPending
@@ -120,8 +120,9 @@ struct RestartArbiter: Equatable {
         case lateReturnWindowElapsed(generation: Int)
         /// The recovery of an overdue first start may launch now.
         case recoveryDue
-        /// The recovery of an overdue first start waited its whole bound for
-        /// the app track to deliver. Gives the microphone up for good.
+        /// The recovery of an overdue first start, or a retry of it, waited its
+        /// whole bound for the app tap to deliver. Gives the microphone up for
+        /// good.
         case recoveryWaitElapsed
     }
 
@@ -338,7 +339,7 @@ struct RestartArbiter: Equatable {
             deviceReadsRefused = true
             return .giveUp
 
-        case (.recoveryPending, .recoveryWaitElapsed):
+        case (.recoveryPending, .recoveryWaitElapsed), (.backingOff, .recoveryWaitElapsed):
             phase = .gaveUp
             deviceReadsRefused = true
             return .giveUp

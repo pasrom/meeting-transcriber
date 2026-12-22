@@ -331,31 +331,31 @@ extension MicCaptureHandler {
             restartRetryCount += 1
             let attempt = restartRetryCount
             scheduleOnMain(delay) { [weak self] in
-                guard let self else { return }
-                guard case let .launchAttempt(generation) = self.arbiter.withLock({ $0.handle(.retryDue) })
-                else { return }
-                logger.info("Mic: restart retry \(attempt)")
-                self.recordEvent(.restart(.retry))
-                // Re-resolve the target now rather than reusing the one captured
-                // when the backoff started: a device change during the backoff is
-                // ignored by design, so this is where a newer reality is picked up.
-                // The attempt that failed already released the session, or the
-                // stall did before a revival. A fallback to the default that
-                // failed goes back to the configured device, so the recording
-                // keeps a microphone track: retried on the default, a default
-                // that cannot come up would spend the whole retry schedule and
-                // give the track up, where without the fallback it was kept.
-                let target = self.currentRestartTarget()
-                if asDeliveryFallback, target != nil {
-                    logger.info("Mic: the system default input did not come up; going back to the configured microphone")
+                self?.whenRetryIsAllowed { [weak self] in
+                    self?.launchRetry(attempt, deviceUID: deviceUID, asDeliveryFallback: asDeliveryFallback)
                 }
-                self.launchRestartAttempt(
-                    deviceUID: target ?? deviceUID,
-                    generation: generation,
-                    outgoingReleased: true,
-                )
             }
         }
+    }
+
+    private func launchRetry(_ attempt: Int, deviceUID: String?, asDeliveryFallback: Bool) {
+        guard case let .launchAttempt(generation) = arbiter.withLock({ $0.handle(.retryDue) }) else { return }
+        logger.info("Mic: restart retry \(attempt)")
+        recordEvent(.restart(.retry))
+        // Re-resolve the target now rather than reusing the one captured
+        // when the backoff started: a device change during the backoff is
+        // ignored by design, so this is where a newer reality is picked up.
+        // The attempt that failed already released the session, or the
+        // stall did before a revival. A fallback to the default that
+        // failed goes back to the configured device, so the recording
+        // keeps a microphone track: retried on the default, a default
+        // that cannot come up would spend the whole retry schedule and
+        // give the track up, where without the fallback it was kept.
+        let target = currentRestartTarget()
+        if asDeliveryFallback, target != nil {
+            logger.info("Mic: the system default input did not come up; going back to the configured microphone")
+        }
+        launchRestartAttempt(deviceUID: target ?? deviceUID, generation: generation, outgoingReleased: true)
     }
 
     /// The device a restart should aim at right now, or nil to take the default.

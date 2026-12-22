@@ -1,11 +1,22 @@
 import Foundation
 
-/// What the app channel's level poll reads. Split out of
+/// What the app channel has delivered, as the level poll and the session read it. Split out of
 /// `AppAudioCapture.swift` to keep it under the 600-line lint cap.
 @available(macOS 14.2, *)
 public extension AppAudioCapture {
     internal var carriesOnlyNoiseFloor: Bool {
         noiseFloorSensor.withLock { $0.isFloorOnly }
+    }
+
+    /// Whether the input may be opened next to this capture, which the
+    /// microphone's recovery waits for (issue #1092): the tap installed now
+    /// has delivered, so its device has run a cycle (issue #693). A tap that
+    /// was replaced says nothing about the one in place, and between two taps
+    /// the answer is no. Once the app track was given up there is no tap left
+    /// to disturb, and holding the microphone back would lose that track too.
+    /// Main queue.
+    internal var allowsOpeningTheInput: Bool {
+        tapSession?.hasDelivered ?? restartArbiter.withLock { $0.phase == .gaveUp }
     }
 
     /// Returns the instantaneous app-audio level in dBFS, decayed to -120 if

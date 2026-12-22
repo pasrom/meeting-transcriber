@@ -516,7 +516,7 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/MicCaptureHandler.swift` | AVAudioEngine → WAV |
 | `tools/audiotap/Sources/MicCaptureHandler+Restart.swift` | Mic-side device-change restart path: off-main-queue, generation-tagged, deadline-bounded attempts (issue #588; same pattern as `AppAudioCapture+Restart`) |
 | `tools/audiotap/Sources/MicCaptureHandler+FirstStart.swift` | The first engine start under a deadline (issue #778), since bringing up an engine can loop inside AVFAudio and never return |
-| `tools/audiotap/Sources/MicCaptureHandler+Recovery.swift` | Recovery of a first start that missed its deadline and then came back (issue #1092): one new attempt on a fresh engine, once the app track delivers |
+| `tools/audiotap/Sources/MicCaptureHandler+Recovery.swift` | Recovery of a first start that missed its deadline and then came back (issue #1092): one new attempt on a fresh engine, once the app tap in place has delivered |
 | `tools/audiotap/Sources/MicCaptureHandler+OutputFile.swift` | Creation of the microphone's WAV, owner-only before anything is published, and removal of one only a stale attempt created |
 | `tools/audiotap/Sources/MicCaptureHandler+Mute.swift` | Silences/restores the track from the next buffer on without reopening the input, which is what can wedge a Bluetooth headset (issues #693, #588) |
 | `tools/audiotap/Sources/MicCaptureHandler+Progress.swift` | Whether the microphone capture is getting anywhere, main-queue only like `session` |
