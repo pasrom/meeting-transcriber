@@ -52,7 +52,7 @@ public class AudioCaptureSession {
 
     /// Set when a channel's capture was abandoned (issue #588), either because a
     /// restart attempt never returned or because the retry budget ran out.
-    /// Terminal for the session, so the user needs to be told something more
+    /// Terminal for the recording, so the user needs to be told something more
     /// useful than "this channel is quiet". In the first case a wedged attempt
     /// also keeps a thread and a good share of a core until the process
     /// restarts. Read from the polling path that already watches channel levels.
@@ -68,14 +68,14 @@ public class AudioCaptureSession {
     /// Set when the opt-in silent-track watchdog stopped rebuilding the app tap
     /// because its rebuilds did not restore signal (issue #672). Not terminal,
     /// unlike `appCaptureGaveUp`: the channel still captures, it captures
-    /// zeros. Read from the same polling path. Never cleared: whether it is
+    /// zeros. Read from the same polling path. Kept until the next start: whether it is
     /// still news is decided by the fault monitor that reads it, not here.
     public private(set) var appSilentTrackWatchdogGaveUp = false
 
     /// Set when the microphone's delivery watch stopped rebuilding an engine
     /// whose buffers still show it delivering wrong, from another device or
     /// at another rate (issue #1107). Not terminal: the microphone still
-    /// records. Never cleared, like `appSilentTrackWatchdogGaveUp`.
+    /// records. Kept as long as `appSilentTrackWatchdogGaveUp`.
     public private(set) var micDeliveryUnrecovered = false
 
     /// Whether the microphone is released for lack of audio, and how often it
@@ -203,8 +203,10 @@ public class AudioCaptureSession {
             throw AudioCaptureSessionError.noTracksRequested
         }
         eventLog.begin()
-        // Of an earlier recording: left set, `stop()` deletes a good track.
-        (micKeptForRecovery, micCaptureStartTimedOut) = (false, false)
+        // What an earlier recording left. Kept, `stop()` deletes a good track.
+        (micKeptForRecovery, micCaptureStartTimedOut, micCaptureGaveUp) = (false, false, false)
+        (appCaptureGaveUp, appSilentTrackWatchdogGaveUp, micDeliveryUnrecovered) = (false, false, false)
+        micCaptureStall = MicCaptureStall()
 
         // Ahead of both channels, because it is the one app-track precondition
         // that cannot touch the audio route. Failing it here costs nothing;

@@ -266,4 +266,35 @@ final class FirstStartRecoveryAppTapTests: XCTestCase {
         XCTAssertTrue(mic.isRecording)
         _ = rig.session.stop()
     }
+
+    /// What the first recording learned about its microphone is not the
+    /// second's: its start is on time, so its track counts, and nothing the
+    /// first one reported is reported of it.
+    func testASecondRecordingWithTheSameSessionKeepsItsMicrophoneTrack() throws {
+        let (rig, app, mic) = try makeStartedRig()
+        app.onGiveUp?()
+        app.onSilentTrackWatchdogGaveUp?()
+        mic.onDeliveryUnrecovered?()
+        mic.onStall?(MicStallDetails())
+        mic.onGiveUp?()
+        XCTAssertTrue(rig.session.micCaptureStartTimedOut)
+        XCTAssertTrue(rig.session.micCaptureGaveUp)
+        XCTAssertTrue(rig.session.appCaptureGaveUp)
+        XCTAssertTrue(rig.session.appSilentTrackWatchdogGaveUp)
+        XCTAssertTrue(rig.session.micDeliveryUnrecovered)
+        XCTAssertEqual(rig.session.micCaptureStall.count, 1)
+        XCTAssertNil(rig.session.stop().micAudioFileURL, "precondition: the first recording had no microphone")
+        rig.microphones.sessions[0].release()
+
+        try rig.session.start()
+        XCTAssertFalse(rig.session.micCaptureStartTimedOut)
+        XCTAssertFalse(rig.session.micCaptureGaveUp)
+        XCTAssertFalse(rig.session.appCaptureGaveUp)
+        XCTAssertFalse(rig.session.appSilentTrackWatchdogGaveUp)
+        XCTAssertFalse(rig.session.micDeliveryUnrecovered)
+        XCTAssertEqual(rig.session.micCaptureStall, MicCaptureStall())
+        try XCTUnwrap(rig.microphones.sessions.last).deliver()
+        XCTAssertEqual(rig.session.stop().micAudioFileURL, rig.micURL)
+        XCTAssertGreaterThan(try AVAudioFile(forReading: rig.micURL).length, 0)
+    }
 }
