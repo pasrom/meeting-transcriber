@@ -308,6 +308,7 @@ belongs lower, or the part that needs it belongs higher.
 | `WhisperKitCustomModelValidation.swift` | State of the custom WhisperKit model fields and the line Settings shows for it, held (not persisted) by `AppSettings` |
 | `ParakeetEngine.swift` | NVIDIA Parakeet TDT v3 via FluidAudio (25 EU languages, ~50 MB, ~10× faster) |
 | `ParakeetTokenGrouping.swift` | Pure token-grouping logic extracted from `ParakeetEngine` (testable) |
+| `ParakeetRescoredTokens.swift` | Writes the CTC vocabulary replacements FluidAudio reports into the token timings, so they reach the segments `ParakeetTokenGrouping` builds |
 | `CohereEngine.swift` | Cohere Transcribe 2.0 via FluidAudio (14 languages, opt-in, Beta): download, load and release like Parakeet, `transcribeLong` with silent windows skipped |
 | `CohereLoadFailureReason.swift` | The path-free sentence a failed Cohere model load or download is reported with in Settings, the job error and the log |
 | `CohereModelVariant.swift` | The two Cohere checkpoints (Nano INT8, full FP16) with their Settings labels and measured hints |
