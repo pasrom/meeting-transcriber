@@ -84,8 +84,8 @@ cd app/MeetingTranscriber && swift build --build-tests && ../../scripts/ci/test-
 # Swift tests under sanitizers (slow — TSan ~7.5 min, ASan ~4.5 min on M-series)
 # CI runs these nightly via cron + on push to main; locally use ad-hoc
 # before pushing concurrency-heavy or C-bridging changes.
-cd app/MeetingTranscriber && swift test --parallel --sanitize=thread --skip MenuBarIconSnapshotTests
-cd app/MeetingTranscriber && swift test --parallel --sanitize=address --skip MenuBarIconSnapshotTests
+cd app/MeetingTranscriber && swift test --parallel --sanitize=thread
+cd app/MeetingTranscriber && swift test --parallel --sanitize=address
 
 # Trigger sanitizer matrix on a specific PR/branch via CI
 gh workflow run quality-and-safety.yml -f run-sanitizer=true -f run-quality=false

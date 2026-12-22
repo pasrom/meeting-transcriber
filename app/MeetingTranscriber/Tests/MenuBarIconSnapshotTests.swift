@@ -5,20 +5,12 @@ import XCTest
 
 @MainActor
 final class MenuBarIconSnapshotTests: XCTestCase {
-    private var isCI: Bool {
-        ProcessInfo.processInfo.environment["CI"] != nil
-    }
-
-    /// Byte-exact image comparison tests the rasteriser as much as the icon. An
-    /// Xcode update re-renders every badge identically to the eye and fails all
-    /// 29 references at once, which is exactly what happened between May and
-    /// August and cost half an hour to prove harmless. A perceptual tolerance
-    /// absorbs that.
+    /// The tolerance is for the macOS version, the one input `drawn` does not
+    /// fix. The references are recorded through `drawn` and match it exactly on
+    /// the macOS they come from (27.3), so another version has all of it.
     ///
-    /// It is not blind: the smallest genuine difference in this suite is one
-    /// animation frame against its neighbour, and those still fail against each
-    /// other at these values. Anything a person would call a changed badge fails
-    /// by a wide margin.
+    /// It is not blind: 1 % is 12 pixels, and swapping two badges or two
+    /// neighbouring animation frames that differ changes at least 48.
     private static let icon = Snapshotting<NSImage, NSImage>.image(
         precision: 0.99, perceptualPrecision: 0.98,
     )
@@ -43,7 +35,6 @@ final class MenuBarIconSnapshotTests: XCTestCase {
     }
 
     func testStaticBadgeSnapshots() throws {
-        try XCTSkipIf(isCI, "Snapshot tests are machine-dependent")
         let staticBadges: [BadgeKind] = [.inactive, .userAction, .done, .error, .updateAvailable, .captioning]
         for badge in staticBadges {
             let image = try drawn(badge)
@@ -54,13 +45,11 @@ final class MenuBarIconSnapshotTests: XCTestCase {
     /// The only badge that is not a template image, so the only one whose bars
     /// the app has to colour itself.
     func testErrorBadgeOnADarkMenuBarSnapshot() throws {
-        try XCTSkipIf(isCI, "Snapshot tests are machine-dependent")
         let image = try drawn(.error, in: .darkAqua)
         assertSnapshot(of: image, as: Self.icon, named: "error")
     }
 
     func testRecordingAnimationFrames() throws {
-        try XCTSkipIf(isCI, "Snapshot tests are machine-dependent")
         for frame in 0 ..< MenuBarIcon.frameCount {
             let image = try drawn(.recording, frame: frame)
             assertSnapshot(of: image, as: Self.icon, named: "frame\(frame)")
@@ -68,7 +57,6 @@ final class MenuBarIconSnapshotTests: XCTestCase {
     }
 
     func testTranscribingAnimationFrames() throws {
-        try XCTSkipIf(isCI, "Snapshot tests are machine-dependent")
         for frame in 0 ..< MenuBarIcon.frameCount {
             let image = try drawn(.transcribing, frame: frame)
             assertSnapshot(of: image, as: Self.icon, named: "frame\(frame)")
@@ -76,7 +64,6 @@ final class MenuBarIconSnapshotTests: XCTestCase {
     }
 
     func testDiarizingAnimationFrames() throws {
-        try XCTSkipIf(isCI, "Snapshot tests are machine-dependent")
         for frame in 0 ..< MenuBarIcon.frameCount {
             let image = try drawn(.diarizing, frame: frame)
             assertSnapshot(of: image, as: Self.icon, named: "frame\(frame)")
@@ -84,7 +71,6 @@ final class MenuBarIconSnapshotTests: XCTestCase {
     }
 
     func testProcessingAnimationFrames() throws {
-        try XCTSkipIf(isCI, "Snapshot tests are machine-dependent")
         for frame in 0 ..< MenuBarIcon.frameCount {
             let image = try drawn(.processing, frame: frame)
             assertSnapshot(of: image, as: Self.icon, named: "frame\(frame)")
