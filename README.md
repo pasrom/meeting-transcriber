@@ -53,7 +53,7 @@ flowchart TD
     C["16 kHz Mono Convert<br/>AVAudioFile → AVAsset → ffmpeg"]
     D{"Transcription Engine<br/>CoreML / ANE"}
     D1["WhisperKit<br/>99 languages"]
-    D2["Parakeet TDT v3<br/>25 EU languages"]
+    D2["Parakeet TDT v3 or Ultra<br/>25 EU languages"]
     D3["Cohere Transcribe 2.0<br/>14 languages · Beta"]
     E["Speaker Diarization<br/>FluidAudio · dual-track + recognition"]
     F["Meeting Notes Generation<br/>Claude CLI · OpenAI-compatible · none"]
@@ -88,7 +88,7 @@ flowchart TD
 - **Dual audio recording** — App audio ([CATapDescription](https://developer.apple.com/documentation/coreaudio/catap)) + microphone simultaneously
 - **On-device transcription** — Two engines, selectable in Settings:
   - [WhisperKit](https://github.com/argmaxinc/WhisperKit) — 99+ languages, ~1 GB model; besides the stock models, a custom WhisperKit model can be loaded from another Hugging Face repository or a local folder (see [Custom WhisperKit models](#custom-whisperkit-models))
-  - [Parakeet TDT v3](https://github.com/FluidInference/FluidAudio) (NVIDIA) — 25 EU languages, ~50 MB model, ~10× faster; optionally [Parakeet Ultra](https://huggingface.co/FluidInference/parakeet-ultra-coreml) (CC-BY-4.0), a post-training of v3 that FluidAudio's benchmarks put at a lower word error rate, ~630 MB
+  - [Parakeet TDT v3](https://github.com/FluidInference/FluidAudio) (NVIDIA) — 25 EU languages, ~480 MB model, ~10× faster; optionally [Parakeet Ultra](https://huggingface.co/FluidInference/parakeet-ultra-coreml) (CC-BY-4.0), a post-training of v3 that FluidAudio's benchmarks put at a lower word error rate, ~630 MB
   - [Cohere Transcribe 2.0](https://github.com/FluidInference/FluidAudio) (Beta, opt-in): 14 languages, Nano (~0.56 GB) or full (~4.1 GB) model, no custom vocabulary
 - **Custom vocabulary & terminology** — One shared vocabulary file boosts recognition of names/jargon on Parakeet (CTC boosting) and, optionally, on WhisperKit (experimental decoder-prompt hint); an independent, opt-in terminology-normalization pass rewrites recognized spelling variants to a canonical form after transcription, regardless of engine
 - **On-device speaker diarization** — [FluidAudio](https://github.com/FluidInference/FluidAudio) via CoreML/ANE — no HuggingFace token needed; three modes: standard (`OfflineDiarizer`), overlap-aware (`Sortformer`, up to 4 speakers) and NVIDIA's overlap-aware Nemotron 3 (up to 8 speakers)
@@ -310,7 +310,7 @@ Disable both to retain only the generated meeting notes. The recording follows i
 | No meeting detected | Check the app is enabled under Settings → General → Apps to Watch. Screen Recording is not required for detection; it only sharpens the meeting title |
 | No app audio | Requires macOS 14.2+ for CATapDescription audio capture |
 | Empty transcription | Check that the file contains an audio track — the app converts to 16 kHz mono automatically |
-| Models not loading | Models download on first run (WhisperKit ~1 GB, Parakeet ~50 MB); check internet connectivity |
+| Models not loading | Models download on first run (WhisperKit ~1 GB, Parakeet ~480 MB, Parakeet Ultra ~630 MB); check internet connectivity |
 | OpenAI-compatible API connection failed | Verify the endpoint URL and that the local model server is running |
 
 ### Diagnosing silent app-audio recordings

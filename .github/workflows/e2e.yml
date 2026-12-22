@@ -70,7 +70,7 @@ jobs:
       )
     runs-on: [self-hosted, macOS, ARM64]
     # Cold-cache runs download multi-GB models (WhisperKit ~1 GB,
-    # Parakeet ~50 MB); hot runs <10 min. The runner-home pre-warm (20 min)
+    # Parakeet ~480 MB); hot runs <10 min. The runner-home pre-warm (20 min)
     # and the `Run E2E tests` step (25 min) each carry a step-timeout so a
     # hang surfaces as `timed_out`; the job budget holds both plus the
     # fault-injection parser tests (10 min).
