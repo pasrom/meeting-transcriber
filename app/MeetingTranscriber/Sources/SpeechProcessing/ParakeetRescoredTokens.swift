@@ -45,6 +45,21 @@ enum ParakeetRescoredTokens {
             let skipped = appliedTerms.count - replacements.count
             return "applied \(replacements.count) replacement(s), \(skipped) without a token range left as decoded"
         }
+
+        /// `result` with the rescored text. The rescorer rewrites the text only.
+        /// The segments are built from the token timings, so the replaced words
+        /// are written into them too.
+        func rewriting(_ result: ASRResult, timings: [TokenTiming]) -> ASRResult {
+            ASRResult(
+                text: text,
+                confidence: result.confidence,
+                duration: result.duration,
+                processingTime: result.processingTime,
+                tokenTimings: applying(replacements, to: timings),
+                ctcDetectedTerms: detectedTerms.isEmpty ? nil : detectedTerms,
+                ctcAppliedTerms: appliedTerms.isEmpty ? nil : appliedTerms,
+            )
+        }
     }
 
     /// Replace each replacement's tokens with one token that spans their time
