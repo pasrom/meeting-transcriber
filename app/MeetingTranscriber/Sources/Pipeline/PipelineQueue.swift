@@ -986,9 +986,7 @@ package class PipelineQueue {
                 jobs[index].warnings.append(warning)
             }
         }
-        if newState.isTerminal, jobs[index].finishedAt == nil {
-            jobs[index].finishedAt = Date().ISO8601Format(.init(includingFractionalSeconds: true))
-        }
+        if newState.isTerminal { jobs[index].recordFinishTime() }
         recordStageTransition(from: oldState, to: newState, jobID: id)
         eventLog.append(jobID: id, event: "state_change", from: oldState, to: newState)
         saveSnapshot()

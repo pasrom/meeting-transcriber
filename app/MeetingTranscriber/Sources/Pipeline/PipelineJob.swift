@@ -486,6 +486,13 @@ package struct PipelineJob: Identifiable, Codable {
         namingStartedAt ?? enqueuedAt
     }
 
+    /// Every path that ends the job calls this before the job is saved or
+    /// recorded as finished. The first time stays until `prepareForRetry`.
+    mutating func recordFinishTime() {
+        guard finishedAt == nil else { return }
+        finishedAt = Date().ISO8601Format(.init(includingFractionalSeconds: true))
+    }
+
     /// Drop what the failed run concluded, before the job is queued again.
     ///
     /// The error, the warnings, the two per-run verdicts, the diarizer mode and

@@ -400,6 +400,31 @@ final class UploadedAudioCleanupTests: XCTestCase {
         XCTAssertEqual(store.lookup(jobID: lost.id)?.state, .error, "no finished-job record for the lost upload job")
     }
 
+    /// The restore ends the job without `updateJobState`, so it has to record
+    /// the finish time itself: without one the job is listed by
+    /// `GET /v1/jobs` behind every dated one, as if it had ended long ago.
+    func testARestoredUploadJobWhoseFileIsGoneRecordsItsFinishTime() async throws {
+        let gone = uploadsDir.appendingPathComponent(String(repeating: "f", count: 32) + ".wav")
+        var lost = job(for: gone)
+        lost.state = .diarizing
+        try PipelineSnapshot.save([lost], to: tmpDir)
+        let store = terminalStore()
+        let queue = makeQueue(terminalJobStore: store)
+        let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        let before = Date()
+
+        queue.loadSnapshot()
+
+        let finishedAt = try XCTUnwrap(queue.jobs.first?.finishedAt, "the lost upload job has no finish time")
+        XCTAssertEqual(try format.parse(finishedAt).timeIntervalSince(before), 0, accuracy: 60)
+        XCTAssertEqual(store.lookup(jobID: lost.id)?.finishedAt, finishedAt, "the finished-job record has another time")
+
+        await queue.awaitSnapshotFlush()
+        let next = makeQueue(terminalJobStore: store)
+        next.loadSnapshot()
+        XCTAssertEqual(next.jobs.first?.finishedAt, finishedAt, "a relaunch lost or moved the finish time")
+    }
+
     /// The same through a queue rebuild.
     func testAnAdoptedUploadJobWhoseFileIsGoneEndsInError() {
         let gone = uploadsDir.appendingPathComponent(String(repeating: "f", count: 32) + ".wav")
@@ -410,6 +435,7 @@ final class UploadedAudioCleanupTests: XCTestCase {
         next.adoptJobs(of: queue)
 
         XCTAssertEqual(next.jobs.first?.state, .error)
+        XCTAssertNotNil(next.jobs.first?.finishedAt)
         XCTAssertEqual(next.jobs.first?.error, PipelineQueue.uploadGoneOnRestore)
     }
 
