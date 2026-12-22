@@ -74,16 +74,7 @@ extension MicCaptureHandler {
                 // more, so it releases what it brought up itself.
                 logger.info("Mic: discarding a first start that returned after its deadline")
                 engine.session.teardown()
-                // If it created the recording's file, it may have done so after
-                // the deadline, when the cleanup of the failed start had
-                // already looked for it: a header-only file nothing reads and
-                // nothing would collect, so it goes. A file it did not create
-                // was there before the start and is not this attempt's to
-                // remove. (`outputURL` is internal rather than private for this.)
-                if createdOutputFile {
-                    outputFile = nil
-                    if let outputURL { try? FileManager.default.removeItem(at: outputURL) }
-                }
+                if createdOutputFile { removeOutputFileOfStaleAttempt() }
                 // Only now, with its engine released and its file gone, so the
                 // recovery starts from where a recording without a microphone
                 // stands (issue #1092).

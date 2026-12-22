@@ -244,6 +244,34 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         XCTAssertLessThan(longest, 30)
     }
 
+    /// The recovery was allowed to create the track's file, and the recording
+    /// was stopped before it did. The file it creates afterwards belongs to
+    /// no recording, so the attempt removes it.
+    func testAFileTheRecoveryCreatesAfterAStopIsRemoved() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, url) = makeHandler(clock: clock)
+        let parked = DispatchSemaphore(value: 0)
+        let proceed = DispatchSemaphore(value: 0)
+        handler.startSeams.beforeOutputFile = {
+            parked.signal()
+            _ = proceed.wait(timeout: .now() + 5)
+        }
+
+        XCTAssertThrowsError(try handler.start())
+        factory.sessions[0].release()
+        settle(handler)
+        XCTAssertEqual(parked.wait(timeout: .now() + 5), .success, "the recovery is at its file step")
+        handler.stop()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "precondition: not created before the stop")
+        proceed.signal()
+        settle(handler)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertNil(handler.outputFile, "nor kept open")
+        XCTAssertEqual(factory.sessions[1].starts, 0, "and the input stays closed")
+        XCTAssertEqual(factory.sessions[1].teardowns, 1)
+    }
+
     /// The bound: a recovery that misses its own deadline gives the
     /// microphone up for good, and its late return recovers nothing more.
     func testARecoveryThatMissesItsDeadlineIsTheLastAttempt() throws {
