@@ -7,8 +7,8 @@ import XCTest
 
 /// The Parakeet checkpoint choice (v3 / Ultra), layer by layer: the stored
 /// setting, the engine's reaction to a switch, the settings → engine sync, and
-/// the Settings picker. The FluidAudio calls themselves take the version as a
-/// plain argument and are not exercised here, since that would download a model.
+/// the Settings picker. Which version FluidAudio is handed is in
+/// `ParakeetCheckpointEngineTests`.
 @MainActor
 final class ParakeetModelSettingTests: XCTestCase {
     // swiftlint:disable:next implicitly_unwrapped_optional
@@ -230,6 +230,15 @@ final class ParakeetModelSettingTests: XCTestCase {
 
         XCTAssertEqual(try picker.find(text: "Parakeet TDT v3").tag(), AnyHashable(ParakeetModelSetting.v3))
         XCTAssertEqual(try picker.find(text: "Parakeet Ultra").tag(), AnyHashable(ParakeetModelSetting.ultra))
+    }
+
+    /// The engine row stands above the model picker, so it names neither checkpoint.
+    func testTheEngineLabelNamesNoCheckpoint() {
+        let label = TranscriptionEngineSetting.parakeet.label
+        XCTAssertTrue(label.contains("Parakeet"))
+        for model in ParakeetModelSetting.allCases {
+            XCTAssertFalse(label.contains(model.label), label)
+        }
     }
 
     func testThePickerIsHiddenWhileWhisperKitIsSelected() {
