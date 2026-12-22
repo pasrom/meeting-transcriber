@@ -360,6 +360,10 @@ jobs:
       - name: Swift tests
         id: swift-tests
         timeout-minutes: 15
+        env:
+          # Where swift-snapshot-testing writes the image of a failed
+          # comparison, and only then; the next step uploads it.
+          SNAPSHOT_ARTIFACTS: ${{ runner.temp }}/test-shards/snapshots
         run: cd app/MeetingTranscriber && ../../scripts/ci/test-shards.sh run --shards 3 --skip ModelPreloadTests --coverage --out "$RUNNER_TEMP/test-shards"
       # The shard logs are what `test-shards.sh weights` regenerates the weights
       # file from, and a plan is only balanced for the machine the weights were
@@ -373,6 +377,7 @@ jobs:
           path: |
             ${{ runner.temp }}/test-shards/shard-*.log
             ${{ runner.temp }}/test-shards/plan.tsv
+            ${{ runner.temp }}/test-shards/snapshots/
           if-no-files-found: ignore
           retention-days: 14
       # `tools/mt-cli` has its own test target, and until now nothing built it:

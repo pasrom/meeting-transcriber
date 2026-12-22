@@ -44,7 +44,12 @@ Rule: test each behavior at the cheapest layer that can falsify it.
    exists solely in the real AppKit/AX layer. A live test earns its keep only when
    ViewInspector cannot instantiate the failing layer (real NSWindow/NSPanel,
    focus/activation, scene routing, the NSHostingView boundary, actual AX exposure).
-5. **Snapshots** (dev-only, `XCTSkipIf(isCI)`): pixel truth; never CI-gated.
+5. **Snapshots** (`MenuBarIconSnapshotTests`, the menu bar icons only): pixel truth, compared
+   in CI too. An image can be compared on another machine only if nothing in it comes from
+   the process or the display, so draw it with `NSImage.rendered(in:)`, which fixes the
+   appearance, scale and colour space. After an intended change, delete the reference, run the
+   test once to record it, and look at the new image. When CI is red, the image it drew is in
+   the `test-shard-logs-*` artifact under `snapshots/`.
 
 **Identifiers:** add `.accessibilityIdentifier` on demand via the shared `A11yID`
 namespace (`Sources/Core/A11yID.swift`) — the view modifier, the ViewInspector `find`, and
@@ -93,8 +98,8 @@ fires); build an `NSOpenPanel` or `NSSavePanel` in a test: when `CFFIXED_USER_HO
 past 1.5 GB within seconds in `_CFURLIsProtectedDirectory` (issue #1024, macOS 27.3; measured
 for `NSOpenPanel`, inferred for `NSSavePanel` from `-[NSRemoteSavePanel _initContentView]` in the
 sampled stack). Set a panel's options through a protocol the test fakes, as
-`VoiceEnrollmentView.makeFilePanel` does. **Manual-QA-only, accepted:** TCC prompts, drag/focus order, visual appearance beyond dev-only
-snapshots. Menu-bar menus, alerts, sheets and the open panel are out of xctest's reach but
+`VoiceEnrollmentView.makeFilePanel` does. **Manual-QA-only, accepted:** TCC prompts, drag/focus order, visual appearance beyond the
+menu bar icon snapshots. Menu-bar menus, alerts, sheets and the open panel are out of xctest's reach but
 drivable from outside the process (Out-of-process GUI driver, below).
 
 **A self-pid accessibility tree is not a unit-test locator: it is empty behind
