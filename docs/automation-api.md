@@ -473,16 +473,23 @@ Request body:
 
 Responses:
 
-- `200 OK` with `{ "jobIDs": [...], "notesExist": [...], "unreadable": [...], "alreadyQueued": [...] }`:
+- `200 OK` with `{ "jobIDs": [...], "notesExist": [...], "unreadable": [...], "alreadyQueued": [...], "inUse": [...] }`:
   the jobs created, in the order given, and the paths left out. `notesExist`
   are transcripts with a `.md` of the same name next to them (never
   overwritten); `unreadable` are paths that are not a `.txt`, missing, empty or
   larger than 16 MiB; `alreadyQueued` are paths given twice, or already waiting
-  in a notes-only job. Poll each job with `GET /v1/jobs/<id>`. A job whose
-  transcript gains notes, or cannot be read when it runs, or whose provider
-  was switched to None while it waited, ends `done` without notes and with a
-  warning that says why; notes are never overwritten. `protocolPath` is what
-  tells a job that saved notes from one that did not: it is set only then.
+  in a notes-only job; `inUse` are transcripts of a meeting in the queue that is
+  not finished: queued or running, waiting for speaker names, or failed and
+  still retryable. Such a meeting rewrites its transcript and writes its own
+  notes when it finishes, so confirm its speaker names
+  (`POST /v1/jobs/<id>/naming`) or skip them
+  (`POST /v1/jobs/<id>/naming/skip`), or retry or dismiss a failed one in the
+  menu, instead of picking its transcript. Poll each job with
+  `GET /v1/jobs/<id>`. A job whose transcript gains notes, or cannot be read
+  when it runs, or whose provider was switched to None while it waited, ends
+  `done` without notes and with a warning that says why; notes are never
+  overwritten. `protocolPath` is what tells a job that saved notes from one
+  that did not: it is set only then.
   A job that ended for the provider or the unreadable transcript, or whose
   model call failed, stays in the queue and can be retried with
   `POST /v1/jobs/<id>/notes/retry` (see above); one whose

@@ -199,6 +199,9 @@ package struct NotesFromTranscriptOutcome: Equatable {
     package internal(set) var unreadable: [URL] = []
     /// Given twice, or already waiting in a notes-only job.
     package internal(set) var alreadyQueued: [URL] = []
+    /// The transcript of a meeting in the queue that is not finished
+    /// (`PipelineQueue.isHeldByAnUnfinishedMeeting`).
+    package internal(set) var inUse: [URL] = []
 
     /// The notification for files that were not queued, nil when all were.
     package var skippedNotice: (title: String, body: String)? {
@@ -206,6 +209,12 @@ package struct NotesFromTranscriptOutcome: Equatable {
         if !notesExist.isEmpty { parts.append("Notes already exist for \(Self.names(notesExist)).") }
         if !unreadable.isEmpty { parts.append("Could not read \(Self.names(unreadable)).") }
         if !alreadyQueued.isEmpty { parts.append("Already queued: \(Self.names(alreadyQueued)).") }
+        if !inUse.isEmpty {
+            parts.append(
+                "Still in use by a meeting in the queue: \(Self.names(inUse)). "
+                    + "Name its speakers, retry it or dismiss it in the menu first.",
+            )
+        }
         guard !parts.isEmpty else { return nil }
         return ("Some Transcripts Were Skipped", parts.joined(separator: " "))
     }
@@ -231,7 +240,8 @@ extension PipelineQueue {
     /// Nothing is read here, on the main actor: a file is checked by its name
     /// and size, and read off the main actor when its job runs
     /// (`generateNotesOnly`). The same transcript is queued once, whether it
-    /// is given twice or is already waiting in a notes-only job.
+    /// is given twice or is already waiting in a notes-only job. One whose
+    /// meeting is not finished is left out (`isHeldByAnUnfinishedMeeting`).
     @discardableResult
     package func enqueueNotes(fromTranscripts urls: [URL]) -> NotesFromTranscriptOutcome {
         var outcome = NotesFromTranscriptOutcome()
@@ -246,6 +256,10 @@ extension PipelineQueue {
             }
             guard !FileManager.default.fileExists(atPath: Self.notesURL(forTranscript: url).path) else {
                 outcome.notesExist.append(url)
+                continue
+            }
+            guard !isHeldByAnUnfinishedMeeting(url) else {
+                outcome.inUse.append(url)
                 continue
             }
             guard queuedPaths.insert(url.standardizedFileURL.path).inserted else {
@@ -266,6 +280,33 @@ extension PipelineQueue {
             outcome.queued.append(job.id)
         }
         return outcome
+    }
+
+    /// Whether a meeting in the queue still works on this transcript: one that
+    /// is not finished, or that failed and can be retried. It rewrites the file
+    /// (with the confirmed names, say), may rename or remove it, and writes its
+    /// own notes to `<name>.md` without asking whether notes are there, so
+    /// notes made from it meanwhile would be lost. Refused rather than queued
+    /// behind the meeting, which makes the notes itself when it finishes. A
+    /// notes-only job is left out: it never replaces notes.
+    private func isHeldByAnUnfinishedMeeting(_ url: URL) -> Bool {
+        jobs.contains { job in
+            guard job.generatesNotesOnly != true, let transcriptPath = job.transcriptPath,
+                  job.state == .error ? canRetryJob(id: job.id) : job.state != .done else { return false }
+            return Self.isSameFile(transcriptPath, url)
+        }
+    }
+
+    /// Compared by file rather than by path: a pick can come through a linked
+    /// folder, and a `/v1` path in another letter case. The paths decide only
+    /// where a volume gives no identifier.
+    private static func isSameFile(_ first: URL, _ second: URL) -> Bool {
+        func identifier(_ url: URL) -> (any NSObjectProtocol)? {
+            try? url.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
+        }
+        let (first, second) = (first.resolvingSymlinksInPath(), second.resolvingSymlinksInPath())
+        guard let firstID = identifier(first), let secondID = identifier(second) else { return first.path == second.path }
+        return firstID.isEqual(secondID)
     }
 
     /// Above it a file is not taken for a transcript. A guard, not a measured

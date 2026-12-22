@@ -31,12 +31,14 @@
         let notesExist: [String]
         let unreadable: [String]
         let alreadyQueued: [String]
+        let inUse: [String]
 
         init(_ outcome: NotesFromTranscriptOutcome) {
             jobIDs = outcome.queued.map(\.uuidString)
             notesExist = outcome.notesExist.map(\.path)
             unreadable = outcome.unreadable.map(\.path)
             alreadyQueued = outcome.alreadyQueued.map(\.path)
+            inUse = outcome.inUse.map(\.path)
         }
     }
 
