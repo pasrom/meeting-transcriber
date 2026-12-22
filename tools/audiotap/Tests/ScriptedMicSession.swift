@@ -6,7 +6,9 @@ import XCTest
 /// test: it can throw on start, wedge inside the call that brings the engine
 /// up, and deliver buffers only when told.
 final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
-    let followsSystemDefaultInput = false
+    /// True registers the handler's default-input listener, for a test that
+    /// injects a registrar of its own.
+    var followsSystemDefaultInput = false
     /// 48 kHz mono unless a factory script sets another before the handler
     /// reads it, for a restart into a different layout.
     var format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)! // swiftlint:disable:this force_unwrapping
@@ -22,9 +24,13 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
     /// `hardwareFormat` throws when asked for the system default (a nil
     /// device), as a default input that cannot come up would.
     var throwsOnDefault = false
+    /// `installTap` throws, so the attempt fails after its file step.
+    var throwsOnInstallTap = false
     /// `hardwareFormat` blocks until `release()`, holding the engine mutex
     /// that `teardown` also takes, as the real wedge in issue #588 does.
     var shouldWedge = false
+    /// The same in `installTap`, after the attempt's file step.
+    var shouldWedgeInInstallTap = false
     /// With `shouldWedge`: once released, throw instead of coming up, as an
     /// attempt does that spends seconds inside the engine and then fails.
     var throwAfterRelease = false
@@ -85,7 +91,12 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
         reportedInputDevice
     }
 
-    func installTap(format _: AVAudioFormat, block: @escaping AVAudioNodeTapBlock) {
+    func installTap(format _: AVAudioFormat, block: @escaping AVAudioNodeTapBlock) throws {
+        if throwsOnInstallTap { throw MicCaptureError.noInputDevice }
+        if shouldWedgeInInstallTap {
+            entered.fulfill()
+            wedge.wait()
+        }
         lock.withLock { storedTapBlock = block }
     }
 

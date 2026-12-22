@@ -1,5 +1,6 @@
 @testable import AudioTapLib
 @preconcurrency import AVFoundation
+import CoreAudio
 import os
 import XCTest
 
@@ -38,6 +39,7 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
     private func makeHandler(
         clock: ManualMainClock,
         reading: (@Sendable () -> TimeInterval)? = nil,
+        registrar: DefaultInputListenerRegistrar = .system,
     ) -> (MicCaptureHandler, ScriptedSessionFactory, URL) {
         let factory = ScriptedSessionFactory()
         factories.append(factory)
@@ -53,7 +55,7 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         let handler = MicCaptureHandler(
             outputURL: url, sessionFactory: make,
             scheduleOnMain: clock.scheduler, clock: reading ?? clock.reading,
-            awaitFirstStart: onceWedged,
+            awaitFirstStart: onceWedged, inputListenerRegistrar: registrar,
         )
         factory.sessions[0].shouldWedge = true
         return (handler, factory, url)
@@ -86,6 +88,60 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         XCTAssertEqual(factory.sessions[1].starts, 1)
         XCTAssertNotNil(handler.configChangeObserver, "a recovered capture is watched like any other")
         XCTAssertEqual(gaveUp, 0, "a recovered microphone was never lost")
+        handler.stop()
+    }
+
+    /// `start()` threw before it listened for a change of the default input,
+    /// so the recovery has to: without it the recovered microphone would stay
+    /// on a device the user switched away from.
+    func testARecoveredCaptureFollowsAChangeOfTheDefaultInput() throws {
+        let clock = ManualMainClock()
+        let installed = OSAllocatedUnfairLock<AudioObjectPropertyListenerBlock?>(uncheckedState: nil)
+        let registrar = DefaultInputListenerRegistrar(
+            add: { listener in
+                installed.withLockUnchecked { $0 = listener }
+                return noErr
+            },
+            remove: { _ in installed.withLockUnchecked { $0 = nil } },
+            readDefaultInputUID: { nil },
+        )
+        let (handler, factory, _) = makeHandler(clock: clock, registrar: registrar)
+        factory.sessions[0].followsSystemDefaultInput = true
+        factory.script([{ $0.followsSystemDefaultInput = true }])
+
+        XCTAssertThrowsError(try handler.start())
+        XCTAssertNil(installed.withLockUnchecked { $0 }, "a start that timed out listens for nothing yet")
+        letTheFirstStartComeBack(handler, factory)
+        let listener = try XCTUnwrap(installed.withLockUnchecked { $0 }, "a recovered capture must listen")
+        var address = AudioObjectPropertyAddress()
+        listener(1, &address)
+        settle(handler)
+
+        XCTAssertEqual(factory.sessions.count, 3, "the change restarts the recovered capture")
+        XCTAssertTrue(handler.isRecording)
+        handler.stop()
+        XCTAssertNil(installed.withLockUnchecked { $0 })
+    }
+
+    /// The progress watch counts the time without audio from the recovery's
+    /// launch. Counted from nothing, the whole budget would be spent at the
+    /// first check, and a recovered engine that needs one rebuild would be
+    /// released instead.
+    func testARecoveredCaptureThatStaysSilentIsRebuiltBeforeItIsReleased() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, _) = makeHandler(clock: clock)
+        var stalls = 0
+        handler.onStall = { _ in stalls += 1 }
+
+        XCTAssertThrowsError(try handler.start())
+        letTheFirstStartComeBack(handler, factory)
+        XCTAssertTrue(handler.isRecording)
+        clock.advance(by: MicCaptureProgressPolicy.firstBufferDeadline)
+        settle(handler)
+
+        XCTAssertEqual(stalls, 0)
+        XCTAssertEqual(factory.sessions.count, 3, "one rebuild after the first deadline")
+        XCTAssertTrue(handler.isRecording)
         handler.stop()
     }
 
@@ -242,6 +298,30 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         let longest = RestartArbiter.attemptTimeout + MicCaptureHandler.firstStartReportGrace
             + MicCaptureHandler.firstStartLateReturnWindow + MicCaptureHandler.recoveryGateTimeout
         XCTAssertLessThan(longest, 30)
+    }
+
+    /// The late attempt got as far as creating the track's file. It removes
+    /// it before the recovery starts, so the recovery's file is its own: the
+    /// other way round the late attempt would delete the recovered track.
+    func testALateAttemptsFileIsGoneBeforeTheRecoveryCreatesItsOwn() throws {
+        let clock = ManualMainClock()
+        let (handler, factory, url) = makeHandler(clock: clock)
+        factory.sessions[0].shouldWedge = false
+        factory.sessions[0].shouldWedgeInInstallTap = true
+        let existedAtFileStep = OSAllocatedUnfairLock<[Bool]>(initialState: [])
+        handler.startSeams.beforeOutputFile = {
+            existedAtFileStep.withLock { $0.append(FileManager.default.fileExists(atPath: url.path)) }
+        }
+
+        XCTAssertThrowsError(try handler.start())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "precondition: the first attempt created it")
+        letTheFirstStartComeBack(handler, factory)
+        XCTAssertTrue(handler.isRecording)
+        factory.sessions[1].deliver()
+        handler.stop()
+
+        XCTAssertEqual(existedAtFileStep.withLock { $0 }, [false, false])
+        XCTAssertGreaterThan(try AVAudioFile(forReading: url).length, 0, "the recovered track is there")
     }
 
     /// The recovery was allowed to create the track's file, and the recording
