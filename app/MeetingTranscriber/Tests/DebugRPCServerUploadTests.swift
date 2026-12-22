@@ -40,7 +40,7 @@
         private func makeServer(
             uploads: UploadActions? = nil,
             limits: RPCConnectionLimits = RPCConnectionLimits(),
-            snapshot: @escaping () -> RPCStateSnapshot = { .empty },
+            snapshot: @escaping () throws -> Data = { try RPCStateSnapshot.empty.jsonData() },
         ) -> DebugRPCServer {
             let server = DebugRPCServer(
                 port: 0, token: Self.token, snapshot: snapshot, uploads: uploads ?? actions(), limits: limits,
@@ -291,10 +291,10 @@
         func testTheBodyIsStoredWhileARouteHoldsTheMainThread() async throws {
             let entered = DispatchSemaphore(value: 0)
             let release = DispatchSemaphore(value: 0)
-            let blockingSnapshot: () -> RPCStateSnapshot = {
+            let blockingSnapshot: () throws -> Data = {
                 entered.signal()
                 _ = release.wait(timeout: .now() + 10)
-                return .empty
+                return try RPCStateSnapshot.empty.jsonData()
             }
             let port = try await start(makeServer(snapshot: blockingSnapshot))
             let uploader = try await connect(port)

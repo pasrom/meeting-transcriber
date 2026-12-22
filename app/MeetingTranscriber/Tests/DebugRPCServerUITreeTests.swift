@@ -181,7 +181,7 @@
         func testRouteUITreeDisallowedWindowReturns403() async {
             // The allowlist check precedes window resolution, so a PII window is
             // refused even when it isn't open.
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authed("GET", "/ui/tree?window=speaker-naming"))
             XCTAssertEqual(response.status, 403)
         }
@@ -190,14 +190,14 @@
         func testRouteUITreeAllowedButNoWindowReturns503() async {
             // Tests run headless — NSApp has no "settings" window, so resolution
             // returns nil and the route maps to 503 (mirrors /screenshot).
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authed("GET", "/ui/tree?window=settings"))
             XCTAssertEqual(response.status, 503)
         }
 
         @MainActor
         func testRouteUITreeRequiresAuth() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(HTTPRequest(method: "GET", path: "/ui/tree?window=settings"))
             XCTAssertEqual(response.status, 401)
         }

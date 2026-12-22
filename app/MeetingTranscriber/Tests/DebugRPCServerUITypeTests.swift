@@ -270,7 +270,7 @@
 
         @MainActor
         func testRouteReachesTheTypeHandler() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
 
             // 403 proves the request reached the handler's allowlist check; an
             // unrouted path would 404 instead.
@@ -281,7 +281,7 @@
 
         @MainActor
         func testRouteRejectsMalformedTypeBody() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
 
             let response = await server.route(authed("not json"))
 
@@ -293,7 +293,7 @@
         /// characters, which would stall the UI and the server with it.
         @MainActor
         func testRouteRejectsOversizedText() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let tooLong = String(repeating: "x", count: DebugRPCServer.uiTypeMaxTextLength + 1)
 
             let response = await server.route(authed(#"{"identifier":"micNameField","text":"\#(tooLong)"}"#))
@@ -305,7 +305,7 @@
         /// window work (why: `DebugRPCServer.containsKeyCommand`).
         @MainActor
         func testRouteRejectsTextThatWouldBeAKeyCommand() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             // JSON escapes: Tab, Return, line feed, Escape, backtab, delete, a C1
             // control (NEL), line and paragraph separators, CR LF (one Character
             // of two scalars, so one key event), and the AppKit function-key
@@ -325,7 +325,7 @@
         /// below the function-key range, and spaces are text.
         @MainActor
         func testRouteAcceptsOrdinaryNameText() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let name = "Speaker A \u{00E9}\u{00F1} \u{5F20}\u{4F1F} \u{1F44B}\u{1F3FD} \u{1F469}\u{200D}\u{1F4BB} \u{F8FF} \u{F6FF}"
             XCTAssertFalse(DebugRPCServer.containsKeyCommand(name))
             let body = try? JSONEncoder().encode(["identifier": "micNameField", "text": name])
@@ -338,7 +338,7 @@
 
         @MainActor
         func testTextAtTheCapIsAccepted() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let atCap = String(repeating: "x", count: DebugRPCServer.uiTypeMaxTextLength)
 
             let response = await server.route(authed(#"{"identifier":"micNameField","text":"\#(atCap)"}"#))
@@ -364,7 +364,7 @@
 
         @MainActor
         func testRejectsUndecodableOrEmptyPayloads() {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
 
             XCTAssertEqual(server.uiTypeResponse(body: Data("not json".utf8)).status, 400)
             XCTAssertEqual(
@@ -377,7 +377,7 @@
         /// 403 holds even in the headless test harness where no window exists.
         @MainActor
         func testRejectsOffAllowlistRequests() {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
 
             let body = #"{"identifier":"openAIApiKeyField","text":"secret"}"#
             XCTAssertEqual(server.uiTypeResponse(body: Data(body.utf8)).status, 403)

@@ -108,7 +108,7 @@
 
         @MainActor
         func testRouteMetricsReturnsLiveSnapshot() async throws {
-            let server = DebugRPCServer(port: 0, token: "metricstoken") { .empty }
+            let server = DebugRPCServer(port: 0, token: "metricstoken") { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(HTTPRequest(
                 method: "GET", path: "/metrics",
                 headers: ["authorization": "Bearer metricstoken"],
@@ -123,7 +123,7 @@
 
         @MainActor
         func testRouteMetricsRequiresAuth() async {
-            let server = DebugRPCServer(port: 0, token: "metricstoken") { .empty }
+            let server = DebugRPCServer(port: 0, token: "metricstoken") { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(HTTPRequest(method: "GET", path: "/metrics"))
             XCTAssertEqual(response.status, 401)
         }

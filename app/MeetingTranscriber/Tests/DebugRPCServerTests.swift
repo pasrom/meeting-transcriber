@@ -45,7 +45,7 @@
                 speakerDB: .init(count: 5, recentNames: ["Speaker A"], knownSpeakerNames: ["Speaker A"]),
                 pendingNamingJobs: [],
             )
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { snapshot }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try snapshot.jsonData() }
             let response = await server.route(authedRequest(method: "GET", path: "/state"))
             XCTAssertEqual(response.status, 200)
             XCTAssertEqual(response.contentType, "application/json")
@@ -56,7 +56,7 @@
 
         @MainActor
         func testRouteHealthz() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authedRequest(method: "GET", path: "/healthz"))
             XCTAssertEqual(response.status, 200)
             XCTAssertEqual(String(data: response.body, encoding: .utf8), "ok\n")
@@ -66,14 +66,14 @@
         func testRouteOpenSettingsReturnsOk() async {
             // The actual AppKit selector is a no-op in the test harness (no
             // Settings scene declared); we only verify the route plumbs through.
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authedRequest(method: "POST", path: "/action/openSettings"))
             XCTAssertEqual(response.status, 200)
         }
 
         @MainActor
         func testRouteCloseSettingsReturnsOk() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authedRequest(method: "POST", path: "/action/closeSettings"))
             XCTAssertEqual(response.status, 200)
             XCTAssertEqual(String(data: response.body, encoding: .utf8), "ok\n")
@@ -85,7 +85,7 @@
             let server = DebugRPCServer(
                 port: 0,
                 token: Self.testToken,
-                snapshot: { .empty },
+                snapshot: { try RPCStateSnapshot.empty.jsonData() },
                 skipNaming: { invoked.fulfill() },
             )
 
@@ -101,7 +101,7 @@
             // The init parameter has a `{}` default so existing call sites
             // don't have to change. Hitting the endpoint without wiring a
             // closure must still return 200 with the standard ok body.
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authedRequest(method: "POST", path: "/action/skipNaming"))
             XCTAssertEqual(response.status, 200)
             XCTAssertEqual(String(data: response.body, encoding: .utf8), "ok\n")
@@ -109,7 +109,7 @@
 
         @MainActor
         func testRouteSkipNamingRequiresAuth() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             // Token value irrelevant — request omits the Authorization header.
             let unauthed = HTTPRequest(method: "POST", path: "/action/skipNaming")
             let response = await server.route(unauthed)
@@ -120,14 +120,14 @@
         func testRouteScreenshotNoWindowReturns503() async {
             // Tests run headless — NSApp has no visible window, so the
             // capture helper returns nil and the route maps to 503.
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authedRequest(method: "GET", path: "/screenshot"))
             XCTAssertEqual(response.status, 503)
         }
 
         @MainActor
         func testRouteUnknown() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authedRequest(method: "GET", path: "/nope"))
             XCTAssertEqual(response.status, 404)
         }
@@ -136,14 +136,14 @@
 
         @MainActor
         func testRouteRejectsMissingAuth() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(HTTPRequest(method: "GET", path: "/state"))
             XCTAssertEqual(response.status, 401)
         }
 
         @MainActor
         func testRouteRejectsWrongToken() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(HTTPRequest(
                 method: "GET", path: "/state",
                 headers: ["authorization": "Bearer nope"],
@@ -154,7 +154,7 @@
         @MainActor
         func testRouteRejectsNonEmptyOrigin() async {
             // Browser CSRF: page on https://evil.example sends Origin.
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             var headers = Self.authHeaders
             headers["origin"] = "http://evil.example"
             let response = await server.route(HTTPRequest(method: "GET", path: "/state", headers: headers))
@@ -166,7 +166,7 @@
             // A page loaded from file://, a data: URL or a sandboxed iframe sends
             // the literal "null". That is still a browser, so it must be refused
             // like any other origin; curl and native tools send no Origin at all.
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             var headers = Self.authHeaders
             headers["origin"] = "null"
             let response = await server.route(HTTPRequest(method: "GET", path: "/healthz", headers: headers))
@@ -177,7 +177,7 @@
 
         @MainActor
         func testStopIsIdempotent() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             // Safe to call before start.
             server.stop()
             server.stop()
@@ -198,7 +198,7 @@
             stub.renameOutcome = .ok
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"from":"Old","to":"New"}"#.utf8)
             let response = await server.route(authedJSONRequest(path: "/action/renameSpeaker", body: body))
@@ -216,7 +216,7 @@
             stub.renameOutcome = .notFound
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"from":"Missing","to":"Whatever"}"#.utf8)
             let response = await server.route(authedJSONRequest(path: "/action/renameSpeaker", body: body))
@@ -229,7 +229,7 @@
             stub.seedOutcome = .notSaved
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"name":"Alice"}"#.utf8)
             let response = await server.route(authedJSONRequest(path: "/action/seedSpeaker", body: body))
@@ -244,7 +244,7 @@
             stub.renameOutcome = .dbReset
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"from":"A","to":"B"}"#.utf8)
             let response = await server.route(authedJSONRequest(path: "/action/renameSpeaker", body: body))
@@ -259,7 +259,7 @@
             stub.renameOutcome = .merged
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"from":"A","to":"B"}"#.utf8)
             let response = await server.route(authedJSONRequest(path: "/action/renameSpeaker", body: body))
@@ -273,7 +273,7 @@
             let stub = StubSpeakerActions()
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data("{not json".utf8)
             let response = await server.route(authedJSONRequest(path: "/action/renameSpeaker", body: body))
@@ -285,7 +285,7 @@
             let stub = StubSpeakerActions()
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"from":"OnlyThis"}"#.utf8) // missing "to"
             let response = await server.route(authedJSONRequest(path: "/action/renameSpeaker", body: body))
@@ -299,7 +299,7 @@
             stub.deleteOutcome = .ok
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"name":"Doomed"}"#.utf8)
             let response = await server.route(authedJSONRequest(path: "/action/deleteSpeaker", body: body))
@@ -313,7 +313,7 @@
             stub.deleteOutcome = .notFound
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"name":"Ghost"}"#.utf8)
             let response = await server.route(authedJSONRequest(path: "/action/deleteSpeaker", body: body))
@@ -326,7 +326,7 @@
             stub.mergeOutcome = .ok
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"from":"A","into":"B"}"#.utf8)
             let response = await server.route(authedJSONRequest(path: "/action/mergeSpeakers", body: body))
@@ -341,7 +341,7 @@
             stub.mergeOutcome = .notFound
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"from":"X","into":"Y"}"#.utf8)
             let response = await server.route(authedJSONRequest(path: "/action/mergeSpeakers", body: body))
@@ -354,7 +354,7 @@
             stub.seedOutcome = .ok
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"name":"NewSeed"}"#.utf8)
             let response = await server.route(authedJSONRequest(path: "/action/seedSpeaker", body: body))
@@ -367,7 +367,7 @@
             let stub = StubSpeakerActions()
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"wrong":"shape"}"#.utf8)
             let response = await server.route(authedJSONRequest(path: "/action/seedSpeaker", body: body))
@@ -381,7 +381,7 @@
                 speakerDB: .init(count: 2, recentNames: ["Alice", "Bob"], knownSpeakerNames: ["Alice", "Bob"]),
                 pendingNamingJobs: [],
             )
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { snapshot }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try snapshot.jsonData() }
             let response = await server.route(authedRequest(method: "GET", path: "/state"))
             let decoded = try JSONDecoder().decode(RPCStateSnapshot.self, from: response.body)
             XCTAssertEqual(decoded.speakerDB.knownSpeakerNames, ["Alice", "Bob"])
@@ -392,7 +392,7 @@
             let stub = StubSpeakerActions()
             let server = DebugRPCServer(
                 port: 0, token: Self.testToken,
-                snapshot: { .empty }, speakerActions: stub.actions(),
+                snapshot: { try RPCStateSnapshot.empty.jsonData() }, speakerActions: stub.actions(),
             )
             let body = Data(#"{"from":"A","to":"B"}"#.utf8)
             // Missing Authorization header.

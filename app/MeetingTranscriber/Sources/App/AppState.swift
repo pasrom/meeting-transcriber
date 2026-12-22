@@ -288,8 +288,8 @@ final class AppState {
             tokenFile: URL?,
             port: UInt16 = DebugRPCServer.defaultPort,
         ) -> DebugRPCServer {
-            let snapshot: () -> RPCStateSnapshot = { [weak self] in
-                self?.rpcStateSnapshot() ?? RPCStateSnapshot.empty
+            let snapshot: () throws -> Data = { [weak self] in
+                try (self?.rpcStateSnapshot() ?? RPCStateSnapshot.empty).jsonData()
             }
             let skipNaming: () -> Void = { [weak self] in
                 Task { @MainActor in

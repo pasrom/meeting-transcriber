@@ -96,7 +96,7 @@
         /// silently degrading to an AX press and reporting success.
         @MainActor
         func testUnknownViaIsRejected() {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let body = #"{"identifier":"recordOnlyToggle","via":"tap"}"#
 
             XCTAssertEqual(server.uiPressResponse(body: Data(body.utf8)).status, 400)
@@ -253,14 +253,14 @@
 
         @MainActor
         func testRouteUIPressBadJSONReturns400() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authed("not json"))
             XCTAssertEqual(response.status, 400)
         }
 
         @MainActor
         func testRouteUIPressEmptyIdentifierReturns400() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authed(#"{"window":"settings","identifier":""}"#))
             XCTAssertEqual(response.status, 400)
         }
@@ -269,7 +269,7 @@
         func testRouteUIPressDisallowedWindowReturns403() async {
             // The allowlist check precedes window resolution, so a PII window is
             // refused even when it isn't open.
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authed(#"{"window":"speaker-naming","identifier":"x"}"#))
             XCTAssertEqual(response.status, 403)
         }
@@ -278,7 +278,7 @@
         func testRouteUIPressDisallowedIdentifierReturns403() async {
             // An identifier off the press allowlist is refused even on an allowed
             // window, and before window resolution — so it's testable headless.
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authed(#"{"window":"settings","identifier":"someOtherControl"}"#))
             XCTAssertEqual(response.status, 403)
         }
@@ -287,14 +287,14 @@
         func testRouteUIPressAllowedButNoWindowReturns503() async {
             // Tests run headless — NSApp has no "settings" window, so resolution
             // returns nil and the route maps to 503 (mirrors /screenshot, /ui/tree).
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(authed(#"{"window":"settings","identifier":"recordOnlyToggle"}"#))
             XCTAssertEqual(response.status, 503)
         }
 
         @MainActor
         func testRouteUIPressRequiresAuth() async {
-            let server = DebugRPCServer(port: 0, token: Self.testToken) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.testToken) { try RPCStateSnapshot.empty.jsonData() }
             let response = await server.route(HTTPRequest(
                 method: "POST", path: "/ui/press",
                 body: Data(#"{"window":"settings","identifier":"recordOnlyToggle"}"#.utf8),

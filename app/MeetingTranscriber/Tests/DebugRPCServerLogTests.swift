@@ -317,7 +317,7 @@
         /// a reader that broke everywhere cannot pass as a skip.
         @MainActor
         func testTheDefaultServerReadsThisProcessesOwnLog() async throws {
-            let server = DebugRPCServer(port: 0, token: Self.token) { .empty }
+            let server = DebugRPCServer(port: 0, token: Self.token) { try RPCStateSnapshot.empty.jsonData() }
             let marker = "log-route-marker-\(UUID().uuidString)"
             let secret = "Speaker A \(UUID().uuidString)"
             Logger(subsystem: AppPaths.logSubsystem, category: "DebugRPCServerLogTests")
@@ -376,7 +376,7 @@
 
         @MainActor
         private func makeServer(_ reader: RecordingReader) -> DebugRPCServer {
-            DebugRPCServer(port: 0, token: Self.token, snapshot: { .empty }, logReader: reader.read)
+            DebugRPCServer(port: 0, token: Self.token, snapshot: { try RPCStateSnapshot.empty.jsonData() }, logReader: reader.read)
         }
 
         /// What the route returns for `entries` handed over by a reader.
