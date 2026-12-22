@@ -170,9 +170,11 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         XCTAssertThrowsError(try handler.start())
         letTheFirstStartComeBack(handler, factory)
         handler.stop()
-        clock.advance(by: 1)
+        // Past the late-return window too: its timer was armed when the start
+        // timed out and is still on the clock, where it does nothing.
+        clock.advance(by: MicCaptureHandler.firstStartLateReturnWindow)
 
-        XCTAssertEqual(factory.sessions.count, 1)
+        XCTAssertEqual(factory.sessions.count, 1, "a stopped recording opens no microphone")
         XCTAssertEqual(clock.pendingCount, 0, "the gate's poll ends with the stop")
     }
 
