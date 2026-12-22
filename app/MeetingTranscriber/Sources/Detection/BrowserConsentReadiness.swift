@@ -47,6 +47,12 @@ package enum BrowserConsentReadiness: Equatable {
         visibility: NotificationVisibility,
     ) -> Self {
         guard browserMeetingsEnabled else { return .disabled }
+        return verdict(for: visibility)
+    }
+
+    /// Whether a recording prompt would be seen, whoever asks it: browser
+    /// meetings, or a native app set to ask first.
+    package static func verdict(for visibility: NotificationVisibility) -> Self {
         // Authorisation first: without permission to post, no presentation
         // setting can rescue the prompt, so reporting the subtler problem would
         // send the user to a switch that changes nothing. An unknown future

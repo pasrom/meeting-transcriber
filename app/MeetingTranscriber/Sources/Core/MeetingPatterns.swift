@@ -12,7 +12,9 @@ package struct AppMeetingPattern: Equatable {
     /// before recording starts, instead of auto-recording. Browser meetings set
     /// this (issue #503): the WebRTC power assertion that detects them fires for
     /// any WebRTC use, not just meetings, so a prompt is the false-positive
-    /// filter. Native desktop clients leave it false and keep auto-start.
+    /// filter. Native desktop clients leave it false; whether one asks first is
+    /// the user's choice (`AppSettings.askBeforeRecordingApps`), not the
+    /// pattern's.
     package let requiresRecordingConsent: Bool
 
     package init(

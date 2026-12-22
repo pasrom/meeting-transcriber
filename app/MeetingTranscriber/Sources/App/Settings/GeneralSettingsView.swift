@@ -71,6 +71,8 @@ struct GeneralSettingsView: View {
                 consentDenyList
             }
 
+            askBeforeRecordingSection
+
             Section("Detection") {
                 HStack {
                     Text("Poll Interval")
@@ -272,27 +274,33 @@ struct GeneralSettingsView: View {
         if let readiness = browserConsentReadiness,
            let headline = readiness.headline,
            let warning = readiness.warning {
-            Label {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(headline)
-                        .font(.callout.weight(.semibold))
-                    Text(warning)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier(A11yID.browserConsentWarning)
-                    Button("Open Notification Settings") {
-                        NSWorkspace.shared.open(Self.notificationSettingsURL)
-                    }
-                    .buttonStyle(.link)
-                    .font(.caption)
-                }
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-            }
-            .padding(8)
-            .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
+            consentWarningBox(headline: headline, message: warning, identifier: A11yID.browserConsentWarning)
         }
+    }
+
+    /// A recording prompt that may not be seen, with the way to fix it.
+    /// `identifier` lands on the message.
+    func consentWarningBox(headline: String, message: String, identifier: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(headline)
+                    .font(.callout.weight(.semibold))
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(identifier)
+                Button("Open Notification Settings") {
+                    NSWorkspace.shared.open(Self.notificationSettingsURL)
+                }
+                .buttonStyle(.link)
+                .font(.caption)
+            }
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        }
+        .padding(8)
+        .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
     }
 
     /// Deep link to System Settings > Notifications. Verified to land on the
