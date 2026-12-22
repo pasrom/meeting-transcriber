@@ -11,24 +11,15 @@ import XCTest
 /// a panel: `apply` returns before touching one while none exists.
 @MainActor
 final class LiveCaptionsWindowControllerSizeTests: XCTestCase {
-    /// A throwaway suite per test, so the saved-origin assertions never read
-    /// or write the real panel position.
-    private func makeDefaults() throws -> UserDefaults {
-        let name = "captions-window-\(getpid())-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(DefaultsSuite.open(name))
-        addTeardownBlock { DefaultsSuite.remove(name) }
-        return defaults
-    }
-
-    func testInitPushesSizeIntoState() throws {
+    func testInitPushesSizeIntoState() {
         let state = LiveCaptionsState()
-        _ = try LiveCaptionsWindowController(state: state, size: .large, defaults: makeDefaults())
+        _ = LiveCaptionsWindowController(state: state, size: .large, defaults: InMemoryDefaults())
         XCTAssertEqual(state.size, .large)
     }
 
-    func testApplyPushesSizeIntoState() throws {
+    func testApplyPushesSizeIntoState() {
         let state = LiveCaptionsState()
-        let controller = try LiveCaptionsWindowController(state: state, size: .large, defaults: makeDefaults())
+        let controller = LiveCaptionsWindowController(state: state, size: .large, defaults: InMemoryDefaults())
         controller.apply(size: .small)
         XCTAssertEqual(state.size, .small)
     }
@@ -39,8 +30,8 @@ final class LiveCaptionsWindowControllerSizeTests: XCTestCase {
     /// old width; left as it is, the next `show()` would put the bar's centre
     /// half the width delta off. Re-centring the saved origin keeps the bar
     /// where the user parked it.
-    func testApplyWithoutAPanelRecentresTheSavedOrigin() throws {
-        let defaults = try makeDefaults()
+    func testApplyWithoutAPanelRecentresTheSavedOrigin() {
+        let defaults = InMemoryDefaults()
         defaults.set(["x": 396.0, "y": 115.0], forKey: LiveCaptionsWindowController.originDefaultsKey)
         let controller = LiveCaptionsWindowController(state: LiveCaptionsState(), size: .medium, defaults: defaults)
 
@@ -52,8 +43,8 @@ final class LiveCaptionsWindowControllerSizeTests: XCTestCase {
         XCTAssertEqual(saved?["y"] as? Double, 115)
     }
 
-    func testApplyWithoutAPanelAndNoSavedOriginSavesNothing() throws {
-        let defaults = try makeDefaults()
+    func testApplyWithoutAPanelAndNoSavedOriginSavesNothing() {
+        let defaults = InMemoryDefaults()
         let controller = LiveCaptionsWindowController(state: LiveCaptionsState(), size: .medium, defaults: defaults)
         controller.apply(size: .large)
         XCTAssertNil(defaults.dictionary(forKey: LiveCaptionsWindowController.originDefaultsKey))
@@ -68,8 +59,8 @@ final class LiveCaptionsWindowControllerSizeTests: XCTestCase {
             throw XCTSkip("no screen to show the panel on")
         }
         let state = LiveCaptionsState()
-        let controller = try LiveCaptionsWindowController(
-            state: state, size: .medium, defaults: makeDefaults(),
+        let controller = LiveCaptionsWindowController(
+            state: state, size: .medium, defaults: InMemoryDefaults(),
             screens: { [screen] }, mainScreen: { screen },
         )
         let before = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
