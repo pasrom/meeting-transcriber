@@ -64,8 +64,9 @@ enum ParakeetRescoredTokens {
 
     /// Replace each replacement's tokens with one token that spans their time
     /// range and reads as the term. The whitespace before the first token and
-    /// the punctuation around the replaced words are kept, so word and
-    /// sentence boundaries, and with them the segment timestamps, stay put.
+    /// the punctuation around the replaced words are kept, so word boundaries
+    /// stay put. A sentence end inside or at the edge of the span can move: a
+    /// term like "Inc." adds one, and a closing quote after the period hides it.
     /// A range that is empty, out of bounds or overlaps an earlier one is skipped.
     static func applying(_ replacements: [Replacement], to timings: [TokenTiming]) -> [TokenTiming] {
         var patched = timings
