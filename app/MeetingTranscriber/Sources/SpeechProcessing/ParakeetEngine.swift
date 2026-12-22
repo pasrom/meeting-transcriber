@@ -60,7 +60,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
 
     /// Which checkpoint loads, downloads and is looked for on disk. Follows
     /// `AppSettings.parakeetModel` through `applyModelVersion(_:)`.
-    var modelVersion: ParakeetModelSetting {
+    package var modelVersion: ParakeetModelSetting {
         checkpoint.current
     }
 
@@ -71,6 +71,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     private var modelGeneration = 0
     /// True while `downloadModelIfMissing` fetches files; there is no model to release then.
     private var downloadOnlyInFlight = false
+    private var modelSource = ParakeetModelSource.fluidAudio
 
     // CTC vocabulary boosting state
     private struct VocabularyBooster {
@@ -88,8 +89,6 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         private var vocabularyRescoringOverride: ((String, [TokenTiming]) async throws -> ParakeetRescoredTokens.RescorerOutput?)?
         private var fileTranscriptionOverride: ((URL) async throws -> ASRResult)?
         private var sampleTranscriptionOverride: (([Float]) async throws -> ASRResult)?
-        private var modelLoadOverride: (@MainActor () async -> AsrManager?)?
-        private var modelDownloadOverride: (onDisk: Bool, download: @MainActor (@escaping @MainActor (Double) -> Void) async throws -> Void)?
     #endif
 
     /// The exact vocabulary revision currently being prepared or already
@@ -144,29 +143,20 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         defer {
             if generation != modelGeneration { clearModel() }
         }
-        #if DEBUG
-            if let modelLoadOverride {
-                // In flight like a real load, so a release can tell one is under way.
-                modelState = .downloading
-                asrManager = await modelLoadOverride()
-                modelState = asrManager == nil ? .unloaded : .loaded
-                downloadProgress = asrManager == nil ? 0 : 1
-                return generation
-            }
-        #endif
         modelState = .downloading
         downloadProgress = 0
         logger.info("Parakeet: loading the \(self.modelVersion.rawValue, privacy: .public) checkpoint")
         do {
-            let models = try await AsrModels.downloadAndLoad(version: asrVersion) { [weak self] progress in
-                Task { @MainActor in self?.reportDownloadProgress(progress.fractionCompleted, generation: generation) }
-            }
-            modelState = .loading
-            downloadProgress = 1.0
-            let manager = AsrManager(config: .default)
-            try await manager.loadModels(models)
-            asrManager = manager
+            asrManager = try await modelSource.load(
+                modelVersion.asrVersion,
+                { [weak self] in self?.reportDownloadProgress($0, generation: generation) },
+                { [self] in
+                    modelState = .loading
+                    downloadProgress = 1
+                },
+            )
             modelState = .loaded
+            downloadProgress = 1
         } catch {
             logger.error("Parakeet model load failed: \(error.localizedDescription, privacy: .public)")
             modelState = .unloaded
@@ -290,30 +280,44 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
             vocabularyRescoringOverride = rescore
         }
 
+        func installModelSourceForTesting(_ source: ParakeetModelSource) {
+            modelSource = source
+        }
+
         /// Replaces the whole model load, so a test can park it without
         /// downloading or compiling a model.
         func installModelLoadForTesting(_ load: @escaping @MainActor () async -> Void) {
-            modelLoadOverride = {
+            installModelManagerForTesting {
                 await load()
                 return nil
             }
         }
 
         func installModelManagerForTesting(_ load: @escaping @MainActor () async -> AsrManager?) {
-            modelLoadOverride = load
+            modelSource.load = { _, _, _ in
+                guard let manager = await load() else { throw TranscriptionError.modelNotLoaded() }
+                return manager
+            }
         }
 
         /// Replaces the on-disk check and the download-only step.
         func installModelDownloadForTesting(
             onDisk: Bool, download: @escaping @MainActor (@escaping @MainActor (Double) -> Void) async throws -> Void,
         ) {
-            modelDownloadOverride = (onDisk, download)
+            modelSource.isOnDisk = { _ in onDisk }
+            modelSource.download = { _, report in try await download(report) }
         }
 
         /// Replaces only the file decode, so `ensureModel()` still goes through
         /// the model load (itself replaceable with `installModelManagerForTesting`).
         func installFileTranscriptionForTesting(_ file: @escaping (URL) async throws -> ASRResult) {
             fileTranscriptionOverride = file
+        }
+
+        /// The same for a caption chunk. Not both at once: with both decodes
+        /// replaced, `ensureModel()` loads nothing.
+        func installSampleTranscriptionForTesting(_ samples: @escaping ([Float]) async throws -> ASRResult) {
+            sampleTranscriptionOverride = samples
         }
 
         /// Installs the final ASR decode boundary for focused lifecycle tests. It
@@ -526,13 +530,6 @@ extension ParakeetEngine {
 // MARK: - Checkpoint
 
 extension ParakeetEngine {
-    private var asrVersion: AsrModelVersion {
-        switch modelVersion {
-        case .v3: .v3
-        case .ultra: .ultra
-        }
-    }
-
     /// Unchanged → no-op. A switch waits for running decodes (`ParakeetCheckpointSwitch`),
     /// then releases the other checkpoint's model or preload; its files stay in FluidAudio's cache.
     package func applyModelVersion(_ version: ParakeetModelSetting) {
@@ -548,9 +545,8 @@ extension ParakeetEngine {
 // MARK: - Download without load
 
 extension ParakeetEngine {
-    /// `generation` is nil for the launch download, which a release leaves running.
-    private func reportDownloadProgress(_ fraction: Double, generation: Int?) {
-        guard generation.map({ $0 == modelGeneration }) ?? downloadOnlyInFlight else { return }
+    private func reportDownloadProgress(_ fraction: Double, generation: Int) {
+        guard generation == modelGeneration else { return }
         downloadProgress = fraction
     }
 
@@ -562,16 +558,17 @@ extension ParakeetEngine {
     private func performDownload() async -> Int {
         // Matches no caller's generation, so a load that joined runs its own pass.
         let joinersRetry = -1
-        guard asrManager == nil, !modelsOnDisk else { return joinersRetry }
+        let version = modelVersion
+        guard asrManager == nil, !modelSource.isOnDisk(version.asrVersion) else { return joinersRetry }
         modelState = .downloading
         downloadProgress = 0
         downloadOnlyInFlight = true
         defer { downloadOnlyInFlight = false }
         do {
-            let report: @MainActor (Double) -> Void = { [weak self] fraction in
-                self?.reportDownloadProgress(fraction, generation: nil)
+            try await modelSource.download(version.asrVersion) { [weak self] fraction in
+                guard let self, downloadOnlyInFlight else { return }
+                downloadProgress = fraction
             }
-            try await downloadModels(report)
         } catch {
             logger.error("Parakeet model download failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -580,24 +577,5 @@ extension ParakeetEngine {
             downloadProgress = 0
         }
         return joinersRetry
-    }
-
-    private var modelsOnDisk: Bool {
-        #if DEBUG
-            if let modelDownloadOverride { return modelDownloadOverride.onDisk }
-        #endif
-        return AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: asrVersion), version: asrVersion)
-    }
-
-    private func downloadModels(_ report: @escaping @MainActor (Double) -> Void) async throws {
-        #if DEBUG
-            if let modelDownloadOverride {
-                try await modelDownloadOverride.download(report)
-                return
-            }
-        #endif
-        _ = try await AsrModels.download(version: asrVersion) { progress in
-            Task { @MainActor in report(progress.fractionCompleted) }
-        }
     }
 }
