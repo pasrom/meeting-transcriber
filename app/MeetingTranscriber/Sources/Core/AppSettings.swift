@@ -21,7 +21,7 @@ package enum TranscriptionEngineSetting: String, CaseIterable, Codable {
     package var label: String {
         switch self {
         case .whisperKit: "WhisperKit (Whisper)"
-        case .parakeet: "Parakeet TDT v3 (NVIDIA)"
+        case .parakeet: "Parakeet (NVIDIA)"
         case .cohere: "Cohere Transcribe 2.0 (Beta)"
         }
     }
