@@ -61,13 +61,14 @@ extension MicCaptureHandler {
     /// Polling interval while the recovery waits for `mayLaunch`.
     static let recoveryGatePollInterval: TimeInterval = 0.1
 
-    /// Whether this capture's first start missed its deadline and may still
-    /// recover. False once it was given up, stopped, or recovered.
+    /// Whether this capture's first start missed its deadline and its recovery
+    /// is still to come. Asked once, by the session right after `start()`
+    /// threw: false there means the attempt reported back at the deadline and
+    /// did not end within the grace, which leaves nothing to recover.
     var firstStartMayRecover: Bool {
         let phase = arbiter.withLock { $0.phase }
         return switch phase {
         case .firstStartOverdue, .recoveryPending: true
-        case .attemptInFlight, .backingOff, .committing: firstStartRecovery.launched
         default: false
         }
     }
