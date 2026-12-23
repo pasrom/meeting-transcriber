@@ -108,6 +108,6 @@ echo
 # .github/workflows/quality-and-safety.yml: a bare `--filter Quality` would
 # also run the baseline-gate test class in the middle of the measurement.
 echo "If the fixture changed, baselines are stale. Re-measure with"
-echo "  (cd app/MeetingTranscriber && RUN_QUALITY_TESTS=1 swift test --filter \"WhisperKitQualityTests|FluidDiarizerQualityTests|ParakeetQualityTests\")"
+echo "  (cd app/MeetingTranscriber && RUN_QUALITY_TESTS=1 CFFIXED_USER_HOME=\"\$HOME/Library/Caches/MeetingTranscriber-tests\" swift test --filter \"WhisperKitQualityTests|FluidDiarizerQualityTests|ParakeetQualityTests\")"
 echo "from the repository root, with QUALITY_RESULTS_PATH unset, and re-bless via"
 echo "  scripts/bless_quality_baseline.sh app/MeetingTranscriber/.build/quality-results.json"

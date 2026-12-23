@@ -8,7 +8,8 @@
 # without being planned, and a shard that left no coverage profile each turn
 # the run red, while a run that executes exactly the plan is green and merges
 # one profile per shard. The planner is pinned too: deterministic, balanced on
-# the weights file, and listing a partly skipped class test by test.
+# the weights file, and listing a partly skipped class test by test. So is the
+# refusal to run without a scratch home anywhere but on a GitHub-hosted runner.
 #
 # `swift`, `xcrun` and `xctest` are fakes on PATH. The fake xctest executes the
 # specifiers it is given against a fixed test list and prints what XCTest
@@ -134,6 +135,11 @@ EOF
 chmod +x "$TMP/bin/swift" "$TMP/bin/xcrun" "$TMP/bin/xctest"
 export FAKE_XCTEST="$TMP/bin/xctest"
 export PATH="$TMP/bin:$PATH"
+# Every case runs as a developer's machine with a scratch test home, also when
+# this harness itself runs in CI; the cases about the home set their own.
+unset GITHUB_ACTIONS RUNNER_ENVIRONMENT
+mkdir -p "$TMP/home"
+export CFFIXED_USER_HOME="$TMP/home"
 
 setup() {
     rm -rf "$FAKE_CALLS" "$TMP/out" "$FAKE_BIN/codecov"
@@ -277,6 +283,50 @@ test_no_coverage_merge_without_the_flag() {
     setup
     expect_pass --shards 2 || return 1
     [ ! -e "$FAKE_CALLS/merged" ] || { echo "merged without --coverage"; return 1; }
+}
+
+# No shard may have started: the refusal protects the data only if it comes first.
+expect_home_refused() { # <message part>
+    expect_fail "the tests would use the account's own home" --shards 2 || return 1
+    log_has "$1" || return 1
+    log_has 'CONTRIBUTING.md, Running the tests' || return 1
+    [ ! -e "$FAKE_CALLS/specs" ] || { echo "a shard ran before the refusal"; return 1; }
+}
+
+test_a_local_run_without_a_test_home_is_refused() {
+    setup
+    ( unset CFFIXED_USER_HOME; expect_home_refused "CFFIXED_USER_HOME is not set" ) || return 1
+    ( export CFFIXED_USER_HOME=""; expect_home_refused "CFFIXED_USER_HOME is not set" )
+}
+
+test_a_local_run_on_the_accounts_own_home_is_refused() {
+    setup
+    mkdir -p "$TMP/account"
+    ln -sfn "$TMP/account" "$TMP/account-link"
+    ( export HOME="$TMP/account" CFFIXED_USER_HOME="$TMP/account/"; expect_home_refused "account's own home" ) || return 1
+    ( export HOME="$TMP/account" CFFIXED_USER_HOME="$TMP/account-link"; expect_home_refused "account's own home" ) || return 1
+    # With HOME moved away, the account's real home is still refused.
+    local real
+    real=$(unset HOME; cd ~ && pwd -P)
+    ( export HOME="$TMP/account" CFFIXED_USER_HOME="$real"
+      expect_home_refused "account's own home" )
+}
+
+test_a_missing_test_home_is_created() {
+    setup
+    ( export CFFIXED_USER_HOME="$TMP/new/home"; expect_pass --shards 2 ) || return 1
+    [ -d "$TMP/new/home" ] || { echo "the test home was not created"; return 1; }
+}
+
+test_a_self_hosted_run_needs_a_test_home() {
+    setup
+    ( unset CFFIXED_USER_HOME; export GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted
+      expect_home_refused "CFFIXED_USER_HOME is not set" )
+}
+
+test_a_hosted_ci_run_needs_no_test_home() {
+    setup
+    ( unset CFFIXED_USER_HOME; export GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted; expect_pass --shards 2 )
 }
 
 test_weights_sums_the_seconds_per_class_and_drops_the_light_ones() {

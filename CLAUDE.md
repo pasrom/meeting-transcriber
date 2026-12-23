@@ -76,16 +76,21 @@ Single-source: Audio/Video → 16kHz mono (AVAudioFile → AVAsset → ffmpeg fa
 # Never pipe a test run into `tail`/`head`/`grep` to shorten it: the shell reports
 # the *last* command's status, so `... | tail -60` exits 0 on a red suite and
 # the truncation hides which test failed. Redirect to a file and read that instead
-# (`> /tmp/run.log 2>&1`), or enable `set -o pipefail`. Run the suite with
-# CFFIXED_USER_HOME pointed at a scratch folder, or its tests write into the
-# real app data under ~/Library/Application Support/MeetingTranscriber.
-cd app/MeetingTranscriber && swift build --build-tests && ../../scripts/ci/test-shards.sh run --shards 3 --skip ModelPreloadTests
+# (`> /tmp/run.log 2>&1`), or enable `set -o pipefail`.
+# CFFIXED_USER_HOME points the tests at a scratch home: without it they write into the
+# real app data under ~/Library/Application Support/MeetingTranscriber. test-shards.sh
+# refuses to run without it, `swift test` does not. The first run on an empty scratch
+# home needs the model download in CONTRIBUTING.md, Running the tests.
+cd app/MeetingTranscriber && swift build --build-tests && CFFIXED_USER_HOME="$HOME/Library/Caches/MeetingTranscriber-tests" ../../scripts/ci/test-shards.sh run --shards 3 --skip ModelPreloadTests
+
+# One test class
+cd app/MeetingTranscriber && CFFIXED_USER_HOME="$HOME/Library/Caches/MeetingTranscriber-tests" swift test --filter BadgeKindComputeTests
 
 # Swift tests under sanitizers (slow — TSan ~7.5 min, ASan ~4.5 min on M-series)
 # CI runs these nightly via cron + on push to main; locally use ad-hoc
 # before pushing concurrency-heavy or C-bridging changes.
-cd app/MeetingTranscriber && swift test --parallel --sanitize=thread
-cd app/MeetingTranscriber && swift test --parallel --sanitize=address
+cd app/MeetingTranscriber && CFFIXED_USER_HOME="$HOME/Library/Caches/MeetingTranscriber-tests" swift test --parallel --skip ModelPreloadTests --sanitize=thread
+cd app/MeetingTranscriber && CFFIXED_USER_HOME="$HOME/Library/Caches/MeetingTranscriber-tests" swift test --parallel --skip ModelPreloadTests --sanitize=address
 
 # Trigger sanitizer matrix on a specific PR/branch via CI
 gh workflow run quality-and-safety.yml -f run-sanitizer=true -f run-quality=false

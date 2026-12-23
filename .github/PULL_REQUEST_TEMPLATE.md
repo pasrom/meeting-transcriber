@@ -28,7 +28,9 @@ No behaviour to test (docs, CI, pure refactor): write "n/a". See CONTRIBUTING.md
       (the URL spelled out because in a fork clone `origin` is your fork)
 - [ ] `./scripts/lint.sh` is clean, and `./scripts/lint.sh --analyze` too (CI runs the first
       on this pull request, the second only after the merge)
-- [ ] Tests pass: `cd app/MeetingTranscriber && swift test`
+- [ ] The full test suite passes, run with a scratch home as
+      [CONTRIBUTING.md](https://github.com/pasrom/meeting-transcriber/blob/main/CONTRIBUTING.md#running-the-tests)
+      shows (a plain `swift test` writes into the data of an installed app)
 - [ ] Conventional Commits, one logical change per commit
 
 The **Update branch** button merges by default; pick **Update with rebase** from its

@@ -26,6 +26,12 @@
 #                   where scripts/export-lcov.sh expects `swift test
 #                   --enable-code-coverage` to have left one, then delete them.
 #
+# Except on a hosted CI runner, `run` needs CFFIXED_USER_HOME set to a scratch folder, which it
+# creates when missing, and refuses the account's own home. The tests resolve
+# the app's data folder and the model folders through the home, so on a machine
+# with the app installed they would write into its real data. A hosted CI runner
+# is a fresh VM with nothing to protect; a self-hosted one keeps its app data.
+#
 # Why not `swift test --parallel`: it runs every test method in a process of
 # its own, and starting the xctest bundle with its ML frameworks costs more
 # than most tests do. Measured on main at 755494c6 (4079 tests, M3 Max, warm
@@ -236,6 +242,20 @@ cmd_weights() {
 # ---------------------------------------------------------------------------
 # Running.
 # ---------------------------------------------------------------------------
+
+# Refuses a run that would use the account's own home; see the header.
+require_test_home() {
+    [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ] || return 0
+    local home fix="Put CFFIXED_USER_HOME=\"\$HOME/Library/Caches/MeetingTranscriber-tests\" in front of the command. On an empty folder, download the models first: CONTRIBUTING.md, Running the tests."
+    [ -n "${CFFIXED_USER_HOME:-}" ] \
+        || fail "CFFIXED_USER_HOME is not set, so the tests would write into the real app data under ~/Library/Application Support/MeetingTranscriber. $fix"
+    mkdir -p "$CFFIXED_USER_HOME" || fail "cannot create the test home $CFFIXED_USER_HOME"
+    home=$(cd "$CFFIXED_USER_HOME" && pwd -P)
+    # Without HOME, `~` is the home the account database names.
+    [ "$home" != "$(cd ~ && pwd -P)" ] && [ "$home" != "$(unset HOME; cd ~ && pwd -P)" ] \
+        || fail "CFFIXED_USER_HOME is the account's own home, so the tests would write into the real app data. $fix"
+}
+
 pids=()
 
 stop_shards() {
@@ -250,6 +270,7 @@ group_end() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::endgroup::"; fi; }
 
 cmd_run() {
     parse_options "$@"
+    require_test_home
 
     local bin bundle xctest
     bin=$(swift build --show-bin-path) || fail "swift build --show-bin-path failed"
