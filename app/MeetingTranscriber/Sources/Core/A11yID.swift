@@ -175,6 +175,38 @@ package enum A11yID {
     package static let notionInitDatabaseButton = "notionInitDatabaseButton"
     package static let notionUpgradeSchemaButton = "notionUpgradeSchemaButton"
     package static let notionRefreshButton = "notionRefreshButton"
+    // Hooks, all with the prefix `hook`: a test keeps them off what the debug
+    // routes may press or type into. Rows are addressed by their index.
+    package static let hookAddButton = "hookAddButton"
+    package static func hookToggle(_ index: Int) -> String {
+        "hookToggle.\(index)"
+    }
+
+    package static func hookEventToggle(_ index: Int, _ event: String) -> String {
+        "hookEventToggle.\(index).\(event)"
+    }
+
+    package static func hookStatus(_ index: Int) -> String {
+        "hookStatus.\(index)"
+    }
+
+    package static func hookRunAgainButton(_ index: Int) -> String {
+        "hookRunAgainButton.\(index)"
+    }
+
+    package static func hookDetailsButton(_ index: Int) -> String {
+        "hookDetailsButton.\(index)"
+    }
+
+    package static func hookClearButton(_ index: Int) -> String {
+        "hookClearButton.\(index)"
+    }
+
+    package static func hookRemoveButton(_ index: Int) -> String {
+        "hookRemoveButton.\(index)"
+    }
+
+    package static let hookNotionNote = "hookNotionNote"
     package static let outputFolderSection = "outputFolderSection"
     package static let recordingRetentionToggle = "recordingRetentionToggle"
     package static let recordingRetentionDaysStepper = "recordingRetentionDaysStepper"

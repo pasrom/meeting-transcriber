@@ -891,7 +891,8 @@ Scope and limits:
   completed job restored with `in_progress` status is changed to `failed`, with a
   warning saying the app quit during the export. The status and warning in this
   response are updated when retry succeeds. With **Skip local markdown** on, a
-  successful retry removes the backup and `protocolPath` is then absent.
+  successful retry removes the backup and `protocolPath` is then absent, unless
+  a [hook](architecture/hooks.md) was told where the file is.
 - `error`: a message string when `state == "error"`, else absent. Like every
   optional job field, a field without a value is omitted rather than sent as `null`.
 - `warnings`: zero or more non-fatal warning strings (for example a partial

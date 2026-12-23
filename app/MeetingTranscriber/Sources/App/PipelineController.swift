@@ -64,6 +64,9 @@ final class PipelineController {
         /// Starts the user's hooks. One for the app's life, so that what waits
         /// and what failed survives a rebuild of the queue.
         let hooks: HookDispatcher
+        /// The Hooks section of Settings. One instance, so that an open question
+        /// survives the Settings scene being rebuilt.
+        @ObservationIgnored private(set) lazy var hooksSettings = HooksSettingsModel(settings: settings, dispatcher: hooks)
     #endif
     /// The launch probe and the run after it (`startRecordingCompaction`),
     /// kept so a caller that needs that run over can wait for it, as the

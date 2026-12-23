@@ -45,6 +45,19 @@ struct SettingsView: View {
     var compressExistingRecordings: CompressExistingRecordingsState?
     var combinedRecordingExport: CombinedRecordingExport?
 
+    #if !APPSTORE
+        /// The user's hooks in Output; nil leaves them out.
+        private(set) var hooksModel: HooksSettingsModel?
+
+        /// Apart from the initializer, whose arguments cannot differ by build
+        /// variant at the call.
+        func hooks(_ model: HooksSettingsModel?) -> Self {
+            var view = self
+            view.hooksModel = model
+            return view
+        }
+    #endif
+
     @State private var selection: SettingsTab = .general
 
     var body: some View {
@@ -121,6 +134,9 @@ struct SettingsView: View {
                 settings: settings, keptRecordingCodec: keptRecordingCodec, compressExisting: compressExistingRecordings,
                 combinedRecordingExport: combinedRecordingExport,
             )
+            #if !APPSTORE
+            .hooks(hooksModel)
+            #endif
 
         case .advanced:
             AdvancedSettingsView(settings: settings)

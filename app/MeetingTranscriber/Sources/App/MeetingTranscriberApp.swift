@@ -346,6 +346,9 @@ struct MeetingTranscriberApp: App {
                 compressExistingRecordings: appState.pipeline.existingRecordingsCompression,
                 combinedRecordingExport: appState.pipeline.combinedRecordingExport,
             )
+            #if !APPSTORE
+            .hooks(appState.pipeline.hooksSettings)
+            #endif
             .environment(appState.standaloneCaptions)
         }
         .windowResizability(.contentSize)

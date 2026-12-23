@@ -191,7 +191,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/LegacyWhisperModelsSection.swift` | Transcription settings' Storage section: lets the user move WhisperKit model variants an earlier build left in `Documents` to the Trash |
 | `Settings/LegacyWhisperModelsState.swift` | Lists the leftover WhisperKit variants in `Documents` and moves the ones the user picked to the Trash (backs `LegacyWhisperModelsSection`) |
 | `Settings/SpeakersSettingsView.swift` | Diarization · Speaker Naming (open the naming window automatically, how long unnamed meetings wait) · Mic Speaker Name · Known Voices · Recognition Stats · Experimental: Diarization Tuning |
-| `Settings/OutputSettingsView.swift` | Output tab: output folder · recording storage (FLAC toggle, Compress Existing Recordings, Keep combined recording, Export Combined Recording) · recording retention · Meeting Notes (notes language, output toggles) · Meeting Notes Templates section · AI Provider (provider, Claude CLI binary and key, connection picker, model) |
+| `Settings/OutputSettingsView.swift` | Output tab: output folder · Notion export · hooks · recording storage (FLAC toggle, Compress Existing Recordings, Keep combined recording, Export Combined Recording) · recording retention · Meeting Notes (notes language, output toggles) · Meeting Notes Templates section · AI Provider (provider, Claude CLI binary and key, connection picker, model) |
 | `OutputSettingsLogic.swift` | Pure derivations for the Output tab (home-relative display path, picker options, FLAC and retention labels); `OutputDirectoryResolver` uses the display path too |
 | `Settings/ConnectionTestResult.swift` | A connection test's result line in Settings (OpenAI-compatible endpoint, Notion) |
 | `Settings/ProtocolTemplatesSettingsView.swift` | Meeting Notes Templates section: default template picker, per template file the split button Edit (Open in the editor app, Open With, Show in Finder) and Delete (to the Trash, confirmed; the confirmation says that meetings waiting with the template fall back to the built-in one), New Template…, Open Templates Folder; its state and writes live in the `@Observable` `ProtocolTemplatesModel`, also for the New Template window |
@@ -345,6 +345,8 @@ belongs lower, or the part that needs it belongs higher.
 | `NotionRequestBatches.swift` | Keeps each request inside Notion's documented limits so a long meeting can't fail identically on every retry |
 | `NotionClientError.swift` | Failures of the Notion client, with the fixed cause text shown in a job warning (never Notion's own response text) |
 | `JobOpenTarget.swift` | Decides what a finished job's Open action opens: the Notion page or a local file |
+| `Settings/HooksSettingsSection.swift`, `Settings/HooksSettingsModel.swift` | The Hooks section of the Output tab: add after a file picker and a confirmation, switch, events, failures (`#if !APPSTORE`) |
+| `Settings/HookConsentText.swift`, `Settings/HookStatusText.swift` | What the user reads before a program is added, and a hook's status line |
 | `Settings/NotionExportSettingsView.swift`, `Settings/NotionExportSettingsModel.swift` | Notion settings UI and its connection and schema state |
 | `PipelineQueue+Recovery.swift` | Snapshot restore for `PipelineQueue` |
 | `PipelineSnapshotStore.swift` | The one writer of a pipeline snapshot file per directory, so a replaced queue's late write can't race a new queue's and put older state back on disk |
