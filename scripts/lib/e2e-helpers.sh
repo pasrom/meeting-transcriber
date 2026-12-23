@@ -950,6 +950,7 @@ write_dev_default() {
         bool) args=(-bool "$value") ;;
         int) args=(-int "$value") ;;
         float) args=(-float "$value") ;;
+        data) args=(-data "$value") ;; # as hexadecimal digits
         *) args=("$value") ;;
     esac
     /usr/bin/defaults write "$(dev_standard_plist "$bundle")" "$key" "${args[@]}" 2>/dev/null || true
@@ -2205,7 +2206,8 @@ _defaults_export() {
 # _defaults_fragment <export-xml> <key> — the key's value in what
 # `_defaults_export` printed, as one line of plist XML; `absent` when the key is
 # not there. Returns 1 for empty input, for a value that spans lines (a string
-# with a newline, a dictionary or an array), which a record line cannot carry,
+# with a newline, a dictionary or an array; not data, which is put on one),
+# which a record line cannot carry,
 # and when plutil fails for any other reason than a missing key.
 _defaults_fragment() {
     local out
@@ -2217,6 +2219,9 @@ _defaults_fragment() {
         esac
     fi
     out="$(sed -n '/^<plist/,/^<\/plist>/p' <<<"$out" | sed '1d;$d')"
+    # Data is broken over lines whatever it holds, and white space in it means
+    # nothing.
+    case "$out" in "<data>"*) out="$(tr -d '[:space:]' <<<"$out")" ;; esac
     case "$out" in
         ''|*$'\n'*|*$'\x1f'*) return 1 ;;
     esac
@@ -2644,4 +2649,69 @@ kept_track() {
 # that wrote it, so only the first bytes tell the two apart.
 is_native_flac() {
     [ "$(head -c 4 "$1" 2>/dev/null)" = "fLaC" ]
+}
+
+# --- record-only lane: a hook of its own --------------------------------------
+
+# write_record_hook <folder>: a hook that keeps what it is sent in `folder`,
+# and prints its path. It keeps the copies it gets in <event_id>.input, writes
+# the payload to <event_id>.json, stays while a file named `hold` is there, and
+# leaves <event_id>.done when it ends by itself.
+# Bounded, so that one left behind by a killed run does not stay for good.
+write_record_hook() {
+    local hook="$1/record-hook"
+    cat >"$hook" <<HOOK
+#!/bin/sh
+set -eu
+umask 077
+folder='$1'
+part="\$folder/\$\$.part"
+cat >"\$part"
+id=\$(plutil -extract event_id raw -o - "\$part")
+[ ! -d input ] || cp -R input "\$folder/\$id.input"
+mv "\$part" "\$folder/\$id.json"
+tries=0
+while [ -e "\$folder/hold" ] && [ "\$tries" -lt 1500 ]; do
+    sleep 0.2
+    tries=\$((tries + 1))
+done
+: >"\$folder/\$id.done"
+HOOK
+    chmod 700 "$hook"
+    printf '%s' "$hook"
+}
+
+# record_hook_violation <payload> <sidecar>: why the payload is not the
+# `recording.finished` of the record-only recording `sidecar` describes, empty
+# when it is. Compared with the sidecar, which the app wrote on another way:
+# the times to within a second, since the sidecar has whole ones. The copies the
+# hook could read are compared with the originals.
+record_hook_violation() {
+    local payload="$1" sidecar="$2" folder violation copies name copy original
+    # The app resolves the folder before it writes there.
+    folder="$(cd "$(dirname "$sidecar")" && pwd -P)"
+    [ "$(wc -l <"$payload" | tr -d ' ')" = 1 ] || { echo "the payload is not one line"; return 0; }
+    violation="$(jq -r --slurpfile sidecars "$sidecar" --arg folder "$folder" --arg sidecar "$(basename "$sidecar")" '
+        def seconds: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
+        # The file as the payload has to name it, with the copy.
+        def file($name): if . == null then {path: null, input_path: null}
+            else {path: "\($folder)/\(.)", input_path: "input/\($name).\(split(".") | last)"} end;
+        $sidecars[0] as $s
+        | if .event != "recording.finished" then "event is \(.event)"
+          elif .job_id != null then "job_id is \(.job_id), a record-only recording has none"
+          elif .recording.mode != "record_only" then "mode is \(.recording.mode)"
+          elif .recording.files.mix != ($s.files.mix | file("mix")) then "files.mix is \(.recording.files.mix)"
+          elif .recording.files.app != ($s.files.app | file("app")) then "files.app is \(.recording.files.app)"
+          elif .recording.files.mic != ($s.files.mic | file("mic")) then "files.mic is \(.recording.files.mic)"
+          elif .recording.files.sidecar != ($sidecar | file("sidecar")) then "files.sidecar is \(.recording.files.sidecar)"
+          elif ((.capture.started_at | seconds) - ($s.startedAt | seconds) | fabs) > 1 then "capture.started_at is \(.capture.started_at), the sidecar says \($s.startedAt)"
+          elif ((.capture.ended_at | seconds) - ($s.stoppedAt | seconds) | fabs) > 1 then "capture.ended_at is \(.capture.ended_at), the sidecar says \($s.stoppedAt)"
+          else empty end
+    ' "$payload" 2>&1)" || violation="the payload could not be read"
+    [ -z "$violation" ] || { echo "$violation"; return 0; }
+    copies="${payload%.json}.input"
+    while IFS=$'\t' read -r name copy original; do
+        cmp -s "$copies/${copy#input/}" "$original" || { echo "the hook could not read a copy of files.$name"; return 0; }
+    done < <(jq -r '.recording.files | to_entries[] | select(.value.path != null)
+        | [.key, .value.input_path, .value.path] | @tsv' "$payload")
 }
