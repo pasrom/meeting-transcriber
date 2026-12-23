@@ -15,7 +15,10 @@ enum MicInputDeviceEvent: Sendable {
 ///
 /// Any of these can block for as long as the HAL is stuck. The session calls
 /// none of them on the main queue but the reads behind
-/// `configurationChangeReading`.
+/// `configurationChangeReading` and `isOnDefaultInput`. The recorder makes HAL
+/// calls of its own there, outside this seam: it looks the configured
+/// microphone up by its UID, reads the default input's UID for the event log
+/// and removes its listener for the default input.
 struct MicInputHAL: Sendable {
     /// `kAudioObjectUnknown` when no live device has the UID.
     var deviceForUID: @Sendable (String) -> AudioDeviceID

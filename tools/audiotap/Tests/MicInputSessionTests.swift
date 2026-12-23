@@ -374,6 +374,37 @@ final class MicInputSessionTests: XCTestCase {
         XCTAssertEqual(reports.total, 0)
     }
 
+    /// What a change of the default has nothing to change about.
+    func testAnInputIsOnTheDefaultOnlyWhileItFollowsItUnchanged() throws {
+        let device = ScriptedInputHAL()
+        let pinned = try device.startedSession(uid: "built-in")
+        defer { pinned.teardown() }
+        XCTAssertFalse(pinned.isOnDefaultInput(), "pinned, it follows nothing")
+
+        let session = try device.startedSession()
+        defer { session.teardown() }
+        XCTAssertTrue(session.isOnDefaultInput())
+        device.setDefaultInput(Device.headset)
+        XCTAssertFalse(session.isOnDefaultInput())
+        device.setDefaultInput(Device.builtIn)
+        device.set(\.sampleRate, of: Device.builtIn, to: 44100)
+        XCTAssertFalse(session.isOnDefaultInput(), "opened at another rate")
+        device.set(\.sampleRate, of: Device.builtIn, to: 48000)
+        device.raise(.stoppedAbnormally, on: Device.builtIn)
+        device.drainEvents()
+        XCTAssertFalse(session.isOnDefaultInput(), "nothing comes from it any more")
+    }
+
+    func testADeadDefaultIsNotStayedOn() throws {
+        let device = ScriptedInputHAL()
+        let session = try device.startedSession()
+        defer { session.teardown() }
+        device.switchOff(Device.builtIn)
+        XCTAssertFalse(session.isOnDefaultInput())
+        session.teardown()
+        XCTAssertFalse(session.isOnDefaultInput())
+    }
+
     // MARK: - Audio of a suspended device
 
     /// Half a block before the change and half after it: joined, the second

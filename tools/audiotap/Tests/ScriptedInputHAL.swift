@@ -106,6 +106,10 @@ final class ScriptedInputHAL: @unchecked Sendable {
         _ = with { $0.refusing.insert(device) }
     }
 
+    func openAgain(_ device: AudioDeviceID) {
+        _ = with { $0.refusing.remove(device) }
+    }
+
     /// Runs each time the session waits before asking a device again.
     func whileWaiting(_ body: @escaping @Sendable () -> Void) {
         with { $0.onPause = body }
@@ -138,6 +142,14 @@ final class ScriptedInputHAL: @unchecked Sendable {
     /// The headset was switched off and its UID still resolves.
     func switchOff(_ device: AudioDeviceID) {
         _ = with { $0.dead.insert(device) }
+    }
+
+    /// Back after `disconnect`.
+    func reconnect(_ device: AudioDeviceID, as uid: String) {
+        with { state in
+            state.dead.remove(device)
+            state.uids[uid] = device
+        }
     }
 
     func raise(_ event: MicInputDeviceEvent, on device: AudioDeviceID) {

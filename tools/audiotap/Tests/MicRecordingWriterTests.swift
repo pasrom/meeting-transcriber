@@ -242,4 +242,87 @@ final class MicRecordingWriterTests: XCTestCase {
             guard case MicCaptureError.noInputDevice = error else { return XCTFail("\(error)") }
         }
     }
+
+    // MARK: - The system default moves
+
+    /// The headset that was the default is switched off. The input notices by
+    /// itself and follows; the system's word about it comes later and must not
+    /// cut a second gap.
+    func testADefaultThatIsInUseAlreadyIsNotReopened() throws {
+        recording.device.setDefaultInput(Device.headset)
+        try recording.handler.start()
+        recording.device.setDefaultInput(Device.builtIn)
+        recording.device.disconnect(Device.headset)
+        XCTAssertTrue(recording.wait { self.recording.handler.isRecording && self.starts(of: Device.builtIn) == 1 })
+
+        recording.defaultInput.notify()
+        XCTAssertTrue(recording.handler.isRecording, "no restart was launched")
+        XCTAssertEqual(starts(of: Device.builtIn), 1)
+        recording.device.reconnect(Device.headset, as: "headset")
+        recording.switchDefaultInput(to: Device.headset)
+        XCTAssertTrue(recording.wait { self.starts(of: Device.headset) == 2 }, "another one is followed")
+    }
+
+    /// Earbuds into their case and out again during a call: the default input
+    /// moves away, the restart onto it fails, and while its retry is starting
+    /// the default moves back. A crash inside `AVAudioEngine` was reported in
+    /// this order (#1089).
+    func testTheDefaultMovesAgainWhileARetryIsStarting() throws {
+        let (device, defaultInput) = (recording.device, recording.defaultInput)
+        device.setDefaultInput(Device.headset)
+        try recording.handler.start()
+        recording.capture(20, level: 0.25, rate: 16000)
+        let gaveUp = TestCounter()
+        recording.handler.onGiveUp = { gaveUp.increment() }
+
+        device.refuseToOpen(Device.builtIn)
+        device.whileStarting {
+            let calls = device.calls
+            guard calls.last == .start(Device.builtIn) else { return }
+            let attempts = calls.count { $0 == .start(Device.builtIn) }
+            if attempts == 1 {
+                device.openAgain(Device.builtIn)
+            } else {
+                device.setDefaultInput(Device.headset)
+                DispatchQueue.main.sync { MainActor.assumeIsolated { defaultInput.notify() } }
+            }
+        }
+        recording.switchDefaultInput(to: Device.builtIn)
+
+        XCTAssertTrue(recording.wait { self.starts(of: Device.headset) == 2 && self.recording.handler.isRecording })
+        device.drainEvents()
+        XCTAssertEqual(starts(of: Device.builtIn), 2, "the failed attempt and its retry")
+        XCTAssertEqual(starts(of: Device.headset), 2, "one restart per change, and no more")
+        let events = recording.handler.eventLog.snapshot().events.map(\.detail)
+        XCTAssertTrue(events.contains(.restart(.configurationChange)), "the second change was noticed: \(events)")
+        XCTAssertFalse(events.contains(.restart(.progressDeadlineRebuild)), "and not by the watchdog")
+        XCTAssertTrue(recording.handler.isRecording)
+        XCTAssertEqual(gaveUp.total, 0)
+        // Every input but the one in use was given back.
+        let opened = recording.latestGate + 1
+        let closed = { device.calls.filter { if case .destroyIOProc = $0 { true } else { false } }.count }
+        XCTAssertTrue(recording.wait { closed() == opened - 1 })
+        XCTAssertEqual(opened, 4)
+
+        for dropped in 0 ..< opened - 1 {
+            recording.capture(20, level: 0.9, gate: dropped)
+        }
+        recording.capture(20, level: 0.5, rate: 16000, gate: recording.latestGate)
+        recording.handler.stop()
+        XCTAssertEqual(recording.sink.mostInside, 1)
+        XCTAssertEqual(try recording.track().max() ?? 0, 0.5, accuracy: 0.1, "only the input in use is in the file")
+        XCTAssertTrue(recording.wait { closed() == opened })
+    }
+
+    /// The configured headset comes back and is often the new default: it is
+    /// taken again even if the default did not move.
+    func testAConfiguredMicrophoneThatIsBackIsTakenAgain() throws {
+        recording.device.disconnect(Device.headset)
+        try recording.handler.start(deviceUID: "headset")
+        XCTAssertEqual(starts(of: Device.builtIn), 1)
+        recording.device.reconnect(Device.headset, as: "headset")
+        recording.defaultInput.notify()
+        XCTAssertFalse(recording.handler.isRecording, "a restart, not the watchdog 3 s later")
+        XCTAssertTrue(recording.wait { self.starts(of: Device.headset) == 1 })
+    }
 }
