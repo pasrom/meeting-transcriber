@@ -73,18 +73,19 @@ final class MicEngineSessionSeamTests: XCTestCase {
     }
 
     /// Records what the handler registers instead of registering it with
-    /// CoreAudio, so no host device change reaches a test. Counts rather than
-    /// blocks: CoreAudio's block type is imported as a native Swift closure,
-    /// which has no identity a test could compare.
+    /// CoreAudio, so no host device change reaches a test.
     private final class ListenerRecorder: @unchecked Sendable {
         enum Call: Equatable { case add, remove }
         private(set) var calls: [Call] = []
+        /// Kept after the removal: a change can be on its way by then.
+        private(set) var listener: (@Sendable () -> Void)?
 
         var registrar: DefaultInputListenerRegistrar {
-            DefaultInputListenerRegistrar(
-                add: { _ in self.calls.append(.add); return noErr },
-                remove: { _ in self.calls.append(.remove) },
-            )
+            DefaultInputListenerRegistrar { listener in
+                self.calls.append(.add)
+                self.listener = listener
+                return { self.calls.append(.remove) }
+            }
         }
     }
 
@@ -132,6 +133,7 @@ final class MicEngineSessionSeamTests: XCTestCase {
     /// The listener's own registration and removal, which no stand-in reaches
     /// any more. Recorded rather than registered with CoreAudio, so the host's
     /// device changes stay out of this test too.
+    @MainActor
     func testAFollowingSessionRegistersTheListenerAndStopRemovesIt() throws {
         let session = FakeSession()
         session.followsSystemDefaultInput = true
@@ -141,19 +143,24 @@ final class MicEngineSessionSeamTests: XCTestCase {
 
         try handler.start()
         XCTAssertEqual(listeners.calls, [.add], "start() registered one listener")
-        XCTAssertNotNil(handler.deviceChangeListener)
+        XCTAssertNotNil(handler.removeDeviceChangeListener)
 
         handler.stop()
         XCTAssertEqual(listeners.calls, [.add, .remove], "stop() removed it")
-        XCTAssertNil(handler.deviceChangeListener)
+        XCTAssertNil(handler.removeDeviceChangeListener)
+
+        let callsAtStop = session.calls
+        listeners.listener?()
+        settleEvents()
+        XCTAssertEqual(session.calls, callsAtStop, "a change on its way at the stop starts nothing")
     }
 
     /// The real registrar reaches CoreAudio. Its listener does nothing, so a
     /// device change on the host while it is registered reaches no handler.
     func testTheSystemRegistrarRegistersWithCoreAudio() {
-        let listener: AudioObjectPropertyListenerBlock = { _, _ in }
-        XCTAssertEqual(DefaultInputListenerRegistrar.system.add(listener), noErr)
-        DefaultInputListenerRegistrar.system.remove(listener)
+        let remove = DefaultInputListenerRegistrar.system.add {}
+        XCTAssertNotNil(remove)
+        remove?()
     }
 
     /// Both public ways to build a microphone handler must keep listening.

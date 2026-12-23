@@ -96,13 +96,12 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
     /// on a device the user switched away from.
     func testARecoveredCaptureFollowsAChangeOfTheDefaultInput() throws {
         let clock = ManualMainClock()
-        let installed = OSAllocatedUnfairLock<AudioObjectPropertyListenerBlock?>(uncheckedState: nil)
+        let installed = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
         let registrar = DefaultInputListenerRegistrar(
             add: { listener in
-                installed.withLockUnchecked { $0 = listener }
-                return noErr
+                installed.withLock { $0 = listener }
+                return { installed.withLock { $0 = nil } }
             },
-            remove: { _ in installed.withLockUnchecked { $0 = nil } },
             readDefaultInputUID: { nil },
         )
         let (handler, factory, _) = makeHandler(clock: clock, registrar: registrar)
@@ -110,17 +109,16 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         factory.script([{ $0.followsSystemDefaultInput = true }])
 
         XCTAssertThrowsError(try handler.start())
-        XCTAssertNil(installed.withLockUnchecked { $0 }, "a start that timed out listens for nothing yet")
+        XCTAssertNil(installed.withLock { $0 }, "a start that timed out listens for nothing yet")
         letTheFirstStartComeBack(handler, factory)
-        let listener = try XCTUnwrap(installed.withLockUnchecked { $0 }, "a recovered capture must listen")
-        var address = AudioObjectPropertyAddress()
-        listener(1, &address)
+        let listener = try XCTUnwrap(installed.withLock { $0 }, "a recovered capture must listen")
+        listener()
         settle(handler)
 
         XCTAssertEqual(factory.sessions.count, 3, "the change restarts the recovered capture")
         XCTAssertTrue(handler.isRecording)
         handler.stop()
-        XCTAssertNil(installed.withLockUnchecked { $0 })
+        XCTAssertNil(installed.withLock { $0 })
     }
 
     /// The progress watch counts the time without audio from the recovery's
