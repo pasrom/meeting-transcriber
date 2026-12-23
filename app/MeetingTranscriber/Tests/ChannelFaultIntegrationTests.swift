@@ -34,6 +34,7 @@ final class ChannelFaultIntegrationTests: XCTestCase {
             RecordingResult(
                 mixPath: URL(fileURLWithPath: "/tmp/bare_mix.wav"),
                 appPath: nil, micPath: nil, micDelay: 0, recordingStartDate: Date(),
+                recordingStopDate: Date(),
             )
         }
     }

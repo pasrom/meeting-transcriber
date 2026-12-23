@@ -44,6 +44,8 @@ package struct RecordingSidecar: Codable {
     package let title: String
     package let appName: String
     package let startedAt: Date
+    /// Never before `startedAt`. The file holds whole seconds, so the two are
+    /// equal for a recording that started and stopped within one second.
     let stoppedAt: Date
     package let participants: [String]
     package let micDelaySeconds: TimeInterval
@@ -160,9 +162,7 @@ package struct RecordingSidecar: Codable {
             title: title,
             appName: appName,
             startedAt: recording.recordingStartDate,
-            // Never before the start, as in record-only: a clock stepped back
-            // during the meeting must not make a negative duration.
-            stoppedAt: max(Date(), recording.recordingStartDate),
+            stoppedAt: recording.recordingStopDate,
             participants: participants,
             micDelaySeconds: recording.micDelay,
             trigger: trigger,

@@ -28,7 +28,8 @@ final class RecordOnlyWriteTests: XCTestCase {
             urls.append(url)
         }
         let recording = RecordingResult(
-            mixPath: urls[0], appPath: urls[1], micPath: urls[2], micDelay: 0, recordingStartDate: Date(),
+            mixPath: urls[0], appPath: urls[1], micPath: urls[2], micDelay: 0,
+            recordingStartDate: Date(), recordingStopDate: Date(),
         )
         return Fixture(staging: staging, output: output, recording: recording)
     }
@@ -36,7 +37,7 @@ final class RecordOnlyWriteTests: XCTestCase {
     private func makeWrite(_ fixture: Fixture, transfer: @escaping RecordOnlyWrite.Transfer) -> RecordOnlyWrite {
         RecordOnlyWrite(
             title: "Standup", appName: "Teams", recording: fixture.recording, trigger: .manual,
-            participants: [], stoppedAt: Date(), destination: .unscoped(fixture.output), transfer: transfer,
+            participants: [], destination: .unscoped(fixture.output), transfer: transfer,
         )
     }
 

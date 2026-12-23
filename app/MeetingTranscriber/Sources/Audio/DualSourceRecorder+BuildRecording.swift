@@ -122,13 +122,14 @@ extension DualSourceRecorder {
     /// Convert a finished `AudioCaptureResult` (raw app `.tmp` + optional mic
     /// WAV) into a mixed 16 kHz `RecordingResult`: cross-check the rate, downmix
     /// + resample the app track, load the mic track, then mix or fall back to a
-    /// single track. Pure file-processing — no capture session, no `@available`
-    /// gate — so it is unit-testable with fixture files.
-    nonisolated static func buildRecording( // swiftlint:disable:this function_body_length
+    /// single track. Pure file processing, with no capture session and no
+    /// `@available` gate, so it is unit-testable with fixture files.
+    nonisolated static func buildRecording( // swiftlint:disable:this function_body_length function_parameter_count
         from captureResult: AudioCaptureResult,
         recordingsDir recDir: URL,
         timestamp ts: String,
         recordingStartDate: Date,
+        recordingStopDate: Date,
         format: CaptureFormat,
     ) throws -> RecordingResult {
         let micDelay = captureResult.micDelay
@@ -312,6 +313,7 @@ extension DualSourceRecorder {
             micPath: micPath,
             micDelay: normalisation.reportedDelay,
             recordingStartDate: recordingStartDate,
+            recordingStopDate: recordingStopDate,
         )
     }
 
@@ -334,6 +336,7 @@ extension DualSourceRecorder {
         let recordingsDir: URL
         let timestamp: String
         let recordingStartDate: Date
+        let recordingStopDate: Date
         let format: CaptureFormat
     }
 
@@ -345,6 +348,7 @@ extension DualSourceRecorder {
             recordingsDir: stopped.recordingsDir,
             timestamp: stopped.timestamp,
             recordingStartDate: stopped.recordingStartDate,
+            recordingStopDate: stopped.recordingStopDate,
             format: stopped.format,
         )
 

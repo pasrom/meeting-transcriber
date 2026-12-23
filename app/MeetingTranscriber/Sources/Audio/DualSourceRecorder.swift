@@ -351,6 +351,7 @@ package class DualSourceRecorder: RecordingProvider {
             recordingsDir: recDir,
             timestamp: stem,
             recordingStartDate: .distantPast,
+            recordingStopDate: .distantPast,
             format: CaptureFormat(
                 requestedChannels: channels,
                 requestedRate: rate,
@@ -571,6 +572,8 @@ package class DualSourceRecorder: RecordingProvider {
         guard let session = captureSession else {
             throw RecorderError.noAudioData
         }
+        // Before the teardown: closing the devices is not recorded time.
+        let stopDate = Date()
         let captureResult = session.stop()
         rememberRawArrayGain(captureResult.micRawArraySettledGain)
         // After the stop, which seals both: no give-up or event follows.
@@ -589,6 +592,7 @@ package class DualSourceRecorder: RecordingProvider {
             recordingsDir: recordingsDir,
             timestamp: ts,
             recordingStartDate: recordingStartDate,
+            recordingStopDate: stopDate,
             format: CaptureFormat(requestedChannels: 1, requestedRate: targetRate, targetRate: targetRate),
         )
     }

@@ -90,6 +90,7 @@ final class DualSourceRecorderTests: XCTestCase {
             micPath: URL(fileURLWithPath: "/tmp/mic.wav"),
             micDelay: 0.15,
             recordingStartDate: Date(timeIntervalSince1970: 1000),
+            recordingStopDate: Date(timeIntervalSince1970: 1060),
         )
 
         XCTAssertEqual(result.mixPath.lastPathComponent, "mix.wav")
@@ -97,6 +98,18 @@ final class DualSourceRecorderTests: XCTestCase {
         XCTAssertEqual(result.micPath?.lastPathComponent, "mic.wav")
         XCTAssertEqual(result.micDelay, 0.15)
         XCTAssertEqual(result.recordingStartDate, Date(timeIntervalSince1970: 1000))
+        XCTAssertEqual(result.recordingStopDate, Date(timeIntervalSince1970: 1060))
+    }
+
+    /// A clock stepped back during the recording must not make its duration negative.
+    func testRecordingResultNeverStopsBeforeItStarted() {
+        let start = Date(timeIntervalSince1970: 1000)
+        let result = RecordingResult(
+            mixPath: URL(fileURLWithPath: "/tmp/mix.wav"), appPath: nil, micPath: nil, micDelay: 0,
+            recordingStartDate: start, recordingStopDate: start.addingTimeInterval(-3600),
+        )
+
+        XCTAssertEqual(result.recordingStopDate, start)
     }
 
     func testRecordingResultNoTracks() {
@@ -106,6 +119,7 @@ final class DualSourceRecorderTests: XCTestCase {
             micPath: nil,
             micDelay: 0,
             recordingStartDate: .distantPast,
+            recordingStopDate: .distantPast,
         )
 
         XCTAssertNil(result.appPath)

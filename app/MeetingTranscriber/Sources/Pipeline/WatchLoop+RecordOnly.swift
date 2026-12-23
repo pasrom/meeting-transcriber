@@ -64,8 +64,8 @@ extension WatchLoop {
         )
     }
 
-    /// Everything the write needs, taken here on the main actor: the
-    /// destination is resolved from settings and the stop time is now.
+    /// Everything the write needs, taken here on the main actor, where the
+    /// destination is resolved from settings.
     private func makeRecordOnlyWrite(
         title: String,
         appName: String,
@@ -79,11 +79,6 @@ extension WatchLoop {
             recording: recording,
             trigger: trigger,
             participants: participants,
-            // Guard the sidecar's startedAt <= stoppedAt invariant against a
-            // backward wall-clock step between start and stop (e.g. NTP
-            // correcting a fast clock): never emit a negative interval for
-            // downstream fleet consumers that compute a duration from the pair.
-            stoppedAt: max(Date(), recording.recordingStartDate),
             destination: recordOnlyDestination(),
             transfer: recordOnlyFileTransfer,
         )
@@ -119,7 +114,6 @@ package struct RecordOnlyWrite: Sendable {
     let recording: RecordingResult
     let trigger: RecordingSidecar.Trigger
     let participants: [String]
-    let stoppedAt: Date
     let destination: RecordOnlyDestination
     let transfer: Transfer
     /// Writes the sidecar to the file it is given (a temporary name; see
@@ -171,7 +165,7 @@ package struct RecordOnlyWrite: Sendable {
                 title: title,
                 appName: appName,
                 startedAt: recording.recordingStartDate,
-                stoppedAt: stoppedAt,
+                stoppedAt: recording.recordingStopDate,
                 participants: participants,
                 micDelaySeconds: recording.micDelay,
                 trigger: trigger,

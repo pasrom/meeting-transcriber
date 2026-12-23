@@ -37,6 +37,10 @@ final class FakeCaptureSession: AudioCapturing {
     var micMuteIntervals: [MicMuteInterval] = []
     /// The raw-array gain `stop()` reports as earned.
     var micRawArraySettledGain: MicRawArraySettledGain?
+    /// When the recorder told the session to stop. `stop()` returns only once
+    /// the clock has moved past it, so a time taken after the stop is always
+    /// later than this one.
+    private(set) var stopCalledAt: Date?
     var hasOpenMic: Bool {
         micOpen
     }
@@ -53,6 +57,9 @@ final class FakeCaptureSession: AudioCapturing {
     }
 
     func stop() -> AudioCaptureResult {
+        let calledAt = Date()
+        stopCalledAt = calledAt
+        while Date() <= calledAt {}
         var result = AudioCaptureResult(
             appAudioFileURL: appTrack, micAudioFileURL: micTrack,
             actualSampleRate: 16000, actualChannels: 1, micDelay: 0,
