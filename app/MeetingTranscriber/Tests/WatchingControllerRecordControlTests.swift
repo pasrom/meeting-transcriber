@@ -71,7 +71,7 @@ final class WatchingControllerRecordControlTests: XCTestCase {
     /// was actually about to record.
     func testStartIsRefusedWhenTheMicrophonePermissionIsDenied() async {
         let controller = makeWatchingController(
-            logDir: tmpDir,
+            logDir: tmpDir, ensureMicAccess: { false },
             permissionHealth: HealthCheckResult(screenRecording: .healthy, microphone: .denied),
         )
 
@@ -157,7 +157,7 @@ final class WatchingControllerRecordControlTests: XCTestCase {
     /// re-arm a 412 answers "nothing changed" while detection is off for good.
     func testARefusedStartPutsMeetingWatchingBack() async {
         let controller = makeWatchingController(
-            logDir: tmpDir,
+            logDir: tmpDir, ensureMicAccess: { false },
             permissionHealth: HealthCheckResult(screenRecording: .healthy, microphone: .denied),
         )
         addTeardownBlock { await controller.stopManualRecording() }

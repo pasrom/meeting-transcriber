@@ -82,9 +82,9 @@ final class WatchingController {
     /// Test seam for `startCaptionFlush()`; nil flushes `liveTranscription`.
     let captionFlushOverride: (@MainActor () -> Void)?
 
-    /// Microphone-access gate. Injectable so tests skip the real TCC prompt; the
-    /// return value is intentionally ignored (the loop is created regardless, and
-    /// surfaces a permission problem through its own `permissionChecker`).
+    /// Asks for microphone access and returns the answer, which
+    /// `micWasJustRefused` stores in the permission health. Injectable so tests
+    /// skip the real TCC prompt.
     private let ensureMicAccess: () async -> Bool
 
     /// Screen-Recording request, fired at watch start. Injectable so tests skip
@@ -298,11 +298,29 @@ final class WatchingController {
     ///
     /// - Parameter userInitiated: see `toggleWatching`.
     private func requestStartPermissions(userInitiated: Bool) async {
-        _ = await ensureMicAccess()
+        if await micWasJustRefused() {
+            notifier.notify(
+                title: "Microphone Off",
+                body: "Microphone access was refused, so meetings are recorded without your side. "
+                    + "Allow it in System Settings → Privacy & Security → Microphone.",
+            )
+        }
         requestScreenRecording()
         if userInitiated, settings.watchTeams {
             requestAccessibility()
         }
+    }
+
+    /// Ask for the microphone and let the permission state know the answer: the
+    /// health check ran before it and nothing else would correct it until the
+    /// next activation. True for a refusal that is news.
+    ///
+    /// Not with "No Microphone": the start does without it and says nothing, so
+    /// a refusal stored here would be known without anyone having been told, and
+    /// the next check, and the start after the setting is off, would stay silent.
+    private func micWasJustRefused() async -> Bool {
+        let isGranted = await ensureMicAccess()
+        return !settings.noMic && permissions.noteMicrophoneAnswer(granted: isGranted)
     }
 
     // MARK: - Settling in-flight starts (shared by both control surfaces)
@@ -470,7 +488,8 @@ final class WatchingController {
             watchLoop = nil
         }
 
-        _ = await ensureMicAccess()
+        // A refusal reaches the gate inside the loop through the health below.
+        _ = await micWasJustRefused()
         guard !isQuitting else { return .failed }
 
         pipeline.ensureQueue()

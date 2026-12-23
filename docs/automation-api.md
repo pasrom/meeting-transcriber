@@ -645,7 +645,8 @@ Responses:
   set. Only `start` and a `toggle` that resolves to a start can return this.
 - `412 Precondition Failed` — refused because nothing would be captured. Either
   "No Microphone (app audio only)" is set in Settings, or the microphone
-  permission is denied or broken. Read `noMic` and `microphoneHealthy` in the
+  permission is denied or broken, which includes a user who refuses it at the
+  prompt this very request opened. Read `noMic` and `microphoneHealthy` in the
   body to tell the two apart. **Retrying does not help**: unlike `503` this
   answer is stable until someone changes a setting, so a retry loop should stop
   on it.
