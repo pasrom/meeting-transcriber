@@ -6,13 +6,10 @@ import XCTest
 /// the new optional-app-track shape that is reachable without a CATap or an
 /// input device: the guard runs before either track's hardware is touched.
 final class AudioCaptureSessionTracksTests: XCTestCase {
-    func testAnUnopenedChannelReportsNoSignalAges() throws {
+    func testAnUnopenedChannelReportsNoSignalAges() {
         // "Never opened" and "opened, then went quiet" are different faults and
         // must not collapse into one value. The levels cannot keep them apart,
         // both being -120; the ages can, by being absent rather than large.
-        guard #available(macOS 14.2, *) else {
-            throw XCTSkip("AudioCaptureSession requires macOS 14.2")
-        }
         let session = AudioCaptureSession(AudioCaptureConfiguration(
             pids: [], appOutputURL: nil, micOutputURL: nil, sampleRate: 48000, channels: 2,
         ))
@@ -22,9 +19,6 @@ final class AudioCaptureSessionTracksTests: XCTestCase {
     }
 
     func testStartRefusesASessionWithNeitherTrack() throws {
-        guard #available(macOS 14.2, *) else {
-            throw XCTSkip("AudioCaptureSession requires macOS 14.2")
-        }
         let session = AudioCaptureSession(AudioCaptureConfiguration(pids: [], appOutputURL: nil, micOutputURL: nil, sampleRate: 48000, channels: 2))
 
         XCTAssertThrowsError(try session.start()) { error in
@@ -45,10 +39,7 @@ final class AudioCaptureSessionTracksTests: XCTestCase {
     /// A `stop()` with no `start()` touches nothing: both captures are nil, so
     /// the reported rate and channel count fall back to the configured ones and
     /// the app track is reported straight from the configuration.
-    func testStopReportsTheTrackAndFormatItWasConfiguredWith() throws {
-        guard #available(macOS 14.2, *) else {
-            throw XCTSkip("AudioCaptureSession requires macOS 14.2")
-        }
+    func testStopReportsTheTrackAndFormatItWasConfiguredWith() {
         let app = URL(fileURLWithPath: "/tmp/stem_app16k_raw.tmp")
         let mic = URL(fileURLWithPath: "/tmp/stem_mic.wav")
         let session = AudioCaptureSession(AudioCaptureConfiguration(
@@ -64,9 +55,6 @@ final class AudioCaptureSessionTracksTests: XCTestCase {
     }
 
     func testRefusalHappensBeforeAnyFileIsCreated() throws {
-        guard #available(macOS 14.2, *) else {
-            throw XCTSkip("AudioCaptureSession requires macOS 14.2")
-        }
         // A PID list without an output URL used to be impossible; assert the
         // guard keys on the URL, not on the PIDs, so a stray PID list cannot
         // talk the session into opening a tap it has nowhere to write.

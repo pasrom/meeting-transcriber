@@ -144,7 +144,7 @@ package class DualSourceRecorder: RecordingProvider {
     /// fails to link.
     package init(
         recordingsDir: URL = DualSourceRecorder.defaultRecordingsDir,
-        makeCaptureSession: @escaping CaptureSessionFactory = { try LiveCaptureSession.make($0) },
+        makeCaptureSession: @escaping CaptureSessionFactory = { LiveCaptureSession.make($0) },
         selectTapPIDs: @escaping @MainActor (pid_t) -> ChromiumHelperFilter.Selection = { rootPID in
             DualSourceRecorder.resolveTapPIDs(rootPID: rootPID)
         },
@@ -477,17 +477,6 @@ package class DualSourceRecorder: RecordingProvider {
     ) throws {
         guard !isRecording else { return }
         stopped = LastRecordingCapture()
-        // The compiler no longer needs this — the 14.2 floor is enforced inside
-        // the factory, the only path to a real session. It is here so that the
-        // rejection is the FIRST thing that happens: below this line the start
-        // creates a directory, writes a marker and walks the target's process
-        // tree, so without it a 14.1 user gets whichever of those fails first
-        // (a filesystem error, say) instead of the one message naming their OS,
-        // and pays a full process enumeration per detected meeting for a
-        // session that can never open.
-        guard #available(macOS 14.2, *) else {
-            throw RecorderError.unsupportedOS
-        }
 
         try FileManager.default.createDirectory(at: recordingsDir, withIntermediateDirectories: true)
 

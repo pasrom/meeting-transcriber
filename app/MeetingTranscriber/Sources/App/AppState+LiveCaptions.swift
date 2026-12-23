@@ -7,7 +7,7 @@ import Pipeline
 /// Capture seams for `StandaloneCaptionsController` so `AppState` tests can
 /// substitute fake sessions and running apps without touching Core Audio.
 struct StandaloneCaptureHooks {
-    var makeSession: CaptureSessionFactory = { try LiveCaptureSession.make($0) }
+    var makeSession: CaptureSessionFactory = { LiveCaptureSession.make($0) }
     var resolveAppPIDs: @MainActor (String) -> ChromiumHelperFilter.Selection = { bundleID in
         StandaloneCaptionsController.runningAppSelection(bundleID: bundleID)
     }

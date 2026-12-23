@@ -63,9 +63,7 @@ final class LiveCaptureSessionTests: XCTestCase {
 
     /// `make` builds a session and touches no hardware doing it: the session's
     /// init only stores the configuration, and nothing opens until `start()`.
-    /// This is what covers the OS-floor guard on the path every real recording
-    /// takes.
-    func testMakeBuildsASessionWithoutOpeningAnything() throws {
-        XCTAssertNoThrow(try LiveCaptureSession.make(configuration()))
+    func testMakeBuildsASessionWithoutOpeningAnything() {
+        XCTAssertTrue(LiveCaptureSession.make(configuration()) is AudioCaptureSession)
     }
 }

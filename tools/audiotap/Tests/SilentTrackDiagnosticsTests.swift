@@ -237,10 +237,9 @@ final class SilentTrackDiagnosticsTests: XCTestCase {
         )
     }
 
-    func testATrackSilentSinceTheFirstBufferProbesTheTappedProcesses() throws {
+    func testATrackSilentSinceTheFirstBufferProbesTheTappedProcesses() {
         // The wiring: the one-off reading for a track that never carried signal
         // reaches the process-state probe under its own reason (issue #671).
-        guard #available(macOS 14.2, *) else { throw XCTSkip("process taps need macOS 14.2") }
         // Asserted inside the sink, as `testTheReasonReachesTheSink` does; a
         // second probe would over-fulfil the expectation and fail the test.
         let probed = expectation(description: "probed")

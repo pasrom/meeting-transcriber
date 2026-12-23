@@ -188,10 +188,6 @@ final class DualSourceRecorderTests: XCTestCase {
         XCTAssertEqual(RecorderError.noAudioData.errorDescription, "No audio data recorded")
     }
 
-    func testRecorderErrorUnsupportedOSDescription() {
-        XCTAssertEqual(RecorderError.unsupportedOS.errorDescription, "macOS 14.2+ required for audio capture")
-    }
-
     // MARK: - Cleanup Edge Cases
 
     func testCleanupMultipleTmpFiles() throws {
