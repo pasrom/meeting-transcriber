@@ -763,13 +763,16 @@ under `POST /v1/watch`. The body is a [`CaptionsStatusDTO`](#captionsstatusdto)
 describing the state **after** the action, on every status except `400`.
 
 - `200 OK` — changed, or already as asked; either way only once a change still
-  in progress, such as an earlier `start` or `stop`, has been applied. While a
-  recording runs, a `start` answers `200` with `waitingForRecording: true`. The
-  recording is captioned if it started with captions (During recordings on, or
-  these captions already on); otherwise no captions show until it ends. Either
-  way they resume on their own capture when it ends. A `stop` while a recording
-  runs keeps them from resuming; a recording that already has captions keeps
-  them until it ends.
+  in progress, such as an earlier `start` or `stop`, has been applied. A `stop`
+  waits no longer than 20 seconds for that and then answers `200` as well, once
+  nothing is captured: an earlier `start` still waiting for the microphone
+  permission dialog opens nothing after it, though the last captions may still be
+  decoding. While a recording runs, a `start` answers `200` with
+  `waitingForRecording: true`. The recording is captioned if it started with
+  captions (During recordings on, or these captions already on); otherwise no
+  captions show until it ends. Either way they resume on their own capture when it
+  ends. A `stop` while a recording runs keeps them from resuming; a recording that
+  already has captions keeps them until it ends.
 - `412 Precondition Failed` — they cannot run until something changes, and
   `failure` says what: no live captions for the chosen engine and language, no
   app chosen under Settings → Captions → Live captions source (even with
@@ -777,10 +780,10 @@ describing the state **after** the action, on every status except `400`.
   to in Settings, the microphone permission denied with "Include microphone" on,
   the chosen app not running, or the app quitting. Retrying does not help.
 - `503 Service Unavailable` — the capture or the caption model did not start, or
-  the capture stopped responding; `failure` says which. Also when the action did
+  the capture stopped responding; `failure` says which. Also when a `start` did
   not apply within 20 seconds, in practice an unanswered microphone permission
-  dialog, which holds a `stop` too; `failure` is absent then. The action is not
-  cancelled and applies once the dialog is answered. Retryable.
+  dialog; `failure` is absent then. The `start` is not cancelled and applies once
+  the dialog is answered, unless a `stop` takes it back. Retryable.
 - `409 Conflict` — a later `start` or `stop` reversed this one before it
   applied; the body shows the state that later action left. A quit that stops
   a `start` still applying answers `412` instead.
@@ -1222,7 +1225,7 @@ The same object is `/state`'s `liveCaptions.standalone`.
 | `415` | `POST /v1/upload` only: the `filename` extension is not a type the import panel accepts. |
 | `429` | `POST /v1/upload` only: two uploads are already being received (retry shortly), or the uploads folder is full of files jobs still read (retry when jobs have finished). |
 | `500` | A server-side fault: `POST /v1/upload` could not create or write its file. |
-| `503` | Any route: more than 32 connections are open (see [Request size](#request-size)); retry once one has finished. Also `POST /v1/watch`, `POST /v1/record` and `POST /v1/mic-mute`: the action was attempted and did not take. On `/v1/watch` that means the state did not settle within 20 seconds; on `/v1/record` also a recorder that would not start, or a stop whose audio could not be handed to the pipeline. Retryable, unlike `412`. On `/v1/watch` a *denied* microphone gives `200`, not this; on `/v1/record` it gives `412`. On `/v1/captions`: the capture or the caption model did not start, or the action did not apply within 20 seconds. |
+| `503` | Any route: more than 32 connections are open (see [Request size](#request-size)); retry once one has finished. Also `POST /v1/watch`, `POST /v1/record` and `POST /v1/mic-mute`: the action was attempted and did not take. On `/v1/watch` that means the state did not settle within 20 seconds; on `/v1/record` also a recorder that would not start, or a stop whose audio could not be handed to the pipeline. Retryable, unlike `412`. On `/v1/watch` a *denied* microphone gives `200`, not this; on `/v1/record` it gives `412`. On `/v1/captions`: the capture or the caption model did not start, the capture stopped responding, or a `start` did not apply within 20 seconds. |
 | `507` | `POST /v1/upload` only: the body is larger than the free space on the app's volume minus a 1 GiB reserve. |
 
 ## Typical flows

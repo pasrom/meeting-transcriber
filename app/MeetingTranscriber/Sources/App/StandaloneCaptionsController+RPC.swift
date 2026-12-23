@@ -26,13 +26,16 @@ extension StandaloneCaptionsController {
     }
 
     /// `POST /v1/captions`: applies `action` and says what it achieved once settled,
-    /// or `.failed` when that takes longer than `applyTimeout`.
+    /// or `.failed` when a start takes longer than `applyTimeout`.
     func apply(_ action: CaptionsAction) async -> CaptionsControlOutcome {
         let wanted = action == .toggle ? !isEnabled : action == .start
         let changes = wanted != isEnabled
         if changes { setEnabled(wanted) }
         // Also when already as asked: an earlier start or stop may still be applying.
-        guard await settled(within: applyTimeout) else { return .failed }
+        let applied = await settled(within: applyTimeout)
+        // A stop with nothing capturing is done all the same: a start still waiting
+        // rechecks `wantsCapture` and opens nothing, a flush has its devices closed.
+        guard applied || !wanted && !isEnabled && !isCapturing else { return .failed }
         if isEnabled == wanted { return changes ? .changed : .unchanged }
         // A quit stopping a start still applying is the quit's refusal, not a conflict.
         if isQuitting {
