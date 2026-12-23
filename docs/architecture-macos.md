@@ -522,6 +522,8 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/CallAudioProcessLookup.swift` | Finds the processes outside an app that carry its call audio, by bundle ID, at every tap build (issue #1148) |
 | `tools/audiotap/Sources/CallAudioProcessWatch.swift` | Listens for changes of the process list during a recording, for a call audio process that appears late |
 | `tools/audiotap/Sources/AppAudioCapture+CallAudio.swift` | Rebuilds the tap for such a process, and logs a tap's first buffer (issue #1148) |
+| `tools/audiotap/Sources/MissedCallPolicy.swift` | Decides whether a capture that has delivered nothing misses a call another process carries, and reads the evidence (issue #1148) |
+| `tools/audiotap/Sources/AppAudioCapture+MissedCall.swift` | Asks that policy at the no-first-buffer probes, and every 40 s while a call is suspected or reported; the session's `appUntappedCalls` |
 | `tools/audiotap/Sources/TappedProcess.swift` | One process the tap was built from, kept so its state can be read again later |
 | `tools/audiotap/Sources/AggregateRunState.swift` | What the aggregate device says about itself and which output device it is bound to (issue #693), since `AudioDeviceStart` returning `noErr` says the object exists, not that IO is running |
 | `tools/audiotap/Sources/DeliveredRateTracker.swift` | Measures the rate the tap is actually delivering, so a device that renegotiates its nominal rate in place (without a default-device change) is still followed (issue #673) |

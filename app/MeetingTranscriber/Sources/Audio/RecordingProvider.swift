@@ -63,6 +63,12 @@ package protocol RecordingProvider: AnyObject {
     /// `AppNoiseFloorSensor`. Default false.
     var appCarriesOnlyNoiseFloor: Bool { get }
 
+    /// The app that runs microphone and playback at once, as a call does, while
+    /// the app track has never delivered a buffer (issue #1148): its name, for
+    /// the warning. Nil without one, and for a process that belongs to no app
+    /// the user could record instead. Default nil.
+    var otherAppInCall: String? { get }
+
     /// Whether this recording captured audio from the built-in mic's raw array
     /// (issue #1090), see `MicRawArrayDetector` in AudioTapLib. Latched for
     /// the recording, it drives the notice. Not a fault: the channel still
@@ -167,6 +173,10 @@ extension RecordingProvider {
 
     var appCarriesOnlyNoiseFloor: Bool {
         false
+    }
+
+    var otherAppInCall: String? {
+        nil
     }
 
     var micEnteredRawArrayState: Bool {

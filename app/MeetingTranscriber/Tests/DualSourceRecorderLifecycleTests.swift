@@ -136,6 +136,25 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         XCTAssertEqual(session.lastConfiguration?.callAudioBundleIDs, ["com.example.daemon"])
     }
 
+    /// The warning tells the user which app to record instead (issue #1148),
+    /// so a process that belongs to no app gives none, except the daemon whose
+    /// apps are known.
+    func testTheRecorderNamesTheOtherAppInACall() throws {
+        let dir = try makeTempDirectory(prefix: "lifecycle_missed_call")
+        let (recorder, session) = makeRecorder(dir: dir)
+        let nameless = UntappedCall(appName: nil, bundleID: "com.example.daemon")
+        session.appUntappedCalls = [nameless, UntappedCall(appName: "Caller", bundleID: nil)]
+        XCTAssertNil(recorder.otherAppInCall, "no session yet")
+
+        try recorder.start(source: .micOnly)
+
+        XCTAssertEqual(recorder.otherAppInCall, "Caller")
+        session.appUntappedCalls = [UntappedCall(appName: nil, bundleID: "com.apple.avconferenced")]
+        XCTAssertEqual(recorder.otherAppInCall, "Phone or FaceTime")
+        session.appUntappedCalls = [nameless, UntappedCall(appName: nil, bundleID: nil)]
+        XCTAssertNil(recorder.otherAppInCall)
+    }
+
     /// A start that threw before capture opened is not an interrupted
     /// recording, and nothing else would ever clear its marker: `stop()` is
     /// unreachable with `isRecording` still false, and the janitor keys on

@@ -19,7 +19,9 @@ final class NoFirstBufferProbeScheduleTests: XCTestCase {
         // `kAudioAggregateDeviceTapAutoStartKey` for a target that is playing
         // nothing, which was measured recovering by itself after the best part
         // of a minute. The third exists because a meeting can start in silence.
-        XCTAssertEqual(NoFirstBufferProbeSchedule.production.offsets, [5, 30, 120])
+        // Ten and twenty give the missed-call check its two readings in a row
+        // while the call is still young (issue #1148).
+        XCTAssertEqual(NoFirstBufferProbeSchedule.production.offsets, [5, 10, 20, 30, 120])
     }
 
     func testTheOffsetsAreOrderedAndDistinct() {

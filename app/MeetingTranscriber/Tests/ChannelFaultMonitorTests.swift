@@ -38,6 +38,7 @@ final class ChannelFaultMonitorTests: XCTestCase {
         XCTAssertEqual(ChannelFault.deliveryUnrecovered.rawValue, "deliveryUnrecovered")
         XCTAssertEqual(ChannelFault.diskFull.rawValue, "diskFull")
         XCTAssertEqual(ChannelFault.writeFailed.rawValue, "writeFailed")
+        XCTAssertEqual(ChannelFault.missesRunningCall.rawValue, "missesRunningCall")
     }
 
     // MARK: - A microphone that stalled

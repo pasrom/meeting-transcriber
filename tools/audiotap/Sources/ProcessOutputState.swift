@@ -76,8 +76,14 @@ enum ProcessOutputProbe {
     static func readIsRunningOutput(
         _ objectID: AudioObjectID,
     ) -> ProcessOutputState.Reading<Bool> {
+        readFlag(kAudioProcessPropertyIsRunningOutput, of: objectID)
+    }
+
+    static func readFlag(
+        _ selector: AudioObjectPropertySelector, of objectID: AudioObjectID,
+    ) -> ProcessOutputState.Reading<Bool> {
         var address = AudioObjectPropertyAddress(
-            mSelector: kAudioProcessPropertyIsRunningOutput,
+            mSelector: selector,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain,
         )

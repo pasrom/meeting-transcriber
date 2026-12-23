@@ -73,6 +73,11 @@ package class DualSourceRecorder: RecordingProvider {
         captureSession?.appCarriesOnlyNoiseFloor ?? false
     }
 
+    package var otherAppInCall: String? {
+        captureSession?.appUntappedCalls.lazy
+            .compactMap { $0.appName ?? CallAudioProcess.appNames(carriedBy: $0.bundleID) }.first
+    }
+
     package var micEnteredRawArrayState: Bool {
         captureSession?.micEnteredRawArrayState ?? false
     }

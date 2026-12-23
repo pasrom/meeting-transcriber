@@ -115,6 +115,7 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
     /// cancelling a work item is documented as safe from any thread.
     private let armedLock = NSLock()
     private var armedNoBufferProbes: [DispatchWorkItem] = []
+    private var armedNoBufferReread: DispatchWorkItem?
     /// Bumped by every arming and every disarming, under `armedLock`. A probe
     /// carries the value it was armed with and hands its reading to the
     /// watchdog only while that is still the current one. Cancelling the work
@@ -163,16 +164,20 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
     /// sink has logged it, with the offset the probe fired at: the watchdog
     /// acts on the read the log shows, not on a second one. Only while the
     /// probe's arming is still the current one, see `noBufferArming`.
+    ///
+    /// `rereads` go on after the last offset, see `NoBufferRereads`.
     func scheduleNoBufferProbes(
         _ processes: [TappedProcess],
         aggregateID: AudioObjectID,
         schedule: NoFirstBufferProbeSchedule = .production,
+        rereads: NoBufferRereads? = nil,
         then: (@Sendable (_ afterSeconds: TimeInterval, _ snapshot: ProbeSnapshot) -> Void)? = nil,
     ) {
         // One critical section for disarming the old set, taking the new
         // arming and storing the new set, so no disarm can land between them.
         armedLock.lock()
-        let previous = armedNoBufferProbes
+        let previous = armedNoBufferProbes + [armedNoBufferReread].compactMap(\.self)
+        armedNoBufferReread = nil
         noBufferArming += 1
         let arming = noBufferArming
         let items = schedule.offsets.map { offset in
@@ -184,6 +189,7 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
                     hook = { snapshot in
                         guard self.noBufferProbesStillArmed(arming) else { return }
                         then(offset, snapshot)
+                        if let rereads { self.armReread(rereads, of: processes, arming: arming) }
                     }
                 }
                 probeAsync(processes, aggregateID: aggregateID, reason: reason, readDroppedHelpers: true, then: hook)
@@ -199,6 +205,43 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
         }
     }
 
+    /// Quiet extra readings of a tap that has still not delivered: asked after
+    /// each scheduled probe and each reread whether another one is wanted, and
+    /// again when it is due, so a capture that never wants one never takes one.
+    struct NoBufferRereads: Sendable {
+        let every: TimeInterval
+        let isWanted: @Sendable () -> Bool
+        /// Hears the reading on the diagnostics queue.
+        let then: @Sendable (ProbeSnapshot) -> Void
+    }
+
+    /// Arm the next reread unless one is pending. Skipped behind a read that is
+    /// still outstanding, it tries again an interval later.
+    private func armReread(_ rereads: NoBufferRereads, of processes: [TappedProcess], arming: Int) {
+        guard rereads.isWanted() else { return }
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            armedLock.withLock { if noBufferArming == arming { armedNoBufferReread = nil } }
+            // A probe in between may have settled it.
+            guard rereads.isWanted() else { return }
+            // No aggregate: only the processes are asked about.
+            let started = probeAsync(
+                processes, aggregateID: AudioObjectID(kAudioObjectUnknown), reason: "reread", reportToSink: false,
+            ) { [weak self] snapshot in
+                guard let self, noBufferProbesStillArmed(arming) else { return }
+                rereads.then(snapshot)
+                armReread(rereads, of: processes, arming: arming)
+            }
+            if !started { armReread(rereads, of: processes, arming: arming) }
+        }
+        let isNext = armedLock.withLock {
+            guard noBufferArming == arming, armedNoBufferReread == nil else { return false }
+            armedNoBufferReread = item
+            return true
+        }
+        if isNext { arm(item, after: rereads.every, on: queue) }
+    }
+
     /// Whether the probes armed as `arming` are still the armed ones: no
     /// first buffer, teardown or newer arming has happened since.
     private func noBufferProbesStillArmed(_ arming: Int) -> Bool {
@@ -212,8 +255,9 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
     /// teardown so a destroyed aggregate is never read.
     func cancelNoBufferProbes() {
         armedLock.lock()
-        let pending = armedNoBufferProbes
+        let pending = armedNoBufferProbes + [armedNoBufferReread].compactMap(\.self)
         armedNoBufferProbes = []
+        armedNoBufferReread = nil
         noBufferArming += 1
         armedLock.unlock()
         for item in pending {

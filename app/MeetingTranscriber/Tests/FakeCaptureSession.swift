@@ -23,6 +23,7 @@ final class FakeCaptureSession: AudioCapturing {
     var appWriteFailure: TrackWriteFailure?
     var micWriteFailure: TrackWriteFailure?
     var appCarriesOnlyNoiseFloor = false
+    var appUntappedCalls: [UntappedCall] = []
     var micEnteredRawArrayState = false
     var micOnRawArray = false
     var micRawArrayBoosted = false

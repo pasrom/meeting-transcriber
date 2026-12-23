@@ -19,11 +19,14 @@ struct AudioProcessObject: Equatable, Sendable {
     /// belongs where a call that never returns is bounded or costs only a
     /// thread of its own: a capture attempt, or a queue nothing waits on.
     static func all() -> [Self] {
-        objectIDs().compactMap { objectID in
-            guard let pid = pid(of: objectID) else { return nil }
-            let bundleID = getProcessBundleID(objectID).flatMap { $0.isEmpty ? nil : $0 }
-            return Self(objectID: objectID, pid: pid, bundleID: bundleID)
-        }
+        objectIDs().compactMap(read)
+    }
+
+    /// Nil when the process has gone meanwhile.
+    static func read(_ objectID: AudioObjectID) -> Self? {
+        guard let pid = pid(of: objectID) else { return nil }
+        let bundleID = getProcessBundleID(objectID).flatMap { $0.isEmpty ? nil : $0 }
+        return Self(objectID: objectID, pid: pid, bundleID: bundleID)
     }
 
     static func objectIDs() -> [AudioObjectID] {

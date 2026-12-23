@@ -23,6 +23,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// The processes outside the app that carry its call audio (issue #1148).
     let callAudio: CallAudioProcessWatch
     var callAudioRebuilds = 0
+    let missedCall: MissedCallWatch
     /// `sampleRate` and `liveSink` are `internal` (not `private`) so the
     /// cross-file `+LiveSink` extension can populate the live buffer struct.
     let sampleRate: Int
@@ -209,6 +210,7 @@ public class AppAudioCapture: @unchecked Sendable {
         droppedHelpers: [DroppedHelper] = [],
         callAudio: CallAudioProcessWatch = CallAudioProcessWatch(lookup: .init(bundleIDs: [])),
         buildHAL: AppTapBuildHAL = .real,
+        missedCall: MissedCallWatch = MissedCallWatch(),
         silentTrackDiagnostics: SilentTrackDiagnostics? = nil,
         silentTrackWatchdog: Bool = false,
         signalAgesOverride: (@Sendable () -> ChannelSignalAges)? = nil,
@@ -225,6 +227,7 @@ public class AppAudioCapture: @unchecked Sendable {
         self.pids = pids
         self.callAudio = callAudio
         self.buildHAL = buildHAL
+        self.missedCall = missedCall
         self.outputFileDescriptor = outputFileDescriptor
         self.sampleRate = sampleRate
         self.channels = channels
@@ -503,13 +506,11 @@ public class AppAudioCapture: @unchecked Sendable {
         silentTrackDiagnostics.probeAsync(
             session.tappedProcesses, aggregateID: session.aggregateID, reason: "start",
         )
-        // The reading the start probe cannot take. It lands before the aggregate
-        // has run a single IO cycle, so it only reports that the device object
-        // exists; the triggers land after it (the meeting app opening its own
-        // input, a route change mid-call). These are taken while the recording
-        // is running and are disarmed by the first buffer, so a healthy capture
-        // emits none of them (issue #693). With the watchdog on, a reading that
-        // finds a process rendering also opens a check; see the extension.
+        // The reading the start probe cannot take: it lands before the aggregate
+        // has run a single IO cycle, and the triggers land after it (the meeting
+        // app opening its own input, a route change mid-call). Disarmed by the
+        // first buffer, so a healthy capture emits none (issue #693). What acts
+        // on them is in the extension.
         armNoBufferProbes(session.tappedProcesses, aggregateID: session.aggregateID)
         return session
     }
