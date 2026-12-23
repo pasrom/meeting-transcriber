@@ -1,4 +1,5 @@
 @testable import Audio
+@testable import Core
 @testable import MeetingTranscriber
 @testable import Pipeline
 import XCTest
@@ -38,6 +39,53 @@ final class WatchingControllerManualRecordingTests: XCTestCase {
 
         XCTAssertNil(controller.watchLoop, "no recording may begin while the microphone is switched off")
         XCTAssertFalse(controller.isManualRecording)
+    }
+
+    /// The same setting picked while the first-time permission dialog is open: access is
+    /// granted, but the check before the dialog no longer describes what the user wants.
+    func testPickingNoMicrophoneWhileAskingRefusesTheMicrophoneRecording() async throws {
+        let notifier = RecordingNotifier()
+        let recorder = makeMockRecorder()
+        var settings: AppSettings?
+        let controller = makeWatchingController(
+            logDir: tmpDir, notifier: notifier,
+            ensureMicAccess: {
+                settings?.noMic = true
+                return true
+            },
+            makeRecorder: { recorder },
+        )
+        settings = controller.settings
+        addTeardownBlock { await controller.stopManualRecording() }
+
+        let start = try XCTUnwrap(controller.beginManualRecording(.microphone))
+        let outcome = await start.value
+
+        XCTAssertEqual(outcome, .permissionRefused, "a setting to change, not a failure to retry")
+        XCTAssertFalse(recorder.startCalled, "the microphone must not open")
+        XCTAssertNil(controller.watchLoop)
+        XCTAssertEqual(notifier.calls.map(\.title), ["Microphone Recording Refused"])
+    }
+
+    /// Control for the refusal above: No Microphone only takes the microphone out of an app
+    /// recording, which goes on with the app alone.
+    func testPickingNoMicrophoneWhileAskingRecordsTheAppAlone() async throws {
+        var settings: AppSettings?
+        // swiftlint:disable:next trailing_closure
+        let controller = makeWatchingController(logDir: tmpDir, ensureMicAccess: {
+            settings?.noMic = true
+            return true
+        })
+        settings = controller.settings
+        addTeardownBlock { await controller.stopManualRecording() }
+
+        let start = try XCTUnwrap(controller.beginManualRecording(
+            .app(pid: getpid(), appName: "Chrome", title: "Standup"),
+        ))
+        let outcome = await start.value
+
+        XCTAssertEqual(outcome, .started)
+        XCTAssertEqual(controller.watchLoop?.activeRecordingSource, .appOnly(pid: getpid()))
     }
 
     func testMicrophoneRecordingStartsWhenTheMicrophoneIsAllowed() async {
