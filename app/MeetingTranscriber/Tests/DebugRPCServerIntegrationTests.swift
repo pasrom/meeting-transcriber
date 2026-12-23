@@ -4,7 +4,6 @@
 #if !APPSTORE
     @testable import Automation
     @testable import MeetingTranscriber
-    import Network
     @testable import Pipeline
     @testable import SpeechProcessing
     import XCTest
@@ -73,6 +72,11 @@
                 watchControl: watchControl,
                 recordStatus: recordStatus,
                 recordControl: recordControl,
+                // Past every client deadline here: at the production value the
+                // server would close a request the size cap failed to stop, and
+                // `testRawSocketDropsRequestExceedingSizeCap` would take that
+                // for the cap.
+                limits: RPCConnectionLimits(headTimeout: .seconds(60)),
             )
             self.server = server
             server.start()
@@ -1198,7 +1202,7 @@
                 "\r\n"
 
             let response = try await sendRawHTTPBounded(toPort: UInt16(port), bytes: Data(raw.utf8), timeout: 5)
-            let firstLine = response.split(separator: "\n").first ?? ""
+            let firstLine = response.statusLine ?? "\(response)"
             XCTAssertTrue(
                 firstLine.contains("403"),
                 "Expected 403 for foreign Host, got: \(firstLine)",
@@ -1219,7 +1223,7 @@
                 "\r\n"
 
             let response = try await sendRawHTTPBounded(toPort: UInt16(port), bytes: Data(raw.utf8), timeout: 5)
-            let firstLine = response.split(separator: "\n").first ?? ""
+            let firstLine = response.statusLine ?? "\(response)"
             XCTAssertTrue(
                 firstLine.contains("200"),
                 "Expected 200 for loopback Host, got: \(firstLine)",
@@ -1495,8 +1499,7 @@
             let oversize = Data(repeating: UInt8(ascii: "A"), count: 70 * 1024)
             let result = try await sendRawHTTPBounded(toPort: UInt16(port), bytes: oversize, timeout: 10)
 
-            XCTAssertNotEqual(result, Self.timeoutSentinel, "the 64 KiB cap must close the connection; a timeout means it never fired")
-            XCTAssertFalse(result.contains("HTTP/"), "the cap path must close without sending a response, got: \(result.prefix(40))")
+            XCTAssertEqual(result, .closed, "the 64 KiB cap must close the connection without a response; a timeout means it never fired")
         }
 
         /// A valid request just under the cap (~60 KiB, padded with a long header)
@@ -1519,92 +1522,31 @@
                 "\r\n"
             let response = try await sendRawHTTPBounded(toPort: UInt16(port), bytes: Data(raw.utf8), timeout: 10)
 
-            XCTAssertNotEqual(response, Self.timeoutSentinel, "a 60 KiB valid request (under the cap) must be answered, not dropped or hung")
-            XCTAssertTrue(response.contains("200"), "large-but-under-cap request must reach 200, got: \(response.prefix(40))")
-        }
-
-        /// Returned by `sendRawHTTPBounded` when the server neither responds nor
-        /// closes within the deadline — distinguishes "the cap / framing worked"
-        /// (a fast close or a response) from "the test hung", so a guard-removing
-        /// mutation fails fast instead of blocking forever.
-        nonisolated private static let timeoutSentinel = "<<TIMEOUT>>"
-
-        /// Open a TCP connection, write `bytes`, and return the server's response
-        /// (up to the blank line), the empty string if the server closed without
-        /// responding, or `timeoutSentinel` if neither happened within `timeout`.
-        ///
-        /// Any mid-stream failure (a `.failed` state or a send error, e.g. the
-        /// server cancelling the connection the instant the size cap fires, which
-        /// can race the client's write) resolves as an empty-string close, not a
-        /// thrown error: for the cap test that close IS the pass, and for the
-        /// response tests an empty result simply fails their `contains(...)` check.
-        /// Used by every raw-socket test (URLSession reserves the `Host` header and
-        /// cannot stream an oversize request).
-        private func sendRawHTTPBounded(toPort port: UInt16, bytes: Data, timeout: TimeInterval) async throws -> String {
-            let connection = NWConnection(
-                host: "127.0.0.1",
-                port: NWEndpoint.Port(rawValue: port) ?? .any,
-                using: .tcp,
+            XCTAssertEqual(
+                response.statusLine, "HTTP/1.1 200 OK",
+                "a 60 KiB valid request (under the cap) must be answered 200, not dropped or hung, got: \(response)",
             )
-            return try await withCheckedThrowingContinuation { continuation in
-                let resumer = OneShotResumer(continuation, connection: connection)
-                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                    resumer.succeed(Self.timeoutSentinel)
-                }
-                connection.stateUpdateHandler = { state in
-                    if case .failed = state { resumer.succeed("") }
-                }
-                connection.start(queue: .global())
-                connection.send(content: bytes, completion: .contentProcessed { error in
-                    if error != nil { resumer.succeed(""); return }
-                    receiveUntilHeadersComplete(connection: connection, resumer: resumer)
-                })
-            }
-        }
-    }
-
-    /// Read repeatedly until the server's status line + headers are in,
-    /// then resume with the accumulated bytes as a UTF-8 string. The
-    /// debug RPC keeps the connection open after responding, so we use
-    /// `\r\n\r\n` as the "headers ended" marker rather than waiting for
-    /// `isComplete`. File-scope (non-isolated) so it can be called from
-    /// the Network.framework callbacks that run off the main actor.
-    private func receiveUntilHeadersComplete(
-        connection: NWConnection, resumer: OneShotResumer, accumulated: Data = Data(),
-    ) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, isComplete, _ in
-            var buffer = accumulated
-            if let data { buffer.append(data) }
-            let body = String(data: buffer, encoding: .utf8) ?? ""
-            if isComplete || body.contains("\r\n\r\n") {
-                resumer.succeed(body)
-                return
-            }
-            receiveUntilHeadersComplete(connection: connection, resumer: resumer, accumulated: buffer)
-        }
-    }
-
-    /// Resumes a `CheckedContinuation` exactly once and cancels the underlying
-    /// connection. Multiple callbacks (state-failed, send-error, receive-error
-    /// or receive-success) can race; without this the second resume would
-    /// trip the runtime check.
-    private final class OneShotResumer: @unchecked Sendable {
-        private let lock = NSLock()
-        private var done = false
-        private let continuation: CheckedContinuation<String, any Error>
-        private let connection: NWConnection
-
-        init(_ continuation: CheckedContinuation<String, any Error>, connection: NWConnection) {
-            self.continuation = continuation
-            self.connection = connection
         }
 
-        func succeed(_ body: String) {
-            lock.lock(); defer { lock.unlock() }
-            guard !done else { return }
-            done = true
-            continuation.resume(returning: body)
-            connection.cancel()
+        /// Open a TCP connection, write `bytes`, and return the server's answer:
+        /// the response head, `.closed` when the server closed without one, or
+        /// `.timedOut` when it did neither within `timeout` after the write, so
+        /// a guard-removing mutation fails fast instead of blocking forever.
+        ///
+        /// The result of the write is not checked: the server cancelling the
+        /// connection the instant the size cap fires can race it, and the read
+        /// reports that close. A connection that was never established throws, so
+        /// it cannot pass for either answer. Used by every raw-socket test here
+        /// (URLSession reserves the `Host` header and cannot stream an oversize
+        /// request).
+        private func sendRawHTTPBounded(
+            toPort port: UInt16, bytes: Data, timeout: TimeInterval,
+        ) async throws -> RawHTTPConnection.HeadResult {
+            let client = RawHTTPConnection(port: port)
+            defer { client.close() }
+            guard await client.open() else { throw XCTestError(.failureWhileWaiting) }
+            _ = await client.send(bytes)
+            return await client.readHead(timeout: timeout)
         }
     }
 #endif
