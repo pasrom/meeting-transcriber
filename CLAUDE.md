@@ -112,7 +112,7 @@ Read the matching doc before changing or debugging that area. Each holds the are
 - `docs/architecture/diagnostics.md`: reading or adding log lines, triaging a silent-track report
 - `docs/architecture/e2e-bt-headset.md`: the Bluetooth headset E2E rig, what runs where and over which link, before changing `e2e-bt-headset.yml`, `scripts/e2e-bt-headset.sh` or `scripts/lib/bt-headset.sh`
 - `docs/architecture-macos.md`: overview of source files, layers, state machine, data flow and settings UI
-- `docs/automation-api.md`: the `/v1` API reference; `docs/stream-deck.md`: Stream Deck and hotkey control; `docs/live-transcript.md`: the live transcript file format, a versioned contract for readers
+- `docs/automation-api.md`: the `/v1` API reference; `docs/stream-deck.md`: Stream Deck and hotkey control; `docs/live-transcript.md`: the live transcript file format, a versioned contract for readers; `docs/hooks.md`: what a hook gets, for its authors
 
 Two more guides are kept as skills. Claude Code loads them by name; with any other assistant, open the file:
 

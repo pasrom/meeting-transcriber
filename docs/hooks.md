@@ -1,0 +1,290 @@
+# Hooks
+
+A hook is a program or script of yours that Meeting Transcriber starts when
+something is finished: a recording, or the meeting notes. It gets one JSON object
+on its standard input, which says what is finished and where the files are, and
+copies of the files in the folder it starts in. What it does with that is up to you: copy the notes, start a sync, file the recording,
+tell another program.
+
+Hooks are part of the Homebrew build and the DMG, not of the App Store build.
+
+The app itself sends nothing anywhere because of a hook. A hook you add can.
+
+## Adding one
+
+1. Make the file executable (`chmod 755 my-hook`). A script needs a first line
+   such as `#!/bin/sh`.
+2. **Settings → Output → Hooks → Add Hook…**, select the file, and read what the
+   app says about it before you agree.
+3. Turn on the events it should get. A new hook gets none.
+
+The app offers no other way: neither the automation API nor a debug route can add
+or change a hook. Software that runs as your user can: it can edit the list the
+app has stored, as it can replace the program itself.
+
+The file you select is started as it is. If it is a link, the link is kept, so a
+program installed by a package manager still runs after an upgrade. The app does
+not start a file that is not executable, that belongs to a user other than you or
+root, or that your group or others may write to.
+
+> **A hook runs with the rights of your user account.** It can read and change
+> what you can. The app checks who may change the file, not what is in it, and not
+> who may change the folder it is in: add only programs you trust. Titles and file
+> names can contain names of people, and the files hold what was said.
+
+A hook does not get the permissions you gave Meeting Transcriber, such as the
+microphone or the screen recording. For what macOS protects, which can include
+files in Documents, Desktop or Downloads, macOS may ask you in the hook's own
+name, or refuse. A shell script can be refused without a question. That is why
+there are copies, see [Files](#files).
+
+Try a hook without a meeting by sending it one of the samples, in a folder with
+the copy it names:
+
+```sh
+mkdir input
+echo '# Notes' > input/notes.md
+./my-hook < docs/hooks/notes.finished.json
+```
+
+There is a sample for each case in [`docs/hooks/`](hooks/), exactly as the app
+sends it.
+
+## Two examples
+
+Both copy the notes of every meeting to `~/Notes`.
+[`copy-notes.sh`](hooks/copy-notes.sh) uses only what macOS has:
+
+```sh
+#!/bin/sh
+# Copies the meeting notes of every finished meeting to ~/Notes.
+set -eu
+umask 077
+input=$(mktemp)
+trap 'rm -f "$input"' EXIT
+cat >"$input"
+
+# A field that is null gives an empty string.
+field() { plutil -extract "$1" raw -o - "$input" 2>/dev/null || true; }
+
+[ "$(field event)" = notes.finished ] || exit 0
+copy=$(field notes.input_path)
+path=$(field notes.path)
+title=$(field meeting.title)
+[ -n "$copy" ] || { echo "the app made no copy of the notes" >&2; exit 1; }
+printf 'copying the notes of %s\n' "${title:-an untitled meeting}" >&2
+mkdir -p "$HOME/Notes"
+# Not cp, which would make the new file read-only as the copy is.
+cat "$copy" >"$HOME/Notes/${path##*/}"
+```
+
+[`copy-notes.py`](hooks/copy-notes.py) needs Python, which is not part of macOS
+and comes with the developer tools or a package manager:
+
+```python
+#!/usr/bin/env python3
+"""Copies the meeting notes of every finished meeting to ~/Notes."""
+import json
+import os
+import pathlib
+import shutil
+import sys
+
+payload = json.loads(sys.stdin.buffer.read())
+if payload["event"] != "notes.finished":
+    sys.exit(0)
+
+title = payload["meeting"]["title"] or "an untitled meeting"
+capture = payload["capture"]  # None when the app recorded nothing for the job
+started = capture["started_at"] if capture else "unknown"
+print(f"copying the notes of {title}, recorded: {started}", file=sys.stderr)
+
+notes = payload["notes"]
+if notes["input_path"] is None:
+    sys.exit("the app made no copy of the notes")
+
+os.umask(0o077)
+folder = pathlib.Path.home() / "Notes"
+folder.mkdir(exist_ok=True)
+# Not copy, which would make the new file read-only as the copy is.
+shutil.copyfile(notes["input_path"], folder / pathlib.Path(notes["path"]).name)
+```
+
+## What a hook gets
+
+One JSON object on one line, in UTF-8, with a newline at its end. Every field
+listed here is always there; "or null" means that its value can be `null`. The
+order of the fields means nothing. Times are UTC with milliseconds
+(`2026-01-15T10:46:12.345Z`). A `path` is absolute, an `input_path` is relative to
+the folder the hook starts in.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `hook_api_version` | string | The version of what this page describes, `"0.1.0"` |
+| `event` | string | `"recording.finished"` or `"notes.finished"` |
+| `event_id` | string | Identifies one result, see [Duplicates](#duplicates-and-missed-events) |
+| `occurred_at` | time | When the app produced the event |
+| `job_id` | string or null | The job, as in the [automation API](automation-api.md). Null for a record-only recording, which has no job |
+| `meeting.title` | string or null | The title of the meeting. Null when the app only has a name it made up, such as "Teams Call" or a file name |
+| `capture` | object or null | When the app recorded. Null when it recorded nothing for this job: an imported file, notes from a transcript, a recording recovered after a crash |
+| `capture.started_at` | time | |
+| `capture.ended_at` | time | Never before `started_at` |
+
+`capture` says when the app recorded, which is not always when the meeting took
+place. From a Teams title the app cuts the organisation and the account at its
+end, as far as it can tell them apart. Everything else in a title is as somebody
+typed it, with quotes and line breaks.
+
+### `recording.finished`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `recording.app_name` | string | The recorded app or microphone |
+| `recording.mode` | string | `"processed"`: a job transcribes it now. `"record_only"`: the files are the result |
+| `recording.files` | object or null | The files, when they are at their final place |
+| `recording.files.mix.path` | path | The combined recording |
+| `recording.files.mix.input_path` | string or null | The copy of it. Null when there is none, see [Files](#files) |
+| `recording.files.app.path` | path or null | The track of the app. Null when there is none |
+| `recording.files.app.input_path` | string or null | The copy of it |
+| `recording.files.mic.path` | path or null | The track of the microphone. Null when there is none |
+| `recording.files.mic.input_path` | string or null | The copy of it |
+| `recording.files.sidecar.path` | path | The JSON file with participants, trigger, microphone offset and mute times |
+| `recording.files.sidecar.input_path` | string or null | The copy of it |
+
+`recording.files` is null for a processed recording, because the app is about to
+move its files. Test `recording.files` itself and not `recording.mode`: a later
+version can fill it.
+
+It is sent for every recording the app itself ended and saved, whatever ended it:
+the meeting was over, you stopped it, the app was quit. It is not sent for a
+recording that failed, for one recovered after a crash, or for an import.
+
+### `notes.finished`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `notes.path` | path | The notes, a Markdown file |
+| `notes.input_path` | string or null | The copy of them. Null when there is none, see [Files](#files) |
+| `transcript.path` | path or null | The transcript. Null when you keep none |
+| `transcript.input_path` | string or null | The copy of it |
+
+It is sent when a job has saved its notes: after a recording, an import, or notes
+made from a transcript, and also when notes that had failed are made again. The
+names in the notes are settled by then. It does not wait for the export to Notion.
+
+**Without notes there is no event.** With the provider set to "None (Transcript
+Only)" no hook hears of a finished transcript. An event for that is planned.
+
+### Files
+
+`path` says where a file is. macOS may keep the hook from opening it there: the
+default output folder is in Downloads, where a shell script is refused without a
+question. **Read `input_path` instead**, a copy the app makes for this run:
+`input/notes.md`, for example. It is relative, so read it before you change the
+folder. The name says what the file is; the name of the original is in `path`.
+When the output folder is reached through a link, the paths of a recording name the
+folder the link leads to.
+
+- A copy can be read and not written, and a change to it does not reach the
+  original. It is gone when the hook's own process ends, so a child that goes on
+  has to take what it needs before. Until then, other programs that run as your
+  user can read it.
+- `input_path` is null when `path` is null, and when the app made no copy. The app
+  copies only files it made itself or you picked in the app, since it may read
+  more than the hook. A transcript named over the automation API is not copied,
+  nor are the notes made from it, and neither is a link.
+- After a restart, the app knows its own notes and transcripts only by their
+  folder and name. These are then not copied: a transcript you had picked before
+  it and the notes made from that, files in an output folder that was changed
+  meanwhile, files that had been renamed to the AI meeting title, and files with
+  a second name (a hard link).
+- A recording named in the job list the app has saved is still processed after a
+  restart, and what the app makes from it counts as its own file.
+- A recording of more than 32 MiB is only copied when it is on the same volume as
+  the temporary folder, normally the one macOS is on, where a copy takes no space.
+  With an output folder on another disk its `input_path` is null.
+- When a copy that is named cannot be made, the hook is not started and the run
+  counts as failed.
+
+Every path in a payload names a file that is there when the event is produced, and
+the app does not move or delete it afterwards as part of the same job. With
+Notion's "Skip local markdown file on success", the notes file therefore stays
+once a hook was told about it. A hook can delete it.
+
+You or a sync program can still change or remove a file before the hook looks, so
+a hook checks first.
+
+### What is never in it
+
+No text of the notes or the transcript, no audio, no participants or speaker
+names, no account names, keys, warnings or error messages. A payload names files
+and does not quote them; what was said, and who took
+part, is in the copies.
+
+## How it is started
+
+| | |
+|---|---|
+| Program | Started directly, without a shell and without arguments |
+| Standard input | The JSON object. Read it to its end |
+| Standard output | Thrown away, and reserved for later. Write messages to standard error |
+| Standard error | About the last 4 KB are shown when the run fails |
+| Working folder | A new folder of its own with the copies in `input` and nothing else, removed after the run. When the app quit before the hook's end, the next run of a hook or the next launch removes it |
+| Environment | `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `LANG=en_US.UTF-8`, `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`, and nothing from your shell's setup. Rely only on `HOME`, `TMPDIR` and the system folders in `PATH` |
+| Time | Ten minutes, not counting sleep. Then its process group gets SIGTERM, and SIGKILL one second later if the program itself still runs. A child that ignores SIGTERM, or has a process group of its own, is left alone |
+
+The app does not wait for a hook, and a hook that fails changes nothing about the
+recording or the notes.
+
+- **Exit code 0** means it worked. Every other exit code, an end by a signal and
+  the end of the ten minutes count as failed.
+- Each hook runs one program at a time, in the order the events came. Several
+  hooks do not wait for each other.
+- **Nothing is repeated by itself.** Failed runs are listed in Settings, where
+  *Run Again* starts them again and *Show Details* shows what they wrote. The list
+  is gone when the app quits. A hook that talks to an unreliable service tries
+  again itself, within its ten minutes.
+- A notification tells you when a hook starts to fail, once and not for every run.
+- Quitting the app does not end a running hook. Logging out or shutting down does.
+- For work that takes longer, start a process of its own and exit.
+
+## Duplicates and missed events
+
+**The same event can arrive twice**, with the same `event_id`: after a crash at the
+wrong moment, or because you ran it again. Remember the `event_id` if doing the
+work twice does harm. Do not skip by `job_id`: the same job can have another
+result later.
+
+**An event can be missed.** The app keeps nothing on disk:
+
+- Quitting drops the events that wait behind a running hook. A recording that is
+  still running at that moment is finished first, and its hook is started if there
+  is time.
+- A crash loses what was not started yet. A recording recovered afterwards sends no
+  `recording.finished`.
+- A hook holds at most 100 events, waiting and failed together. When it is full, a
+  new event replaces the oldest failed one; when all are waiting, the new one is
+  not delivered and Settings says so.
+
+A program that must not miss anything looks into the output folder from time to
+time: a `.md` file is the notes of a job, and a `*_meta.json` completes a
+record-only recording. For a job it knows, it can ask
+[`GET /v1/jobs/<id>`](automation-api.md).
+
+## Loops
+
+A hook that gives the app new work gets events for that work too. Sending
+`transcript.path` or a recording back through the automation API or a watched
+script starts a job, that job sends `notes.finished`, and the hook runs again,
+without end. Keep a list of what the hook has sent, or check `capture`: it is null
+for everything the app did not record itself.
+
+## Versions
+
+`hook_api_version` is a [semantic version](https://semver.org) of its own, apart
+from the version of the app. Fields and events can be added at any time, so ignore
+what you do not know. That goes for values too: `event` and `recording.mode` can
+get new ones. Treat a value you do not know as unknown, and not as one of those
+listed here. A field that is there is not renamed, removed or given
+another meaning without a new major version, or, while the version starts with 0,
+without a new second number.

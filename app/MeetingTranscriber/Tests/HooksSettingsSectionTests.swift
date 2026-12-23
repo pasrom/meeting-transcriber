@@ -282,6 +282,13 @@
 
         // MARK: - Around it
 
+        func testTheLinkLeadsToTheDocumentOfThisRepository() throws {
+            let url = try control(A11yID.hookDocumentationLink).link().url()
+            let path = try XCTUnwrap(url.absoluteString.components(separatedBy: "/blob/main/").last)
+            let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../..")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(path).standardizedFileURL.path), path)
+        }
+
         func testOutputShowsTheSectionItIsGiven() throws {
             let settings = try XCTUnwrap(settings)
             func hasSection(_ model: HooksSettingsModel?) throws -> Bool {
