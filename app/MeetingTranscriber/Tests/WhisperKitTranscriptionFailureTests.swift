@@ -1,3 +1,4 @@
+@testable import Audio
 import Foundation
 @testable import MeetingTranscriber
 @testable import Pipeline
@@ -91,7 +92,7 @@ final class WhisperKitTranscriptionFailureTests: XCTestCase {
             ]),
         ]))
 
-        let text = try await engine.transcribeSamples([0])
+        let text = try await engine.transcribeSamples(.shortestForWhisperKit)
 
         XCTAssertEqual(text, "Hello World")
     }
@@ -175,7 +176,7 @@ final class WhisperKitTranscriptionFailureTests: XCTestCase {
         ])
         engine.installDecodingClientForTesting(client)
 
-        let text = try await engine.transcribeSamples([0])
+        let text = try await engine.transcribeSamples(.shortestForWhisperKit)
 
         XCTAssertEqual(text, "Hallo")
         XCTAssertEqual(client.sampleCallCount, 1)
@@ -203,9 +204,11 @@ final class WhisperKitTranscriptionFailureTests: XCTestCase {
             diarizeEnabled: false,
             micLabel: "Me",
         )
-        let job = try PipelineJob(
+        let mix = tmpDir.appendingPathComponent("mix.wav")
+        try AudioMixer.saveWAV(samples: .shortestForWhisperKit, sampleRate: 16000, url: mix)
+        let job = PipelineJob(
             meetingTitle: "Failing Call", appName: "Teams",
-            mixPath: createTestAudioFile(in: tmpDir), appPath: nil, micPath: nil, micDelay: 0,
+            mixPath: mix, appPath: nil, micPath: nil, micDelay: 0,
         )
 
         queue.enqueue(job)

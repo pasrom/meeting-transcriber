@@ -28,7 +28,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/nalexn/ViewInspector", from: "0.10.5"),
         .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", from: "1.19.1"),
-        .package(url: "https://github.com/argmaxinc/WhisperKit.git", from: "1.0.0"),
+        .package(url: "https://github.com/argmaxinc/WhisperKit.git", from: "1.2.0"),
         // Floor 0.18.7: Cohere Transcribe's word times (`wordTimings`) and the
         // corrected 2.0 exports (encoder v3, decoder v4) that `CohereEngine`
         // loads first ship there; 0.18.6 builds neither.

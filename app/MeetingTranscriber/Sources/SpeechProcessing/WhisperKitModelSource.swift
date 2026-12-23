@@ -47,6 +47,10 @@ struct WhisperKitModelSource {
     /// left out, the tokenizer would be looked up, and fetched, in
     /// `Documents/huggingface` after all. A parameter only so a test can check the
     /// wiring without creating the real folder.
+    ///
+    /// `melCompute` is WhisperKit's default from before 1.2.0. The new one,
+    /// `.cpuOnly`, rounds quiet passages differently and with that changes words,
+    /// without being more accurate (docs/architecture/transcription.md).
     nonisolated static func pipeConfig(
         variant: String,
         folder: URL,
@@ -56,6 +60,7 @@ struct WhisperKitModelSource {
             model: variant,
             downloadBase: downloadBase,
             modelFolder: modelFolderArgument(folder),
+            computeOptions: ModelComputeOptions(melCompute: .cpuAndGPU),
         )
     }
 

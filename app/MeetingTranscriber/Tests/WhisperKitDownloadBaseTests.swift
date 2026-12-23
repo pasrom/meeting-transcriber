@@ -33,6 +33,20 @@ final class WhisperKitDownloadBaseTests: XCTestCase {
         XCTAssertEqual(config.modelFolder, "/tmp/m")
     }
 
+    /// The model computes in half precision, and the CPU and the GPU round the
+    /// quietest parts of a recording differently: on the CPU more of them end up
+    /// at the features' floor. That is enough to change words. Neither is more
+    /// accurate, so WhisperKit's default since 1.2.0, `.cpuOnly`, is not taken
+    /// over and existing results change less.
+    func testPipeConfigKeepsTheMelSpectrogramOnItsOldComputeUnits() {
+        let config = WhisperKitModelSource.pipeConfig(
+            variant: "openai_whisper-small",
+            folder: URL(fileURLWithPath: "/tmp/m"),
+            downloadBase: URL(fileURLWithPath: "/tmp/wk-base", isDirectory: true),
+        )
+        XCTAssertEqual(config.computeOptions?.melCompute, .cpuAndGPU)
+    }
+
     func testPrepareDownloadBaseCreatesTheFolderExcludedFromBackup() throws {
         let base = try makeTempDirectory(prefix: "wk-base").appendingPathComponent("huggingface")
 

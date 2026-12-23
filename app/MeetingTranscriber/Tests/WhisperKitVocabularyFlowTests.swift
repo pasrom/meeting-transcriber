@@ -24,7 +24,7 @@ final class WhisperKitVocabularyFlowTests: XCTestCase {
         engine.installDecodingClientForTesting(client)
 
         _ = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/empty.wav"))
-        _ = try await engine.transcribeSamples([0])
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
 
         XCTAssertEqual(loader.loadCount, 0)
         XCTAssertEqual(client.filePrompts, [.noPrompt])
@@ -42,7 +42,7 @@ final class WhisperKitVocabularyFlowTests: XCTestCase {
         engine.installDecodingClientForTesting(client)
 
         _ = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/empty.wav"))
-        _ = try await engine.transcribeSamples([0])
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
 
         XCTAssertEqual(client.filePrompts, [.tokens([101, 102])])
         XCTAssertEqual(client.samplePrompts, [.tokens([101, 102])])
@@ -60,7 +60,7 @@ final class WhisperKitVocabularyFlowTests: XCTestCase {
 
         _ = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/empty.wav"))
         try "Mikael\n".write(to: vocabularyFile, atomically: true, encoding: .utf8)
-        _ = try await engine.transcribeSamples([0])
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
         try FileManager.default.removeItem(at: vocabularyFile)
         _ = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/empty.wav"))
 
@@ -78,7 +78,7 @@ final class WhisperKitVocabularyFlowTests: XCTestCase {
         engine.installDecodingClientForTesting(client)
 
         _ = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/empty.wav"))
-        _ = try await engine.transcribeSamples([0])
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
 
         XCTAssertEqual(client.filePrompts, [.noPrompt])
         XCTAssertEqual(client.samplePrompts, [.noPrompt])
@@ -95,7 +95,7 @@ final class WhisperKitVocabularyFlowTests: XCTestCase {
         engine.vocabularyPromptEnabled = true
         engine.installDecodingClientForTesting(client)
 
-        _ = try await engine.transcribeSamples([0])
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
 
         XCTAssertEqual(client.samplePrompts, [.tokens([101, 102])])
     }
@@ -115,8 +115,8 @@ final class WhisperKitVocabularyFlowTests: XCTestCase {
         }
         engine.installDecodingClientForTesting(client)
 
-        _ = try await engine.transcribeSamples([0])
-        _ = try await engine.transcribeSamples([0])
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
 
         XCTAssertEqual(loader.loadCount, 1)
         XCTAssertEqual(client.samplePrompts, [.tokens([101, 102]), .tokens([101, 102])])
@@ -141,7 +141,7 @@ final class WhisperKitVocabularyFlowTests: XCTestCase {
         }
         engine.installDecodingClientForTesting(client)
 
-        _ = try await engine.transcribeSamples([0])
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
 
         XCTAssertEqual(loader.loadCount, 0)
         XCTAssertEqual(client.samplePrompts, [.noPrompt])
@@ -162,8 +162,8 @@ final class WhisperKitVocabularyFlowTests: XCTestCase {
         }
         engine.installDecodingClientForTesting(client)
 
-        _ = try await engine.transcribeSamples([0])
-        _ = try await engine.transcribeSamples([0])
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
 
         XCTAssertEqual(loader.loadCount, 1)
         XCTAssertEqual(client.samplePrompts, [.noPrompt, .noPrompt])

@@ -15,14 +15,13 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Whisper
 @MainActor
 @Observable
 package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingEngine {
-    /// A second, not a frame, and WhisperKit does not announce it: its
-    /// `windowClipTime` defaults to 1.0 s and the decode loop runs
-    /// `while seek < seekClipEnd - windowClipTime * sampleRate`, so a track of
-    /// 16000 frames or fewer never enters it and comes back with no segments
-    /// at all, without throwing. At the protocol's default floor of one frame
-    /// a half-second utterance would therefore vanish from the transcript with
-    /// nothing said about it, which is the exact failure the dropped-track
-    /// note exists to report.
+    /// A second, not a frame. WhisperKit decodes shorter audio since 1.2.0
+    /// (before, it returned nothing for it, without throwing). Speech of half a
+    /// second to a second then usually comes out right, but silence of that
+    /// length comes back as "Vielen Dank.", timed 0 to 30 s, and nothing here
+    /// can tell the two apart. So the old limit stays: the pipeline drops such
+    /// a track with its note, and neither transcribe method hands anything
+    /// shorter to the decoder, live caption partials included.
     package var minimumAudioFrames: Int {
         AudioConstants.targetSampleRate + 1
     }
@@ -364,6 +363,10 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
         }
 
         transcriptionProgress = 0
+        guard Self.seconds(of: audioPath).map({ $0 * Double(AudioConstants.targetSampleRate) >= Double(minimumAudioFrames) }) ?? true else {
+            transcriptionProgress = 1.0
+            return []
+        }
 
         // Estimate total 30s windows from audio duration
         let totalWindows = max(1, Self.estimateWindowCount(audioPath: audioPath))
@@ -403,6 +406,7 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
     package func transcribeSamples(_ samples: [Float]) async throws -> String {
         try await ensureModel()
         guard let decodingClient else { throw TranscriptionError.modelNotLoaded() }
+        guard samples.count >= minimumAudioFrames else { return "" }
         // The explicit experimental prompt choice applies to both saved and
         // live WhisperKit transcription while retaining an immutable snapshot.
         let options = Self.decodingOptions(
@@ -522,9 +526,13 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
 
     /// Estimate number of 30-second windows WhisperKit will process for the given audio file.
     private static func estimateWindowCount(audioPath: URL) -> Int {
-        guard let audioFile = try? AVAudioFile(forReading: audioPath) else { return 1 }
-        let duration = Double(audioFile.length) / audioFile.fileFormat.sampleRate
-        return Int(ceil(duration / 30.0))
+        Int(ceil((seconds(of: audioPath) ?? 1) / 30.0))
+    }
+
+    /// Nil for a file AVAudioFile cannot read, which WhisperKit then reports.
+    private static func seconds(of audioPath: URL) -> Double? {
+        guard let audioFile = try? AVAudioFile(forReading: audioPath) else { return nil }
+        return Double(audioFile.length) / audioFile.fileFormat.sampleRate
     }
 
     /// Remove Whisper special tokens like <|startoftranscript|>, <|en|>, <|0.00|>, etc.
