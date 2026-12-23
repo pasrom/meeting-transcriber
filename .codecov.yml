@@ -80,6 +80,10 @@ ignore:
   - "tools/audiotap/Sources/AppAudioCapture.swift"
   - "tools/audiotap/Sources/MicCaptureHandler.swift"
   - "tools/audiotap/Sources/AudioCaptureSession.swift"
+  # The real CoreAudio calls behind the microphone's seam: opening a device needs
+  # one. Everything that decides what is called and when is in the files next to
+  # it, tested on scripted devices. `\\+` escapes the literal `+`.
+  - "tools/audiotap/Sources/MicInputHAL\\+System.swift"
   # The AVAudioEngine wrapper extracted out of MicCaptureHandler.swift: reading
   # `inputNode`, pinning the device, installing the tap, prepare/start, teardown.
   # No test can drive its BRING-UP path: hardwareFormat / installTap / start need

@@ -83,6 +83,11 @@ protocol MicEngineSessionProviding: AnyObject {
     /// Remove the tap if one was installed, stop and reset the engine.
     func teardown()
 
+    /// `teardown` for the end of a recording: what was captured and has not
+    /// reached the tap block yet still does, within the same time. The same as
+    /// `teardown` for a session that holds nothing back.
+    func finish()
+
     /// What an engine configuration change finds on this engine, for
     /// `MicConfigurationChangePolicy`; nil when no pin was confirmed or the
     /// unit could not be read. Main queue, like `teardown`.
@@ -90,6 +95,10 @@ protocol MicEngineSessionProviding: AnyObject {
 }
 
 extension MicEngineSessionProviding {
+    func finish() {
+        teardown()
+    }
+
     /// A session that does not track its device reports nothing, which the
     /// diagnostics render exactly as CoreAudio declining to answer, and which
     /// never matches `MicRawArrayDetector`. Only the real session can know, so

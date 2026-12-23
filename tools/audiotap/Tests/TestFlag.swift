@@ -12,3 +12,16 @@ final class TestFlag: Sendable {
         state.withLock { $0 = true }
     }
 }
+
+/// Counts calls from any thread.
+final class TestCounter: Sendable {
+    private let state = OSAllocatedUnfairLock(initialState: 0)
+
+    var total: Int {
+        state.withLock { $0 }
+    }
+
+    func increment() {
+        state.withLock { $0 += 1 }
+    }
+}
