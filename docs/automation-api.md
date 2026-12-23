@@ -1129,7 +1129,8 @@ the other keys its kind has; a key that does not apply is omitted, never
   on. It falls behind `wallSeconds` while a gap is not yet bridged.
 - Microphone kinds: `engineStart` (an engine was adopted, the first one or a
   restart's; `sampleRateAfter` is its hardware rate), `configurationChange`
-  and `defaultInputChange` (received, before the capture decided whether to
+  (the device in use changed its rate or format, went away or stopped) and
+  `defaultInputChange` (both received, before the capture decided whether to
   restart), `restart` (`reason`), `stall` (released for lack of audio),
   `giveUp` (abandoned for good), `pinnedDeviceUnavailable` (the configured
   microphone is not the one recording, which runs on the system default;

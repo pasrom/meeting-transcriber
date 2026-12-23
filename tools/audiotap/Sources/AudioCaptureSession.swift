@@ -397,7 +397,7 @@ public class AudioCaptureSession {
         { fd, eventLog in makeAppCapture(config, fileDescriptor: fd, attemptBody: attemptBody, eventLog: eventLog) }
     }
 
-    /// The microphone handler a configuration describes, with the real engine
+    /// The microphone handler a configuration describes, with the real input
     /// session unless a test stands one in. Split out for the same reason as
     /// `makeAppCapture`, and so that whether the handler hears the host's
     /// device changes is assertable without opening an input.
@@ -414,14 +414,9 @@ public class AudioCaptureSession {
             debugFault: config.micDebugFault,
             boostsQuietBuiltInMic: config.boostQuietBuiltInMic,
             rawArrayStartGains: config.micRawArrayStartGains,
-            // `MicCaptureHandler`'s own convenience init builds the same
-            // session, and going through it would mean restating this call's
-            // four arguments in a second branch. The cost of not doing so: its
-            // default is no longer on any production path, so changing the
-            // session it builds would leave this line on the old one. It cannot
-            // be collapsed the other way either, since a public init may not
-            // name an internal protocol.
-            sessionFactory: sessionFactory ?? { MicEngineSession() },
+            // The same as `MicCaptureHandler`'s public init, which cannot be
+            // used here: it may not name the internal protocol a test needs.
+            sessionFactory: sessionFactory ?? MicInputSource.makeSession,
             eventLog: eventLog,
         )
     }

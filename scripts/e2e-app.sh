@@ -5781,8 +5781,10 @@ elif [ "$RECORD_ONLY" = true ]; then
     fi
 elif [ "$MIC_DEVICE_CHANGE" = true ]; then
     # Issue #379: the fault-injection build self-triggers a mic device-change
-    # restart ~2 s into recording whose tap install uses an invalid format,
-    # raising an NSException from installTapOnBus. Pre-fix the app aborts mid
+    # restart ~2 s into recording whose tap install uses an invalid format. The
+    # Core Audio input refuses it with an error; only the AVAudioEngine input
+    # (MEETINGTRANSCRIBER_MIC_INPUT=engine) raises the NSException from
+    # installTapOnBus that this was written for. Pre-fix the app aborts mid
     # recording → the poll loop's assert_app_alive fails before any job lands
     # (RED). Post-fix the app catches + recovers → recording completes → the
     # existing run_one_meeting .done/transcript assertions pass (GREEN).

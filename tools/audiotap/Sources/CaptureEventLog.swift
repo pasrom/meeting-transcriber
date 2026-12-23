@@ -13,7 +13,7 @@ public enum CaptureEventChannel: String, Sendable {
 public enum CaptureRestartReason: String, Sendable {
     /// The system's default input changed (microphone).
     case defaultInputChange
-    /// The engine raised `AVAudioEngineConfigurationChange` (microphone).
+    /// The microphone in use changed: its rate or format, or it went away.
     case configurationChange
     /// The progress watchdog saw no buffer within an epoch's deadline and
     /// rebuilt the engine (microphone, issues #724, #706).

@@ -38,6 +38,23 @@ final class MicInputRecordingTests: XCTestCase {
         return done()
     }
 
+    // MARK: - Production wiring
+
+    /// Every way the app and its tools get a microphone ends at the direct
+    /// input. The engine stays compiled in for a comparison, which must not
+    /// turn into recording through it.
+    @available(macOS 14.2, *)
+    func testTheRecorderUsesTheDirectInput() {
+        XCTAssertTrue(MicCaptureHandler(outputURL: nil).session is MicInputSession)
+        let handler = AudioCaptureSession.makeMicCapture(
+            AudioCaptureConfiguration(
+                pids: [], appOutputURL: nil, micOutputURL: nil, sampleRate: 48000, channels: 2,
+            ), outputURL: nil,
+            sessionFactory: nil, eventLog: CaptureEventLog(),
+        )
+        XCTAssertTrue(handler.session is MicInputSession)
+    }
+
     // MARK: - A recording
 
     /// The file is read right after the stop, as the recorder does: nothing

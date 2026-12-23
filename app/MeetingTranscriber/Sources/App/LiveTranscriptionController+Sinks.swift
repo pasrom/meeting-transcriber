@@ -27,7 +27,7 @@ extension LiveTranscriptionController {
     }
 
     /// Mic-channel live sink. Hand this to `DualSourceRecorder.micLiveSink`
-    /// before `recorder.start(...)`. Buffers arrive on the AVAudioEngine tap
+    /// before `recorder.start(...)`. Buffers arrive on the microphone input's
     /// thread; the closure yields into the channel's bounded feed and returns
     /// immediately — no task spawn, no actor hop on the audio thread.
     var micSink: LiveAudioSink {

@@ -38,8 +38,8 @@ import Foundation
 /// IOProc block can outlive the attempt that resolved them.
 ///
 /// The microphone channel uses it differently: `MicCaptureHandler` rebuilds its
-/// converter from a fresh `hardwareFormat` on `AVAudioEngineConfigurationChange`,
-/// but that notification does not always come. A pinned Bluetooth headset that
+/// converter from a fresh `hardwareFormat` when its input reports a change, but
+/// the notification `AVAudioEngine` gave for one did not always come. A pinned Bluetooth headset that
 /// was power-cycled left its engine delivering another device's 48 kHz into a
 /// converter-less 16 kHz path with no notification at all (issue #1107). So
 /// each microphone engine measures its buffers with one of these too

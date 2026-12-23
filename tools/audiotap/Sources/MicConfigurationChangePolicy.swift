@@ -1,8 +1,7 @@
 import CoreAudio
 import Foundation
 
-/// What a microphone engine's input unit is bound to and delivers: the device
-/// and the hardware-side format the tap was installed for.
+/// What a microphone input is opened on and delivers: the device and the hardware-side format the tap was installed for.
 struct MicEngineConfiguration: Equatable, Sendable {
     var deviceID: AudioDeviceID
     var sampleRate: Double
@@ -28,8 +27,12 @@ enum MicConfigurationChangeAction: Equatable, Sendable {
     case ignore
 }
 
-/// Whether an `AVAudioEngineConfigurationChange` on the microphone engine has
-/// to restart it (issues #706, #724).
+/// Whether a change reported by the microphone input has to restart it
+/// (issues #706, #724).
+///
+/// `MicInputSession` only reports a change that moved its device away from what
+/// it was opened as, so for it this is a second look, which keeps a pinned input
+/// that went back meanwhile. What follows was measured on `AVAudioEngine`.
 ///
 /// Pinning a configured device on a fresh `AVAudioEngine` moves its input unit
 /// off the private default-device aggregate the engine binds it to, and the
