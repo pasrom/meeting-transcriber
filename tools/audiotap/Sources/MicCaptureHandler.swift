@@ -142,8 +142,9 @@ public class MicCaptureHandler: @unchecked Sendable {
     let bridgeGate = TimelineBridgeGate()
     /// Whether the capture is getting anywhere. Main queue only.
     var progress = MicProgressState()
-    private(set) var deviceChangeListener: AudioObjectPropertyListenerBlock?
-    /// Registers `deviceChangeListener` with CoreAudio; see the registrar.
+    /// Removes the listener for changes of the default input, while there is one.
+    private(set) var removeDeviceChangeListener: (@Sendable () -> Void)?
+    /// Registers that listener with CoreAudio; see the registrar.
     let inputListenerRegistrar: DefaultInputListenerRegistrar
     /// Whether `start()` subscribes to the system's default-input-device
     /// changes. The session decides, see `followsSystemDefaultInput`. Read off
@@ -450,16 +451,12 @@ public class MicCaptureHandler: @unchecked Sendable {
     // swiftlint:enable function_body_length
 
     func installDeviceChangeListener() {
-        guard listensForInputDeviceChanges, deviceChangeListener == nil else { return }
-        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+        guard listensForInputDeviceChanges, removeDeviceChangeListener == nil else { return }
+        removeDeviceChangeListener = inputListenerRegistrar.add { [weak self] in
             self?.handleDefaultInputDeviceChanged()
         }
-        let status = inputListenerRegistrar.add(listener)
-        if status == noErr {
-            deviceChangeListener = listener
+        if removeDeviceChangeListener != nil {
             logger.info("Mic: listening for default input device changes")
-        } else {
-            logger.warning("Failed to install device change listener (status: \(status))")
         }
     }
 
@@ -477,10 +474,8 @@ public class MicCaptureHandler: @unchecked Sendable {
         // the mutex that attempt holds, and stopping a recording would freeze the
         // caller (issue #588).
         let decision = arbiter.withLock { $0.handle(.stopRequested) }
-        if let listener = deviceChangeListener {
-            inputListenerRegistrar.remove(listener)
-            deviceChangeListener = nil
-        }
+        removeDeviceChangeListener?()
+        removeDeviceChangeListener = nil
         removeConfigChangeObserver()
         // Tap removal, stop/reset and the retain-grace that keeps in-flight
         // AVFoundation listener blocks firing against a live object all live in
