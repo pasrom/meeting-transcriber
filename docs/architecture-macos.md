@@ -233,7 +233,7 @@ belongs lower, or the part that needs it belongs higher.
 | `LegacyDefaultsMigration.swift` | One-shot carry-over of settings from the pre-rename bundle identifier, since `UserDefaults` is scoped per identifier |
 | `LoginItemController.swift` | Launch at login via `SMAppService.mainApp`, behind `LoginItemRegistering` so tests use a fake; the status is read from macOS and never stored in `AppSettings` |
 | `UpdateChecker.swift` | Checks GitHub releases for newer versions, drives the menu bar update badge |
-| `UpdateInstallRoute.swift` | Routes an available update to the right install path: a Homebrew-managed cask vs. a manually dragged `.app` |
+| `UpdateInstallRoute.swift` | Routes an available update to the right install path: a Homebrew cask (stable or beta from our tap, or one from the official homebrew/cask, told apart by the tap in Homebrew's install receipt) vs. a manually dragged `.app` |
 | `Settings/ParakeetPickers.swift` | Parakeet rows of Settings → Transcription (model, whether a switch still waits, and language), shown while Parakeet is the engine |
 | `Settings/PickerLanguages.swift` | Language picker entries for the WhisperKit, Parakeet and Cohere language selectors |
 | `LiveCaptionsState.swift` | `@Observable` live-captions state (per-channel hypotheses + finalised utterances) |
