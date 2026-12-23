@@ -1126,6 +1126,7 @@ extension PipelineQueue {
         let initialBasename = job.notesBasename ?? job.namingSlug
             ?? Self.namingSlug(title: title, jobID: jobID, startTime: Date())
         let meetingStartTime = job.meetingStartTime
+        recordNotesSpeakerNames(id: jobID, speakerNames)
         updateJobState(id: jobID, to: .generatingProtocol)
         let (instructions, template) = await protocolInstructions(for: job)
         let frontmatter = await notesFrontmatter(for: job, speakerNames: speakerNames)
@@ -1166,7 +1167,6 @@ extension PipelineQueue {
             // Matched by /v1 clients and persisted jobs; keep the text stable.
             addWarning(id: jobID, Self.protocolGenerationFailedWarning)
             recordNotesFailure(id: jobID, MeetingNotesFailure(error))
-            recordNotesSpeakerNames(id: jobID, speakerNames)
             resolveNotionExport(jobID: jobID)
             return .attempted
         }

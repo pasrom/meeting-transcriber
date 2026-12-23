@@ -298,7 +298,7 @@ extension PipelineQueue {
             try await generateProtocol(
                 jobID: job.id, transcript: transcript, title: job.meetingTitle,
                 protocolsDir: transcriptPath.deletingLastPathComponent(),
-                speakerNames: job.notionExportSpeakerNames ?? [],
+                speakerNames: job.notesSpeakerNames ?? job.notionExportSpeakerNames ?? [],
                 // It was interrupted generating a protocol, so it owes one.
                 transcriptIsTheOutputWithoutAProvider: false,
             )
