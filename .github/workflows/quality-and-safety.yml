@@ -241,16 +241,17 @@ jobs:
   #     NSException recovery and, bare, matched two PRs in the forty-PR
   #     sample on prose alone (#639, #645); anchored it matches only #634,
   #     which the pointer entries already caught.
-  #   - `AudioDeviceCreateIOProcIDWithBlock`,
-  #     `AudioObjectAddPropertyListenerBlock`: the CoreAudio IOProc block,
-  #     which runs on the real-time I/O thread, and the property listeners
-  #     that start capture restarts from a CoreAudio thread (issue #588). One
-  #     and two call sites in the repo, no comment mentions either.
+  #   - `AudioDeviceCreateIOProcID`, `AudioObjectAddPropertyListener`, each
+  #     also with its `...WithBlock` or `...Block` variant: the CoreAudio
+  #     IOProcs, which run on the real-time I/O thread, and the property
+  #     listeners that start capture restarts from a CoreAudio thread (issue
+  #     #588).
+  #   - `atomic_`: the C11 atomics behind the microphone's IOProc.
   #   - `CheckedContinuation`, spelled `Checked(Throwing)?Continuation`
   #     because the repo writes `withCheckedThrowingContinuation` too: a
   #     continuation resumed from one of those foreign threads is the
   #     hand-off TSan watches, and a double resume is a crash.
-  #   The last three entries added no PR to either sample: the capture-path
+  #   The last four entries added no PR to either sample: the capture-path
   #   PRs in it already matched on locks or pointers. They are there for the
   #   PR that rewires a tap, an IOProc or a listener without touching a lock
   #   line, which is the shape of the #687 near miss.
@@ -350,8 +351,9 @@ jobs:
             'withUnsafe'
             'Unmanaged'
             '[iI]nstallTap\('
-            'AudioDeviceCreateIOProcIDWithBlock'
-            'AudioObjectAddPropertyListenerBlock'
+            'AudioDeviceCreateIOProcID'
+            'AudioObjectAddPropertyListener'
+            'atomic_'
             'Checked(Throwing)?Continuation'
           )
           pattern=$(IFS='|'; printf '%s' "${keywords[*]}")
