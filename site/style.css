@@ -188,3 +188,189 @@ footer.foot .madeby { margin-top: 12px; }
   h1 { font-size: 30px; }
   main { padding: 40px 0 32px; }
 }
+
+/* comparison page */
+:root { --yes: #1a7f37; --part: #8a5a00; --no: #c62828; }
+@media (prefers-color-scheme: dark) {
+  :root { --yes: #56d364; --part: #e3b341; --no: #ff8078; }
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+ul.picks { list-style: none; padding: 0; margin: 0 0 16px; }
+ul.picks li {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+ul.picks li.ours { background: var(--code-bg); }
+
+/* three states that differ by shape: filled disc with a tick, half-filled disc, ring with a cross */
+.mark {
+  display: inline-block;
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  vertical-align: middle;
+  flex: none;
+}
+.mark.yes { color: var(--yes); background: var(--yes); }
+.mark.yes::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 1px;
+  width: 4px;
+  height: 9px;
+  border: solid var(--bg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.mark.part { color: var(--part); background: linear-gradient(90deg, var(--part) 50%, transparent 50%); }
+.mark.ns { border: 0; border-radius: 0; height: 2px; width: 12px; margin: 9px 4px; background: var(--faint); }
+.mark.no { color: var(--no); }
+.mark.no::before,
+.mark.no::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 2px;
+  width: 2px;
+  height: 12px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.mark.no::after { transform: rotate(-45deg); }
+
+table.overview {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  font-size: 15px;
+  margin: 8px 0 10px;
+}
+table.overview th,
+table.overview td {
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  text-align: center;
+}
+table.overview th:first-child { width: 27%; }
+table.overview thead th { font-size: 14px; font-weight: 600; vertical-align: bottom; }
+table.overview tbody th { text-align: left; font-weight: 500; line-height: 1.35; padding-left: 0; }
+table.overview .ours { background: var(--code-bg); }
+table.overview .hint {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--muted);
+}
+.legend { font-size: 14px; color: var(--muted); margin: 0 0 6px; }
+.legend .mark { width: 14px; height: 14px; margin: 0 3px 2px 10px; }
+.legend .mark:first-child { margin-left: 0; }
+.legend .mark.ns { width: 10px; height: 2px; margin: 0 4px 2px 12px; }
+.legend .mark.yes::after { left: 3px; top: 0; width: 3px; height: 6px; }
+.legend .mark.no::before, .legend .mark.no::after { left: 4px; top: 1px; height: 8px; }
+
+details.all-details { margin: 22px 0 8px; }
+details.all-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--code-bg);
+}
+details.all-details[open] > summary { margin-bottom: 12px; }
+
+@media (max-width: 600px) {
+  table.overview { font-size: 14px; }
+  table.overview th:first-child { width: 38%; }
+  table.overview thead th span:not(.sr) {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  table.overview .hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  table.overview th, table.overview td { padding: 8px 2px; }
+}
+
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 8px 0 10px;
+}
+table.compare {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 900px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+table.compare th,
+table.compare td {
+  text-align: left;
+  vertical-align: top;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+table.compare tbody tr:last-child th,
+table.compare tbody tr:last-child td { border-bottom: 0; }
+table.compare caption {
+  caption-side: top;
+  text-align: left;
+  padding: 10px 12px;
+  color: var(--faint);
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+table.compare thead th {
+  background: var(--code-bg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+table.compare tbody th {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  font-weight: 600;
+  width: 118px;
+  min-width: 118px;
+  border-right: 1px solid var(--line);
+}
+table.compare thead th:first-child {
+  position: sticky;
+  left: 0;
+  border-right: 1px solid var(--line);
+}
+table.compare .ours { background: var(--code-bg); }
+sup.ref { font-size: 11px; line-height: 0; white-space: nowrap; }
+sup.ref a { text-decoration: none; }
+ul.sources { list-style: none; padding-left: 0; font-size: 15px; color: var(--muted); }
+ul.sources li { margin: 0 0 8px; overflow-wrap: anywhere; }
+
+@media (min-width: 1000px) {
+  .table-scroll { margin-left: -130px; margin-right: -130px; }
+}

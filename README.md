@@ -30,6 +30,8 @@ Meeting Transcriber runs the entire pipeline (recording, transcription, speaker 
 | Per-source speaker separation  | Mixed track        | **Dual-track diarization** |
 | Source available               | No                 | **MIT licensed**        |
 
+For a sourced, product-by-product view, see the [comparison with Otter, Granola, Meetily and Biscotti](https://meetingtranscriber.app/compare).
+
 ## Install
 
 ```bash
