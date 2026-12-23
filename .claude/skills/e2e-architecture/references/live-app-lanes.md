@@ -4,6 +4,11 @@ How each lane works, what it asserts and why. The overview, the trigger labels a
 that only one driver runs at a time are in [SKILL.md](../SKILL.md); the runner setup and its
 numbered steps are in [runner-setup.md](runner-setup.md).
 
+Search for the flag to find its lane: `--flac`, `--naming-escape`, `--naming-confirm`,
+`--naming-switch`, `--mic-only`, `--echo-bleed`, `--echo-cancel`, `--protocol`, `--mic-stall`,
+`--upgrade`, `--quit-flush`, `--upload`. Between the last two: what a red lane does to the job, and the
+diagnostics bundle.
+
 - Builds the dev `.app`, deploys to `~/Applications/MeetingTranscriber-Dev.app`
   (stable path → TCC permissions persist), launches it, triggers a meeting
   via `meeting-simulator`, polls `DebugRPCServer`'s `/state` for

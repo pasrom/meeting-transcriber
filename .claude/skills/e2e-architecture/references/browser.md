@@ -11,8 +11,9 @@
 - The consent prompt normally requires a click; the debug-RPC
   `POST /action/confirmBrowserConsent` resolves the parked
   `ConsentPromptCoordinator` continuation so the whole flow runs headless.
-  `askToRecord` parks and blocks the watch loop regardless of notification
-  permission, so the RPC resolve works even when notifications are denied.
+  `askToRecord` waits in a task of its own while the watch loop keeps polling
+  (`WatchLoop+Consent.swift`), and it parks whether or not notifications are
+  allowed, so the RPC resolve works even when they are denied.
 - Detection uses the sandbox-safe power-assertion path (no Screen Recording),
   so it needs no extra TCC beyond e2e-app's; the only new runner prerequisite
   is Google Chrome installed. No mic (`noMic`).

@@ -1,21 +1,46 @@
 ---
 name: e2e-architecture
-description: Reference for the E2E approaches (fixture-based xctest e2e.yml, live-recording e2e-app.yml/e2e-app.sh, browser-meeting e2e-browser.yml incl. the Jitsi variant), the VM lane e2e-vm.yml, the Bluetooth headset lane e2e-bt-headset.yml, the CI trigger labels (run-e2e/run-quality/run-e2e-vm/run-e2e-bt), which to pick, why the live-recording variant exists, and the one-time self-hosted Mac mini runner setup. Read before changing e2e.yml, e2e-app.yml, e2e-browser.yml, scripts/e2e-app.sh, scripts/e2e-browser.sh, e2e-vm.yml, scripts/vm/, e2e-bt-headset.yml, scripts/e2e-bt-headset.sh, the naming-confirm lane, or the runner configuration.
+description: The end-to-end test lanes and their runner. Read before changing any .github/workflows/e2e*.yml or quality-and-safety.yml, scripts/e2e-*.sh, scripts/vm/, scripts/lib/e2e-helpers.sh, scripts/lib/bt-headset.sh, the speaker-naming lanes or the self-hosted runner, before choosing which lane should cover a change, and when an E2E lane is red. Covers what each lane validates, the PR labels that start one (run-e2e, run-quality, run-e2e-vm, run-e2e-bt), why the live-recording lanes exist, and in references/ the details per lane and the Mac mini setup.
 ---
 
 # E2E Architecture
 
-Two complementary E2E approaches, run by different workflows. Pick by what
-you're validating:
+Several complementary E2E approaches, run by different workflows. Pick by what you are
+validating, then read the reference for that lane before you change it.
+
+Without access to the project's Mac mini you can run the fixture tests (they are part of the
+local test suite, see `CONTRIBUTING.md`, Running the tests) and read the drivers; on a pull
+request from a fork the self-hosted lanes never run, with or without a label; the table
+says when each one runs. `e2e-app.sh` and its
+siblings can be started on your own Mac, but they deploy a dev build to `~/Applications`, may
+quit a running dev app, and use the real app data unless a lane says it has a home of its own.
+
+| Workflow | Validates | Starts on | Read first |
+|---|---|---|---|
+| `e2e.yml` | engines and pipeline on recorded fixtures, no recording | push to `main`, `run-e2e` | below |
+| `e2e-app.yml` | the deployed app: record, transcribe, naming, echo, protocol, upgrade | push to `main`, nightly, `run-e2e` | [live-app-lanes.md](references/live-app-lanes.md) |
+| `e2e-crash-recovery.yml` | the crash-recovery lane of `e2e-app.yml` alone, on a fresh build | `run-e2e` | workflow header |
+| `e2e-channel-fault.yml` | a microphone track of exact zeros is reported, a quiet one is not | nightly, `run-e2e` | workflow header |
+| `e2e-browser.yml` | browser meeting detection, consent and capture | nightly, `run-e2e` | [browser.md](references/browser.md) |
+| `e2e-vm.yml` | menus, dialogs, sheets and recording in a throwaway VM | `run-e2e-vm` | below |
+| `e2e-bt-headset.yml` | recording from a real Bluetooth microphone | `run-e2e-bt` | [bt-headset.md](references/bt-headset.md) |
+| `e2e-mic-device-change.yml` | the app survives a bad tap format on a device change (fault build) | nightly | workflow header |
+| `e2e-cpu-load.yml`, `e2e-soak.yml` | CPU per phase; memory over a one-hour recording | nightly; weekly | workflow header |
+| `e2e-ui-smoke.yml` | the in-process `/ui/*` harness, on a GitHub-hosted runner | nightly, PRs and pushes to `main` that touch the harness | `docs/architecture/gui-testing.md` |
+
+Every one of them also has `workflow_dispatch`. For the Mac mini itself, its grants and what breaks
+them, read [runner-setup.md](references/runner-setup.md).
 
 ## CI trigger labels
 
-The heavy self-hosted lanes stay off ordinary PRs (only
-`ci.yml` runs there) and otherwise fire post-merge or nightly. Two opt-in PR
-labels start them pre-merge, on same-repo branches only (fork PRs never run on
-the Mac mini): `run-e2e` gates `e2e.yml`, `e2e-app.yml`, and
-`e2e-crash-recovery.yml`; `run-quality` gates `quality-and-safety.yml` (TSan/ASan
-plus WER/DER); `run-e2e-vm` gates `e2e-vm.yml`, and only its `labeled` event
+The self-hosted E2E lanes stay off ordinary PRs and otherwise fire post-merge or
+nightly. Four opt-in PR labels, which only a maintainer can set, start them
+pre-merge, on same-repo branches only (fork PRs never run on the Mac mini):
+`run-e2e` gates `e2e.yml`, `e2e-app.yml`, `e2e-crash-recovery.yml`,
+`e2e-browser.yml` and `e2e-channel-fault.yml`; `run-quality` makes
+`quality-and-safety.yml` run its full set (TSan, ASan and WER/DER), of which a
+same-repo PR otherwise gets ASan, and TSan when it touches concurrency primitives, a manifest of the
+sanitized packages or that workflow; `run-e2e-vm` gates `e2e-vm.yml`, and only its `labeled` event
 triggers, so it runs once per label and a later push never re-runs it; `run-e2e-bt`
 gates `e2e-bt-headset.yml` the same way (`labeled` only). Apply with
 `gh pr edit <n> --add-label run-e2e`. Each lane's
@@ -106,4 +131,5 @@ screenRecording=denied`, opened it reports both `healthy`. That is what kept
 `e2e-permission-health.sh` red while every recording lane on the same host
 recorded happily, and it is the shape to suspect first when a permission reading
 contradicts what the lanes actually do. `open --env NAME=VALUE` carries the debug
-environment variables through; a leading `env` does not.
+environment variables through (a variable set for the `open` command itself is inherited too,
+measured on macOS 27.3).

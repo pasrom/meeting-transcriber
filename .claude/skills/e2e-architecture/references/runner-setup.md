@@ -33,9 +33,9 @@ Other files refer to these steps by number, so keep the numbering.
 4. In the GUI session, launch the deployed `.app`
    (`open ~/Applications/MeetingTranscriber-Dev.app`). Click "Allow" on the
    Microphone prompt, and toggle the dev `.app` on under System Settings →
-   Privacy & Security → Screen & System Audio Recording (used for window-title
-   meeting detection — the e2e also has a sandbox-safe power-assertion detector,
-   so this one is belt-and-suspenders).
+   Privacy & Security → Screen & System Audio Recording. Detection does not need
+   that one: it gives the real meeting title and is the fallback grant for the
+   app-audio tap, and `e2e-permission-health.sh` asserts that it is healthy.
 5. Verify Microphone + Screen & System Audio Recording show the dev `.app`
    with the toggle on.
 6. Grant **Accessibility** and **Automation** for the `--naming-escape` lane.
@@ -74,7 +74,7 @@ Other files refer to these steps by number, so keep the numbering.
 
    **macOS 27 renamed Accessibility** to **Device Control and Data Access**
    (System Settings → Privacy & Security). Same grant, same chooser; every
-   "Accessibility" in this file means that pane on macOS 27.
+   "Accessibility" in this skill means that pane on macOS 27.
 
    **A runner update can move node, and then every grant goes at once.**
    `runsvc.sh` picks the node directory (`externals/node20` → `externals/node24`
