@@ -10,10 +10,11 @@ import XCTest
 /// and the app track it had written alive through the mix, while the mixer
 /// loaded both again from disk and kept them next to the mix and the write
 /// buffer: six tracks at once, measured with this test on a ten-minute and a
-/// three-minute recording. Now the peak is the mixer loading the second track
-/// next to the first, three. Six minutes here, for a half track of headroom
-/// below the limit (about 11 MB) against stray allocations by other work in
-/// the same test process; how much those come to is not measured.
+/// three-minute recording. Now the peak is three, in the mixer: both tracks
+/// next to the delayed copy of the microphone, then next to their average.
+/// Six minutes here, for a half track of headroom below the limit (about
+/// 11 MB) against stray allocations by other work in the same test process;
+/// how much those come to is not measured.
 final class BuildRecordingPeakMemoryTests: XCTestCase {
     /// The highest value that two readings in a row reached.
     ///
