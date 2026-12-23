@@ -104,6 +104,7 @@ Read the matching doc before changing or debugging that area. Each holds the are
 - `docs/architecture/diarization.md`: diarizer modes, dual-track merging, speaker matching and voice profiles
 - `docs/architecture/echo.md`: echo bleed detection, transcript dedup, embedding quarantine, LocalVQE cancellation
 - `docs/architecture/pipeline.md`: `PipelineQueue` and concurrency, audio import and relocation, job restore, protocol generation, record-only mode, output folders
+- `docs/architecture/hooks.md`: the programs a user can have started when notes are saved: before changing `HookPayload` or a sample in `docs/hooks/`, both a public contract, or how and when such a program is started
 - `docs/architecture/permissions-lifecycle.md`: permission health checks and probes, unclean-exit detection
 - `docs/architecture/build-variants.md`: before touching code under `#if APPSTORE` or `#if !APPSTORE`, entitlements, a private symbol or a `Process()` call
 - `docs/architecture/debug-rpc.md`: `DebugRPCServer`, its debug endpoints and auth (the `/v1` contract is in `docs/automation-api.md`)

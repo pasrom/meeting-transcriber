@@ -102,7 +102,7 @@ name each file without its layer folder;
 | `Detection` | Meeting detectors and the browser-meeting consent prompt | Core |
 | `ProtocolGen` | Meeting-notes generation (Claude CLI, OpenAI-compatible), templates, Notion | Core |
 | `Pipeline` | `PipelineQueue` and its stages, jobs and snapshots, speaker naming, the watch loop, permission health, recording retention | the five above |
-| `Automation` | The debug RPC server and the `/v1` API, all `#if !APPSTORE` | all but App |
+| `Automation` | The debug RPC server, the `/v1` API and hooks, all `#if !APPSTORE` | all but App |
 | `App` | `@main`, `AppState` and the controllers, every view including `Settings/`, the `/state` snapshot | everything |
 
 `SpeechProcessing` is not called `Speech` because macOS ships a framework of that
@@ -368,6 +368,7 @@ belongs lower, or the part that needs it belongs higher.
 | `LocalVQECanceller+File.swift` | File-to-file half of `LocalVQECanceller` — the shape the pipeline calls |
 | `LocalVQEModel.swift` | Resolves the bundled LocalVQE AEC model (`localvqe-*.gguf`) the canceller runs against; refuses to silently fall back when an override path is missing |
 | `LocalVQESelftest.swift` | Hidden `--localvqe-selftest` CLI probe proving the statically linked library resolves its compute backend from inside a signed `.app` bundle (`#if !APPSTORE`) |
+| `FinishedNotes.swift` | What a finished job reports about the notes it saved, and `CaptureWindow`, the time in which this app recorded |
 | `PipelineJob.swift` | Pipeline job model (waiting → transcribing → diarizing → generatingProtocol → done) |
 | `PipelineSnapshot.swift` | Pure I/O helpers for persisting `PipelineQueue` jobs to disk (atomic rename) |
 | `PipelineEventLog.swift` | Append-only JSONL log of `PipelineQueue` job state transitions |
@@ -457,7 +458,7 @@ belongs lower, or the part that needs it belongs higher.
 | `SpeakerCountRange.swift` | Optional minimum and maximum speaker count a diarization run is asked for (Offline only) |
 | `SpeakerBoundPicker.swift` | Menu for one speaker bound: "Any", then each count up to the mode's cap (Settings and the naming dialog's re-run) |
 | `ProtocolGenerator.swift` | Shared protocol utilities: `ProtocolGenerating` protocol, prompts, file I/O, `ProtocolError` |
-| `ProtocolGenerator+PromptTitle.swift` | The meeting title as the prompt receives it (`promptTitle(from:)`): one line, capped, without a Teams title's organisation and account, nil when nothing names the meeting |
+| `ProtocolGenerator+PromptTitle.swift` | The meeting title as the prompt receives it (`promptTitle(from:)`): one line, capped, without a Teams title's organisation and account, nil when nothing names the meeting. `titleWithoutAccount` cuts only the account, for a title that leaves the app |
 | `MeetingNotesFailure.swift` | The kind of a meeting-notes failure, decided from the `ProtocolError` case, with the notification's fixed sentence and the sign-in hint |
 | `ClaudeCLIProtocolGenerator.swift` | Claude CLI subprocess protocol generation (`#if !APPSTORE`) |
 | `ClaudeCLIProtocolGenerator+SafeMode.swift` | Starts the CLI without the user's own Claude Code customizations (`CLAUDE_CODE_SAFE_MODE=1`) so a protocol run can't pick up their global `CLAUDE.md` or hooks |
@@ -627,6 +628,7 @@ belongs lower, or the part that needs it belongs higher.
 | `DebugRPCServer+Log.swift` | `GET /log` handler: the app's own recent unified-log entries via `OSLogStore(scope: .currentProcessIdentifier)`, read off the main actor, one read at a time |
 | `DebugRPCServer+MeetingNotes.swift` | `POST /v1/jobs/<id>/notes/retry`, `POST /v1/jobs/notes/retry` and `POST /v1/jobs/notes/generate`, wired through `MeetingNotesActions` |
 | `CaptionsRPCActions.swift` | What the `/v1/captions` routes do, wired to `StandaloneCaptionsController` in `AppState+RPC.swift` |
+| `HookPayload.swift` | The JSON object a hook reads, a public contract with its own version; see `docs/architecture/hooks.md` |
 | `SpeakerDBActions.swift` | Outcome and closure types of the speaker-DB `/action/*` routes (line-cap split from `DebugRPCServer.swift`) |
 | `KeyboardInjection.swift` | Types text into the app's own UI via posted key events (not an AX set-value, which wouldn't fire a SwiftUI `TextField` binding) — backs `POST /ui/type` |
 | `MouseInjection.swift` | Clicks a point in the app's own UI via posted mouse events (real hit-testing, unlike some `kAXPressAction` controls that report success without effect) — backs `POST /ui/press` `"via":"click"` |

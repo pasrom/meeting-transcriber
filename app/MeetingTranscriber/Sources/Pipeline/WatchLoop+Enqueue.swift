@@ -63,6 +63,7 @@ extension WatchLoop {
             micMuteIntervals: recording.micMuteIntervals,
             participants: participants,
             meetingStartTime: recording.recordingStartDate,
+            capture: CaptureWindow(startedAt: recording.recordingStartDate, endedAt: recording.recordingStopDate),
         )
         pipelineQueue?.enqueue(job)
         logger.info("Enqueued pipeline job for: \(title.text, privacy: .private)")
