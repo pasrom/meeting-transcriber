@@ -892,7 +892,7 @@ Scope and limits:
   warning saying the app quit during the export. The status and warning in this
   response are updated when retry succeeds. With **Skip local markdown** on, a
   successful retry removes the backup and `protocolPath` is then absent, unless
-  a [hook](architecture/hooks.md) was told where the file is.
+  a [hook](hooks.md) was told where the file is.
 - `error`: a message string when `state == "error"`, else absent. Like every
   optional job field, a field without a value is omitted rather than sent as `null`.
 - `warnings`: zero or more non-fatal warning strings (for example a partial
@@ -1343,7 +1343,8 @@ side.
 - **Polling only.** There is no push/webhook/SSE callback in v1; clients poll
   `GET /v1/jobs` for discovery, `GET /v1/jobs/<id>` for a known job, or
   `GET /v1/watch` for the watching state. Push delivery
-  is a known deferred item. On loopback a 3–5 s poll costs effectively nothing.
+  is a known deferred item; a [hook](hooks.md), set up in Settings and not over
+  the API, starts a program when a recording or its notes are finished. On loopback a 3–5 s poll costs effectively nothing.
 - **Upload, then transcribe: two requests.** A client without a shared
   filesystem sends the file with `POST /v1/upload` and passes the answered
   `uploadID` on; there is no multipart and no OpenAI-style transcription route.

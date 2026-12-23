@@ -10,6 +10,8 @@
     /// and what a program wrote are other people's text and are shown as they
     /// are (`Text(verbatim:)`), never as Markdown.
     struct HooksSettingsSection: View {
+        static let documentation = URL(string: "https://github.com/pasrom/meeting-transcriber/blob/main/docs/hooks.md")!
+
         @Bindable var model: HooksSettingsModel
 
         var body: some View {
@@ -32,6 +34,9 @@
                     .disabled(model.isPicking)
                     .accessibilityIdentifier(A11yID.hookAddButton)
                 Spacer()
+                Link("How to Write a Hook", destination: Self.documentation)
+                    .font(.caption)
+                    .accessibilityIdentifier(A11yID.hookDocumentationLink)
             }
             .alert(
                 model.candidate.map { HookConsentText.title(URL(fileURLWithPath: $0).lastPathComponent) } ?? "",

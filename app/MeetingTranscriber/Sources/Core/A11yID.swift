@@ -178,6 +178,7 @@ package enum A11yID {
     // Hooks, all with the prefix `hook`: a test keeps them off what the debug
     // routes may press or type into. Rows are addressed by their index.
     package static let hookAddButton = "hookAddButton"
+    package static let hookDocumentationLink = "hookDocumentationLink"
     package static func hookToggle(_ index: Int) -> String {
         "hookToggle.\(index)"
     }
