@@ -15,22 +15,45 @@ import XCTest
 /// below the limit (about 11 MB) against stray allocations by other work in
 /// the same test process; how much those come to is not measured.
 final class BuildRecordingPeakMemoryTests: XCTestCase {
+    /// The highest value that two readings in a row reached.
+    ///
+    /// One reading can be higher than anything the process ever held. Swift
+    /// arrays live in the default malloc zone and the samples of an
+    /// `AVAudioPCMBuffer` in one of CoreAudio's own, and the zones are read one
+    /// after the other. A sampler held up between the two, on a busy runner,
+    /// reads the arrays of the mix, then the write buffer that is allocated
+    /// only after two of those are freed: four tracks where three were the
+    /// most. A 2 ms pause between the zones reproduces it, and the one 4.00
+    /// that CI measured fits it. The next reading starts after that handover,
+    /// so it is back at the truth, while a track that is really held stays for
+    /// many readings.
+    private struct ConfirmedPeak {
+        private(set) var value: UInt64 = 0
+        private var previous: UInt64 = 0
+
+        mutating func add(_ reading: UInt64) {
+            value = max(value, min(previous, reading))
+            previous = reading
+        }
+    }
+
     /// Samples the bytes the process has allocated, on a thread of its own
-    /// until stopped, and keeps the highest value seen. Allocated bytes, not
-    /// the footprint: freed pages the allocator keeps for reuse still count
-    /// in the footprint, so a test that ran earlier in the same process
-    /// would raise the baseline and hide part of the peak.
+    /// until stopped, and keeps the highest value two readings in a row
+    /// reached. Allocated bytes, not the footprint: freed pages the allocator
+    /// keeps for reuse still count in the footprint, so a test that ran
+    /// earlier in the same process would raise the baseline and hide part of
+    /// the peak.
     private final class AllocationSampler: @unchecked Sendable {
         private let lock = NSLock()
         private var running = true
-        private var peak: UInt64 = 0
+        private var peak = ConfirmedPeak()
         private let done = DispatchSemaphore(value: 0)
 
         func start() {
             Thread.detachNewThread { [self] in
                 while lock.withLock({ running }) {
                     let now = Self.bytesInUse()
-                    lock.withLock { peak = max(peak, now) }
+                    lock.withLock { peak.add(now) }
                     usleep(500)
                 }
                 done.signal()
@@ -40,9 +63,11 @@ final class BuildRecordingPeakMemoryTests: XCTestCase {
         func stop() -> UInt64 {
             lock.withLock { running = false }
             done.wait()
-            return lock.withLock { peak }
+            return lock.withLock { peak.value }
         }
 
+        /// Summed over the malloc zones one after the other, so not the state
+        /// of any one moment while another thread allocates (`ConfirmedPeak`).
         static func bytesInUse() -> UInt64 {
             var stats = malloc_statistics_t()
             malloc_zone_statistics(nil, &stats)
@@ -60,6 +85,19 @@ final class BuildRecordingPeakMemoryTests: XCTestCase {
         defer { dlclose(handle) }
         return dlsym(handle, "__asan_init") != nil || dlsym(handle, "__tsan_init") != nil
     }()
+
+    func testASingleHighReadingIsNotAPeakButARepeatedOneIs() {
+        var peak = ConfirmedPeak()
+        for reading: UInt64 in [2, 3, 3, 4, 2, 1] {
+            peak.add(reading)
+        }
+        XCTAssertEqual(peak.value, 3, "a reading torn between two zones counted as held memory")
+
+        for reading: UInt64 in [4, 4, 1] {
+            peak.add(reading)
+        }
+        XCTAssertEqual(peak.value, 4, "memory held across two readings was missed")
+    }
 
     func testTheDualTrackMixHoldsAtMostThreeTracksAtOnce() throws {
         try XCTSkipIf(Self.sanitizerRuntimeLoaded, "allocation counts are not comparable under a sanitizer")
@@ -94,6 +132,7 @@ final class BuildRecordingPeakMemoryTests: XCTestCase {
         let peak = sampler.stop()
 
         let tracksAtPeak = Double(Int64(peak) - Int64(baseline)) / trackBytes
+        XCTAssertGreaterThan(tracksAtPeak, 2.5, "premise: the sampler saw the steps that hold three tracks")
         XCTAssertLessThanOrEqual(
             tracksAtPeak, 3.5,
             "the end of the recording held \(String(format: "%.2f", tracksAtPeak)) full-length tracks at once",
