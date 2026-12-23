@@ -24,8 +24,22 @@
         private let connection: NWConnection
         private let queue = DispatchQueue(label: "test.raw-http-connection")
 
+        /// Asks for any free source port. Left to itself, `NWConnection` can pick
+        /// one that cannot work: if `port` was the client port of an earlier
+        /// connection, it takes that connection's server port, and while the pair
+        /// is held in TIME_WAIT the connect fails with "Address already in use".
+        /// `restart()` and a new `NWConnection` then fail the same way for about
+        /// 30 s (measured on macOS 27.3).
         init(port: UInt16) {
-            connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port) ?? .any, using: .tcp)
+            let parameters = NWParameters.tcp
+            parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: 0)
+            connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port) ?? .any, using: parameters)
+        }
+
+        /// The source port; nil before the connection is established.
+        var localPort: UInt16? {
+            guard case let .hostPort(_, port)? = connection.currentPath?.localEndpoint else { return nil }
+            return port.rawValue
         }
 
         deinit {
@@ -33,12 +47,17 @@
         }
 
         /// Connect; true once the TCP connection is established.
+        ///
+        /// `.waiting` counts as a failure: the attempt was turned down, and
+        /// without a change of the network path there is no other one, so
+        /// waiting on would only report a client that never connected as a
+        /// server that never answered.
         func open(timeout: TimeInterval = 5) async -> Bool {
             await Self.firstOf(timeout: timeout, timeoutValue: false) { [connection, queue] resume in
                 connection.stateUpdateHandler = { state in
                     switch state {
                     case .ready: resume(true)
-                    case .failed, .cancelled: resume(false)
+                    case .waiting, .failed, .cancelled: resume(false)
                     default: break
                     }
                 }

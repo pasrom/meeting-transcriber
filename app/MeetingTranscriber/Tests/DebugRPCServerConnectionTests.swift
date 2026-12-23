@@ -25,13 +25,14 @@
         }
 
         private func startServer(
+            port: UInt16 = 0,
             limits: RPCConnectionLimits = RPCConnectionLimits(),
             enqueueReturningIDs: @escaping ([URL]) -> [UUID] = { _ in [] },
             jobStatus: @escaping (UUID) -> JobStatusDTO? = { _ in nil },
             snapshot: @escaping () throws -> Data = { try RPCStateSnapshot.empty.jsonData() },
         ) async throws -> UInt16 {
             let server = DebugRPCServer(
-                port: 0,
+                port: port,
                 token: Self.token,
                 snapshot: snapshot,
                 enqueueReturningIDs: enqueueReturningIDs,
@@ -39,8 +40,13 @@
                 limits: limits,
             )
             self.server = server
-            server.start()
-            await waitFor(server.boundPort != nil, timeout: .seconds(2))
+            // Until it is up: a port a client just gave back is refused for a
+            // moment longer. `start()` does nothing while a listener is coming up
+            // and tries again once one has failed.
+            for _ in 0 ..< 100 where server.boundPort == nil {
+                server.start()
+                try await Task.sleep(for: .milliseconds(20))
+            }
             return try XCTUnwrap(server.boundPort, "the listener never came up")
         }
 
@@ -399,6 +405,31 @@
             XCTAssertTrue(restSent)
             let result = await client.readHead(timeout: 3)
             XCTAssertEqual(result, .closed)
+        }
+
+        // MARK: - The test client
+
+        /// A server that gets the source port of an earlier client must be
+        /// reachable. The first server closes first, so its port stays in
+        /// TIME_WAIT, and a client that lets the system choose is given exactly
+        /// that port again. Across a suite the ports line up by chance; here they
+        /// are lined up on purpose.
+        func testClientReachesAServerOnAnEarlierClientsPort() async throws {
+            let firstPort = try await startServer()
+            let first = try await connect(firstPort)
+            let reusedPort = try XCTUnwrap(first.localPort)
+            _ = await first.send(head("GET", "/healthz", port: firstPort, token: Self.token))
+            let firstResponse = await first.readToEnd()
+            XCTAssertNotNil(firstResponse, "the first server must close the connection")
+            first.close()
+            server?.stop()
+
+            let secondPort = try await startServer(port: reusedPort)
+            XCTAssertEqual(secondPort, reusedPort)
+            let second = try await connect(secondPort)
+            _ = await second.send(head("GET", "/healthz", port: secondPort, token: Self.token))
+            let result = await second.readHead()
+            XCTAssertEqual(result.statusLine, "HTTP/1.1 200 OK", "got \(result)")
         }
     }
 #endif
