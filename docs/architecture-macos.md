@@ -771,7 +771,7 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 
 ### WhisperKit Engine
 
-- **Model:** `openai_whisper-large-v3-v20240930_turbo` (CoreML/ANE)
+- **Model:** `openai_whisper-large-v3-v20240930_turbo` (CoreML/ANE; the encoder on the GPU on M1 to M3 with macOS 27, see `docs/architecture/transcription.md`)
 - **Pre-loading:** Model downloaded and loaded at app launch (when selected)
 - **Lazy fallback:** `ensureModel()` loads on-demand if not ready
 
