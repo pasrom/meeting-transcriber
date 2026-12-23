@@ -107,6 +107,10 @@ Usage: e2e-app.sh [--no-build] [--keep-app] [--two-meetings] [--record-only]
   --record-only        Enable record-only mode: assert on sidecar JSON + mix WAV instead
                        of transcript/protocol. Exercises the WatchLoop branch that
                        skips VAD/transcription/diarization/protocol generation.
+                       Unless --keep-app is given, a hook of the lane has to
+                       get recording.finished with the sidecar's files and
+                       times and a copy of each file, and to outlive the app. The dev app's own hook
+                       list is replaced for the run and put back.
   --reimport-recorded  Chain a record-only meeting with a re-import via the
                        POST /action/enqueueFile RPC: capture audio live, write
                        a WAV, then feed that WAV back in through the "Open from
@@ -695,6 +699,25 @@ _DEV_APP_PATTERN="MeetingTranscriber-Dev.app/Contents/MacOS/MeetingTranscriber"
 _PP_RECORD="$_MS_STATE_DIR/protocol-lane-defaults"
 _PP_JOBS_RECORD="$_MS_STATE_DIR/protocol-lane-jobs"
 _PP_OUTPUTS_RECORD="$_MS_STATE_DIR/protocol-lane-outputs"
+# The record-only lane's hook: its folder, and the dev app's hook list from
+# before the lane, kept on disk so that a later run puts it back after a killed
+# one.
+_RH_RECORD="$_MS_STATE_DIR/record-hook-defaults"
+_RH_DIR=""
+# Undo the hook. Idempotent. Returns 1 when the list could not be put back.
+_rh_cleanup() {
+    local status=0
+    rm -f "$_RH_RECORD.tmp"
+    if [ -f "$_RH_RECORD" ]; then
+        defaults_restore_record "$_RH_RECORD" || status=1
+    fi
+    if [ -n "$_RH_DIR" ] && [ -d "$_RH_DIR" ]; then
+        # Also lets a hook end that is still held.
+        rm -rf "$_RH_DIR"
+        _RH_DIR=""
+    fi
+    return "$status"
+}
 # The host's own data and output folders, not $APP_HOME's: the lane never runs
 # in an isolated home, and the repair runs from every lane, --mic-stall and
 # --upgrade (whose $APP_HOME is a temp dir) included.
@@ -1551,6 +1574,9 @@ quit_running_app
 # configuration nobody chose.
 _pp_repair \
     || fail "a killed --protocol run left something this run could not undo (see the warning above; records in $_MS_STATE_DIR). Fix what it names, then rerun."
+# The same for a killed --record-only run: its hook would be started, and fail,
+# in every lane after it.
+_rh_cleanup || fail "the hook list an earlier --record-only run changed could not be put back; $_RH_RECORD still holds it. Fix that, then rerun."
 
 # --quit-flush: the dev app just quit may have been recording, and its quit
 # writes that recording into the shared state. So the queue check and the
@@ -1741,6 +1767,19 @@ if [ "$MIC_ONLY" = true ]; then
     RECORD_ONLY=true   # reuse the record-only cleanup + marker-bounded sweep
 elif [ "$RECORD_ONLY" = true ]; then
     log "Enabling record-only mode (no transcript/protocol generation)"
+    # Undoes the hook until on_exit takes over after the launch.
+    trap '_rh_cleanup' EXIT
+    # The lane ends with a hook that outlives the app, so only when it quits it.
+    if [ "$APP_AFTER" = quit ]; then
+        _RH_DIR="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/e2e-record-hook.XXXXXX")" && pwd)"
+        mkdir -p "$_MS_STATE_DIR"
+        dev_defaults_record "$_RH_RECORD" "$DEV_BUNDLE_ID" hooks \
+            || fail "the hook list of the dev app could not be read, so it could not be put back either"
+        _RH_LIST="$(jq -nc --arg path "$(write_record_hook "$_RH_DIR")" --arg id "$(uuidgen)" \
+            '[{id: $id, path: $path, enabled: true, events: ["recording.finished"]}]')"
+        write_dev_default "$DEV_BUNDLE_ID" hooks "$(printf '%s' "$_RH_LIST" | xxd -p | tr -d '\n')" data
+        defaults_mark_lane_values "$_RH_RECORD" || fail "the hook list the lane wrote could not be read back"
+    fi
     write_dev_default "$DEV_BUNDLE_ID" recordOnly true bool
     mkdir -p "$RECORDINGS_DIR"
     touch "$RECORD_ONLY_MARKER"
@@ -2263,6 +2302,7 @@ on_exit() {
         # of which writes the key.
         write_dev_default "$DEV_BUNDLE_ID" echoCancellationEnabled false bool
     fi
+    _rh_cleanup || _RH_RESTORE_FAILED=1
     if [ "$RECORD_ONLY" = true ]; then
         delete_dev_default "$DEV_BUNDLE_ID" recordOnly
         # Marker-bounded cleanup: only files created since `touch $MARKER`
@@ -2334,6 +2374,7 @@ on_exit() {
     # A restore that did not match turns any run red, a passing one included.
     [ -z "${_QF_RESTORE_FAILED:-}" ] || exit 1
     [ -z "${_PP_RESTORE_FAILED:-}" ] || exit 1
+    [ -z "${_RH_RESTORE_FAILED:-}" ] || exit 1
 }
 # Single cleanup hook, but the signal paths must EXIT after cleaning up: a
 # trapped INT/TERM otherwise returns into the interrupted command and execution
@@ -3050,6 +3091,44 @@ run_upload() {
     log "$label: transcribed by upload ID, transcript inline, upload deleted ✅"
 }
 
+# Let the hook of the meeting before end, and hold the next one, so that it is
+# still running when the lane looks at it and when it quits the app.
+_rh_hold_next() {
+    [ -n "$_RH_DIR" ] || return 0
+    if [ -e "$_RH_DIR/hold" ]; then
+        rm -f "$_RH_DIR/hold"
+        poll_until 10 0.2 _rh_done || fail "the hook of the meeting before did not end once it was let go"
+        rm -rf "$_RH_DIR"/*.json "$_RH_DIR"/*.done "$_RH_DIR"/*.input
+    fi
+    touch "$_RH_DIR/hold"
+}
+
+_rh_payload() { find "$_RH_DIR" -maxdepth 1 -name '*.json' -print | head -1; }
+_rh_has_payload() { [ -n "$(_rh_payload)" ]; }
+_rh_done() { _rh_has_payload && [ -e "$(_rh_payload | sed 's/\.json$/.done/')" ]; }
+
+# The hook got the recording the sidecar describes, and is still running.
+assert_record_hook() {
+    local label="$1" sidecar="$2" violation
+    [ -n "$_RH_DIR" ] || return 0
+    poll_until 15 0.5 _rh_has_payload \
+        || fail "$label: the hook got nothing for a finished recording. /state.hooks: $(state_query .hooks 2>/dev/null || echo unreadable)"
+    violation="$(record_hook_violation "$(_rh_payload)" "$sidecar")"
+    [ -z "$violation" ] || fail "$label: the hook got a wrong payload: $violation"
+    poll_state 10 1 state_is '.hooks == {waiting: 0, running: 1, failed: 0}' \
+        || fail "$(state_why $? "$label: /state.hooks is not one running hook and nothing else")"
+    log "$label: the hook got recording.finished with the sidecar's files and times, could read copies of them, and runs"
+}
+
+# After the quit: the hook that was running goes on and ends by itself.
+assert_record_hook_outlived_the_app() {
+    [ -n "$_RH_DIR" ] && _rh_has_payload || return 0
+    ! _rh_done || fail "the hook ended while it was held, so the lane cannot tell whether it outlives the app"
+    rm -f "$_RH_DIR/hold"
+    poll_until 10 0.2 _rh_done || fail "the hook did not finish after the app had quit: the quit ended it"
+    log "the hook outlived the app and finished by itself ✅"
+}
+
 # Record-only counterpart: trigger one meeting, wait for sidecar+WAV to
 # land in `recordings/`, assert schema/files, negative-assert that no
 # transcript/protocol got written and `lastJob` didn't advance.
@@ -3063,6 +3142,7 @@ run_one_record_only_meeting() {
     rm -f "$meeting_marker"
     touch "$meeting_marker"
 
+    _rh_hold_next
     E2E_BADGES_SEEN=""
     log "$label: starting meeting-simulator (record-only) → $SIMULATOR_FIXTURE"
     _start_simulator "$label" "$SIMULATOR_FIXTURE"
@@ -3139,6 +3219,8 @@ run_one_record_only_meeting() {
     processing="$(badges_seen_among transcribing diarizing processing)"
     [ -z "$processing" ] \
         || fail "$label: the menu bar showed '$processing' during a record-only meeting (badges seen: $E2E_BADGES_SEEN); record-only must not process the recording"
+
+    assert_record_hook "$label" "$sidecar"
 
     # Surface the produced mix path so the optional reimport chain picks
     # it up without re-globbing. Reset by each caller's `local` line.
@@ -5835,6 +5917,7 @@ fi
 
 if [ "$APP_AFTER" = quit ]; then
     quit_running_app
+    assert_record_hook_outlived_the_app
 fi
 
 log "PASS"

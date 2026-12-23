@@ -5,7 +5,7 @@ that only one driver runs at a time are in [SKILL.md](../SKILL.md); the runner s
 numbered steps are in [runner-setup.md](runner-setup.md).
 
 Search for the flag to find its lane: `--flac`, `--naming-escape`, `--naming-confirm`,
-`--naming-switch`, `--mic-only`, `--echo-bleed`, `--echo-cancel`, `--protocol`, `--mic-stall`,
+`--naming-switch`, `--record-only`, `--mic-only`, `--echo-bleed`, `--echo-cancel`, `--protocol`, `--mic-stall`,
 `--upgrade`, `--quit-flush`, `--upload`. Between the last two: what a red lane does to the job, and the
 diagnostics bundle.
 
@@ -104,6 +104,13 @@ diagnostics bundle.
   so an AX driver is what makes the mini hand-run possible at all, and in CI node
   is the responsible process for both grants. Shares the Escape lane's
   Accessibility prerequisite and its loud-skip policy.
+- The `--record-only` lane puts a hook of its own into the dev app's settings
+  (`write_record_hook`) and compares what it got with the sidecar, which the app
+  writes on another way, and the copies it could read with the recording. The hook is held until the app has quit and has to finish
+  after that: the unit tests cannot show that a program outlives the app. The
+  user's hook list goes to a record on disk first and is put back on every exit,
+  or by the next run of the driver after a killed one. With `--keep-app` there is
+  no hook. It does not test a quit during a recording.
 - The `--mic-only` lane (issue #633) records the microphone with no app audio,
   driving `POST /v1/record` instead of a detected meeting, and asserts the
   record-only sidecar carries a mic track, `trigger` is `manual`, and there is
