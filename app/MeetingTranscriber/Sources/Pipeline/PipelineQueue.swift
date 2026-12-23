@@ -57,6 +57,19 @@ package class PipelineQueue {
     /// Fires for every finished export, first attempt or retry, with the short
     /// failure cause or nil on success.
     @ObservationIgnored package var onNotionExportFinished: ((PipelineJob, String?) -> Void)?
+    /// Fires once for a job that became done with notes its run saved, never
+    /// for notes that failed, were found already there, or exist only in
+    /// Notion. Returns whether somebody was told where the files are and may
+    /// still open them; the Markdown then stays, also with "Skip local
+    /// markdown" on. Must return at once: the transition waits for it.
+    @ObservationIgnored package var onNotesFinished: ((FinishedNotes) -> Bool)?
+    /// Asked before a report is put together: false when nobody would take it.
+    @ObservationIgnored package var wantsFinishedNotes: () -> Bool = { true }
+    /// Jobs whose current run has its notes on disk, see `noteSavedNotes`, with
+    /// the place a copy of them may be made from.
+    @ObservationIgnored var savedNotes: [UUID: SavedNotes] = [:]
+    /// By job and path, see `noteKnownFile`.
+    @ObservationIgnored var knownFiles: [UUID: [String: URL]] = [:]
     @ObservationIgnored var pendingNotionExports: [UUID: PendingNotionExport] = [:]
     @ObservationIgnored var notionExportTasks: [UUID: NotionExportRun] = [:]
     /// Where the snapshot file lives. Not private: `loadSnapshot` in
@@ -893,6 +906,8 @@ package class PipelineQueue {
         }
         cancelWork(of: id)
         forgetStageBookkeeping(for: id)
+        savedNotes.removeValue(forKey: id)
+        knownFiles.removeValue(forKey: id)
         // A restored job marked for a protocol-only resume keeps no claim on
         // that once it is gone.
         protocolResumeDispositions.removeValue(forKey: id)
@@ -991,6 +1006,8 @@ package class PipelineQueue {
             // fails again, or finds no provider, keeps it and stays on offer.
             if jobs[index].hasSavedProtocol { clearNotesFailure(at: index) }
             removeRawTranscriptArtifactsIfSafe(for: index)
+            // After the removal, so that no transcript is named that is gone.
+            reportFinishedNotes(at: index)
         } else if newState == .error,
                   !transcriptOutputOptions(forJobID: id).saveRawTranscriptSeparately,
                   jobs[index].transcriptPath != nil {
@@ -999,7 +1016,12 @@ package class PipelineQueue {
                 jobs[index].warnings.append(warning)
             }
         }
-        if newState.isTerminal { jobs[index].recordFinishTime() }
+        if newState.isTerminal {
+            jobs[index].recordFinishTime()
+            // A run that failed after saving its notes leaves no claim to the
+            // retry under the same ID, which has to save its own.
+            savedNotes.removeValue(forKey: id)
+        }
         recordStageTransition(from: oldState, to: newState, jobID: id)
         eventLog.append(jobID: id, event: "state_change", from: oldState, to: newState)
         saveSnapshot()

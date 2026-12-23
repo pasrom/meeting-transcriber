@@ -349,6 +349,8 @@ belongs lower, or the part that needs it belongs higher.
 | `PipelineSnapshotStore.swift` | The one writer of a pipeline snapshot file per directory, so a replaced queue's late write can't race a new queue's and put older state back on disk |
 | `StagingRecoveryGate.swift` | One staging recovery at a time per process (processed-recordings ledger seeding, header repair, crash re-mix, temp cleanup), so two overlapping recoveries on one crashed stem can't corrupt it |
 | `PipelineQueue+MeetingNotes.swift` | Retrying meeting notes that failed, from the saved transcript (per job and all at once), and notes-only jobs for transcripts the user picks |
+| `PipelineQueue+FinishedNotes.swift` | Reports once that a job is done and its run saved notes (`onNotesFinished`), and keeps the file from a Notion-only export when somebody took the report. Decides which files may be copied for somebody who may read less than the app (`copySource`) |
+| `URL+ResolvingEveryLink.swift` | The path of a folder without a link in it, for files that may be copied with the app's rights |
 | `PipelineQueue+Retention.swift` | The queue's side of recording retention: records what stage 3 moved, marks a recording due once its output is written, runs passes with the tracks its unfinished jobs hold |
 | `PipelineController+Retention.swift` | When retention passes run (launch, hourly, after a rebuild, once the settings settle), and the pass before a queue is built; the compactor's launch run and the explicit "Compress Existing Recordings" run (`compressExistingRecordings`, `compressibleRecordingCount`) |
 | `RecordingRetention.swift` | Runs retention passes: decides on the main actor, deletes off it via `RecordingFileDeleter`, rechecks each delete |
@@ -976,7 +978,7 @@ protocol locally first, moves the job to `done`, then exports the Markdown to th
 selected Notion database in the background, so a slow Notion cannot hold up the next
 job and a quit costs no second LLM call. The local copy is kept by default;
 `notionSkipLocalMarkdownOnSuccess` removes it only after a successful export or
-retry. Export failures add a job warning with a short cause and keep the local copy.
+retry, and not once `onNotesFinished` was taken for it. Export failures add a job warning with a short cause and keep the local copy.
 `notionSpeakerTagsEnabled` separately opts in to sending confirmed speaker names as
 tags and defaults off. Date and Tags are written only when the selected database
 has recognized columns.

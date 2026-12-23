@@ -222,6 +222,10 @@ extension PipelineQueue {
 
     private func removeLocalProtocol(jobID: UUID) {
         guard let index = jobs.firstIndex(where: { $0.id == jobID }), let path = jobs[index].protocolPath else { return }
+        guard jobs[index].notesFileInUse != true else {
+            logger.info("[\(PipelineJob.shortID(for: jobID), privacy: .public)] protocol_backup_kept reason=in_use")
+            return
+        }
         do {
             try FileManager.default.removeItem(at: path)
             jobs[index].protocolPath = nil

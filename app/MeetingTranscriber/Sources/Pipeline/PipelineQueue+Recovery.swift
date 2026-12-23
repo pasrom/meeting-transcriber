@@ -56,6 +56,7 @@ extension PipelineQueue {
         // tracked separately, without comparing every field on PipelineJob.
         let changed = adopted.count != replaced.jobs.count || recoveredNotionExports
         jobs = adopted
+        knownFiles = replaced.knownFiles
         for job in jobs where job.state == .done && job.hasPendingNotionExport {
             recordTerminalJob(job)
         }
@@ -276,6 +277,7 @@ extension PipelineQueue {
             }
             eventLog.append(jobID: job.id, event: "finished_after_restore", from: .waiting, to: .done)
             markOutputWritten(jobID: job.id, output: job.protocolPath)
+            noteSavedNotes(of: job.id)
             updateJobState(id: job.id, to: .done)
             return true
         }
