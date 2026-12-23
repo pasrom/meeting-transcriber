@@ -38,16 +38,22 @@ let package = Package(
             name: "CExceptionCatcher",
             path: "Sources/CExceptionCatcher"
         ),
+        // The microphone's IO proc and the ring it fills, in C because it runs
+        // on the HAL's realtime thread. See header.
+        .target(
+            name: "CMicInput",
+            path: "Sources/CMicInput"
+        ),
         .target(
             name: "AudioTapLib",
-            dependencies: ["CExceptionCatcher"],
+            dependencies: ["CExceptionCatcher", "CMicInput"],
             path: "Sources",
-            exclude: ["CExceptionCatcher"],
+            exclude: ["CExceptionCatcher", "CMicInput"],
             swiftSettings: strictSwiftSettings
         ),
         .testTarget(
             name: "AudioTapLibTests",
-            dependencies: ["AudioTapLib", "CExceptionCatcher"],
+            dependencies: ["AudioTapLib", "CExceptionCatcher", "CMicInput"],
             path: "Tests",
             swiftSettings: strictSwiftSettings
         ),
