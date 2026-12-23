@@ -130,6 +130,15 @@ private extension NotionExportSettingsView {
 
         Toggle("Skip local markdown file on success", isOn: $settings.notionSkipLocalMarkdownOnSuccess)
             .accessibilityIdentifier(A11yID.notionSkipLocalMarkdownToggle)
+        #if !APPSTORE
+            // Only where it applies: most users have no hook.
+            if HookStatusText.keepsNotesFile(settings.hooks) {
+                Text("The file stays when a hook was told about it: the hook may read it later.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(A11yID.hookNotionNote)
+            }
+        #endif
         Toggle("Include speaker names as tags", isOn: $settings.notionSpeakerTagsEnabled)
             .accessibilityIdentifier(A11yID.notionSpeakerTagsToggle)
         Text("Adds confirmed speaker names to the database’s Tags column.")

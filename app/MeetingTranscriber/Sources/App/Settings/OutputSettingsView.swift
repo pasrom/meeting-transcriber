@@ -32,6 +32,19 @@ struct OutputSettingsView: View {
     let combinedRecordingExport: CombinedRecordingExport?
     let combinedRecordingExportPanels: any CombinedRecordingExportPanels
 
+    #if !APPSTORE
+        /// The user's hooks; nil leaves the section out, which is what tests of
+        /// other rows get.
+        private var hooksModel: HooksSettingsModel?
+
+        /// Apart from `init`, whose parameters cannot differ by build variant.
+        func hooks(_ model: HooksSettingsModel?) -> Self {
+            var view = self
+            view.hooksModel = model
+            return view
+        }
+    #endif
+
     /// `templateStore` is the templates folder; tests hand in a temp folder.
     init(
         settings: AppSettings,
@@ -82,7 +95,7 @@ struct OutputSettingsView: View {
             }
             .accessibilityIdentifier(A11yID.outputFolderSection)
 
-            NotionExportSettingsView(settings: settings)
+            exportSections
 
             // Outside the record-only block as well: entries recorded before
             // record-only was switched on are still swept, and record-only
@@ -112,6 +125,14 @@ struct OutputSettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             apiKeyDrafts.commitPending(to: settings)
         }
+    }
+
+    @ViewBuilder
+    private var exportSections: some View { // swiftlint:disable:this attributes
+        NotionExportSettingsView(settings: settings)
+        #if !APPSTORE
+            if let hooksModel { HooksSettingsSection(model: hooksModel) }
+        #endif
     }
 
     private var meetingNotesSection: some View {

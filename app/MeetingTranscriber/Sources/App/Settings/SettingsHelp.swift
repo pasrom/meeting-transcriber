@@ -134,6 +134,26 @@ enum SettingsHelp {
         Notion page does not get it. A template of your own should not ask for frontmatter as well.
         """
 
+    #if !APPSTORE
+        static let hooks =
+            """
+            A hook is a program or script of yours that the app starts when something is finished. It gets one line of \
+            JSON on its standard input, which says what is finished and where the files are, and copies of the notes and \
+            the transcript in the folder it starts in.
+
+            The app does not wait for it, and a hook that fails changes nothing about the meeting. It has ten minutes. \
+            Failed runs are listed here until the app quits, and are only started again when you say so.
+
+            A hook does not get the permissions you gave Meeting Transcriber, such as the microphone. For what macOS \
+            protects, which can include files in Documents, Desktop or Downloads, macOS may ask you separately, or \
+            refuse. A shell script can be refused without a question, so let yours read the copies. If macOS does not let \
+            the app keep its permissions from a hook, the hook is not started and the list says so.
+
+            Once a hook was told where the notes are, the file stays, also when Notion's "Skip local markdown file on \
+            success" is on.
+            """
+    #endif
+
     static let customVocabulary =
         "Helps transcription recognize the names and terms listed in your vocabulary file."
 
