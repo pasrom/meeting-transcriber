@@ -91,7 +91,7 @@ final class AboutSettingsViewTests: XCTestCase {
         XCTAssertTrue(checker.isChecking)
     }
 
-    private func checkerWithUpdate(installedCask: String?) throws -> UpdateChecker {
+    private func checkerWithUpdate(installedCask: HomebrewCask?) throws -> UpdateChecker {
         let checker = UpdateChecker(provider: MockUpdateProvider(), installedCask: installedCask)
         checker.availableUpdate = try ReleaseInfo(
             tagName: "v1.0.0",
@@ -104,7 +104,7 @@ final class AboutSettingsViewTests: XCTestCase {
     }
 
     func testHomebrewInstallShowsBrewCommandInsteadOfDownload() throws {
-        let body = try makeAbout(updateChecker: checkerWithUpdate(installedCask: "meeting-transcriber")).inspect()
+        let body = try makeAbout(updateChecker: checkerWithUpdate(installedCask: .stable)).inspect()
         XCTAssertNoThrow(try body.find(text: "brew update && brew upgrade --cask pasrom/meeting-transcriber/meeting-transcriber"))
         XCTAssertNoThrow(try body.find(viewWithAccessibilityIdentifier: A11yID.updateCopyBrewCommand))
         XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.updateDownload))
@@ -113,7 +113,7 @@ final class AboutSettingsViewTests: XCTestCase {
     func testCopyCommandButtonCopiesTheBrewCommand() throws {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("AboutSettingsViewTests-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
-        var view = try makeAbout(updateChecker: checkerWithUpdate(installedCask: "meeting-transcriber"))
+        var view = try makeAbout(updateChecker: checkerWithUpdate(installedCask: .stable))
         view.pasteboard = pasteboard
 
         try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.updateCopyBrewCommand).button().tap()
