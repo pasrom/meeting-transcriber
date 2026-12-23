@@ -52,6 +52,12 @@ pushes to a labelled branch stay off the runners until a maintainer re-runs
 or re-labels, and its sanitizer legs wait for `run-quality` even where
 another PR would run them unlabelled.
 
+Without a label, a maintainer can run only the sanitizers on a branch with
+`gh workflow run quality-and-safety.yml --ref <branch> -f run-sanitizer=true -f run-quality=false`.
+The full set also runs nightly and on every push to `main`. Locally the two sanitizer
+runs take about 7.5 minutes (thread) and 4.5 minutes (address) on an M-series Mac; the commands
+are in `CLAUDE.md`, Key Commands.
+
 ## Fixture-based xctest E2E (`e2e.yml`)
 
 - Engine + pipeline tests in `app/MeetingTranscriber/Tests/*E2ETests.swift`
