@@ -433,14 +433,18 @@ final class WatchingController {
     /// API, a future shortcut) would otherwise record the one thing that setting
     /// exists to keep off tape, with no compile error and nothing failing.
     func startMicrophoneRecording() {
-        guard !settings.noMic else {
-            notifier.notify(
-                title: "Microphone Recording Refused",
-                body: MicrophoneRecordingAvailability.blockedByNoMicSetting.disabledReason ?? "",
-            )
-            return
-        }
+        guard !refusedByNoMicSetting(.microphone) else { return }
         beginManualRecording(.microphone)
+    }
+
+    /// Whether No Microphone rules `request` out, telling the user when it does.
+    private func refusedByNoMicSetting(_ request: ManualRecordingRequest) -> Bool {
+        guard case .microphone = request, settings.noMic else { return false }
+        notifier.notify(
+            title: "Microphone Recording Refused",
+            body: MicrophoneRecordingAvailability.blockedByNoMicSetting.disabledReason ?? "",
+        )
+        return true
     }
 
     /// Start a manual recording, or refuse. Returns the start's task so a caller
@@ -507,6 +511,9 @@ final class WatchingController {
         // reads the health below.
         let micIsGranted = await askForMicrophone().isGranted
         guard !isQuitting else { return .failed }
+        // The callers checked this before the wait; No Microphone may have been
+        // picked while the permission dialog was open.
+        if refusedByNoMicSetting(request) { return .permissionRefused }
 
         pipeline.ensureQueue()
 

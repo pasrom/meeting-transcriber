@@ -32,7 +32,8 @@ package enum ManualRecordingStartResult: Equatable {
     /// A permission this recording needs is denied or broken, so nothing was
     /// captured. Raised by `WatchLoop` from the same gate the auto-detect path
     /// uses, rather than re-derived here, so the refusal names the permission
-    /// that actually blocks *this* source.
+    /// that actually blocks *this* source. Also when No Microphone was picked
+    /// while a microphone recording waited for access: a setting to change too.
     case permissionRefused
 
     /// The recorder itself would not start.
