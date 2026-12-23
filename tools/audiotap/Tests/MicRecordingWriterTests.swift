@@ -1,5 +1,6 @@
 @testable import AudioTapLib
 @preconcurrency import AVFoundation
+import CoreAudio
 import XCTest
 
 /// Who writes the track, and when: one writer at a time across restarts, all
@@ -159,5 +160,61 @@ final class MicRecordingWriterTests: XCTestCase {
         recording.sink.release()
         _ = recording.wait(0.5) { false }
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: recording.url.path)[.size] as? Int, atStop)
+    }
+
+    // MARK: - The configured microphone does not open
+
+    func testAMicrophoneThatDoesNotOpenIsReplacedByTheDefault() throws {
+        recording.device.refuseToOpen(Device.headset)
+        try recording.handler.start(deviceUID: "headset")
+        recording.capture(20, level: 0.25, gate: 1)
+        recording.handler.stop()
+        XCTAssertEqual(try recording.track().max() ?? 0, 0.25, accuracy: 0.05)
+        let events = recording.handler.eventLog.snapshot().events.map(\.detail)
+        XCTAssertTrue(events.contains(.pinnedDeviceUnavailable(.refused)), "\(events)")
+    }
+
+    /// Another process took the microphone for itself after the start. The
+    /// configured one gets every retry it had before; then the default, for
+    /// the track would end otherwise.
+    func testAMicrophoneThatDoesNotReopenIsReplacedByTheDefault() throws {
+        try reopenTheHeadsetWhileItRefuses()
+        XCTAssertTrue(recording.wait { self.recording.handler.session.boundInputDevice?.uid == "uid-\(Device.builtIn)" })
+        recording.capture(20, level: 0.25, gate: recording.latestGate)
+        recording.handler.stop()
+
+        XCTAssertEqual(try recording.track().max() ?? 0, 0.25, accuracy: 0.05)
+        XCTAssertEqual(starts(of: Device.headset), 2 + CaptureRestartRetryPolicy.maxAttempts)
+        let events = recording.handler.eventLog.snapshot().events.map(\.detail)
+        XCTAssertTrue(events.contains(.pinnedDeviceUnavailable(.refused)), "\(events)")
+        XCTAssertFalse(events.contains(.giveUp))
+    }
+
+    func testTheDefaultIsTheLastTry() throws {
+        recording.device.refuseToOpen(Device.builtIn)
+        let gaveUp = TestCounter()
+        recording.handler.onGiveUp = { gaveUp.increment() }
+        try reopenTheHeadsetWhileItRefuses()
+        XCTAssertTrue(recording.wait { gaveUp.total > 0 })
+        _ = recording.wait(0.2) { false }
+        XCTAssertEqual(gaveUp.total, 1)
+        XCTAssertEqual(starts(of: Device.builtIn), 1)
+    }
+
+    func testADefaultThatDoesNotOpenIsAnError() {
+        recording.device.refuseToOpen(Device.builtIn)
+        XCTAssertThrowsError(try recording.handler.start())
+        XCTAssertEqual(recording.device.calls.filter { $0 == .start(Device.builtIn) }.count, 1)
+    }
+
+    private func reopenTheHeadsetWhileItRefuses() throws {
+        try recording.handler.start(deviceUID: "headset")
+        recording.device.refuseToOpen(Device.headset)
+        recording.device.set(\.sampleRate, of: Device.headset, to: 24000)
+        recording.device.raise(.configuration, on: Device.headset)
+    }
+
+    private func starts(of device: AudioDeviceID) -> Int {
+        recording.device.calls.filter { $0 == .start(device) }.count
     }
 }

@@ -35,8 +35,46 @@ extension MicCaptureHandler {
     /// because the session is not `Sendable`; while the attempt runs nothing
     /// on the main queue reads or replaces it, since the main queue is
     /// waiting, and after a give-up only the attempt itself touches it again.
-    private struct FirstEngine: @unchecked Sendable {
-        let session: any MicEngineSessionProviding
+    private final class FirstEngine: @unchecked Sendable {
+        var session: any MicEngineSessionProviding
+
+        init(session: any MicEngineSessionProviding) {
+            self.session = session
+        }
+    }
+
+    /// `startEngine`, and once more on the system default when the configured
+    /// microphone is there but does not open: a first start that fails leaves
+    /// the recording without a microphone track. A restart is retried on the
+    /// configured one first, see `scheduleRestartRetry`.
+    private func startFirstEngine(
+        _ engine: FirstEngine, deviceUID: String?, generation: Int, onOutputFileCreated: () -> Void,
+    ) throws -> MicEngineStart {
+        do {
+            return try startEngine(
+                deviceUID: deviceUID, on: engine.session, generation: generation, onOutputFileCreated: onOutputFileCreated,
+            )
+        } catch {
+            guard Self.isPinThatDidNotOpen(error, on: engine.session) else { throw error }
+            logger.warning(
+                "Mic: the selected device did not open (\(error.localizedDescription, privacy: .public)), falling back to system default",
+            )
+            engine.session.teardown()
+            try ensureAttemptIsCurrent(generation)
+            recordPinFailure(.refused)
+            engine.session = sessionFactory()
+            return try startEngine(
+                deviceUID: nil, on: engine.session, generation: generation, onOutputFileCreated: onOutputFileCreated,
+            )
+        }
+    }
+
+    /// Whether a bring-up failed because the configured microphone, there and
+    /// accepted, did not open: another process may hold it to itself. Asked
+    /// before the session is torn down, which forgets its pin.
+    static func isPinThatDidNotOpen(_ error: (any Error)?, on session: any MicEngineSessionProviding) -> Bool {
+        guard case .callFailed = error as? MicInputError, case .set(_, _, noErr, _) = session.pinOutcome else { return false }
+        return true
     }
 
     /// Brings up the first engine off the main queue and waits for it for at
@@ -59,7 +97,7 @@ extension MicCaptureHandler {
             defer { done.leave() }
             var createdOutputFile = false
             let result = Result {
-                try startEngine(deviceUID: deviceUID, on: engine.session, generation: generation) {
+                try startFirstEngine(engine, deviceUID: deviceUID, generation: generation) {
                     createdOutputFile = true
                 }
             }
@@ -105,6 +143,7 @@ extension MicCaptureHandler {
             // engine is not lost: the arbiter is committing, and the stop that
             // follows the throw tears it down.
             guard done.wait(timeout: .now() + Self.firstStartReportGrace) == .success else {
+                session = engine.session
                 throw MicCaptureError.firstStartTimedOut
             }
         }
@@ -115,6 +154,7 @@ extension MicCaptureHandler {
         // becomes the one in use. The other branch is defensive: nothing seals
         // the arbiter between this attempt's report and here.
         if case .adopt = arbiter.withLock({ $0.handle(.commitReady(generation: generation)) }) {
+            session = engine.session
             noteAdopted(started)
         }
     }
