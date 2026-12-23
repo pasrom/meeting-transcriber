@@ -77,23 +77,24 @@ package struct EchoDetectionDTO: Codable, Equatable {
     /// with it present a run the self-check or the file swap turned down.
     package var cancellationSeconds: Double?
 
-    /// The microphone delay, in seconds, that the lag
-    /// search was centred on. Without it the per-window lags in a field
-    /// report's log cannot be read: they are absolute, and whether a peak sat
-    /// on the recorder's alignment or a quarter of a second after it depends
-    /// on this. Absent only on a verdict recorded before the field existed,
+    /// The microphone delay, in seconds, the two tracks were aligned by before
+    /// they were compared. The per-window lags in a field report's log count
+    /// from that alignment, so this is what tells where the two files
+    /// themselves matched. Absent only on a verdict recorded before the field existed,
     /// which is not the same as zero.
     var micDelaySeconds: Double?
 
     /// The detector's own result, narrowed to what belongs on a wire and in a
     /// persisted job. The per-window series stays behind: it grows with the
     /// recording, and a caller polling a job does not want it.
-    package init(_ result: EchoBleedDetector.Result) {
+    /// `micDelay` when the tracks were aligned by it before the detector saw
+    /// them, else the delay the detector was given.
+    package init(_ result: EchoBleedDetector.Result, micDelay: TimeInterval? = nil) {
         detected = result.isAffected
         affectedWindowShare = result.affectedWindowShare
         windowsScored = result.windowsScored
         windowsAffected = result.windowsAffected
-        micDelaySeconds = result.micDelay
+        micDelaySeconds = micDelay ?? result.micDelay
     }
 
     /// Spelled out because a synthesized decoder demands every key. This shape

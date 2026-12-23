@@ -1,6 +1,8 @@
 @testable import Audio
 import AudioTapLib
 @testable import MeetingTranscriber
+@testable import Pipeline
+@testable import SpeechProcessing
 import XCTest
 
 /// Two tracks that started far apart. The app tap delivers its first buffer
@@ -51,6 +53,54 @@ final class LongStartOffsetTests: XCTestCase {
             XCTAssertEqual(built.app.count, 60 * rate, "\(bogus)")
             XCTAssertEqual(built.mix.count, 60 * rate, "\(bogus)")
         }
+    }
+
+    // MARK: - Echo
+
+    /// The microphone hears the far end 100 ms after the app plays it, from
+    /// second 0 of `far` on; `appStart` and `micStart` are when the tracks
+    /// begin. The segment is one the far end speaks through.
+    @MainActor
+    private func assertEchoIsFound(appStart: Int, micStart: Int, padApp: Bool, line: UInt = #line) async throws {
+        let dir = try makeTempDirectory(prefix: "long_offset_echo")
+        let speech = EchoTestAudio.speechLike(seconds: 60, seed: 5)
+        let callStart = max(appStart, micStart)
+        let lead = [Float](repeating: 0, count: (callStart - appStart) * rate)
+        let app = (padApp ? [Float](repeating: 0, count: appStart * rate) : lead) + speech
+        // A room is never digitally silent, unlike the padding.
+        let mic = (0 ..< (callStart - micStart) * rate).map { $0.isMultiple(of: 2) ? Float(0.001) : -0.001 }
+            + EchoTestAudio.bleed(speech, delayMs: 100, gain: 0.3)
+        let appURL = dir.appendingPathComponent("app.wav")
+        let micURL = dir.appendingPathComponent("mic.wav")
+        try AudioMixer.saveWAV(samples: app, sampleRate: rate, url: appURL)
+        try AudioMixer.saveWAV(samples: mic, sampleRate: rate, url: micURL)
+        let micDelay = TimeInterval(micStart - (padApp ? 0 : appStart))
+        let queue = PipelineQueue(logDir: dir, stagingDir: dir)
+
+        let analysis = await queue.measureEchoBleed(jobID: UUID(), appURL: appURL, micURL: micURL, micDelay: micDelay)
+        let start = TimeInterval(callStart - micStart)
+        let verdicts = await queue.classifyMicEcho(
+            remedy: .transcriptDedup, analysis: analysis, tracks: (app: appURL, mic: micURL, micDelay: micDelay),
+            micSegments: [TimestampedSegment(start: start + 20, end: start + 23, text: "far end")],
+        )
+
+        XCTAssertEqual(analysis.verdict, .affected, line: line)
+        XCTAssertGreaterThanOrEqual(analysis.windowScores.count(where: \.isHot), 4, line: line)
+        XCTAssertEqual(verdicts, [.echoOnly], line: line)
+    }
+
+    /// The usual case: the recorder has put silence in front of the late app
+    /// track, more of it than the analysis reads.
+    @MainActor
+    func testEchoIsFoundBehindTheSilenceInFrontOfALateAppTrack() async throws {
+        try await assertEchoIsFound(appStart: 630, micStart: 0, padApp: true)
+    }
+
+    /// Tracks as they came, with the offset still to be applied.
+    @MainActor
+    func testEchoIsFoundBetweenTracksThatStartFarApart() async throws {
+        try await assertEchoIsFound(appStart: 0, micStart: 45, padApp: false)
+        try await assertEchoIsFound(appStart: 45, micStart: 0, padApp: false)
     }
 
     // MARK: - Helpers

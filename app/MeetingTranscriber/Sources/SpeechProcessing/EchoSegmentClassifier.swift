@@ -106,13 +106,16 @@ package enum EchoSegmentClassifier {
     /// path delay (a Bluetooth loudspeaker adds 100–200 ms) that `micDelay`
     /// alone cannot know — `micDelay` only says when the files started, not
     /// how long the sound took to travel. Empty means nobody measured, and
-    /// the alignment falls back to `micDelay`.
+    /// the alignment falls back to `micDelay`. `micStart` is the second of the
+    /// microphone file `mic` begins at; the segments count from the file's own
+    /// start.
     package static func classify(
         app: [Float],
         mic: [Float],
         sampleRate: Int,
         micDelay: TimeInterval,
         micSegments: [TimestampedSegment],
+        micStart: TimeInterval = 0,
         windowScores: [EchoBleedDetector.WindowScore] = [],
     ) -> [EchoSegmentVerdict] {
         // One verdict per segment, always. A shorter array would still be safe
@@ -146,6 +149,7 @@ package enum EchoSegmentClassifier {
             micFloor: speechFloor(micEnvelope),
             gain: estimateGain(appEnvelope, micEnvelope, offset: offset, floor: speechFloor(appEnvelope)),
             framesPerSecond: framesPerSecond,
+            micStart: micStart,
         )
         return micSegments.map(path.verdict(for:))
     }
@@ -163,6 +167,7 @@ package enum EchoSegmentClassifier {
         let micFloor: Double
         let gain: Double
         let framesPerSecond: Double
+        let micStart: TimeInterval
 
         /// What the loudspeaker alone would put in microphone frame `frame`.
         func predicted(_ frame: Int) -> Double {
@@ -175,8 +180,8 @@ package enum EchoSegmentClassifier {
             // An estimated time names a stretch the words were not measured in,
             // so the audio there says nothing about them.
             guard !segment.timesEstimated else { return .undecided }
-            let first = max(0, Int(segment.start * framesPerSecond))
-            let last = min(micEnvelope.count, Int(segment.end * framesPerSecond))
+            let first = max(0, Int((segment.start - micStart) * framesPerSecond))
+            let last = min(micEnvelope.count, Int((segment.end - micStart) * framesPerSecond))
             guard last > first else { return .undecided }
 
             var micEnergy = 0.0
