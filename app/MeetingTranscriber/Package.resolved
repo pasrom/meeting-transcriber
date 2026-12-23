@@ -1,5 +1,5 @@
 {
-  "originHash" : "126e383c0a7933e3c9269402d85707ab15b91807f30a0040ff135abe1b7724b2",
+  "originHash" : "0d7374ebb65d5c72800edcbb47494e05c94061e02b313bac04ba68da476d103b",
   "pins" : [
     {
       "identity" : "fluidaudio",
@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/argmaxinc/WhisperKit.git",
       "state" : {
-        "revision" : "1bbc57cb7fe6410248a685b1c5a3c6d56adc2ed4",
-        "version" : "1.1.1"
+        "revision" : "a2e6e622cb6d26dda8df9f3182bd72575432e655",
+        "version" : "1.2.0"
       }
     },
     {
