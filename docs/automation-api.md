@@ -1341,8 +1341,8 @@ side.
 - **A refused start puts watching back, a successful one does not.** Taking the
   loop for a recording stops meeting detection; when the start is then refused
   (`412`) or fails (`503`), detection is restored, so a refusal really does
-  leave the machine as it found it. A start that succeeds does not, which is the
-  next bullet.
+  leave the machine as it found it. The same holds for a start from the menu bar.
+  A start that succeeds does not, which is the next bullet.
 - **Recording the microphone turns meeting watching off, and stopping does not
   turn it back on.** A recording takes over the watch loop, so after a
   `start`/`stop` pair the app is idle even on a machine set to watch

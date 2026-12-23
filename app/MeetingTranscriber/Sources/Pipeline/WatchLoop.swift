@@ -105,8 +105,9 @@ package class WatchLoop {
     let pidAliveCheck: (pid_t) -> Bool
 
     /// Suppresses re-prompting after a browser-meeting decline (issue #503).
-    /// Internal so the consent gate can live in `WatchLoop+Consent.swift`.
-    var consentPolicy: BrowserConsentPolicy
+    /// Set internally so the consent gate can live in `WatchLoop+Consent.swift`;
+    /// read by a loop's owner to hand the answers on to its successor.
+    package internal(set) var consentPolicy: BrowserConsentPolicy
     let denyListStore: any ConsentDenyListStoring
 
     /// The app whose consent prompt is currently parked, nil when no question

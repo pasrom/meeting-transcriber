@@ -47,6 +47,9 @@ extension WatchingController {
     @discardableResult
     func stopWatching() async -> WatchControlOutcome {
         guard await joinStart() else { return .failed }
+        // Also for a manual start still under way: refused, it would switch
+        // watching back on after the caller asked for it to be off.
+        watchingToRestore = nil
         guard isWatching else { return .unchanged }
         toggleWatching()
         return isWatching ? .failed : .changed
