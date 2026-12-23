@@ -1,6 +1,7 @@
 // The meeting title as the protocol prompt receives it: one line, capped,
 // without the organisation and account of a Teams window title, and nil when
-// nothing in it names the meeting. Split out of `ProtocolGenerator.swift` to
+// nothing in it names the meeting. `titleWithoutAccount` is the same cut of the
+// account alone, for a title that leaves the app. Split out of `ProtocolGenerator.swift` to
 // keep that file under the line cap.
 import Foundation
 
@@ -36,17 +37,8 @@ extension ProtocolGenerator {
     /// be able to start a line of its own or close its quotes.
     static func promptTitle(from raw: String?) -> String? {
         guard let raw else { return nil }
-        var segments = titleSegments(oneLine(raw))
-        if let account = segments.indices.dropFirst().first(where: { isAccount(withoutLeadingJoinersAndMarks(segments[$0])) }) {
-            segments.removeSubrange(account...)
-            // Empty segments in front of the account do not stand in for the
-            // organisation.
-            while segments.count > 1, segments.last?.isEmpty == true {
-                segments.removeLast()
-            }
-            // The organisation, unless it is all that is left.
-            if segments.count > 1 { segments.removeLast() }
-        }
+        let all = titleSegments(raw)
+        var segments = (segmentsBeforeAccount(all) ?? all).map(\.text)
         // An empty subject in front of " | " cannot be told from Teams'
         // " | Organisation | account" form, so it fails closed.
         guard segments.first?.isEmpty == false else { return nil }
@@ -68,8 +60,51 @@ extension ProtocolGenerator {
         return result
     }
 
-    /// The " | " segments of a title already on one line. It is cut into
-    /// words at each space scalar, so a combining mark after a space does not
+    /// The title as the user knows it, without the organisation and account a
+    /// Teams window title ends with, for a reader outside the app. Everything
+    /// else stays as it is, line breaks and quotes included: unlike the prompt,
+    /// that reader needs no short line of plain text, so none of the other
+    /// cleaning of `promptTitle(from:)` applies. Nil when the title is blank or
+    /// names nothing but an account.
+    package static func titleWithoutAccount(_ raw: String) -> String? {
+        var title = raw
+        if let kept = segmentsBeforeAccount(titleSegments(raw)) {
+            // Fails closed on an empty subject, as `promptTitle(from:)` does.
+            guard kept.first?.text.isEmpty == false, let last = kept.last(where: { !$0.text.isEmpty }) else { return nil }
+            title = String(raw.unicodeScalars[..<last.end])
+        }
+        guard title.contains(where: { !$0.isWhitespace }) else { return nil }
+        let named = titleSegments(title).map(\.text).filter { !$0.isEmpty }
+        return isAddressOnly(withoutLeadingJoinersAndMarks(named.joined(separator: " | "))) ? nil : title
+    }
+
+    /// What is left of a Teams window title, "Subject | Organisation | account",
+    /// once the account and the segment in front of it are cut; nil when no
+    /// segment after the subject is an account. At least one segment is left,
+    /// and it can be empty.
+    private static func segmentsBeforeAccount(_ segments: [TitleSegment]) -> [TitleSegment]? { // swiftlint:disable:this discouraged_optional_collection
+        let texts = segments.map { withoutLeadingJoinersAndMarks($0.text) }
+        guard let account = texts.indices.dropFirst().first(where: { isAccount(texts[$0]) }) else { return nil }
+        var kept = Array(segments[..<account])
+        // Empty segments in front of the account do not stand in for the
+        // organisation.
+        while kept.count > 1, kept.last?.text.isEmpty == true {
+            kept.removeLast()
+        }
+        // The organisation, unless it is all that is left.
+        if kept.count > 1 { kept.removeLast() }
+        return kept
+    }
+
+    /// One " | " segment of a title: its words on one line, and where the last
+    /// of them ends in the title it was read from.
+    private struct TitleSegment {
+        var text: String
+        var end: String.Index
+    }
+
+    /// The " | " segments of a title. It is cut into words at each whitespace
+    /// or control scalar, so a combining mark after a space does not
     /// glue two words together, and a word that is "|" once joiners and
     /// combining marks are taken out separates, wherever it is: adjacent
     /// separators ("Sub |  | account") leave an empty segment instead of
@@ -77,18 +112,21 @@ extension ProtocolGenerator {
     /// Planning", "A|B Test") does not separate. A segment without a letter
     /// or digit counts as empty. Look-alike pipes (U+FF5C, U+2502, U+00A6)
     /// never separate; Teams writes an ASCII "|".
-    private static func titleSegments(_ line: String) -> [String] {
-        var segments: [[String]] = [[]]
-        for word in line.unicodeScalars.split(separator: " ").map({ String(Substring($0)) }) {
+    private static func titleSegments(_ raw: String) -> [TitleSegment] {
+        var segments: [(words: [String], end: String.Index)] = [([], raw.startIndex)]
+        for piece in raw.unicodeScalars.split(whereSeparator: { visible($0) == " " }) {
+            let word = String(String.UnicodeScalarView(piece.compactMap(visible)))
+            if word.isEmpty { continue }
             if withoutJoinersAndMarks(word) == "|" {
-                segments.append([])
+                segments.append(([], piece.endIndex))
             } else {
-                segments[segments.count - 1].append(word)
+                segments[segments.count - 1].words.append(word)
+                segments[segments.count - 1].end = piece.endIndex
             }
         }
-        return segments.map { words in
-            let segment = words.joined(separator: " ")
-            return segment.contains { $0.isLetter || $0.isNumber } ? segment : ""
+        return segments.map { segment in
+            let text = segment.words.joined(separator: " ")
+            return TitleSegment(text: text.contains { $0.isLetter || $0.isNumber } ? text : "", end: segment.end)
         }
     }
 
@@ -115,23 +153,19 @@ extension ProtocolGenerator {
         return String(text[..<open]).trimmingCharacters(in: .whitespaces)
     }
 
-    /// `raw` on one line: whitespace and control characters (Cc) become a
-    /// space, each run of them one space. Format characters (Cf: bidi controls,
+    /// `scalar` as a title on one line shows it: a space for whitespace and
+    /// control characters (Cc), nil for format characters (Cf: bidi controls,
     /// soft hyphen, byte order mark, tag characters) and default-ignorable code
-    /// points (Hangul fillers, variation selectors) are deleted, except the
+    /// points (Hangul fillers, variation selectors), except the
     /// zero-width non-joiner and joiner, which Persian and other scripts and
     /// emoji sequences need to read right. Other blank-looking characters
     /// (a braille blank, say) stay; a title of only those has no letter or
     /// digit, so `promptTitle(from:)` still gives none.
-    private static func oneLine(_ raw: String) -> String {
-        var scalars = String.UnicodeScalarView()
-        for scalar in raw.unicodeScalars {
-            let category = scalar.properties.generalCategory
-            let invisible = category == .format || scalar.properties.isDefaultIgnorableCodePoint
-            if invisible, scalar != "\u{200C}", scalar != "\u{200D}" { continue }
-            scalars.append(category == .control || scalar.properties.isWhitespace ? " " : scalar)
-        }
-        return String(scalars).split(separator: " ").joined(separator: " ")
+    private static func visible(_ scalar: Unicode.Scalar) -> Unicode.Scalar? {
+        if scalar == "\u{200C}" || scalar == "\u{200D}" { return scalar }
+        let category = scalar.properties.generalCategory
+        if category == .format || scalar.properties.isDefaultIgnorableCodePoint { return nil }
+        return category == .control || scalar.properties.isWhitespace ? " " : scalar
     }
 
     /// At most `maxPromptTitleLength` characters and `maxPromptTitleScalars`

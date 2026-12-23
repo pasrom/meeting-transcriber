@@ -111,6 +111,14 @@ package struct PipelineJob: Identifiable, Codable {
     /// as authoritative meeting context.
     var meetingStartTime: Date?
 
+    /// When this app recorded the meeting, for a job made from a recording it
+    /// ended itself. Nil for every other job (imports, uploads, picked
+    /// transcripts, recovered recordings) and for one from a snapshot written
+    /// before this field. Apart from `meetingStartTime`, which a re-import sets
+    /// too: a consumer that matches its own observations by time must not
+    /// match one recording twice.
+    let capture: CaptureWindow?
+
     /// Timestamp used only for output artifact names. Reimports and recovery
     /// have no real meeting start, so their filenames use enqueue time.
     /// Record where stage 3 left this job's audio.
@@ -439,6 +447,7 @@ package struct PipelineJob: Identifiable, Codable {
         micMuteIntervals: [MicMuteInterval] = [],
         participants: [String] = [],
         meetingStartTime: Date? = nil,
+        capture: CaptureWindow? = nil,
         autoSkipNaming: Bool = false,
         uploadID: String? = nil,
         // swiftlint:disable:next discouraged_optional_boolean
@@ -463,6 +472,7 @@ package struct PipelineJob: Identifiable, Codable {
         self.participants = participants
         self.enqueuedAt = Date()
         self.meetingStartTime = meetingStartTime
+        self.capture = capture
         self.state = .waiting
         self.error = nil
         self.warnings = []
