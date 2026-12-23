@@ -520,7 +520,7 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/AggregateRunState.swift` | What the aggregate device says about itself and which output device it is bound to (issue #693), since `AudioDeviceStart` returning `noErr` says the object exists, not that IO is running |
 | `tools/audiotap/Sources/DeliveredRateTracker.swift` | Measures the rate the tap is actually delivering, so a device that renegotiates its nominal rate in place (without a default-device change) is still followed (issue #673) |
 | `tools/audiotap/Sources/AppTapSession.swift` | Owns one tap attempt's HAL resources (tap, aggregate device, IOProc) and their release ordering, injectable for testing without hardware |
-| `tools/audiotap/Sources/MicCaptureHandler.swift` | AVAudioEngine → WAV |
+| `tools/audiotap/Sources/MicCaptureHandler.swift` | Microphone → WAV |
 | `tools/audiotap/Sources/MicCaptureHandler+Restart.swift` | Mic-side device-change restart path: off-main-queue, generation-tagged, deadline-bounded attempts (issue #588; same pattern as `AppAudioCapture+Restart`) |
 | `tools/audiotap/Sources/MicCaptureHandler+FirstStart.swift` | The first engine start under a deadline (issue #778), since bringing up an engine can loop inside AVFAudio and never return |
 | `tools/audiotap/Sources/MicCaptureHandler+Recovery.swift` | Recovery of a first start that missed its deadline and then came back (issue #1092): one new attempt on a fresh engine, once the app tap in place has delivered |
@@ -532,10 +532,18 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/MicCaptureProgressPolicy.swift` | What a microphone capture that has not delivered should do next |
 | `tools/audiotap/Sources/MicMuteTimeline.swift` | When the microphone was muted, in seconds of the written track; saved at each toggle so recovery can close a mute left open by a crash |
 | `tools/audiotap/Sources/MicMuteSchedule.swift` | Which captured samples a mute covers, by capture time, for a track written later than it is captured |
-| `tools/audiotap/Sources/MicEngineSession.swift` | Everything mic capture that touches `AVAudioEngine`/CoreAudio, behind a protocol so `MicCaptureHandler` is testable without hardware; one session = one engine lifetime, discarded and rebuilt on restart |
+| `tools/audiotap/Sources/MicInputSession.swift` | The microphone read by an IO proc on its device: bring-up, device changes and the teardown order; one session = one opened input, discarded and rebuilt on restart |
+| `tools/audiotap/Sources/CMicInput/` | C module with the realtime side: the IO proc, the sample ring, and the gate that proves its callbacks are over |
+| `tools/audiotap/Sources/MicInputWorker.swift` | The thread between the ring and the tap block |
+| `tools/audiotap/Sources/MicInputAssembler.swift` | Joins IO proc callbacks into blocks of about 100 ms without a gap in them |
+| `tools/audiotap/Sources/MicInputFormat.swift` | The `AVAudioFormat` a device's input streams are handed on as |
+| `tools/audiotap/Sources/MicInputHAL.swift`, `MicInputHAL+System.swift` | Every CoreAudio call the session makes, as closures a test can script, and the real ones |
+| `tools/audiotap/Sources/MicInputListeners.swift` | Property listeners whose late notifications reach nobody |
+| `tools/audiotap/Sources/MicInputSource.swift` | Which session the recorder uses; a fault-injection build can switch back to the engine |
+| `tools/audiotap/Sources/MicEngineSession.swift` | The protocol `MicCaptureHandler` drives its input through, and the former `AVAudioEngine` input behind it, kept for comparison in fault-injection builds |
 | `tools/audiotap/Sources/MicConfigurationChangePolicy.swift` | Whether a configuration change on a pinned microphone engine has to restart it (issues #706, #724) |
-| `tools/audiotap/Sources/MicDevicePinOutcome.swift` | What came of pointing a mic engine's input unit at the configured device, as its own type rather than a raw `OSStatus` |
-| `tools/audiotap/Sources/MicInputDevice.swift` | The input device the microphone diagnostics actually name, which may differ from the system default the engine resolves |
+| `tools/audiotap/Sources/MicDevicePinOutcome.swift` | What came of recording from the configured device, as its own type rather than a raw `OSStatus` |
+| `tools/audiotap/Sources/MicInputDevice.swift` | The input device the microphone diagnostics actually name, which may differ from the system default |
 | `tools/audiotap/Sources/DefaultInputListenerRegistrar.swift` | Registers/removes the mic handler's listener for default-input-device changes, as a seam so a test can watch it without reaching a real device |
 | `tools/audiotap/Sources/MicChannelMap.swift` | Decides when a discrete multi-channel mic input needs an explicit converter `channelMap` — `AVAudioConverter`'s implicit downmix silently writes digital silence for most non-stereo layouts |
 | `tools/audiotap/Sources/MicConverterFactory.swift` | Builds the tap → WAV converter for one mic capture, applying `MicChannelMap`'s explicit channel selection when needed |
@@ -543,7 +551,7 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/AudioCaptureConfiguration.swift` | What one capture records and how — the single list a new capture option is added to |
 | `tools/audiotap/Sources/LiveOnlyChannels.swift` | The channels a caption-only capture opens for its live sinks, writing no file |
 | `tools/audiotap/Sources/AudioCaptureResult.swift` | Result struct |
-| `tools/audiotap/Sources/LiveAudioBuffer.swift` | Real-time audio sample snapshot yielded from capture callbacks (CATap IOProc + AVAudioEngine input tap) |
+| `tools/audiotap/Sources/LiveAudioBuffer.swift` | Real-time audio sample snapshot yielded from capture callbacks (CATap IOProc + microphone tap block) |
 | `tools/audiotap/Sources/CurrentLevel.swift` | Pure function: dBFS level read with staleness decay (stale tap → silence) |
 | `tools/audiotap/Sources/LevelPublisher.swift` | Cross-thread dBFS slot: audio callback writes, UI thread reads |
 | `tools/audiotap/Sources/AppNoiseFloorSensor.swift` | Rolling 120 s share of app-tap samples in buffers below one 16-bit step; raises a flag at 90%, clears at 50% (issue #699). Warning only: feeds `ChannelFaultMonitor`'s `noiseFloor` fault, never the shared energy definition or the tap itself |
@@ -717,7 +725,7 @@ The flags driving this overlay (`AppState.micSilentActive` / `AppState.appSilent
 AudioTapLib (CATapDescription)
 ├─ Input: App PID → CoreAudio process tap → aggregate device
 ├─ Output: Interleaved float32 (mono or stereo) → FileHandle (raw PCM)
-├─ Mic: AVAudioEngine → mono WAV file (MicCaptureHandler)
+├─ Mic: IO proc on the input device → mono WAV file (MicCaptureHandler)
 └─ Metadata: micDelay, actualSampleRate, actualChannels via AudioCaptureResult
 ```
 
@@ -725,7 +733,7 @@ AudioTapLib (CATapDescription)
 
 **Start order (issue #693):** `AudioCaptureSession.start()` opens the microphone first and the app tap second, and the order is load-bearing. Opening the input takes a Bluetooth headset out of A2DP into its call profile; with the tap opened first, the disturbance landed underneath an aggregate device that had been created and started but had not yet run its first IO cycle, and the tap then delivered nothing for the rest of the recording (no IO callback, zero bytes, no error). Measured with a throwaway probe that is not in this repository: 9 failures in 30 starts with the tap first, 0 in 30 with the microphone first, which bounds what is left rather than proving it gone. **The full argument, including what the order does and does not guarantee and the three accepted costs, is the doc comment on `AudioCaptureSession.start()`; it is kept in one place on purpose.** Downstream, the measured `micDelay` is now normally negative (the microphone leads), which `MicDelayNormalisation` turns into a padded app track and a reported delay of 0; two cases it does not cover are a dual-source recording whose `_mic.wav` turns out unreadable, where the raw negative value is still what gets reported, and a crash-recovered recording, which `DualSourceRecorder.recoverCrashedRecording` rebuilds with a hard-coded `micDelay: 0` and therefore does not realign at all.
 
-**Restart bounding (issue #588):** a device-change restart on either channel can wedge inside AVFAudio/CoreAudio and never return (e.g. `AVAudioEngine.inputNode` looping on a dangling Bluetooth sub-device held by coreaudiod). `RestartArbiter` bounds how long a single restart attempt may run — attempts carry a generation and run off the main queue, so a result from a wedged attempt that eventually returns is rejected rather than adopted. `CaptureRestartRetryPolicy` bounds how many attempts are made and is shared by both channels. A channel that gives up tells the user directly (`AudioCaptureSession`/`DualSourceRecorder` expose which one) instead of only decaying to silence, which the asymmetric-silence detector would otherwise misreport as a routing/mute problem rather than a channel that is gone for good.
+**Restart bounding (issue #588):** a device-change restart on either channel can wedge inside CoreAudio and never return (seen in `AVAudioEngine.inputNode`, looping on a dangling Bluetooth sub-device). `RestartArbiter` bounds how long a single restart attempt may run: attempts carry a generation and run off the main queue, so a result from a wedged attempt that eventually returns is rejected rather than adopted. `CaptureRestartRetryPolicy` bounds how many attempts are made and is shared by both channels. A channel that gives up tells the user directly (`AudioCaptureSession`/`DualSourceRecorder` expose which one) instead of only decaying to silence, which the asymmetric-silence detector would otherwise misreport as a routing/mute problem rather than a channel that is gone for good.
 
 **Safari support (issue #524):** the app-audio tap targets processes via macOS's *responsible-process* attribution (`ProcessResponsibility`) as well as bundle-path enumeration (`ProcessTreeEnumerator`) — Safari's call audio comes from WebKit XPC services outside `Safari.app`, unlike Electron/Chrome helpers that live inside their own bundle.
 
@@ -1068,7 +1076,7 @@ AppSettings (UserDefaults)
 | Permission | Required For | Notes |
 |------------|-------------|-------|
 | Screen Recording | Real meeting titles; fallback grant for the app-audio tap. Detection does not need it | CGWindowListCopyWindowInfo |
-| Microphone | Mic recording | AVAudioEngine |
+| Microphone | Mic recording | CoreAudio input (`AudioDeviceStart`) |
 | Accessibility | Participant reading (optional; not applicable in the App Store build) | Teams AX tree |
 | Audio Recording | App audio capture | CATapDescription (Screen Recording also accepted) |
 

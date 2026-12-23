@@ -5,9 +5,9 @@ import os.log
 
 private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", category: "MicCapture")
 
-/// Records microphone audio to a WAV file via AVAudioEngine.
+/// Records microphone audio to a WAV file, through a `MicInputSession`.
 /// Monitors for device changes via CoreAudio property listener (default input device)
-/// and AVAudioEngine configuration change notification (format/route changes).
+/// and the session's report of a change to the device in use (rate, format, loss).
 /// A handler a test builds on a stand-in session does not follow the system
 /// default input, so the host's device changes cannot restart it.
 /// Automatically restarts the engine on device switch, preserving the selected device
@@ -205,18 +205,14 @@ public class MicCaptureHandler: @unchecked Sendable {
         liveSink: LiveAudioSink? = nil,
         debugFault: DebugTapFault? = nil,
         boostsQuietBuiltInMic: Bool = true,
-        removeInputTap: @escaping (AVAudioEngine) -> Void = { $0.inputNode.removeTap(onBus: 0) },
     ) {
-        let factory: () -> any MicEngineSessionProviding = {
-            MicEngineSession(removeInputTap: removeInputTap)
-        }
         self.init(
             outputURL: outputURL,
             debugLogging: debugLogging,
             liveSink: liveSink,
             debugFault: debugFault,
             boostsQuietBuiltInMic: boostsQuietBuiltInMic,
-            sessionFactory: factory,
+            sessionFactory: MicInputSource.makeSession,
         )
     }
 

@@ -63,7 +63,7 @@ public struct AudioCaptureConfiguration: Sendable {
     public let appLiveSink: LiveAudioSink?
 
     /// Optional real-time buffer callback for the mic track (mono Float32 at
-    /// file rate, typically 16 kHz post-resample). Called from the AVAudioEngine
+    /// file rate, typically 16 kHz post-resample). Called from the microphone
     /// tap thread — non-blocking.
     public let micLiveSink: LiveAudioSink?
 

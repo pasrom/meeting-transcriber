@@ -183,7 +183,7 @@ expect_no_give_up() {
 }
 
 # What the capture logged since MARK, for the evidence.
-show_capture_log() { log_lines "$1" | grep -E '^MicCapture|^MicEngineSession|^MicCaptureTimeline' | sed 's/^/    /'; }
+show_capture_log() { log_lines "$1" | grep -E '^MicCapture|^MicInputSession|^MicEngineSession|^MicCaptureTimeline' | sed 's/^/    /'; }
 
 # Stops the recording and copies its finished microphone track out of
 # staging before the pipeline moves it: the stop builds the mix from the
@@ -296,8 +296,8 @@ fi
 
 # ---- pinned: the counter-test --------------------------------------------------
 #
-# With micDeviceUID set, MicEngineSession pins the engine's input unit to that
-# device ("Mic device set: the configured microphone"). A change of the system
+# With micDeviceUID set, MicInputSession records from that device
+# ("Mic device set: the configured microphone"). A change of the system
 # default input then keeps a running pinned engine whose reading is unchanged,
 # logged as "Mic: default input device changed; the pinned engine is not on
 # it, keeping it" (+Restart.swift 240-256, MicConfigurationChangePolicy.decide):

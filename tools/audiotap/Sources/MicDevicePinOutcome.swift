@@ -2,7 +2,12 @@ import CoreAudio
 import Foundation
 import os.log
 
-/// What came of pointing a mic engine's input unit at the configured device.
+/// What came of recording from the configured device.
+///
+/// `MicInputSession` opens that device itself, so it only knows the pin that
+/// took, the device that is not there, and the one without input. The arms for
+/// a set nobody could confirm, and the "unit" in what follows, belong to the
+/// `AVAudioEngine` input.
 ///
 /// One type rather than a raw `OSStatus` at the call site, because the status
 /// used to be discarded and the success line logged either way: a rejected pin

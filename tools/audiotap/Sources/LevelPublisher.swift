@@ -29,9 +29,9 @@ struct LevelSlot {
 /// `AppAudioCapture` dispatches its IOProc work onto a serial GCD writer
 /// queue (`audiotap.writer`, userInteractive QoS) and calls `publish` from
 /// there — that's a regular GCD worker, not the real-time CoreAudio thread.
-/// `MicCaptureHandler` installs its tap directly on `AVAudioEngine.inputNode`
-/// and calls `publish` from the engine's render thread, which *is*
-/// real-time-bound. `OSAllocatedUnfairLock` is the closest primitive Apple
+/// `MicCaptureHandler`'s tap block calls `publish` from the worker thread of
+/// `MicInputSession`, which is not either; only the engine input kept for
+/// comparison calls it from a render thread, which *is* real-time-bound. `OSAllocatedUnfairLock` is the closest primitive Apple
 /// ships for "briefly-held lock that's safe-ish under priority inversion";
 /// the lock holds for two field writes (microseconds at worst). At 10 Hz UI
 /// poll the lock is uncontended ~99.99% of the time, so the practical glitch

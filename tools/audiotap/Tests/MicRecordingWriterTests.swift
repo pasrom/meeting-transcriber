@@ -217,4 +217,29 @@ final class MicRecordingWriterTests: XCTestCase {
     private func starts(of device: AudioDeviceID) -> Int {
         recording.device.calls.filter { $0 == .start(device) }.count
     }
+
+    // MARK: - No default input
+
+    /// The first start has no retry, so it has to wait itself, and not on the
+    /// main thread.
+    func testAFirstStartInAMomentWithoutADefaultRecords() throws {
+        let (device, waitsOnMain) = (recording.device, TestCounter())
+        device.setDefaultInput(nil)
+        device.whileWaiting {
+            if Thread.isMainThread { waitsOnMain.increment() }
+            device.setDefaultInput(Device.builtIn)
+        }
+        try recording.handler.start()
+        recording.capture(20, level: 0.25)
+        recording.handler.stop()
+        XCTAssertEqual(try recording.track().max() ?? 0, 0.25, accuracy: 0.05)
+        XCTAssertEqual(waitsOnMain.total, 0)
+    }
+
+    func testAFirstStartWithoutAnyMicrophoneSaysSo() {
+        recording.device.setDefaultInput(nil)
+        XCTAssertThrowsError(try recording.handler.start()) { error in
+            guard case MicCaptureError.noInputDevice = error else { return XCTFail("\(error)") }
+        }
+    }
 }
