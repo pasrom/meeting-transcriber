@@ -1,6 +1,6 @@
 # Meeting Transcriber
 
-> **The local-first meeting transcriber for macOS.** Records Teams, Zoom, and Webex calls, transcribes them on-device with Whisper / Parakeet, separates speakers, and turns the result into Markdown meeting notes using your own Claude CLI or any local LLM. **No cloud. No subscription. No audio ever leaves your Mac.**
+> **The local-first meeting transcriber for macOS.** Records Teams, Zoom, and Webex calls, transcribes them on-device with Whisper / Parakeet, separates speakers, and turns the result into Markdown meeting notes with your own Claude CLI, a local LLM, or none at all. **Your audio never leaves your Mac. No account, no bot in the call, free and open source.**
 
 <p align="center">
   <img src="docs/hero.gif" alt="Meeting Transcriber turning a Teams call into Markdown meeting notes on-device" width="860">
@@ -15,24 +15,29 @@
   <a href="https://github.com/pasrom/meeting-transcriber/stargazers"><img src="https://img.shields.io/github/stars/pasrom/meeting-transcriber?style=social" alt="GitHub stars"></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/pasrom/meeting-transcriber/releases/latest"><b>Download for Mac</b></a> · <a href="#install">Install with Homebrew</a> · <a href="https://meetingtranscriber.app/compare">Compare</a>
+</p>
+
 ## Why this exists
 
 Cloud meeting recorders (Otter, Fireflies, Granola, tl;dv) work great, until you remember that every word from every meeting goes to a third-party server. For a lot of teams (legal, healthcare, M&A, anything under NDA, or just folks who'd rather not) that's a non-starter.
 
-Meeting Transcriber runs the entire pipeline (recording, transcription, speaker diarization, summarization) on your Mac. No account, no upload, no monthly bill.
+Meeting Transcriber records, transcribes and tells the speakers apart on your Mac. Your audio is never uploaded, and there is no account. For the summary you choose: a local model, your own Claude CLI or another provider (these get the text of the transcript, not the audio), or no summary.
 
 |                                | Cloud transcribers | **Meeting Transcriber** |
 |--------------------------------|:------------------:|:-----------------------:|
 | Audio leaves your machine      | Yes                | **No**                  |
-| Recurring cost                 | $10–30 / month     | **Free**                |
-| Works offline                  | No                 | **Yes**                 |
+| Recurring cost                 | Often a subscription | **Free** (a cloud model for summaries is your choice and your bill) |
+| Works offline                  | No                 | **Yes**, after the one-time model download (summaries too, with a local model) |
 | Choice of summarization LLM    | Vendor-locked      | **Claude · Ollama · LM Studio · any OpenAI API** |
-| Per-source speaker separation  | Mixed track        | **Dual-track diarization** |
 | Source available               | No                 | **MIT licensed**        |
 
 For a sourced, product-by-product view, see the [comparison with Otter, Granola, Meetily and Biscotti](https://meetingtranscriber.app/compare).
 
 ## Install
+
+[**Download the DMG**](https://github.com/pasrom/meeting-transcriber/releases/latest) (signed and notarized), or use Homebrew:
 
 ```bash
 brew tap pasrom/meeting-transcriber
@@ -41,7 +46,13 @@ brew install --cask meeting-transcriber
 
 > Homebrew 6.0+ may flag the third-party tap as untrusted. If so, run `brew trust --tap pasrom/meeting-transcriber` before installing.
 
-The app lives in your menu bar — open it, grant microphone + screen-recording permission, and the first detected Teams/Zoom/Webex call records automatically.
+Needs an Apple Silicon Mac with macOS 14.2 or later.
+
+The app lives in your menu bar. Choose **Start Watching** and the next Teams, Zoom or Webex call is recorded automatically. macOS asks for the microphone then, and for recording the audio of other apps when the first call starts; both are needed. It also asks for Screen Recording (for the real meeting title) and Accessibility (for participant names in Teams). Calls are recorded without those two.
+
+The Homebrew build and the DMG write summaries with the Claude CLI by default. If you do not have it, choose *OpenAI-Compatible API* (for a local model in Ollama or LM Studio) or *None (Transcript Only)* in Settings → Output.
+
+If it replaces a subscription for you, a star helps others find it.
 
 ---
 
@@ -94,7 +105,7 @@ flowchart TD
   - [Cohere Transcribe 2.0](https://github.com/FluidInference/FluidAudio) (Beta, opt-in): 14 languages, Nano (~0.56 GB) or full (~4.1 GB) model, no custom vocabulary
 - **Custom vocabulary & terminology** — One shared vocabulary file boosts recognition of names/jargon on Parakeet (CTC boosting) and, optionally, on WhisperKit (experimental decoder-prompt hint); an independent, opt-in terminology-normalization pass rewrites recognized spelling variants to a canonical form after transcription, regardless of engine
 - **On-device speaker diarization** — [FluidAudio](https://github.com/FluidInference/FluidAudio) via CoreML/ANE — no HuggingFace token needed; three modes: standard (`OfflineDiarizer`), overlap-aware (`Sortformer`, up to 4 speakers) and NVIDIA's overlap-aware Nemotron 3 (up to 8 speakers)
-- **Dual-track diarization** — App and mic tracks diarized separately for clean speaker separation without echo interference
+- **Dual-track diarization** — App and mic tracks diarized separately, so your own voice and the remote side are kept apart from the start
 - **Echo bleed handling** — On loudspeaker recordings, remote voices picked up by the microphone are detected automatically and reported. Two optional remedies, both off by default: acoustic echo cancellation removes the bleed from the microphone audio itself, and a transcript dedup leaves the duplicated lines out. The dedup is off because it can mistake a quiet remark made over the far end for echo and drop it
 - **Speaker recognition** — Voice embeddings stored across meetings, matched via cosine similarity
 - **VAD preprocessing** — Optional silence trimming via FluidAudio Silero v6 before transcription, with automatic timestamp remapping
@@ -118,8 +129,8 @@ flowchart TD
 
 ## Prerequisites
 
-- macOS 14.2+ (required for CATapDescription audio capture)
-- **One of:**
+- macOS 14.2+ on Apple Silicon (required for CATapDescription audio capture and the Neural Engine)
+- Transcripts need nothing else. **For summaries, one of:**
   - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) — installed and logged in (`claude --version`)
   - An OpenAI-compatible API endpoint (e.g. [Ollama](https://ollama.com), LM Studio, llama.cpp) — configure in Settings
 
@@ -207,7 +218,7 @@ The app uses an animated waveform icon in the menu bar that reflects the current
 <img src="docs/menu-bar-permission.gif" width="80" alt="Permission problem">
 </p>
 
-A red exclamation mark in the bottom-right corner is overlaid on top of the current icon (idle, recording, transcribing, …) whenever one of the required permissions is missing or broken. It means at least one of the following is not in a working state:
+A red exclamation mark in the bottom-right corner is overlaid on top of the current icon (idle, recording, transcribing, …) whenever one of the permissions the app checks is missing or broken, including the two optional ones. It means at least one of the following is not in a working state:
 
 - **Microphone** — denied, or granted but the capture engine can't open the device
 - **Screen Recording** — denied, or granted but `CGWindowListCopyWindowInfo` returns no window titles (TCC state out of sync)
@@ -246,7 +257,7 @@ If a permission problem coexists, the red exclamation badge takes precedence ove
 
 ## Usage
 
-Launch the app — it sits in your menu bar. When a supported meeting is detected, recording starts automatically. When the meeting ends, the pipeline runs in the background: transcription → diarization → meeting notes generation.
+Launch the app, it sits in your menu bar. Choose **Start Watching** (or turn on *Start watching when the app opens*, see below); when a supported meeting is detected, recording starts automatically. When the meeting ends, the pipeline runs in the background: transcription → diarization → meeting notes generation.
 
 You can also batch-process existing audio and video files via the menu (⌘P) — supported formats: WAV, MP3, M4A, MP4, FLAC, AMR, 3GP/3G2 and OPUS/OGG (and MKV, WebM when ffmpeg is installed). Smartphone call recordings (AMR, 3GP) and voice messages (OPUS) need no extra tools.
 
