@@ -508,7 +508,7 @@ final class PipelineController {
             )
             let title = sidecar?.title ?? group.stem
             let appName = sidecar?.appName ?? "File"
-            let micDelay = sidecar?.micDelaySeconds ?? 0
+            let micDelay = sidecar?.usableMicDelay(app: group.app, mic: group.mic) ?? 0
             let participants = sidecar?.participants ?? []
 
             // For paired groups: pass `group.mix` directly (nil when only app+mic

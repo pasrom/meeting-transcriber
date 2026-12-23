@@ -77,7 +77,7 @@ package struct EchoDetectionDTO: Codable, Equatable {
     /// with it present a run the self-check or the file swap turned down.
     package var cancellationSeconds: Double?
 
-    /// The microphone delay, in seconds and already clamped, that the lag
+    /// The microphone delay, in seconds, that the lag
     /// search was centred on. Without it the per-window lags in a field
     /// report's log cannot be read: they are absolute, and whether a peak sat
     /// on the recorder's alignment or a quarter of a second after it depends

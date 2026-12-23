@@ -132,7 +132,7 @@ extension DualSourceRecorder {
         recordingStopDate: Date,
         format: CaptureFormat,
     ) throws -> RecordingResult {
-        let micDelay = captureResult.micDelay
+        let measuredDelay = captureResult.micDelay
         let actualChannels = captureResult.actualChannels
 
         // Query raw file size before it gets deleted — needed for rate cross-check.
@@ -161,7 +161,7 @@ extension DualSourceRecorder {
                 appRawBytes: appRawBytes,
                 appChannels: actualChannels,
                 micDurationSeconds: micDuration,
-                micDelay: micDelay,
+                micDelay: measuredDelay,
             )
 
         if tempURL != nil {
@@ -203,6 +203,13 @@ extension DualSourceRecorder {
             }
         }
 
+        let micDelay = MicDelayCheck.accepted(
+            measuredDelay,
+            appSeconds: Double(appRawBytes) / Double(MemoryLayout<Float>.size * max(actualChannels, 1) * max(actualRate, 1)),
+            micSeconds: micDuration,
+            recordedSeconds: recordingStopDate.timeIntervalSince(recordingStartDate),
+        )
+
         // A microphone that started before the app tap makes `micDelay`
         // negative, which is what opening the microphone first does on every
         // dual-source recording. Rather than teach a dozen consumers a new sign,
@@ -211,13 +218,13 @@ extension DualSourceRecorder {
         let normalisation = MicDelayNormalisation.decide(
             rawDelay: micDelay, micLoaded: micPath != nil, sampleRate: format.targetRate,
         )
-        if micDelay != 0 {
+        if measuredDelay != 0 {
             // Both numbers, because normalisation makes the reported one zero
             // and the measured delta would otherwise survive nowhere: not in the
             // result, the job or the sidecar. It is the size of the tap's
             // lateness, which is the thing issue #693 is about.
             logger.info(
-                "Mic delay: measured \(micDelay)s, reported \(normalisation.reportedDelay)s, pad \(normalisation.padFrames) frames",
+                "Mic delay: measured \(measuredDelay)s, reported \(normalisation.reportedDelay)s, pad \(normalisation.padFrames) frames",
             )
         }
 

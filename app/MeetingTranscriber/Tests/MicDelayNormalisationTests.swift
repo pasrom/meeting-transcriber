@@ -50,12 +50,9 @@ final class MicDelayNormalisationTests: XCTestCase {
         XCTAssertEqual(decision.reportedDelay, -0.25, "and the measured value is still reported")
     }
 
-    func testTheLeadIsClampedByTheSamePolicyTheMixerUses() {
-        // One clamp, not two. `AudioMixer.clampMicDelay` bounds a first-frame
-        // timestamp corrupted by a device switch (issue #99), and a second
-        // policy here would be a second number to keep in step.
-        let decision = MicDelayNormalisation.decide(rawDelay: -45, micLoaded: true, sampleRate: rate)
-        XCTAssertEqual(decision.padFrames, 30 * rate)
+    func testALongLeadIsPaddedInFull() {
+        let decision = MicDelayNormalisation.decide(rawDelay: -2700, micLoaded: true, sampleRate: rate)
+        XCTAssertEqual(decision.padFrames, 2700 * rate)
         XCTAssertEqual(decision.reportedDelay, 0)
     }
 

@@ -220,12 +220,12 @@ final class RecordingSidecarTests: XCTestCase {
     /// count, so a value one ulp off could shift a rebuilt mix by a sample;
     /// "Keep combined recording" off removes a mix only after a rebuild with
     /// this delay matched it. Tried at, and one ulp beside, every 401st frame
-    /// boundary of the mixer's 30-second range, in both signs.
+    /// boundary of the first 30 seconds and at an hour, in both signs.
     func testTheMicDelayRoundTripsBitExact() throws {
         let dir = try makeTempDirectory(prefix: "rs-delay")
         let url = dir.appendingPathComponent("delay\(RecordingSidecar.recordingFilenameSuffix)")
-        var delays: [TimeInterval] = [0, 0.3, -0.25, 1.0 / 3, .ulpOfOne, AudioMixer.maxMicDelay]
-        for frame in stride(from: 1, through: Int(AudioMixer.maxMicDelay) * 16000, by: 401) {
+        var delays: [TimeInterval] = [0, 0.3, -0.25, 1.0 / 3, .ulpOfOne, 3600.0625, -3600.0625]
+        for frame in stride(from: 1, through: 30 * 16000, by: 401) {
             let boundary = Double(frame) / 16000
             delays += [boundary, boundary.nextUp, boundary.nextDown].flatMap { [$0, -$0] }
         }

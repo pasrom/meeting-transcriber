@@ -316,16 +316,6 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         handler.stop()
     }
 
-    /// The recovered track begins at the capture's start and the app track
-    /// at its own first buffer. The recorder aligns the two for up to 30 s
-    /// (`AudioMixer.maxMicDelay` in the app, not readable from here), so the
-    /// longest wait that still recovers has to stay under it.
-    func testTheLongestWaitStaysWithinWhatTheRecorderAligns() {
-        let longest = RestartArbiter.attemptTimeout + MicCaptureHandler.firstStartReportGrace
-            + MicCaptureHandler.firstStartLateReturnWindow + MicCaptureHandler.recoveryGateTimeout
-        XCTAssertLessThan(longest, 30)
-    }
-
     /// The late attempt got as far as creating the track's file. It removes
     /// it before the recovery starts, so the recovery's file is its own: the
     /// other way round the late attempt would delete the recovered track.

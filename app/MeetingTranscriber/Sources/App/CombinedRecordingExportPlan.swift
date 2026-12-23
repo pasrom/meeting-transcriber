@@ -43,6 +43,7 @@ enum CombinedRecordingExportPlan {
         case oneTrack(stem: String)
         case noSidecar(stem: String)
         case sidecarWithoutTwoTracks(stem: String)
+        case impossibleOffset(stem: String)
         case insideRecordingsFolder
         /// The container of what the write would make is no longer the one
         /// the save panel named the file after.
@@ -67,6 +68,10 @@ enum CombinedRecordingExportPlan {
 
             case let .sidecarWithoutTwoTracks(stem):
                 "The sidecar of \(stem) does not describe a recording with two tracks."
+
+            case let .impossibleOffset(stem):
+                "The sidecar of \(stem) holds an offset between the two tracks that is longer than the recording has "
+                    + "room for. With a wrong offset the combined recording would come out shifted."
 
             case .insideRecordingsFolder:
                 "Choose a folder other than the recording's own and the recordings folder: a file saved there "
@@ -140,11 +145,14 @@ enum CombinedRecordingExportPlan {
             return .failure(.oneTrack(stem: key.stem))
         }
         guard let sidecar = readSidecar(folder, key.stem) else { return .failure(.noSidecar(stem: key.stem)) }
-        guard sidecar.files.app != nil, sidecar.files.mic != nil, sidecar.micDelaySeconds.isFinite else {
+        guard sidecar.files.app != nil, sidecar.files.mic != nil else {
             return .failure(.sidecarWithoutTwoTracks(stem: key.stem))
         }
+        guard let micDelay = sidecar.usableMicDelay(app: app, mic: mic) else {
+            return .failure(.impossibleOffset(stem: key.stem))
+        }
         return .success(Request(
-            stem: key.stem, folder: folder, source: .rebuild(app: app, mic: mic, micDelay: sidecar.micDelaySeconds),
+            stem: key.stem, folder: folder, source: .rebuild(app: app, mic: mic, micDelay: micDelay),
         ))
     }
 

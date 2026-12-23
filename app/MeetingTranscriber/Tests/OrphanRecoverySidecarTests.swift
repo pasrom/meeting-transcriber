@@ -22,14 +22,17 @@ final class OrphanRecoverySidecarTests: XCTestCase {
 
     /// A dual-source recording in staging, with its sidecar when `delay` is given.
     @discardableResult
-    private func stage(_ stem: String, delay: TimeInterval? = nil, sidecarMix: String? = nil) throws -> URL {
+    private func stage(
+        _ stem: String, delay: TimeInterval? = nil, lasting seconds: TimeInterval = 0, sidecarMix: String? = nil,
+    ) throws -> URL {
         for suffix in RecordingFileSuffix.all {
             try Data(repeating: 0xFF, count: 100).write(to: recordings.appendingPathComponent(stem + suffix))
         }
         let mix = recordings.appendingPathComponent(stem + RecordingFileSuffix.mix)
         if let delay {
+            let started = Date()
             try RecordingSidecar(
-                title: "Standup", appName: "Teams", startedAt: Date(), stoppedAt: Date(),
+                title: "Standup", appName: "Teams", startedAt: started, stoppedAt: started.addingTimeInterval(seconds),
                 participants: [], micDelaySeconds: delay, trigger: .auto,
                 mixFilename: sidecarMix ?? mix.lastPathComponent,
                 appFilename: stem + RecordingFileSuffix.app, micFilename: stem + RecordingFileSuffix.mic,
@@ -53,6 +56,18 @@ final class OrphanRecoverySidecarTests: XCTestCase {
         let delays = await recoveredDelays()
 
         XCTAssertEqual(delays[mix.lastPathComponent], 0.375)
+    }
+
+    /// A long delay is real when the recording was long enough for it, and a
+    /// damaged one shifts the merge no less than a wrong one.
+    func testALongDelayIsTakenOnlyWhenTheRecordingHadRoomForIt() async throws {
+        let late = try stage("20260311_090000", delay: 95.5, lasting: 600)
+        let impossible = try stage("20260311_100000", delay: 7200, lasting: 600)
+
+        let delays = await recoveredDelays()
+
+        XCTAssertEqual(delays[late.lastPathComponent], 95.5)
+        XCTAssertEqual(delays[impossible.lastPathComponent], 0)
     }
 
     func testARecoveredRecordingWithoutASidecarKeepsDelayZero() async throws {

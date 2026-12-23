@@ -133,7 +133,7 @@ final class CombinedRecordingExportPlanTests: XCTestCase {
             plan([app, mic], sidecar: sidecar(app: nil)), .failure(.sidecarWithoutTwoTracks(stem: stem)),
         )
         XCTAssertEqual(
-            plan([app, mic], sidecar: sidecar(delay: .nan)), .failure(.sidecarWithoutTwoTracks(stem: stem)),
+            plan([app, mic], sidecar: sidecar(delay: .nan)), .failure(.impossibleOffset(stem: stem)),
         )
     }
 
@@ -157,7 +157,7 @@ final class CombinedRecordingExportPlanTests: XCTestCase {
     func testEveryRefusalHasAMessage() {
         let refusals: [CombinedRecordingExportPlan.Refusal] = [
             .notARecording, .severalRecordings, .oneTrack(stem: stem), .noSidecar(stem: stem),
-            .sidecarWithoutTwoTracks(stem: stem), .insideRecordingsFolder,
+            .sidecarWithoutTwoTracks(stem: stem), .impossibleOffset(stem: stem), .insideRecordingsFolder,
         ]
         XCTAssertEqual(Set(refusals.map(\.message)).count, refusals.count)
         XCTAssertTrue(CombinedRecordingExportPlan.Refusal.noSidecar(stem: stem).message.contains(stem + "_recording.json"))

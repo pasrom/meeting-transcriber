@@ -56,55 +56,27 @@ final class AudioMixerDelayTests: XCTestCase {
         XCTAssertEqual(output.count, sampleCount)
     }
 
-    // MARK: - micDelay clamp (#99)
+    // MARK: - Any size, both directions
 
-    func testMixExcessiveNegativeDelayDoesNotInflateDuration() throws {
-        // Reproduce #99: 60s tracks with -50s delay.
-        // Without fix: delaySamples=800k < trackSamples=960k → padding applied
-        //   → app becomes 1,760,000 samples (110s) — ~1.83x bloat
-        // With fix (±30s clamp): delay clamped to -30s → padding = 480k
-        //   → app becomes 1,440,000 (90s) — within tolerance
-        let trackSec = 60
-        let trackSamples = sampleRate * trackSec
-        let maxAcceptable = trackSamples + 31 * sampleRate
-        let output = try mixWithDelay(-50, trackSeconds: trackSec)
-        XCTAssertLessThanOrEqual(
-            output.count,
-            maxAcceptable,
-            "50s negative delay on 60s track must be clamped (#99)",
-        )
+    func testMixAppliesADelayLongerThanTheTracks() throws {
+        // The shorter, later track may well be shorter than the gap in front
+        // of it. Both tracks are 60 s here, so the mix spans delay plus track.
+        for delay in [50.0, -50, 90, -90] {
+            let output = try mixWithDelay(delay, trackSeconds: 60)
+            XCTAssertEqual(output.count, (60 + Int(abs(delay))) * sampleRate, "\(delay)")
+        }
     }
 
-    func testMixExcessivePositiveDelayDoesNotInflateDuration() throws {
-        let trackSec = 60
-        let trackSamples = sampleRate * trackSec
-        let maxAcceptable = trackSamples + 31 * sampleRate
-        let output = try mixWithDelay(50, trackSeconds: trackSec)
-        XCTAssertLessThanOrEqual(
-            output.count,
-            maxAcceptable,
-            "50s positive delay on 60s track must be clamped (#99)",
-        )
-    }
+    func testMixAppliesNoDelayToAnEmptyTrack() throws {
+        let appURL = makeTempFile(suffix: ".wav")
+        let micURL = makeTempFile(suffix: ".wav")
+        let outURL = makeTempFile(suffix: ".wav")
+        try AudioMixer.saveWAV(samples: [Float](repeating: 0.5, count: sampleCount), sampleRate: sampleRate, url: appURL)
+        try AudioMixer.saveWAV(samples: [], sampleRate: sampleRate, url: micURL)
 
-    // MARK: - clampMicDelay
-
-    func test_clampMicDelay_withinBound_unchanged() {
-        XCTAssertEqual(AudioMixer.clampMicDelay(5.0), 5.0)
-        XCTAssertEqual(AudioMixer.clampMicDelay(-5.0), -5.0)
-        XCTAssertEqual(AudioMixer.clampMicDelay(0), 0)
-    }
-
-    func test_clampMicDelay_excessivePositive_clampsToMax() {
-        XCTAssertEqual(AudioMixer.clampMicDelay(45.0), AudioMixer.maxMicDelay)
-    }
-
-    func test_clampMicDelay_excessiveNegative_clampsToNegMax() {
-        XCTAssertEqual(AudioMixer.clampMicDelay(-45.0), -AudioMixer.maxMicDelay)
-    }
-
-    func test_clampMicDelay_atBoundary_unchanged() {
-        XCTAssertEqual(AudioMixer.clampMicDelay(AudioMixer.maxMicDelay), AudioMixer.maxMicDelay)
-        XCTAssertEqual(AudioMixer.clampMicDelay(-AudioMixer.maxMicDelay), -AudioMixer.maxMicDelay)
+        for (app, mic, delay) in [(appURL, micURL, 5.0), (micURL, appURL, -5)] {
+            try AudioMixer.mix(appAudioPath: app, micAudioPath: mic, outputPath: outURL, micDelay: delay, sampleRate: sampleRate)
+            XCTAssertEqual(try AudioMixer.loadAudioFileAsFloat32(url: outURL).count, sampleCount, "\(delay)")
+        }
     }
 }

@@ -110,6 +110,22 @@ package struct RecordingSidecar: Codable {
         mic != nil && (app != nil || files.app == nil) ? micMuteIntervals ?? [] : []
     }
 
+    /// `micDelaySeconds` when the recording has room for it, nil for a value
+    /// nothing can be aligned with (see `MicDelayCheck`). The files are opened
+    /// only for a delay long enough to be in doubt.
+    package func usableMicDelay(app: URL?, mic: URL?) -> TimeInterval? {
+        if MicDelayCheck.isPossible(micDelaySeconds, in: 0) { return micDelaySeconds }
+        return MicDelayCheck.isPossible(
+            micDelaySeconds,
+            in: MicDelayCheck.room(
+                for: micDelaySeconds,
+                appSeconds: app.flatMap(AudioMixer.duration(of:)) ?? 0,
+                micSeconds: mic.flatMap(AudioMixer.duration(of:)) ?? 0,
+                recordedSeconds: stoppedAt.timeIntervalSince(startedAt),
+            ),
+        ) ? micDelaySeconds : nil
+    }
+
     /// Writes the sidecar as `<basename>\(filenameSuffix)` into `directory`.
     /// Returns the resulting URL.
     @discardableResult
@@ -196,10 +212,14 @@ package struct RecordingSidecar: Codable {
     /// recovery. Nil without one this build can read, and for one whose
     /// `files.mix` names another file: that sidecar was not written for this
     /// recording, and its offset would shift the merge as wrongly as zero.
+    /// Nil too for a delay the recording has no room for.
     package static func recordedMicDelay(besideMix mix: URL) -> TimeInterval? {
         guard let url = recordingSidecarURL(besideMix: mix), let sidecar = read(from: url),
               sidecar.files.mix == mix.lastPathComponent else { return nil }
-        return sidecar.micDelaySeconds
+        let folder = mix.deletingLastPathComponent()
+        return sidecar.usableMicDelay(
+            app: sidecar.files.app.map(folder.appendingPathComponent), mic: sidecar.files.mic.map(folder.appendingPathComponent),
+        )
     }
 
     /// Rewrite the recording sidecar at `source` as

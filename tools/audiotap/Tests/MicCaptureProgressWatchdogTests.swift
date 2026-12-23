@@ -228,9 +228,7 @@ final class MicCaptureProgressWatchdogTests: XCTestCase {
 
     /// An engine that never delivered was rebuilt, and the rebuild delivers.
     /// The track begins where the capture started, with the wait bridged as
-    /// silence, not at that first buffer: the mixer clamps a microphone delay
-    /// to 30 s, so a first buffer later than that would otherwise put the
-    /// whole track early in the mix, while the transcript used the real delay.
+    /// silence, not at that first buffer.
     func testAFirstBufferAfterARebuildIsPlacedAtTheCaptureStart() throws {
         let startTicks = mach_absolute_time()
         let handler = try harness.makeHandler()

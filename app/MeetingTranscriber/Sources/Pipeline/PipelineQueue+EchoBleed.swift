@@ -67,12 +67,6 @@ extension PipelineQueue {
     /// segment classification aligns with; those exist only here, since the
     /// recorded DTO deliberately drops the series.
     func measureEchoBleed(jobID: UUID, appURL: URL, micURL: URL, micDelay: TimeInterval) async -> EchoBleedAnalysis {
-        // Clamped exactly as `AudioMixer.mix` clamps it, and for the same
-        // reason: a device switch mid-recording can reset the first-frame
-        // timestamp on one source only (issue #99), and an absurd delay here
-        // would push every candidate lag past the end of the window, so every
-        // window scores nil and the whole detector silently no-ops.
-        let delay = AudioMixer.clampMicDelay(micDelay)
         let result = await Task.detached(priority: .utility) { () -> EchoBleedDetector.Result? in
             let analysed = Self.echoBleedAnalysisSeconds
             guard let (app, appRate) = Self.loadBounded(appURL, maxSeconds: analysed),
@@ -88,7 +82,7 @@ extension PipelineQueue {
                 logger.warning("echo_bleed skipped: track sample rates differ (\(appRate, privacy: .public) vs \(micRate, privacy: .public))")
                 return nil
             }
-            return EchoBleedDetector.analyse(app: app, mic: mic, sampleRate: appRate, micDelay: delay)
+            return EchoBleedDetector.analyse(app: app, mic: mic, sampleRate: appRate, micDelay: micDelay)
         }.value
 
         guard let result else { return EchoBleedAnalysis(verdict: .notMeasured) }
@@ -186,7 +180,6 @@ extension PipelineQueue {
         // segments were transcribed from, and this measure was calibrated on
         // audio that still had it.
         guard remedy == .transcriptDedup, analysis.verdict == .affected, !micSegments.isEmpty else { return [] }
-        let delay = AudioMixer.clampMicDelay(tracks.micDelay)
         let windowScores = analysis.windowScores
         return await Task.detached(priority: .utility) { () -> [EchoSegmentVerdict] in
             let analysed = Self.echoBleedAnalysisSeconds
@@ -198,7 +191,7 @@ extension PipelineQueue {
                 return []
             }
             return EchoSegmentClassifier.classify(
-                app: app, mic: mic, sampleRate: appRate, micDelay: delay,
+                app: app, mic: mic, sampleRate: appRate, micDelay: tracks.micDelay,
                 micSegments: micSegments, windowScores: windowScores,
             )
         }.value
@@ -208,7 +201,7 @@ extension PipelineQueue {
     /// `0.79@20 - 0.87@10`. Compact on purpose: this goes out on every
     /// dual-source job, and a long recording has dozens of windows. An
     /// unscored window is a `-` at its own index rather than left out, so the
-    /// n-th entry stays the n-th ten seconds of the recording.
+    /// n-th entry stays the n-th ten seconds of what was compared.
     nonisolated static func windowDetail(_ windows: [EchoBleedDetector.WindowScore?]) -> String {
         windows.map { score in
             guard let score else { return "-" }

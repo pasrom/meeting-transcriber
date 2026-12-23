@@ -138,8 +138,8 @@ enum KeptMixPolicy {
 
         case let .success(files):
             guard let sidecar, sidecar.files.app != nil, sidecar.files.mic != nil,
-                  sidecar.micDelaySeconds.isFinite else { return .skip(.sidecarUnreadable) }
-            return .attempt(files, micDelay: sidecar.micDelaySeconds)
+                  let micDelay = sidecar.usableMicDelay(app: files.app, mic: files.mic) else { return .skip(.sidecarUnreadable) }
+            return .attempt(files, micDelay: micDelay)
         }
     }
 
