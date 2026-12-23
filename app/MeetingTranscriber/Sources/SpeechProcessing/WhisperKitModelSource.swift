@@ -45,22 +45,34 @@ struct WhisperKitModelSource {
     /// passed although the model folder is already resolved, because WhisperKit
     /// also takes the tokenizer cache from it (`tokenizerFolder ?? downloadBase`):
     /// left out, the tokenizer would be looked up, and fetched, in
-    /// `Documents/huggingface` after all. A parameter only so a test can check the
-    /// wiring without creating the real folder.
+    /// `Documents/huggingface` after all. A parameter, like `host`, only so a test
+    /// can check the wiring: without creating the real folder, and for other Macs.
     ///
-    /// `melCompute` is WhisperKit's default from before 1.2.0. The new one,
-    /// `.cpuOnly`, rounds quiet passages differently and with that changes words,
-    /// without being more accurate (docs/architecture/transcription.md).
+    /// The compute units are WhisperKit's own, except for two:
+    /// - An audio encoder that macOS would silently run on the CPU (see
+    ///   `LargeModelComputeUnits`). The text decoder is left alone even where it
+    ///   is as large, which of the stock models only Large V2's is: WhisperKit
+    ///   recommends the GPU for the encoder only, and the decoder on the GPU has
+    ///   not been measured.
+    /// - `melCompute`, which is WhisperKit's default from before 1.2.0. The new
+    ///   one, `.cpuOnly`, rounds quiet passages differently and with that changes
+    ///   words, without being more accurate (docs/architecture/transcription.md).
     nonisolated static func pipeConfig(
         variant: String,
         folder: URL,
         downloadBase: URL = WhisperKitLocalSnapshot.downloadBase,
+        host: LargeModelComputeUnits.Host = .current,
     ) -> WhisperKitConfig {
         WhisperKitConfig(
             model: variant,
             downloadBase: downloadBase,
             modelFolder: modelFolderArgument(folder),
-            computeOptions: ModelComputeOptions(melCompute: .cpuAndGPU),
+            computeOptions: ModelComputeOptions(
+                melCompute: .cpuAndGPU,
+                audioEncoderCompute: LargeModelComputeUnits.resolve(
+                    bundle: folder.appendingPathComponent("AudioEncoder.mlmodelc"), host: host,
+                ),
+            ),
         )
     }
 

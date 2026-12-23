@@ -1,4 +1,5 @@
 @testable import Core
+import CoreML
 @testable import MeetingTranscriber
 @testable import SpeechProcessing
 import XCTest
@@ -40,6 +41,41 @@ final class WhisperKitQualityTests: XCTestCase {
     func test_whisperKit_fourSpeakers_en_real_wer() async throws {
         try skipUnlessQualityRun()
         try await runFixture(named: "four_speakers_en_ami", language: "en")
+    }
+
+    /// The notice that Apple fixed the fallback `LargeModelComputeUnits` works
+    /// around: on an affected Mac, Core ML still plans the default encoder for
+    /// the CPU when asked for the Neural Engine. Red here means the system
+    /// uses the Neural Engine again and the workaround can be limited to the
+    /// versions before it. A manual check for a physical M1 to M3 after a macOS
+    /// update: no CI lane covers it, since a virtual machine has no Neural
+    /// Engine and would pass for ever, so it is skipped there.
+    func test_macOSStillSendsTheDefaultEncoderToTheCPU() async throws {
+        try skipUnlessQualityRun()
+        guard #available(macOS 14.4, *) else { throw XCTSkip("MLComputePlan needs macOS 14.4") }
+        try XCTSkipUnless(LargeModelComputeUnits.Host.current.sendsLargeModelsToTheCPU, "needs a physical M1 to M3 with macOS 27 or later")
+        let variant = "openai_whisper-large-v3-v20240930_turbo"
+        let folder = try XCTUnwrap(
+            WhisperKitLocalSnapshot.locate(variant: variant, in: WhisperKitLocalSnapshot.defaultRepoRoot),
+            "run a WhisperKit quality test first, it downloads the model",
+        )
+        let configuration = MLModelConfiguration()
+        configuration.computeUnits = .cpuAndNeuralEngine
+
+        let plan = try await MLComputePlan.load(
+            contentsOf: folder.appendingPathComponent("AudioEncoder.mlmodelc"), configuration: configuration,
+        )
+
+        guard case let .program(program) = plan.modelStructure else {
+            XCTFail("not an ML program")
+            return
+        }
+        let operations = program.functions.values.flatMap(\.block.operations)
+        let onNeuralEngine = operations.filter { operation in
+            if case .neuralEngine = plan.deviceUsage(for: operation)?.preferred { true } else { false }
+        }
+        XCTAssertFalse(operations.isEmpty)
+        XCTAssertEqual(onNeuralEngine.count, 0, "of \(operations.count) operations")
     }
 
     /// Reports the experimental prompt's real-model trade-off without gating it.
