@@ -3,7 +3,8 @@
 import XCTest
 
 /// Who writes the track, and when: one writer at a time across restarts, all
-/// that was captured by the time a stop returns.
+/// that was captured by the time a stop returns, and nothing that was
+/// captured while muted, however late it is written.
 @MainActor
 final class MicRecordingWriterTests: XCTestCase {
     private typealias Device = ScriptedInputHAL
@@ -26,6 +27,27 @@ final class MicRecordingWriterTests: XCTestCase {
         recording.sink.hold()
         recording.capture(10, level: 0.25, rate: rate)
         XCTAssertEqual(recording.sink.entered.wait(timeout: .now() + 5), .success)
+    }
+
+    // MARK: - Mute
+
+    /// Private words, spoken while muted and still waiting for the writer when
+    /// the mute was lifted.
+    func testWhatWasSaidWhileMutedStaysOutHoweverLateItIsWritten() throws {
+        try startWithTheWriterHeld()
+        recording.handler.setMuted(true)
+        recording.capture(22, level: 0.9)
+        recording.handler.setMuted(false)
+        recording.capture(60, level: 0.25)
+        recording.sink.release()
+        recording.handler.stop()
+
+        let track = try recording.track()
+        XCTAssertLessThan(track.max() ?? 1, 0.4, "muted speech is in the file")
+        XCTAssertLessThan(recording.sink.samples.max() ?? 1, 0.4, "muted speech reached the live captions")
+        XCTAssertEqual(track.last { $0 != 0 } ?? 0, 0.25, accuracy: 0.05, "the rest is audible")
+        let muted = try XCTUnwrap(recording.handler.muteIntervals.first)
+        XCTAssertEqual(muted.end - muted.start, 0.22 + MicMuteSchedule.unmuteMargin, accuracy: 0.01)
     }
 
     // MARK: - One writer

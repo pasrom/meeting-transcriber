@@ -81,7 +81,7 @@ public class MicCaptureHandler: @unchecked Sendable {
     /// Lives here rather than on the engine session, so a mute survives a device
     /// restart. Lock-guarded because the toggle arrives on main while a tap
     /// block reads it.
-    let muteTimeline = OSAllocatedUnfairLock(initialState: MicMuteTimeline())
+    let muteSchedule = OSAllocatedUnfairLock(initialState: MicMuteSchedule())
     /// Whether this recording captured audio from the built-in mic's raw array
     /// (`MicRawArrayDetector`, issue #1090). Latched from a raw-array
     /// session's tap block, see `+ChannelDiagnostics`.
@@ -411,10 +411,13 @@ public class MicCaptureHandler: @unchecked Sendable {
             defer { if !levelPublished { self.publishCurrentLevel() } }
             deliveryMonitor.observe(buffer: buffer, when: when, hasEnergy: self.debugRMS.lastBufferHadEnergy)
             self.maybeReportDebugRMS()
-            // Applied before anything is written, after the level was taken, so
-            // health checks still see a live microphone while neither the file
-            // nor the live captions ever receive muted speech.
-            let isMuted = self.muteTimeline.withLock { $0.isMuted }
+            // By when it was said, not by when it gets here. The level above is
+            // the real one, so health checks still see a live microphone while
+            // neither the file nor the live captions receive muted speech.
+            let (stamp, latest) = self.captureSeconds(of: buffer, at: when)
+            let capturedAt = stamp ?? latest
+            let isMuted = self.muteSchedule.withLock { $0.isMuted(before: capturedAt + Self.seconds(of: buffer)) }
+            let mutedThroughout = isMuted && stamp == nil
             do {
                 if let converter {
                     let outputFrames = resampleOutputCapacity(
@@ -436,10 +439,10 @@ public class MicCaptureHandler: @unchecked Sendable {
                         if let rawArrayGain {
                             levelPublished = self.boostRawArray(outputBuffer, from: buffer, with: rawArrayGain, isMuted: isMuted)
                         }
-                        try self.writeCaptured(outputBuffer, before: when, isMuted: isMuted)
+                        try self.writeCaptured(outputBuffer, before: when, capturedAt: capturedAt, mutedThroughout: mutedThroughout)
                     }
                 } else {
-                    try self.writeCaptured(buffer, before: when, isMuted: isMuted)
+                    try self.writeCaptured(buffer, before: when, capturedAt: capturedAt, mutedThroughout: mutedThroughout)
                 }
             } catch {
                 logger.warning("Mic write error: \(error.localizedDescription, privacy: .public)")

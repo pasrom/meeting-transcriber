@@ -14,11 +14,8 @@ public struct MicMuteInterval: Codable, Equatable, Sendable {
 /// When the microphone was muted, in seconds of the written track rather than
 /// wall-clock time, because that is the timeline the transcript of the track is on.
 ///
-/// A toggle can be stamped up to one tap buffer (4096 frames at the hardware
-/// rate, about 85 ms at 48 kHz) from the first or last zeroed sample: the tap
-/// reads `isMuted` before converting, and `position` advances after the write.
-/// The skew errs on the safe side under the "mostly inside" drop rule, so it is
-/// left as is, not a race to fix.
+/// A stretch begins and ends with the samples that were zeroed, which is a
+/// little longer than the user held the mute, see `MicMuteSchedule`.
 ///
 /// `Codable` so the recorder can save it at each toggle: a crash during a mute
 /// leaves `openSince` set, which recovery closes at the end of the surviving track.
@@ -35,15 +32,19 @@ public struct MicMuteTimeline: Codable, Equatable, Sendable {
     }
 
     public mutating func setMuted(_ muted: Bool) {
+        setMuted(muted, at: position)
+    }
+
+    mutating func setMuted(_ muted: Bool, at seconds: TimeInterval) {
         if muted {
             guard openSince == nil else { return }
 
-            openSince = position
+            openSince = seconds
         } else if let start = openSince {
             openSince = nil
-            // Toggled back before a buffer was written: nothing was silenced.
-            if position > start {
-                closed.append(MicMuteInterval(start: start, end: position))
+            // Toggled back before anything was captured: nothing was silenced.
+            if seconds > start {
+                closed.append(MicMuteInterval(start: start, end: seconds))
             }
         }
     }

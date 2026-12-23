@@ -253,7 +253,7 @@ final class AudioCaptureSessionFirstStartTimeoutTests: XCTestCase {
 
         let muted = session.stop().micMuteIntervals
         XCTAssertEqual(muted.count, 1)
-        XCTAssertEqual(muted.first?.start, 0)
+        XCTAssertLessThan(try XCTUnwrap(muted.first).start, 0.5, "the moment between start and mute")
     }
 
     /// Live captions alone write no files; the microphone recovers for them
