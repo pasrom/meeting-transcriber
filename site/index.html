@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meeting Transcriber</title>
-<meta name="description" content="A macOS menu bar app that records Teams, Zoom and Webex calls and turns them into transcripts and summaries, entirely on your Mac. Free and open source.">
+<meta name="description" content="A macOS menu bar app that records Teams, Zoom and Webex calls and turns them into transcripts and summaries. Your audio never leaves your Mac. Free and open source.">
 <meta property="og:title" content="Meeting Transcriber">
 <meta property="og:description" content="Meeting notes that stay on your Mac. Free and open source.">
 <meta property="og:type" content="website">
@@ -32,9 +32,15 @@
 <div class="wrap">
 
   <h1>Meeting notes that stay on your Mac.</h1>
-  <p class="lede">A menu bar app that records your calls and writes the notes, without sending anything to the cloud.</p>
+  <p class="lede">A menu bar app that records your calls, transcribes them and writes the notes. Your audio never leaves your Mac.</p>
 
-  <p>I record a lot of work calls, and I never liked that the tools for it (Otter, Fireflies, Granola and the rest) upload the audio to someone else's servers. For me that is a non-starter. So I built one that runs entirely on the Mac, and kept going with it. It is free and the source is on GitHub.</p>
+  <p class="cta">
+    <a class="button" href="https://github.com/pasrom/meeting-transcriber/releases/latest">Download for Mac</a>
+    <a class="button quiet" href="https://github.com/pasrom/meeting-transcriber">Star on GitHub</a>
+    <span class="cta-note">Free and open source. Apple Silicon, macOS 14.2 or later. The DMG is under Assets on the release page. <a href="#install">Or use Homebrew</a>.</span>
+  </p>
+
+  <p>I record a lot of work calls, and I never liked that the tools for it (Otter, Fireflies, Granola and the rest) upload the audio to someone else's servers. For me that is a non-starter. So I built one that records and transcribes on the Mac itself, and kept going with it. It is free and the source is on GitHub.</p>
 
   <video class="shot" width="1920" height="1080" autoplay muted loop playsinline poster="assets/hero-poster.jpg" aria-label="Meeting Transcriber running in the macOS menu bar: detecting a call, recording, transcribing and writing a summary.">
     <source src="assets/hero.mp4" type="video/mp4">
@@ -58,10 +64,10 @@
   </script>
 
   <h2>What it does</h2>
-  <p>It sits in the menu bar. When it notices a Teams, Zoom or Webex window it starts recording, and when the call ends it transcribes the audio, separates the speakers, and writes a Markdown summary with the decisions and action items. None of the audio leaves your machine.</p>
+  <p>It sits in the menu bar. Once you choose Start Watching, it records when a Teams, Zoom or Webex call begins. Google Meet and other browser meetings are off until you turn them on, and it asks before recording those. When the call ends it transcribes the audio, separates the speakers, and writes a Markdown summary with the decisions and action items. None of the audio leaves your machine.</p>
 
   <ul class="plain">
-    <li><b>Two separate tracks.</b> It captures the app audio and your microphone separately (the app audio through the CATapDescription API that shipped with macOS 14.2). Diarizing them apart instead of one mixed track keeps the remote side and your own voice from bleeding together.</li>
+    <li><b>Two separate tracks.</b> It captures the app audio and your microphone separately (the app audio through the CATapDescription API that shipped with macOS 14.2). Diarizing the two tracks separately keeps the remote side and your own voice from being mixed up. On loudspeakers the microphone still picks up the others; the app tells you, and echo cancellation is an option.</li>
     <li><b>Transcription on the Neural Engine.</b> Pick WhisperKit (99 languages) or Parakeet (smaller and faster, EU languages). All on device.</li>
     <li><b>Speaker diarization with FluidAudio.</b> Also on device, no Hugging Face token. It remembers voices across meetings, so the same person gets the same label next time.</li>
     <li><b>Your own model for the summary.</b> The summary step goes through the Claude CLI or any OpenAI-compatible endpoint, so you can point it at a local Ollama or LM Studio model and keep the whole thing offline end to end.</li>
@@ -100,18 +106,20 @@
 
   <p>Not sure it is the right tool? See <a href="compare.html">how it compares with Otter, Granola, Meetily and Biscotti</a>, including where they are the better choice.</p>
 
-  <h2>Install</h2>
+  <h2 id="install">Install</h2>
+  <p><a href="https://github.com/pasrom/meeting-transcriber/releases/latest">Download the DMG</a> (signed and notarized), or use Homebrew:</p>
   <pre><code>brew tap pasrom/meeting-transcriber
 brew install --cask meeting-transcriber</code></pre>
   <p class="note">Homebrew 6.0+ may flag the third-party tap as untrusted. If so, run <code>brew trust --tap pasrom/meeting-transcriber</code> before installing.</p>
   <p class="note">Requires macOS 14.2 or later on Apple Silicon (M1 or newer). The transcription runs on the Neural Engine, which Intel Macs do not have.</p>
 
   <h2>Privacy</h2>
-  <p>There is no account, no analytics, and no server behind this, because there is no server. Audio stays on your Mac. Transcripts and summaries stay there too, unless the summary step uses a cloud model (in the Homebrew version the default is your own Claude Code CLI) or you turn on the Notion export. Apart from that, the only network traffic is downloading each speech model the first time it is needed and a daily check for updates against GitHub, which you can turn off. The full version is on the <a href="privacy.html">privacy page</a>.</p>
+  <p>There is no account, no analytics, and no server behind this, because there is no server. Audio stays on your Mac. Transcripts and summaries stay there too, unless the summary step uses a cloud model (the default is your own Claude Code CLI) or you turn on the Notion export. Apart from that, the only network traffic is downloading each speech model the first time it is needed and a daily check for updates against GitHub, which you can turn off. The full version is on the <a href="privacy.html">privacy page</a>.</p>
 
   <h2>Honest about the rough edges</h2>
   <ul class="caveats">
-    <li>Meeting detection reads window titles, so it needs Screen Recording permission.</li>
+    <li>macOS asks for the microphone and for recording the audio of other apps, and both are needed. It also asks for Screen Recording (for the real meeting title) and Accessibility (for participant names in Teams). Calls are recorded without those two, but the menu bar icon shows a warning until they are granted. The <a href="privacy.html">privacy page</a> says what each one is for.</li>
+    <li>Summaries work out of the box only if the Claude CLI is installed and signed in. Otherwise set up a local model with Ollama or LM Studio, or keep just the transcript.</li>
     <li>The Whisper model is about 1&nbsp;GB on first download. Parakeet is much smaller.</li>
     <li>Diarization on noisy, many-speaker calls is still hit and miss.</li>
     <li>It is a solo side project, so the rough edges are mine.</li>

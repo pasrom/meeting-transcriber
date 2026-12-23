@@ -374,3 +374,10 @@ ul.sources li { margin: 0 0 8px; overflow-wrap: anywhere; }
 @media (min-width: 1000px) {
   .table-scroll { margin-left: -130px; margin-right: -130px; }
 }
+
+.cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.button { padding: 10px 18px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--bg); font-weight: 600; text-decoration: none; }
+.button.quiet { background: transparent; color: var(--accent); }
+.button:hover { filter: brightness(.92); }
+.button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.cta-note { flex-basis: 100%; color: var(--muted); font-size: 14px; }
