@@ -336,14 +336,16 @@ final class StandaloneCaptionsController {
             coordinator.applyIdleWork()
             return
         }
-        let requestedMic = includesMic
-        let micAllowed = requestedMic ? await ensureMicAccess() : true
+        // The grant, not the request: a microphone switched off during a wait needs no
+        // access, and one switched on again must not open on a refused one.
+        var micAllowed = false
+        if includesMic { micAllowed = await ensureMicAccess() }
         // Before the denial: the toggle or a recording may have changed while the dialog was open.
         guard wantsCapture else {
             coordinator.applyIdleWork()
             return
         }
-        guard micAllowed else {
+        guard micAllowed || !includesMic else {
             fail(Self.micDeniedMessage, remedy: .change)
             coordinator.applyIdleWork()
             return
@@ -356,8 +358,7 @@ final class StandaloneCaptionsController {
             return
         }
         let sinks = await coordinator.prepareSinks(forRecording: false)
-        let includeMic = includesMic
-        let lateMicAllowed = sinks != nil && includeMic && !requestedMic ? await ensureMicAccess() : true
+        if sinks != nil, includesMic, !micAllowed { micAllowed = await ensureMicAccess() }
         // Before either failure: the toggle or a recording may have changed during the waits.
         guard wantsCapture else {
             coordinator.discardTranscriptFile()
@@ -368,25 +369,26 @@ final class StandaloneCaptionsController {
             failStart(Self.notReadyMessage, remedy: .retry)
             return
         }
-        guard lateMicAllowed else {
+        guard micAllowed || !includesMic else {
             failStart(Self.micDeniedMessage, remedy: .change)
             return
         }
-        // Read after the wait: a source change during it found no capture to restart.
-        guard let bundleID = settings.standaloneCaptionsAppBundleIDOrNil else {
+        // Read after the last wait: a change during one found no capture to restart. A
+        // microphone that is on here was allowed above; one that was off there had no
+        // wait since in which to come on.
+        guard let inputs = currentCaptureInputs else {
             failStart(Self.noAppChosenMessage, remedy: .change)
             return
         }
-        let selection = resolveAppPIDs(bundleID)
+        let selection = resolveAppPIDs(inputs.bundleID)
         guard !selection.kept.isEmpty else {
-            failStart("\(Self.appName(bundleID: bundleID)) is not running.", remedy: .change)
+            failStart("\(Self.appName(bundleID: inputs.bundleID)) is not running.", remedy: .change)
             return
         }
 
-        let micDeviceUID = includeMic ? settings.micDeviceUIDOrNil : nil
         openSession(
-            bundleID: bundleID, selection: selection, sinks: sinks,
-            includeMic: includeMic, micDeviceUID: micDeviceUID,
+            bundleID: inputs.bundleID, selection: selection, sinks: sinks,
+            includeMic: inputs.includeMic, micDeviceUID: inputs.micDeviceUID,
         )
     }
 
