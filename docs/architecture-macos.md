@@ -227,7 +227,8 @@ belongs lower, or the part that needs it belongs higher.
 | `AppSettings+Vocabulary.swift` | Custom-vocabulary file selection, sandbox bookmark resolution, and validation state — shared by both ASR engines |
 | `AppSettings+WhisperKitCustomModel.swift` | Editing, stale-bookmark repair and validation of the custom WhisperKit model fields |
 | `AppSettings+CohereLanguage.swift` | Cohere's language selection (`.detect` / `.language` / `.unsupported`) and the language derived on first launch |
-| `HookConfiguration.swift` | A hook as the user added it: program, on or off, subscribed events (`#if !APPSTORE`) |
+| `HookConfiguration.swift` | A hook as the user added it: program, on or off, subscribed events, and its stored form (`#if !APPSTORE`) |
+| `AppSettings+Hooks.swift` | Adding, removing and changing hooks; every way reports through `onHooksChanged` (`#if !APPSTORE`) |
 | `SpeechSettingsSupport.swift` | The WhisperKit folder check and Cohere's language list, which `AppSettings` validates with; passed into its `init` by the engine layer, so no settings object exists without them |
 | `AppSettings+OpenAIConnections.swift` | Add, select, rename and delete saved OpenAI-compatible connections |
 | `AppSettings+TerminologyRules.swift` | Optional terminology-rules file: selection, bookmark, per-job read and the Settings status; the text area remains the default source |
