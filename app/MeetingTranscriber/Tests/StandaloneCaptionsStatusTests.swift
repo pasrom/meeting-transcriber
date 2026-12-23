@@ -67,7 +67,8 @@ final class StandaloneCaptionsStatusTests: XCTestCase {
     }
 
     /// With the microphone dialog unanswered, a start and a stop sent meanwhile both
-    /// give up instead of holding their connections, and the start is not cancelled.
+    /// answer instead of holding their connections: the start gave up without being
+    /// cancelled, the stop is done, as nothing captures and the toggle is off.
     func testRequestsGiveUpWhileTheMicrophoneDialogIsOpen() async {
         let dialog = MicDialog()
         addTeardownBlock { @MainActor in dialog.answer(false) }
@@ -83,13 +84,61 @@ final class StandaloneCaptionsStatusTests: XCTestCase {
         XCTAssertNil(controller.status.failure)
 
         let stop = await controller.apply(.stop)
-        XCTAssertEqual(stop, .failed)
+        XCTAssertEqual(stop, .changed)
         XCTAssertFalse(controller.status.on)
+        let repeated = await controller.apply(.stop)
+        XCTAssertEqual(repeated, .unchanged)
 
         controller.setEnabled(true)
         dialog.answer(true)
         await controller.settled()
         XCTAssertTrue(controller.status.capturing, "the answer still starts them")
+    }
+
+    /// A stop is done as well while a start that already prepared the captions waits:
+    /// allowing the microphone afterwards opens nothing.
+    func testAStopDuringTheLateMicrophoneDialogIsDone() async {
+        let dialog = MicDialog()
+        addTeardownBlock { @MainActor in dialog.answer(false) }
+        fixture.stage.onEnsureMicAccess = dialog.ask
+        let settings = fixture.makeSettings()
+        let turnOnMic: @MainActor () -> Void = { settings.standaloneCaptionsIncludeMic = true }
+        let coordinator = fixture.makeCoordinator(captionRecordings: false, onBuild: turnOnMic)
+        let (controller, _) = fixture.make(
+            settings: settings, coordinator: coordinator, applyTimeout: .milliseconds(50),
+        )
+        controller.setEnabled(true)
+        await waitFor({ dialog.isOpen }, timeout: .seconds(5))
+        XCTAssertTrue(dialog.isOpen)
+
+        let stop = await controller.apply(.stop)
+        XCTAssertEqual(stop, .changed)
+
+        dialog.answer(true)
+        await controller.settled()
+        XCTAssertTrue(fixture.stage.sessions.isEmpty)
+        XCTAssertFalse(controller.status.on)
+    }
+
+    /// Nor does a stop fail because the last captions take longer than the limit to
+    /// decode: the devices are closed by then. A start sent meanwhile still gives up.
+    func testAStopIsDoneWhileItsCaptionsStillFlush() async throws {
+        let (flushed, finishFlush) = AsyncStream<Void>.makeStream()
+        addTeardownBlock { finishFlush.finish() }
+        let (controller, _) = fixture.make(applyTimeout: .milliseconds(50)) {
+            Task { for await _ in flushed {} }
+        }
+        controller.setEnabled(true)
+        await controller.settled()
+        let session = try XCTUnwrap(fixture.stage.sessions.first)
+
+        let stop = await controller.apply(.stop)
+        XCTAssertEqual(stop, .changed)
+        XCTAssertTrue(controller.isFlushing, "the captions are still being decoded")
+        XCTAssertEqual(session.stops, 1)
+
+        let start = await controller.apply(.start)
+        XCTAssertEqual(start, .failed)
     }
 
     /// A denial after a stop is not that stop's failure, nor the start's: the stop reversed it.
