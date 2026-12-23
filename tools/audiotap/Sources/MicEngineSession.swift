@@ -92,6 +92,10 @@ protocol MicEngineSessionProviding: AnyObject {
     /// `MicConfigurationChangePolicy`; nil when no pin was confirmed or the
     /// unit could not be read. Main queue, like `teardown`.
     func configurationChangeReading() -> MicConfigurationChangeReading?
+
+    /// Whether this input follows the system default input and is, unchanged,
+    /// on the device that is the default now. Main queue.
+    func isOnDefaultInput() -> Bool
 }
 
 extension MicEngineSessionProviding {
@@ -110,6 +114,12 @@ extension MicEngineSessionProviding {
     /// A session that pins nothing has nothing to report.
     var pinOutcome: MicDevicePinOutcome {
         .notRequested
+    }
+
+    /// The engine sits on an aggregate that does not say which device is
+    /// beneath it.
+    func isOnDefaultInput() -> Bool {
+        false
     }
 
     /// A session that cannot read its unit restarts on every configuration

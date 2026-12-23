@@ -307,6 +307,12 @@ extension MicCaptureHandler {
             logger.info("Mic: default input device changed; the pinned engine is not on it, keeping it")
             return
         }
+        // It followed already, when its own device went away for one. Not with
+        // a configured microphone to go back to.
+        if isRecording, currentRestartTarget() == nil, session.isOnDefaultInput() {
+            logger.info("Mic: default input device changed to the one in use, keeping it")
+            return
+        }
         logger.info("Mic: default input device changed")
         handleDeviceChange()
     }

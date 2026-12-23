@@ -311,6 +311,14 @@ final class MicInputSession: MicEngineSessionProviding, @unchecked Sendable {
         )
     }
 
+    func isOnDefaultInput() -> Bool {
+        let device = shared.withLockUnchecked { opened in
+            opened.flatMap { $0.isPinned || $0.stoppedAbnormally ? nil : $0.device }
+        }
+        guard let device, hal.defaultInputDevice() == device else { return false }
+        return hal.isAlive(device) && hal.configuration(device) == atStart
+    }
+
     /// The device the IO proc is on, pinned or not.
     var boundInputDevice: MicInputDevice? {
         atStart.map { hal.describe($0.deviceID) }
