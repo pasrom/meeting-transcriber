@@ -16,7 +16,6 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
     var reportedInputDevice: MicInputDevice?
     /// What came of the device pin, for the capture event log.
     var pinOutcome: MicDevicePinOutcome = .notRequested
-    private let object = NSObject()
     private let lock = NSLock()
 
     /// `hardwareFormat` throws, so the attempt returns with an error.
@@ -34,8 +33,8 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
     /// With `shouldWedge`: once released, throw instead of coming up, as an
     /// attempt does that spends seconds inside the engine and then fails.
     var throwAfterRelease = false
-    /// Deliver one buffer the first time the handler reads the notification
-    /// object, which it does right after adopting this session and before it
+    /// Deliver one buffer the first time the handler asks for configuration
+    /// changes, which it does right after adopting this session and before it
     /// judges the epoch that adoption ended.
     var deliverOnObserverInstall = false
     /// What a configuration change finds when it asks the engine. Nil by
@@ -66,12 +65,12 @@ final class ScriptedMicSession: MicEngineSessionProviding, @unchecked Sendable {
         lock.withLock { storedRequestedDeviceUID }
     }
 
-    var notificationObject: AnyObject {
-        if deliverOnObserverInstall {
+    var onConfigurationChange: (@Sendable () -> Void)? {
+        didSet {
+            guard deliverOnObserverInstall, onConfigurationChange != nil else { return }
             deliverOnObserverInstall = false
             deliver()
         }
-        return object
     }
 
     func hardwareFormat(deviceUID: String?) throws -> AVAudioFormat {

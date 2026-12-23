@@ -6,7 +6,7 @@
 /// the production tap block and read back what reached the file.
 final class MicTapSession: MicEngineSessionProviding {
     let followsSystemDefaultInput = false
-    let notificationObject: AnyObject = NSObject()
+    var onConfigurationChange: (@Sendable () -> Void)?
     let format: AVAudioFormat
     var tapBlock: AVAudioNodeTapBlock?
     /// What `boundInputDevice` reports; nil by default, as a session that

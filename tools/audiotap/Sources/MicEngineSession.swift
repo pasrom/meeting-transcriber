@@ -45,8 +45,12 @@ protocol MicEngineSessionProviding: AnyObject {
     /// a real recording from following a headset being plugged or pulled.
     var followsSystemDefaultInput: Bool { get }
 
-    /// The object `AVAudioEngineConfigurationChange` notifications are keyed on.
-    var notificationObject: AnyObject { get }
+    /// Called on the main queue when the running session's device or format
+    /// may no longer be what it was started for. Set by the handler once it
+    /// adopted the session and cleared before it lets go of it; main queue
+    /// only, like `teardown`. No default, so no conformer can forget to
+    /// report.
+    var onConfigurationChange: (@Sendable () -> Void)? { get set }
 
     /// Bring the engine up far enough to report the live hardware format,
     /// pinning `deviceUID` when one is given and still present.
@@ -136,9 +140,20 @@ final class MicEngineSession: MicEngineSessionProviding {
     /// getter that can wedge (issue #588); it lives as long as `engine`.
     private var pinned: (uid: String, unit: AudioUnit, atStart: MicEngineConfiguration)?
 
-    var notificationObject: AnyObject {
-        engine
+    /// The engine's `AVAudioEngineConfigurationChange` notification, observed
+    /// only while a callback is set.
+    var onConfigurationChange: (@Sendable () -> Void)? {
+        didSet {
+            if let configChangeObserver { NotificationCenter.default.removeObserver(configChangeObserver) }
+            configChangeObserver = onConfigurationChange.map { report in
+                NotificationCenter.default.addObserver(
+                    forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main,
+                ) { _ in report() }
+            }
+        }
     }
+
+    private var configChangeObserver: (any NSObjectProtocol)?
 
     /// The pinned device when the pin took, the system default input otherwise.
     ///
@@ -175,6 +190,10 @@ final class MicEngineSession: MicEngineSessionProviding {
 
     init(removeInputTap: @escaping (AVAudioEngine) -> Void = { $0.inputNode.removeTap(onBus: 0) }) {
         self.removeInputTap = removeInputTap
+    }
+
+    deinit {
+        if let configChangeObserver { NotificationCenter.default.removeObserver(configChangeObserver) }
     }
 
     func hardwareFormat(deviceUID: String?) throws -> AVAudioFormat {

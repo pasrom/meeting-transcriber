@@ -39,7 +39,7 @@ final class MicCaptureHandlerWedgeTests: XCTestCase {
             recordLock.lock(); _calls.append(s); recordLock.unlock()
         }
 
-        let notificationObject: AnyObject = NSObject()
+        var onConfigurationChange: (@Sendable () -> Void)?
         // swiftlint:disable:next force_unwrapping
         var format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
 

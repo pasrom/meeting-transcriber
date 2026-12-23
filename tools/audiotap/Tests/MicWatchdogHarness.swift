@@ -90,9 +90,7 @@ final class MicWatchdogHarness {
     }
 
     func postConfigChange(_ handler: MicCaptureHandler) {
-        NotificationCenter.default.post(
-            name: .AVAudioEngineConfigurationChange, object: handler.session.notificationObject,
-        )
+        handler.session.onConfigurationChange?()
     }
 
     /// Deliver a buffer on `session` every `interval` seconds, starting after

@@ -23,7 +23,7 @@ final class MicEngineSessionSeamTests: XCTestCase {
         private(set) var calls: [Call] = []
         /// False like every stand-in; one test opts in to reach the listener.
         var followsSystemDefaultInput = false
-        let notificationObject: AnyObject = NSObject()
+        var onConfigurationChange: (@Sendable () -> Void)?
         /// Local bookkeeping, not a protocol requirement: nothing in production
         /// asks a session whether its tap is attached.
         private(set) var tapInstalled = false

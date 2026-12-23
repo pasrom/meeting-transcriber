@@ -23,7 +23,7 @@ final class MicCaptureFirstStartDeadlineTests: XCTestCase {
         let followsSystemDefaultInput = false
         // swiftlint:disable:next force_unwrapping
         let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
-        let notificationObject: AnyObject = NSObject()
+        var onConfigurationChange: (@Sendable () -> Void)?
         var shouldWedge = false
         /// Wedge in `installTap` instead, after the output file step.
         var shouldWedgeInInstallTap = false
@@ -284,12 +284,12 @@ final class MicCaptureFirstStartDeadlineTests: XCTestCase {
         XCTAssertThrowsError(try handler.start())
 
         XCTAssertEqual(clock.pendingCount, 1, "only the late-return window, no progress check")
-        XCTAssertNil(handler.configChangeObserver, "a timed-out first start must not observe the engine")
+        XCTAssertNil(handler.session.onConfigurationChange, "a timed-out first start must not observe the engine")
         XCTAssertEqual(gaveUp, 0, "it may still come back")
         clock.advance(by: MicCaptureHandler.firstStartLateReturnWindow)
         XCTAssertEqual(gaveUp, 1)
         XCTAssertEqual(clock.pendingCount, 0)
-        XCTAssertNil(handler.configChangeObserver)
+        XCTAssertNil(handler.session.onConfigurationChange)
         XCTAssertFalse(handler.firstStartMayRecover)
     }
 
@@ -307,7 +307,7 @@ final class MicCaptureFirstStartDeadlineTests: XCTestCase {
         XCTAssertEqual(session.engineCallsOffMain, 1)
         XCTAssertEqual(session.starts, 1)
         XCTAssertGreaterThan(clock.pendingCount, 0, "an adopted first start must arm the progress watch")
-        XCTAssertNotNil(handler.configChangeObserver)
+        XCTAssertNotNil(handler.session.onConfigurationChange)
         handler.stop()
         XCTAssertEqual(session.teardowns, 1)
     }
