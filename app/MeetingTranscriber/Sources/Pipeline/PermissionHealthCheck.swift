@@ -125,6 +125,11 @@ package struct HealthCheckResult: Equatable {
         self.accessibility = accessibility
     }
 
+    /// The same result with a newer verdict on the microphone.
+    package func withMicrophone(_ status: PermissionStatus) -> Self {
+        Self(screenRecording: screenRecording, microphone: status, accessibility: accessibility)
+    }
+
     package var problems: [PermissionProblem] {
         var result: [PermissionProblem] = []
         switch screenRecording {

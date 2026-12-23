@@ -314,7 +314,7 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
 
     // toggleWatching() spawns a Task { @MainActor }; the tests poll with waitFor until it ran.
     // In CI, Permissions.ensureMicrophoneAccess() returns false immediately (no bundle),
-    // but toggleWatching() ignores the return value so WatchLoop is always created.
+    // which toggleWatching() reports but does not stop for, so WatchLoop is always created.
 
     func testToggleWatchingCreatesWatchLoop() async {
         let (state, _) = makeState()

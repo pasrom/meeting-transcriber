@@ -56,6 +56,7 @@ extension XCTestCase {
         watchTeams: Bool = true,
         noMic: Bool = false,
         permissionHealth: HealthCheckResult = .allHealthy,
+        permissions: PermissionsController? = nil,
         startJoinTimeout: Duration = WatchingController.defaultStartJoinTimeout,
         joinClock: any Clock<Duration> = ContinuousClock(),
         channelFaultWindow: TimeInterval = 0,
@@ -107,7 +108,7 @@ extension XCTestCase {
             debounceSeconds: { channelFaultWindow },
             indicatorEnabled: { false },
         )
-        let permissions = PermissionsController(notifier: notifier)
+        let permissions = permissions ?? PermissionsController(notifier: notifier)
         permissions.handle(permissionHealth)
         let liveTranscription = liveTranscription ?? LiveTranscriptionCoordinator(
             captions: LiveCaptionsState(),
