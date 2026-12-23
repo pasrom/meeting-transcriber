@@ -11,6 +11,16 @@ View architecture, UI notes and how to test GUI behaviour at each layer.
 - `UpdateChecker` checks GitHub releases for newer versions, shows badge on menu bar icon.
 - **`SpeakerNamingView` keys the name fields and the expanded known-names rows by speaker label, never by row position (issue #700).** The name field is a plain SwiftUI `TextField`, which takes a fresh binding on every update. A binding captured by position goes stale when a surviving label moves to another sorted position: it writes the user's typing into another row and traps once `names` has fewer entries than that index (issue #702). **Which switch reproduces it was measured, and only one does:** switching between two still-pending jobs with the job picker (`NamingJobPicker`, a menu) keeps the fields, while *completing* the first job does not, because `speakerNamingPicker` is gated on `pendingSpeakerNamingJobs.count > 1` and dropping it changes the enclosing `VStack`'s structure, so SwiftUI rebuilds the form with fresh fields. A Re-run keeps the slot too. `SpeakerNamingFieldIdentityTests` hosts the view in a real `NSWindow` (ViewInspector cannot instantiate a reused field), locates each row by the seed value it shows, and proves the typed name reaches that row's binding by committing the edit (resigning first responder re-reads each field from its binding). `scripts/e2e-app.sh --naming-switch` drives the same switch in the shipped app. Both row-keyed values live in `SpeakerNamingRowState`, one `@Observable` object rather than two `@State` values, which is what lets `SpeakerNamingRowWritesTests` assert *which* row a chip tap or a "More…" press wrote to instead of only that the action ran.
 
+**Adding a setting.** A setting can be stored and shown correctly and still never be read, with every test green, so follow the value all the way:
+1. `AppSettings` (Core): the property, whose `didSet` writes the key, and its line in `init`. Read a flag with `defaults.bool(forKey:default:)`, never `object(forKey:) as? Bool` (issue #814: `UserDefaults+Bool.swift` says why).
+2. The code that obeys it, and the line that passes the value there. Decide what a change means while a recording or a job is running, and what an existing user gets on upgrade, and say both in the PR.
+3. The control in `Sources/App/Settings/`, with an `A11yID` constant.
+4. If a driver or the live tests should see it: `AppSettings+RPC.swift` and `RPCStateSnapshot.swift`, plus `docs/architecture/debug-rpc.md`.
+5. Tests: the control writes the setting back (ViewInspector), the value survives a new `AppSettings` on the same defaults, and the behaviour follows a value **other than the default**. Then set the line from step 2 to a constant and see a test go red.
+6. The Settings table in `docs/architecture-macos.md`, the area's doc, and `README.md` when users should know.
+
+`WatchDiscordTests` covers one toggle this way from the control to the detector.
+
 ## GUI Testing
 
 Rule: test each behavior at the cheapest layer that can falsify it.
