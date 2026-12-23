@@ -15,22 +15,25 @@ extension WatchLoop {
     /// with the file work on a detached task (called by `stopAndEnqueue`):
     /// moving the tracks into an output folder on another volume is a copy
     /// that takes as long as the mix did, and a quit's budget is a timer on
-    /// the main actor. A failure is reported, not thrown.
+    /// the main actor. Returns the files once the sidecar is committed. A
+    /// failure is reported, not thrown, and returns nil.
     func writeRecordOnlyOffMain(
         title: String,
         appName: String,
         recording: RecordingResult,
         trigger: RecordingSidecar.Trigger,
         participants: [String],
-    ) async {
+    ) async -> RecordOnlyOutput? {
         let write = makeRecordOnlyWrite(
             title: title, appName: appName, recording: recording, trigger: trigger, participants: participants,
         )
         do {
-            let kept = try await Task.detached(priority: .userInitiated) { try write.perform() }.value
-            reportStagingFilesKept(kept)
+            let result = try await Task.detached(priority: .userInitiated) { try write.perform() }.value
+            reportStagingFilesKept(result.stagingFilesKept)
+            return result.output
         } catch {
             reportRecordOnlyFailure(error)
+            return nil
         }
     }
 
@@ -85,6 +88,23 @@ extension WatchLoop {
     }
 }
 
+/// The files of a recording whose record-only write is committed, at their
+/// final place, in a folder without a link on the way.
+package struct RecordOnlyOutput: Equatable, Sendable {
+    package let mix: URL
+    /// Nil when the recording has no such track.
+    package let app: URL?
+    package let mic: URL?
+    package let sidecar: URL
+
+    package init(mix: URL, app: URL?, mic: URL?, sidecar: URL) {
+        self.mix = mix
+        self.app = app
+        self.mic = mic
+        self.sidecar = sidecar
+    }
+}
+
 /// One record-only write: the WAVs put into the destination and the sidecar
 /// written next to them. Pure I/O over values, so it runs on any thread.
 ///
@@ -123,8 +143,14 @@ package struct RecordOnlyWrite: Sendable {
 
     typealias SidecarWriter = @Sendable (RecordingSidecar, URL) throws -> Void
 
+    struct Result {
+        let output: RecordOnlyOutput
+        /// Sources that could not be removed after the commit.
+        let stagingFilesKept: [URL]
+    }
+
     @discardableResult
-    func perform() throws -> [URL] {
+    func perform() throws -> Result {
         let mixName = recording.mixPath.lastPathComponent
         let basename = RecordingFileSuffix.stripSuffix(from: mixName)?.stem
             ?? recording.mixPath.deletingPathExtension().lastPathComponent
@@ -138,8 +164,11 @@ package struct RecordOnlyWrite: Sendable {
         defer { if accessing { destination.scope.stopAccessingSecurityScopedResource() } }
 
         let fm = FileManager.default
-        let destDir = destination.writeDir
-        try fm.createDirectory(at: destDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: destination.writeDir, withIntermediateDirectories: true)
+        // Now and not at the finished files, which somebody can have replaced
+        // by a link until then: a copy of them may go to a program that may
+        // read less than the app.
+        let destDir = destination.writeDir.resolvingEveryLink() ?? destination.writeDir
         Self.removeStaleTemporaryCopies(
             in: destDir, changedBefore: Date().addingTimeInterval(-Self.staleTemporaryCopyAge),
         )
@@ -153,6 +182,13 @@ package struct RecordOnlyWrite: Sendable {
         let stem = try Self.freeStem(basename, for: suffixes, in: destDir)
         let finalNames = suffixes.map { stem + $0 }
         let sidecarURL = destDir.appendingPathComponent(stem + RecordingSidecar.filenameSuffix)
+        func finalURL(of source: URL) -> URL {
+            destDir.appendingPathComponent(stem + Self.suffix(of: source.lastPathComponent, after: basename))
+        }
+        let output = RecordOnlyOutput(
+            mix: finalURL(of: recording.mixPath), app: recording.appPath.map(finalURL),
+            mic: recording.micPath.map(finalURL), sidecar: sidecarURL,
+        )
         // Until the sidecar commits, a failure takes back the files this call
         // moved into place: no sidecar will describe them, and the sources
         // stay for the next launch, which would write the recording again
@@ -169,9 +205,9 @@ package struct RecordOnlyWrite: Sendable {
                 participants: participants,
                 micDelaySeconds: recording.micDelay,
                 trigger: trigger,
-                mixFilename: finalNames[0],
-                appFilename: recording.appPath.map { stem + Self.suffix(of: $0.lastPathComponent, after: basename) },
-                micFilename: recording.micPath.map { stem + Self.suffix(of: $0.lastPathComponent, after: basename) },
+                mixFilename: output.mix.lastPathComponent,
+                appFilename: output.app?.lastPathComponent,
+                micFilename: output.mic?.lastPathComponent,
                 micMuteIntervals: recording.micMuteIntervals,
             )
             try commitSidecar(sidecar, at: sidecarURL)
@@ -183,7 +219,7 @@ package struct RecordOnlyWrite: Sendable {
         }
         let notRemoved = Self.removeSources(sources)
         logger.info("Record-only: wrote sidecar + WAVs to \(destDir.path) for \(title, privacy: .private)")
-        return notRemoved
+        return Result(output: output, stagingFilesKept: notRemoved)
     }
 
     /// What follows the stem in a recording file's name (`_mix.wav`, ...).

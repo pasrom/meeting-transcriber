@@ -58,6 +58,63 @@ final class RecordOnlyWriteTests: XCTestCase {
             .sorted()
     }
 
+    /// The names the write chose, also where an earlier recording took the stem.
+    func testItNamesTheFilesItCommitted() throws {
+        let fixture = try makeFixture()
+        let first = try makeWrite(fixture, transfer: RecordOnlyWrite.linkOrCopy).perform().output
+        let again = try makeFixture()
+        let second = try RecordOnlyWrite(
+            title: "Standup", appName: "Teams", recording: again.recording, trigger: .manual,
+            participants: [], destination: .unscoped(fixture.output), transfer: RecordOnlyWrite.linkOrCopy,
+        ).perform().output
+
+        XCTAssertNotEqual(first.mix, second.mix)
+        for output in [first, second] {
+            let files = [output.mix, output.app, output.mic, output.sidecar].compactMap(\.self)
+            XCTAssertEqual(files.count, 4)
+            for file in files {
+                XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), file.lastPathComponent)
+            }
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let sidecar = try decoder.decode(RecordingSidecar.self, from: Data(contentsOf: output.sidecar))
+            XCTAssertEqual(
+                [sidecar.files.mix, sidecar.files.app, sidecar.files.mic],
+                [output.mix, output.app, output.mic].map { $0?.lastPathComponent },
+            )
+        }
+    }
+
+    /// Before the files are there, so that nobody has to resolve them later.
+    func testItNamesTheFilesWithoutALinkOnTheWay() throws {
+        let fixture = try makeFixture()
+        let link = fixture.staging.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: fixture.output)
+        let output = try RecordOnlyWrite(
+            title: "Standup", appName: "Teams", recording: fixture.recording, trigger: .manual,
+            participants: [], destination: .unscoped(link), transfer: RecordOnlyWrite.linkOrCopy,
+        ).perform().output
+
+        for file in [output.mix, output.app, output.mic, output.sidecar].compactMap(\.self) {
+            XCTAssertEqual(file.deletingLastPathComponent().path, physicalPath(fixture.output.path))
+        }
+    }
+
+    func testATrackThatWasNotRecordedIsNotNamed() throws {
+        let fixture = try makeFixture()
+        let recording = RecordingResult(
+            mixPath: fixture.recording.mixPath, appPath: nil, micPath: fixture.recording.micPath, micDelay: 0,
+            recordingStartDate: Date(), recordingStopDate: Date(),
+        )
+        let output = try RecordOnlyWrite(
+            title: "Standup", appName: "Teams", recording: recording, trigger: .manual,
+            participants: [], destination: .unscoped(fixture.output), transfer: RecordOnlyWrite.linkOrCopy,
+        ).perform().output
+
+        XCTAssertNil(output.app)
+        XCTAssertNotNil(output.mic)
+    }
+
     /// The copy of the app track stops half-way, as a copy the exit cuts off
     /// does.
     func testAWriteCutOffPartWayLeavesNoFileUnderAFinalNameAndTheRecordingInStaging() throws {
@@ -283,7 +340,7 @@ final class RecordOnlyWriteTests: XCTestCase {
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fixture.staging.path)
         }
 
-        let left = try makeWrite(fixture) { try FileManager.default.copyItem(at: $0, to: $1) }.perform()
+        let left = try makeWrite(fixture) { try FileManager.default.copyItem(at: $0, to: $1) }.perform().stagingFilesKept
 
         XCTAssertEqual(left.count, 3, "a source left in staging was not reported")
         XCTAssertTrue(try finalNames(in: fixture.output).contains("20260311_140000_meta.json"))
