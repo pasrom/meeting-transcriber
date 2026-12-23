@@ -16,7 +16,7 @@ extension MicCaptureHandler {
     /// host time is invalid. The `TimelineAnchor` self-anchors on the first
     /// buffer and bridges restart gaps (it is never reset), so steady-state
     /// capture inserts nothing and only a real gap produces silence.
-    func fillTimelineGap(before when: AVAudioTime, outputFrames: Int) {
+    func fillTimelineGap(before when: AVAudioTime, outputFrames: Int, capturedAt start: Double) {
         let hostTicks = when.isHostTimeValid ? when.hostTime : startSeams.hostTicks()
         let hostSeconds = machTicksToSeconds(hostTicks)
         let silence = timelineAnchor.silenceFramesBefore(
@@ -25,7 +25,13 @@ extension MicCaptureHandler {
         )
         guard silence > 0, let outputFile else { return }
         recordPadding(frames: silence, atTrackSeconds: Double(outputFile.length) / speechSampleRate)
-        Self.writeSilence(frames: silence, to: outputFile)
+        let written = Self.writeSilence(frames: silence, to: outputFile)
+        muteSchedule.withLock { mute in
+            _ = mute.advance(
+                from: start - Double(written) / speechSampleRate, frames: written, rate: speechSampleRate,
+            )
+        }
+        noteWrittenTrackLength()
     }
 
     /// Set the anchor up for a restart: `reviving`, the first buffer bridges
@@ -78,14 +84,15 @@ extension MicCaptureHandler {
     /// that is still in its write is waited for.
     func writePendingTimelineBridge(generation: Int) {
         let target = machTicksToSeconds(startSeams.hostTicks())
-        let startsAt = muteTimeline.withLock { $0.position }
+        let startsAt = muteSchedule.withLock { $0.timeline.position }
         var total = 0
         while true {
             let chunk: (owed: Int, written: Int)? = bridgeGate.lock.withLock {
                 guard arbiter.withLock({ $0.phase == .attemptInFlight(generation: generation) }),
                       let outputFile else { return nil }
+                let pending = timelineAnchor.pendingBridge(toHostSeconds: target)
                 let owed = min(
-                    timelineAnchor.pendingBridge(toHostSeconds: target),
+                    pending,
                     max(Int(outputFile.processingFormat.sampleRate), 1),
                 )
                 guard owed > 0 else { return nil }
@@ -95,6 +102,11 @@ extension MicCaptureHandler {
                 guard !bridgeGate.isAbandoned else { return nil }
                 let written = Self.writeSilence(frames: owed, to: outputFile, logged: false)
                 timelineAnchor.noteBridgeWritten(frames: written)
+                muteSchedule.withLock { mute in
+                    _ = mute.advance(
+                        from: target - Double(pending) / speechSampleRate, frames: written, rate: speechSampleRate,
+                    )
+                }
                 bridgeGate.noteBridged(frames: written, startingAt: startsAt)
                 noteWrittenTrackLength()
                 return (owed, written)

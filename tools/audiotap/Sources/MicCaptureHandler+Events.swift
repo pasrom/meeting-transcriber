@@ -13,7 +13,7 @@ extension MicCaptureHandler {
 
     /// Record `detail` at the track's current position.
     func recordEvent(_ detail: CaptureEventDetail) {
-        recordEvent(detail, atTrackSeconds: muteTimeline.withLock { $0.position })
+        recordEvent(detail, atTrackSeconds: muteSchedule.withLock { $0.timeline.position })
     }
 
     func recordEvent(_ detail: CaptureEventDetail, atTrackSeconds trackSeconds: Double) {
@@ -27,7 +27,7 @@ extension MicCaptureHandler {
     func recordDefaultInputChange() {
         eventLog.recordDeviceChange(
             .mic, readingUID: inputListenerRegistrar.readDefaultInputUID,
-            trackSeconds: muteTimeline.withLock { $0.position },
+            trackSeconds: muteSchedule.withLock { $0.timeline.position },
         )
     }
 
