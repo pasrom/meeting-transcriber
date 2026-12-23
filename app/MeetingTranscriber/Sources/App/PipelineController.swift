@@ -1,4 +1,5 @@
 import Audio
+import Automation
 import Core
 
 // swiftlint:disable file_length
@@ -59,6 +60,11 @@ final class PipelineController {
     /// "Export Combined Recording"; here so an export outlives the Settings
     /// window it was started from.
     let combinedRecordingExport: CombinedRecordingExport
+    #if !APPSTORE
+        /// Starts the user's hooks. One for the app's life, so that what waits
+        /// and what failed survives a rebuild of the queue.
+        let hooks: HookDispatcher
+    #endif
     /// The launch probe and the run after it (`startRecordingCompaction`),
     /// kept so a caller that needs that run over can wait for it, as the
     /// queue keeps `lastRecordingRelocation`. It opens and closes the output
@@ -107,6 +113,12 @@ final class PipelineController {
         /// environment's folders. A test passes one wired to mocks, so the
         /// controller never holds a queue the test did not choose.
         var initialQueue: PipelineQueue?
+        #if !APPSTORE
+            /// How a hook is run; a test passes programs that never start one.
+            var runHook = HookDispatcher.runProgram
+            /// At launch, off the main actor, with the user's temporary folder.
+            var removeAbandonedHookFolders: @Sendable (URL) -> Void = HookRunner.removeAbandonedFolders(in:)
+        #endif
     }
 
     @ObservationIgnored let queueEnvironment: QueueEnvironment
@@ -165,6 +177,9 @@ final class PipelineController {
             ?? PipelineQueue(
                 logDir: queueEnvironment.logDir, stagingDir: queueEnvironment.stagingDir,
             )
+        #if !APPSTORE
+            hooks = Self.makeHooks(settings: settings, notifier: notifier, run: queueEnvironment.runHook)
+        #endif
         recordingRetention = Self.makeRecordingRetention(
             logDir: queueEnvironment.logDir, settings: settings, notifier: notifier,
         )
@@ -180,6 +195,10 @@ final class PipelineController {
         observeOutputFolder()
         startRecordingRetention()
         compactionLaunch = startRecordingCompaction()
+        #if !APPSTORE
+            let removeAbandonedHookFolders = queueEnvironment.removeAbandonedHookFolders
+            Task.detached(priority: .utility) { removeAbandonedHookFolders(FileManager.default.temporaryDirectory) }
+        #endif
     }
 
     // MARK: - Queue lifecycle
@@ -442,6 +461,10 @@ final class PipelineController {
 
     func configureCallbacks(on target: PipelineQueue? = nil) {
         let queue = target ?? queue
+        #if !APPSTORE
+            queue.onNotesFinished = { [hooks] in hooks.send(HookPayload($0)) }
+            queue.wantsFinishedNotes = { [hooks] in hooks.hasSubscriber(for: .notesFinished) }
+        #endif
         queue.onNotionExportFinished = { [notifier] in notifier.notifyNotionExport(job: $0, failureReason: $1) }
         queue.onJobStateChange = { [notifier, settings] job, _, newState in
             switch newState {

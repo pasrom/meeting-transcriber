@@ -9,6 +9,7 @@ Both come from the same sources, split by the compile-time flag `APPSTORE` (`-Xs
 | **Claude CLI** | Yes (`Process` subprocess) | No (the sandbox forbids `Process`) |
 | **OpenAI-compatible API** | Yes | Yes (the only LLM option) |
 | **Debug RPC server and `/v1` API** | Yes (off by default; Settings toggle or environment variable) | No (`#if !APPSTORE`) |
+| **Hooks** | Yes, started without the app's permissions through the private `responsibility_spawnattrs_setdisclaim` (`dlsym`) | No (`#if !APPSTORE`): the sandbox can start a script of the user, but gives no way to stop it or to set its environment and folder |
 | **Safari call audio** | Yes (`ProcessResponsibility` via `dlsym`) | No (private symbol unavailable; bundle-derived PIDs only) |
 | **Safari meeting detection** | Yes (WebKit GPU process attributed to Safari via `ProcessResponsibility`) | No (Safari patterns compiled out of `MicInputDetector.patterns(watching:)`; same private symbol) |
 | **Accessibility (Teams names)** | Optional, prompted at watch start | Not applicable: never prompted or reported, no Settings row, no roster read (`PermissionHealthCheck.accessibilityApplies`) |

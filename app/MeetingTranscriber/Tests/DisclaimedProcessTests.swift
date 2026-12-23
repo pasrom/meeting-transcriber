@@ -24,8 +24,8 @@
 
         // MARK: - Responsibility
 
-        /// Next to a plain start of the same program, which shows that the
-        /// query tells the two apart.
+        /// With the closure the app uses, and next to a plain start of the same
+        /// program, which shows that the query tells the two apart.
         func testAHookIsResponsibleForItselfAndAPlainChildIsNot() async throws {
             let plain = try makeHeldFake(in: dir, name: "plain")
             let process = Process()
@@ -38,8 +38,7 @@
             XCTAssertEqual(ProcessResponsibility.responsiblePID(of: process.processIdentifier), own)
 
             let held = try makeHeldFake(in: dir, name: "held")
-            let folder = try XCTUnwrap(dir)
-            let run = Task { await HookRunner(timeout: HeldFake.noLimit, temporaryFolder: folder).run(held.path, input: Data()) }
+            let run = Task { await HookDispatcher.runProgram(held.path, Data(), []) }
             defer { run.cancel() }
             try await waitForStart(of: held)
             let hook = try XCTUnwrap(readPID(held.pidFile))
