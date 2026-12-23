@@ -108,16 +108,34 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
         XCTAssertEqual(notifier.calls.map(\.body), ["Permission problem: Microphone permission denied"])
     }
 
-    /// The gate refuses it for a microphone denied earlier, so also for one
-    /// denied just now.
-    func testAnAppRecordingIsRefusedLikeWithAMicrophoneDeniedEarlier() async throws {
+    /// The meeting is worth having without the microphone, so a refusal never
+    /// stops it, whether it came just now or long ago, and is told each time.
+    func testAnAppRecordingGoesOnWithoutARefusedMicrophoneAndSaysSoEachTime() async throws {
         let controller = makeController()
-        for _ in 1 ... 2 {
+        for refusal in ["fresh", "known"] {
+            let before = titles.count
             let start = controller.beginManualRecording(.app(pid: getpid(), appName: "Chrome", title: "Standup"))
             let result = try await XCTUnwrap(start).value
-            XCTAssertEqual(result, .permissionRefused)
+
+            XCTAssertEqual(result, .started, refusal)
+            XCTAssertEqual(recorder.capturedSource, .appOnly(pid: getpid()), refusal)
+            XCTAssertEqual(Array(titles.dropFirst(before)), ["Recording Without Microphone"], refusal)
+            let body = try XCTUnwrap(notifier.calls.last { $0.title == "Recording Without Microphone" }?.body)
+            XCTAssertTrue(body.contains("Standup") && body.contains("Your side is not recorded"), body)
+            await controller.stopManualRecording()
         }
-        XCTAssertFalse(recorder.startCalled)
+    }
+
+    /// Started from the app picker with watching on, which ends the watching
+    /// first. The API cannot start an app recording.
+    func testAnAppRecordingFromWatchingSaysSoOnce() async throws {
+        let controller = makeController()
+        controller.toggleWatching(userInitiated: false)
+        await waitFor(controller.isWatching)
+        let before = titles.count
+        let start = controller.beginManualRecording(.app(pid: getpid(), appName: "Chrome", title: "Standup"))
+        _ = try await XCTUnwrap(start).value
+        XCTAssertEqual(Array(titles.dropFirst(before)), ["Recording Without Microphone"])
     }
 
     func testARecordingThatWantsNoMicrophoneHasNothingToReport() async throws {
