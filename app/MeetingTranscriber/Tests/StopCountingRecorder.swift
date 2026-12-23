@@ -32,7 +32,7 @@ final class StopCountingRecorder: RecordingProvider {
     private func result() -> RecordingResult {
         RecordingResult(
             mixPath: URL(fileURLWithPath: "/tmp/stop_counting_mix.wav"), appPath: nil, micPath: nil,
-            micDelay: 0, recordingStartDate: Date(),
+            micDelay: 0, recordingStartDate: Date(), recordingStopDate: Date(),
         )
     }
 }
@@ -91,7 +91,7 @@ final class SlowMixRecorder: RecordingProvider {
         if let stopError { throw stopError }
         return RecordingResult(
             mixPath: URL(fileURLWithPath: "/tmp/slow_mix.wav"), appPath: nil, micPath: nil,
-            micDelay: 0, recordingStartDate: Date(),
+            micDelay: 0, recordingStartDate: Date(), recordingStopDate: Date(),
         )
     }
 }

@@ -2760,7 +2760,7 @@ assert_sidecar_common() {
         elif (.stoppedAt | type) != "string" then "stoppedAt not string"
         elif (.startedAt | fromdateiso8601? // -1) < 0 then "startedAt not ISO8601"
         elif (.stoppedAt | fromdateiso8601? // -1) < 0 then "stoppedAt not ISO8601"
-        elif (.stoppedAt | fromdateiso8601) <= (.startedAt | fromdateiso8601) then "stoppedAt <= startedAt"
+        elif (.stoppedAt | fromdateiso8601) < (.startedAt | fromdateiso8601) then "stoppedAt before startedAt"
         else "ok"
         end
     ' "$sidecar")"

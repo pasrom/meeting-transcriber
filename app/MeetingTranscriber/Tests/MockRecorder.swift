@@ -119,6 +119,10 @@ class MockRecorder: RecordingProvider {
     /// specific meeting-start time (e.g. filename-anchoring tests).
     var recordingStartDate: Date?
 
+    /// Overrides the `recordingStopDate` `stop()` reports. `nil` (default)
+    /// yields `Date()` at stop time, matching a real recorder.
+    var recordingStopDate: Date?
+
     /// What `stop()` reports as the mic offset and the mute times.
     var micDelay: TimeInterval = 0
     var micMuteIntervals: [MicMuteInterval] = []
@@ -145,6 +149,7 @@ class MockRecorder: RecordingProvider {
             micPath: micPath,
             micDelay: micDelay,
             recordingStartDate: recordingStartDate ?? Date(),
+            recordingStopDate: recordingStopDate ?? Date(),
             micMuteIntervals: micMuteIntervals,
         )
     }

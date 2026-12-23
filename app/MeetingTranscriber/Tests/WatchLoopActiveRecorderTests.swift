@@ -34,6 +34,7 @@ private final class CapturingRecorder: RecordingProvider {
             micPath: nil,
             micDelay: 0,
             recordingStartDate: Date(),
+            recordingStopDate: Date(),
         )
     }
 }
