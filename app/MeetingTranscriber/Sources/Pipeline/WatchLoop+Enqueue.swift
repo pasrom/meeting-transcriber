@@ -31,7 +31,7 @@ extension WatchLoop {
             recording = try await recorder.stopOffMain()
         }
         if recordOnly() {
-            await writeRecordOnlyOffMain(
+            _ = await writeRecordOnlyOffMain(
                 title: title.text, appName: appName, recording: recording, trigger: trigger, participants: participants,
             )
         } else {
