@@ -63,6 +63,10 @@ final class WatchingController {
     /// exists.
     var manualStartTask: Task<ManualRecordingStartResult, Never>?
 
+    /// Set by a manual start that ended meeting watching, to what the user had
+    /// answered to its browser prompts; see `restoreWatching(after:)`.
+    var watchingToRestore: BrowserConsentPolicy?
+
     /// Set by `finishForQuit`: a start parked on a permission prompt gives up.
     var isQuitting = false
 
@@ -255,10 +259,8 @@ final class WatchingController {
                 syncEngines?()
                 pipeline.rebuild()
 
-                let detector = makeDetector()
-
                 let loop = WatchLoop(
-                    detector: detector,
+                    detector: makeDetector(),
                     recorderFactory: makeRecorderFactory(),
                     pipelineQueue: pipeline.queue,
                     pollInterval: settings.pollInterval,
@@ -274,6 +276,7 @@ final class WatchingController {
                         .production(parent: pipeline.outputDirectory.resolve())
                     },
                     notifier: notifier,
+                    consentPolicy: takeConsentPolicyToRestore(),
                     denyListStore: ConsentDenyListStore(settings: settings),
                     unfinishedWork: unfinishedRecordingWork,
                 )
@@ -374,7 +377,7 @@ final class WatchingController {
     /// sit unanswered behind other windows for as long as nobody looks. Awaiting
     /// its value directly would hold an HTTP handler and its connection open for
     /// exactly that long — the leak `joinStart` above exists to prevent. The task
-    /// clears `manualStartTask` in its own `defer`, so polling that is polling
+    /// clears `manualStartTask` once it has its result, so polling that is polling
     /// its completion, and giving up here does not cancel a start the user may
     /// still be about to answer.
     func joinManualStart() async -> Bool {
@@ -466,9 +469,14 @@ final class WatchingController {
         // The picker disables Start for the same reason, but it cannot be the
         // enforcement: a recording can begin between opening it and pressing.
         guard watchLoop?.isManualRecording != true else { return nil }
+        // A watch start still waiting for the microphone's answer gives way to
+        // this one, so it is ended by it just like a running loop.
+        watchingToRestore = startTask == nil ? nil : watchingToRestore ?? BrowserConsentPolicy()
         let task = Task { @MainActor in
-            defer { manualStartTask = nil }
-            return await performManualRecording(request)
+            let result = await performManualRecording(request)
+            manualStartTask = nil
+            await restoreWatching(after: result)
+            return result
         }
         // Assigned after construction, not inline: the body is `@MainActor` and
         // so is this, so it cannot run before we return, and the field is set
@@ -503,6 +511,8 @@ final class WatchingController {
                 )
                 return .blockedByActiveRecording
             }
+            // Read before the stop, which answers an open prompt with no.
+            watchingToRestore = loop.consentPolicy
             loop.stop()
             watchLoop = nil
         }

@@ -221,6 +221,26 @@ final class WatchingControllerManualRecordingTests: XCTestCase {
         XCTAssertFalse(existingLoop.isActive, "the loop being taken over from must be stopped")
     }
 
+    /// The app picker's start, failing for a reason other than a permission:
+    /// the recorder does not open. Watching was on, so it is on again.
+    func testAFailedAppPickerStartPutsWatchingBack() async {
+        let notifier = RecordingNotifier()
+        let controller = makeWatchingController(
+            // swiftlint:disable:next trailing_closure
+            logDir: tmpDir, notifier: notifier, makeRecorder: { ThrowingRecorder() },
+        )
+        addTeardownBlock { await controller.watchLoop?.stop() }
+        await controller.startWatching()
+        XCTAssertTrue(controller.isWatching, "precondition")
+
+        controller.startManualRecording(pid: getpid(), appName: "Chrome", title: "Standup")
+        XCTAssertTrue(controller.isManualRecording, "precondition: the start is under way")
+        await waitFor(!controller.isManualRecording && controller.isWatching)
+
+        XCTAssertTrue(controller.isWatching)
+        XCTAssertEqual(notifier.calls.map(\.title), ["Error"])
+    }
+
     /// The app-picker half of the #624 ownership rule, which the two guards in
     /// `beginManualRecording` do not cover: an auto-detected meeting sets no
     /// `manualRecordingInfo`, so `isManualRecording` reads false and a picker

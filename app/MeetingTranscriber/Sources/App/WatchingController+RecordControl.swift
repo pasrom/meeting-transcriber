@@ -1,4 +1,5 @@
 import Audio
+import Detection
 import Foundation
 import Pipeline
 
@@ -74,8 +75,6 @@ extension WatchingController {
         if isRecordingMicrophoneOnly { return .unchanged }
         if isRecordingOtherThanMicrophone { return .blocked }
         if settings.noMic { return .refused }
-        // Read before the start, because the start is what takes the loop away.
-        let wasWatching = isWatching
         // nil means an ownership guard refused between the check above and here.
         guard let start = beginManualRecording(.microphone) else { return .blocked }
         // Bound the start we just launched, not only the ones we found running.
@@ -88,21 +87,37 @@ extension WatchingController {
         // started, and was then deliberately ended, into "did not settle".
         case .started: return .changed
         case .blockedByActiveRecording: return .blocked
-        case .permissionRefused: await rearmWatching(wasWatching); return .refused
-        case .failed: await rearmWatching(wasWatching); return .failed
+        case .permissionRefused: return .refused
+        case .failed: return .failed
         }
     }
 
-    /// Put meeting watching back after a start that captured nothing.
+    /// Put meeting watching back after a manual start that captured nothing,
+    /// whoever asked for it.
     ///
-    /// A manual start stops an active auto loop before it knows whether it can
-    /// record, so a refusal leaves detection off. That is survivable in the menu
-    /// bar, where the icon shows it. Over the API it is not: the answer says
-    /// "nothing changed, fix a setting and retry" while the machine has quietly
-    /// stopped watching for meetings, and nothing re-arms it until relaunch.
-    private func rearmWatching(_ wasWatching: Bool) async {
-        guard wasWatching, !isWatching else { return }
+    /// The start stops an active auto loop before it knows whether it can
+    /// record. Left at that, one refused recording switches meeting detection
+    /// off until somebody notices, and the refusal does not mention it. The
+    /// microphone's answer is known by now, so this start reports it no second
+    /// time, and a browser meeting the user has just declined is not asked about
+    /// again.
+    ///
+    /// Called once `manualStartTask` is cleared, since a watch start gives way
+    /// to a manual one, and with no suspension in between, so nothing else can
+    /// start first.
+    func restoreWatching(after result: ManualRecordingStartResult) async {
+        guard result != .started, watchingToRestore != nil, !isQuitting else {
+            watchingToRestore = nil
+            return
+        }
         await startWatching()
+    }
+
+    /// What a new watch loop starts out knowing about browser prompts: the
+    /// answers of the loop it replaces after a refused recording, once.
+    func takeConsentPolicyToRestore() -> BrowserConsentPolicy {
+        defer { watchingToRestore = nil }
+        return watchingToRestore ?? BrowserConsentPolicy()
     }
 
     /// Idempotent stop, and only of a microphone recording.
