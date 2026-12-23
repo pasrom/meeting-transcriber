@@ -71,7 +71,7 @@ final class AudioCaptureSessionStartOrderTests: XCTestCase {
         private let outputURL: URL
         /// Whether the handler's WAV was already on disk when `installTap` ran.
         private(set) var fileExistedAtInstallTap = false
-        let notificationObject: AnyObject = NSObject()
+        var onConfigurationChange: (@Sendable () -> Void)?
         // 48 kHz mono, what a headset reports before the call profile takes it
         // down. Force-unwrapped because a standard format at a valid rate cannot
         // fail, and a fake that cannot be built is a broken test either way.

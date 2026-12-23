@@ -86,7 +86,7 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         XCTAssertEqual(late.starts, 0, "the engine that missed its deadline must never open the input")
         XCTAssertEqual(late.teardowns, 1, "and is released")
         XCTAssertEqual(factory.sessions[1].starts, 1)
-        XCTAssertNotNil(handler.configChangeObserver, "a recovered capture is watched like any other")
+        XCTAssertNotNil(handler.session.onConfigurationChange, "a recovered capture is watched like any other")
         XCTAssertEqual(gaveUp, 0, "a recovered microphone was never lost")
         handler.stop()
     }

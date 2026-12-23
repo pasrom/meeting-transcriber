@@ -15,7 +15,7 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 ///
 /// Public API (`start`/`stop`/`currentLevelDBFS`) is called from the main actor.
 ///
-/// Mutable state is split by owner. `session`, `configChangeObserver` and the
+/// Mutable state is split by owner. `session` and the
 /// retry counter are confined to the main queue: a restart attempt runs on
 /// `restartQueue`, builds a candidate session from locals, and publishes nothing
 /// until the main queue adopts it with the arbiter's approval, so a stop and an
@@ -153,7 +153,6 @@ public class MicCaptureHandler: @unchecked Sendable {
         session.followsSystemDefaultInput
     }
 
-    var configChangeObserver: (any NSObjectProtocol)?
     var selectedDeviceUID: String?
     /// Wall-clock anchoring so a device-restart gap becomes silence in the WAV
     /// instead of an under-run (issue #379 follow-up — see `+Timeline`).
@@ -464,16 +463,9 @@ public class MicCaptureHandler: @unchecked Sendable {
         }
     }
 
-    /// Listen for AVAudioEngine configuration changes (format changes on current device).
+    /// Listen for changes of the running session's own device or format.
     func installConfigChangeObserver() {
-        guard configChangeObserver == nil else { return }
-        configChangeObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange,
-            object: session.notificationObject,
-            queue: .main,
-        ) { [weak self] _ in
-            self?.handleEngineConfigChange()
-        }
+        session.onConfigurationChange = { [weak self] in self?.handleEngineConfigChange() }
         logger.info("Mic: listening for engine configuration changes")
     }
 
@@ -489,10 +481,7 @@ public class MicCaptureHandler: @unchecked Sendable {
             inputListenerRegistrar.remove(listener)
             deviceChangeListener = nil
         }
-        if let observer = configChangeObserver {
-            NotificationCenter.default.removeObserver(observer)
-            configChangeObserver = nil
-        }
+        removeConfigChangeObserver()
         // Tap removal, stop/reset and the retain-grace that keeps in-flight
         // AVFoundation listener blocks firing against a live object all live in
         // the session now, including the "no tap was installed" guard that keeps

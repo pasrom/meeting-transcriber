@@ -19,7 +19,7 @@ import XCTest
 final class MicOutputFileHandoffTests: XCTestCase {
     private final class Fake: MicEngineSessionProviding {
         let followsSystemDefaultInput = false
-        let notificationObject: AnyObject = NSObject()
+        var onConfigurationChange: (@Sendable () -> Void)?
         // swiftlint:disable:next force_unwrapping
         private let fmt = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
         var tapBlock: AVAudioNodeTapBlock?

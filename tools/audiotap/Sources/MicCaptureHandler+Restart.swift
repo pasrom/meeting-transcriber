@@ -289,9 +289,7 @@ extension MicCaptureHandler {
     }
 
     func removeConfigChangeObserver() {
-        guard let observer = configChangeObserver else { return }
-        NotificationCenter.default.removeObserver(observer)
-        configChangeObserver = nil
+        session.onConfigurationChange = nil
     }
 
     /// Re-attempt a restart that came back with an error, bounded by the retry
