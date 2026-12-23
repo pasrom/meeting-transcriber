@@ -24,11 +24,15 @@ cd meeting-transcriber
 ./scripts/run_app.sh
 ```
 
-Run the tests to verify everything works:
+`run_app.sh` builds and opens a dev copy with its own bundle identifier, so macOS
+asks for its permissions separately. It keeps its recordings, queue and speaker
+profiles in the same folder as an installed release
+(`~/Library/Application Support/MeetingTranscriber`), so quit the installed app
+first. Without a code-signing certificate in your keychain it still runs, but macOS
+forgets the permissions at the next rebuild.
 
-```bash
-cd app/MeetingTranscriber && swift test
-```
+To check that everything works, run the tests as [Running the tests](#running-the-tests)
+describes. A plain `swift test` is not safe on a Mac that has the app installed.
 
 ## Development workflow
 
@@ -110,11 +114,49 @@ that does not hold needs no mention. List the reviewing model in the PR as
 
 ### Tests
 
-All new features and bug fixes must include tests. Run the full test suite before submitting:
+#### Running the tests
+
+The tests find the app's data folder and the speech models through your home folder.
+Always give them a scratch home with `CFFIXED_USER_HOME`; without it they write into the
+real data of an installed app. Put the variable in front of each command as shown, and do
+not `export` it: the dev app started from the same shell would inherit it.
+
+Once, to download the speech models the suite loads (about 1.2 GB) before several
+processes ask for the same files:
 
 ```bash
-cd app/MeetingTranscriber && swift test
+mkdir -p "$HOME/Library/Caches/MeetingTranscriber-tests"
+cd app/MeetingTranscriber
+CFFIXED_USER_HOME="$HOME/Library/Caches/MeetingTranscriber-tests" \
+  ../../scripts/ci/prewarm-models.sh --skip 'ModelPreloadTests/testPreloadWhisperKitDefault'
 ```
+
+The tests of one class, while you work (from `app/MeetingTranscriber`; `BadgeKindComputeTests` is an example):
+
+```bash
+CFFIXED_USER_HOME="$HOME/Library/Caches/MeetingTranscriber-tests" swift test --filter BadgeKindComputeTests
+```
+
+The full suite, the way CI runs it, before you open a pull request:
+
+```bash
+swift build --build-tests
+CFFIXED_USER_HOME="$HOME/Library/Caches/MeetingTranscriber-tests" \
+  ../../scripts/ci/test-shards.sh run --shards 3 --skip ModelPreloadTests
+```
+
+`test-shards.sh` refuses to run on your real home folder; `swift test` cannot, so there
+the variable is all that protects your data. Two groups of tests skip, rather than fail,
+when something is missing: the echo-cancellation tests without
+`MEETINGTRANSCRIBER_LOCALVQE_MODEL` (set it to the path `./scripts/fetch-localvqe-model.sh`
+prints), and some import tests without `ffmpeg`. CI has both.
+
+If you change `tools/audiotap` or `tools/mt-cli`, run `swift test --parallel` in that folder too; they
+are packages of their own.
+
+#### What a test has to show
+
+All new features and bug fixes must include tests.
 
 A test counts when it fails without your change. For a fix to existing code,
 revert the fix and confirm a test goes red. When the change adds something new
@@ -124,8 +166,7 @@ one line that carries the change into the running app (the argument that passes
 a new setting on, the allowlist entry, the condition that gates the new path),
 replace it with a constant that still compiles, and confirm a test goes red; a
 build error does not count. Running only the tests that cover it is enough
-(`swift test --filter <TestClass>`); run the full suite once, with the line
-restored. Name that line and the test in the PR template. A change with no
+(`--filter`, above); run the full suite once, with the line restored. Name that line and the test in the PR template. A change with no
 behaviour to test (docs, CI, a pure refactor or move) writes "n/a" there.
 
 - A test that proves a setting is honoured uses a value other than the default:
