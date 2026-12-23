@@ -407,6 +407,23 @@ Request body:
 { "mapping": { "Speaker 1": "Alice", "Speaker 2": "Bob" } }
 ```
 
+Confirming also stores the voices in the speaker DB, as Confirm in the app's
+naming window does, so later recordings recognize them: a new name adds a voice,
+a known name refines the stored one. Which voices are stored:
+
+- Every label that ends up with a name other than the label itself. A label left
+  out of `mapping`, or mapped to an empty string, keeps its `suggested` name, and
+  that counts as confirmed, whether the name came from a voice match or from the
+  participant list. To store nothing for a speaker, map the label to
+  itself; the transcript then shows the label.
+- Not the microphone track's voices when the app found the far end's sound in the
+  microphone (loudspeaker echo), except speakers who talked mostly while the
+  app track was silent. If only one of the two tracks could be diarized on such a
+  recording, no voice is stored. The transcript gets the names either way.
+
+A job awaits naming only after diarization found voices; without diarization
+there is nothing to confirm (`409`) or store.
+
 Responses:
 
 - `200 OK` on success.
@@ -1294,13 +1311,13 @@ side.
   the permissions once interactively before relying on remote control. Check
   `permissionsHealthy` in the response to detect the state where the app cannot
   actually record.
-- **Speaker DB is read-only on the headless path.** The blocking
-  `POST /v1/transcribe` path recognizes already-enrolled voices but does not
-  enroll new speakers or write recognition stats. (The interactive
-  `POST /v1/jobs/<id>/naming` and `.../naming/skip` endpoints do log recognition
-  stats, but no endpoint here enrolls new voices.) A long-running fleet does not
-  improve its own speaker DB through this API. An opt-in auto-enroll mode is a
-  possible follow-up.
+- **Only a confirm stores voices.** `POST /v1/transcribe` and
+  `POST /v1/jobs/<id>/naming/skip` recognize voices already in the speaker DB
+  but add none and change none, so a fleet that uses only those does not improve
+  its own speaker DB. `POST /v1/jobs/<id>/naming` stores the confirmed voices;
+  [its section](#post-v1jobsidnaming) says which. All three write recognition
+  stats. An opt-in auto-enroll mode for the blocking path is a possible
+  follow-up.
 - **Polling only.** There is no push/webhook/SSE callback in v1; clients poll
   `GET /v1/jobs` for discovery, `GET /v1/jobs/<id>` for a known job, or
   `GET /v1/watch` for the watching state. Push delivery
