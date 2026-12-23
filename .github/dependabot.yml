@@ -1,3 +1,7 @@
+# Nothing merges these pull requests automatically, whatever the size of the
+# version step. A patch release of a speech library (FluidAudio, WhisperKit) can
+# change transcripts and speaker labels, which the required checks do not
+# measure: `quality-and-safety.yml` does, on the `run-quality` label.
 version: 2
 updates:
   - package-ecosystem: "swift"
