@@ -10,6 +10,45 @@ import XCTest
 /// attempt must remain harmless if the call does eventually return (it did,
 /// three hours later).
 final class RestartArbiterTests: XCTestCase {
+    // MARK: - Whose audio goes into the track
+
+    func testARestartEndsTheAudioOfTheInputItReplaces() {
+        var arbiter = RestartArbiter()
+        _ = arbiter.handle(.startSucceeded)
+        XCTAssertTrue(arbiter.takesAudio(of: 0))
+        _ = arbiter.handle(.deviceChanged)
+        XCTAssertFalse(arbiter.takesAudio(of: 0), "a restart is on its way")
+        XCTAssertFalse(arbiter.takesAudio(of: 1), "not adopted yet")
+        _ = arbiter.handle(.attemptReturned(generation: 1, succeeded: true))
+        _ = arbiter.handle(.commitReady(generation: 1))
+        XCTAssertTrue(arbiter.takesAudio(of: 1))
+        XCTAssertFalse(arbiter.takesAudio(of: 0), "its last block can come this late")
+    }
+
+    func testAStopWhileCapturingStillTakesTheLastAudioOfThatInputOnly() {
+        var arbiter = RestartArbiter()
+        _ = arbiter.handle(.startSucceeded)
+        _ = arbiter.handle(.deviceChanged)
+        _ = arbiter.handle(.attemptReturned(generation: 1, succeeded: true))
+        _ = arbiter.handle(.commitReady(generation: 1))
+        _ = arbiter.handle(.stopRequested)
+        XCTAssertTrue(arbiter.takesAudio(of: 1))
+        XCTAssertFalse(arbiter.takesAudio(of: 0))
+    }
+
+    func testAStopWhileNothingWasCapturingTakesNoAudio() {
+        for succeeded in [true, false] {
+            var arbiter = RestartArbiter()
+            _ = arbiter.handle(.startSucceeded)
+            _ = arbiter.handle(.deviceChanged)
+            _ = arbiter.handle(.attemptReturned(generation: 1, succeeded: succeeded))
+            XCTAssertEqual(arbiter.phase, succeeded ? .committing(generation: 1) : .backingOff)
+            _ = arbiter.handle(.stopRequested)
+            XCTAssertFalse(arbiter.takesAudio(of: 1), "adopted by nobody")
+            XCTAssertFalse(arbiter.takesAudio(of: 0))
+        }
+    }
+
     // MARK: - The progress watchdog
 
     /// The watchdog rebuilds an engine that came up and never called back. It

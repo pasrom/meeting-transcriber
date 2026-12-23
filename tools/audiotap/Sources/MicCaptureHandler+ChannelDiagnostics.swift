@@ -83,9 +83,10 @@ extension MicCaptureHandler {
 
     /// From the tap block, once per channel-0 session, after its first
     /// `MicChannelLevelProbe.window` of audio.
-    func noteRawChannelLevels(_ levels: [Double], inputVolume: Float?) {
+    func noteRawChannelLevels(_ levels: [Double], inputVolume: Float?, onRawArray: Bool) {
         let line = micChannelLevelsLogLine(levels: levels, inputVolume: inputVolume)
         logger.info("\(line, privacy: .public)")
+        if onRawArray { latchRawArrayState() }
     }
 
     /// Applies the session's makeup gain to the converted track and publishes

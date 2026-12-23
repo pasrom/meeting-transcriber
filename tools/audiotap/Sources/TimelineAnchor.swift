@@ -15,18 +15,8 @@ import Foundation
 ///
 /// Survives restarts: it is anchored once and never reset, so
 /// the gap between the last pre-restart buffer and the first post-restart buffer
-/// is bridged automatically. Not thread-safe. `silenceFramesBefore` runs in the
-/// capture callback. The calls from elsewhere, `anchorBeforeFirstBuffer` and
-/// `bridgeNextGap` on the main queue and the pending bridge on the restart
-/// queue, are made while a restart attempt is out, when no callback
-/// can reach the anchor: the outgoing engine was torn down and the new one's
-/// tap drops every buffer until the restart arbiter flips the phase to
-/// capturing, which happens after those calls and under the lock the callback
-/// reads the phase through, so the callback sees what they wrote. One window
-/// stays open: tearing the outgoing engine down does not wait for a callback
-/// that already passed its phase check, so that one buffer can still reach
-/// the anchor while a restart is starting, as it always could for the gap
-/// fill.
+/// is bridged automatically. Not thread-safe: the capture handler calls it
+/// under the lock it writes the track under (`TimelineBridgeGate`).
 struct TimelineAnchor {
     let rate: Int
     private var anchorHostSeconds: Double?

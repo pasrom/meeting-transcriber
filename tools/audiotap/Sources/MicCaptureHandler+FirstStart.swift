@@ -135,6 +135,9 @@ final class MicStartSeams: @unchecked Sendable {
     /// On the restart queue, after the first start reported back to the
     /// arbiter and before its outcome is stored.
     var afterFirstStartReport: @Sendable () -> Void = {}
+    /// The host's clock, which what is captured is stamped by. A test that
+    /// stamps its buffers moves it itself instead of sleeping.
+    var hostTicks: @Sendable () -> UInt64 = { mach_absolute_time() }
     /// Resolves a device UID for the restart path's "is the configured
     /// microphone there" question. The HAL lookup in production; a test
     /// makes a scripted UID resolve.

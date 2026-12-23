@@ -17,31 +17,34 @@ extension MicCaptureHandler {
     /// buffer and bridges restart gaps (it is never reset), so steady-state
     /// capture inserts nothing and only a real gap produces silence.
     func fillTimelineGap(before when: AVAudioTime, outputFrames: Int) {
-        let hostTicks = when.isHostTimeValid ? when.hostTime : mach_absolute_time()
+        let hostTicks = when.isHostTimeValid ? when.hostTime : startSeams.hostTicks()
         let hostSeconds = machTicksToSeconds(hostTicks)
         let silence = timelineAnchor.silenceFramesBefore(
             hostSeconds: hostSeconds, frameCount: outputFrames,
-            arrivedAt: machTicksToSeconds(mach_absolute_time()),
+            arrivedAt: machTicksToSeconds(startSeams.hostTicks()),
         )
         guard silence > 0, let outputFile else { return }
         recordPadding(frames: silence, atTrackSeconds: Double(outputFile.length) / speechSampleRate)
         Self.writeSilence(frames: silence, to: outputFile)
     }
 
-    /// Let the first buffer of a revived capture bridge the whole stall with
-    /// silence, in its own gap fill. Main queue, while the revival's attempt
-    /// is out and before any adoption flips the phase to capturing; see
-    /// `TimelineAnchor` for why that is what makes the call safe, and
-    /// `bridgeNextGap` for what is bridged.
-    func armTimelineBridgeForRevival() {
-        timelineAnchor.bridgeNextGap()
+    /// Set the anchor up for a restart: `reviving`, the first buffer bridges
+    /// the whole stall with silence (`TimelineAnchor.bridgeNextGap`). Restart
+    /// queue, under the write lock: the outgoing input's last block can still
+    /// be in its write, and is then waited for here rather than on main. No
+    /// longer than `bridgeGate.restartWait`: false when the write did not end.
+    func prepareTimelineForRestart(reviving: Bool) -> Bool {
+        guard bridgeGate.lock.lock(before: Date().addingTimeInterval(bridgeGate.restartWait)) else { return false }
+        defer { bridgeGate.lock.unlock() }
+        anchorTimelineIfNothingDelivered()
+        if reviving { timelineAnchor.bridgeNextGap() }
+        return true
     }
 
     /// Anchor the track at the capture's start when it is restarted before it
     /// ever delivered, so it begins where the recording did and the wait is
-    /// bridged as silence. Main queue, while the restart's attempt is out;
-    /// see `TimelineAnchor.anchorBeforeFirstBuffer`.
-    func anchorTimelineIfNothingDelivered() {
+    /// bridged as silence; see `TimelineAnchor.anchorBeforeFirstBuffer`.
+    private func anchorTimelineIfNothingDelivered() {
         guard firstFrameTime == 0, captureStartTicks != 0,
               timelineAnchor.anchorBeforeFirstBuffer(atHostSeconds: machTicksToSeconds(captureStartTicks))
         else { return }
@@ -71,10 +74,10 @@ extension MicCaptureHandler {
     /// for at most the chunk in flight and the next chunk sees the stop; it
     /// used to return while that chunk was still being written, and the
     /// recorder read the track short, or empty with its header not yet
-    /// written. A buffer callback of the outgoing engine does not take the
-    /// lock; that narrower window is described on `TimelineAnchor`.
+    /// written. A tap block takes the lock too, so one of the outgoing input
+    /// that is still in its write is waited for.
     func writePendingTimelineBridge(generation: Int) {
-        let target = machTicksToSeconds(mach_absolute_time())
+        let target = machTicksToSeconds(startSeams.hostTicks())
         let startsAt = muteTimeline.withLock { $0.position }
         var total = 0
         while true {
@@ -106,9 +109,9 @@ extension MicCaptureHandler {
         }
     }
 
-    /// Close the file for `stop()`, once the bridge chunk in flight, if any, is
-    /// in it: the recorder opens the microphone track as soon as the stop
-    /// returns. Waited for no longer than `bridgeGate.stopWait`, because the
+    /// Close the file for `stop()`, once the block or bridge chunk being
+    /// written, if any, is in it: the recorder opens the microphone track as
+    /// soon as the stop returns. Waited for no longer than `bridgeGate.stopWait`, because the
     /// stop runs on the main thread and a write to a stuck volume does not
     /// return: past the bound the stop goes on without the chunk and says so,
     /// and marks the bridge abandoned, so a chunk that has not reached its
@@ -128,7 +131,7 @@ extension MicCaptureHandler {
         let gate = bridgeGate
         guard gate.lock.lock(before: Date().addingTimeInterval(gate.stopWait)) else {
             logger.error(
-                "Mic: the stall's silence did not finish writing within \(gate.stopWait, privacy: .public)s; stopping without it, the microphone track may be short or unreadable",
+                "Mic: the last write did not finish within \(gate.stopWait, privacy: .public)s; stopping without it, the microphone track may be short or unreadable",
             )
             // What the bridge wrote before the chunk in flight, closed before
             // the abandonment: a chunk not yet at its write then sees the
@@ -144,6 +147,9 @@ extension MicCaptureHandler {
         // The bridge's own record comes after its next chunk, which may be
         // after the session sealed the log; what it wrote is recorded here.
         recordBridgedPadding(closing: true)
+        // Also here: a session that did not finish in time may have blocks left,
+        // and the live captions would still get them.
+        gate.abandon()
         gate.lock.unlock()
     }
 
@@ -215,9 +221,13 @@ extension MicCaptureHandler {
     }
 }
 
-/// The lock one chunk of a stall's silence bridge is written under, from the
-/// check that the attempt is still current to the count of what landed, and
-/// which `stop()` takes to close the file. So a stop returns only once the
+/// The lock everything in the track is written under: a tap block, from the
+/// check that its engine is still the one in use, and one chunk of a stall's
+/// silence bridge, from the check that the attempt is still current to the
+/// count of what landed. So two inputs never write at once, however long one
+/// hangs in a write, and `TimelineAnchor` needs no lock of its own. A restart
+/// takes it first and fails its attempt when it does not get it. `stop()`
+/// takes it to close the file. So a stop returns only once the
 /// chunk in flight is in the file and the file is closed: the recorder opens
 /// the microphone track the moment the stop returns. A lock rather than a
 /// `sync` on the restart queue, because that queue can be stuck for good
@@ -233,6 +243,9 @@ final class TimelineBridgeGate: @unchecked Sendable {
     /// How long `stop()` waits for the chunk in flight; set before the
     /// capture starts. See `closeFileAfterBridgeChunk`.
     var stopWait: TimeInterval = 2
+    /// How long a restart waits for the outgoing input's last write before it
+    /// counts as failed; set before the capture starts.
+    var restartWait: TimeInterval = 2
     /// Set by a stop that gave up waiting, and read right before each write,
     /// so no chunk lands in a file the recorder already has. Its own lock,
     /// because the stop sets it without holding `lock`.
