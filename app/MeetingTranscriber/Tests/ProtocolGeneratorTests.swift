@@ -329,12 +329,6 @@ final class ProtocolGeneratorTests: XCTestCase {
         XCTAssertNotNil(error.errorDescription)
     }
 
-    func testRecorderErrorUnsupportedOS() {
-        let error: RecorderError = .unsupportedOS
-        XCTAssertNotNil(error.errorDescription)
-        XCTAssertEqual(error.errorDescription?.contains("14.2"), true)
-    }
-
     // MARK: - filename timestamp-prefix compounding regression
 
     func testStripExistingTimestampPrefix_HHmm() {

@@ -43,7 +43,7 @@ final class StandaloneCaptionsSettingsTests: XCTestCase {
             ),
             isRecording: { true },
             captionsAvailable: { available },
-            makeCaptureSession: { _ in throw RecorderError.unsupportedOS },
+            makeCaptureSession: { _ in throw RecorderError.noAudioData },
         )
     }
 

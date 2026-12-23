@@ -70,7 +70,7 @@ private struct AnimatedMenuBarIcon: View {
 }
 
 /// Bridges a SwiftUI `Window` scene down to its hosting `NSWindow` so
-/// window-level AppKit properties can be configured. macOS 14 (our deployment
+/// window-level AppKit properties can be configured. macOS 14.2 (our deployment
 /// target) has no scene-level `.windowLevel` / collection-behavior modifiers
 /// (those are macOS 15+), so a zero-size representable placed in the content's
 /// `.background` is the idiomatic way to reach the window. `configure` runs

@@ -113,8 +113,8 @@ import Core
     /// receive is outstanding and the next is asked for only from inside the
     /// actor. Rejected alternatives: entering a queue-backed actor with
     /// `assumeIsolated` needs the isolation check of the macOS 15 runtime and
-    /// traps on macOS 14, the app's floor; a class confined to a queue leaves
-    /// the confinement to convention.
+    /// traps on macOS 14, which the app supports; a class confined to a queue
+    /// leaves the confinement to convention.
     ///
     /// The hops from the receive callback, the send completion, the idle timer
     /// and the state handler are not ordered against each other, which the

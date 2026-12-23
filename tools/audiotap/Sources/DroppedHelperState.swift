@@ -107,7 +107,6 @@ struct DroppedHelperState: Equatable, Sendable {
     }
 
     private static func liveObjectID(_ pid: pid_t) -> AudioObjectID? {
-        guard #available(macOS 14.2, *) else { return nil }
-        return AppAudioCapture.translatePID(pid)
+        AppAudioCapture.translatePID(pid)
     }
 }

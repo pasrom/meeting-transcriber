@@ -98,7 +98,6 @@ final class DroppedHelperProbeTests: XCTestCase {
     }
 
     func testTheZeroRunProbeAsks() throws {
-        guard #available(macOS 14.2, *) else { throw XCTSkip("process taps need macOS 14.2") }
         let heard = Heard(expectation(description: "read"))
         let capture = capture(diagnostics(heard))
         capture.observeSilentTrack(ages: ages(energy: 0.5), processes: processes)
@@ -109,7 +108,6 @@ final class DroppedHelperProbeTests: XCTestCase {
     }
 
     func testTheSilentSinceTheFirstBufferProbeAsks() throws {
-        guard #available(macOS 14.2, *) else { throw XCTSkip("process taps need macOS 14.2") }
         let heard = Heard(expectation(description: "read"))
         let capture = capture(diagnostics(heard))
         for _ in 0 ..< 2 * SilentTrackObserver.silentSinceFirstBufferTicks {
@@ -123,7 +121,6 @@ final class DroppedHelperProbeTests: XCTestCase {
     /// At stop nothing is expected to render, so the reading would say nothing
     /// (`NoFirstBufferProbeSchedule`).
     func testTheStopProbeDoesNotAsk() throws {
-        guard #available(macOS 14.2, *) else { throw XCTSkip("process taps need macOS 14.2") }
         let heard = Heard(expectation(description: "read"))
         let capture = capture(diagnostics(heard))
         capture.logSilentTrackSummary()
@@ -137,8 +134,7 @@ final class DroppedHelperProbeTests: XCTestCase {
     /// The names a later probe checks a pid against, and the roles its line
     /// names, are the ones the selection read: the session hands each
     /// left-out helper to the capture's diagnostics as it is.
-    func testTheSessionHandsEachLeftOutHelperToTheCapturesDiagnostics() throws {
-        guard #available(macOS 14.2, *) else { throw XCTSkip("process taps need macOS 14.2") }
+    func testTheSessionHandsEachLeftOutHelperToTheCapturesDiagnostics() {
         let capture = AudioCaptureSession.makeAppCapture(
             AudioCaptureConfiguration(
                 pids: [1], appOutputURL: nil, micOutputURL: nil, sampleRate: 48000, channels: 2,

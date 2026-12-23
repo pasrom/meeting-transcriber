@@ -122,7 +122,7 @@ final class StandaloneCaptionsController {
         isRecording: @escaping () -> Bool,
         captionsAvailable: @escaping () -> Bool,
         needsModelDownload: @escaping () -> Bool = { false },
-        makeCaptureSession: @escaping CaptureSessionFactory = { try LiveCaptureSession.make($0) },
+        makeCaptureSession: @escaping CaptureSessionFactory = { LiveCaptureSession.make($0) },
         resolveAppPIDs: @escaping @MainActor (String) -> ChromiumHelperFilter.Selection = { bundleID in
             StandaloneCaptionsController.runningAppSelection(bundleID: bundleID)
         },
