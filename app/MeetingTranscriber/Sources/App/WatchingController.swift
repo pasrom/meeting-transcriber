@@ -83,7 +83,7 @@ final class WatchingController {
     let captionFlushOverride: (@MainActor () -> Void)?
 
     /// Asks for microphone access and returns the answer, which
-    /// `micWasJustRefused` stores in the permission health. Injectable so tests
+    /// `askForMicrophone` stores in the permission health. Injectable so tests
     /// skip the real TCC prompt.
     private let ensureMicAccess: () async -> Bool
 
@@ -298,7 +298,7 @@ final class WatchingController {
     ///
     /// - Parameter userInitiated: see `toggleWatching`.
     private func requestStartPermissions(userInitiated: Bool) async {
-        if await micWasJustRefused() {
+        if await askForMicrophone().isJustRefused {
             notifier.notify(
                 title: "Microphone Off",
                 body: "Microphone access was refused, so meetings are recorded without your side. "
@@ -313,14 +313,29 @@ final class WatchingController {
 
     /// Ask for the microphone and let the permission state know the answer: the
     /// health check ran before it and nothing else would correct it until the
-    /// next activation. True for a refusal that is news.
+    /// next activation. `isJustRefused` for a refusal that is news.
     ///
     /// Not with "No Microphone": the start does without it and says nothing, so
     /// a refusal stored here would be known without anyone having been told, and
     /// the next check, and the start after the setting is off, would stay silent.
-    private func micWasJustRefused() async -> Bool {
+    private func askForMicrophone() async -> (isGranted: Bool, isJustRefused: Bool) {
         let isGranted = await ensureMicAccess()
-        return !settings.noMic && permissions.noteMicrophoneAnswer(granted: isGranted)
+        return (isGranted, !settings.noMic && permissions.noteMicrophoneAnswer(granted: isGranted))
+    }
+
+    /// The one notice a manual recording starts with. Without access to the
+    /// microphone it says so every time: nothing in the recording itself tells
+    /// that one side is missing. Not with "No Microphone", which is a choice.
+    private func reportManualRecording(of request: ManualRecordingRequest, title: String, micIsGranted: Bool) {
+        if case .app = request, !micIsGranted, !settings.noMic {
+            notifier.notify(
+                title: "Recording Without Microphone",
+                body: "Recording: \(title). Your side is not recorded. "
+                    + "Allow the microphone in System Settings → Privacy & Security → Microphone.",
+            )
+        } else {
+            notifier.notify(title: "Manual Recording", body: "Recording: \(title)")
+        }
     }
 
     // MARK: - Settling in-flight starts (shared by both control surfaces)
@@ -488,8 +503,9 @@ final class WatchingController {
             watchLoop = nil
         }
 
-        // A refusal reaches the gate inside the loop through the health below.
-        _ = await micWasJustRefused()
+        // A microphone recording is refused by the gate inside the loop, which
+        // reads the health below.
+        let micIsGranted = await askForMicrophone().isGranted
         guard !isQuitting else { return .failed }
 
         pipeline.ensureQueue()
@@ -506,7 +522,7 @@ final class WatchingController {
             recorderFactory: makeRecorderFactory(),
             pipelineQueue: pipeline.queue,
             pollInterval: settings.pollInterval,
-            noMic: { [settings] in settings.noMic },
+            noMic: { [settings] in settings.noMic || !micIsGranted },
             micDeviceUID: { [settings] in settings.micDeviceUIDOrNil },
             verboseDiagnostics: { [settings] in settings.verboseDiagnostics },
             recordOnly: { [settings] in settings.recordOnly },
@@ -543,10 +559,7 @@ final class WatchingController {
             // the loop stamps it into `manualRecordingInfo`, and that is the
             // same value the job and the record-only sidecar get, so the
             // notification cannot end up naming the recording something else.
-            notifier.notify(
-                title: "Manual Recording",
-                body: "Recording: \(loop.manualRecordingInfo?.title ?? "")",
-            )
+            reportManualRecording(of: request, title: loop.manualRecordingInfo?.title ?? "", micIsGranted: micIsGranted)
             return .started
         } catch is CancellationError {
             watchLoop = nil // a quit began while the recorder was built: not an error
