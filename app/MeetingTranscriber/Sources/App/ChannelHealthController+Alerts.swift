@@ -53,14 +53,20 @@ extension ChannelHealthController {
     /// suppressible; on the app side it does not, because the far end of a call
     /// does not go digitally silent while you are talking, and that is the case
     /// that cost a 62-minute interview 59 minutes of the other participant
-    /// (issue #524).
+    /// (issue #524). A missed call has several, somebody else's call or a
+    /// virtual machine beside an app that is merely idle, so it stays
+    /// suppressible too.
     nonisolated static func captureAlert(
         channel: AudioChannel,
         fault: ChannelFault,
         everCarriedSignal: Bool,
         stall: MicStallDetails = MicStallDetails(),
         startTimedOut: Bool = false,
+        otherApp: String? = nil,
     ) -> (title: String, body: String, urgency: NotificationUrgency) {
+        if fault == .missesRunningCall {
+            return ("Capture Channel Silent", missedCallMessage(otherApp: otherApp), .standard)
+        }
         if fault == .gaveUp {
             return gaveUpAlert(channel: channel, startTimedOut: startTimedOut)
         }
@@ -177,6 +183,10 @@ extension ChannelHealthController {
                 + "\(SystemSettingsPaths.soundOutput). That rebuilds the tap. Changing the output "
                 + "inside the meeting app does not."
 
+        // Not reached from a notification either: `captureAlert` names the app.
+        case (.app, .missesRunningCall, _):
+            missedCallMessage(otherApp: nil)
+
         case (.app, .digitalSilence, true):
             "The app-audio channel carried audio earlier in this recording and now delivers only "
                 + "silence. Switch the system output device to another one, in Control Center or "
@@ -238,24 +248,39 @@ extension ChannelHealthController {
                 + "several times did not fix that. Until then the microphone "
                 + "track may play at the wrong speed and run longer than the recording."
 
-        // Not by channel: whichever track reports first speaks for both. The
-        // disk is named only when it is known to be the cause.
-        case (_, .diskFull, _):
-            "The disk is full, so audio of this recording is not being saved. Free up space on "
-                + "that disk and saving continues. The part that is missing stays silent in the recording."
-
-        case (_, .writeFailed, _):
-            "Audio of this recording could not be saved. Meeting Transcriber "
-                + "keeps trying. The part that is missing stays silent in the recording."
+        case (_, .diskFull, _), (_, .writeFailed, _):
+            writeFailureMessage(diskIsFull: fault == .diskFull)
 
         // The microphone's watchdog stalls rather than reporting this; if it
         // ever does, it is still a microphone delivering zeros. It has no
-        // noise-floor sensor either; the arm only keeps the switch exhaustive.
-        case (.mic, .digitalSilence, _), (.mic, .rebuildsExhausted, _), (.mic, .noiseFloor, _):
+        // noise-floor sensor and no missed call either; the arm only keeps the
+        // switch exhaustive.
+        case (.mic, .digitalSilence, _), (.mic, .rebuildsExhausted, _), (.mic, .noiseFloor, _), (.mic, .missesRunningCall, _):
             "The microphone is delivering silence, not quiet audio. "
                 + "Check the mute switch on your headset or input device, and the input mute "
                 + "in macOS. A meeting app's own mute button does not cause this."
         }
+    }
+
+    /// Not by channel: whichever track reports first speaks for both. The disk
+    /// is named only when it is known to be the cause.
+    nonisolated private static func writeFailureMessage(diskIsFull: Bool) -> String {
+        diskIsFull
+            ? "The disk is full, so audio of this recording is not being saved. Free up space on "
+            + "that disk and saving continues. The part that is missing stays silent in the recording."
+            : "Audio of this recording could not be saved. Meeting Transcriber "
+            + "keeps trying. The part that is missing stays silent in the recording."
+    }
+
+    /// Message for a recording that has nothing while another app seems to be
+    /// in a call (issue #1148). Conditional, because that call may have nothing
+    /// to do with the recording, and with the app's name, which is what lets
+    /// the reader tell. Changing the output is no remedy here: the tap works, on
+    /// an app that is not the one calling.
+    nonisolated static func missedCallMessage(otherApp: String?) -> String {
+        "If your call is in \(otherApp ?? "another app"), stop this recording and record that app instead. "
+            + "It is using the microphone and playing audio at once, as a call does, and the app being "
+            + "recorded has delivered no audio so far."
     }
 
     /// Message for a microphone that went without audio for the capture

@@ -39,6 +39,12 @@ package enum CallAudioProcess {
         appBundleID.flatMap { byApp[$0] } ?? []
     }
 
+    /// What to call the apps whose calls the process with `bundleID` carries,
+    /// in a message; nil for a process without an entry.
+    package static func appNames(carriedBy bundleID: String?) -> String? {
+        bundleID == conferenceDaemonBundleID ? "Phone or FaceTime" : nil
+    }
+
     /// The bundle IDs a FaceTime call can be recognised by. The app's own is
     /// kept in case another macOS version attributes the microphone to it.
     package static let faceTimeMicOwners = [faceTimeBundleID] + bundleIDs(forApp: faceTimeBundleID)

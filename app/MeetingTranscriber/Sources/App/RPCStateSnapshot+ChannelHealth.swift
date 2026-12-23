@@ -28,9 +28,10 @@
 
             /// The capture fault reported for each channel in this recording:
             /// "noBuffers", "digitalSilence", "gaveUp", "rebuildsExhausted",
-            /// "noiseFloor" (the app channel only), "stalled",
-            /// "deliveryUnrecovered" (the microphone only), "diskFull" and
-            /// "writeFailed", or absent when the channel is fine.
+            /// "noiseFloor" and "missesRunningCall" (the app channel only),
+            /// "stalled" and "deliveryUnrecovered" (the microphone only),
+            /// "diskFull" and "writeFailed", or absent when the channel is
+            /// fine.
             /// The one reported last: a fault is not taken back when the
             /// channel recovers, except a stall, and a later one replaces
             /// it. That a write failed is still in `captureEvents` then.

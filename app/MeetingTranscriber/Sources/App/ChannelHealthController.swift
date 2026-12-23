@@ -491,6 +491,7 @@ final class ChannelHealthController {
                 everCarriedSignal: ages.secondsSinceLastEnergy != nil,
                 stall: recorder.micCaptureStall.details,
                 startTimedOut: channel == .mic && recorder.micCaptureStartTimedOut,
+                otherApp: recorder.otherAppInCall,
             )
             // Whether it was then posted is logged by the notifier, which decides that.
             log.notice(Self.faultLogLine(channel: channel, fault: fault, ages: ages, elapsed: elapsed, window: faultWindow))
@@ -557,6 +558,7 @@ final class ChannelHealthController {
                 // Only the app tap has the noise-floor sensor (issue #699).
                 // Read once per tick, so `/state` and the fault agree.
                 noiseFloor: appNoiseFloorOnly,
+                missesRunningCall: recorder.otherAppInCall != nil,
             )
         }
     }

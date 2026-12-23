@@ -28,6 +28,7 @@ package protocol AudioCapturing: AnyObject {
     var appWriteFailure: TrackWriteFailure? { get }
     var micWriteFailure: TrackWriteFailure? { get }
     var appCarriesOnlyNoiseFloor: Bool { get }
+    var appUntappedCalls: [UntappedCall] { get }
     var micEnteredRawArrayState: Bool { get }
     var micOnRawArray: Bool { get }
     var micRawArrayBoosted: Bool { get }

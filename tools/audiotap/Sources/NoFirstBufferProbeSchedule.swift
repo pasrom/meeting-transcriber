@@ -56,7 +56,15 @@ struct NoFirstBufferProbeSchedule: Equatable, Sendable {
     /// then delivering normally. A hundred and twenty is there because a meeting
     /// can genuinely open in silence, and because a second reading tells a
     /// process that started rendering late apart from one that never did.
-    static let production = Self(offsets: [5, 30, 120])
+    ///
+    /// Ten and twenty are for `MissedCallPolicy` (issue #1148), which needs two
+    /// readings in a row. A call that another process already carries when the
+    /// recording starts, or within five seconds, is reported at ten seconds,
+    /// one that begins up to ten seconds in at twenty, one up to twenty at
+    /// thirty. One up to thirty is reported at seventy, by a reread
+    /// (`missedCallRereadSeconds`). A later one is left to
+    /// `ChannelFault.noBuffers`.
+    static let production = Self(offsets: [5, 10, 20, 30, 120])
 
     /// The reason string the probe is logged under. It carries the elapsed time
     /// because that is what separates a late start, one line then delivery, from

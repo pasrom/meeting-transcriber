@@ -125,22 +125,24 @@ extension AppAudioCapture {
         }
     }
 
-    /// Arm the no-first-buffer probes for a tap that was just started, with
-    /// the watchdog hearing each reading when it is on and nothing hearing
-    /// them when it is off, so that off means what it meant before this
-    /// trigger existed: the probes log, and nothing acts. Called by
+    /// Arm the no-first-buffer probes for a tap that was just started. The
+    /// watchdog hears each reading when it is on; when it is off nothing
+    /// touches the tap. The missed-call check hears them either way, since it
+    /// only warns (issue #1148), and last, since it reads more. Called by
     /// `startCapture()`; the wiring tests call it by hand, since their
     /// attempt seam replaces that.
     func armNoBufferProbes(
         _ processes: [TappedProcess], aggregateID: AudioObjectID, schedule: NoFirstBufferProbeSchedule = .production,
     ) {
-        var hook: (@Sendable (TimeInterval, SilentTrackDiagnostics.ProbeSnapshot) -> Void)?
-        if silentTrackWatchdog {
-            hook = { [weak self] afterSeconds, snapshot in
-                self?.noteNoFirstBuffer(afterSeconds: afterSeconds, snapshot: snapshot)
+        silentTrackDiagnostics.scheduleNoBufferProbes(
+            processes, aggregateID: aggregateID, schedule: schedule, rereads: missedCallRereads(tap: aggregateID),
+        ) { [weak self] afterSeconds, snapshot in
+            guard let self else { return }
+            if silentTrackWatchdog {
+                noteNoFirstBuffer(afterSeconds: afterSeconds, snapshot: snapshot)
             }
+            checkForMissedCall(tap: aggregateID, tapped: snapshot.processes, afterSeconds: afterSeconds)
         }
-        silentTrackDiagnostics.scheduleNoBufferProbes(processes, aggregateID: aggregateID, schedule: schedule, then: hook)
     }
 
     /// A no-first-buffer probe came back with the tap still silent (issue
