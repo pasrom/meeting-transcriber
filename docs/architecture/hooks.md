@@ -31,3 +31,14 @@ Pipeline knows nothing about hooks. It reports facts through closures, and the c
 - After ten minutes, time asleep not counted, its process group gets SIGTERM, and SIGKILL one second later if the program itself still runs. A child that ignores SIGTERM while its parent goes, or that has a process group of its own, is left alone. So is a child that is still running when the program ends by itself.
 - Nothing stops a program because the app quits.
 - Every end is a `HookRun`, never an error thrown at the caller. `HookRun.errorOutput` is the text of somebody else's program and can quote the notes: it is shown to the user and never logged.
+
+**Queue** (`HookDispatcher`, in memory):
+- Each hook has a queue of its own and runs one program at a time, in the order the events came, so a hanging hook delays only itself. One queue for all would let one bad hook stop the others; parallel runs of one hook would make every author write a lock.
+- An event is started at most once per hook. Nothing is repeated by itself, because the app cannot tell a refused upload from a bug, and the program may have done half its work. The user can run failed events again: they go to the end of the queue with the same bytes.
+- Nothing is stored. A quit or a crash forgets what is waiting, and the list of failures ends with the app. The files are the record.
+- A hook holds at most 100 events, with the one running counted, so a run that fails always has a place in the list. A new event pushes out the oldest failed one. When there is none, the new event is not taken: the hook's status counts it and the log says so.
+- Consent is asked again at every start, from the current list and not from a copy, so an event of a hook that was removed, switched off or unsubscribed meanwhile is dropped. `hooksChanged` has to be called after a change of the list: it stops a program that runs without consent and drops what waits. Such a stop is no failure.
+- The first failure posts a notification, and the following ones are silent until the hook succeeds, or the user clears the failures or runs them again. So a batch of 50 imports posts one, and a failure after the user acted is not missed. It does not say which hook failed, since `/state.notifications` shows its title and body; Settings does.
+- `send` never waits. It answers whether at least one hook took the event into its queue, which does not say that the program ran.
+- A program outlives the dispatcher: the task that waits for it holds the dispatcher weakly and is not cancelled with it.
+- The log gets the hook's ID, the event, the short job ID, the result, the duration and counts. Never the payload, a path or what a program wrote.
