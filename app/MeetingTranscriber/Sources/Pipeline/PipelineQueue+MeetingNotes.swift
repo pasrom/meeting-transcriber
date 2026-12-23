@@ -246,8 +246,10 @@ extension PipelineQueue {
     /// (`generateNotesOnly`). The same transcript is queued once, whether it
     /// is given twice or is already waiting in a notes-only job. One whose
     /// meeting is not finished is left out (`isHeldByAnUnfinishedMeeting`).
+    /// `pickedByUser` says that the user chose the files in the app, which lets
+    /// a copy of them go to somebody else (`copySource`).
     @discardableResult
-    package func enqueueNotes(fromTranscripts urls: [URL]) -> NotesFromTranscriptOutcome {
+    package func enqueueNotes(fromTranscripts urls: [URL], pickedByUser: Bool = false) -> NotesFromTranscriptOutcome {
         var outcome = NotesFromTranscriptOutcome()
         var queuedPaths = Set(
             jobs.filter { $0.generatesNotesOnly == true && !$0.state.isTerminal }
@@ -280,6 +282,7 @@ extension PipelineQueue {
             job.transcriptPath = url
             job.notesBasename = stem
             job.generatesNotesOnly = true
+            if pickedByUser { notePickedFile(url, of: job.id) }
             enqueue(job)
             outcome.queued.append(job.id)
         }

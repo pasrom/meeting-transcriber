@@ -329,9 +329,30 @@ final class NotesFromTranscriptTests: XCTestCase {
         XCTAssertEqual(notifier.calls.last?.title, "Some Transcripts Were Skipped")
     }
 
+    /// The menu's file panel is the user picking a file.
+    func testATranscriptFromTheMenuCountsAsPicked() throws {
+        let controller = try makeController(provider: .openAICompatible, notifier: RecordingNotifier())
+        let url = try transcript("20261030_0900_standup")
+        let job = try XCTUnwrap(controller.generateNotes(fromTranscripts: [url])?.queued.first)
+        XCTAssertEqual(controller.queue.knownFiles[job], [url.path: url.withoutLinks])
+    }
+
     // MARK: - Menu
 
     #if !APPSTORE
+        /// A path in a request is not.
+        func testATranscriptFromTheAPIDoesNotCountAsPicked() throws {
+            let state = try AppState(
+                pipelineEnvironment: IsolatedQueueEnvironment.make(logDir: dir), settings: makeController(
+                    provider: .openAICompatible, notifier: RecordingNotifier(),
+                ).settings, notifier: RecordingNotifier(),
+            )
+            let url = try transcript("20261030_0900_standup")
+            let outcome = state.meetingNotesRPCActions().generate([url])
+            XCTAssertEqual(outcome?.queued.count, 1, "test premise")
+            XCTAssertEqual(state.pipeline.queue.knownFiles, [:])
+        }
+
         func testTheMenuItemAsksForTranscripts() throws {
             var asked = false
             let menu = MenuBarView(

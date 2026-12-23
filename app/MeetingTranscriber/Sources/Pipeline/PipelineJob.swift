@@ -244,6 +244,11 @@ package struct PipelineJob: Identifiable, Codable {
     var echo: EchoDetectionDTO?
     package internal(set) var transcriptPath: URL?
     package internal(set) var protocolPath: URL?
+    /// True once somebody outside the app was told where `protocolPath` is, so
+    /// a successful Notion export must not delete it: a program that runs when
+    /// notes are saved can open the file at any later time. Saved, because the
+    /// export can be retried after a relaunch. Never goes back.
+    var notesFileInUse: Bool? // swiftlint:disable:this discouraged_optional_boolean
     /// Why the meeting notes could not be generated, when they could not. Nil
     /// when they were generated, were not asked for, or for snapshots written
     /// before this field existed.

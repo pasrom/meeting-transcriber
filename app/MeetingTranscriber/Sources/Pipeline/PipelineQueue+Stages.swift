@@ -1002,11 +1002,13 @@ extension PipelineQueue {
         // opted out of a separate raw file: late speaker naming still needs to
         // rewrite it before generating the final protocol.
         let protocolsDir = outputDir.appendingPathComponent("protocols")
+        let knownFolder = Self.folderForKnownFile(in: protocolsDir)
         let txtPath = try ProtocolGenerator.saveTranscript(diarization.transcript, basename: ctx.slug, dir: protocolsDir)
         logger.info("[\(ctx.shortID, privacy: .public)] transcript_saved file=\(txtPath.lastPathComponent, privacy: .private)")
 
         if let idx = jobs.firstIndex(where: { $0.id == ctx.jobID }) {
             jobs[idx].transcriptPath = txtPath
+            noteKnownFile(txtPath, in: knownFolder, of: ctx.jobID)
             jobs[idx].namingSlug = ctx.slug
             // Where the sidecars below land, so a later restore can clean them
             // up even if the output folder setting has moved on since. Records
@@ -1300,10 +1302,13 @@ extension PipelineQueue {
     private func saveProtocolLocally(_ markdown: String, basename: String, jobID: UUID, protocolsDir: URL) -> Bool {
         let shortID = PipelineJob.shortID(for: jobID)
         do {
+            let knownFolder = Self.folderForKnownFile(in: protocolsDir)
             let mdPath = try ProtocolGenerator.saveProtocol(markdown, basename: basename, dir: protocolsDir)
             logger.info("[\(shortID, privacy: .public)] protocol_saved file=\(mdPath.lastPathComponent, privacy: .private)")
             if let idx = jobs.firstIndex(where: { $0.id == jobID }) {
                 jobs[idx].protocolPath = mdPath
+                noteKnownFile(mdPath, in: knownFolder, of: jobID)
+                noteSavedNotes(of: jobID)
             }
             return true
         } catch {
@@ -1356,6 +1361,10 @@ extension PipelineQueue {
         guard newStem != oldStem else { return oldStem }
 
         let moves = ArtifactRenamePlan.moves(from: oldStem, to: newStem, in: dirs, exists: exists)
+        // Each stays in its folder, so that needs no look after the move.
+        let known = moves.compactMap { move in
+            job(withID: jobID).flatMap { copySource(of: move.from, for: $0) }.map { (move.to, $0.deletingLastPathComponent()) }
+        }
         var done: [ArtifactRenamePlan.Move] = []
         do {
             for move in moves {
@@ -1388,6 +1397,7 @@ extension PipelineQueue {
                 guard let url else { return nil }
                 return done.first { $0.from.standardizedFileURL == url.standardizedFileURL }?.to ?? url
             }
+            known.forEach { noteKnownFile($0, in: $1, of: jobID) }
             jobs[idx].namingSlug = newStem
             jobs[idx].transcriptPath = moved(jobs[idx].transcriptPath)
             jobs[idx].protocolPath = moved(jobs[idx].protocolPath)
