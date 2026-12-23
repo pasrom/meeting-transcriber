@@ -3,7 +3,8 @@ import Foundation
 /// Phase machine that bounds a *single* capture-restart attempt (issue #588).
 ///
 /// Why this exists: a restart attempt can enter an unbounded loop inside AVFAudio
-/// and never return. `-[AVAudioEngine inputNode]` on a fresh engine loops in
+/// and never return: any call can wait on a stuck audio server, and the case
+/// seen in the field was `AVAudioEngine`. `-[AVAudioEngine inputNode]` on a fresh engine loops in
 /// `AVAudioIOUnit_OSX::_GetHWFormat` when the per-process default-device
 /// aggregate still holds dangling sub-device references to a Bluetooth device
 /// that just vanished. The call cannot be cancelled, and in the field it returned
@@ -206,6 +207,16 @@ struct RestartArbiter: Equatable {
         phase == .capturing
     }
 
+    /// Whether audio the engine of `generation` captured belongs in the track.
+    /// Not that of an engine a restart replaced, whose last block can still be
+    /// on its way when the next one captures; but that of the one a stop
+    /// ended, whose last blocks arrive after the stop sealed the session.
+    func takesAudio(of generation: Int) -> Bool {
+        generation == self.generation && (phase == .capturing || (phase == .stopped && stoppedWhileCapturing))
+    }
+
+    private var stoppedWhileCapturing = false
+
     /// Whether a HAL read for the capture event log is safe now. Not while an
     /// attempt is in flight or overdue, which may be wedged inside coreaudiod holding
     /// what the read would wait on, and not after a give-up, which may have
@@ -294,6 +305,7 @@ struct RestartArbiter: Equatable {
         // engine running until deinit.
         case (.idle, .stopRequested), (.capturing, .stopRequested),
              (.backingOff, .stopRequested), (.committing, .stopRequested):
+            stoppedWhileCapturing = phase == .capturing
             phase = .stopped
             return .teardown
 

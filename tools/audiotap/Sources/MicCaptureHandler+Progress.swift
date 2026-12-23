@@ -116,11 +116,10 @@ extension MicCaptureHandler {
     }
 
     /// A device change is starting a stalled capture again. It gets a fresh
-    /// budget, as a new recording would, and its first buffer bridges the
-    /// stall in the track.
+    /// budget, as a new recording would, and `launchRestartAttempt` has its
+    /// first buffer bridge the stall in the track.
     func noteRevival() {
         logger.info("Mic: input device changed after the capture stalled, starting it again")
-        armTimelineBridgeForRevival()
         progress.revivalAwaitingAudio = true
         progress.revivalsWithoutAudio += 1
         progress.lastKnownDeliveryAt = clock()

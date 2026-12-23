@@ -79,8 +79,8 @@ public class MicCaptureHandler: @unchecked Sendable {
     /// thread reads the capture state per buffer.
     let arbiter = OSAllocatedUnfairLock(initialState: RestartArbiter())
     /// Lives here rather than on the engine session, so a mute survives a device
-    /// restart. Lock-guarded because the toggle arrives on main and the render
-    /// thread reads it per buffer.
+    /// restart. Lock-guarded because the toggle arrives on main while a tap
+    /// block reads it.
     let muteTimeline = OSAllocatedUnfairLock(initialState: MicMuteTimeline())
     /// Whether this recording captured audio from the built-in mic's raw array
     /// (`MicRawArrayDetector`, issue #1090). Latched from a raw-array
@@ -138,7 +138,7 @@ public class MicCaptureHandler: @unchecked Sendable {
     let startSeams = MicStartSeams()
     /// The capture event log and what the microphone last told it (issue #1108).
     let events: MicCaptureEvents
-    /// What a stall's silence bridge is written under; see `TimelineBridgeGate`.
+    /// What every write to the track happens under; see `TimelineBridgeGate`.
     let bridgeGate = TimelineBridgeGate()
     /// Whether the capture is getting anywhere. Main queue only.
     var progress = MicProgressState()
@@ -221,7 +221,7 @@ public class MicCaptureHandler: @unchecked Sendable {
     }
 
     /// Test seam. Deliberately not `public`: `MicEngineSessionProviding` stays
-    /// internal, so the published API keeps exposing only the real engine path
+    /// internal, so the published API keeps exposing only the real input path
     /// while same-module tests can substitute a session that never touches audio
     /// hardware.
     init(
@@ -272,7 +272,7 @@ public class MicCaptureHandler: @unchecked Sendable {
             return
         }
         selectedDeviceUID = deviceUID
-        captureStartTicks = mach_absolute_time()
+        captureStartTicks = startSeams.hostTicks()
         noteDebugFaultStart()
         try bringUpFirstEngine(deviceUID: deviceUID, generation: generation)
         beginProgressWatch()
@@ -387,14 +387,22 @@ public class MicCaptureHandler: @unchecked Sendable {
         let tapBlock: AVAudioNodeTapBlock = {
             [weak self] buffer, when in
             // swiftlint:enable closure_parameter_position closure_body_length
-            guard let self, self.isRecording, !self.debugFaultWithholdsBuffer() else { return }
+            guard let self else { return }
+            // One writer at a time: the block of an input that was replaced can
+            // still be in a write when the next one delivers. `self` outlives
+            // the unlock, or a last reference let go of under the lock would
+            // have `deinit` stop the capture and wait for the lock.
+            let gate = self.bridgeGate
+            gate.lock.lock()
+            defer { withExtendedLifetime(self) { gate.lock.unlock() } }
+            guard self.arbiter.withLock({ $0.takesAudio(of: generation) }),
+                  !self.debugFaultWithholdsBuffer() else { return }
             if self.firstFrameTime == 0 {
-                self.firstFrameTime = self.timelineOriginTicks != 0 ? self.timelineOriginTicks : mach_absolute_time()
+                self.firstFrameTime = self.timelineOriginTicks != 0 ? self.timelineOriginTicks : self.startSeams.hostTicks()
             }
             self.accumulateDebugRMS(buffer: buffer)
             if let levels = levelProbe?.add(buffer), !levels.isEmpty {
-                self.noteRawChannelLevels(levels, inputVolume: inputVolume)
-                if onRawArray { self.latchRawArrayState() }
+                self.noteRawChannelLevels(levels, inputVolume: inputVolume, onRawArray: onRawArray)
             }
             // Once per buffer: a boosted session publishes the boosted level
             // below, and the raw one only on a path that never boosted.
@@ -467,8 +475,8 @@ public class MicCaptureHandler: @unchecked Sendable {
     }
 
     public func stop() {
-        // Seal first, so any in-flight tap closure short-circuits before touching
-        // the soon-released AVAudioFile. The arbiter also answers the question
+        // Seal first: no attempt still out may create the file or adopt its
+        // engine from here on. The arbiter also answers the question
         // that decides the rest of this method: is a restart attempt currently
         // inside the engine? If so, every engine call below would block behind
         // the mutex that attempt holds, and stopping a recording would freeze the
@@ -477,17 +485,16 @@ public class MicCaptureHandler: @unchecked Sendable {
         removeDeviceChangeListener?()
         removeDeviceChangeListener = nil
         removeConfigChangeObserver()
-        // Tap removal, stop/reset and the retain-grace that keeps in-flight
-        // AVFoundation listener blocks firing against a live object all live in
-        // the session now, including the "no tap was installed" guard that keeps
-        // an input-less host from raising in the deinit path.
+        // The session hands on what it captured and has not delivered yet, which
+        // the arbiter still takes, and only from it. The file is closed below
+        // under the lock every tap block writes under.
         //
         // Skipped entirely when an attempt is stuck inside the engine: the
         // attempt's own stale-commit path tears down what it built, and the
         // engine it is wedged in is unreachable either way.
         switch decision {
         case .teardown:
-            session.teardown()
+            session.finish()
 
         case .sealAndSkipEngine:
             logger.warning("Mic: stopping while a restart attempt is outstanding — leaving its engine alone")
@@ -512,7 +519,7 @@ public class MicCaptureHandler: @unchecked Sendable {
 extension MicCaptureHandler {
     /// Publish the most recent per-buffer dBFS reading so UI consumers
     /// (menu bar level indicator) can poll it. Called from the
-    /// AVAudioEngine tap callback after `accumulateDebugRMS`.
+    /// tap block after `accumulateDebugRMS`.
     func publishCurrentLevel() {
         levelPublisher.publish(level: debugRMS.lastLevelDBFS, hasEnergy: debugRMS.lastBufferHadEnergy)
     }
@@ -523,7 +530,7 @@ extension MicCaptureHandler {
     }
 
     /// Sum squares across all channels of an AVAudioPCMBuffer into the shared
-    /// reporter. AVAudioEngine taps deliver float buffers in practice; the int16
+    /// reporter. The microphone delivers float buffers; the int16
     /// branch is a safety net.
     func accumulateDebugRMS(buffer: AVAudioPCMBuffer) {
         let frames = Int(buffer.frameLength)

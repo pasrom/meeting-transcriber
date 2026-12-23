@@ -273,54 +273,62 @@ final class MicEngineSessionSeamTests: XCTestCase {
         XCTAssertEqual(session.boundInputDeviceReads, 0)
     }
 
-    // MARK: - Converter ownership (issue #589)
+    // MARK: - Whose audio goes into the track
 
-    func testATapBlockKeepsWritingAfterAnotherAttemptBuildsADifferentFormat() throws {
-        // A restart attempt configures the converter for ITS format before the
-        // arbiter has agreed to adopt it. While that runs, the still-installed
-        // tap block of the previous session keeps receiving buffers. If the
-        // converter is shared, those buffers are fed through a converter built
-        // for a format they do not have, and the audio is silently dropped.
-        let running = FakeSession()
-        running.format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
-        let attempt = FakeSession()
-        attempt.format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
+    /// The block of an input that was replaced can still be on its way when
+    /// the next one captures (issue #589). It is from before the gap that was
+    /// bridged by then, so written now it would push everything after it late.
+    func testOnlyTheInputInUseWritesTheTrack() throws {
+        let replaced = FakeSession()
+        replaced.format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+        let current = FakeSession()
+        current.format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
 
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("converter-\(UUID().uuidString).wav")
         defer { try? FileManager.default.removeItem(at: url) }
-        var sessions = [running, attempt]
+        var sessions = [replaced, current]
         let handler = MicCaptureHandler(outputURL: url) { sessions.removeFirst() }
-
         try handler.start()
-        let block = try XCTUnwrap(running.tapBlock)
-        let sizeAfterStart = try Data(contentsOf: url).count
-
-        // A second attempt configures itself for a different format, and is
-        // adopted the way a restart is, so the capture is running again when
-        // the first session's block delivers.
         guard case let .launchAttempt(generation) = handler.arbiter.withLock({ $0.handle(.deviceChanged) }) else {
             XCTFail("the attempt must be launched")
             return
         }
-        _ = try handler.startEngine(deviceUID: nil, on: attempt, generation: generation)
+        _ = try handler.startEngine(deviceUID: nil, on: current, generation: generation)
         _ = handler.arbiter.withLock { $0.handle(.attemptReturned(generation: generation, succeeded: true)) }
         _ = handler.arbiter.withLock { $0.handle(.commitReady(generation: generation)) }
 
-        // The first session's block is still installed and still delivering.
-        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: running.format, frameCapacity: 4096))
-        buffer.frameLength = 4096
-        let samples = try XCTUnwrap(buffer.floatChannelData?[0])
-        for frame in 0 ..< 4096 {
-            samples[frame] = Float(sin(Double(frame) * 0.05)) * 0.5
-        }
-        block(buffer, AVAudioTime(hostTime: mach_absolute_time()))
+        try deliver(4096, to: replaced)
+        XCTAssertEqual(handler.outputFile?.length, 0)
+        try deliver(4096, to: current)
+        XCTAssertGreaterThan(handler.outputFile?.length ?? 0, 1000)
         handler.stop()
+    }
 
-        XCTAssertGreaterThan(
-            try Data(contentsOf: url).count,
-            sizeAfterStart,
-            "audio delivered to a session's own tap block must reach the file",
-        )
+    /// An input that did not finish within the stop's bound still has audio.
+    func testABlockAfterTheStopReachesNobody() throws {
+        let session = FakeSession()
+        session.format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("after-stop-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let sink = StallingSink()
+        let receive: LiveAudioSink = { sink.receive($0) }
+        let makeSession: () -> any MicEngineSessionProviding = { session }
+        let handler = MicCaptureHandler(outputURL: url, liveSink: receive, sessionFactory: makeSession)
+        try handler.start()
+        try deliver(4096, to: session)
+        let heard = sink.samples.count
+        XCTAssertGreaterThan(heard, 0)
+
+        handler.stop()
+        try deliver(4096, to: session)
+        XCTAssertEqual(sink.samples.count, heard)
+    }
+
+    private func deliver(_ frames: AVAudioFrameCount, to session: FakeSession) throws {
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: session.format, frameCapacity: frames))
+        buffer.frameLength = frames
+        try XCTUnwrap(session.tapBlock)(buffer, AVAudioTime(hostTime: mach_absolute_time()))
     }
 }
