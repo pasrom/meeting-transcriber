@@ -220,7 +220,7 @@ package enum EchoSegmentClassifier {
             .filter(\.isHot)
             .map(\.lagSeconds)
             .sorted()
-        guard !hotLags.isEmpty else { return AudioMixer.clampMicDelay(micDelay) }
+        guard !hotLags.isEmpty else { return micDelay }
         return -hotLags[hotLags.count / 2]
     }
 

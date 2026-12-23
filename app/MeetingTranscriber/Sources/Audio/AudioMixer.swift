@@ -12,28 +12,11 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "AudioMi
 package enum AudioMixer {
     // MARK: - Mix
 
-    /// Maximum plausible mic-to-app delay (seconds). Values beyond this indicate
-    /// a corrupted timestamp (e.g. device restart mid-recording, see #99).
-    static let maxMicDelay: TimeInterval = 30
-
-    /// Clamps `delay` to ±`maxMicDelay`. Logs a warning if clamping occurred —
-    /// excessive deltas usually mean the output device was switched mid-recording,
-    /// resetting the first-frame timestamp on one but not the other source.
-    package static func clampMicDelay(_ delay: TimeInterval) -> TimeInterval {
-        let clamped = min(max(delay, -maxMicDelay), maxMicDelay)
-        if clamped != delay {
-            let delayStr = String(format: "%.2f", delay)
-            let clampedStr = String(format: "%.2f", clamped)
-            logger.warning(
-                "mic_delay_clamped original=\(delayStr, privacy: .public)s clamped=\(clampedStr, privacy: .public)s — possible output-device switch during recording",
-            )
-        }
-        return clamped
-    }
-
     /// Mix app and mic audio tracks into a single mono WAV.
     ///
     /// Applies echo suppression, delay alignment, then averages the two tracks.
+    /// `micDelay` is used as given, whatever its size: who measured or read it
+    /// has checked it (`MicDelayCheck`).
     package static func mix(
         appAudioPath: URL,
         micAudioPath: URL,
@@ -44,31 +27,24 @@ package enum AudioMixer {
         var appSamples = try loadAudioFileAsFloat32(url: appAudioPath)
         var micSamples = try loadAudioFileAsFloat32(url: micAudioPath)
 
-        let clampedDelay = clampMicDelay(micDelay)
-
         // Apply echo suppression
         if !appSamples.isEmpty && !micSamples.isEmpty {
             suppressEcho(
                 appSamples: appSamples,
                 micSamples: &micSamples,
                 sampleRate: sampleRate,
-                micDelay: clampedDelay,
+                micDelay: micDelay,
             )
         }
 
-        // Align by mic delay (shift mic samples)
-        if clampedDelay > 0 {
-            let delaySamples = Int(clampedDelay * Double(sampleRate))
-            if delaySamples > 0 && delaySamples < micSamples.count {
-                // Mic started later: prepend zeros
-                micSamples = [Float](repeating: 0, count: delaySamples) + micSamples
-            }
-        } else if clampedDelay < 0 {
-            let delaySamples = Int(-clampedDelay * Double(sampleRate))
-            if delaySamples > 0 && delaySamples < appSamples.count {
-                // App started later: prepend zeros to app
-                appSamples = [Float](repeating: 0, count: delaySamples) + appSamples
-            }
+        // Align by mic delay: zeros in front of the track that started later,
+        // which may well be shorter than the gap. An empty track stays empty,
+        // so the mix is the other one as it is.
+        let delaySamples = Int(micDelay * Double(sampleRate))
+        if delaySamples > 0, !micSamples.isEmpty {
+            micSamples = [Float](repeating: 0, count: delaySamples) + micSamples
+        } else if delaySamples < 0, !appSamples.isEmpty {
+            appSamples = [Float](repeating: 0, count: -delaySamples) + appSamples
         }
 
         // Average the two tracks, then let go of both before the write, which

@@ -47,19 +47,11 @@ extension MicCaptureHandler {
     /// never delivers (issues #693, #791) left the microphone neither
     /// recovered nor reported.
     ///
-    /// A judgement call between two limits. A tap whose process is playing
-    /// delivers well within a second (`NoFirstBufferProbeSchedule`), so this
-    /// is ample for one. A tap stays dormant while the meeting app plays
-    /// nothing, and one that wakes only after the bound costs the microphone.
-    /// Above, the first start's deadline and grace, the late-return window and
-    /// this wait add up to 25.5 s, under the 30 s that the recorder corrects
-    /// between the two tracks' first buffers: the microphone track begins at
-    /// the capture's start, so an app track that begins later than that sits
-    /// early against it, as it does next to a microphone that was healthy all
-    /// along. The sum holds for a main queue that runs its timers on time.
-    ///
-    /// A retry of the recovery gets the whole bound again. That does not add
-    /// to the sum: the app track began before the attempt that failed.
+    /// A judgement call: a tap whose process is playing delivers well within a
+    /// second (`NoFirstBufferProbeSchedule`), so this is ample for one. A tap
+    /// stays dormant while the meeting app plays nothing, and one that wakes
+    /// only after the bound costs the microphone. A retry of the recovery gets
+    /// the whole bound again.
     static let recoveryGateTimeout: TimeInterval = 15
 
     /// Polling interval while the recovery waits for `mayLaunch`.

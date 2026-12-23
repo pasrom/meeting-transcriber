@@ -25,6 +25,7 @@ final class MicMuteReimportTests: XCTestCase {
     /// a mute over the whole of it.
     private func importing(
         _ suffixes: [String], engine: MockEngine = MockEngine(), appFilename: String? = "m_app.wav",
+        micDelay: TimeInterval = 0, lasting seconds: TimeInterval = 0, micSeconds: Int = 30,
     ) throws -> PipelineController {
         let suite = "MicMuteReimportTests-\(UUID().uuidString)"
         let settings = try AppSettings(defaults: XCTUnwrap(DefaultsSuite.open(suite)), defaultOutputDir: tmpDir)
@@ -40,19 +41,48 @@ final class MicMuteReimportTests: XCTestCase {
         )
         let urls = suffixes.map { tmpDir.appendingPathComponent("m" + $0) }
         for url in urls {
+            let length = url.lastPathComponent == "m_mic.wav" ? micSeconds : 30
             try AudioMixer.saveWAV(
-                samples: [Float](repeating: 0.05, count: 30 * AudioConstants.targetSampleRate),
+                samples: [Float](repeating: 0.05, count: length * AudioConstants.targetSampleRate),
                 sampleRate: AudioConstants.targetSampleRate, url: url,
             )
         }
+        let started = Date()
         try RecordingSidecar(
-            title: "t", appName: "Teams", startedAt: Date(), stoppedAt: Date(),
-            participants: [], micDelaySeconds: 0, trigger: .manual, mixFilename: "m_mix.wav",
+            title: "t", appName: "Teams", startedAt: started, stoppedAt: started.addingTimeInterval(seconds),
+            participants: [], micDelaySeconds: micDelay, trigger: .manual, mixFilename: "m_mix.wav",
             appFilename: appFilename, micFilename: "m_mic.wav", micMuteIntervals: muted,
         ).write(toDirectory: tmpDir, basename: "m")
 
         controller.enqueueFiles(urls)
         return controller
+    }
+
+    func testALongDelayIsTakenOnlyWhenTheRecordingHadRoomForIt() throws {
+        let tracks = [RecordingFileSuffix.app, RecordingFileSuffix.mic]
+        for (recorded, taken) in [(95.5, 95.5), (-95.5, -95.5), (7200, 0), (-7200, 0)] {
+            let job = try XCTUnwrap(importing(tracks, micDelay: recorded, lasting: 600).queue.jobs.first)
+            XCTAssertEqual(job.micDelay, taken, "\(recorded)")
+        }
+    }
+
+    /// The clock was set back while it recorded, so the dates leave no room,
+    /// but the app track runs 20 s longer than the microphone's.
+    func testADelayTheTracksHaveRoomForSurvivesAClockSetBack() throws {
+        let job = try XCTUnwrap(
+            importing([RecordingFileSuffix.app, RecordingFileSuffix.mic], micDelay: 20, lasting: 0, micSeconds: 10).queue.jobs.first,
+        )
+        XCTAssertEqual(job.micDelay, 20)
+    }
+
+    /// Shorter than the recording, but both tracks span all of it.
+    func testADelayTheTracksLeaveNoRoomForIsRefused() throws {
+        for bogus in [20.0, -20] {
+            let job = try XCTUnwrap(
+                importing([RecordingFileSuffix.app, RecordingFileSuffix.mic], micDelay: bogus, lasting: 30).queue.jobs.first,
+            )
+            XCTAssertEqual(job.micDelay, 0, "\(bogus)")
+        }
     }
 
     /// The `_mic.wav` did not arrive: the app text survives and no mute is shown.

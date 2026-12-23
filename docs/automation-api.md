@@ -931,7 +931,7 @@ reports it here.
   correlate strongly. So `"detected": true` can come with a share under 15 %.
 - `micDelaySeconds`: the offset, in seconds, between the two tracks' starts that
   the measurement was aligned to (positive means the microphone started later),
-  as the recorder estimated it and clamped to the same range the mix uses.
+  as the recorder measured it.
   Absent on a verdict recorded before this field existed, which is not the same
   as `0`.
 - `suppressedSegments`: how many microphone segments were left out of the written

@@ -44,13 +44,11 @@ enum MicDelayNormalisation {
         guard rawDelay < 0, micLoaded, sampleRate > 0 else {
             return Decision(padFrames: 0, reportedDelay: rawDelay)
         }
-        // One clamp, the mixer's. It bounds a first-frame timestamp corrupted by
-        // a device switch (issue #99), and a second policy here would be a
-        // second number to keep in step. A real lead beyond the clamp stays
-        // under-corrected by the excess, which is the accepted limit.
-        let lead = -AudioMixer.clampMicDelay(rawDelay)
+        // Whatever its size: the caller has refused a lead the recording has no
+        // room for (`MicDelayCheck`), so the padded track is never longer than
+        // the recording.
         // Rounded, not truncated: the pad is asserted to within one sample.
-        let frames = Int((lead * Double(sampleRate)).rounded())
+        let frames = Int((-rawDelay * Double(sampleRate)).rounded())
         guard frames > 0 else { return Decision(padFrames: 0, reportedDelay: rawDelay) }
         return Decision(padFrames: frames, reportedDelay: 0)
     }

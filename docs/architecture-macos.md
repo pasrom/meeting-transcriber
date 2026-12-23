@@ -279,6 +279,7 @@ belongs lower, or the part that needs it belongs higher.
 | `DualSourceRecorder+TapPIDs.swift` | Which processes a recording taps, split out of `DualSourceRecorder` to stay under the line cap |
 | `RecordingResult.swift` | `RecordingResult` and `CaptureFormat`, the value types of a finished recording, split out of `DualSourceRecorder` (line cap) |
 | `MicMuteLog.swift` | Mute times of a recording still in progress, persisted beside its tracks so a recovered job can explain and filter them |
+| `MicDelayCheck.swift` | Tells an offset between the two tracks that can be real, whatever its size, from one the recording has no room for |
 | `MicDelayNormalisation.swift` | Turns a microphone that started before the app tap (issue #693) back into the alignment every downstream consumer already understands |
 | `RecorderError.swift` | Why a recording could not start or produced nothing to process |
 | `E2EMicFault.swift` | Fault-injection build (`-DE2E_FAULT_INJECTION`) choosing which microphone fault to inject, so one bundle serves every e2e lane that needs one |

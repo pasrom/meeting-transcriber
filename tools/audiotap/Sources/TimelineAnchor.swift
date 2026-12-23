@@ -56,9 +56,8 @@ struct TimelineAnchor {
     /// Anchor a track that has no buffer yet at `hostSeconds`, the moment its
     /// capture started, and bridge the wait for its first buffer. For a
     /// capture restarted before it ever delivered: anchored at that first
-    /// buffer instead, the track would begin however late the buffer came,
-    /// and a microphone delay past the mixer's 30 s clamp puts it early in
-    /// the mix by the rest. Returns whether it anchored, which it does only
+    /// buffer instead, the track would begin however late the buffer came.
+    /// Returns whether it anchored, which it does only
     /// before the first buffer.
     mutating func anchorBeforeFirstBuffer(atHostSeconds hostSeconds: Double) -> Bool {
         guard anchorHostSeconds == nil else { return false }
