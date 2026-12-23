@@ -247,8 +247,10 @@ package struct PipelineJob: Identifiable, Codable {
     // become a full run after the relaunch. Optional like `autoSkipNaming`.
     // swiftlint:disable:next discouraged_optional_boolean
     var generatesNotesOnly: Bool?
-    /// The speaker names the failed notes were to be tagged with, for the
-    /// retry's Notion export. Nil when the notes did not fail.
+    /// The speaker names the notes are to be tagged with, in their frontmatter
+    /// and in Notion, kept from before the model is asked until the notes are
+    /// saved: a retry and a run resumed after a crash have no other source for
+    /// them. Nil once the notes are saved.
     var notesSpeakerNames: [String]? // swiftlint:disable:this discouraged_optional_collection
     /// The name notes from a picked transcript are saved under: the file's own.
     /// Kept apart from `namingSlug`, which names the speaker-naming sidecars

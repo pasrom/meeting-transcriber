@@ -107,10 +107,14 @@ extension PipelineQueue {
         }
     }
 
-    /// Keeps the names the failed notes were to carry for the retry.
+    /// Keeps the names the notes are to carry, for a retry and for a restore
+    /// that finds the notes interrupted. Saved here, not left to the state
+    /// change that goes with it: after a late confirm or skip the job is in
+    /// `.generatingProtocol` already, so there is none.
     func recordNotesSpeakerNames(id: UUID, _ names: [String]) {
-        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = jobs.firstIndex(where: { $0.id == id }), jobs[index].notesSpeakerNames != names else { return }
         jobs[index].notesSpeakerNames = names
+        saveSnapshot()
     }
 
     /// A notes-only job never replaces notes that appeared while the model
