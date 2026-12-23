@@ -1,6 +1,7 @@
 import Core
 
 #if !APPSTORE
+    import Automation
     import Foundation
     import Pipeline
     import SpeechProcessing
@@ -88,6 +89,9 @@ import Core
         /// The FLAC conversion of kept recordings (`RecordingCompaction`), so a
         /// lane can wait for a run to finish instead of sleeping.
         let recordingStorage: RecordingStorage
+        /// How many events wait, run and have failed over all hooks. Counts
+        /// only: which programs a user has is not a driver's business.
+        let hooks: HookDispatcher.Counts
 
         struct RecordingStorage: Codable {
             /// What the launch probe found: `flac`, `none` or `unknown`.
@@ -530,7 +534,9 @@ import Core
             updateStatus: UpdateStatus = .empty,
             windows: [WindowInfo] = [],
             recordingStorage: RecordingStorage = .empty,
+            hooks: HookDispatcher.Counts = .empty,
         ) {
+            self.hooks = hooks
             self.recordingStorage = recordingStorage
             self.pipeline = pipeline
             self.speakerDB = speakerDB

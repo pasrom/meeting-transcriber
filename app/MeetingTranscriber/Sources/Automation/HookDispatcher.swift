@@ -55,10 +55,12 @@
         }
 
         /// Over all hooks, for `/state`.
-        package struct Counts: Encodable, Equatable {
+        package struct Counts: Codable, Equatable {
             package fileprivate(set) var waiting = 0
             package fileprivate(set) var running = 0
             package fileprivate(set) var failed = 0
+
+            package static let empty = Self()
         }
 
         private struct Queue {
@@ -85,14 +87,22 @@
         package init(
             hooks: @escaping () -> [HookConfiguration],
             notifier: any AppNotifying,
-            run: @escaping Run = { await HookRunner().run($0, input: $1, copies: $2) },
+            run: @escaping Run = HookDispatcher.runProgram,
         ) {
             self.hooks = hooks
             self.notifier = notifier
             self.run = run
         }
 
+        /// The production way to run a hook.
+        package nonisolated static let runProgram: Run = { await HookRunner().run($0, input: $1, copies: $2) }
+
         // MARK: - Events
+
+        /// Whether a hook would get such an event now.
+        package func hasSubscriber(for event: HookPayload.Event) -> Bool {
+            hooks().contains { $0.accepts(event.rawValue) }
+        }
 
         /// Queues the event in every hook that is on and subscribed to it.
         /// Returns whether at least one took it.

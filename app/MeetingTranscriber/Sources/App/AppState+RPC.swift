@@ -132,6 +132,7 @@
                 updateStatus: updateStatusSnapshot(),
                 windows: windowsSnapshot(),
                 recordingStorage: recordingStorageSnapshot(),
+                hooks: pipeline.hooks.counts,
             )
         }
 

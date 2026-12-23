@@ -13,7 +13,7 @@ enum IsolatedQueueEnvironment {
     static func make(
         logDir: URL, initialQueue: PipelineQueue? = nil,
     ) -> PipelineController.QueueEnvironment {
-        .init(
+        var environment = PipelineController.QueueEnvironment(
             logDir: logDir,
             stagingDir: logDir.appendingPathComponent("staging", isDirectory: true),
             uploadsDir: logDir.appendingPathComponent("uploads", isDirectory: true),
@@ -32,5 +32,10 @@ enum IsolatedQueueEnvironment {
             compactionWorker: RecordingCompactionWorker(steps: .live.with(\.sweep) { _, _, _ in 0 }),
             initialQueue: initialQueue,
         )
+        #if !APPSTORE
+            // The real one looks through the user's temporary folder.
+            environment.removeAbandonedHookFolders = { _ in }
+        #endif
+        return environment
     }
 }
