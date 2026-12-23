@@ -1,20 +1,13 @@
 # Contributing
 
+Contributions are welcome, written by hand or with an AI assistant. This page is for you and for your assistant: how to set up, what a pull request needs, and what is checked. The rules for the code itself are in [`CLAUDE.md`](CLAUDE.md), which also names the document to read for each area.
+
 ## Prerequisites
 
 - macOS 14.2+ to run the app (the audio tap needs it)
 - Xcode 26+ to build it. Every package manifest declares `swift-tools-version: 6.2`, which arrived with Swift 6.2 in Xcode 26; an older Xcode fails on the manifest before it compiles anything.
-- [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) (for protocol generation)
-
-If you run `./scripts/lint.sh`, you also need SwiftLint and SwiftFormat 0.62.0 or
-newer; the format config disables rules older versions do not recognise and will
-reject outright. CI pins exact versions, listed in `scripts/tool-versions.sh`, and
-`lint.sh` warns when your local ones differ. SwiftLint's analyzer rules, which
-plain `lint.sh` does not run, run in CI only after the merge, not on pull
-requests, because the pass takes about 20 minutes on the CI runner.
-`./scripts/lint.sh --analyze` runs them the same way, a clean build included
-(about 13 minutes on an M3 Max); running it before you open a pull request
-spares a follow-up fix after the merge.
+- [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code), only if you want meeting notes from it; an OpenAI-compatible API works too, and everything up to the transcript needs neither
+- SwiftLint and SwiftFormat for `./scripts/lint.sh` (`brew install swiftlint swiftformat`). SwiftFormat has to be 0.62.0 or newer; the format config disables rules older versions do not recognise and will reject outright. CI pins exact versions, listed in `scripts/tool-versions.sh`, and `lint.sh` warns when your local ones differ.
 
 ## Setup
 
@@ -24,36 +17,32 @@ cd meeting-transcriber
 ./scripts/run_app.sh
 ```
 
-`run_app.sh` builds and opens a dev copy with its own bundle identifier, so macOS
-asks for its permissions separately. It keeps its recordings, queue and speaker
-profiles in the same folder as an installed release
-(`~/Library/Application Support/MeetingTranscriber`), so quit the installed app
-first. Without a code-signing certificate in your keychain it still runs, but macOS
-forgets the permissions at the next rebuild.
+`run_app.sh` builds and opens a dev copy with its own bundle identifier, so macOS asks for its permissions separately. It keeps its queue, recordings in progress and speaker profiles in the same folder as an installed release (`~/Library/Application Support/MeetingTranscriber`), so quit the installed app first. Without a code-signing certificate in your keychain it still runs, but macOS forgets the permissions at the next rebuild.
 
-To check that everything works, run the tests as [Running the tests](#running-the-tests)
-describes. A plain `swift test` is not safe on a Mac that has the app installed.
+To check that everything works, run the tests as [Running the tests](#running-the-tests) describes. A plain `swift test` is not safe on a Mac that has the app installed.
+
+## Before you start
+
+- For anything larger than a fix, an issue that describes the use case first helps: it can save you from building something that does not fit.
+- Read the document for the area you will touch; [`CLAUDE.md`](CLAUDE.md), Architecture Docs, lists them. Much of the capture and detection code looks odd and is deliberate, with the measurement written down there.
 
 ## Development workflow
 
 ### Branching
 
-Create a feature branch from `main`:
+Create a feature branch from the current `main` of this repository, and keep it up to date by rebasing. **Always rebase, never merge.** The URL is spelled out because in a fork clone `origin` is your fork:
 
 ```bash
-git checkout -b feat/my-feature main
-```
+git fetch https://github.com/pasrom/meeting-transcriber main
+git checkout -b feat/my-feature FETCH_HEAD
 
-**Always rebase, never merge:**
-
-```bash
-git fetch origin
-git rebase origin/main
+# later, to catch up
+git fetch https://github.com/pasrom/meeting-transcriber main && git rebase FETCH_HEAD
 ```
 
 ### Commit conventions
 
-Follow [Conventional Commits](https://www.conventionalcommits.org/). See [`CLAUDE.md`](CLAUDE.md) for the types, scopes, and rules used in this project.
+Follow [Conventional Commits](https://www.conventionalcommits.org/). See [`CLAUDE.md`](CLAUDE.md), Git Workflow, for the types, scopes, and rules used in this project.
 
 Examples:
 
@@ -72,7 +61,7 @@ atomic: one logical change per commit, with no separate "address review" commits
   reviewers can see what changed since their last pass:
 
   ```bash
-  git commit --fixup=<sha>   # find the sha with: git log --oneline origin/main..
+  git commit --fixup=<sha>   # find the sha, after the fetch above, with: git log --oneline FETCH_HEAD..
   ```
 
   (Single-commit PR? `git commit --amend` plus a force-push is fine too.)
@@ -81,19 +70,22 @@ atomic: one logical change per commit, with no separate "address review" commits
   their target commits and update the branch:
 
   ```bash
-  git fetch origin
-  git rebase --autosquash origin/main
+  git fetch https://github.com/pasrom/meeting-transcriber main
+  git rebase --autosquash FETCH_HEAD
   git push --force-with-lease
   ```
 
 Not comfortable rewriting history? Leave **"Allow edits by maintainers"** checked
 (it is on by default) and a maintainer will fold the commits before merging. If we
 do, resync your local branch with `git fetch origin && git reset --hard
-origin/<your-branch>` instead of pushing again.
+origin/<your-branch>` instead of pushing again. That discards local changes you have
+not pushed.
 
 ### AI-assisted development
 
-The project includes a [`CLAUDE.md`](CLAUDE.md) with project rules and a router to the architecture docs. If you use [Claude Code](https://docs.anthropic.com/en/docs/claude-code), we recommend the [`/git-workflow` skill](https://github.com/pasrom/dotclaude/blob/main/skills/git-workflow/SKILL.md) for commit creation — install it via the [dotclaude](https://github.com/pasrom/dotclaude) collection.
+All assistants work from the same file: [`CLAUDE.md`](CLAUDE.md), with `AGENTS.md` as a link to it. If yours reads neither by itself, tell it to read `CLAUDE.md` and this page first. The two guides under `.claude/skills/` are plain Markdown that any assistant can open. With [Claude Code](https://docs.anthropic.com/en/docs/claude-code) we recommend the [`git-workflow` skill](https://github.com/pasrom/dotclaude/blob/main/skills/git-workflow/SKILL.md) for creating commits, from the [dotclaude](https://github.com/pasrom/dotclaude) collection; it is optional.
+
+You answer for the pull request, whoever typed it. Read the diff before you open it, and be ready to explain why each part is there.
 
 Recommended, not required: before opening a PR, have the change reviewed by a
 session that did not write it. A fresh session does not share the assumptions
@@ -102,9 +94,11 @@ the one that wrote the change, or on a stronger one: a different model tends to
 miss different things. Ask it to look for:
 
 - correctness bugs in the diff;
+- a second caller, a copy of the changed code or a special case that was missed;
 - tests that still pass when the line that wires the change into the app is
   replaced by a constant (see [Tests](#tests));
-- docs that no longer match the changed behaviour.
+- comments, docs and PR text that no longer match the changed behaviour, or that claim
+  something nobody measured.
 
 If you run such a pass, check each finding against the code before you act on
 it: a reviewing model sometimes reports problems that are not there. Apply the
@@ -152,7 +146,8 @@ when something is missing: the echo-cancellation tests without
 prints), and some import tests without `ffmpeg`. CI has both.
 
 If you change `tools/audiotap` or `tools/mt-cli`, run `swift test --parallel` in that folder too; they
-are packages of their own.
+are packages of their own. If you change a shell script or a workflow, run the matching
+`scripts/tests/test_*.sh`.
 
 #### What a test has to show
 
@@ -166,12 +161,13 @@ one line that carries the change into the running app (the argument that passes
 a new setting on, the allowlist entry, the condition that gates the new path),
 replace it with a constant that still compiles, and confirm a test goes red; a
 build error does not count. Running only the tests that cover it is enough
-(`--filter`, above); run the full suite once, with the line restored. Name that line and the test in the PR template. A change with no
-behaviour to test (docs, CI, a pure refactor or move) writes "n/a" there.
+(`--filter`, above); run the full suite once, with the line restored. Name that line and
+the test in the PR template. A change with no behaviour to test (docs, CI, a pure
+refactor or move) writes "n/a" there.
 
 - A test that proves a setting is honoured uses a value other than the default:
   with the default it passes even when the setting is ignored.
-- New UI controls: see `docs/architecture/gui-testing.md`.
+- New UI controls and settings: see `docs/architecture/gui-testing.md`.
 - Fill in the template's "Not checked" line, for example "not tried on a
   multi-channel mic".
 - In code comments and the PR text, state a mechanism or a number only when you
@@ -188,12 +184,15 @@ behaviour to test (docs, CI, a pure refactor or move) writes "n/a" there.
   tells a reviewer what was already checked, and by what.
 - No paths from your machine in code, tests or the PR text.
 - No real names in fixtures, tests, commits or the PR text; use Speaker A, B, C.
-- Never log transcript, protocol or speaker text with `privacy: .public`.
+- Never log content of a meeting or the names in it with `privacy: .public`. What counts
+  and how to write a useful line without it: `docs/architecture/diagnostics.md`, Adding a
+  log line.
 
 ### Build variants
 
 Only if you touch package dependencies, `app/MeetingTranscriber/Entitlements/`
-or code under `#if APPSTORE` or `#if !APPSTORE`:
+or code under `#if APPSTORE` or `#if !APPSTORE` (what differs between the two, and how to
+test the App Store one: [`docs/architecture/build-variants.md`](docs/architecture/build-variants.md)):
 
 - CI builds both variants; `./scripts/pre-push.sh --with-appstore` finds an App
   Store build failure sooner.
@@ -207,10 +206,38 @@ or code under `#if APPSTORE` or `#if !APPSTORE`:
 
 1. One PR per feature, bug fix, or refactor, kept focused: no hunks the change does not need, and a move or rename goes in its own commit
 2. Rebase your branch onto `main` before opening the PR
-3. Ensure all tests pass
-4. Write a clear PR description: what changed and why
-5. Link related issues if applicable
-6. Before merge, fold any review-fix commits into the commit they belong to (see [Commit conventions](#commit-conventions))
+3. Ensure all tests pass, and `./scripts/lint.sh` is clean
+4. Write a clear PR description: what changed and why. Fill in every section of the template; an honest "not checked" helps more than silence
+5. Update the docs that describe the behaviour you changed, in the same commit
+6. Link related issues if applicable
+7. Before merge, fold any review-fix commits into the commit they belong to (see [Commit conventions](#commit-conventions))
+
+### What makes a PR quick to review
+
+These are what reviews of outside pull requests find most often, so checking them first saves a round:
+
+- **The test stays green when the feature is disconnected.** See [What a test has to show](#what-a-test-has-to-show).
+- **A second caller or a special case was missed.** Search for every caller of what you changed and for copies of the same condition: the other engine, the other channel, single-source against dual-source, manual against detected recordings, a restored job, the App Store build.
+- **A comment or the PR text claims more than was measured.** Words like "only", "always" and "never" need the full search behind them.
+- **An error disappears** in a `try?`, an empty `catch` or a default value, and the user is left with a result that is silently wrong.
+- **Work on the main actor.** File, audio and model work belongs off it; state that views read belongs on it.
+- **Content of a meeting ends up in a log**, a fixture or an error message.
+- **The branch carries merge commits**, unrelated hunks or formatting of lines the change does not touch.
+
+### What CI checks
+
+The runs on a pull request from a fork start only after a maintainer approves them, so a check that waits is normal. A pull request that changes only Markdown, `docs/` or `site/` skips lint, the script tests, build and test; the title and branch checks still run.
+
+| On a pull request from a fork | Not on a pull request from a fork: after the merge, nightly, or on a branch of this repository |
+|---|---|
+| SwiftFormat, SwiftLint `--strict`, the layering check and the script tests (`lint`) | SwiftLint's analyzer rules (unused declarations) |
+| The app's tests in both build variants, and those of `tools/audiotap` and `tools/mt-cli` | The thread and address sanitizers |
+| A release build and DMG of both variants, and an `xcodebuild` build | The end-to-end tests with real models and live recording, on the project's own Mac |
+| The PR title; merge commits and AI trailers are reported but do not block | The accuracy measurements of transcription and speaker separation |
+
+So a green pull request does not mean that recording works. If you touched capture, detection or permissions, record a real call, and write in the PR what you tried and on which macOS version and audio devices.
+
+The analyzer pass takes about 20 minutes on the CI runner, so it runs only after the merge. `./scripts/lint.sh --analyze` runs it the same way, a clean build included (about 13 minutes on an M3 Max); running it before you open a pull request spares a follow-up fix.
 
 ## Reporting issues
 
@@ -219,7 +246,7 @@ Use [GitHub Issues](https://github.com/pasrom/meeting-transcriber/issues) to rep
 ## Code style
 
 - All code and UI text in English
-- Keep it simple — avoid over-engineering and premature abstractions
+- Keep it simple: avoid over-engineering and premature abstractions
 - See [`CLAUDE.md`](CLAUDE.md) and its router for architecture conventions
 
 ## License
