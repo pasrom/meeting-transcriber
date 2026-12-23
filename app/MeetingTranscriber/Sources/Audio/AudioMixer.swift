@@ -246,6 +246,12 @@ package enum AudioMixer {
 
     // MARK: - Convenience
 
+    /// Length of the audio file in seconds, nil when it cannot be opened.
+    package static func duration(of url: URL) -> TimeInterval? {
+        guard let file = try? AVAudioFile(forReading: url), file.processingFormat.sampleRate > 0 else { return nil }
+        return Double(file.length) / file.processingFormat.sampleRate
+    }
+
     /// Load any audio or video file as mono Float32 samples.
     ///
     /// Uses a 3-tier fallback: AVAudioFile → AVAsset → ffmpeg CLI.

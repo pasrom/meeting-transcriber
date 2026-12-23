@@ -1,3 +1,4 @@
+@testable import Audio
 import Foundation
 @testable import Pipeline
 import XCTest
@@ -92,7 +93,7 @@ final class MeetingNotesFrontmatterTests: XCTestCase {
         let dir = try makeTempDirectory(prefix: "notes-frontmatter-duration")
         let audio = try createTestAudioFile(in: dir)
 
-        XCTAssertEqual(try XCTUnwrap(MeetingNotesFrontmatter.audioDuration(of: audio)), 0.5, accuracy: 0.001)
-        XCTAssertNil(MeetingNotesFrontmatter.audioDuration(of: dir.appendingPathComponent("missing.wav")))
+        XCTAssertEqual(try XCTUnwrap(AudioMixer.duration(of: audio)), 0.5, accuracy: 0.001)
+        XCTAssertNil(AudioMixer.duration(of: dir.appendingPathComponent("missing.wav")))
     }
 }
