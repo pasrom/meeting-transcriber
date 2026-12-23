@@ -146,14 +146,7 @@ extension DualSourceRecorder {
         // Cross-check rate using mic duration. Only the app track has a rate to
         // second-guess, so with no temp this opens (and later re-opens) the mic
         // file for a correction that cannot apply.
-        let micDuration: Double? = if tempURL != nil,
-                                      let micURL = captureResult.micAudioFileURL,
-                                      let micFile = try? AVAudioFile(forReading: micURL),
-                                      micFile.processingFormat.sampleRate > 0 {
-            Double(micFile.length) / micFile.processingFormat.sampleRate
-        } else {
-            nil
-        }
+        let micDuration = tempURL == nil ? nil : captureResult.micAudioFileURL.flatMap(AudioMixer.duration(of:))
 
         // A temp already at the target rate (the in-IOProc resampler's output)
         // has no rate left to second-guess — the duration heuristic could only

@@ -1,5 +1,4 @@
 import Audio
-import AVFoundation
 import Core
 import Foundation
 
@@ -49,12 +48,6 @@ struct MeetingNotesFrontmatter {
         return String(markdown[end.upperBound...].drop(while: \.isNewline))
     }
 
-    /// Length of the audio file in seconds, nil when it cannot be opened.
-    static func audioDuration(of url: URL) -> TimeInterval? {
-        guard let file = try? AVAudioFile(forReading: url), file.processingFormat.sampleRate > 0 else { return nil }
-        return Double(file.length) / file.processingFormat.sampleRate
-    }
-
     private static func format(_ date: Date, _ pattern: String, _ timeZone: TimeZone) -> String {
         let formatter = DateFormatter.filenameStamp(pattern)
         formatter.timeZone = timeZone
@@ -86,7 +79,7 @@ extension MeetingNotesFrontmatter {
         let audio = job.mixPath ?? job.appPath ?? job.micPath
         await self.init(
             start: job.notesBasename == nil ? job.meetingStartTime : nil,
-            durationSeconds: Task.detached { audio.flatMap(Self.audioDuration(of:)) }.value,
+            durationSeconds: Task.detached { audio.flatMap(AudioMixer.duration(of:)) }.value,
             app: job.appName,
             speakers: speakerNames,
         )
