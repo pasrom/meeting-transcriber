@@ -137,6 +137,7 @@ final class StandaloneCaptionsHealthAndEdgeTests: XCTestCase {
         await waitFor({ !controller.isCapturing && !controller.isEnabled }, timeout: .seconds(5))
 
         XCTAssertEqual(controller.failure, StandaloneCaptionsController.appGaveUpMessage)
+        XCTAssertEqual(controller.lastFailure?.remedy, .retry)
         XCTAssertEqual(session.stops, 1)
     }
 
