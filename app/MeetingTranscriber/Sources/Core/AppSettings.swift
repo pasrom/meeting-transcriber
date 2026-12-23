@@ -844,6 +844,20 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(useAITitleForFilenames, forKey: "useAITitleForFilenames") }
     }
 
+    #if !APPSTORE
+        /// The programs the user added, in that order. Every change is saved and
+        /// told to `onHooksChanged` here, so no way of changing the list can
+        /// leave a program running that lost its consent.
+        package internal(set) var hooks: [HookConfiguration] {
+            didSet {
+                defaults.set(try? JSONEncoder().encode(hooks), forKey: "hooks")
+                onHooksChanged?()
+            }
+        }
+
+        @ObservationIgnored package var onHooksChanged: (() -> Void)?
+    #endif
+
     /// Write YAML frontmatter with what the app knows about the meeting above the notes in the local file.
     package var addFrontmatterToNotes: Bool {
         didSet { defaults.set(addFrontmatterToNotes, forKey: "addFrontmatterToNotes") }
@@ -1300,6 +1314,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         }
         #if !APPSTORE
             debugRPCEnabled = defaults.bool(forKey: "debugRPCEnabled", default: false)
+            hooks = HookConfiguration.load(from: defaults)
         #endif
         checkForUpdates = defaults.bool(forKey: "checkForUpdates", default: true)
         includePreReleases = defaults.bool(forKey: "includePreReleases", default: false)
