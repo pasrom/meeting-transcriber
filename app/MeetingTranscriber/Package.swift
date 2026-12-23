@@ -24,7 +24,7 @@ let typeCheckGate: SwiftSetting = .unsafeFlags([
 
 let package = Package(
     name: "MeetingTranscriber",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("14.2")],
     dependencies: [
         .package(url: "https://github.com/nalexn/ViewInspector", from: "0.10.5"),
         .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", from: "1.19.1"),

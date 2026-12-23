@@ -130,7 +130,7 @@ Two more guides are kept as skills. Claude Code loads them by name; with any oth
 
 ## Critical Notes
 
-- The app needs macOS 14.2 or later, because of the app-audio tap (`CATapDescription`).
+- The app needs macOS 14.2 or later, because of the app-audio tap (`CATapDescription`). `LSMinimumSystemVersion` in `Info.plist` states it; `scripts/tests/test_minimum_macos.sh` keeps the package manifests, the Casks and the release notes in step, not the README and `site/`.
 - **Meeting detection needs no Screen Recording.** The watch loop uses `CompositeMeetingDetector` over `PowerAssertionDetector` (IOKit power assertions) and `MicInputDetector` (Core Audio process objects), and neither reads window titles. The grant only gives the real meeting *title* (`CGWindowListCopyWindowInfo`) instead of a placeholder, and it is a fallback for the audio tap (next item). The window-title `MeetingDetector`, which would need it, is not the production detector (issue #562).
 - **The app-audio tap fails silently without permission.** It needs the "Audio Recording" grant (`NSAudioCaptureUsageDescription`) or, as a fallback, Screen Recording. With neither, the tap returns `noErr` and captures silence, with no error and nothing logged (issue #524, measured on macOS 26). So a silent app track on a fresh build is first a question of permissions.
 - FluidAudio diarization models are downloaded on first use (about 50 MB); the Nemotron 3 mode adds about 200 MB.

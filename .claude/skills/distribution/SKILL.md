@@ -21,6 +21,12 @@ brew install --cask meeting-transcriber@beta
 
 > Note: The stable and beta casks conflict — uninstall one before installing the other.
 
+**Minimum macOS:** the app needs 14.2 (`LSMinimumSystemVersion`), but `depends_on macos:`
+in a cask only names a major version (`:sonoma`), so Homebrew still installs it on 14.0 and
+14.1, where macOS refuses to open it. The release notes template in `release.yml` states the
+minimum. The app cannot warn, because a version that would show the warning does not start
+there.
+
 **Release workflow:** Push a `v*` tag to trigger `.github/workflows/release.yml` which
 builds the DMG on a macOS runner and creates a GitHub Release. Pre-release tags
 (containing `-`) update `meeting-transcriber@beta`. Stable tags update
