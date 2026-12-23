@@ -122,7 +122,7 @@ extension MicCaptureHandler {
         logger.error("Mic: the last write has not finished, so no input is opened; scheduling retry")
         DispatchQueue.main.async { [weak self] in
             self?.scheduleRestartRetry(
-                deviceUID: deviceUID, asDeliveryFallback: asDeliveryFallback, reviving: reviving,
+                deviceUID: deviceUID, asDeliveryFallback: asDeliveryFallback, pinDidNotOpen: false, reviving: reviving,
             )
         }
     }
@@ -188,9 +188,12 @@ extension MicCaptureHandler {
             logger.error(
                 "Failed to restart mic after device change: \(reason, privacy: .public) — scheduling retry",
             )
+            let pinDidNotOpen = Self.isPinThatDidNotOpen(failure, on: candidate)
             candidate.teardown()
             DispatchQueue.main.async { [weak self] in
-                self?.scheduleRestartRetry(deviceUID: deviceUID, asDeliveryFallback: asDeliveryFallback)
+                self?.scheduleRestartRetry(
+                    deviceUID: deviceUID, asDeliveryFallback: asDeliveryFallback, pinDidNotOpen: pinDidNotOpen,
+                )
             }
 
         default:
@@ -321,10 +324,17 @@ extension MicCaptureHandler {
     /// `.backingOff`, so capture is deliberately not "running". The arbiter is the
     /// guard, and it answers `.ignore` for both events once the session is sealed.
     ///
-    /// `reviving`: the attempt did not get to set the bridge over the stall up,
-    /// so the next does.
-    private func scheduleRestartRetry(deviceUID: String?, asDeliveryFallback: Bool, reviving: Bool = false) {
+    /// `pinDidNotOpen`: the attempt failed on a configured microphone that is
+    /// there and refuses to open. When its retries are used up, one more goes to
+    /// the system default instead of ending the track. That one cannot come
+    /// back here with `pinDidNotOpen`, so it is the last. `reviving`: the
+    /// attempt did not get to set the bridge over the stall up, so the next does.
+    private func scheduleRestartRetry(deviceUID: String?, asDeliveryFallback: Bool, pinDidNotOpen: Bool, reviving: Bool = false) {
         switch restartRetryAction() {
+        case .giveUp where pinDidNotOpen:
+            restartRetryCount += 1
+            whenRetryIsAllowed { [weak self] in self?.launchRetryOnDefault() }
+
         case .giveUp:
             let outcome = arbiter.withLock { $0.handle(.retryBudgetExhausted) }
             switch outcome {
@@ -379,6 +389,16 @@ extension MicCaptureHandler {
             logger.info("Mic: the system default input did not come up; going back to the configured microphone")
         }
         launchRestartAttempt(deviceUID: target ?? deviceUID, generation: generation, outgoingReleased: true, reviving: reviving)
+    }
+
+    /// `selectedDeviceUID` is left alone, so the next restart of any kind tries
+    /// the configured microphone again.
+    private func launchRetryOnDefault() {
+        guard case let .launchAttempt(generation) = arbiter.withLock({ $0.handle(.retryDue) }) else { return }
+        logger.warning("Mic: the selected device does not open, falling back to system default")
+        recordPinFailure(.refused)
+        recordEvent(.restart(.retry))
+        launchRestartAttempt(deviceUID: nil, generation: generation, outgoingReleased: true)
     }
 
     /// The device a restart should aim at right now, or nil to take the default.
