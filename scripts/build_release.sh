@@ -9,7 +9,7 @@
 #   (MeetingTranscriber-AppStore-<version>.dmg with --appstore)
 #
 # Requirements:
-#   - macOS 14+ (Sonoma) on Apple Silicon
+#   - macOS 14.2+ (Sonoma) on Apple Silicon
 #   - Xcode Command Line Tools (swift, codesign, hdiutil)
 
 set -euo pipefail

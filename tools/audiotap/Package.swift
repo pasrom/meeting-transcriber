@@ -27,7 +27,7 @@ let strictSwiftSettings: [SwiftSetting] = [
 
 let package = Package(
     name: "AudioTapLib",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("14.2")],
     products: [
         .library(name: "AudioTapLib", targets: ["AudioTapLib"]),
     ],

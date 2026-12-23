@@ -334,6 +334,8 @@ jobs:
 
             ### Installation
 
+            Requires macOS 14.2 or later on Apple Silicon. On an older macOS, update macOS before you update the app.
+
             **Via Homebrew (${{ steps.version.outputs.prerelease == 'true' && 'Beta channel' || 'recommended' }}):**
             ```bash
             brew tap pasrom/meeting-transcriber
