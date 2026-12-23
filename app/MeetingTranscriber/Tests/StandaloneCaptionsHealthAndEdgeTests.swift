@@ -257,6 +257,127 @@ final class StandaloneCaptionsHealthAndEdgeTests: XCTestCase {
         XCTAssertEqual(stage.micAccessChecks, 1)
         XCTAssertFalse(controller.isEnabled)
         XCTAssertEqual(controller.failure, StandaloneCaptionsController.micDeniedMessage)
+        XCTAssertTrue(configurations.isEmpty, "the microphone never opens without permission")
+    }
+
+    /// The microphone switched on while the captions prepare asks for permission in a second
+    /// dialog; `whileAsking` runs while that dialog is open, and the user then answers `granted`.
+    private func startWithMicTurnedOnDuringPrepare(
+        granted: Bool = true,
+        whileAsking: @escaping @MainActor (AppSettings) -> Void,
+    ) async -> StandaloneCaptionsController {
+        let settings = fixture.makeSettings()
+        settings.micDeviceUID = "dev-A"
+        settings.standaloneCaptionsIncludeMic = false
+        var preparing = false
+        let turnOnMic: @MainActor () -> Void = {
+            preparing = true
+            settings.standaloneCaptionsIncludeMic = true
+        }
+        let coordinator = fixture.makeCoordinator(captionRecordings: false, onBuild: turnOnMic)
+        let (controller, _) = make(settings: settings, coordinator: coordinator)
+        stage.onEnsureMicAccess = { [stage] in
+            // The restart queued by the settings change may ask again.
+            guard stage.micAccessChecks == 1 else { return granted }
+            XCTAssertTrue(preparing, "test premise: the check before the preparation did not ask")
+            whileAsking(settings)
+            return granted
+        }
+
+        controller.setEnabled(true)
+        await controller.settled()
+
+        XCTAssertGreaterThanOrEqual(stage.micAccessChecks, 1, "test premise: the late check asked")
+        return controller
+    }
+
+    private func assertNoSessionHadTheMicrophone(line: UInt = #line) {
+        XCTAssertFalse(configurations.isEmpty, "captions run on the app alone", line: line)
+        for configuration in configurations {
+            XCTAssertEqual(configuration.liveOnlyChannels, .app, line: line)
+            XCTAssertNil(configuration.micLiveSink, line: line)
+            XCTAssertNil(configuration.micDeviceUID, line: line)
+        }
+    }
+
+    /// Include microphone switched off while the permission dialog is open: access is
+    /// granted, but the microphone must not open, not even until a restart corrects it.
+    func testTurningMicOffWhileAskingDuringPrepareOpensNoMicrophone() async {
+        let controller = await startWithMicTurnedOnDuringPrepare { $0.standaloneCaptionsIncludeMic = false }
+
+        XCTAssertTrue(controller.isCapturing)
+        assertNoSessionHadTheMicrophone()
+    }
+
+    /// The same with No Microphone picked in the Audio settings.
+    func testPickingNoMicrophoneWhileAskingDuringPrepareOpensNoMicrophone() async {
+        let controller = await startWithMicTurnedOnDuringPrepare { $0.noMic = true }
+
+        XCTAssertTrue(controller.isCapturing)
+        assertNoSessionHadTheMicrophone()
+    }
+
+    /// Another device picked while the dialog is open is the one that opens.
+    func testChangingMicDeviceWhileAskingDuringPrepareOpensTheNewDevice() async {
+        _ = await startWithMicTurnedOnDuringPrepare { $0.micDeviceUID = "dev-B" }
+
+        XCTAssertEqual(configurations.first?.micDeviceUID, "dev-B")
+        XCTAssertEqual(configurations.first?.liveOnlyChannels, [.app, .mic])
+    }
+
+    /// Refusing access for a microphone switched off meanwhile leaves captions on the app alone.
+    func testRefusingAccessForAMicTurnedOffDuringPrepareKeepsCaptions() async {
+        let controller = await startWithMicTurnedOnDuringPrepare(granted: false) { settings in
+            settings.standaloneCaptionsIncludeMic = false
+        }
+
+        XCTAssertNil(controller.failure)
+        XCTAssertTrue(controller.isCapturing)
+        assertNoSessionHadTheMicrophone()
+    }
+
+    /// The first dialog, before the captions prepare, follows the same rules.
+    func testTurningMicOffWhileAskingFirstOpensNoMicrophone() async {
+        for granted in [true, false] {
+            stage.sessions = []
+            stage.configurations = []
+            let settings = fixture.makeSettings()
+            settings.micDeviceUID = "dev-A"
+            settings.standaloneCaptionsIncludeMic = true
+            let (controller, _) = make(settings: settings)
+            stage.onEnsureMicAccess = {
+                settings.standaloneCaptionsIncludeMic = false
+                return granted
+            }
+
+            controller.setEnabled(true)
+            await controller.settled()
+
+            XCTAssertNil(controller.failure, "granted: \(granted)")
+            XCTAssertTrue(controller.isCapturing, "granted: \(granted)")
+            assertNoSessionHadTheMicrophone()
+        }
+    }
+
+    /// Switched off while asking, refused, then switched on again during the preparation: the
+    /// refused request does not count as asked, so the microphone is checked again.
+    func testMicTurnedBackOnAfterARefusalIsCheckedAgain() async {
+        let settings = fixture.makeSettings()
+        settings.standaloneCaptionsIncludeMic = true
+        let turnOnMic: @MainActor () -> Void = { settings.standaloneCaptionsIncludeMic = true }
+        let coordinator = fixture.makeCoordinator(captionRecordings: false, onBuild: turnOnMic)
+        let (controller, _) = make(settings: settings, coordinator: coordinator)
+        stage.onEnsureMicAccess = { [stage] in
+            if stage.micAccessChecks == 1 { settings.standaloneCaptionsIncludeMic = false }
+            return false
+        }
+
+        controller.setEnabled(true)
+        await controller.settled()
+
+        XCTAssertEqual(stage.micAccessChecks, 2)
+        XCTAssertTrue(configurations.isEmpty, "the microphone never opens without permission")
+        XCTAssertEqual(controller.failure, StandaloneCaptionsController.micDeniedMessage)
     }
 
     /// Clearing the chosen app before `startCapture` executes hits the start-of-`startCapture` guard.
