@@ -55,9 +55,9 @@ struct MenuBarView: View {
     var captionsPreparing: Bool = false
     /// Whether the active recording's captions are paused (bar hidden, no transcript file).
     var captionsPaused: Bool = false
-    /// Live captions without a recording.
+    /// The live captions item: the current recording's captions, else captions without a recording.
     var standaloneCaptions = StandaloneCaptionsMenuItem()
-    var onToggleStandaloneCaptions: () -> Void = {}
+    var onToggleLiveCaptions: () -> Void = {}
 
     private var state: TranscriberState {
         status?.state ?? .idle
@@ -277,13 +277,13 @@ struct MenuBarView: View {
 
     private var standaloneCaptionsButton: some View {
         Button {
-            onToggleStandaloneCaptions()
+            onToggleLiveCaptions()
         } label: {
-            Label(standaloneCaptions.title, systemImage: standaloneCaptions.isOn ? "captions.bubble.fill" : "captions.bubble")
+            Label(standaloneCaptions.title, systemImage: standaloneCaptions.showsStop ? "captions.bubble.fill" : "captions.bubble")
         }
         .keyboardShortcut("l")
         .disabled(standaloneCaptions.disabledReason != nil)
-        .help(standaloneCaptions.disabledReason ?? "Show live captions of the chosen app without recording")
+        .help(standaloneCaptions.help)
         .accessibilityIdentifier(A11yID.menuStandaloneCaptionsToggle)
     }
 

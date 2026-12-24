@@ -217,9 +217,9 @@ struct MeetingTranscriberApp: App {
             notionExportEnabled: appState.settings.notionExportEnabled,
             onGenerateNotesFromTranscripts: generateNotesFromTranscripts,
             captionsPreparing: appState.liveTranscription.warmup.isPreparing,
-            captionsPaused: appState.liveTranscription.captionsPaused,
+            captionsPaused: appState.showsCaptionsPausedLine,
             standaloneCaptions: appState.standaloneCaptionsMenuItem,
-            onToggleStandaloneCaptions: appState.toggleStandaloneCaptions,
+            onToggleLiveCaptions: appState.toggleLiveCaptions,
         )
     }
 

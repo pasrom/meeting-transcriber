@@ -19,6 +19,9 @@ than the transcript you get after the meeting.
 The setting is read when a recording starts, so switching it during a meeting
 takes effect from the next recording.
 
+**Stop Live Captions** in the menu during a recording also pauses the file: it stays
+open, but gets no caption lines until **Start Live Captions** resumes it.
+
 > **Privacy.** The live text is stored on disk in plain text. The files are
 > readable only by your macOS user (folder `0700`, files `0600`). In the Homebrew
 > build that means any app running under your account can read them. The App

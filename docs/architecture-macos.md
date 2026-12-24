@@ -167,7 +167,7 @@ belongs lower, or the part that needs it belongs higher.
 | `AppState.swift` | `@Observable @MainActor` composition root — wires the concern controllers (`engines`, `watching`, `pipeline`, `permissions`, `channelHealth`, `liveTranscription`, `rpcController`) and exposes the derived UI state (badge, status label) rather than owning it |
 | `AppNotifying.swift` | The notification seam (`notify`, the browser-meeting consent prompt, notification visibility) that keeps AppKit out of the watch loop and pipeline; `NotificationManager` is the real one, `SilentNotifier` the no-op |
 | `AppState+MicMute.swift` | Mic-mute state and actions, hoisted out of the menu-bar body to stay under its type-check budget |
-| `AppState+LiveCaptions.swift` | Caption overlay visibility, what defers a caption re-warm or keeps the engine loaded, and the standalone-captions menu item |
+| `AppState+LiveCaptions.swift` | Caption overlay visibility, what defers a caption re-warm or keeps the engine loaded, and the menu's live captions item with what pressing it does |
 | `AppState+Termination.swift` | What a quit waits for (see `TerminationFlush`), reading `watching` and `pipeline` at quit time |
 | `LivenessMarker.swift` | Process-lifetime marker (issue #703): written at launch, touched once a minute, removed by a clean AppKit quit; the next launch reads it as `PreviousExit` to tell a crash, kill or power loss from a quit, which the per-recording marker cannot do for an idle app |
 | `PreviousExitNotice.swift` | Wording of the launch-time notification for a run that ended without a quit: the window in which nothing was watching for meetings |
@@ -402,7 +402,7 @@ belongs lower, or the part that needs it belongs higher.
 | `StandaloneCaptionsController.swift` | Live captions without a recording: a live-only capture of one chosen app, handed to a recording and back (see `architecture/transcription.md`) |
 | `StandaloneCaptionsController+Health.swift` | Reader observation, session give-up / raw-array health polling, and app-PID/name lookups for `StandaloneCaptionsController` (type-body cap) |
 | `StandaloneCaptionsController+RPC.swift` | `/v1/captions` control action + `CaptionsStatusDTO` status snapshot for `StandaloneCaptionsController` (type-body cap) |
-| `StandaloneCaptionsMenuItem.swift` | The menu's standalone-captions item and status line, from plain values |
+| `StandaloneCaptionsMenuItem.swift` | The menu's live captions item (standalone captions or the current recording's) and status line, from plain values |
 | `Settings/CaptionModeSettings.swift` | Settings → Captions "Show captions" picker: Off, During recordings (`liveTranscriptionEnabled`) or Always (standalone captions, the runtime toggle the menu also has) |
 | `Settings/StandaloneCaptionsSourceSettings.swift` | Settings → Captions "Live captions source" section: what standalone captions hear (source app, microphone) |
 | `Settings/CaptionStyleSettings.swift` | Settings → Captions "Caption overlay" style rows: colors, font, background opacity, speaker names, caption engine label |
@@ -821,7 +821,7 @@ too); leaving Off downloads a ~0.6 GB model on first use behind a consent alert.
 (`AppSettings.liveCaptionsOverlayEnabled`, default on) hides `LiveCaptionsOverlay`; during a
 recording with no live transcript file open as well, the recording's caption audio is paused,
 pre-pause buffered/held audio and in-flight decodes are discarded, and `/state.liveCaptions.paused`
-is true; standalone captions with no caption file as well capture nothing until the bar or the file
+is true, as after "Stop Live Captions" in the menu; standalone captions with no caption file as well capture nothing until the bar or the file
 comes back (see `docs/architecture/transcription.md`).
 
 `LiveCaptionsGate.strategy(liveEnabled:engineLanguage:engineSupportsLive:)` is the pure decision
