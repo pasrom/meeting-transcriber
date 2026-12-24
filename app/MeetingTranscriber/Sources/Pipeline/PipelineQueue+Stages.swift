@@ -980,6 +980,16 @@ extension PipelineQueue {
         return DiarizationProcess.mergeConsecutiveSpeakers(labeled).transcriptText(note: note, micMuted: micMuted)
     }
 
+    /// A file that later speaker naming reads could not be stored. The job goes
+    /// on, since its transcript does not need it, but renaming speakers or
+    /// running the diarization again then has nothing to work from. Only the
+    /// suffix and the error's domain and code: the file name carries the
+    /// meeting title, and the error text the whole path.
+    private func noteNamingFileNotStored(_ suffix: String, error: any Error, ctx: JobContext) {
+        let cause = error as NSError
+        diagnostics.warning("[\(ctx.shortID)] naming_file_not_stored file=\(suffix) error=\(cause.domain) \(cause.code)")
+    }
+
     /// Stage 3 — persist the transcript + audio, run protocol generation
     /// (unless speaker naming is still pending), and transition the job to its
     /// terminal state.
@@ -1022,14 +1032,21 @@ extension PipelineQueue {
         for (name, suffix) in tracks {
             let source = workDir.appendingPathComponent(name)
             guard FileManager.default.fileExists(atPath: source.path) else { continue }
-            try? Self.moveIntoPlace(source, to: recordingsDir.appendingPathComponent("\(ctx.slug)\(suffix)"))
+            do {
+                try Self.moveIntoPlace(source, to: recordingsDir.appendingPathComponent("\(ctx.slug)\(suffix)"))
+            } catch {
+                noteNamingFileNotStored(suffix, error: error, ctx: ctx)
+            }
         }
 
         // --- Persist transcript segments for late re-assignment ---
         if let cachedSegments = transcription.cachedSegments {
-            let segPath = recordingsDir.appendingPathComponent("\(ctx.slug)_segments.json")
-            if let data = try? JSONEncoder().encode(cachedSegments) {
-                try? data.write(to: segPath, options: .atomic)
+            let suffix = "_segments.json"
+            do {
+                let data = try JSONEncoder().encode(cachedSegments)
+                try data.write(to: recordingsDir.appendingPathComponent("\(ctx.slug)\(suffix)"), options: .atomic)
+            } catch {
+                noteNamingFileNotStored(suffix, error: error, ctx: ctx)
             }
         }
 
