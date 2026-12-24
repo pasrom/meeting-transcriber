@@ -313,6 +313,9 @@ package class PipelineQueue {
     /// Internal (not private) because `relocateRecordingOfCancelledJob` in
     /// PipelineQueue+Stages.swift sets it.
     @ObservationIgnored var lastRecordingRelocation: Task<Void, Never>?
+    /// Where a naming file that could not be stored is reported. A test puts a
+    /// recorder here; internal because PipelineQueue+Stages.swift writes to it.
+    @ObservationIgnored var diagnostics: any DiagnosticsLogging = OSLogDiagnostics(category: "PipelineQueue")
 
     /// Called when a job completes (success or error) — for notifications
     package var onJobStateChange: ((PipelineJob, JobState, JobState) -> Void)?
