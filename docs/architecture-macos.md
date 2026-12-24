@@ -862,7 +862,7 @@ Three modes selected via `AppSettings.diarizerMode`:
 
 Flow: `FluidDiarizer.run(audioPath, speakers)` → selected diarizer → `DiarizationResult` with segments, speaking times, and speaker embeddings.
 
-**Experimental tuning:** Five `OfflineDiarizerConfig` parameters are exposed in `AppSettings` and editable in Settings → Speakers → Experimental: Diarization Tuning: `clusterThreshold` (0.6), `warmStartFa` (0.07), `warmStartFb` (0.8), `minSegmentDurationSeconds` (0, FluidAudio's is 1.0), `excludeOverlap` (true). All others default to FluidAudio community values; see `docs/architecture/diarization.md`.
+**Experimental tuning:** Five `OfflineDiarizerConfig` parameters are exposed in `AppSettings` and editable in Settings → Speakers → Experimental: Diarization Tuning: `clusterThreshold` (0.6), `warmStartFa` (0.1), `warmStartFb` (0.8), `minSegmentDurationSeconds` (0, FluidAudio's is 1.0), `excludeOverlap` (true). All others default to FluidAudio community values; see `docs/architecture/diarization.md`.
 
 ### Speaker Matching
 
