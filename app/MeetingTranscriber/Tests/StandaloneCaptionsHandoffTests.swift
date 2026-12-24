@@ -41,6 +41,17 @@ final class StandaloneCaptionsHandoffTests: XCTestCase {
         fixture.make(settings: settings, coordinator: coordinator, silenceHintDelay: silenceHintDelay)
     }
 
+    /// A controller whose caption tail runs until released, at the latest when the
+    /// test ends. Left to itself the tail can be done before a test looks at it.
+    private func makeWithHeldTail() -> (StandaloneCaptionsController, release: @MainActor () -> Void) {
+        let (tail, finishTail) = AsyncStream<Void>.makeStream()
+        addTeardownBlock { finishTail.finish() }
+        let (controller, _) = fixture.make {
+            Task { for await _ in tail {} }
+        }
+        return (controller, { finishTail.finish() })
+    }
+
     /// The coordinator calls the hooks; going through it pins that wiring too.
     func testARecordingTakesTheCaptureOverAndHandsItBack() async throws {
         let coordinator = fixture.makeCoordinator()
@@ -105,25 +116,31 @@ final class StandaloneCaptionsHandoffTests: XCTestCase {
     /// A recording taking over does not wait for the caption tail: only a
     /// captioned recording's captions wait for it, and an uncaptioned one never needs it.
     func testARecordingTakingOverDoesNotWaitForTheCaptionTail() async {
-        let (controller, _) = make()
+        let (controller, releaseTail) = makeWithHeldTail()
         controller.setEnabled(true)
         await controller.settled()
 
-        await controller.yieldToRecording(1)
+        let yielded = await StandaloneCaptionsFixture.raceTimeout(.seconds(2), operation: {
+            await controller.yieldToRecording(1)
+        }, onTimeout: releaseTail)
 
+        XCTAssertTrue(yielded, "returned with the tail still held")
         XCTAssertFalse(controller.isCapturing)
         XCTAssertTrue(controller.isFlushing)
     }
 
     /// A restart still queued when a recording takes over does not wait for the tail either.
     func testARecordingTakingOverDuringARestartDoesNotWaitForTheCaptionTail() async {
-        let (controller, _) = make()
+        let (controller, releaseTail) = makeWithHeldTail()
         controller.setEnabled(true)
         await controller.settled()
 
         controller.restartIfCapturing()
-        await controller.yieldToRecording(1)
+        let yielded = await StandaloneCaptionsFixture.raceTimeout(.seconds(2), operation: {
+            await controller.yieldToRecording(1)
+        }, onTimeout: releaseTail)
 
+        XCTAssertTrue(yielded, "returned with the tail still held")
         XCTAssertFalse(controller.isCapturing)
         XCTAssertTrue(controller.isFlushing)
     }
