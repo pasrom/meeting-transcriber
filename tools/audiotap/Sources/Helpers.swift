@@ -62,19 +62,25 @@ func resampleOutputCapacity(
 }
 
 /// Write all bytes to a file descriptor using POSIX write() — no Data copy, no Foundation overhead.
-func writeAllToFileHandle(_ fd: Int32, _ ptr: UnsafeRawPointer, count: Int) {
+/// Stops at the first error other than an interruption and reports it with what was written until then.
+func writeAllToFileHandle(
+    _ fd: Int32, _ ptr: UnsafeRawPointer, count: Int,
+    using write: PosixWrite = { Darwin.write($0, $1, $2) },
+) -> FileWriteOutcome {
     var remaining = count
     var offset = 0
     while remaining > 0 {
         let written = write(fd, ptr + offset, remaining)
         if written < 0 {
-            if errno == EINTR { continue }
-            break
+            let code = errno
+            if code == EINTR { continue }
+            return FileWriteOutcome(written: offset, errorCode: code)
         }
-        if written == 0 { break }
+        if written == 0 { return FileWriteOutcome(written: offset, errorCode: 0) }
         remaining -= written
         offset += written
     }
+    return FileWriteOutcome(written: offset, errorCode: nil)
 }
 
 /// Resolve a device UID to its current `AudioDeviceID`, or

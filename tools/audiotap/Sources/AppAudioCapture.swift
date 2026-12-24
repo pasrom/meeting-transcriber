@@ -43,6 +43,8 @@ public class AppAudioCapture: @unchecked Sendable {
     /// #379 follow-up — see `writeCapturedBuffer` in `+Resampling`). `internal`
     /// for that cross-file extension; touched only on `writeQueue`.
     var timelineAnchor = TimelineAnchor(rate: Int(speechSampleRate))
+    /// Writes the file and keeps it aligned across failed writes. `writeQueue`, too.
+    let trackWriter = AppTrackWriter()
     /// Measures the rate the tap is actually delivering, so a device that
     /// renegotiates in place is followed (issue #673). Touched only on
     /// `writeQueue`, like the anchor above.
@@ -65,9 +67,7 @@ public class AppAudioCapture: @unchecked Sendable {
     var outputListenerInstalled = false
     /// Stored listener block so we can pass the same instance to remove.
     var outputDeviceChangeListener: AudioObjectPropertyListenerBlock?
-    private let writeQueue = DispatchQueue(
-        label: "audiotap.writer", qos: .userInteractive,
-    )
+    private let writeQueue = DispatchQueue(label: "audiotap.writer", qos: .userInteractive)
 
     /// `internal` (not `private`) so the cross-file `+DebugLogging` extension
     /// can drive the per-buffer RMS accumulator + dBFS report cadence.
@@ -569,6 +569,7 @@ public class AppAudioCapture: @unchecked Sendable {
         default:
             break
         }
+        trackWriter.finish(outputFileDescriptor)
         removeOutputDeviceChangeListener()
         callAudio.stop()
         logger.info("Audio capture stopped")

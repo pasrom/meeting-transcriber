@@ -1,0 +1,140 @@
+@testable import AudioTapLib
+import Darwin
+import XCTest
+
+/// What a failed write does to the app track (a full disk, say). The buffers go
+/// through the capture's own write path into a real file; only `write()` is
+/// replaced, by one that fails on request and passes everything else on.
+@available(macOS 14.2, *)
+final class AppTrackWriteFailureTests: XCTestCase {
+    /// `write()` as a disk that can fill up.
+    private final class Disk {
+        /// How many bytes still fit, nil for no limit.
+        var room: Int?
+        var errorCode = ENOSPC
+
+        func write(_ fd: Int32, _ data: UnsafeRawPointer, _ count: Int) -> Int {
+            guard let left = room else { return Darwin.write(fd, data, count) }
+            guard left > 0 else {
+                errno = errorCode
+                return -1
+            }
+            let taken = Darwin.write(fd, data, min(left, count))
+            room = left - max(taken, 0)
+            return taken
+        }
+    }
+
+    private let disk = Disk()
+    private let start = mach_absolute_time()
+
+    /// `fd` is what the stop finishes; the buffers name their file themselves.
+    private func makeCapture(finishing fd: Int32? = nil) -> AppAudioCapture {
+        let capture = AppAudioCapture(pids: [], outputFileDescriptor: fd)
+        capture.trackWriter.writeBytes = disk.write
+        return capture
+    }
+
+    private func openTrack() -> Int32 {
+        let path = NSTemporaryDirectory() + "write_failure_\(UUID().uuidString).f32"
+        let fd = open(path, O_CREAT | O_RDWR, 0o600)
+        XCTAssertGreaterThanOrEqual(fd, 0, "couldn't open temp file")
+        addTeardownBlock {
+            close(fd)
+            unlink(path)
+        }
+        return fd
+    }
+
+    /// One second of a constant level, presented `second` seconds into the
+    /// recording. 16 kHz mono in, so what goes in is what is written.
+    private func deliver(_ level: Float, atSecond second: Int, to capture: AppAudioCapture, _ fd: Int32) {
+        capture.resampleForwardAndWrite(
+            fd: fd, interleaved: [Float](repeating: level, count: 16000),
+            inputRate: 16000, inputChannels: 1, hostTicks: start + secondsToMachTicks(Double(second)),
+        )
+    }
+
+    private func samples(in fd: Int32) -> [Float] {
+        let size = Int(lseek(fd, 0, SEEK_END))
+        XCTAssertEqual(size % MemoryLayout<Float>.size, 0, "whole samples only")
+        var floats = [Float](repeating: .nan, count: size / MemoryLayout<Float>.size)
+        XCTAssertEqual(pread(fd, &floats, size, 0), size)
+        return floats
+    }
+
+    /// The middle of second `second`, clear of the resampler's edges.
+    private func middle(of second: Int, in track: [Float]) -> ArraySlice<Float> {
+        let range = (second * 16000 + 4000) ..< (second * 16000 + 12000)
+        guard track.count >= range.upperBound else {
+            XCTFail("the track ends before second \(second) does: \(track.count) samples")
+            return []
+        }
+        return track[range]
+    }
+
+    func testAudioLostToAFullDiskBecomesSilenceOfTheSameLength() {
+        let (capture, fd) = (makeCapture(), openTrack())
+
+        deliver(0.25, atSecond: 0, to: capture, fd)
+        disk.room = 0
+        deliver(0.5, atSecond: 1, to: capture, fd)
+        deliver(0.5, atSecond: 2, to: capture, fd)
+        disk.room = nil
+        deliver(0.75, atSecond: 3, to: capture, fd)
+
+        let track = samples(in: fd)
+        XCTAssertEqual(track.count, 4 * 16000, accuracy: 300)
+        XCTAssertTrue(middle(of: 0, in: track).allSatisfy { abs($0 - 0.25) < 0.01 })
+        XCTAssertTrue(middle(of: 1, in: track).allSatisfy { $0 == 0 })
+        XCTAssertTrue(middle(of: 2, in: track).allSatisfy { $0 == 0 })
+        XCTAssertTrue(middle(of: 3, in: track).allSatisfy { abs($0 - 0.75) < 0.01 }, "back where it belongs")
+    }
+
+    /// The disk fills up in the middle of a sample.
+    func testAWriteCutInsideASampleDoesNotShiftWhatFollows() {
+        let (capture, fd) = (makeCapture(), openTrack())
+
+        disk.room = 32002
+        deliver(0.5, atSecond: 0, to: capture, fd)
+        disk.room = nil
+        deliver(0.75, atSecond: 1, to: capture, fd)
+
+        let track = samples(in: fd)
+        XCTAssertTrue(track[4000 ..< 8000].allSatisfy { abs($0 - 0.5) < 0.01 }, "written before the disk was full")
+        XCTAssertTrue(track[8001 ..< 15000].allSatisfy { $0 == 0 })
+        XCTAssertTrue(middle(of: 1, in: track).allSatisfy { abs($0 - 0.75) < 0.01 }, "not noise")
+    }
+
+    /// The track has no header; only its length says how long it is.
+    func testATrackThatFailsUntilTheStopHasItsFullLength() {
+        let fd = openTrack()
+        let capture = makeCapture(finishing: fd)
+
+        deliver(0.25, atSecond: 0, to: capture, fd)
+        disk.room = 0
+        deliver(0.5, atSecond: 1, to: capture, fd)
+        deliver(0.5, atSecond: 2, to: capture, fd)
+        capture.stop()
+
+        let track = samples(in: fd)
+        XCTAssertEqual(track.count, 3 * 16000, accuracy: 300)
+        XCTAssertTrue(middle(of: 0, in: track).allSatisfy { abs($0 - 0.25) < 0.01 })
+        XCTAssertTrue(middle(of: 2, in: track).allSatisfy { $0 == 0 })
+    }
+
+    /// The silence written for a restart gap can fail like any other write.
+    func testAGapFillThatFailsKeepsItsLength() {
+        let (capture, fd) = (makeCapture(), openTrack())
+
+        deliver(0.25, atSecond: 0, to: capture, fd)
+        disk.room = 0
+        deliver(0.5, atSecond: 3, to: capture, fd)
+        disk.room = nil
+        deliver(0.75, atSecond: 4, to: capture, fd)
+
+        let track = samples(in: fd)
+        XCTAssertEqual(track.count, 5 * 16000, accuracy: 300)
+        XCTAssertTrue(middle(of: 4, in: track).allSatisfy { abs($0 - 0.75) < 0.01 })
+    }
+}

@@ -44,7 +44,7 @@ public extension AppAudioCapture {
         fd: Int32?, data: UnsafeMutableRawPointer, byteCount: Int, hostTicks: UInt64,
     ) {
         guard resampler != nil else {
-            if let fd { writeAllToFileHandle(fd, data, count: byteCount) }
+            if let fd { trackWriter.write(data, count: byteCount, to: fd) }
             forwardToLiveSink(data: data, byteCount: byteCount)
             return
         }
@@ -82,7 +82,7 @@ public extension AppAudioCapture {
         }
         guard !mono16k.isEmpty else { return }
         fillTimelineGap(fd: fd, hostTicks: hostTicks, outputFrames: mono16k.count)
-        if let fd { Self.writeFloats(mono16k, to: fd) }
+        if let fd { writeFloats(mono16k, to: fd) }
         forwardToLiveSink(monoSamples: mono16k)
     }
 
@@ -96,14 +96,14 @@ public extension AppAudioCapture {
             hostSeconds: machTicksToSeconds(hostTicks), frameCount: outputFrames,
         )
         guard silence > 0 else { return }
-        Self.writeFloats([Float](repeating: 0, count: silence), to: fd)
+        writeFloats([Float](repeating: 0, count: silence), to: fd)
     }
 
-    /// Write a float buffer's raw bytes to `fd` in one POSIX write loop.
-    private static func writeFloats(_ samples: [Float], to fd: Int32) {
+    /// Write a float buffer's raw bytes to `fd` through the track writer.
+    private func writeFloats(_ samples: [Float], to fd: Int32) {
         samples.withUnsafeBytes { raw in
             if let base = raw.baseAddress {
-                writeAllToFileHandle(fd, base, count: raw.count)
+                trackWriter.write(base, count: raw.count, to: fd)
             }
         }
     }
