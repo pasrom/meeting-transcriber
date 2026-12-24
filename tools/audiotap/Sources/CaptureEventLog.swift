@@ -94,6 +94,13 @@ public enum CaptureEventDetail: Equatable, Sendable {
     case outputDeviceChange(deviceBefore: String?, deviceAfter: String?)
     /// The app track's resampler was rebuilt for a new input rate.
     case resamplerRebuilt(rateBefore: Double, rateAfter: Double)
+    /// The app track could not be written to its file, for example because
+    /// the disk is full. Once per outage; the `errno` of its first failure, 0
+    /// when `write()` named none.
+    case writeFailed(errorCode: Int32)
+    /// The app track has been written without a failure again for
+    /// `TrackOutageLog.settledSeconds`; how much of it is silence instead.
+    case writeResumed(lostSeconds: Double)
 
     /// The name `/state` gives this kind.
     public var kind: String {
@@ -110,6 +117,8 @@ public enum CaptureEventDetail: Equatable, Sendable {
         case .muteToggled: "muteToggled"
         case .outputDeviceChange: "outputDeviceChange"
         case .resamplerRebuilt: "resamplerRebuilt"
+        case .writeFailed: "writeFailed"
+        case .writeResumed: "writeResumed"
         }
     }
 }
@@ -202,9 +211,9 @@ struct CaptureEventRing {
 /// Events come from the main queue (device listeners, restarts, mute), the
 /// restart queues (engine bring-up, the stall bridge) and the audio delivery
 /// queues (the microphone's tap block for a padding gap, the app IOProc's
-/// queue for a resampler rebuild). Only decisions are recorded, never a
-/// buffer: the delivery queues record only when they pad or rebuild, and a
-/// padding below `MicCaptureHandler.gapFillLogMinSeconds` is not recorded at
+/// queue for a resampler rebuild or a failed write). Only decisions are
+/// recorded, never a buffer: the delivery queues record only when they pad or
+/// rebuild or when an outage of the file starts or ends, and a padding below `MicCaptureHandler.gapFillLogMinSeconds` is not recorded at
 /// all. Each record holds an unfair lock for one append into preallocated
 /// storage. A snapshot builds its ordered copy inside the lock, so the ring's
 /// storage is never shared with a reader when a writer appends: an append

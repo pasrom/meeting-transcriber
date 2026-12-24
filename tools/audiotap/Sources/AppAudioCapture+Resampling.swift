@@ -44,7 +44,7 @@ public extension AppAudioCapture {
         fd: Int32?, data: UnsafeMutableRawPointer, byteCount: Int, hostTicks: UInt64,
     ) {
         guard resampler != nil else {
-            if let fd { trackWriter.write(data, count: byteCount, to: fd) }
+            if let fd { writeToTrack(data, count: byteCount, fd: fd) }
             forwardToLiveSink(data: data, byteCount: byteCount)
             return
         }
@@ -96,14 +96,20 @@ public extension AppAudioCapture {
             hostSeconds: machTicksToSeconds(hostTicks), frameCount: outputFrames,
         )
         guard silence > 0 else { return }
-        writeFloats([Float](repeating: 0, count: silence), to: fd)
+        writeFloats([Float](repeating: 0, count: silence), to: fd, isGapFill: true)
+    }
+
+    /// Hand bytes in the format of the written file to the track writer.
+    private func writeToTrack(_ data: UnsafeRawPointer, count: Int, fd: Int32, isGapFill: Bool = false) {
+        let bytesPerSecond = outputSampleRate * max(outputChannels, 1) * MemoryLayout<Float>.size
+        trackWriter.write(data, count: count, bytesPerSecond: bytesPerSecond, isGapFill: isGapFill, to: fd)
     }
 
     /// Write a float buffer's raw bytes to `fd` through the track writer.
-    private func writeFloats(_ samples: [Float], to fd: Int32) {
+    private func writeFloats(_ samples: [Float], to fd: Int32, isGapFill: Bool = false) {
         samples.withUnsafeBytes { raw in
             if let base = raw.baseAddress {
-                trackWriter.write(base, count: raw.count, to: fd)
+                writeToTrack(base, count: raw.count, fd: fd, isGapFill: isGapFill)
             }
         }
     }

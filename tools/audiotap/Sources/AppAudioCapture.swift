@@ -44,7 +44,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// for that cross-file extension; touched only on `writeQueue`.
     var timelineAnchor = TimelineAnchor(rate: Int(speechSampleRate))
     /// Writes the file and keeps it aligned across failed writes. `writeQueue`, too.
-    let trackWriter = AppTrackWriter()
+    let trackWriter: AppTrackWriter
     /// Measures the rate the tap is actually delivering, so a device that
     /// renegotiates in place is followed (issue #673). Touched only on
     /// `writeQueue`, like the anchor above.
@@ -128,10 +128,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// Restart attempts run here, never on the main queue. `startCapture` is a
     /// chain of HAL calls through the same coreaudiod that can stop answering,
     /// and on the main queue a stuck one takes the whole app down.
-    let restartQueue = DispatchQueue(
-        label: "com.meetingtranscriber.audiotap.app-restart",
-        qos: .userInitiated,
-    )
+    let restartQueue = DispatchQueue(label: "com.meetingtranscriber.audiotap.app-restart", qos: .userInitiated)
 
     /// The work one attempt performs. Injectable so a test can substitute a call
     /// that blocks the way a wedged HAL call does; nil means the real thing.
@@ -229,6 +226,7 @@ public class AppAudioCapture: @unchecked Sendable {
     ) {
         self.followsDefaultOutput = followsDefaultOutput || attemptBody == nil
         self.eventLog = eventLog
+        trackWriter = AppTrackWriter(eventLog: eventLog)
         self.readDefaultOutputUID = readDefaultOutputUID
         eventLog.guardDeviceReads { [restartArbiter] in restartArbiter.withLock { $0.mayReadDeviceState } }
         self.pids = pids

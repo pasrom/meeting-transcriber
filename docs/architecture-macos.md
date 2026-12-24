@@ -577,6 +577,7 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/AVAudioNode+SafeInstallTap.swift` | Safe `installTapOnBus` wrapper catching `NSException` via `CExceptionCatcher` (issue #379) |
 | `tools/audiotap/Sources/AppAudioCapture+Resampling.swift` | Capture-time resampling for CATap buffers (line-cap split from `AppAudioCapture`) |
 | `tools/audiotap/Sources/AppTrackWriter.swift` | Writes the app track's file and moves past what a failed write lost, so the track stays aligned |
+| `tools/audiotap/Sources/TrackOutageLog.swift` | Reports each stretch in which a track could not be written once, at its start and its end |
 | `tools/audiotap/Sources/AppAudioCapture+TapError.swift` | Tap-creation error mapping (line-cap split from `AppAudioCapture`) |
 | `tools/audiotap/Sources/AppAudioCapture+Levels.swift` | The level, signal-age and noise-floor getters the channel-health poll reads (line-cap split from `AppAudioCapture`) |
 | `tools/audiotap/Sources/CExceptionCatcher/` | Obj-C module catching AVFoundation `NSException` from `installTapOnBus` |

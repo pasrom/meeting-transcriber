@@ -141,7 +141,9 @@ final class AppCaptureEventTests: XCTestCase {
     /// first buffer and not for every buffer at the same rate.
     func testAResamplerRebuiltForANewRateIsRecordedWithBothRates() {
         let capture = makeCapture(ScriptedAppAttempt())
-        let fd = FileHandle.nullDevice.fileDescriptor
+        // A descriptor that takes writes: the null device's handle has none.
+        let fd = open("/dev/null", O_WRONLY)
+        defer { close(fd) }
         let second = [Float](repeating: 0.1, count: 4800)
         for rate in [48000, 48000, 24000, 24000] {
             capture.resampleForwardAndWrite(
