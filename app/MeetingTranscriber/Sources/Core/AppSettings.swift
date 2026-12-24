@@ -692,7 +692,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     /// Source of truth for both `resetDiarizerTuning()` and tests.
     enum DiarizerTuningDefaults {
         static let clusterThreshold: Double = 0.6
-        static let warmStartFa: Double = 0.07
+        static let warmStartFa: Double = 0.1
         static let warmStartFb: Double = 0.8
         static let minSegmentDurationSeconds: Double = 0.0
         static let excludeOverlap: Bool = true
@@ -705,8 +705,10 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
 
     /// VBx warm-start Fa parameter — controls precision (FluidAudio: clustering.warmStartFa).
     package var warmStartFa: Double {
-        didSet { defaults.set(warmStartFa, forKey: "diarizerWarmStartFa") }
+        didSet { defaults.set(warmStartFa, forKey: Self.warmStartFaKey) }
     }
+
+    static let warmStartFaKey = "diarizerWarmStartFa"
 
     /// VBx warm-start Fb parameter — controls recall (FluidAudio: clustering.warmStartFb).
     package var warmStartFb: Double {
@@ -1182,7 +1184,12 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         autoOpenSpeakerNaming = defaults.bool(forKey: "autoOpenSpeakerNaming", default: true)
         speakerRange = Self.loadSpeakerRange(from: defaults)
 
-        Self.migrateOldMinSegmentDurationDefault(in: defaults)
+        Self.migrateOldTuningDefault(
+            1.0, forKey: Self.minSegmentDurationKey, marker: "diarizerMinSegmentDurationDefaultMigrated", in: defaults,
+        )
+        Self.migrateOldTuningDefault(
+            0.07, forKey: Self.warmStartFaKey, marker: "diarizerWarmStartFaDefaultMigrated", in: defaults,
+        )
         let t = Self.loadDiarizerTuning(from: defaults)
         (clusterThreshold, warmStartFa, warmStartFb, minSegmentDurationSeconds, excludeOverlap) =
             (t.clusterThreshold, t.warmStartFa, t.warmStartFb, t.minSegmentDuration, t.excludeOverlap)
@@ -1307,17 +1314,18 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         let excludeOverlap: Bool
     }
 
-    /// The minimum segment duration defaulted to 1.0 s until it moved to 0.
-    /// Loading never stores it, but Reset to defaults stored 1.0, which looks
-    /// the same as a user picking 1.0. Once per installation a stored 1.0 is
-    /// taken for the old default and removed, so the user reads the current
-    /// default; any other value is kept. The marker keeps a 1.0 picked after
-    /// this from being removed on the next launch.
-    private static func migrateOldMinSegmentDurationDefault(in defaults: UserDefaults) {
-        let marker = "diarizerMinSegmentDurationDefaultMigrated"
+    /// Moves a stored old default of a tuning knob to the current one. Loading
+    /// never stores a default, but Reset to defaults did, which looks the same
+    /// as a user picking that value. Once per installation a stored
+    /// `oldDefault` is taken for the default and removed, so the user reads the
+    /// current one; any other value is kept. The marker keeps the same value
+    /// picked after this from being removed on the next launch.
+    private static func migrateOldTuningDefault(
+        _ oldDefault: Double, forKey key: String, marker: String, in defaults: UserDefaults,
+    ) {
         guard !defaults.bool(forKey: marker) else { return }
-        if defaults.object(forKey: minSegmentDurationKey) as? Double == 1.0 {
-            defaults.removeObject(forKey: minSegmentDurationKey)
+        if defaults.object(forKey: key) as? Double == oldDefault {
+            defaults.removeObject(forKey: key)
         }
         defaults.set(true, forKey: marker)
     }
@@ -1326,7 +1334,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         LoadedDiarizerTuning(
             clusterThreshold: defaults.object(forKey: "diarizerClusterThreshold") as? Double
                 ?? DiarizerTuningDefaults.clusterThreshold,
-            warmStartFa: defaults.object(forKey: "diarizerWarmStartFa") as? Double
+            warmStartFa: defaults.object(forKey: warmStartFaKey) as? Double
                 ?? DiarizerTuningDefaults.warmStartFa,
             warmStartFb: defaults.object(forKey: "diarizerWarmStartFb") as? Double
                 ?? DiarizerTuningDefaults.warmStartFb,

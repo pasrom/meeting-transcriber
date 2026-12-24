@@ -29,7 +29,7 @@ package struct OfflineDiarizerTuning: Equatable {
     /// it embeds. Measurements are in docs/architecture/diarization.md.
     static let defaults = Self(
         clusterThreshold: 0.6,
-        warmStartFa: 0.07,
+        warmStartFa: 0.1,
         warmStartFb: 0.8,
         minSegmentDurationSeconds: 0.0,
         excludeOverlap: true,

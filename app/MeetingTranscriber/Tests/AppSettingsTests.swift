@@ -489,7 +489,7 @@ final class AppSettingsTests: XCTestCase {
 
     func testDiarizerTuningDefaults() {
         XCTAssertEqual(settings.clusterThreshold, 0.6)
-        XCTAssertEqual(settings.warmStartFa, 0.07)
+        XCTAssertEqual(settings.warmStartFa, 0.1)
         XCTAssertEqual(settings.warmStartFb, 0.8)
         XCTAssertEqual(settings.minSegmentDurationSeconds, 0.0)
         XCTAssertTrue(settings.excludeOverlap)
@@ -532,7 +532,7 @@ final class AppSettingsTests: XCTestCase {
         settings.resetDiarizerTuning()
 
         XCTAssertEqual(settings.clusterThreshold, 0.6)
-        XCTAssertEqual(settings.warmStartFa, 0.07)
+        XCTAssertEqual(settings.warmStartFa, 0.1)
         XCTAssertEqual(settings.warmStartFb, 0.8)
         XCTAssertEqual(settings.minSegmentDurationSeconds, 0.0)
         XCTAssertTrue(settings.excludeOverlap)

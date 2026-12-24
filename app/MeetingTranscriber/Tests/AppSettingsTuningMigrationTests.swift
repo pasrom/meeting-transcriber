@@ -4,10 +4,11 @@ import Foundation
 @testable import SpeechProcessing
 import XCTest
 
-/// The minimum segment duration default moved from 1.0 s to 0 s. These pin
-/// that both default sources agree, that loading never stores the value, and
-/// how a value stored before is treated.
-final class AppSettingsMinSegmentMigrationTests: XCTestCase {
+/// Two diarization tuning defaults moved: the minimum segment duration from
+/// 1.0 s to 0 s, `warmStartFa` from 0.07 to 0.1. These pin that both default
+/// sources agree, that loading never stores a value, and how a value stored
+/// before is treated.
+final class AppSettingsTuningMigrationTests: XCTestCase {
     /// The pipeline logs "defaults" only when the tuning built from fresh
     /// settings equals `OfflineDiarizerTuning.defaults`; the two default
     /// sources must agree.
@@ -79,8 +80,38 @@ final class AppSettingsMinSegmentMigrationTests: XCTestCase {
         }
     }
 
+    // MARK: - warmStartFa, 0.07 until it moved to 0.1
+
+    func testStoredOldWarmStartFaDefaultMovesToTheNewDefault() {
+        withScratchSuite { suite in
+            suite.set(0.07, forKey: "diarizerWarmStartFa")
+
+            let migrated = AppSettings(defaults: suite)
+
+            XCTAssertEqual(migrated.warmStartFa, 0.1)
+            XCTAssertNil(suite.object(forKey: "diarizerWarmStartFa"))
+            XCTAssertTrue(migrated.diarizerTuningIsAllDefaults)
+        }
+    }
+
+    func testOldWarmStartFaDefaultChosenAfterTheMigrationIsKept() {
+        withScratchSuite { suite in
+            AppSettings(defaults: suite).warmStartFa = 0.07
+
+            XCTAssertEqual(AppSettings(defaults: suite).warmStartFa, 0.07)
+        }
+    }
+
+    func testOtherStoredWarmStartFaSurvivesTheMigration() {
+        withScratchSuite { suite in
+            suite.set(0.13, forKey: "diarizerWarmStartFa")
+
+            XCTAssertEqual(AppSettings(defaults: suite).warmStartFa, 0.13)
+        }
+    }
+
     private func withScratchSuite(_ body: (UserDefaults) -> Void) {
-        let suiteName = "AppSettingsMinSegmentMigrationTests-\(getpid())-\(UUID().uuidString)"
+        let suiteName = "AppSettingsTuningMigrationTests-\(getpid())-\(UUID().uuidString)"
         guard let suite = DefaultsSuite.open(suiteName) else {
             XCTFail("Could not create suite")
             return
