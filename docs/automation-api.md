@@ -1145,12 +1145,16 @@ the other keys its kind has; a key that does not apply is omitted, never
   follow it).
 - App kinds: `outputDeviceChange` (received, recorded also when nothing is
   capturing), `restart` (`reason`), `giveUp`, `resamplerRebuilt`
-  (`sampleRateBefore`, `sampleRateAfter`), `writeFailed` (the track could not
-  be written to its file; `errorCode` is the `errno` of the first failure, 28
-  for a full disk, 0 when there was none; once per outage, however many buffers
-  it costs), `writeResumed` (writing has worked again for 10 s of audio
-  without a failure; `lostSeconds` of the track are silence instead). An
-  outage still open when the recording stops leaves no `writeResumed`.
+  (`sampleRateBefore`, `sampleRateAfter`).
+- Kinds of both channels: `writeFailed` (the track could not be written to its
+  file; once per outage, however many buffers it costs; `errorCode` is the
+  first failure's, 0 when none was named: on the app channel the `errno`, 28
+  for a full disk, on the microphone the code of `AVAudioFile`, -40 whatever
+  the cause), `writeResumed` (10 s of audio were written without a failure
+  again; `lostSeconds` of the track are silence instead). An outage still
+  open when the recording stops leaves no `writeResumed`. Silence that
+  makes up for audio lost to an outage leaves no `silencePadding`; a gap of
+  the input during one does, even if its silence reaches the file only later.
 - `reason`: `defaultInputChange`, `configurationChange`,
   `progressDeadlineRebuild` (no buffer within the watchdog's deadline),
   `revival` (a stalled microphone started again by an input change), `retry`

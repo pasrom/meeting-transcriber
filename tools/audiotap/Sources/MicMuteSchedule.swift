@@ -73,6 +73,14 @@ struct MicMuteSchedule {
         return muted
     }
 
+    /// `advance`, or `advanceMuted` for frames that do not say when they were
+    /// captured.
+    mutating func advance(from start: Double, frames: Int, rate: Double, mutedThroughout: Bool) -> [Range<Int>] {
+        mutedThroughout
+            ? advanceMuted(from: start, frames: frames, rate: rate)
+            : advance(from: start, frames: frames, rate: rate)
+    }
+
     /// The next `frames` are silenced as a whole: they were captured at some
     /// time before those from `start` on would have been, and there was a mute
     /// in that time. Whether it lasts is up to the toggles, as ever.

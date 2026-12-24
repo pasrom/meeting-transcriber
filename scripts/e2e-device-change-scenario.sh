@@ -222,7 +222,7 @@ check_track() {
 # (decideRestart, MicRestartPolicy.swift 20-34: no selected device, so the
 # default) runs as one arbiter-bounded attempt and logs "Mic: engine restarted
 # on ... device" when adopted (+Restart.swift 181-183). The track is bridged
-# with silence across the gap, "Mic: inserted N silent frames"
+# with silence across the gap, "Mic: inserting N silent frames"
 # (MicCaptureHandler+Timeline.swift 7-27, 174).
 
 step "follow: switch the default input to an aggregate"
