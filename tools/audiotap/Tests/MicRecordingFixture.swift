@@ -134,9 +134,11 @@ final class StallingSink: Sendable {
     }
 }
 
-/// The system's default-input listener, without the system.
+/// The system's listeners for the default input and the device list, without
+/// the system.
 final class ScriptedDefaultInput: Sendable {
     private let listener = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
+    private let listListener = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
     private let onMain = OSAllocatedUnfairLock<[String]>(initialState: [])
 
     var callsOnMain: [String] {
@@ -166,11 +168,24 @@ final class ScriptedDefaultInput: Sendable {
                 self.note("readDefaultInputUID")
                 return "default"
             },
+            addDeviceList: { block in
+                self.listListener.withLock { $0 = block }
+                return { self.listListener.withLock { $0 = nil } }
+            },
         )
     }
 
     @MainActor
     func notify() {
         listener.withLock { $0 }?()
+    }
+
+    var watchesDeviceList: Bool {
+        listListener.withLock { $0 != nil }
+    }
+
+    @MainActor
+    func notifyDeviceList() {
+        listListener.withLock { $0 }?()
     }
 }

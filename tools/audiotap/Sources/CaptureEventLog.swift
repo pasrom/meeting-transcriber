@@ -40,6 +40,9 @@ public enum CaptureRestartReason: String, Sendable {
     /// The first start missed its deadline and then came back, so the
     /// microphone is started on a fresh engine (issue #1092).
     case firstStartRecovery
+    /// The configured microphone can be opened again after an outage in which the
+    /// recording ran on the system default (microphone).
+    case configuredDeviceReturned
 }
 
 /// Why a configured microphone is not the one the recording is on.

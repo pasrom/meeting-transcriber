@@ -15,7 +15,7 @@ final class DefaultInputListenerRegistrarTests: XCTestCase {
         let adding: DefaultInputListenerRegistrar.HALCall = { _, proc, data in registered.add(proc, data) }
         let removing: DefaultInputListenerRegistrar.HALCall = { _, proc, data in registered.remove(proc, data) }
         let remove = try XCTUnwrap(
-            DefaultInputListenerRegistrar.register(changed, adding: adding, removing: removing),
+            DefaultInputListenerRegistrar.register(changed, for: kAudioHardwarePropertyDevices, adding: adding, removing: removing),
         )
         XCTAssertEqual(registered.count, 1)
         registered.notifyEverRegistered()
@@ -32,7 +32,7 @@ final class DefaultInputListenerRegistrarTests: XCTestCase {
     func testARefusedListenerIsNotKept() {
         let refusing: DefaultInputListenerRegistrar.HALCall = { _, _, _ in kAudioHardwareUnspecifiedError }
         let nothing: @Sendable () -> Void = {}
-        XCTAssertNil(DefaultInputListenerRegistrar.register(nothing, adding: refusing))
+        XCTAssertNil(DefaultInputListenerRegistrar.register(nothing, for: kAudioHardwarePropertyDevices, adding: refusing))
     }
 }
 

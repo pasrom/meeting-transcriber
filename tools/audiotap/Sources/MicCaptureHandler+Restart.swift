@@ -234,8 +234,10 @@ extension MicCaptureHandler {
             logger.warning("Mic: hardware format rate is \(rate) after restart — may produce incorrect audio")
         }
         noteRecoveryAdoptedIfPending()
-        // Last, so a stall it decides on is logged after the adoption it judges.
+        // After the lines above, so a stall it decides on is logged after the
+        // adoption it judges.
         noteRestartAdopted(handover)
+        watchForConfiguredDevice()
     }
 
     /// The attempt for `generation` never came back. Abandon the microphone
@@ -361,6 +363,7 @@ extension MicCaptureHandler {
                 restartRetryCount = 0
                 recordEvent(.stall)
                 onStall?(stallDetails)
+                watchForConfiguredDevice()
 
             default:
                 break
@@ -398,11 +401,12 @@ extension MicCaptureHandler {
     }
 
     /// `selectedDeviceUID` is left alone, so the next restart of any kind tries
-    /// the configured microphone again.
+    /// the configured microphone again. Its return causes one only after it was
+    /// gone in between (`MicPinReport`).
     private func launchRetryOnDefault() {
         guard case let .launchAttempt(generation) = arbiter.withLock({ $0.handle(.retryDue) }) else { return }
         logger.warning("Mic: the selected device does not open, falling back to system default")
-        recordPinFailure(.refused)
+        recordPinFailure(.refused, didNotOpen: true)
         recordEvent(.restart(.retry))
         launchRestartAttempt(deviceUID: nil, generation: generation, outgoingReleased: true)
     }

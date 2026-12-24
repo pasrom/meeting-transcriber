@@ -133,8 +133,7 @@ final class MicInputSession: MicEngineSessionProviding, @unchecked Sendable {
             } else {
                 let configuration = settledConfiguration(of: device)
                 // A headset that was switched off resolves for a while longer.
-                if let configuration, configuration.sampleRate > 0, configuration.channelCount > 0,
-                   MicInputFormat.isFloat(configuration), hal.isAlive(device) {
+                if let configuration, Self.canRecord(configuration), hal.isAlive(device) {
                     pinOutcome = .set(uid: uid, requested: device, status: noErr, actual: device)
                     pinnedUID = uid
                     return configuration
@@ -149,6 +148,18 @@ final class MicInputSession: MicEngineSessionProviding, @unchecked Sendable {
             throw MicCaptureError.invalidHardwareFormat(sampleRate: 0, channelCount: 0)
         }
         return configuration
+    }
+
+    private static func canRecord(_ configuration: MicEngineConfiguration) -> Bool {
+        configuration.sampleRate > 0 && configuration.channelCount > 0 && MicInputFormat.isFloat(configuration)
+    }
+
+    /// Whether `chooseDevice` would take the microphone with this UID now.
+    static func isReady(uid: String, hal: MicInputHAL = .system) -> Bool {
+        let device = hal.deviceForUID(uid)
+        guard device != kAudioObjectUnknown, hal.isAlive(device), let configuration = hal.configuration(device)
+        else { return false }
+        return canRecord(configuration)
     }
 
     /// The system default input. A headset that was just switched off can still

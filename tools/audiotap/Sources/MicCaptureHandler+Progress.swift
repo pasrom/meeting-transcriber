@@ -269,5 +269,6 @@ extension MicCaptureHandler {
         noteSessionReleased()
         recordEvent(.stall)
         onStall?(stallDetails)
+        watchForConfiguredDevice()
     }
 }

@@ -142,7 +142,8 @@ public class MicCaptureHandler: @unchecked Sendable {
     let bridgeGate = TimelineBridgeGate()
     /// Whether the capture is getting anywhere. Main queue only.
     var progress = MicProgressState()
-    /// Removes the listener for changes of the default input, while there is one.
+    /// Removes the listeners for changes of the default input and of the list
+    /// of devices, while there are any.
     private(set) var removeDeviceChangeListener: (@Sendable () -> Void)?
     /// Registers that listener with CoreAudio; see the registrar.
     let inputListenerRegistrar: DefaultInputListenerRegistrar
@@ -155,6 +156,7 @@ public class MicCaptureHandler: @unchecked Sendable {
     }
 
     var selectedDeviceUID: String?
+    let deviceReturn = MicDeviceReturn()
     /// Wall-clock anchoring so a device-restart gap becomes silence in the WAV
     /// instead of an under-run (issue #379 follow-up — see `+Timeline`).
     /// `internal` for that cross-file extension; survives restarts (never reset).
@@ -274,6 +276,7 @@ public class MicCaptureHandler: @unchecked Sendable {
         beginProgressWatch()
         installDeviceChangeListener()
         installConfigChangeObserver()
+        watchForConfiguredDevice()
     }
 
     /// Validate the live hardware format and derive a tap format that MATCHES
@@ -459,11 +462,20 @@ public class MicCaptureHandler: @unchecked Sendable {
 
     func installDeviceChangeListener() {
         guard listensForInputDeviceChanges, removeDeviceChangeListener == nil else { return }
-        removeDeviceChangeListener = inputListenerRegistrar.add { [weak self] in
+        let removeDefault = inputListenerRegistrar.add { [weak self] in
             self?.handleDefaultInputDeviceChanged()
         }
-        if removeDeviceChangeListener != nil {
+        if removeDefault != nil {
             logger.info("Mic: listening for default input device changes")
+        }
+        // Only a configured microphone is waited for.
+        let removeList = selectedDeviceUID == nil ? nil : inputListenerRegistrar.addDeviceList { [weak self] in
+            self?.lookForConfiguredDevice()
+        }
+        guard removeDefault != nil || removeList != nil else { return }
+        removeDeviceChangeListener = {
+            removeDefault?()
+            removeList?()
         }
     }
 

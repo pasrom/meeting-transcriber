@@ -1159,7 +1159,11 @@ the other keys its kind has; a key that does not apply is omitted, never
   to the configured microphone). A delivery rebuild is recorded only when
   its restart was actually launched. `firstStartRecovery` is the microphone's
   new attempt after a first start that missed its deadline and then came back
-  (issue #1092); no `engineStart` comes before it.
+  (issue #1092); no `engineStart` comes before it. `configuredDeviceReturned`:
+  the configured microphone can be opened again after an outage in which the
+  recording ran on the system default; the next `engineStart` follows once an
+  input is open again. A change of the default input at the same moment may
+  be recorded as the reason instead.
 - `deviceBefore`, `deviceAfter`: tokens, not device identifiers. Equal tokens
   within one recording mean the same device; across recordings they mean
   nothing, and a token cannot be turned back into a device (an HMAC under a key

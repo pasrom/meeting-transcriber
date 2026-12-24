@@ -61,7 +61,7 @@ extension MicCaptureHandler {
             )
             engine.session.teardown()
             try ensureAttemptIsCurrent(generation)
-            recordPinFailure(.refused)
+            recordPinFailure(.refused, didNotOpen: true)
             engine.session = sessionFactory()
             return try startEngine(
                 deviceUID: nil, on: engine.session, generation: generation, onOutputFileCreated: onOutputFileCreated,
