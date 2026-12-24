@@ -88,7 +88,7 @@ extension MicCaptureHandler {
             seconds: Double(lostFrames) / speechSampleRate,
             errorCode: Int32(truncatingIfNeeded: failure.code), cause: failure.description,
             atTrackSeconds: muteSchedule.withLock { $0.timeline.position },
-        )
+        ) { TrackWriteFailure(freeBytes: outputURL.flatMap(startSeams.freeBytes)) }
     }
 
     func noteWritten(frames: Int) {

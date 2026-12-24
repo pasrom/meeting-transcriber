@@ -511,6 +511,11 @@ public class AudioCaptureSession {
         micCapture?.isOnRawArray ?? false
     }
 
+    /// `appWriteFailure` for the microphone track.
+    public var micWriteFailure: TrackWriteFailure? {
+        micCapture?.events.outages.failure
+    }
+
     /// The microphone counterpart of `appSignalAges`.
     public var micSignalAges: ChannelSignalAges {
         micCapture?.currentSignalAges ?? .unknown

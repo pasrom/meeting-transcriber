@@ -56,6 +56,20 @@ package enum ChannelFault: String, Equatable {
     /// #1107). The channel still records, unlike `gaveUp`; what it records
     /// may play at the wrong speed and run too long.
     case deliveryUnrecovered
+
+    /// Audio arrives but could not be saved, because the disk is full.
+    /// Writing is tried again with every buffer, so it can
+    /// go on once there is space; what was lost by then is silence.
+    case diskFull
+
+    /// Like `diskFull`, for any other error of the write.
+    case writeFailed
+
+    /// The recording's file is the problem, not the channel. A disk usually
+    /// fails both tracks at once, and that is one piece of news.
+    package var isWriteFailure: Bool {
+        self == .diskFull || self == .writeFailed
+    }
 }
 
 /// Decides whether one capture channel has failed, from what the capture layer
@@ -104,6 +118,8 @@ package struct ChannelFaultMonitor {
     private var reportedGiveUp = false
     /// The delivery watch's stop was reported; it is never cleared, so once.
     private var reportedDeliveryUnrecovered = false
+    /// A failed write was reported; never cleared, so once.
+    private var reportedWriteFailure = false
 
     /// Where the watchdog give-up's report stands. Its own state for the same
     /// reason the give-up has a latch: it says something the silence report
@@ -151,9 +167,12 @@ package struct ChannelFaultMonitor {
         self.window = window
     }
 
-    /// The give-up and the delivery watch's stop: each reported at once and
-    /// once, before any window, and the delivery fault not after a give-up.
-    private mutating func immediateReport(gaveUp: Bool, deliveryUnrecovered: Bool) -> ChannelFault? {
+    /// The give-up, the delivery watch's stop and a failed write: each
+    /// reported at once and once, before any window, and the last two not
+    /// after a give-up.
+    private mutating func immediateReport(
+        gaveUp: Bool, deliveryUnrecovered: Bool, writeFailure: TrackWriteFailure?,
+    ) -> ChannelFault? {
         if gaveUp, !reportedGiveUp {
             reportedGiveUp = true
             return .gaveUp
@@ -161,6 +180,10 @@ package struct ChannelFaultMonitor {
         if deliveryUnrecovered, !reportedDeliveryUnrecovered, !reportedGiveUp {
             reportedDeliveryUnrecovered = true
             return .deliveryUnrecovered
+        }
+        if let writeFailure, !reportedWriteFailure, !reportedGiveUp {
+            reportedWriteFailure = true
+            return writeFailure == .diskFull ? .diskFull : .writeFailed
         }
         return nil
     }
@@ -195,6 +218,9 @@ package struct ChannelFaultMonitor {
     ///     at once, uncorroborated: it is not silence, and the watch already
     ///     waited out its own rebuilds. Defaulted because only the microphone
     ///     has that watch.
+    ///   - writeFailure: why audio of this channel did not reach its file.
+    ///     Reported once and at once, uncorroborated: audio is being lost
+    ///     whatever the other channel does.
     ///   - noiseFloor: whether the capture layer's noise-floor sensor holds
     ///     that this channel carries only a level below one 16-bit step.
     ///     Defaulted because only the app channel has that sensor.
@@ -206,11 +232,14 @@ package struct ChannelFaultMonitor {
         rebuildsExhausted: Bool = false,
         stall: MicCaptureStall = MicCaptureStall(),
         deliveryUnrecovered: Bool = false,
+        writeFailure: TrackWriteFailure? = nil,
         noiseFloor: Bool = false,
     ) -> ChannelFault? {
         // First, and without waiting for the window, which exists to rule out
         // states that recover on their own; see `immediateReport`.
-        if let fault = immediateReport(gaveUp: gaveUp, deliveryUnrecovered: deliveryUnrecovered) {
+        if let fault = immediateReport(
+            gaveUp: gaveUp, deliveryUnrecovered: deliveryUnrecovered, writeFailure: writeFailure,
+        ) {
             return fault
         }
         // Without the window, because the watchdog only gives up after
@@ -296,6 +325,7 @@ package struct ChannelFaultMonitor {
         reportedSilence = false
         reportedGiveUp = false
         reportedDeliveryUnrecovered = false
+        reportedWriteFailure = false
         watchdogReport = .unseen
         reportedStalls = 0
         wasStalled = false

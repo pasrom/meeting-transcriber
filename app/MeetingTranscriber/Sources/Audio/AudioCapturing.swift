@@ -25,6 +25,8 @@ package protocol AudioCapturing: AnyObject {
     var micCaptureStartTimedOut: Bool { get }
     var appSilentTrackWatchdogGaveUp: Bool { get }
     var micDeliveryUnrecovered: Bool { get }
+    var appWriteFailure: TrackWriteFailure? { get }
+    var micWriteFailure: TrackWriteFailure? { get }
     var appCarriesOnlyNoiseFloor: Bool { get }
     var micEnteredRawArrayState: Bool { get }
     var micOnRawArray: Bool { get }

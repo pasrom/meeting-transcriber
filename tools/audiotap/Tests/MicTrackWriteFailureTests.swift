@@ -216,6 +216,43 @@ final class MicTrackWriteFailureTests: XCTestCase {
         XCTAssertEqual(paddings.first?.trackSeconds ?? 0, 3, accuracy: 0.05, "where it is in the track")
     }
 
+    // MARK: - What the session reports
+
+    /// The session answers from its own microphone during the recording, and
+    /// keeps the answer once writing works again. The error names no cause, so
+    /// the space left on the volume does.
+    @available(macOS 14.2, *)
+    func testTheSessionReportsTheFailureWhileItRecords() throws {
+        for (free, expected) in [(Int64(0), TrackWriteFailure.diskFull), (1_000_000_000_000, .other), (nil, .other)] {
+            let recording = MicRecordingFixture()
+            defer { recording.tearDown() }
+            let freeBytes: @Sendable (URL) -> Int64? = { _ in free }
+            recording.handler.startSeams.freeBytes = freeBytes
+            let handler = recording.handler
+            let makeHandler: (URL?, CaptureEventLog) -> MicCaptureHandler = { _, _ in handler }
+            let session = AudioCaptureSession(
+                AudioCaptureConfiguration(
+                    pids: [], appOutputURL: nil, micOutputURL: recording.url, sampleRate: 48000, channels: 2,
+                ),
+                appAttemptBody: nil, micSessionFactory: nil, micHandlerFactory: makeHandler,
+            )
+            try session.start()
+            defer { _ = session.stop() }
+            let breaker = try FileBreaker(recording.url)
+            recording.capture(50, level: 0.5)
+            XCTAssertTrue(recording.wait { recording.sink.samples.count > 7000 })
+            XCTAssertNil(session.micWriteFailure)
+            breaker.breakIt()
+            recording.capture(50, level: 0.5)
+            XCTAssertTrue(recording.wait { recording.sink.samples.count > 15000 })
+            XCTAssertEqual(session.micWriteFailure, expected)
+            breaker.repair()
+            recording.capture(50, level: 0.5)
+            XCTAssertTrue(recording.wait { recording.sink.samples.count > 23000 })
+            XCTAssertEqual(session.micWriteFailure, expected)
+        }
+    }
+
     func testTheSilenceOfAGapDoesNotEndAnOutage() throws {
         record(1, level: 0.25)
         try breakTheFile()

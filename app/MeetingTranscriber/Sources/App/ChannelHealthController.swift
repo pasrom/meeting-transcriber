@@ -155,6 +155,9 @@ final class ChannelHealthController {
     /// notifier's business, and it logs that.
     @ObservationIgnored private var micRawArrayPiercedFocus = false
 
+    /// Whether the user was told that audio of this recording is not being saved.
+    @ObservationIgnored private var writeFailureNoticed = false
+
     /// Per-channel "is this channel still delivering" decision, evaluated on
     /// every tick. Separate from `channelHealthMonitor`, which answers the
     /// louder-than-the-other question that drives the tint; see
@@ -361,6 +364,7 @@ final class ChannelHealthController {
         appNoiseFloorOnly = false
         micRawArrayNoticed = false
         micRawArray = false
+        writeFailureNoticed = false
         firstTickAt = nil
         lastSpeechAt.removeAll()
     }
@@ -480,14 +484,21 @@ final class ChannelHealthController {
             }
             // "Never carried a non-zero sample in this recording" is what
             // separates a denied tap from one that died; see `faultMessage`.
+            // Of a failed write the text says what either track knows of it.
+            let diskIsFull = [recorder.micWriteFailure, recorder.appWriteFailure].contains(.diskFull)
             let alert = Self.captureAlert(
-                channel: channel, fault: fault,
+                channel: channel, fault: fault.isWriteFailure && diskIsFull ? .diskFull : fault,
                 everCarriedSignal: ages.secondsSinceLastEnergy != nil,
                 stall: recorder.micCaptureStall.details,
                 startTimedOut: channel == .mic && recorder.micCaptureStartTimedOut,
             )
             // Whether it was then posted is logged by the notifier, which decides that.
             log.notice(Self.faultLogLine(channel: channel, fault: fault, ages: ages, elapsed: elapsed, window: faultWindow))
+            // One notification for both tracks: the text speaks of the recording.
+            if fault.isWriteFailure {
+                guard !writeFailureNoticed else { continue }
+                writeFailureNoticed = true
+            }
             notifier.notify(title: alert.title, body: alert.body, urgency: alert.urgency)
         }
     }
@@ -536,11 +547,13 @@ final class ChannelHealthController {
                 // it but never releases it.
                 stall: recorder.micCaptureStall,
                 deliveryUnrecovered: recorder.micDeliveryUnrecovered,
+                writeFailure: recorder.micWriteFailure,
             )
 
         case .app: appFaultMonitor.update(
                 ages: ages, gaveUp: gaveUp, elapsedSinceStart: elapsedSinceStart,
                 corroborated: corroborated, rebuildsExhausted: rebuildsExhausted,
+                writeFailure: recorder.appWriteFailure,
                 // Only the app tap has the noise-floor sensor (issue #699).
                 // Read once per tick, so `/state` and the fault agree.
                 noiseFloor: appNoiseFloorOnly,
