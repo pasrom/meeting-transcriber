@@ -22,6 +22,8 @@ final class FakeLiveCaptureSession: AudioCapturing {
     var micCaptureStartTimedOut = false
     var appSilentTrackWatchdogGaveUp = false
     var micDeliveryUnrecovered = false
+    var appWriteFailure: TrackWriteFailure?
+    var micWriteFailure: TrackWriteFailure?
     var appCarriesOnlyNoiseFloor = false
     var micEnteredRawArrayState = false
     var micOnRawArray = false

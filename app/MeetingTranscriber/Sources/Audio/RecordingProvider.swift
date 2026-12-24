@@ -52,6 +52,13 @@ package protocol RecordingProvider: AnyObject {
     /// #1107). Not a give-up: the channel still captures. Default false.
     var micDeliveryUnrecovered: Bool { get }
 
+    /// Why audio of the app track did not reach its file, for example a full
+    /// disk; nil when all of it did. Kept for the recording. Not a give-up:
+    /// the capture goes on and tries every buffer. Default nil.
+    var appWriteFailure: TrackWriteFailure? { get }
+    /// The same for the microphone track.
+    var micWriteFailure: TrackWriteFailure? { get }
+
     /// The app tap's noise-floor verdict (issue #699), see
     /// `AppNoiseFloorSensor`. Default false.
     var appCarriesOnlyNoiseFloor: Bool { get }
@@ -148,6 +155,14 @@ extension RecordingProvider {
 
     var micDeliveryUnrecovered: Bool {
         false
+    }
+
+    var appWriteFailure: TrackWriteFailure? {
+        nil
+    }
+
+    var micWriteFailure: TrackWriteFailure? {
+        nil
     }
 
     var appCarriesOnlyNoiseFloor: Bool {

@@ -27,10 +27,13 @@
             let micRawArray: Bool
 
             /// The capture fault reported for each channel in this recording:
-            /// "noBuffers", "digitalSilence", "gaveUp", "rebuildsExhausted"
-            /// and "noiseFloor" (the app channel only), "stalled" and
-            /// "deliveryUnrecovered" (the microphone only), or absent when
-            /// the channel is fine.
+            /// "noBuffers", "digitalSilence", "gaveUp", "rebuildsExhausted",
+            /// "noiseFloor" (the app channel only), "stalled",
+            /// "deliveryUnrecovered" (the microphone only), "diskFull" and
+            /// "writeFailed", or absent when the channel is fine.
+            /// The one reported last: a fault is not taken back when the
+            /// channel recovers, except a stall, and a later one replaces
+            /// it. That a write failed is still in `captureEvents` then.
             /// Distinct from `micSilent` / `appSilent`, which say only that
             /// one channel is quieter than the other and are true of a muted
             /// microphone, a quiet room and a dead tap alike.

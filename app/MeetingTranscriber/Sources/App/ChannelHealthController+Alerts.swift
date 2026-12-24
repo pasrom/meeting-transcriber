@@ -72,6 +72,11 @@ extension ChannelHealthController {
         if fault == .deliveryUnrecovered {
             return ("Capture Channel Faulty", faultMessage(channel: channel, fault: fault, everCarriedSignal: true), .timeSensitive)
         }
+        // Pierces Focus: every further minute is lost, and freeing space helps
+        // only while the meeting runs.
+        if fault.isWriteFailure {
+            return ("Audio Not Being Saved", faultMessage(channel: channel, fault: fault, everCarriedSignal: true), .timeSensitive)
+        }
         let suppressible = fault == .digitalSilence && channel == .mic
         return (
             "Capture Channel Silent",
@@ -232,6 +237,16 @@ extension ChannelHealthController {
                 + "another input device or at the wrong sample rate, and rebuilding the capture "
                 + "several times did not fix that. Until then the microphone "
                 + "track may play at the wrong speed and run longer than the recording."
+
+        // Not by channel: whichever track reports first speaks for both. The
+        // disk is named only when it is known to be the cause.
+        case (_, .diskFull, _):
+            "The disk is full, so audio of this recording is not being saved. Free up space on "
+                + "that disk and saving continues. The part that is missing stays silent in the recording."
+
+        case (_, .writeFailed, _):
+            "Audio of this recording could not be saved. Meeting Transcriber "
+                + "keeps trying. The part that is missing stays silent in the recording."
 
         // The microphone's watchdog stalls rather than reporting this; if it
         // ever does, it is still a microphone delivering zeros. It has no

@@ -61,6 +61,14 @@ package class DualSourceRecorder: RecordingProvider {
         captureSession?.micDeliveryUnrecovered ?? false
     }
 
+    package var appWriteFailure: TrackWriteFailure? {
+        captureSession?.appWriteFailure
+    }
+
+    package var micWriteFailure: TrackWriteFailure? {
+        captureSession?.micWriteFailure
+    }
+
     package var appCarriesOnlyNoiseFloor: Bool {
         captureSession?.appCarriesOnlyNoiseFloor ?? false
     }

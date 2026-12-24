@@ -54,6 +54,10 @@ class MockRecorder: RecordingProvider {
     /// Whether the microphone's delivery watch stopped rebuilding (issue
     /// #1107). Default false, matching the protocol's default.
     var micDeliveryUnrecovered = false
+    /// Why the app track lost audio on the way to its file. Default nil,
+    /// matching the protocol's default.
+    var appWriteFailure: TrackWriteFailure?
+    var micWriteFailure: TrackWriteFailure?
     /// Whether the app tap carries only a sub-step noise floor (issue #699).
     /// Default false, matching the protocol's default.
     var appCarriesOnlyNoiseFloor = false

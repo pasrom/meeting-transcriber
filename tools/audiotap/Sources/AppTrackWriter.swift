@@ -32,7 +32,7 @@ struct FileWriteOutcome: Equatable {
 final class AppTrackWriter: @unchecked Sendable {
     /// Silence for a restart gap that could not be written counts as lost too:
     /// it is part of the track that is not in the file.
-    private let outages: TrackOutageLog
+    let outages: TrackOutageLog
     private var reportedSeekFailure = false
     /// The write call. A test replaces it, before the capture starts, with one
     /// that fails the way a full disk does.
@@ -56,7 +56,7 @@ final class AppTrackWriter: @unchecked Sendable {
         outages.noteLost(
             seconds: Double(missing) / Double(max(bytesPerSecond, 1)), errorCode: errorCode,
             cause: "errno=\(errorCode) (\(String(cString: strerror(errorCode))))",
-        )
+        ) { TrackWriteFailure(errorCode: errorCode) }
     }
 
     /// At the stop: give a file that ends in an outage its full length, which
@@ -77,5 +77,15 @@ final class AppTrackWriter: @unchecked Sendable {
         guard !reportedSeekFailure else { return }
         reportedSeekFailure = true
         logger.error("App audio: could not move past what is missing, errno=\(code, privacy: .public); the track shifts")
+    }
+}
+
+@available(macOS 14.2, *)
+public extension AudioCaptureSession {
+    /// Why this recording's app track lost audio on the way to its file, nil
+    /// when every write worked. Not terminal: the capture tries every buffer.
+    /// Latched for the recording and read from the channel-health poll.
+    var appWriteFailure: TrackWriteFailure? {
+        appCapture?.trackWriter.outages.failure
     }
 }

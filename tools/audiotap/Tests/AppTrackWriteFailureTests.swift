@@ -212,4 +212,51 @@ final class AppTrackWriteFailureTests: XCTestCase {
         )
         XCTAssertEqual(capture.eventLog.snapshot().events.last?.detail, .writeFailed(errorCode: EIO))
     }
+
+    // MARK: - What the session reports
+
+    /// A used-up quota is one too: freeing space helps either way.
+    func testOnlyMissingSpaceIsAFullDisk() {
+        XCTAssertEqual(TrackWriteFailure(errorCode: ENOSPC), .diskFull)
+        XCTAssertEqual(TrackWriteFailure(errorCode: EDQUOT), .diskFull)
+        for code in [EIO, EBADF, 0] {
+            XCTAssertEqual(TrackWriteFailure(errorCode: code), .other)
+        }
+    }
+
+    /// What the user can do something about wins over what came first.
+    func testAFullDiskReplacesAnEarlierErrorAndStays() {
+        let (capture, fd) = (makeCapture(), openTrack())
+        disk.room = 0
+        for (second, step) in [(EIO, TrackWriteFailure.other), (ENOSPC, .diskFull), (EIO, .diskFull)].enumerated() {
+            disk.errorCode = step.0
+            deliver(0.5, atSecond: second, to: capture, fd)
+            XCTAssertEqual(capture.trackWriter.outages.failure, step.1)
+        }
+    }
+
+    /// The session answers from its own capture, during the recording, and
+    /// keeps the answer once writing works again.
+    func testTheSessionReportsTheFailureWhileItRecords() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("write-failure-\(UUID().uuidString).tmp")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let session = AudioCaptureSession(
+            AudioCaptureConfiguration(pids: [1], appOutputURL: url, micOutputURL: nil, sampleRate: 48000, channels: 2),
+            appAttemptBody: { nil }, micSessionFactory: nil,
+        )
+        try session.start()
+        defer { _ = session.stop() }
+        let capture = try XCTUnwrap(session.appCapture)
+        let fd = try XCTUnwrap(capture.outputFileDescriptor)
+        capture.trackWriter.writeBytes = disk.write
+
+        deliver(0.5, atSecond: 0, to: capture, fd)
+        XCTAssertNil(session.appWriteFailure)
+        disk.room = 0
+        deliver(0.5, atSecond: 1, to: capture, fd)
+        XCTAssertEqual(session.appWriteFailure, .diskFull)
+        disk.room = nil
+        deliver(seconds: 2 ..< 15, to: capture, fd)
+        XCTAssertEqual(session.appWriteFailure, .diskFull)
+    }
 }

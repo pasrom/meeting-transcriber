@@ -178,6 +178,14 @@ final class MicStartSeams: @unchecked Sendable {
     /// The host's clock, which what is captured is stamped by. A test that
     /// stamps its buffers moves it itself instead of sleeping.
     var hostTicks: @Sendable () -> UInt64 = { mach_absolute_time() }
+    /// The space left where the track is written, asked for only after a write
+    /// failed, because `AVAudioFile` does not say why it did.
+    var freeBytes: @Sendable (URL) -> Int64? = { url in
+        var volume = statfs()
+        guard statfs(url.path, &volume) == 0 else { return nil }
+        return Int64(volume.f_bavail) * Int64(volume.f_bsize)
+    }
+
     /// Resolves a device UID for the restart path's "is the configured
     /// microphone there" question. The HAL lookup in production; a test
     /// makes a scripted UID resolve.
