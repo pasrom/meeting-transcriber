@@ -160,6 +160,9 @@ extension SpeakerNamingSession {
             return
         }
         do {
+            // Once the sidecar is gone (below), only the saved job has the names.
+            await delegate.saveNotesSpeakerNames(id: jobID, Array(fullMapping.values))
+            guard delegate.isStillQueued(jobID) else { return }
             let transcript = SpeakerSlotRename.apply(
                 to: saved,
                 mapping: mapping,

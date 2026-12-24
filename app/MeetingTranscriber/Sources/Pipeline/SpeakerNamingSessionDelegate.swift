@@ -37,6 +37,9 @@ protocol SpeakerNamingSessionDelegate: AnyObject {
         embeddings: [String: [Float]], speakingTimes: [String: TimeInterval],
         jobID: UUID,
     )
+    /// Keep the names the notes are to carry on the job, and return once they
+    /// are on disk or the wait for that has run out.
+    func saveNotesSpeakerNames(id: UUID, _ names: [String]) async
     /// Run the LLM protocol generator over a transcript (a queue pipeline stage).
     /// Throws only `CancellationError`, once the job has been cancelled or
     /// removed; nothing is saved for it then.
