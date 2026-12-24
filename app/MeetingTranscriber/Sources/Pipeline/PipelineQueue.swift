@@ -1437,6 +1437,21 @@ extension PipelineQueue: SpeakerNamingSessionDelegate {
         // overwrites; see `previousSidecarOutputDirs`.
         if let wroteSidecarsIn { jobs[idx].recordSidecarOutputDir(wroteSidecarsIn) }
     }
+
+    /// How long a late confirm waits for its names to be on disk: the time a
+    /// quit gives the same write.
+    private static let speakerNamesSaveLimit: Duration = .seconds(2)
+
+    /// `recordNotesSpeakerNames`, returning once the names are on disk. The
+    /// late confirm waits for it before it deletes the naming sidecar, the only
+    /// other place that has them. Bounded, and over at once for a cancelled
+    /// job: a write that hangs must not keep the names out of the transcript.
+    func saveNotesSpeakerNames(id: UUID, _ names: [String]) async {
+        recordNotesSpeakerNames(id: id, names)
+        try? await NotionExportDeadline.run(limit: Self.speakerNamesSaveLimit) {
+            await self.awaitSnapshotFlush()
+        }
+    }
 }
 
 private extension Duration {
