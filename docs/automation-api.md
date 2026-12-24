@@ -739,7 +739,8 @@ longer tell which call you are controlling. The API does not identify it.
 
 Read whether live captions run while nothing is recording: the *Always* choice
 of Settings → Captions → Show captions, also on the menu as *Start Live
-Captions*. Returns a [`CaptionsStatusDTO`](#captionsstatusdto). Always `200 OK`.
+Captions*. While a recording shows captions, the menu item stops and resumes
+that recording's captions instead, which these routes do not do. Returns a [`CaptionsStatusDTO`](#captionsstatusdto). Always `200 OK`.
 
 ```bash
 curl -sS "$BASE/v1/captions" -H "Authorization: Bearer $TOKEN"
@@ -772,7 +773,7 @@ describing the state **after** the action, on every status except `400`.
   captions (During recordings on, or these captions already on); otherwise no
   captions show until it ends. Either way they resume on their own capture when it
   ends. A `stop` while a recording runs keeps them from resuming; a recording that
-  already has captions keeps them until it ends.
+  already has captions keeps them until it ends or they are stopped from the menu.
 - `412 Precondition Failed` — they cannot run until something changes, and
   `failure` says what: no live captions for the chosen engine and language, no
   app chosen under Settings → Captions → Live captions source (even with

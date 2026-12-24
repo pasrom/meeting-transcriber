@@ -435,11 +435,11 @@ final class StandaloneCaptionsAppStateTests: XCTestCase {
 
     func testTheMenuToggleTurnsThemOnAndOff() async throws {
         let state = try makeState()
-        state.toggleStandaloneCaptions()
+        state.toggleLiveCaptions()
         await state.standaloneCaptions.settled()
         XCTAssertTrue(state.standaloneCaptions.isCapturing)
 
-        state.toggleStandaloneCaptions()
+        state.toggleLiveCaptions()
         await state.standaloneCaptions.settled()
         XCTAssertFalse(state.standaloneCaptions.isEnabled)
     }

@@ -40,6 +40,20 @@ final class LiveTranscriptionCoordinator {
     /// Whether the current recording's captions are paused (`applyPause`); false between recordings.
     private(set) var captionsPaused = false
 
+    /// Whether the user stopped the current recording's captions from the menu; false between recordings.
+    private(set) var recordingCaptionsStopped = false
+
+    /// Whether a recording's captions run now. False once it stopped, while its last captions still
+    /// decode: a stop pressed then would outlive the recording.
+    var recordingCaptionsRunning: Bool {
+        holdsRecording && !captionsPaused && !recordingCaptionsStopped
+    }
+
+    /// Whether a captioned recording runs, also before its deferred reset (`deferReset`).
+    private var holdsRecording: Bool {
+        isRecordingActive || deferredRecording != nil
+    }
+
     /// Whether sinks are attached to a recording: set by `attachSinks`, cleared by `endRecordingPause()`.
     private var isRecordingActive = false
 
@@ -297,6 +311,10 @@ final class LiveTranscriptionCoordinator {
         if forRecording, !deferredResets.isEmpty || resetBehindFlush && controller.pendingFlush != nil {
             return deferReset(of: controller)
         }
+        if forRecording {
+            // A call split runs no `endRecordingPause()` on this path.
+            recordingCaptionsStopped = false
+        }
         attachInFlight = true
         defer { attachInFlight = false }
         await controller.prepareForNextRecording()
@@ -415,17 +433,25 @@ final class LiveTranscriptionCoordinator {
         observeSettings()
     }
 
+    /// Stops or resumes the current recording's captions, for that recording only.
+    func setRecordingCaptionsStopped(_ stopped: Bool) {
+        recordingCaptionsStopped = stopped
+        applyPause()
+    }
+
     /// Pause the current controller's caption audio while an active recording
-    /// has nothing displaying it (overlay hidden and no live transcript file).
+    /// has nothing displaying it (overlay hidden and no live transcript file)
+    /// or the user stopped its captions.
     private func applyPause() {
         guard isRecordingActive, let controller else { return }
-        let paused = LiveCaptionsGate.captionsPaused(
+        let paused = recordingCaptionsStopped || LiveCaptionsGate.captionsPaused(
             overlayEnabled: overlayEnabled(), transcriptFileOpen: controller.transcriptFile != nil,
         )
         controller.setPaused(paused)
         guard paused != captionsPaused else { return }
         captionsPaused = paused
-        logger.notice("Live captions \(paused ? "paused: overlay hidden, no transcript file" : "resumed", privacy: .public)")
+        let cause = recordingCaptionsStopped ? "stopped from the menu" : "overlay hidden, no transcript file"
+        logger.notice("Live captions \(paused ? "paused: \(cause)" : "resumed", privacy: .public)")
     }
 
     /// Clears recording-scoped pause state when a recording ends, fails to
@@ -434,6 +460,7 @@ final class LiveTranscriptionCoordinator {
     private func endRecordingPause() {
         isRecordingActive = false
         captionsPaused = false
+        recordingCaptionsStopped = false
         deferredRecording = nil
     }
 

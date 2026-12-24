@@ -172,7 +172,7 @@ import Core
             let warmupFailure: String?
             /// True while auto-detect holds captions to detect the recording's language.
             let detectingLanguage: Bool
-            /// True while a recording's captions are paused: the bar is hidden and no live transcript file is open.
+            /// True while a recording's captions are paused: stopped from the menu, or the bar is hidden and no live transcript file is open.
             let paused: Bool
             /// Live captions without a recording, as `/v1/captions` reports them.
             let standalone: CaptionsStatusDTO

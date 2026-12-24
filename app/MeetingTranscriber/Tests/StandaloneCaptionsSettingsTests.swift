@@ -300,7 +300,7 @@ final class StandaloneCaptionsSettingsTests: XCTestCase {
             onProcessFiles: {}, onDismissJob: { _ in }, onQuit: {},
         )
         sut.standaloneCaptions = StandaloneCaptionsMenuItem(isOn: true)
-        sut.onToggleStandaloneCaptions = { toggles += 1 }
+        sut.onToggleLiveCaptions = { toggles += 1 }
 
         let body = try sut.inspect()
         try body.find(viewWithAccessibilityIdentifier: A11yID.menuStandaloneCaptionsToggle).button().tap()

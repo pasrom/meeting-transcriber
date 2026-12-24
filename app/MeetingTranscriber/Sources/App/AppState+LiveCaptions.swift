@@ -21,18 +21,20 @@ extension AppState {
     /// True when the caption-bar overlay should be visible: captions are
     /// available per the shared gate (a captioned recording or standalone captions,
     /// and a backend for the engine and language) AND that audio runs AND the
-    /// overlay toggle is on. A hidden bar can also pause the captions (`LiveTranscriptionCoordinator.applyPause`).
+    /// overlay toggle is on, unless the user stopped this recording's captions.
+    /// A hidden bar can also pause the captions (`LiveTranscriptionCoordinator.applyPause`).
     var shouldShowLiveCaptions: Bool {
-        LiveCaptionsGate.overlayVisible(
-            // Capturing or captioning the recording, not just on: standalone captions
-            // waiting for a recording that started uncaptioned have nothing to show.
-            liveEnabled: settings.liveTranscriptionEnabled || standaloneCaptions.isCapturing
-                || standaloneCaptions.recordingIsCaptioned,
-            engineLanguage: settings.activeEngineLanguageOrNil,
-            engineSupportsLive: settings.transcriptionEngine.supportsLiveTranscription,
-            isRecording: watching.isRecording || standaloneCaptions.isCapturing,
-            overlayEnabled: settings.liveCaptionsOverlayEnabled,
-        )
+        !liveTranscription.recordingCaptionsStopped
+            && LiveCaptionsGate.overlayVisible(
+                // Capturing or captioning the recording, not just on: standalone captions
+                // waiting for a recording that started uncaptioned have nothing to show.
+                liveEnabled: settings.liveTranscriptionEnabled || standaloneCaptions.isCapturing
+                    || standaloneCaptions.recordingIsCaptioned,
+                engineLanguage: settings.activeEngineLanguageOrNil,
+                engineSupportsLive: settings.transcriptionEngine.supportsLiveTranscription,
+                isRecording: watching.isRecording || standaloneCaptions.isCapturing,
+                overlayEnabled: settings.liveCaptionsOverlayEnabled,
+            )
     }
 
     /// Whether audio feeds the captions now, which defers a caption re-warm.
@@ -47,17 +49,32 @@ extension AppState {
         watching.isRecording || watching.captionFlushesInFlight > 0
     }
 
-    /// The menu's standalone captions item, hoisted out of the menu body.
+    /// The menu's live captions item, hoisted out of the menu body.
     var standaloneCaptionsMenuItem: StandaloneCaptionsMenuItem {
         StandaloneCaptionsMenuItem(
             standaloneCaptions,
             available: settings.liveCaptionsRoutable,
             hasSourceApp: settings.standaloneCaptionsAppBundleIDOrNil != nil,
+            recordingCaptionsRunning: liveTranscription.recordingCaptionsRunning,
+            recordingCaptionsStopped: liveTranscription.recordingCaptionsStopped,
         )
     }
 
-    func toggleStandaloneCaptions() {
-        standaloneCaptions.setEnabled(!standaloneCaptions.isEnabled)
+    /// Whether the menu says the hidden bar paused the captions; not after the user stopped them.
+    var showsCaptionsPausedLine: Bool {
+        liveTranscription.captionsPaused && !liveTranscription.recordingCaptionsStopped
+    }
+
+    /// The menu item and Cmd-L: a captioned recording's captions first, else standalone captions.
+    func toggleLiveCaptions() {
+        if liveTranscription.recordingCaptionsStopped {
+            liveTranscription.setRecordingCaptionsStopped(false)
+        } else if liveTranscription.recordingCaptionsRunning {
+            // Standalone captions stay on: they caption the next recording too.
+            liveTranscription.setRecordingCaptionsStopped(true)
+        } else {
+            standaloneCaptions.setEnabled(!standaloneCaptions.isEnabled)
+        }
     }
 
     /// Kept out of `init` for its type-check budget. `captionModelDownloaded` says
