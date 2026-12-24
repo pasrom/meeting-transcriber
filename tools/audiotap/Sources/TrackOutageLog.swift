@@ -33,6 +33,11 @@ final class TrackOutageLog: @unchecked Sendable {
         self.eventLog = eventLog
     }
 
+    /// Something is missing and writing has not settled since.
+    var isOpen: Bool {
+        outage != nil
+    }
+
     private var track: String {
         channel == .app ? "App audio" : "Mic"
     }

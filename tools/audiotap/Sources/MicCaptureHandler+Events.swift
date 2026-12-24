@@ -80,6 +80,26 @@ extension MicCaptureHandler {
     }
 }
 
+extension MicCaptureHandler {
+    /// `lostFrames` captured frames did not reach the file, or silence did not
+    /// (`lostFrames` 0: it stays owed, and nothing captured is gone).
+    func noteWriteFailure(_ failure: FrameWriteFailure, lostFrames: Int) {
+        events.outages.noteLost(
+            seconds: Double(lostFrames) / speechSampleRate,
+            errorCode: Int32(truncatingIfNeeded: failure.code), cause: failure.description,
+            atTrackSeconds: muteSchedule.withLock { $0.timeline.position },
+        )
+    }
+
+    func noteWritten(frames: Int) {
+        guard events.outages.isOpen else { return }
+        events.outages.noteWritten(
+            seconds: Double(frames) / speechSampleRate,
+            atTrackSeconds: muteSchedule.withLock { $0.timeline.position },
+        )
+    }
+}
+
 extension MicDevicePinOutcome {
     /// Why the configured device is not the one recording, nil when none was
     /// configured or the pin took. An accepted set that could not be read
@@ -105,14 +125,17 @@ extension MicDevicePinOutcome {
     }
 }
 
-/// The microphone's side of the log: the log, and which pin failure was
-/// last told, so an outage that lasts across restarts is told once.
+/// The microphone's side of the log: the log, which pin failure was last told,
+/// so an outage that lasts across restarts is told once, and whether the file
+/// can be written, which is touched only under the write lock.
 final class MicCaptureEvents: Sendable {
     let log: CaptureEventLog
     let pinReport = OSAllocatedUnfairLock(initialState: MicPinReport())
+    let outages: TrackOutageLog
 
     init(log: CaptureEventLog) {
         self.log = log
+        outages = TrackOutageLog(channel: .mic, eventLog: log)
     }
 }
 

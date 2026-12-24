@@ -417,35 +417,29 @@ public class MicCaptureHandler: @unchecked Sendable {
             let capturedAt = stamp ?? latest
             let isMuted = self.muteSchedule.withLock { $0.isMuted(before: capturedAt + Self.seconds(of: buffer)) }
             let mutedThroughout = isMuted && stamp == nil
-            do {
-                if let converter {
-                    let outputFrames = resampleOutputCapacity(
-                        inputFrames: buffer.frameLength, ratio: resampleRatio,
-                    )
-                    guard let outputBuffer = AVAudioPCMBuffer(
-                        pcmFormat: converter.outputFormat,
-                        frameCapacity: outputFrames,
-                    ) else { return }
-                    var error: NSError?
-                    let feed = FeedOnce(buffer: buffer)
-                    converter.convert(to: outputBuffer, error: &error) { _, outStatus in
-                        feed.next(outStatus)
-                    }
-                    if let error {
-                        logger.warning("Mic resample error: \(error.localizedDescription, privacy: .public)")
-                    } else {
-                        // In float, before the 16-bit write and the mute: file, live sink and level get it.
-                        if let rawArrayGain {
-                            levelPublished = self.boostRawArray(outputBuffer, from: buffer, with: rawArrayGain, isMuted: isMuted)
-                        }
-                        try self.writeCaptured(outputBuffer, before: when, capturedAt: capturedAt, mutedThroughout: mutedThroughout)
-                    }
-                } else {
-                    try self.writeCaptured(buffer, before: when, capturedAt: capturedAt, mutedThroughout: mutedThroughout)
-                }
-            } catch {
-                logger.warning("Mic write error: \(error.localizedDescription, privacy: .public)")
+            guard let converter else {
+                self.writeCaptured(buffer, before: when, capturedAt: capturedAt, mutedThroughout: mutedThroughout)
+                return
             }
+            let outputFrames = resampleOutputCapacity(inputFrames: buffer.frameLength, ratio: resampleRatio)
+            guard let outputBuffer = AVAudioPCMBuffer(
+                pcmFormat: converter.outputFormat,
+                frameCapacity: outputFrames,
+            ) else { return }
+            var error: NSError?
+            let feed = FeedOnce(buffer: buffer)
+            converter.convert(to: outputBuffer, error: &error) { _, outStatus in
+                feed.next(outStatus)
+            }
+            if let error {
+                logger.warning("Mic resample error: \(error.localizedDescription, privacy: .public)")
+                return
+            }
+            // In float, before the 16-bit write and the mute: file, live sink and level get it.
+            if let rawArrayGain {
+                levelPublished = self.boostRawArray(outputBuffer, from: buffer, with: rawArrayGain, isMuted: isMuted)
+            }
+            self.writeCaptured(outputBuffer, before: when, capturedAt: capturedAt, mutedThroughout: mutedThroughout)
         }
 
         try ensureAttemptIsCurrent(generation)

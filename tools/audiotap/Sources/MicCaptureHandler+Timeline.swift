@@ -16,22 +16,40 @@ extension MicCaptureHandler {
     /// host time is invalid. The `TimelineAnchor` self-anchors on the first
     /// buffer and bridges restart gaps (it is never reset), so steady-state
     /// capture inserts nothing and only a real gap produces silence.
-    func fillTimelineGap(before when: AVAudioTime, outputFrames: Int, capturedAt start: Double) {
+    ///
+    /// Returns what kept it from closing the gap, nil when it is closed. What
+    /// did not reach the file stays owed. A gap of the input gets its line and
+    /// event when it is seen, during an outage of the file too, and only then:
+    /// the part of the silence that makes up for failed writes gets neither,
+    /// or a disk that hovers around full would add one with every recovery.
+    ///
+    /// All of it in one go, on the thread that writes the track, while the
+    /// input's ring holds 2 s: an hour takes 0.14 to 0.23 s (release build,
+    /// M3 Max, internal disk, busy machine; a slower volume is not measured).
+    func fillTimelineGap(before when: AVAudioTime, outputFrames: Int, capturedAt start: Double) -> FrameWriteFailure? {
         let hostTicks = when.isHostTimeValid ? when.hostTime : startSeams.hostTicks()
         let hostSeconds = machTicksToSeconds(hostTicks)
+        let known = timelineAnchor.framesNotWritten
         let silence = timelineAnchor.silenceFramesBefore(
             hostSeconds: hostSeconds, frameCount: outputFrames,
             arrivedAt: machTicksToSeconds(startSeams.hostTicks()),
         )
-        guard silence > 0, let outputFile else { return }
-        recordPadding(frames: silence, atTrackSeconds: Double(outputFile.length) / speechSampleRate)
-        let written = Self.writeSilence(frames: silence, to: outputFile)
+        guard silence > 0, let outputFile else { return nil }
+        let gap = silence - known
+        recordPadding(frames: gap, atTrackSeconds: Double(Int(outputFile.length) + known) / speechSampleRate)
+        if Self.shouldLogGapFill(frames: gap, sampleRate: speechSampleRate) {
+            logger.info("Mic: inserting \(gap) silent frames to keep the track aligned to wall-clock")
+        }
+        let outcome = Self.writeSilence(frames: silence, to: outputFile)
         muteSchedule.withLock { mute in
             _ = mute.advance(
-                from: start - Double(written) / speechSampleRate, frames: written, rate: speechSampleRate,
+                from: start - Double(silence) / speechSampleRate, frames: outcome.written, rate: speechSampleRate,
             )
         }
         noteWrittenTrackLength()
+        guard outcome.written < silence else { return nil }
+        timelineAnchor.noteNotWritten(frames: silence - outcome.written)
+        return outcome.failure ?? .unnamed
     }
 
     /// Set the anchor up for a restart: `reviving`, the first buffer bridges
@@ -84,7 +102,9 @@ extension MicCaptureHandler {
     /// that is still in its write is waited for.
     func writePendingTimelineBridge(generation: Int) {
         let target = machTicksToSeconds(startSeams.hostTicks())
+        // Behind what failed writes left out, which is no gap of the input.
         let startsAt = muteSchedule.withLock { $0.timeline.position }
+            + Double(bridgeGate.lock.withLock { timelineAnchor.framesNotWritten }) / speechSampleRate
         var total = 0
         while true {
             let chunk: (owed: Int, written: Int)? = bridgeGate.lock.withLock {
@@ -100,14 +120,16 @@ extension MicCaptureHandler {
                 // Right before the write: a stop that gave up waiting has
                 // handed the file on, and nothing may land in it after that.
                 guard !bridgeGate.isAbandoned else { return nil }
-                let written = Self.writeSilence(frames: owed, to: outputFile, logged: false)
-                timelineAnchor.noteBridgeWritten(frames: written)
+                let outcome = Self.writeSilence(frames: owed, to: outputFile)
+                let written = outcome.written
+                if let failure = outcome.failure { noteWriteFailure(failure, lostFrames: 0) }
+                let gap = timelineAnchor.noteBridgeWritten(frames: written)
                 muteSchedule.withLock { mute in
                     _ = mute.advance(
                         from: target - Double(pending) / speechSampleRate, frames: written, rate: speechSampleRate,
                     )
                 }
-                bridgeGate.noteBridged(frames: written, startingAt: startsAt)
+                bridgeGate.noteBridged(frames: gap, startingAt: startsAt)
                 noteWrittenTrackLength()
                 return (owed, written)
             }
@@ -155,6 +177,7 @@ extension MicCaptureHandler {
             return
         }
         noteWrittenTrackLength()
+        events.outages.logSummary()
         outputFile = nil
         // The bridge's own record comes after its next chunk, which may be
         // after the session sealed the log; what it wrote is recorded here.
@@ -192,44 +215,35 @@ extension MicCaptureHandler {
 
     /// Write `frames` zeroed frames to `file` in its processing format, and
     /// return how many it wrote: fewer once `shouldContinue` says stop or a
-    /// write throws. `logged: false` leaves the line to a caller that writes
-    /// in chunks and logs the total once. Static
+    /// write fails. Static
     /// (engine-free) so it can be unit-tested directly against an `AVAudioFile`
     /// without any engine setup.
     @discardableResult
     static func writeSilence(
         frames: Int,
         to file: AVAudioFile,
-        logged: Bool = true,
         while shouldContinue: () -> Bool = { true },
-    ) -> Int {
-        // In chunks of at most a second, so a long gap costs one second's
-        // buffer rather than one the size of the gap: a stall bridged on
-        // revival can be many minutes.
-        let chunk = min(frames, max(Int(file.processingFormat.sampleRate), 1))
+    ) -> FrameWriteOutcome {
+        // One small buffer over and over, however long the gap is, and of a
+        // size `writeAll` passes on without copying it.
+        let chunk = min(frames, AVAudioFile.mostFramesAtOnce)
         guard frames > 0, let silentBuffer = AVAudioPCMBuffer(
             pcmFormat: file.processingFormat,
             frameCapacity: AVAudioFrameCount(chunk),
-        ) else { return 0 }
+        ) else { return FrameWriteOutcome(written: 0, failure: nil) }
         // AVAudioPCMBuffer storage isn't guaranteed zeroed — clear it.
         if let channel = silentBuffer.floatChannelData?[0] {
             channel.update(repeating: 0, count: chunk)
         }
-        var remaining = frames
-        do {
-            while remaining > 0, shouldContinue() {
-                silentBuffer.frameLength = AVAudioFrameCount(min(remaining, chunk))
-                try file.write(from: silentBuffer)
-                remaining -= Int(silentBuffer.frameLength)
-            }
-            let written = frames - remaining
-            if logged, shouldLogGapFill(frames: written, sampleRate: file.processingFormat.sampleRate) {
-                logger.info("Mic: inserted \(written) silent frames to keep the track aligned to wall-clock")
-            }
-        } catch {
-            logger.warning("Mic timeline gap-fill write error: \(error.localizedDescription, privacy: .public)")
+        var written = 0
+        var failure: FrameWriteFailure?
+        while failure == nil, written < frames, shouldContinue() {
+            silentBuffer.frameLength = AVAudioFrameCount(min(frames - written, chunk))
+            let outcome = file.writeAll(silentBuffer)
+            written += outcome.written
+            failure = outcome.failure
         }
-        return frames - remaining
+        return FrameWriteOutcome(written: written, failure: failure)
     }
 }
 

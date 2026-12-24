@@ -39,7 +39,7 @@
             private(set) var sampleRateAfter: Double?
             /// `silencePadding` only.
             private(set) var paddingSeconds: Double?
-            /// `writeFailed` only: the `errno`, 0 when there was none.
+            /// `writeFailed` only, see `CaptureEventDetail.writeFailed`.
             private(set) var errorCode: Int32?
             /// `writeResumed` only: how much of the track is silence instead.
             private(set) var lostSeconds: Double?
