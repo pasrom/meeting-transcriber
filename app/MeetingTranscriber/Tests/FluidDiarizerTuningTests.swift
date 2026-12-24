@@ -8,7 +8,7 @@ import XCTest
 /// Tests the `OfflineDiarizerTuning` struct and its `OfflineDiarizerConfig`
 /// projection. These verify the defaults track FluidAudio's `community`
 /// configs except where the app departs from them on purpose (minimum
-/// segment duration, segmentation step ratio), and that the pure builder
+/// segment duration, `warmStartFa`, segmentation step ratio), and that the pure builder
 /// applies tuning without disturbing other knobs.
 final class FluidDiarizerTuningTests: XCTestCase {
     // MARK: - Defaults
@@ -17,9 +17,10 @@ final class FluidDiarizerTuningTests: XCTestCase {
         let tuning = OfflineDiarizerTuning.defaults
 
         // Mirror FluidAudio's Clustering.community + Embedding.community,
-        // except the minimum segment duration: 0 keeps speaker turns of any length.
+        // except the minimum segment duration (0 keeps speaker turns of any
+        // length) and warmStartFa (0.1 there since 0.18.8).
         XCTAssertEqual(tuning.clusterThreshold, OfflineDiarizerConfig.Clustering.community.threshold)
-        XCTAssertEqual(tuning.warmStartFa, OfflineDiarizerConfig.Clustering.community.warmStartFa)
+        XCTAssertEqual(tuning.warmStartFa, 0.07)
         XCTAssertEqual(tuning.warmStartFb, OfflineDiarizerConfig.Clustering.community.warmStartFb)
         XCTAssertEqual(tuning.minSegmentDurationSeconds, 0.0)
         XCTAssertEqual(tuning.excludeOverlap, OfflineDiarizerConfig.Embedding.community.excludeOverlap)

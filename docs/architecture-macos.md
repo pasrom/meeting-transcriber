@@ -761,7 +761,7 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 | | WhisperKit | Parakeet TDT v3 / Ultra | Cohere Transcribe 2.0 (Beta) |
 |---|---|---|---|
 | **Languages** | 99+ | 25 European | 14 |
-| **Model size** | ~800 MB–1.5 GB | v3 ~480 MB, Ultra ~630 MB | Nano ~0.56 GB, full ~4.1 GB |
+| **Model size** | ~800 MB–1.5 GB | v3 ~480 MB, Ultra ~630 MB | Nano ~0.51 GB, full ~4.3 GB |
 | **Speed** | ~10–20× RTF (M4 Pro) | v3 ~110× RTF (M4 Pro) | Nano ~55×, full ~21× RTF (M3 Max, one run) |
 | **Language selection** | Manual or auto-detect | Auto-detect only | Manual (14) or auto-detect |
 | **Timestamps** | Per-segment | Per-token | Per-word (alignment heads) |
