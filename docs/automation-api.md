@@ -1145,7 +1145,12 @@ the other keys its kind has; a key that does not apply is omitted, never
   follow it).
 - App kinds: `outputDeviceChange` (received, recorded also when nothing is
   capturing), `restart` (`reason`), `giveUp`, `resamplerRebuilt`
-  (`sampleRateBefore`, `sampleRateAfter`).
+  (`sampleRateBefore`, `sampleRateAfter`), `writeFailed` (the track could not
+  be written to its file; `errorCode` is the `errno` of the first failure, 28
+  for a full disk, 0 when there was none; once per outage, however many buffers
+  it costs), `writeResumed` (writing has worked again for 10 s of audio
+  without a failure; `lostSeconds` of the track are silence instead). An
+  outage still open when the recording stops leaves no `writeResumed`.
 - `reason`: `defaultInputChange`, `configurationChange`,
   `progressDeadlineRebuild` (no buffer within the watchdog's deadline),
   `revival` (a stalled microphone started again by an input change), `retry`

@@ -118,6 +118,8 @@
                     channel: .app, detail: .resamplerRebuilt(rateBefore: 48000, rateAfter: 24000),
                     wallSeconds: 2, trackSeconds: nil,
                 ),
+                CaptureEvent(channel: .app, detail: .writeFailed(errorCode: ENOSPC), wallSeconds: 3, trackSeconds: nil),
+                CaptureEvent(channel: .app, detail: .writeResumed(lostSeconds: 4.56789), wallSeconds: 4, trackSeconds: nil),
             ]
 
             let data = try JSONEncoder().encode(events.map(RPCStateSnapshot.CaptureEventEntry.init))
@@ -131,6 +133,12 @@
             XCTAssertEqual(json[1]["deviceAfter"] as? String, token)
             XCTAssertEqual(json[2]["sampleRateBefore"] as? Double, 48000)
             XCTAssertEqual(json[2]["sampleRateAfter"] as? Double, 24000)
+            XCTAssertEqual(json[3]["kind"] as? String, "writeFailed")
+            XCTAssertEqual(json[3]["errorCode"] as? Int, 28)
+            XCTAssertEqual(Set(json[3].keys), ["channel", "kind", "wallSeconds", "errorCode"])
+            XCTAssertEqual(json[4]["kind"] as? String, "writeResumed")
+            XCTAssertEqual(json[4]["lostSeconds"] as? Double, 4.568)
+            XCTAssertEqual(Set(json[4].keys), ["channel", "kind", "wallSeconds", "lostSeconds"])
             XCTAssertFalse(try XCTUnwrap(String(data: data, encoding: .utf8)).contains("3E-B1"))
         }
     }

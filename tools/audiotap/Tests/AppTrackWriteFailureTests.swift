@@ -137,4 +137,79 @@ final class AppTrackWriteFailureTests: XCTestCase {
         XCTAssertEqual(track.count, 5 * 16000, accuracy: 300)
         XCTAssertTrue(middle(of: 4, in: track).allSatisfy { abs($0 - 0.75) < 0.01 })
     }
+
+    // MARK: - The event log
+
+    private func deliver(seconds: Range<Int>, to capture: AppAudioCapture, _ fd: Int32) {
+        for second in seconds {
+            deliver(0.5, atSecond: second, to: capture, fd)
+        }
+    }
+
+    /// One event for the outage however many buffers it costs, and one when it
+    /// is over, with the length that was lost.
+    func testAnOutageIsRecordedOnceAndSoIsItsEnd() {
+        let (capture, fd) = (makeCapture(), openTrack())
+        let settled = Int(TrackOutageLog.settledSeconds)
+
+        deliver(seconds: 0 ..< 2, to: capture, fd)
+        disk.room = 0
+        deliver(seconds: 2 ..< 6, to: capture, fd)
+        XCTAssertEqual(capture.eventLog.snapshot().events.map(\.detail), [.writeFailed(errorCode: ENOSPC)])
+
+        disk.room = nil
+        deliver(seconds: 6 ..< 6 + settled + 2, to: capture, fd)
+
+        let events = capture.eventLog.snapshot().events
+        XCTAssertEqual(events.map(\.channel), [.app, .app])
+        XCTAssertEqual(events.map(\.detail.kind), ["writeFailed", "writeResumed"])
+        guard case let .writeResumed(lost)? = events.last?.detail else {
+            XCTFail("no end of the outage")
+            return
+        }
+        XCTAssertEqual(lost, 4, accuracy: 0.05)
+    }
+
+    /// A disk that hovers around full fails and works in turns.
+    func testAFailureSoonAfterAnotherIsTheSameOutage() {
+        let (capture, fd) = (makeCapture(), openTrack())
+
+        for second in 0 ..< 20 {
+            disk.room = second.isMultiple(of: 2) ? 0 : nil
+            deliver(0.5, atSecond: second, to: capture, fd)
+        }
+
+        XCTAssertEqual(capture.eventLog.snapshot().events.map(\.detail.kind), ["writeFailed"])
+    }
+
+    /// A long gap is filled in one go, which says little about the disk.
+    func testTheSilenceOfAGapDoesNotEndAnOutage() {
+        let (capture, fd) = (makeCapture(), openTrack())
+        let gap = Int(TrackOutageLog.settledSeconds) + 5
+
+        disk.room = 0
+        deliver(0.5, atSecond: 0, to: capture, fd)
+        disk.room = nil
+        deliver(0.5, atSecond: gap, to: capture, fd)
+
+        XCTAssertEqual(capture.eventLog.snapshot().events.map(\.detail.kind), ["writeFailed"])
+    }
+
+    func testAnOutageAfterOneThatEndedIsRecordedAgain() {
+        let (capture, fd) = (makeCapture(), openTrack())
+        let settled = Int(TrackOutageLog.settledSeconds)
+
+        disk.room = 0
+        deliver(seconds: 0 ..< 1, to: capture, fd)
+        disk.room = nil
+        deliver(seconds: 1 ..< settled + 3, to: capture, fd)
+        disk.room = 0
+        disk.errorCode = EIO
+        deliver(seconds: settled + 3 ..< settled + 4, to: capture, fd)
+
+        XCTAssertEqual(
+            capture.eventLog.snapshot().events.map(\.detail.kind), ["writeFailed", "writeResumed", "writeFailed"],
+        )
+        XCTAssertEqual(capture.eventLog.snapshot().events.last?.detail, .writeFailed(errorCode: EIO))
+    }
 }

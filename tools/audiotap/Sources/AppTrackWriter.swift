@@ -1,5 +1,8 @@
 import Darwin
 import Foundation
+import os
+
+private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", category: "AppTrackWriter")
 
 /// POSIX `write()`: descriptor, bytes, count; the bytes taken, or -1 with `errno` set.
 typealias PosixWrite = (Int32, UnsafeRawPointer, Int) -> Int
@@ -27,24 +30,52 @@ struct FileWriteOutcome: Equatable {
 /// always as long as the recording. Used only on the capture's write queue, and
 /// by the stop once that queue has been drained.
 final class AppTrackWriter: @unchecked Sendable {
+    /// Silence for a restart gap that could not be written counts as lost too:
+    /// it is part of the track that is not in the file.
+    private let outages: TrackOutageLog
+    private var reportedSeekFailure = false
     /// The write call. A test replaces it, before the capture starts, with one
     /// that fails the way a full disk does.
     var writeBytes: PosixWrite = { Darwin.write($0, $1, $2) }
 
+    init(eventLog: CaptureEventLog) {
+        outages = TrackOutageLog(channel: .app, eventLog: eventLog)
+    }
+
     /// Write `count` bytes to `fd`, or move past what did not fit.
-    func write(_ data: UnsafeRawPointer, count: Int, to fd: Int32) {
+    /// `bytesPerSecond` says how much audio that is, `isGapFill` that it is
+    /// silence for a gap rather than something captured.
+    func write(_ data: UnsafeRawPointer, count: Int, bytesPerSecond: Int, isGapFill: Bool, to fd: Int32) {
         let outcome = writeAllToFileHandle(fd, data, count: count, using: writeBytes)
-        guard outcome.errorCode != nil else { return }
-        lseek(fd, off_t(count - outcome.written), SEEK_CUR)
+        let missing = count - outcome.written
+        guard let errorCode = outcome.errorCode else {
+            if !isGapFill { outages.noteWritten(seconds: Double(count) / Double(max(bytesPerSecond, 1))) }
+            return
+        }
+        if lseek(fd, off_t(missing), SEEK_CUR) < 0 { reportFailedSeek(errno) }
+        outages.noteLost(
+            seconds: Double(missing) / Double(max(bytesPerSecond, 1)), errorCode: errorCode,
+            cause: "errno=\(errorCode) (\(String(cString: strerror(errorCode))))",
+        )
     }
 
     /// At the stop: give a file that ends in an outage its full length, which
     /// no later write does. It has no header, so its length is all that says
     /// how long it is, and a raw track's rate is inferred from it.
     func finish(_ fd: Int32?) {
+        outages.logSummary()
         guard let fd else { return }
         let (position, end) = (lseek(fd, 0, SEEK_CUR), lseek(fd, 0, SEEK_END))
         guard end >= 0, position > end else { return }
-        ftruncate(fd, position)
+        if ftruncate(fd, position) != 0 {
+            logger.error("App audio: the track could not be brought to its full length, errno=\(errno, privacy: .public)")
+        }
+    }
+
+    /// Once per recording: what follows is then early by what is missing.
+    private func reportFailedSeek(_ code: Int32) {
+        guard !reportedSeekFailure else { return }
+        reportedSeekFailure = true
+        logger.error("App audio: could not move past what is missing, errno=\(code, privacy: .public); the track shifts")
     }
 }
