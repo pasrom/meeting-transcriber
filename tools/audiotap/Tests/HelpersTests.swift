@@ -80,7 +80,8 @@ final class HelpersTests: XCTestCase {
         let bytes = Array(payload.utf8)
         try bytes.withUnsafeBufferPointer { buf in
             let base = try XCTUnwrap(buf.baseAddress)
-            writeAllToFileHandle(fds[1], UnsafeRawPointer(base), count: buf.count)
+            let outcome = writeAllToFileHandle(fds[1], UnsafeRawPointer(base), count: buf.count)
+            XCTAssertEqual(outcome, FileWriteOutcome(written: bytes.count, errorCode: nil))
         }
         var readBuf = [UInt8](repeating: 0, count: bytes.count)
         let n = read(fds[0], &readBuf, readBuf.count)
@@ -102,7 +103,8 @@ final class HelpersTests: XCTestCase {
 
         var dummy: UInt8 = 0
         withUnsafePointer(to: &dummy) { ptr in
-            writeAllToFileHandle(fds[1], UnsafeRawPointer(ptr), count: 0)
+            let outcome = writeAllToFileHandle(fds[1], UnsafeRawPointer(ptr), count: 0)
+            XCTAssertEqual(outcome, FileWriteOutcome(written: 0, errorCode: nil))
         }
 
         var byte: UInt8 = 0
@@ -111,7 +113,7 @@ final class HelpersTests: XCTestCase {
         XCTAssertEqual(errno, EAGAIN)
     }
 
-    func testWriteAllToFileHandleBrokenPipeDoesNotHang() throws {
+    func testWriteAllToFileHandleReportsABrokenPipe() throws {
         var fds: [Int32] = [0, 0]
         guard pipe(&fds) == 0 else { XCTFail("pipe() failed: \(errno)"); return }
         // Per-fd SIGPIPE suppression — `signal(SIGPIPE, SIG_IGN)` would be
@@ -119,18 +121,39 @@ final class HelpersTests: XCTestCase {
         // `swift test --parallel`. F_SETNOSIGPIPE turns the EPIPE into a
         // returned -1 only for this fd.
         XCTAssertEqual(fcntl(fds[1], F_SETNOSIGPIPE, 1), 0)
-        // Close the read end so writes get EPIPE; the loop's `written < 0`
-        // branch must `break` rather than spin.
+        // Close the read end so writes get EPIPE; the loop must return
+        // rather than spin, and say why.
         close(fds[0])
         defer { close(fds[1]) }
 
         let bytes: [UInt8] = Array(repeating: 0x41, count: 16)
         try bytes.withUnsafeBufferPointer { buf in
             let base = try XCTUnwrap(buf.baseAddress)
-            writeAllToFileHandle(fds[1], UnsafeRawPointer(base), count: buf.count)
+            let outcome = writeAllToFileHandle(fds[1], UnsafeRawPointer(base), count: buf.count)
+            XCTAssertEqual(outcome, FileWriteOutcome(written: 0, errorCode: EPIPE))
         }
-        // Reaching this line without hanging is the assertion — the loop's
-        // `break` branch fires when write() returns -1 with errno != EINTR.
+    }
+
+    /// An interrupted write goes on, a partial one is continued, and an error
+    /// after it is reported with what had been written by then.
+    func testWriteAllToFileHandleReportsWhatWasWrittenBeforeAnError() {
+        var results: [(taken: Int, code: Int32)] = [(-1, EINTR), (6, 0), (-1, ENOSPC)]
+        var asked: [Int] = []
+        let bytes = [UInt8](repeating: 0x41, count: 16)
+
+        let outcome = bytes.withUnsafeBytes { raw in
+            raw.baseAddress.map { base in
+                writeAllToFileHandle(0, base, count: raw.count) { _, _, count in
+                    asked.append(count)
+                    let next = results.removeFirst()
+                    errno = next.code
+                    return next.taken
+                }
+            }
+        }
+
+        XCTAssertEqual(outcome, FileWriteOutcome(written: 6, errorCode: ENOSPC))
+        XCTAssertEqual(asked, [16, 16, 10])
     }
 
     // MARK: - getExecutableName
