@@ -42,7 +42,7 @@ final class CohereModelTests: XCTestCase {
         let engine = CohereEngine(modelsRoot: URL(fileURLWithPath: root))
         engine.applyVariant(variant)
         let dir = engine.modelDirectory(variant)
-        let missing = ModelNames.CohereTranscribe.requiredModelsWithWordTimestamps.filter { name in
+        let missing = variant.requiredFiles(in: dir).filter { name in
             !FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path)
         }
         try XCTSkipUnless(missing.isEmpty, "no complete \(variant) model under \(root): missing \(missing.sorted())")
