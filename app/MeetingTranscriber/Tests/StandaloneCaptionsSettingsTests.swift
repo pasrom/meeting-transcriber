@@ -206,6 +206,11 @@ final class StandaloneCaptionsSettingsTests: XCTestCase {
         }
     }
 
+    /// The text quotes the picker and its entry, which are named elsewhere.
+    func testTheNoteNamesTheChoiceTheAppIsFor() {
+        XCTAssertTrue(StandaloneCaptionsSourceSettings.note.contains("\(SettingID.captionMode.name) set to \(CaptionMode.always.label)"))
+    }
+
     /// Live captions have their own tab, so the Transcription tab no longer holds them.
     func testCaptionsHaveTheirOwnTab() throws {
         let settings = makeSettings()

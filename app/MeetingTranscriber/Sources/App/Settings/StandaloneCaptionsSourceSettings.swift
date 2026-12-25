@@ -9,7 +9,8 @@ struct StandaloneCaptionsSourceSettings: View {
     /// Regular apps running now, offered as sources. Tests replace it.
     var runningApps: @MainActor () -> [CaptionSourceApp] = { CaptionSourceApp.running() }
 
-    static let note = "Used by Always while nothing is recording. Choose an app to use Always; recordings caption their own app."
+    static let note = "With \(SettingID.captionMode.name) set to \(CaptionMode.always.label), this app is captioned while nothing is recording, "
+        + "so \(CaptionMode.always.label) needs one. During a recording, the recorded app is captioned instead."
     static let micHelp = "Bluetooth earbuds that are also your microphone switch to call-quality sound while it is on."
 
     var body: some View {
