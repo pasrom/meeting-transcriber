@@ -46,7 +46,7 @@ enum TemplateEditor: Equatable {
         }
     }
 
-    /// The help text under the templates section.
+    /// The help behind the info button of the templates section.
     var helpText: String {
         let opening = switch self {
         case let .app(app):

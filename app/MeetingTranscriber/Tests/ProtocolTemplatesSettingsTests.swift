@@ -298,7 +298,9 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
         let sheet = try newTemplateSheet(in: view)
 
         XCTAssertNoThrow(try sheet.find(text: ProtocolTemplatesModel.newTemplateNote(name: "")))
-        XCTAssertNoThrow(try view.inspect().find(text: TemplateEditor.app(FakeTemplateOpener.textEdit).helpText))
+        let body = try view.inspect()
+        XCTAssertEqual(try body.find(HelpBadge.self).actualView().text, TemplateEditor.app(FakeTemplateOpener.textEdit).helpText)
+        XCTAssertNoThrow(try body.find(text: "A template is a Markdown file that tells the AI provider how to write the notes."))
     }
 
     func testEditOfRowZeroOpensItInTheEditorApp() async throws {

@@ -366,11 +366,11 @@ struct ProtocolTemplatesSettingsView: View {
 
     var body: some View {
         let editor = model.editor
-        Section(.meetingNotesTemplates) {
+        Section(.meetingNotesTemplates, help: editor.helpText) {
             defaultPicker
             templateRows(editor: editor)
             actionsRow
-            Text(editor.helpText)
+            Text("A template is a Markdown file that tells the AI provider how to write the notes.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
