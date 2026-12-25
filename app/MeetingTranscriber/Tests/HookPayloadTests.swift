@@ -99,6 +99,82 @@
             }
         }
 
+        private func finishedRecording(_ outcome: FinishedRecording.Outcome, title: MeetingTitle) throws -> FinishedRecording {
+            try FinishedRecording(
+                title: title, appName: "Microsoft Teams",
+                capture: CaptureWindow(startedAt: date("2026-01-15T10:00:03.112Z"), endedAt: date("2026-01-15T10:46:02.871Z")),
+                outcome: outcome,
+            )
+        }
+
+        /// The sample with the ID of `payload`, which is new for every event.
+        private func recordingSample(_ name: String, for payload: HookPayload) throws -> String {
+            let sample = try sample(name)
+            let object = try JSONSerialization.jsonObject(with: Data(sample.utf8)) as? [String: Any]
+            return try sample.replacingOccurrences(of: XCTUnwrap(object?["event_id"] as? String), with: payload.eventID)
+        }
+
+        func testAProcessedRecordingIsSentAsTheSampleShows() throws {
+            let job = try XCTUnwrap(UUID(uuidString: "6F9619FF-8B86-4D01-B42D-00CF4FC964FF"))
+            let payload = try HookPayload(
+                finishedRecording(.queued(jobID: job), title: MeetingTitle(text: "Weekly planning", origin: .meeting)),
+                occurredAt: date("2026-01-15T10:46:14.020Z"),
+            )
+            XCTAssertEqual(try sent(payload), try recordingSample("recording.finished.json", for: payload))
+        }
+
+        func testARecordOnlyRecordingIsSentAsTheSampleShows() throws {
+            func track(_ kind: String) -> URL {
+                URL(fileURLWithPath: "/Users/me/Meetings/recordings/20260115_110003_\(kind)")
+            }
+            let output = RecordOnlyOutput(mix: track("mix.wav"), app: nil, mic: track("mic.wav"), sidecar: track("meta.json"))
+            let payload = try HookPayload(
+                finishedRecording(.recordOnly(output), title: MeetingTitle(text: "Teams Call", origin: .placeholder)),
+                occurredAt: date("2026-01-15T10:46:14.020Z"),
+            ) { _ in true }
+            XCTAssertEqual(try sent(payload), try recordingSample("recording.finished-record-only.json", for: payload))
+            XCTAssertEqual(payload.copies.map(\.source), [output.mix, track("mic.wav"), output.sidecar])
+            XCTAssertEqual(payload.copies.map(\.mayBeCloned), [true, true, true])
+        }
+
+        /// The app may read what the link leads to, and the hook may not.
+        func testALinkInThePlaceOfAFileIsNotCopied() throws {
+            let dir = try makeTempDirectory(prefix: "hook_payload").withoutLinks
+            func file(_ name: String) throws -> URL {
+                let url = dir.appendingPathComponent(name)
+                try Data(name.utf8).write(to: url)
+                return url
+            }
+            let sidecar = dir.appendingPathComponent("meta.json")
+            try FileManager.default.createSymbolicLink(at: sidecar, withDestinationURL: file("foreign"))
+            let output = try RecordOnlyOutput(mix: file("mix.wav"), app: nil, mic: nil, sidecar: sidecar)
+
+            let payload = try HookPayload(finishedRecording(.recordOnly(output), title: MeetingTitle(text: "a", origin: .meeting)))
+
+            XCTAssertEqual(payload.copies.map(\.source), [output.mix])
+        }
+
+        /// A file on another volume, say: the hook gets its place, and the
+        /// copies of the others.
+        func testAFileThatCannotBeCopiedHasNoInputPath() throws {
+            func file(_ name: String) -> URL { URL(fileURLWithPath: "/rec/\(name)") }
+            let output = RecordOnlyOutput(mix: file("mix.wav"), app: nil, mic: nil, sidecar: file("meta.json"))
+            let payload = try HookPayload(
+                finishedRecording(.recordOnly(output), title: MeetingTitle(text: "a", origin: .meeting)),
+            ) { $0.source.pathExtension == "json" }
+            XCTAssertEqual(payload.copies.map(\.path), ["input/sidecar.json"])
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload.line()) as? [String: Any])
+            let files = try XCTUnwrap((object["recording"] as? [String: Any])?["files"] as? [String: [String: Any]])
+            XCTAssertEqual(files["mix"]?["path"] as? String, "/rec/mix.wav")
+            XCTAssertTrue(files["mix"]?["input_path"] is NSNull)
+            XCTAssertEqual(files["sidecar"]?["input_path"] as? String, "input/sidecar.json")
+        }
+
+        func testEveryFinishedRecordingHasAnIDOfItsOwn() throws {
+            let recording = try finishedRecording(.queued(jobID: UUID()), title: MeetingTitle(text: "a", origin: .meeting))
+            XCTAssertNotEqual(HookPayload(recording).eventID, HookPayload(recording).eventID)
+        }
+
         // MARK: - One line
 
         /// For every reader: some split text at any of Unicode's line breaks

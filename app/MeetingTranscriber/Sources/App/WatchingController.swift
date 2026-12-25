@@ -78,7 +78,7 @@ final class WatchingController {
 
     let settings: AppSettings
     let notifier: any AppNotifying
-    private let pipeline: PipelineController
+    let pipeline: PipelineController
     let channelHealth: ChannelHealthController
     private let permissions: PermissionsController
     let liveTranscription: LiveTranscriptionCoordinator

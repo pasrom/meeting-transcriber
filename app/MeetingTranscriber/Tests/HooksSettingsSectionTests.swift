@@ -274,7 +274,8 @@
             XCTAssertTrue(message.contains("with the rights of your user account"))
             XCTAssertTrue(message.contains("does not get the permissions you gave Meeting Transcriber"))
             XCTAssertTrue(message.contains("macOS may ask you separately, or refuse"))
-            XCTAssertTrue(message.contains("copies of the meeting notes and the transcript"))
+            XCTAssertTrue(message.contains("copies of the meeting notes and the transcript, or of the recording"))
+            XCTAssertTrue(message.contains("the file with its details, which includes the participants"))
             XCTAssertTrue(message.contains("can send all of that anywhere"))
             XCTAssertTrue(message.contains("not who may change the folder"))
         }

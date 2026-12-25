@@ -45,6 +45,9 @@ package class WatchLoop {
     /// Called by `stopAndEnqueue` once the recorder's stop returned or threw;
     /// the level poll no longer sees that recorder by then.
     package var onRecorderStopped: ((any RecordingProvider) -> Void)?
+    /// Called by `stopAndEnqueue` once a recording is safe: queued, or its
+    /// record-only sidecar committed. The loop waits for nothing behind it.
+    package var onRecordingFinished: ((FinishedRecording) -> Void)?
     /// The call whose recording the loop itself ended while muted; see `WatchLoop+MicMute.swift`.
     var mutedCallToContinue: MutedCall?
 

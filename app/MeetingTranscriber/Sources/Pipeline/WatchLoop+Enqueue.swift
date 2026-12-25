@@ -30,24 +30,31 @@ extension WatchLoop {
             defer { onRecorderStopped?(recorder) }
             recording = try await recorder.stopOffMain()
         }
+        let outcome: FinishedRecording.Outcome
         if recordOnly() {
-            _ = await writeRecordOnlyOffMain(
+            guard let output = await writeRecordOnlyOffMain(
                 title: title.text, appName: appName, recording: recording, trigger: trigger, participants: participants,
-            )
+            ) else { return }
+            outcome = .recordOnly(output)
         } else {
-            enqueueRecording(
+            guard let job = enqueueRecording(
                 title: title, appName: appName, recording: recording, trigger: trigger, participants: participants,
-            )
+            ) else { return }
+            outcome = .queued(jobID: job)
         }
+        onRecordingFinished?(FinishedRecording(
+            title: title, appName: appName, capture: CaptureWindow(of: recording), outcome: outcome,
+        ))
     }
 
+    /// The new job's ID, nil without a queue to put it in.
     private func enqueueRecording(
         title: MeetingTitle,
         appName: String,
         recording: RecordingResult,
         trigger: RecordingSidecar.Trigger,
         participants: [String],
-    ) {
+    ) -> UUID? {
         // Kept with the tracks for a later re-import; stage 3 moves it with them.
         RecordingSidecar.writeRecordingSidecar(
             for: recording, title: title.text, appName: appName, trigger: trigger, participants: participants,
@@ -63,9 +70,17 @@ extension WatchLoop {
             micMuteIntervals: recording.micMuteIntervals,
             participants: participants,
             meetingStartTime: recording.recordingStartDate,
-            capture: CaptureWindow(startedAt: recording.recordingStartDate, endedAt: recording.recordingStopDate),
+            capture: CaptureWindow(of: recording),
         )
-        pipelineQueue?.enqueue(job)
+        guard let pipelineQueue else { return nil }
+        pipelineQueue.enqueue(job)
         logger.info("Enqueued pipeline job for: \(title.text, privacy: .private)")
+        return job.id
+    }
+}
+
+private extension CaptureWindow {
+    init(of recording: RecordingResult) {
+        self.init(startedAt: recording.recordingStartDate, endedAt: recording.recordingStopDate)
     }
 }
