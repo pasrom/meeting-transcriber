@@ -58,15 +58,13 @@ struct SettingsView: View {
         }
     #endif
 
-    @State private var selection: SettingsTab = .general
-
     var body: some View {
         splitView
     }
 
     private var splitView: some View {
         NavigationSplitView {
-            List(selection: $selection) {
+            List(selection: $settings.settingsPane) {
                 rows(of: nil)
                 ForEach(SettingsGroup.allCases) { group in
                     Section(group.title) { rows(of: group) }
@@ -74,9 +72,9 @@ struct SettingsView: View {
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
         } detail: {
-            detailView(for: selection)
+            detailView(for: settings.settingsPane)
         }
-        .navigationTitle("Settings")
+        .navigationTitle(settings.settingsPane.label)
         .frame(
             minWidth: 760,
             idealWidth: 860,

@@ -182,6 +182,15 @@ read_record_only() {
     "$MT_CLI_BIN" state \
         | python3 -c "import json,sys; print(json.load(sys.stdin)['settings']['recording']['recordOnly'])"
 }
+# The window opens on the pane it was left on, and only General has the toggle.
+"$MT_CLI_BIN" ui-press settings-tab-general --window settings --via click >/dev/null \
+    || fail "ui-press settings-tab-general failed"
+for _ in $(seq 1 8); do
+    # Read first: grep -q leaving early would fail the pipe.
+    tree=$("$MT_CLI_BIN" ui-tree --window settings)
+    grep -q recordOnlyToggle <<<"$tree" && break
+    sleep 1
+done
 before=$(read_record_only)
 [ -n "$before" ] || fail "could not read settings.recording.recordOnly from /state"
 "$MT_CLI_BIN" ui-press recordOnlyToggle --window settings >/dev/null \

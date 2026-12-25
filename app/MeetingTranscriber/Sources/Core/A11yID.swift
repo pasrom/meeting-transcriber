@@ -322,13 +322,16 @@ package enum A11yID {
     /// Settings sidebar row for one tab (`settings-tab-<rawValue>`). The detail
     /// pane renders only the selected tab, so a control in another tab is absent
     /// from the accessibility tree until its row is selected — a driver switches
-    /// tabs through these before driving anything outside General.
+    /// tabs through these first, since the window opens on the pane it was left on.
     package static func settingsTab(_ tab: SettingsTab) -> String {
         "settings-tab-\(tab.rawValue)"
     }
 
     /// A tab row the `/ui/press` allowlist admits. A named constant rather
     /// than a literal at the allowlist, so the identifier has a single home.
+    package static let settingsTabGeneral = settingsTab(.general)
+
+    /// Same single-home pattern for the Speakers tab.
     package static let settingsTabSpeakers = settingsTab(.speakers)
 
     /// Same single-home pattern for the About tab.

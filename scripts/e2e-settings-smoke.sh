@@ -110,6 +110,9 @@ PY
 found=false
 for _ in $(seq 1 30); do
     if ui_tree_has_toggle; then found=true; break; fi
+    # The window opens on the pane it was left on, and only General has the toggle.
+    curl -s --max-time 15 "${AUTH[@]}" -X POST "$BASE/ui/press" -H 'Content-Type: application/json' \
+        -d '{"window":"settings","identifier":"settings-tab-general","via":"click"}' -o /dev/null || true
     sleep 1
 done
 [ "$found" = true ] || fail "/ui/tree never surfaced recordOnlyToggle within 30s (last HTTP ${last_code:-none}): \
