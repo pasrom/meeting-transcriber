@@ -237,7 +237,7 @@ final class ChannelHealthMonitorTests: XCTestCase {
     }
 
     func testAbsentMicChannelIsNotReportedAsDead() {
-        // The mirror case, reachable today: "No Microphone (app audio only)"
+        // The mirror case, reachable today: "No microphone (app audio only)"
         // opens no mic file, so its -120 is by design too.
         var monitor = ChannelHealthMonitor(
             silenceThresholdDBFS: -60, speechThresholdDBFS: -50, debounceSeconds: 5,

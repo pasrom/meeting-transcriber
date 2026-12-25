@@ -12,7 +12,7 @@ body:
         Thanks for the report! To help diagnose the issue, please attach a diagnostic log:
 
         1. Open Meeting Transcriber → **Settings → Diagnostics** (in version 0.11 and earlier: **Settings → Advanced**)
-        2. Toggle **Verbose Diagnostic Logging** ON
+        2. Toggle **Verbose diagnostic logging** ON
         3. Reproduce the problem
         4. Click **Export Diagnostics…** — Finder will reveal a `.log` file
         5. Drag that `.log` file into the **Diagnostic log** field below

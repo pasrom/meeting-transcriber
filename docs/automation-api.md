@@ -661,7 +661,7 @@ Responses:
   not reached `recording` yet, in which case `startPending` is the one that is
   set. Only `start` and a `toggle` that resolves to a start can return this.
 - `412 Precondition Failed` — refused because nothing would be captured. Either
-  "No Microphone (app audio only)" is set in Settings, or the microphone
+  "No microphone (app audio only)" is set in Settings, or the microphone
   permission is denied or broken, which includes a user who refuses it at the
   prompt this very request opened. Read `noMic` and `microphoneHealthy` in the
   body to tell the two apart. **Retrying does not help**: unlike `503` this
@@ -700,7 +700,7 @@ curl -sS "$BASE/v1/mic-mute" -H "Authorization: Bearer $TOKEN"
 ```
 
 Returns `200` with `{"canMute":true,"muted":false}` for an unmuted track.
-With **Start Recordings with Mic Muted** on, an app recording starts with
+With **Start recordings with mic muted** on, an app recording starts with
 `muted:true`. A recording that ends muted can also pass its mute to the next
 recording of the same app at a call split or the recording length limit.
 Browser meetings ask for consent again and do not carry the mute over.
@@ -749,7 +749,7 @@ curl -sS "$BASE/v1/captions" -H "Authorization: Bearer $TOKEN"
 ### POST /v1/captions
 
 Turn them on or off. They capture the app chosen under Settings → Captions →
-Live captions source, and use the engine and language set under Settings →
+Live Captions Source, and use the engine and language set under Settings →
 Transcription. They are runtime state: a relaunch turns them off again.
 
 ```bash
@@ -776,7 +776,7 @@ describing the state **after** the action, on every status except `400`.
   already has captions keeps them until it ends or they are stopped from the menu.
 - `412 Precondition Failed` — they cannot run until something changes, and
   `failure` says what: no live captions for the chosen engine and language, no
-  app chosen under Settings → Captions → Live captions source (even with
+  app chosen under Settings → Captions → Live Captions Source (even with
   "Include microphone" on), the first-use caption model download not yet agreed
   to in Settings, the microphone permission denied with "Include microphone" on,
   the chosen app not running, or the app quitting. Retrying does not help.
@@ -890,7 +890,7 @@ Scope and limits:
   unreadable or empty, the retry stays failed and the job gains a warning. A
   completed job restored with `in_progress` status is changed to `failed`, with a
   warning saying the app quit during the export. The status and warning in this
-  response are updated when retry succeeds. With **Skip local markdown** on, a
+  response are updated when retry succeeds. With **Skip local Markdown** on, a
   successful retry removes the backup and `protocolPath` is then absent, unless
   a [hook](hooks.md) was told where the file is.
 - `error`: a message string when `state == "error"`, else absent. Like every
@@ -1090,7 +1090,7 @@ as `null`, following the same convention as the other DTOs.
   [`WatchStatusDTO`](#watchstatusdto).
 - `otherRecordingActive`: some other capture owns the watch loop. A `start` is
   refused with `409` while this is true.
-- `noMic`: the "No Microphone (app audio only)" setting is on. A `start` is
+- `noMic`: the "No microphone (app audio only)" setting is on. A `start` is
   refused with `412` while this is true.
 - `microphoneHealthy`: false only when a microphone probe has actually failed
   (denied, or allowed but not working). A check that has not run yet reports
@@ -1215,7 +1215,7 @@ and cleared when the next recording attempt starts, the same lifecycle as
   bar or turning the file on starts the capture, or once a running recording
   ends. It reads true only after a running capture has stopped.
 - `source`: bundle ID of the app they hear; absent when no app is chosen.
-- `includeMic`: the microphone is captioned too (off under No Microphone).
+- `includeMic`: the microphone is captioned too (off under No microphone).
 - `failure`: why they turned off or a start was refused.
 - `silenceHint`: the capture has heard only digital silence for a while, which a
   missing audio-capture permission also produces. A hint, not a failure: a quiet
@@ -1239,7 +1239,7 @@ The same object is `/state`'s `liveCaptions.standalone`.
 | `404` | Unknown job id, or an unknown `uploadID` (never issued, dropped, or from before a restart) or one whose job can no longer be read, on `POST /v1/transcribe` and `POST /v1/jobs`; a `path` that does not exist is `400` instead. Also `GET /v1/jobs/<id>/naming` when the job is not awaiting naming (the GET folds wrong-state into `404`; the POST naming routes use `409` instead). |
 | `409` | Confirm/skip naming on a job that exists but is not awaiting naming. Also `POST /v1/jobs/<id>/notes/retry` on a job with no failed notes to retry, or whose retry was refused, and `POST /v1/jobs/notes/generate` while the notes provider is None. Also `POST /v1/watch` while a manual recording owns the watch loop, and `POST /v1/record` while any other recording owns it. Also `POST /v1/mic-mute` with no mutable microphone track, and `POST /v1/captions` when a later `start` or `stop` reversed it before it applied. |
 | `411` | The request has a `Transfer-Encoding` (chunked) body; send a `Content-Length` instead. Also `POST /v1/upload` without a `Content-Length`. See [Request size](#request-size). |
-| `412` | `POST /v1/record`: nothing would be captured ("No Microphone" is set, or the mic permission is denied/broken). `POST /v1/captions`: captions cannot run until a setting or permission changes or the chosen app runs; `failure` says which. Stable, so do not retry. |
+| `412` | `POST /v1/record`: nothing would be captured ("No microphone" is set, or the mic permission is denied/broken). `POST /v1/captions`: captions cannot run until a setting or permission changes or the chosen app runs; `failure` says which. Stable, so do not retry. |
 | `413` | Head and body together exceed 64 KiB; for `POST /v1/upload`, a body over 1 GiB. See [Request size](#request-size). |
 | `415` | `POST /v1/upload` only: the `filename` extension is not a type the import panel accepts. |
 | `429` | `POST /v1/upload` only: two uploads are already being received (retry shortly), or the uploads folder is full of files jobs still read (retry when jobs have finished). |

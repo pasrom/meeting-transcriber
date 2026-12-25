@@ -170,7 +170,7 @@ final class StandaloneCaptionsSettingsTests: XCTestCase {
         XCTAssertTrue(settings.standaloneCaptionsIncludeMic)
     }
 
-    /// The source rows stay enabled with captions off; only No Microphone disables the mic row.
+    /// The source rows stay enabled with captions off; only No microphone disables the mic row.
     func testSourceRowsStayEnabledWithCaptionsOff() throws {
         let settings = AppSettings(defaults: defaults)
         let source = try makeSourceView(settings).inspect()

@@ -452,7 +452,7 @@ final class ChannelHealthIntegrationTests: XCTestCase {
     }
 
     func testASilentAppOnlyRecordingIsNotToldToCheckAMicrophoneItNeverOpened() {
-        // With "No Microphone" the mic reads a permanent -120, so symmetric
+        // With "No microphone" the mic reads a permanent -120, so symmetric
         // silence fires on any silent app track — and the dual-source wording
         // sends the user after an input device the recording never touched.
         let message = ChannelHealthController.silentRecordingMessage(for: .appOnly)

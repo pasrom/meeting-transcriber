@@ -1,7 +1,7 @@
 import Core
 import SwiftUI
 
-/// Settings → Captions → Caption overlay: the bar's colours, typeface, backing
+/// Settings → Captions → Caption Overlay: the bar's colours, typeface, backing
 /// opacity and labels, with a sample bar showing them. Disabled with the overlay
 /// toggle, like the size picker.
 struct CaptionStyleSettings: View {

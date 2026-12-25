@@ -208,7 +208,7 @@ folder the link leads to.
 
 Every path in a payload names a file that is there when the event is produced, and
 the app does not move or delete it afterwards as part of the same job. With
-Notion's "Skip local markdown file on success", the notes file therefore stays
+Notion's "Skip local Markdown file on success", the notes file therefore stays
 once a hook was told about it. A hook can delete it.
 
 You or a sync program can still change or remove a file before the hook looks, so

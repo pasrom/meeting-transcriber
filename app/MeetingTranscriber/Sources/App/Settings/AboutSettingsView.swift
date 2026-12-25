@@ -16,7 +16,7 @@ struct AboutSettingsView: View {
                     .textSelection(.enabled)
                 LabeledContent("Identifier", value: Bundle.main.bundleID)
                     .textSelection(.enabled)
-                LabeledContent("Build Date", value: Self.buildDate)
+                LabeledContent("Build date", value: Self.buildDate)
                     .textSelection(.enabled)
                 Link("GitHub", destination: Self.githubURL)
             }

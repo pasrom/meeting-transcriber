@@ -44,18 +44,18 @@ package extension SettingID {
 
         case .gracePeriod: .init(A11yID.gracePeriodField, "Grace Period", .detection, parts: [A11yID.gracePeriodStepper])
 
-        case .noMicrophone: .init(A11yID.noMicToggle, "No Microphone (app audio only)", .microphone)
+        case .noMicrophone: .init(A11yID.noMicToggle, "No microphone (app audio only)", .microphone)
 
         case .microphone: .init(A11yID.microphonePicker, "Microphone", .microphone)
 
-        case .startRecordingsMicMuted: .init(A11yID.startRecordingsMicMutedToggle, "Start Recordings with Mic Muted", .microphone)
+        case .startRecordingsMicMuted: .init(A11yID.startRecordingsMicMutedToggle, "Start recordings with mic muted", .microphone)
 
-        case .micMuteHotkey: .init(A11yID.micMuteHotkeyButton, "Mute Mic Shortcut", .microphone, parts: [A11yID.micMuteHotkeyClearButton])
+        case .micMuteHotkey: .init(A11yID.micMuteHotkeyButton, "Mute mic shortcut", .microphone, parts: [A11yID.micMuteHotkeyClearButton])
 
         case .boostQuietBuiltInMic:
             .init(A11yID.boostQuietBuiltInMicToggle, "Boost the built-in microphone when another app uses voice processing", .microphone)
 
-        case .voiceActivityDetection: .init(A11yID.vadToggle, "Voice Activity Detection (VAD)", .voiceActivityDetection)
+        case .voiceActivityDetection: .init(A11yID.vadToggle, "Voice activity detection (VAD)", .voiceActivityDetection)
 
         case .voiceActivityThreshold: .init(A11yID.vadThresholdSlider, "Threshold", .voiceActivityDetection, needs: [.voiceActivityDetection])
 
@@ -148,13 +148,13 @@ package extension SettingID {
 
         case .captionsFolder: .init(A11yID.liveTranscriptFolderButton, "Open Captions Folder", .saveCaptions)
 
-        case .diarization: .init(A11yID.diarizationToggle, "Speaker Diarization", .diarization)
+        case .diarization: .init(A11yID.diarizationToggle, "Speaker diarization", .diarization)
 
         case .diarizer: .init(A11yID.diarizerModePicker, "Diarizer", .diarization, needs: [.diarization])
 
-        case .minSpeakers: .init(A11yID.minSpeakersPicker, "Minimum Speakers", .diarization, needs: [.diarization, .diarizer(.offline)])
+        case .minSpeakers: .init(A11yID.minSpeakersPicker, "Minimum speakers", .diarization, needs: [.diarization, .diarizer(.offline)])
 
-        case .maxSpeakers: .init(A11yID.maxSpeakersPicker, "Maximum Speakers", .diarization, needs: [.diarization, .diarizer(.offline)])
+        case .maxSpeakers: .init(A11yID.maxSpeakersPicker, "Maximum speakers", .diarization, needs: [.diarization, .diarizer(.offline)])
 
         case .clusterThreshold:
             .init(
@@ -201,11 +201,11 @@ package extension SettingID {
 
         case .outputFolder: .init(A11yID.outputFolderChooseButton, "Output Folder", .outputFolder, parts: [A11yID.outputFolderResetButton])
 
-        case .notionExport: .init(A11yID.notionExportToggle, "Export to Notion Database", .notionExport)
+        case .notionExport: .init(A11yID.notionExportToggle, "Export to Notion database", .notionExport)
 
         case .notionAPIToken:
             .init(
-                A11yID.notionAPIKeyField, "API Token", .notionExport,
+                A11yID.notionAPIKeyField, "API token", .notionExport,
                 needs: [.notionExport],
                 parts: [A11yID.notionTestConnectionButton],
             )
@@ -227,7 +227,7 @@ package extension SettingID {
 
         case .notionSkipLocalMarkdown:
             .init(
-                A11yID.notionSkipLocalMarkdownToggle, "Skip local markdown file on success", .notionExport,
+                A11yID.notionSkipLocalMarkdownToggle, "Skip local Markdown file on success", .notionExport,
                 needs: [.notionExport],
             )
 
@@ -275,7 +275,7 @@ package extension SettingID {
 
         case .recordingStorageLimitSize: .init(A11yID.recordingStorageLimitStepper, "Storage limit", .recordingRetention)
 
-        case .notesLanguage: .init(A11yID.notesLanguagePicker, "Notes Language", .meetingNotes)
+        case .notesLanguage: .init(A11yID.notesLanguagePicker, "Notes language", .meetingNotes)
 
         case .includeFullTranscript: .init(A11yID.includeFullTranscriptToggle, "Include full transcript", .meetingNotes)
 
@@ -314,7 +314,7 @@ package extension SettingID {
         #if !APPSTORE
             case .claudeBinary: .init(A11yID.claudeBinaryPicker, "Claude CLI", .aiProvider, needs: [.provider(.claudeCLI)])
 
-            case .claudeAPIKey: .init(A11yID.claudeAPIKeyField, "API Key", .aiProvider, needs: [.provider(.claudeCLI)])
+            case .claudeAPIKey: .init(A11yID.claudeAPIKeyField, "API key", .aiProvider, needs: [.provider(.claudeCLI)])
         #endif
 
         case .openAIConnection:
@@ -333,7 +333,7 @@ package extension SettingID {
 
         case .openAIEndpoint: .init(A11yID.openAIEndpointField, "Endpoint", .connectionSettings, needs: [.provider(.openAICompatible)])
 
-        case .openAIAPIKey: .init(A11yID.openAIAPIKeyField, "API Key", .connectionSettings, needs: [.provider(.openAICompatible)])
+        case .openAIAPIKey: .init(A11yID.openAIAPIKeyField, "API key", .connectionSettings, needs: [.provider(.openAICompatible)])
 
         case .openAIAuthentication:
             .init(
@@ -344,13 +344,13 @@ package extension SettingID {
 
         case .openAIHeaderName:
             .init(
-                A11yID.openAIAPIKeyHeaderNameField, "Header Name", .connectionSettings,
+                A11yID.openAIAPIKeyHeaderNameField, "Header name", .connectionSettings,
                 needs: [.provider(.openAICompatible), .customAPIKeyHeader],
             )
 
         case .openAITemperature:
             .init(
-                A11yID.openAITemperatureToggle, "Override Temperature", .connectionSettings,
+                A11yID.openAITemperatureToggle, "Override temperature", .connectionSettings,
                 needs: [.provider(.openAICompatible)],
                 parts: [A11yID.openAITemperatureValue],
             )
@@ -370,7 +370,7 @@ package extension SettingID {
             case .accessibilityPermission: .init(A11yID.accessibilityPermissionRow, "Accessibility", .permissions)
         #endif
 
-        case .verboseDiagnostics: .init(A11yID.verboseDiagnosticsToggle, "Verbose Diagnostic Logging", .logging)
+        case .verboseDiagnostics: .init(A11yID.verboseDiagnosticsToggle, "Verbose diagnostic logging", .logging)
 
         case .exportDiagnostics: .init(A11yID.exportDiagnosticsButton, "Export Diagnostics\u{2026}", .logging)
 
@@ -380,9 +380,9 @@ package extension SettingID {
             case .automationAPI: .init(A11yID.automationAPIToggle, "Local Automation API", .automation)
         #endif
 
-        case .checkForUpdates: .init(A11yID.checkForUpdatesToggle, "Check for Updates", .updates)
+        case .checkForUpdates: .init(A11yID.checkForUpdatesToggle, "Check for updates", .updates)
 
-        case .includePreReleases: .init(A11yID.includePreReleasesToggle, "Include Pre-Releases", .updates, needs: [.updateChecks])
+        case .includePreReleases: .init(A11yID.includePreReleasesToggle, "Include pre-releases", .updates, needs: [.updateChecks])
 
         case .checkNow: .init(A11yID.checkNowButton, "Check Now", .updates, parts: [A11yID.updateDownload, A11yID.updateCopyBrewCommand])
         }

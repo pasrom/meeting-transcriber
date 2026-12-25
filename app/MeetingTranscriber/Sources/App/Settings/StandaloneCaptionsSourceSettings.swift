@@ -2,7 +2,7 @@ import AppKit
 import Core
 import SwiftUI
 
-/// Settings → Captions "Live captions source": what live captions without a
+/// Settings → Captions "Live Captions Source": what live captions without a
 /// recording hear. A recording captions its own audio instead.
 struct StandaloneCaptionsSourceSettings: View {
     @Bindable var settings: AppSettings
@@ -21,7 +21,7 @@ struct StandaloneCaptionsSourceSettings: View {
         }
         SettingToggle(.standaloneCaptionsMicrophone, isOn: $settings.standaloneCaptionsIncludeMic)
             .rowDisabled(settings.noMic)
-            .help(settings.noMic ? "Off while \(SettingID.noMicrophone.tab.label) uses No Microphone" : Self.micHelp)
+            .help(settings.noMic ? "Off while \(SettingID.noMicrophone.tab.label) uses No microphone" : Self.micHelp)
         CaptionsSettingsView.footnote(Self.note)
     }
 

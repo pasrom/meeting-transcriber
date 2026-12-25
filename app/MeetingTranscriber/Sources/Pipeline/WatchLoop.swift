@@ -67,7 +67,7 @@ package class WatchLoop {
     let pollInterval: TimeInterval
     let endGracePeriod: TimeInterval
     let maxDuration: TimeInterval
-    /// "No Microphone" and the mic picker (nil = system default), read at recording
+    /// "No microphone" and the mic picker (nil = system default), read at recording
     /// start: a loop lives as long as watching does, so snapshots went stale (issue #706).
     let noMic: () -> Bool
     let micDeviceUID: () -> String?

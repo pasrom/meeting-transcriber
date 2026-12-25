@@ -241,7 +241,7 @@
         /// Apply a record action and report the state it settled into.
         ///
         /// The extra code over `/v1/watch` is 412. A `start` that cannot capture
-        /// anything — "No Microphone" is set, or the microphone permission is
+        /// anything — "No microphone" is set, or the microphone permission is
         /// denied or broken — is not a transient failure to retry (503) and not
         /// somebody else holding the loop (409). It stays refused until a switch
         /// is flipped, and the body says which one: `noMic` and

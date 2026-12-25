@@ -183,7 +183,7 @@ final class StandaloneCaptionsHealthAndEdgeTests: XCTestCase {
         XCTAssertNil(controller.silenceHint)
     }
 
-    /// Changing the pinned mic device or No Microphone does not restart an app-only capture.
+    /// Changing the pinned mic device or No microphone does not restart an app-only capture.
     func testMicDeviceOrNoMicChangeDoesNotRestartAppOnlyCapture() async {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -322,7 +322,7 @@ final class StandaloneCaptionsHealthAndEdgeTests: XCTestCase {
         assertNoSessionHadTheMicrophone()
     }
 
-    /// The same with No Microphone picked in the Audio settings.
+    /// The same with No microphone picked in the Audio settings.
     func testPickingNoMicrophoneWhileAskingDuringPrepareOpensNoMicrophone() async {
         let controller = await startWithMicTurnedOnDuringPrepare { $0.noMic = true }
 

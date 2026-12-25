@@ -508,7 +508,7 @@ extension StandaloneCaptionsControllerTests {
 
         settings.noMic = true
         await waitForCaptures(3, controller)
-        XCTAssertNil(configurations.last?.micLiveSink, "No Microphone restarts without the mic")
+        XCTAssertNil(configurations.last?.micLiveSink, "No microphone restarts without the mic")
     }
 
     /// A start that fails leaves no live transcript holding only its `start` line.

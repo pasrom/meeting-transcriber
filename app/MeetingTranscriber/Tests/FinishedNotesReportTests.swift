@@ -417,7 +417,7 @@ final class FinishedNotesReportTests: XCTestCase {
 
     // MARK: - Notion
 
-    /// "Skip local markdown" deletes the notes after the export, unless a
+    /// "Skip local Markdown" deletes the notes after the export, unless a
     /// program was told where they are.
     func testATakenReportKeepsTheNotesANotionExportWouldDelete() async throws {
         for taken in [true, false] {

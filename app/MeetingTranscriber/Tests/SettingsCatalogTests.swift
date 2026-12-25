@@ -65,9 +65,8 @@ final class SettingsCatalogTests: XCTestCase {
                 all.merge(pane) { $0.union($1) }
             }
             for setting in SettingID.allCases where setting.entry.needs.allSatisfy(situation.meets) {
-                // With a colon where the control follows on the same line.
-                XCTAssertFalse(
-                    texts[setting.entry.section, default: []].isDisjoint(with: [setting.name, setting.name + ":"]),
+                XCTAssertTrue(
+                    texts[setting.entry.section, default: []].contains(setting.name),
                     "\(situation.name): \"\(setting.name)\" is not shown in \(setting.entry.section.title)",
                 )
             }

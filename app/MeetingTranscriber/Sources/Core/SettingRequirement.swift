@@ -3,7 +3,7 @@ import Foundation
 /// What must hold for a setting's row to be shown at all. A row that is shown
 /// but disabled has no requirement: it can be seen, so nothing needs saying.
 package enum SettingRequirement: Hashable {
-    /// "No Microphone" is off.
+    /// "No microphone" is off.
     case microphone
     case voiceActivityDetection
     case engine(TranscriptionEngineSetting)

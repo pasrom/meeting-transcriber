@@ -318,7 +318,7 @@ final class WatchingController {
     /// health check ran before it and nothing else would correct it until the
     /// next activation. `isJustRefused` for a refusal that is news.
     ///
-    /// Not with "No Microphone": the start does without it and says nothing, so
+    /// Not with "No microphone": the start does without it and says nothing, so
     /// a refusal stored here would be known without anyone having been told, and
     /// the next check, and the start after the setting is off, would stay silent.
     private func askForMicrophone() async -> (isGranted: Bool, isJustRefused: Bool) {
@@ -328,7 +328,7 @@ final class WatchingController {
 
     /// The one notice a manual recording starts with. Without access to the
     /// microphone it says so every time: nothing in the recording itself tells
-    /// that one side is missing. Not with "No Microphone", which is a choice.
+    /// that one side is missing. Not with "No microphone", which is a choice.
     private func reportManualRecording(of request: ManualRecordingRequest, title: String, micIsGranted: Bool) {
         if case .app = request, !micIsGranted, !settings.noMic {
             notifier.notify(
@@ -430,7 +430,7 @@ final class WatchingController {
     /// Record the system microphone with no app audio, for a meeting happening
     /// in the room (issue #633). Same ownership rules as the app path.
     ///
-    /// Refused outright while "No Microphone (app audio only)" is set. The menu
+    /// Refused outright while "No microphone (app audio only)" is set. The menu
     /// disables the item for the same reason, but a disabled control cannot be
     /// the enforcement: every other entry point onto this path (the automation
     /// API, a future shortcut) would otherwise record the one thing that setting
@@ -440,7 +440,7 @@ final class WatchingController {
         beginManualRecording(.microphone)
     }
 
-    /// Whether No Microphone rules `request` out, telling the user when it does.
+    /// Whether No microphone rules `request` out, telling the user when it does.
     private func refusedByNoMicSetting(_ request: ManualRecordingRequest) -> Bool {
         guard case .microphone = request, settings.noMic else { return false }
         notifier.notify(
@@ -521,7 +521,7 @@ final class WatchingController {
         // reads the health below.
         let micIsGranted = await askForMicrophone().isGranted
         guard !isQuitting else { return .failed }
-        // The callers checked this before the wait; No Microphone may have been
+        // The callers checked this before the wait; No microphone may have been
         // picked while the permission dialog was open.
         if refusedByNoMicSetting(request) { return .permissionRefused }
 

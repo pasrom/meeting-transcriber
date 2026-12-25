@@ -152,7 +152,7 @@ private extension NotionExportSettingsView {
                     Text(databaseLabel(for: db)).tag(db.id)
                 }
 
-                Text("Custom Database ID or URL\u{2026}")
+                Text("Custom database ID or URL\u{2026}")
                     .tag(NotionExportSettingsModel.customDatabaseTag)
             }
 
@@ -252,19 +252,19 @@ private extension NotionExportSettingsView {
             if !model.availablePages.isEmpty {
                 // Part of choosing the database, no setting of its own.
                 // swiftlint:disable:next settings_control_name
-                Picker("Parent Page", selection: $model.selectedParentPageID) {
+                Picker("Parent page", selection: $model.selectedParentPageID) {
                     Text("Choose a page\u{2026}").tag("")
                     ForEach(model.availablePages) { page in
                         Text(page.title).tag(page.id)
                     }
-                    Text("Enter Page URL / ID manually\u{2026}").tag(NotionExportSettingsModel.manualParentTag)
+                    Text("Enter page URL or ID manually\u{2026}").tag(NotionExportSettingsModel.manualParentTag)
                 }
                 .accessibilityIdentifier(A11yID.notionParentPagePicker)
             }
 
             if model.availablePages.isEmpty || model.selectedParentPageID == NotionExportSettingsModel.manualParentTag {
                 TextField(
-                    "Parent Page",
+                    "Parent page",
                     text: $model.manualParentPageInput,
                     prompt: Text("Notion page URL or 32-character ID"),
                 )
