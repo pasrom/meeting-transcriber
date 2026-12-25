@@ -281,7 +281,7 @@ The panes are grouped: Capture (Meetings, Audio), Transcript (Transcription, Cap
 | **Captions** | When live captions show (off, during recordings, or always, which also captions a chosen app while nothing records), what "Always" listens to, the caption overlay and its size, saving captions to a file |
 | **Speakers** | Diarization, whether the naming window opens by itself, how long unnamed meetings wait before they get the automatic names, mic speaker name, known voices |
 | **Recordings** | How recordings are stored (FLAC, combined recording) and how long, a disk space limit, compressing older recordings |
-| **Meeting Notes** | LLM provider (Claude CLI / OpenAI-compatible / none), saved OpenAI-compatible connections (each with its own endpoint, model and API key), transcript-retention options, notes language, a notification when meeting notes fail (on by default; the menu then offers Retry Meeting Notes), meeting notes templates (default, create, edit in the app you choose, delete, open the folder) |
+| **Meeting Notes** | AI provider (Claude CLI / OpenAI-compatible / none), saved OpenAI-compatible connections (each with its own endpoint, model and API key), transcript-retention options, notes language, a notification when meeting notes fail (on by default; the menu then offers Retry Meeting Notes), meeting notes templates (default, create, edit in the app you choose, delete, open the folder) |
 | **Integrations** | Notion export, Local Automation API |
 | **Diagnostics** | Verbose logging and the diagnostics export, recognition and processing stats, ffmpeg status |
 | **About** | Version and build info, update checks |
@@ -308,7 +308,7 @@ Files are saved to `~/Downloads/MeetingTranscriber/`, or to the folder chosen un
 | File | Content |
 |------|---------|
 | `20260225_1400_meeting.txt` | Raw transcript (when enabled) |
-| `20260225_1400_meeting.md` | Structured meeting notes (when an LLM provider is configured) |
+| `20260225_1400_meeting.md` | Structured meeting notes (when an AI provider is configured) |
 
 In **Settings → Meeting Notes**, both transcript options default to enabled for backward compatibility:
 

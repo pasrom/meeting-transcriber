@@ -4,7 +4,7 @@ import Pipeline
 import ProtocolGen
 import SwiftUI
 
-/// Settings → Meeting Notes: what the notes contain and who writes them.
+/// Settings → Meeting Notes: who writes the notes and what they contain.
 struct MeetingNotesSettingsView: View {
     @Bindable var settings: AppSettings
 
@@ -39,12 +39,13 @@ struct MeetingNotesSettingsView: View {
         Form {
             RecordOnlyHint(settings: settings, tab: .meetingNotes)
 
-            meetingNotesSections
             providerSection
 
             if settings.protocolProvider == .openAICompatible {
                 OpenAIConnectionSection(settings: settings, apiKeyDrafts: apiKeyDrafts)
             }
+
+            meetingNotesSections
         }
         .formStyle(.grouped)
         .onAppear {
