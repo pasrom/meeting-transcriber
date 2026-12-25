@@ -69,7 +69,7 @@ struct SettingsView: View {
             List(SettingsTab.allCases, selection: $selection) { tab in
                 Label(tab.label, systemImage: tab.systemImage)
                     .tag(tab)
-                    .accessibilityIdentifier(A11yID.settingsTab(tab.rawValue))
+                    .accessibilityIdentifier(A11yID.settingsTab(tab))
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
         } detail: {
@@ -143,40 +143,6 @@ struct SettingsView: View {
 
         case .about:
             AboutSettingsView(settings: settings, updateChecker: updateChecker)
-        }
-    }
-}
-
-enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, audio, transcription, captions, speakers, output, advanced, about
-
-    var id: String {
-        rawValue
-    }
-
-    var label: String {
-        switch self {
-        case .general: "General"
-        case .audio: "Audio"
-        case .transcription: "Transcription"
-        case .captions: "Captions"
-        case .speakers: "Speakers"
-        case .output: "Output"
-        case .advanced: "Advanced"
-        case .about: "About"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .general: "gear"
-        case .audio: "mic"
-        case .transcription: "waveform"
-        case .captions: "captions.bubble"
-        case .speakers: "person.2"
-        case .output: "doc.text"
-        case .advanced: "wrench.and.screwdriver"
-        case .about: "info.circle"
         }
     }
 }
