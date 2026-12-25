@@ -47,8 +47,8 @@ package enum SettingID: CaseIterable {
     case boostQuietBuiltInMic
     case echoRemoval
     case silentChannelIndicator
-    case silentTrackWatchdog
     case silenceWarningDelay
+    case silentTrackWatchdog
 
     // Transcription
     case transcriptionEngine

@@ -17,7 +17,7 @@ struct RecordingStorageLimitRows: View {
                 .labelsHidden()
                 .accessibilityIdentifier(A11yID.recordingStorageLimitStepper)
         }
-        .disabled(!settings.recordingStorageLimitEnabled)
+        .rowDisabled(!settings.recordingStorageLimitEnabled)
 
         if settings.recordingStorageLimitEnabled, let status = settings.recordingStorageStatus {
             VStack(alignment: .leading, spacing: 2) {

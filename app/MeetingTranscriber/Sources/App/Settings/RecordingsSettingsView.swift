@@ -41,7 +41,7 @@ struct RecordingsSettingsView: View {
         return Section(.recordingStorage) {
             SettingToggle(.compressKeptRecordings, isOn: $settings.compressKeptRecordings)
                 // Still switchable off when it was on before FLAC went away.
-                .disabled(unavailable != nil && !settings.compressKeptRecordings)
+                .rowDisabled(unavailable != nil && !settings.compressKeptRecordings)
 
             if let reason = unavailable {
                 Text(reason)
@@ -79,7 +79,7 @@ struct RecordingsSettingsView: View {
                     .labelsHidden()
                     .accessibilityIdentifier(A11yID.recordingRetentionDaysStepper)
             }
-            .disabled(!settings.recordingRetentionEnabled)
+            .rowDisabled(!settings.recordingRetentionEnabled)
 
             Text(
                 "Counted from the recording date. A recording is deleted only after its meeting notes were saved, "

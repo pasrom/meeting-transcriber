@@ -234,8 +234,7 @@ final class HelpBadgeTests: XCTestCase {
 
     /// The echo choice, the built-in mic boost, Detect Silent Capture Channel,
     /// the silent-capture rebuild and the Warn-after row each carry a clickable
-    /// info badge. All five rows are visible with defaults: the boost row is
-    /// shown while a microphone is recorded, which is the default.
+    /// info badge. All five rows are always visible.
     func testAudioTabShowsHelpBadgesForNamedOptions() throws {
         let settings = AppSettings(defaults: defaults)
         settings.perChannelIndicatorEnabled = true
