@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class AudioSettingsViewTests: XCTestCase {
     /// Shown and disabled rather than gone, so that it can be seen what
-    /// "No Microphone" switches off.
+    /// "No microphone" switches off.
     func testTheMicrophoneRowsAreDisabledWithoutAMicrophone() throws {
         let settings = try makeIsolatedSettings()
         let ofTheMicrophone: Set = [

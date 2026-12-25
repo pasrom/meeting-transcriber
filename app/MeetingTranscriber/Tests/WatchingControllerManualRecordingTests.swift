@@ -21,7 +21,7 @@ final class WatchingControllerManualRecordingTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// The "No Microphone (app audio only)" setting has to be enforced here,
+    /// The "No microphone (app audio only)" setting has to be enforced here,
     /// not only by the menu item's `.disabled`. A disabled control is an
     /// explanation, never an enforcement: the automation API reaches this same
     /// method, and without the guard it would record the one thing that setting
@@ -67,7 +67,7 @@ final class WatchingControllerManualRecordingTests: XCTestCase {
         XCTAssertEqual(notifier.calls.map(\.title), ["Microphone Recording Refused"])
     }
 
-    /// Control for the refusal above: No Microphone only takes the microphone out of an app
+    /// Control for the refusal above: No microphone only takes the microphone out of an app
     /// recording, which goes on with the app alone.
     func testPickingNoMicrophoneWhileAskingRecordsTheAppAlone() async throws {
         var settings: AppSettings?

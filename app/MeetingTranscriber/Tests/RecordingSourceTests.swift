@@ -84,7 +84,7 @@ final class RecordingSourceTests: XCTestCase {
     }
 
     func testAppRecordingDropsTheMicrophoneWhenTheUserAskedFor() {
-        // "No Microphone (app audio only)" in Settings.
+        // "No microphone (app audio only)" in Settings.
         XCTAssertEqual(RecordingSource.forApp(pid: 99, noMic: true), .appOnly(pid: 99))
     }
 }

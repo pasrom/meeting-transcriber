@@ -40,7 +40,7 @@ package struct RecordStatusDTO: Codable, Equatable {
     /// or an app-picker recording. A start is refused with 409 while this is
     /// true, because it would clobber a recording already in progress.
     let otherRecordingActive: Bool
-    /// Whether the user set "No Microphone (app audio only)". A start is refused
+    /// Whether the user set "No microphone (app audio only)". A start is refused
     /// with 412 while it is: honouring the setting here would record nothing,
     /// and overriding it would put on tape the one thing the setting exists to
     /// keep off it.
@@ -117,7 +117,7 @@ package enum RecordControlOutcome: Equatable {
     case unchanged
     /// Refused: another recording owns the loop and starting would clobber it. → 409
     case blocked
-    /// Refused on a precondition the caller has to fix first — "No Microphone"
+    /// Refused on a precondition the caller has to fix first — "No microphone"
     /// is set, or the microphone permission is denied or broken. → 412
     ///
     /// Distinct from `.failed` because retrying changes nothing: the answer is

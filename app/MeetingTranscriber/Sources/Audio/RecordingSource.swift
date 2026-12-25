@@ -18,7 +18,7 @@ package enum RecordingSource: Equatable {
     /// ordinary meeting and "Record App..." shape.
     case appAndMic(pid: pid_t)
 
-    /// Tap the target process only, because the user set "No Microphone".
+    /// Tap the target process only, because the user set "No microphone".
     case appOnly(pid: pid_t)
 
     /// Record the microphone with no process tap at all, for a meeting that
@@ -54,7 +54,7 @@ package extension RecordingSource {
     }
 
     /// The source for a recording aimed at a running app, honouring the user's
-    /// "No Microphone (app audio only)" setting.
+    /// "No microphone (app audio only)" setting.
     static func forApp(pid: pid_t, noMic: Bool) -> Self {
         noMic ? .appOnly(pid: pid) : .appAndMic(pid: pid)
     }
@@ -97,7 +97,7 @@ package struct CapturedChannels: Equatable {
     /// The ordinary dual-source recording, and the default the monitors assume
     /// when nobody says otherwise.
     package static let micAndApp = Self(mic: true, app: true)
-    /// "No Microphone (app audio only)".
+    /// "No microphone (app audio only)".
     static let appOnly = Self(mic: false, app: true)
     /// A microphone-only recording (issue #633).
     static let micOnly = Self(mic: true, app: false)

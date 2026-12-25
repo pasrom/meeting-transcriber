@@ -190,7 +190,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/TranscriptionSettingsView.swift` | ASR engine picker · engine-specific options · model status · Vocabulary section |
 | `Settings/TranscriptionSettingsView+Text.swift` | The pane's vocabulary help texts |
 | `Settings/CohereSettingsRows.swift` | Cohere's variant picker with its measured hint, the Beta note, the 14-language picker and the warning for a stored language Cohere does not support |
-| `Settings/CaptionsSettingsView.swift` | Captions tab: Live captions (Show captions picker, warmup status) · Live captions source · Caption overlay · Live transcript file; caption backend help and first-use model consent |
+| `Settings/CaptionsSettingsView.swift` | Captions tab: Live Captions (Show captions picker, warmup status) · Live Captions Source · Caption Overlay · Live transcript file; caption backend help and first-use model consent |
 | `Settings/ModelStorageSection.swift` | Transcription settings' Model Storage section: unloading idle models, and moving WhisperKit model variants an earlier build left in `Documents` to the Trash |
 | `Settings/VoiceActivityDetectionSection.swift` | VAD toggle and threshold, in Transcription |
 | `Settings/LegacyWhisperModelsState.swift` | Lists the leftover WhisperKit variants in `Documents` and moves the ones the user picked to the Trash (backs the rows of `ModelStorageSection`) |
@@ -424,8 +424,8 @@ belongs lower, or the part that needs it belongs higher.
 | `StandaloneCaptionsController+RPC.swift` | `/v1/captions` control action + `CaptionsStatusDTO` status snapshot for `StandaloneCaptionsController` (type-body cap) |
 | `StandaloneCaptionsMenuItem.swift` | The menu's live captions item (standalone captions or the current recording's) and status line, from plain values |
 | `Settings/CaptionModeSettings.swift` | Settings → Captions "Show captions" picker: Off, During recordings (`liveTranscriptionEnabled`) or Always (standalone captions, the runtime toggle the menu also has) |
-| `Settings/StandaloneCaptionsSourceSettings.swift` | Settings → Captions "Live captions source" section: what standalone captions hear (source app, microphone) |
-| `Settings/CaptionStyleSettings.swift` | Settings → Captions "Caption overlay" style rows: colors, font, background opacity, speaker names, caption engine label |
+| `Settings/StandaloneCaptionsSourceSettings.swift` | Settings → Captions "Live Captions Source" section: what standalone captions hear (source app, microphone) |
+| `Settings/CaptionStyleSettings.swift` | Settings → Captions "Caption Overlay" style rows: colors, font, background opacity, speaker names, caption engine label |
 | `Settings/CaptionStylePreview.swift` | Sample caption bar under the style rows, drawn with `LiveCaptionsBar` in the chosen size and style |
 | `LiveCaptionPipeline.swift` | Per-channel live captioning strategy protocol (English EOU streaming \| Nemotron streaming \| WhisperKit/Parakeet re-transcribe) |
 | `LiveCaptionsGate.swift` | Pure decision logic for live captions routing: master toggle + explicit engine language (`en` → English EOU streaming, a language in `LiveCaptionLanguages` → Nemotron streaming, auto-detect or any other language → re-transcribe or none) — shared by `AppState`, coordinator, and controller. Overlay visibility is a separate UI AND (`overlayVisible`); it is not a strategy input |
@@ -1159,7 +1159,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 **Conditional rendering rules:**
 - `EchoRemoval` is the one echo choice (Off, Transcript, Microphone Audio) over the stored `echoCancellationEnabled` and `echoDedupEnabled`; see `docs/architecture/echo.md`
 - `noMic` disables the microphone rows (Audio) and hides the Speaker Identity section (Speakers)
-- `diarize` hides the diarizer-mode picker and the Minimum and Maximum Speakers menus; a mode other than Offline hides the two menus too (the stored range is kept)
+- `diarize` hides the diarizer-mode picker and the Minimum speakers and Maximum speakers menus; a mode other than Offline hides the two menus too (the stored range is kept)
 - `vadEnabled` hides the VAD threshold slider
 - `transcriptionEngine` switches between the WhisperKit / Parakeet / Cohere option panels
 - `unloadModelsWhenIdle` (default on) skips the launch ASR load (a missing model is still downloaded at launch) and releases in-memory ASR and batch VAD models at a safe pipeline drain; the toggle sits in Model Storage. Turning it off restores launch preload and retains models across drains and engine switches. With the setting on, unloaded status reads "Loads when needed" while `/state` continues to report `"unloaded"`.

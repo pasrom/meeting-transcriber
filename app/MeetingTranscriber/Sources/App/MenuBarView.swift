@@ -11,7 +11,7 @@ struct MenuBarView: View {
     let onStartStop: () -> Void
     let onRecordApp: () -> Void
     let onRecordMicrophone: () -> Void
-    /// Whether the user set "No Microphone (app audio only)". Only reaches the
+    /// Whether the user set "No microphone (app audio only)". Only reaches the
     /// microphone item, which it disables with a reason.
     let noMic: Bool
     /// The *wide* predicate: a manual recording that is running, or a start that

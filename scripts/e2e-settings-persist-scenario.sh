@@ -18,10 +18,10 @@
 #   Transcription  Language picker (WhisperKit)  transcription.whisperLanguage
 #   Speakers       Your name text field          recording.micName
 #                  Keep unnamed meetings for     no /state field: the picker's value
-#   Meeting Notes  Notes Language picker         protocolGeneration.language
+#   Meeting Notes  Notes language picker         protocolGeneration.language
 #                  Include full transcript       output.includeFullTranscriptInProtocol
 #                  AI meeting title switch       output.useAITitleForFilenames
-#   Diagnostics    Verbose Diagnostic Logging    diagnostics.verboseDiagnostics
+#   Diagnostics    Verbose diagnostic logging    diagnostics.verboseDiagnostics
 # Persistence: every AppSettings property writes UserDefaults in its didSet
 # (AppSettings.swift), and AppKit's termination path flushes the domain, so a
 # menu Quit must keep them.

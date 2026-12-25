@@ -141,7 +141,7 @@ enum SettingsHelp {
         3. Paste the token here and press "Test Connection".
         4. Choose an existing database, or create a "Meeting Transcriber" \
         database under one of your shared pages.
-        5. Local Markdown backups are kept by default. Leave "Skip local markdown \
+        5. Local Markdown backups are kept by default. Leave "Skip local Markdown \
         file on success" off to keep all meeting notes locally.
 
         Only Title is required. Tags and Date are used when the database has a \
@@ -199,7 +199,7 @@ enum SettingsHelp {
             refuse. A shell script can be refused without a question, so let yours read the copies. If macOS does not let \
             the app keep its permissions from a hook, the hook is not started and the list says so.
 
-            Once a hook was told where the notes are, the file stays, also when Notion's "Skip local markdown file on \
+            Once a hook was told where the notes are, the file stays, also when Notion's "Skip local Markdown file on \
             success" is on.
             """
     #endif

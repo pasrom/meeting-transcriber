@@ -76,7 +76,7 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         XCTAssertTrue(configuration.pids.isEmpty)
     }
 
-    /// The mirror image: "No Microphone" opens the tap and no mic track.
+    /// The mirror image: "No microphone" opens the tap and no mic track.
     func testAnAppOnlyRecordingOpensNoMicrophone() throws {
         let dir = try makeTempDirectory(prefix: "lifecycle_app_only")
         let (recorder, session) = makeRecorder(dir: dir)

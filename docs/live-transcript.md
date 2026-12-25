@@ -14,7 +14,7 @@ than the transcript you get after the meeting.
 1. **Settings → Captions → Show captions**: During
    recordings, or Always for captions without a recording too. The file is
    written from the live captions, so they must be on.
-2. **Save captions to a file** in the Save captions section. Off by default.
+2. **Save captions to a file** in the Save Captions section. Off by default.
 
 The setting is read when a recording starts, so switching it during a meeting
 takes effect from the next recording.

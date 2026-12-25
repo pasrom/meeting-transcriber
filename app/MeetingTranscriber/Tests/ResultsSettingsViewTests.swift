@@ -225,7 +225,7 @@ final class ResultsSettingsViewTests: XCTestCase {
         settings.protocolProvider = .none
         let hidden = try MeetingNotesSettingsView(settings: settings, templateStore: store).inspect()
         // The language picker renders, so the missing section is not a failed lookup.
-        XCTAssertNoThrow(try hidden.find(text: "Notes Language"))
+        XCTAssertNoThrow(try hidden.find(text: "Notes language"))
         XCTAssertThrowsError(try hidden.find(viewWithAccessibilityIdentifier: A11yID.protocolTemplateDefaultPicker))
 
         settings.protocolProvider = .openAICompatible

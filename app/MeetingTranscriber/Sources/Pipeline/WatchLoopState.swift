@@ -37,7 +37,7 @@ package extension WatchLoop {
     /// and -120 dBFS means both "never opened" and "stopped delivering".
     ///
     /// The source the recorder was started with, not one rebuilt from the
-    /// settings: "No Microphone" is read live (issue #706), so rebuilding would
+    /// settings: "No microphone" is read live (issue #706), so rebuilding would
     /// follow a toggle made mid-recording and describe channels that were
     /// never opened.
     ///

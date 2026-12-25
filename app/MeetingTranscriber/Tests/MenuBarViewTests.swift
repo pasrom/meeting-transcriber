@@ -249,7 +249,7 @@ final class MenuBarViewTests: XCTestCase {
     }
 
     func testRecordMicrophoneButtonDisabledWhenNoMicIsSet() throws {
-        // Visible but dead, on purpose: someone who set "No Microphone" months
+        // Visible but dead, on purpose: someone who set "No microphone" months
         // ago needs to see the entry to learn why it cannot run, and starting
         // anyway would record nothing.
         let sut = try makeView(status: makeStatus(state: .idle), noMic: true)

@@ -13,7 +13,7 @@ import SwiftUI
 /// control's label (see ``HelpfulToggle`` for why). For a plain row:
 /// ```swift
 /// HStack(spacing: 4) {
-///     Text("Warn after:")
+///     Text("Warn after")
 ///     HelpBadge(text: SettingsHelp.someOption)
 ///     Slider(value: $seconds, in: 30 ... 300)
 /// }

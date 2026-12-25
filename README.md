@@ -338,7 +338,7 @@ Disable both to retain only the generated meeting notes. The recording follows i
 
 If a recording's `_app.wav` is silent or unexpectedly quiet, enable verbose audio logging to capture forensic detail during the next attempt:
 
-1. Open **Settings → Diagnostics** (**Settings → Advanced** up to version 0.11) and turn on **Verbose Diagnostic Logging**.
+1. Open **Settings → Diagnostics** (**Settings → Advanced** up to version 0.11) and turn on **Verbose diagnostic logging**.
 2. Reproduce the failing recording.
 3. Open **Console.app**, filter by subsystem `com.meetingtranscriber.audiotap`, and look for `[debug]` lines:
    - `[debug] Tap target: pid=… exe=… bundle=… audioObjectID=…` — which process the tap targeted

@@ -13,7 +13,7 @@
         }
 
         /// Whether a hook is told where the notes file is, which then stays
-        /// although Notion's "Skip local markdown" is on.
+        /// although Notion's "Skip local Markdown" is on.
         static func keepsNotesFile(_ hooks: [HookConfiguration]) -> Bool {
             hooks.contains { $0.accepts(HookPayload.Event.notesFinished.rawValue) }
         }

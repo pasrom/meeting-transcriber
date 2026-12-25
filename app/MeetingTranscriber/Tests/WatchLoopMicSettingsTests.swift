@@ -4,7 +4,7 @@
 @testable import Pipeline
 import XCTest
 
-/// The microphone picker and "No Microphone" are read when a recording starts,
+/// The microphone picker and "No microphone" are read when a recording starts,
 /// not when the loop was built (issue #706). A loop lives as long as watching
 /// does, so a value frozen at construction kept the old device on every
 /// recording until watching was restarted.
@@ -58,7 +58,7 @@ final class WatchLoopMicSettingsTests: XCTestCase {
         try await loop.startManualRecording(pid: 42, appName: "Chrome", title: "Meeting")
         defer { loop.stop() }
 
-        XCTAssertEqual(recorder.capturedSource, .appOnly(pid: 42), "a changed No Microphone setting must reach the next recording")
+        XCTAssertEqual(recorder.capturedSource, .appOnly(pid: 42), "a changed No microphone setting must reach the next recording")
         XCTAssertEqual(recorder.capturedMicDeviceUID, "second-mic", "a changed microphone pick must reach the next recording")
     }
 
@@ -113,7 +113,7 @@ final class WatchLoopMicSettingsTests: XCTestCase {
     }
 
     /// One recording gets one version of the settings: a change that lands
-    /// while the start awaits must not pair the old "No Microphone" choice
+    /// while the start awaits must not pair the old "No microphone" choice
     /// with the new device, or the other way round.
     func testManualRecordingReadsBothMicSettingsBeforeItAwaits() async throws {
         let settings = MicSettings()

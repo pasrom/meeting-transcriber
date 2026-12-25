@@ -77,7 +77,7 @@ final class SettingsInteractionTests: XCTestCase {
         let view = MeetingNotesSettingsView(settings: settings)
 
         let picker = try view.inspect().find(ViewType.Picker.self) { picker in
-            try picker.labelView().text().string() == "Notes Language"
+            try picker.labelView().text().string() == "Notes language"
         }
         // `select(value:)` only writes the binding and never checks the tags, so
         // the option's presence has to be asserted separately.
@@ -94,7 +94,7 @@ final class SettingsInteractionTests: XCTestCase {
         let view = MeetingNotesSettingsView(settings: settings)
 
         let picker = try view.inspect().find(ViewType.Picker.self) { picker in
-            try picker.labelView().text().string() == "Notes Language"
+            try picker.labelView().text().string() == "Notes language"
         }
 
         XCTAssertNoThrow(try picker.find(text: "Thai"))

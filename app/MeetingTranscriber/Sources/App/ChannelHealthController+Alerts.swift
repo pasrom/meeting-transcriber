@@ -361,7 +361,7 @@ extension ChannelHealthController {
                 + "Check that the right input device is selected and that it is not muted."
 
         case (false, true):
-            // "No Microphone (app audio only)". The mic reads a permanent -120
+            // "No microphone (app audio only)". The mic reads a permanent -120
             // here, so this fires on any silent app track — and advice about an
             // input device would point at one the recording never opened.
             "The app-audio channel has been silent since the recording started. "

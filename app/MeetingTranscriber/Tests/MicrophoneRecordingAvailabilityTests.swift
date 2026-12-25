@@ -46,6 +46,6 @@ final class MicrophoneRecordingAvailabilityTests: XCTestCase {
     func testTheSettingReasonNamesTheSettingItself() {
         // Someone who set this months ago has to be able to find it again.
         let reason = MicrophoneRecordingAvailability.blockedByNoMicSetting.disabledReason
-        XCTAssertEqual(reason?.contains("No Microphone"), true)
+        XCTAssertEqual(reason?.contains("No microphone"), true)
     }
 }

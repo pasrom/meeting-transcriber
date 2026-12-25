@@ -16,7 +16,7 @@ struct VoiceActivityDetectionSection: View {
 
             if settings.vadEnabled {
                 HStack {
-                    Text("\(SettingID.voiceActivityThreshold.name):")
+                    Text(.voiceActivityThreshold)
                     Slider(value: $settings.vadThreshold, in: 0.3 ... 0.9, step: 0.05)
                         .accessibilityIdentifier(A11yID.vadThresholdSlider)
                     Text(String(format: "%.2f", settings.vadThreshold))

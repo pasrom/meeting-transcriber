@@ -16,7 +16,7 @@ package enum MicrophoneRecordingAvailability: Equatable {
     /// case exists so "already recording" is never silently read as ready.
     case recordingActive
 
-    /// The user set "No Microphone (app audio only)".
+    /// The user set "No microphone (app audio only)".
     ///
     /// Honouring that by starting anyway would record nothing, and overriding it
     /// silently would put on tape the one thing the setting says to keep off it.
@@ -34,7 +34,7 @@ package enum MicrophoneRecordingAvailability: Equatable {
         switch self {
         case .ready: nil
         case .recordingActive: "A recording is already running"
-        case .blockedByNoMicSetting: "Turn off \"No Microphone\" in Settings to record the microphone"
+        case .blockedByNoMicSetting: "Turn off \"No microphone\" in Settings to record the microphone"
         }
     }
 

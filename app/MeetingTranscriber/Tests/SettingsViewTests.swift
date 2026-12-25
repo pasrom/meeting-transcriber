@@ -151,33 +151,33 @@ final class SettingsViewTests: XCTestCase {
 
     func testUpdatesSectionNoLongerInGeneral() throws {
         let body = try makeGeneral().inspect()
-        XCTAssertThrowsError(try body.find(text: "Check for Updates"))
+        XCTAssertThrowsError(try body.find(text: "Check for updates"))
     }
 
     // MARK: - Audio tab
 
     func testNoMicToggleExists() throws {
         let body = try makeAudio().inspect()
-        XCTAssertNoThrow(try body.find(text: "No Microphone (app audio only)"))
+        XCTAssertNoThrow(try body.find(text: "No microphone (app audio only)"))
     }
 
     func testVADToggleExists() throws {
         let body = try makeTranscription().inspect()
-        XCTAssertNoThrow(try body.find(text: "Voice Activity Detection (VAD)"))
+        XCTAssertNoThrow(try body.find(text: "Voice activity detection (VAD)"))
     }
 
     func testVADThresholdShownWhenEnabled() throws {
         let settings = makeSettings()
         settings.vadEnabled = true
         let body = try makeTranscription(settings: settings).inspect()
-        XCTAssertNoThrow(try body.find(text: "Threshold:"))
+        XCTAssertNoThrow(try body.find(text: "Threshold"))
     }
 
     func testVADThresholdHiddenWhenDisabled() throws {
         let settings = makeSettings()
         settings.vadEnabled = false
         let body = try makeTranscription(settings: settings).inspect()
-        XCTAssertThrowsError(try body.find(text: "Threshold:"))
+        XCTAssertThrowsError(try body.find(text: "Threshold"))
     }
 
     // MARK: - Transcription tab
@@ -248,22 +248,22 @@ final class SettingsViewTests: XCTestCase {
 
     func testDiarizeToggleExists() throws {
         let body = try makeSpeakers().inspect()
-        XCTAssertNoThrow(try body.find(text: "Speaker Diarization"))
+        XCTAssertNoThrow(try body.find(text: "Speaker diarization"))
     }
 
     func testDiarizeEnabledShowsSpeakerBounds() throws {
         let settings = makeSettings()
         settings.diarize = true
         let body = try makeSpeakers(settings: settings).inspect()
-        XCTAssertNoThrow(try body.find(text: "Minimum Speakers"))
-        XCTAssertNoThrow(try body.find(text: "Maximum Speakers"))
+        XCTAssertNoThrow(try body.find(text: "Minimum speakers"))
+        XCTAssertNoThrow(try body.find(text: "Maximum speakers"))
     }
 
     func testDiarizerModeHiddenWhenDiarizeDisabled() throws {
         let settings = makeSettings()
         settings.diarize = false
         let body = try makeSpeakers(settings: settings).inspect()
-        XCTAssertThrowsError(try body.find(text: "Minimum Speakers"))
+        XCTAssertThrowsError(try body.find(text: "Minimum speakers"))
     }
 
     func testMicSectionShownWhenMicEnabled() throws {
@@ -401,7 +401,7 @@ final class SettingsViewTests: XCTestCase {
         settings.protocolProvider = .openAICompatible
         let body = try makeMeetingNotes(settings: settings).inspect()
         XCTAssertNoThrow(try body.find(text: "Endpoint"))
-        XCTAssertNoThrow(try body.find(text: "API Key"))
+        XCTAssertNoThrow(try body.find(text: "API key"))
         XCTAssertNoThrow(try body.find(viewWithAccessibilityIdentifier: A11yID.openAIRefreshModelsButton))
     }
 
@@ -428,7 +428,7 @@ final class SettingsViewTests: XCTestCase {
 
     func testProtocolLanguagePickerExists() throws {
         let body = try makeMeetingNotes().inspect()
-        XCTAssertNoThrow(try body.find(text: "Notes Language"))
+        XCTAssertNoThrow(try body.find(text: "Notes language"))
     }
 
     func testOutputFolderSectionExists() throws {

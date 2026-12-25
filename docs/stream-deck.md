@@ -143,7 +143,7 @@ Two things differ from a watch key, and both matter for a button:
 - **Nothing stops it but you.** A detected meeting ends when the call does; a
   room does not, so the recording runs until a `stop` (or the duration cap).
   This is the one place where having a second key really is worth it.
-- **`412` means it is not recording and never started.** Either "No Microphone
+- **`412` means it is not recording and never started.** Either "No microphone
   (app audio only)" is on in Settings, or the microphone permission is denied.
   Unlike the other error codes this one does not clear by pressing again.
 
@@ -200,7 +200,7 @@ told.
 | Connection refused | App not running, or **Settings → Integrations → Local Automation API** is off. |
 | Token file missing | Same — the file is written when the API starts. |
 | `409` | A recording already owns the loop: from the app picker, or a detected meeting. Stop it first. |
-| `412` | `/v1/record` only. "No Microphone" is set, or the mic permission is denied. Pressing again will not help. |
+| `412` | `/v1/record` only. "No microphone" is set, or the mic permission is denied. Pressing again will not help. |
 | Browser opens on every press | "Access in background" is unticked on the Website action. |
 | Nothing happens, no error | The Shortcut name in the URL does not match, or is not URL-encoded. |
 
