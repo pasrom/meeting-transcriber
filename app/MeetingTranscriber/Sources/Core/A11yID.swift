@@ -17,7 +17,7 @@ import Foundation
 /// the pre-existing identifiers); don't "tidy" or otherwise change a value
 /// without updating every site.
 package enum A11yID {
-    // Settings — section anchors + record-only controls.
+    // Settings.
     package static let recordOnlyToggle = "recordOnlyToggle"
     package static let autoWatchToggle = "autoWatchToggle"
     /// Stays off the `/ui/press` allowlist: a live press would add a real login item.
@@ -76,9 +76,7 @@ package enum A11yID {
     /// Settings → Advanced: the line saying where the diagnostics export went.
     package static let diagnosticExportStatus = "diagnosticExportStatus"
     package static let accessibilityPermissionRow = "accessibilityPermissionRow"
-    package static let transcriptionSection = "transcriptionSection"
     package static let unloadModelsWhenIdleToggle = "unloadModelsWhenIdleToggle"
-    package static let vocabularySection = "vocabularySection"
     /// Opens a confirmation dialog, so it stays off the `/ui/press` allowlist.
     package static let legacyWhisperModelsTrashButton = "legacyWhisperModelsTrashButton"
 
@@ -88,9 +86,6 @@ package enum A11yID {
         "legacyWhisperModelToggle.\(index)"
     }
 
-    package static let protocolSection = "protocolSection"
-    package static let protocolProviderSection = "protocolProviderSection"
-    package static let openAIConnectionSection = "openAIConnectionSection"
     package static let notifyOnMeetingNotesFailureToggle = "notifyOnMeetingNotesFailureToggle"
     package static let protocolTemplateDefaultPicker = "protocolTemplateDefaultPicker"
     /// New Template… opens a sheet, so it stays off the `/ui/press` allowlist.
@@ -160,7 +155,6 @@ package enum A11yID {
     package static let openAITemperatureValue = "openAITemperatureValue"
     package static let openAITopPToggle = "openAITopPToggle"
     package static let openAITopPValue = "openAITopPValue"
-    package static let notionSection = "notionSection"
     package static let notionExportToggle = "notionExportToggle"
     package static let notionConfigurationNotice = "notionConfigurationNotice"
     package static let notionSkipLocalMarkdownToggle = "notionSkipLocalMarkdownToggle"
@@ -208,7 +202,6 @@ package enum A11yID {
     }
 
     package static let hookNotionNote = "hookNotionNote"
-    package static let outputFolderSection = "outputFolderSection"
     package static let recordingRetentionToggle = "recordingRetentionToggle"
     package static let recordingRetentionDaysStepper = "recordingRetentionDaysStepper"
     package static let recordingStorageLimitToggle = "recordingStorageLimitToggle"
@@ -225,13 +218,10 @@ package enum A11yID {
     package static let exportCombinedRecordingButton = "exportCombinedRecordingButton"
     package static let exportCombinedRecordingCancelButton = "exportCombinedRecordingCancelButton"
     package static let exportCombinedRecordingStatus = "exportCombinedRecordingStatus"
-    package static let vadSection = "vadSection"
     package static let staleNamingTimeoutPicker = "staleNamingTimeoutPicker"
     package static let echoCancellationToggle = "echoCancellationToggle"
     package static let echoDedupToggle = "echoDedupToggle"
-    package static let diarizationSection = "diarizationSection"
     package static let autoOpenSpeakerNamingToggle = "autoOpenSpeakerNamingToggle"
-    package static let captionsSection = "captionsSection"
     package static let captionModePicker = "captionModePicker"
     package static let liveCaptionsOverlayToggle = "liveCaptionsOverlayToggle"
     package static let liveCaptionsSizePicker = "liveCaptionsSizePicker"
@@ -246,7 +236,6 @@ package enum A11yID {
     package static let standaloneCaptionsMicToggle = "standaloneCaptionsMicToggle"
     package static let liveCaptionsWarmupStatus = "liveCaptionsWarmupStatus"
     package static let liveCaptionsWarmupElapsed = "liveCaptionsWarmupElapsed"
-    package static let channelIndicatorSection = "channelIndicatorSection"
     package static let silentTrackWatchdogToggle = "silentTrackWatchdogToggle"
     package static let experimentalTuningDisclosure = "experimentalTuningDisclosure"
     package static let speakerCapHint = "speaker-cap-hint"

@@ -249,7 +249,7 @@ final class OutputSettingsViewTests: XCTestCase {
             let body = try OutputSettingsView(settings: settings).inspect()
             // The binary picker renders, so the missing section is not a failed lookup.
             XCTAssertNoThrow(try body.find(text: "Claude CLI"))
-            XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.openAIConnectionSection))
+            XCTAssertThrowsError(try body.find(section: .connectionSettings))
         }
     #endif
 

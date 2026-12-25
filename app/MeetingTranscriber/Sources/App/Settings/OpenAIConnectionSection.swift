@@ -22,7 +22,7 @@ struct OpenAIConnectionSection: View {
     }
 
     var body: some View {
-        Section {
+        Section(.connectionSettings, help: SettingsHelp.openAIConnection) {
             HStack {
                 Text("Endpoint")
                 Spacer()
@@ -50,11 +50,6 @@ struct OpenAIConnectionSection: View {
                     advancedRows
                 }
                 .padding(.leading, 18)
-            }
-        } header: {
-            HStack(spacing: 4) {
-                Text("Connection Settings")
-                HelpBadge(text: SettingsHelp.openAIConnection, systemImage: "questionmark.circle")
             }
         }
     }

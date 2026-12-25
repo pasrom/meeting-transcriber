@@ -42,13 +42,12 @@ struct SpeakersSettingsView: View {
     var body: some View {
         Form {
             diarizationSection
-                .accessibilityIdentifier(A11yID.diarizationSection)
                 .recordOnlyDisabled(settings.recordOnly)
 
             speakerNamingSection
 
             if !settings.noMic {
-                Section("Speaker Identity") {
+                Section(.speakerIdentity) {
                     HStack {
                         Text("Mic Speaker Name")
                         Spacer()
@@ -64,7 +63,7 @@ struct SpeakersSettingsView: View {
                 .recordOnlyDisabled(settings.recordOnly)
             }
 
-            Section("Known Voices") {
+            Section(.knownVoices) {
                 Button("Manage\u{2026}") {
                     knownVoicesSheet = KnownVoicesSheetItem(matcher: matcherFactory())
                 }
@@ -102,7 +101,7 @@ struct SpeakersSettingsView: View {
     }
 
     private var diarizationSection: some View {
-        Section("Diarization") {
+        Section(.diarization) {
             Toggle("Speaker Diarization", isOn: $settings.diarize)
             if settings.diarize {
                 diarizationModePicker
@@ -124,7 +123,7 @@ struct SpeakersSettingsView: View {
     /// Only shown with diarization on: without it no job waits for naming.
     @ViewBuilder private var speakerNamingSection: some View {
         if settings.diarize {
-            Section("Speaker Naming") {
+            Section(.speakerNaming) {
                 Toggle("Open naming window automatically", isOn: $settings.autoOpenSpeakerNaming)
                     .accessibilityIdentifier(A11yID.autoOpenSpeakerNamingToggle)
                 Text("When off, a notification says a meeting is waiting, and you name speakers from the menu bar (Name Speakers...).")

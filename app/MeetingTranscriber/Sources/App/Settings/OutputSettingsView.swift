@@ -70,7 +70,7 @@ struct OutputSettingsView: View {
         Form {
             // Output folder applies to record-only AND protocol mode, so this
             // section deliberately sits outside the .recordOnlyDisabled block.
-            Section("Output Folder") {
+            Section(.outputFolder) {
                 HStack {
                     Text("Output Folder")
                     Spacer()
@@ -93,7 +93,6 @@ struct OutputSettingsView: View {
                     Spacer()
                 }
             }
-            .accessibilityIdentifier(A11yID.outputFolderSection)
 
             exportSections
 
@@ -107,7 +106,6 @@ struct OutputSettingsView: View {
 
             if settings.protocolProvider == .openAICompatible {
                 OpenAIConnectionSection(settings: settings, apiKeyDrafts: apiKeyDrafts)
-                    .accessibilityIdentifier(A11yID.openAIConnectionSection)
                     .recordOnlyDisabled(settings.recordOnly)
             }
         }
@@ -136,7 +134,7 @@ struct OutputSettingsView: View {
     }
 
     private var meetingNotesSection: some View {
-        Section("Meeting Notes") {
+        Section(.meetingNotes) {
             Picker("Notes Language", selection: $settings.protocolLanguage) {
                 ForEach(languagePickerOptions, id: \.self) { lang in
                     Text(lang).tag(lang)
@@ -162,12 +160,11 @@ struct OutputSettingsView: View {
             Toggle("Notify when meeting notes fail", isOn: $settings.notifyOnMeetingNotesFailure)
                 .accessibilityIdentifier(A11yID.notifyOnMeetingNotesFailureToggle)
         }
-        .accessibilityIdentifier(A11yID.protocolSection)
         .recordOnlyDisabled(settings.recordOnly)
     }
 
     private var providerSection: some View {
-        Section {
+        Section(.aiProvider, help: providerHelp) {
             Picker("Provider", selection: $settings.protocolProvider) {
                 ForEach(ProtocolProvider.allCases, id: \.self) { provider in
                     Text(provider.label).tag(provider)
@@ -175,13 +172,7 @@ struct OutputSettingsView: View {
             }
 
             providerConfigView
-        } header: {
-            HStack(spacing: 4) {
-                Text("AI Provider")
-                HelpBadge(text: providerHelp, systemImage: "questionmark.circle")
-            }
         }
-        .accessibilityIdentifier(A11yID.protocolProviderSection)
         .recordOnlyDisabled(settings.recordOnly)
     }
 
@@ -194,7 +185,7 @@ struct OutputSettingsView: View {
 
     private var recordingStorageSection: some View {
         let unavailable = OutputSettingsLogic.flacUnavailableReason(keptRecordingCodec)
-        return Section("Recording Storage") {
+        return Section(.recordingStorage) {
             Toggle("Store recordings as FLAC (lossless)", isOn: $settings.compressKeptRecordings)
                 .accessibilityIdentifier(A11yID.compressKeptRecordingsToggle)
                 // Still switchable off when it was on before FLAC went away.
@@ -228,7 +219,7 @@ struct OutputSettingsView: View {
     }
 
     private var recordingRetentionSection: some View {
-        Section("Recording Retention") {
+        Section(.recordingRetention) {
             Toggle("Delete recordings after processing", isOn: $settings.recordingRetentionEnabled)
                 .accessibilityIdentifier(A11yID.recordingRetentionToggle)
 

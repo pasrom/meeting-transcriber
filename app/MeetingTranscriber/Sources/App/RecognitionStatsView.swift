@@ -27,7 +27,7 @@ struct RecognitionStatsView: View {
     }
 
     var body: some View {
-        Section("Recognition Stats") {
+        Section(.recognitionStats) {
             Picker("Window", selection: $windowDays) {
                 ForEach(WindowChoice.allCases) { choice in
                     Text(choice.label).tag(choice)

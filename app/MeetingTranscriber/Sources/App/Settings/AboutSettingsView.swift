@@ -12,7 +12,7 @@ struct AboutSettingsView: View {
 
     var body: some View {
         Form {
-            Section("About") {
+            Section(.about) {
                 LabeledContent("Version", value: Self.versionString)
                     .textSelection(.enabled)
                 LabeledContent("Identifier", value: Bundle.main.bundleID)
@@ -63,7 +63,7 @@ struct AboutSettingsView: View {
 
     private func updatesSection(updateChecker: UpdateChecker) -> some View {
         // swiftlint:disable:next closure_body_length
-        Section("Updates") {
+        Section(.updates) {
             Toggle("Check for Updates", isOn: $settings.checkForUpdates)
 
             if settings.checkForUpdates {

@@ -8,7 +8,7 @@ struct AudioSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Microphone") {
+            Section(.microphone) {
                 Toggle("No Microphone (app audio only)", isOn: $settings.noMic)
 
                 if !settings.noMic {
@@ -58,7 +58,7 @@ private struct VoiceActivityDetectionSection: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
-        Section("Voice Activity Detection") {
+        Section(.voiceActivityDetection) {
             HelpfulToggle(
                 title: "Voice Activity Detection (VAD)",
                 help: SettingsHelp.vad,
@@ -75,7 +75,6 @@ private struct VoiceActivityDetectionSection: View {
                 }
             }
         }
-        .accessibilityIdentifier(A11yID.vadSection)
         .recordOnlyDisabled(settings.recordOnly)
     }
 }
@@ -88,7 +87,7 @@ private struct EchoSection: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
-        Section("Echo") {
+        Section(.echo) {
             HelpfulToggle(
                 title: "Remove echoed remote speech from the microphone audio",
                 help: SettingsHelp.echoCancellation,
@@ -117,7 +116,7 @@ private struct PerChannelIndicatorSection: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
-        Section("Per-Channel Indicator") {
+        Section(.perChannelIndicator) {
             HelpfulToggle(
                 title: "Detect Silent Capture Channel",
                 help: SettingsHelp.silentCaptureChannel,
@@ -151,6 +150,5 @@ private struct PerChannelIndicatorSection: View {
                     .frame(width: 40)
             }
         }
-        .accessibilityIdentifier(A11yID.channelIndicatorSection)
     }
 }

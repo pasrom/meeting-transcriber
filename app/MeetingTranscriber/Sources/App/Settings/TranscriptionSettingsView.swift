@@ -81,7 +81,7 @@ struct TranscriptionSettingsView: View {
     /// some controls by their position in the section, so merging two of them
     /// into one property would move every control after it.
     private var transcriptionSection: some View {
-        Section("Transcription") {
+        Section(.transcription) {
             enginePicker
             whisperKitPickers
             parakeetOrCohereRows
@@ -93,7 +93,6 @@ struct TranscriptionSettingsView: View {
                         + "Models load automatically for processing; live captions keep the models they need.",
                 )
         }
-        .accessibilityIdentifier(A11yID.transcriptionSection)
         .recordOnlyDisabled(settings.recordOnly)
         // Not while a removal runs: a model picked or loaded meanwhile could be
         // one whose old copy is on its way to the Trash.
@@ -291,12 +290,11 @@ struct TranscriptionSettingsView: View {
 /// the type-length limit.
 extension TranscriptionSettingsView {
     private var vocabularySection: some View {
-        Section("Vocabulary") {
+        Section(.vocabulary) {
             customVocabularyToggle
             customVocabularyFileRows
             terminologyRulesEditor
         }
-        .accessibilityIdentifier(A11yID.vocabularySection)
         .recordOnlyDisabled(settings.recordOnly)
     }
 

@@ -107,7 +107,7 @@ final class CohereSettingsViewTests: XCTestCase {
         let settings = try makeSettings()
         settings.customVocabularyEnabled = true
         let section = try makeView(settings: settings).inspect()
-            .find(viewWithAccessibilityIdentifier: A11yID.vocabularySection)
+            .find(section: .vocabulary)
 
         XCTAssertTrue(try section.find(viewWithAccessibilityIdentifier: A11yID.customVocabularyToggle).isDisabled())
         XCTAssertTrue(try section.find(viewWithAccessibilityIdentifier: A11yID.customVocabularyPathField).isDisabled())
@@ -116,7 +116,7 @@ final class CohereSettingsViewTests: XCTestCase {
         XCTAssertTrue(settings.customVocabularyEnabled)
 
         let parakeet = try makeView(settings: makeSettings(engine: .parakeet)).inspect()
-            .find(viewWithAccessibilityIdentifier: A11yID.vocabularySection)
+            .find(section: .vocabulary)
         XCTAssertFalse(try parakeet.find(viewWithAccessibilityIdentifier: A11yID.customVocabularyToggle).isDisabled())
         XCTAssertThrowsError(try parakeet.find(viewWithAccessibilityIdentifier: A11yID.cohereVocabularyNote))
     }
