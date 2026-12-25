@@ -23,7 +23,7 @@ extension TranscriptionSettingsView {
 
         case .cohere:
             "Cohere Transcribe has no way to take vocabulary hints, so the file is not used "
-                + "while Cohere is selected. Canonical terminology below still applies."
+                + "while Cohere is selected. \(SettingID.terminologyRules.name) below still apply."
         }
     }
 }

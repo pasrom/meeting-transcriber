@@ -34,17 +34,17 @@ package extension SettingID {
 
         case .consentDeniedApps: ["never record", "block", "exclude", "ignore", "deny list"]
 
-        case .pollInterval: ["check", "seconds", "how often"]
+        case .pollInterval: ["poll interval", "seconds", "how often"]
 
-        case .gracePeriod: ["meeting end", "stop", "seconds"]
+        case .gracePeriod: ["grace period", "meeting end", "stop", "seconds"]
 
         case .noMicrophone: ["without microphone", "mute"]
 
         case .microphone: ["input device", "headset"]
 
-        case .startRecordingsMicMuted: ["privacy"]
+        case .startRecordingsMicMuted: ["mic muted", "privacy"]
 
-        case .micMuteHotkey: ["hotkey", "keyboard", "unmute"]
+        case .micMuteHotkey: ["mute mic shortcut", "hotkey", "keyboard", "unmute"]
 
         case .boostQuietBuiltInMic: ["quiet", "volume", "gain", "level"]
 
@@ -54,9 +54,9 @@ package extension SettingID {
 
         case .echoRemoval: ["echo cancellation", "AEC", "loudspeaker", "bleed", "duplicate", "twice"]
 
-        case .silentChannelIndicator: ["no audio", "warning", "red icon"]
+        case .silentChannelIndicator: ["detect silent capture channel", "no audio", "warning", "red icon"]
 
-        case .silentTrackWatchdog: ["no audio", "restart", "repair"]
+        case .silentTrackWatchdog: ["rebuild a silent app-audio capture", "no audio", "repair"]
 
         case .silenceWarningDelay: ["silent channel", "seconds", "notification"]
 
@@ -70,15 +70,15 @@ package extension SettingID {
 
         case .whisperKitCustomModelFolder: ["custom model", "local", "offline"]
 
-        case .whisperKitLanguage: ["spoken language", "auto-detect"]
+        case .whisperKitLanguage: ["auto-detect"]
 
         case .parakeetModel: ["Parakeet", "v3", "Ultra"]
 
-        case .parakeetLanguage: ["spoken language", "auto-detect"]
+        case .parakeetLanguage: ["auto-detect"]
 
         case .cohereModel: ["Cohere Transcribe", "variant"]
 
-        case .cohereLanguage: ["spoken language", "auto-detect"]
+        case .cohereLanguage: ["auto-detect"]
 
         case .unloadModelsWhenIdle: ["memory", "RAM"]
 
@@ -86,7 +86,7 @@ package extension SettingID {
 
         case .customVocabularyFile: ["names", "terms", "text file"]
 
-        case .terminologyRules: ["spelling", "replace", "correct", "rules file"]
+        case .terminologyRules: ["canonical terminology", "terminology rules", "replace", "correct", "rules file"]
 
         case .leftoverWhisperKitModels: ["old models", "Documents", "disk space", "delete"]
 
@@ -114,9 +114,9 @@ package extension SettingID {
 
         case .captionsFolder: ["live transcript", "Finder"]
 
-        case .diarization: ["who spoke", "speaker separation"]
+        case .diarization: ["speaker diarization", "who spoke", "speaker separation"]
 
-        case .diarizer: ["Offline", "Sortformer", "Nemotron", "speaker separation"]
+        case .diarizer: ["diarizer", "Offline", "Sortformer", "Nemotron", "speaker separation"]
 
         case .minSpeakers: ["number of speakers", "count"]
 
@@ -140,11 +140,11 @@ package extension SettingID {
 
         case .knownVoices: ["voice profiles", "rename", "delete", "merge", "enroll"]
 
-        case .recognitionStats: ["accuracy", "known voices", "days"]
+        case .recognitionStats: ["accuracy", "known voices", "window", "days"]
 
-        case .processingStats: ["duration", "speed", "days"]
+        case .processingStats: ["duration", "speed", "window", "days"]
 
-        case .outputFolder: ["save", "location", "directory"]
+        case .outputFolder: ["output folder", "location", "directory"]
 
         case .notionExport: ["integration", "sync"]
 

@@ -74,7 +74,7 @@ final class CohereSettingsViewTests: XCTestCase {
         XCTAssertEqual(settings.cohereLanguage, "ja")
         let labels = try picker.findAll(ViewType.Text.self).map { try $0.string() }
         // The picker's own label comes last in ViewInspector's walk.
-        XCTAssertEqual(labels, PickerLanguages.cohere.map(\.label) + ["Language"], "Cohere's 14 languages and detection")
+        XCTAssertEqual(labels, PickerLanguages.cohere.map(\.label) + ["Spoken language"], "Cohere's 14 languages and detection")
     }
 
     /// A stale code gets a warning that names it and says what happens instead;
@@ -112,7 +112,7 @@ final class CohereSettingsViewTests: XCTestCase {
         XCTAssertTrue(try section.find(viewWithAccessibilityIdentifier: A11yID.customVocabularyToggle).isDisabled())
         XCTAssertTrue(try section.find(viewWithAccessibilityIdentifier: A11yID.customVocabularyPathField).isDisabled())
         let note = try section.find(viewWithAccessibilityIdentifier: A11yID.cohereVocabularyNote).text().string()
-        XCTAssertTrue(note.contains("terminology"), note)
+        XCTAssertTrue(note.contains(SettingID.terminologyRules.name), note)
         XCTAssertTrue(settings.customVocabularyEnabled)
 
         let parakeet = try makeView(settings: makeSettings(engine: .parakeet)).inspect()

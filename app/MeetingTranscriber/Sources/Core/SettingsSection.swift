@@ -72,7 +72,7 @@ package enum SettingsSection: CaseIterable {
         case .microphone: "Microphone"
         case .voiceActivityDetection: "Voice Activity Detection"
         case .echo: "Echo"
-        case .silentCapture: "Silent Capture"
+        case .silentCapture: "Silent Tracks"
         case .transcription: "Transcription"
         case .vocabulary: "Vocabulary"
         case .modelStorage: "Model Storage"

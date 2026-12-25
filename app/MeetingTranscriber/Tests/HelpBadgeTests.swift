@@ -232,8 +232,8 @@ final class HelpBadgeTests: XCTestCase {
 
     // MARK: - Adoption in AudioSettingsView (issue #505)
 
-    /// The echo choice, the built-in mic boost, Detect Silent Capture Channel,
-    /// the silent-capture rebuild and the Warn-after row each carry a clickable
+    /// The echo choice, the built-in mic boost, the red menu bar icon,
+    /// the restart of a silent capture and the Warn-after row each carry a clickable
     /// info badge. All five rows are always visible.
     func testAudioTabShowsHelpBadgesForNamedOptions() throws {
         let settings = AppSettings(defaults: defaults)

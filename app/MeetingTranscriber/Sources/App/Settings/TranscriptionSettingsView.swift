@@ -360,9 +360,9 @@ private extension TranscriptionSettingsView {
             terminologyRulesFileRow
             terminologyRulesSource
             Text(
-                "Applied to saved transcripts after ASR. One rule per line: "
-                    + "Canonical spelling => spoken variant | another variant. "
-                    + "Rules only replace whole words or phrases.",
+                "Corrects saved transcripts. One rule per line: "
+                    + "Preferred spelling => heard variant | another variant. "
+                    + "Only whole words or phrases are replaced.",
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -378,7 +378,7 @@ private extension TranscriptionSettingsView {
 
     var terminologyRulesFileRow: some View {
         HStack {
-            TextField("Terminology rules file (optional)", text: Binding(
+            TextField("Spelling rules file (optional)", text: Binding(
                 get: { settings.terminologyRulesFilePath },
                 set: { settings.setTerminologyRulesFilePath($0) },
             ))
