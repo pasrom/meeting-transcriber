@@ -538,7 +538,7 @@ package class PowerAssertionDetector: MeetingDetecting {
         guard loggedMissKeys.insert("denied|\(identity)").inserted else { return }
         logger.info("""
         Meeting assertion from \(identity, privacy: .public) matched but is ignored: \
-        the app is on the "Never for this app" list (Settings → General).
+        the app is on the "Never for this app" list (\(SettingID.consentDeniedApps.tab.location, privacy: .public)).
         """)
     }
 

@@ -191,4 +191,11 @@ package extension SettingID {
     var name: String {
         entry.name
     }
+
+    /// The pane it is on. A text sending the user to the setting takes the pane
+    /// from here ("Choose one in \(SettingID.notesProvider.tab.location)"), so
+    /// that moving the setting takes the text along.
+    var tab: SettingsTab {
+        entry.section.tab
+    }
 }

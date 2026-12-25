@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import Pipeline
 
@@ -5,7 +6,7 @@ extension PipelineController {
     /// The notification when the provider is None, and nothing was queued.
     static let notesProviderNoneNotice = (
         title: "Meeting Notes Not Generated",
-        body: "Choose a meeting notes provider in Settings → Output first.",
+        body: "Choose a meeting notes provider in \(SettingID.notesProvider.tab.location) first.",
     )
 
     /// Generate Meeting Notes from Transcript: one notes-only job per file

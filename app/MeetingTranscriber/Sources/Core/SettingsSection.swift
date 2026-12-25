@@ -91,4 +91,9 @@ package enum SettingsSection: CaseIterable {
         #endif
         }
     }
+
+    /// "Settings → Output → AI Provider".
+    package var location: String {
+        "\(tab.location) → \(title)"
+    }
 }

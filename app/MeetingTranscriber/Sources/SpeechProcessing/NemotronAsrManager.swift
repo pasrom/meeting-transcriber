@@ -43,7 +43,7 @@ package actor NemotronAsrManager: NemotronStreamingAsrManaging {
             switch self {
             case let .missingPrompt(code):
                 "The live caption model does not support \(Self.name(of: code)). "
-                    + "Choose another language in Settings → Transcription."
+                    + "Choose another language in \(SettingID.transcriptionEngine.tab.location)."
             }
         }
 

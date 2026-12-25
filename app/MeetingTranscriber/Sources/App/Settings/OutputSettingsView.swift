@@ -232,7 +232,7 @@ struct OutputSettingsView: View {
             Text(
                 "Counted from the recording date. A recording is deleted only after its meeting notes were saved, "
                     + "or its transcript when no LLM provider is set. A recording waiting for speaker names is kept "
-                    + "until they are given or skipped, or the naming wait set under \(SettingsTab.speakers.label) runs out. "
+                    + "until they are given or skipped, or the naming wait set under \(SettingID.staleNamingTimeout.tab.label) runs out. "
                     + "Only audio this app recorded and moved into "
                     + "the output folder is affected: imported files, record-only recordings and recordings "
                     + "processed by earlier versions are never deleted. Switching this on, or shortening the "

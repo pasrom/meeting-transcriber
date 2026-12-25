@@ -441,7 +441,7 @@ struct MenuBarView: View {
             }
             .accessibilityIdentifier(A11yID.jobNotionRetryButton(index))
             .disabled(!notionExportEnabled || !job.hasRetryableNotionBackup)
-            .help(notionExportEnabled ? "" : "Enable Notion export in Settings → Output to retry.")
+            .help(notionExportEnabled ? "" : "Enable Notion export in \(SettingID.notionExport.tab.location) to retry.")
         }
     }
 

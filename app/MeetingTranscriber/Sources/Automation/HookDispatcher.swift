@@ -202,7 +202,7 @@
                 if !queue.failureAnnounced {
                     queue.failureAnnounced = true
                     // Without its name: `/state` shows title and body.
-                    notifier.notify(title: "A hook failed", body: "See Settings, Output, Hooks.")
+                    notifier.notify(title: "A hook failed", body: "See \(SettingsSection.hooks.location).")
                 }
             }
             queues[hook] = queue
