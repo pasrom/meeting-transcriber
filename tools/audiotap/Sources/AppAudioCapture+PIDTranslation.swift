@@ -27,13 +27,13 @@ extension AppAudioCapture {
             guard let objectID = buildHAL.translate(pid) else { return nil }
             return TappedProcess(pid: pid, audioObjectID: objectID)
         }
-        let translated = callAudio.adding(to: own)
-        if !callAudio.bundleIDs.isEmpty {
+        let translated = callAudio.lookup.adding(to: own)
+        if !callAudio.lookup.bundleIDs.isEmpty {
             // The bundle IDs come from the app's own table, not from the user's machine.
             let added = translated.dropFirst(own.count).map(\.pid)
             let state = added.isEmpty ? "no process object now" : "tapped as [\(pidSummary(added))]"
             logger.info(
-                "App audio tap: call audio process \(self.callAudio.bundleIDs.joined(separator: ", "), privacy: .public): \(state, privacy: .public)",
+                "App audio tap: call audio process \(self.callAudio.lookup.bundleIDs.joined(separator: ", "), privacy: .public): \(state, privacy: .public)",
             )
         }
         guard !translated.isEmpty else {

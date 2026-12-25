@@ -383,7 +383,7 @@ public class AudioCaptureSession {
             liveSink: config.appLiveSink,
             attemptBody: attemptBody,
             droppedHelpers: config.droppedHelpers,
-            callAudio: CallAudioProcessLookup(bundleIDs: config.callAudioBundleIDs),
+            callAudio: CallAudioProcessWatch(lookup: .init(bundleIDs: config.callAudioBundleIDs)),
             silentTrackWatchdog: config.silentTrackWatchdog,
             eventLog: eventLog,
         )

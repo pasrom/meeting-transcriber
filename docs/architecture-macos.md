@@ -520,6 +520,8 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/AudioProcessObject.swift` | One entry of Core Audio's process object list: object, pid, bundle ID |
 | `tools/audiotap/Sources/AppAudioCapture+ProcessTap.swift` | Creates the process tap, once more without the call audio process if macOS refuses it (issue #1148) |
 | `tools/audiotap/Sources/CallAudioProcessLookup.swift` | Finds the processes outside an app that carry its call audio, by bundle ID, at every tap build (issue #1148) |
+| `tools/audiotap/Sources/CallAudioProcessWatch.swift` | Listens for changes of the process list during a recording, for a call audio process that appears late |
+| `tools/audiotap/Sources/AppAudioCapture+CallAudio.swift` | Rebuilds the tap for such a process, and logs a tap's first buffer (issue #1148) |
 | `tools/audiotap/Sources/TappedProcess.swift` | One process the tap was built from, kept so its state can be read again later |
 | `tools/audiotap/Sources/AggregateRunState.swift` | What the aggregate device says about itself and which output device it is bound to (issue #693), since `AudioDeviceStart` returning `noErr` says the object exists, not that IO is running |
 | `tools/audiotap/Sources/DeliveredRateTracker.swift` | Measures the rate the tap is actually delivering, so a device that renegotiates its nominal rate in place (without a default-device change) is still followed (issue #673) |

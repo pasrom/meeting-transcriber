@@ -149,6 +149,8 @@ extension AppAudioCapture {
 
         case .complete:
             logger.info("App audio: tap restarted (rate: \(self.actualSampleRate) Hz)")
+            // What appeared while the restart ran was not acted on.
+            callAudio.check()
 
         case .giveUp:
             // The coordinator also emits this for a rate-zero "success" while
