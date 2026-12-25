@@ -299,7 +299,7 @@ extension TranscriptionSettingsView {
             isOn: $settings.customVocabularyEnabled,
         )
         // The stored choice stays for the engines that read the file.
-        .disabled(!settings.transcriptionEngine.supportsCustomVocabulary)
+        .rowDisabled(!settings.transcriptionEngine.supportsCustomVocabulary)
     }
 
     /// Hidden while the switch is off, since no engine reads the file then.
@@ -314,7 +314,7 @@ extension TranscriptionSettingsView {
         }
         if settings.customVocabularyEnabled {
             customVocabularyRow
-                .disabled(!settings.transcriptionEngine.supportsCustomVocabulary)
+                .rowDisabled(!settings.transcriptionEngine.supportsCustomVocabulary)
             customVocabularyValidation
         }
     }

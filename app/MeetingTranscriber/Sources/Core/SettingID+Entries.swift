@@ -46,26 +46,14 @@ package extension SettingID {
 
         case .noMicrophone: .init(A11yID.noMicToggle, "No Microphone (app audio only)", .microphone)
 
-        case .microphone: .init(A11yID.microphonePicker, "Microphone", .microphone, needs: [.microphone])
+        case .microphone: .init(A11yID.microphonePicker, "Microphone", .microphone)
 
-        case .startRecordingsMicMuted:
-            .init(
-                A11yID.startRecordingsMicMutedToggle, "Start Recordings with Mic Muted", .microphone,
-                needs: [.microphone],
-            )
+        case .startRecordingsMicMuted: .init(A11yID.startRecordingsMicMutedToggle, "Start Recordings with Mic Muted", .microphone)
 
-        case .micMuteHotkey:
-            .init(
-                A11yID.micMuteHotkeyButton, "Mute Mic Shortcut", .microphone,
-                needs: [.microphone],
-                parts: [A11yID.micMuteHotkeyClearButton],
-            )
+        case .micMuteHotkey: .init(A11yID.micMuteHotkeyButton, "Mute Mic Shortcut", .microphone, parts: [A11yID.micMuteHotkeyClearButton])
 
         case .boostQuietBuiltInMic:
-            .init(
-                A11yID.boostQuietBuiltInMicToggle, "Boost the built-in microphone when another app uses voice processing", .microphone,
-                needs: [.microphone],
-            )
+            .init(A11yID.boostQuietBuiltInMicToggle, "Boost the built-in microphone when another app uses voice processing", .microphone)
 
         case .voiceActivityDetection: .init(A11yID.vadToggle, "Voice Activity Detection (VAD)", .voiceActivityDetection)
 
@@ -73,11 +61,11 @@ package extension SettingID {
 
         case .echoRemoval: .init(A11yID.echoRemovalPicker, "Remove echoed remote speech from", .echo)
 
-        case .silentChannelIndicator: .init(A11yID.silentChannelIndicatorToggle, "Detect Silent Capture Channel", .perChannelIndicator)
+        case .silentChannelIndicator: .init(A11yID.silentChannelIndicatorToggle, "Detect Silent Capture Channel", .silentCapture)
 
-        case .silentTrackWatchdog: .init(A11yID.silentTrackWatchdogToggle, "Rebuild a Silent App-Audio Capture", .perChannelIndicator)
+        case .silentTrackWatchdog: .init(A11yID.silentTrackWatchdogToggle, "Rebuild a Silent App-Audio Capture", .silentCapture)
 
-        case .silenceWarningDelay: .init(A11yID.silenceWarningDelaySlider, "Warn after", .perChannelIndicator)
+        case .silenceWarningDelay: .init(A11yID.silenceWarningDelaySlider, "Warn after", .silentCapture)
 
         case .transcriptionEngine: .init(A11yID.transcriptionEnginePicker, "Engine", .transcription, parts: [A11yID.loadModelButton])
 

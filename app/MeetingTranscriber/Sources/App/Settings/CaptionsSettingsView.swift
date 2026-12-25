@@ -88,7 +88,7 @@ struct CaptionsSettingsView: View {
             }
         }
         .pickerStyle(.segmented)
-        .disabled(!settings.liveCaptionsOverlayEnabled)
+        .rowDisabled(!settings.liveCaptionsOverlayEnabled)
     }
 
     /// The backend live captions would use if enabled, from the one routing rule.

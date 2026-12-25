@@ -13,33 +13,36 @@ struct AudioSettingsView: View {
             Section(.microphone) {
                 SettingToggle(.noMicrophone, isOn: $settings.noMic)
 
-                if !settings.noMic {
-                    SettingPicker(.microphone, selection: $settings.micDeviceUID) {
-                        Text("System Default").tag("")
-                        ForEach(audioDevices, id: \.id) { device in
-                            Text(device.name).tag(device.id)
-                        }
-                    }
-                    .onAppear { refreshAudioDevices() }
-
-                    SettingToggle(.startRecordingsMicMuted, isOn: $settings.startRecordingsMicMuted)
-                        .help("Your voice stays out of app recordings until you unmute. Microphone-only recordings always start unmuted.")
-
-                    MicMuteHotkeyRow(hotkey: $settings.micMuteHotkey)
-
-                    HelpfulToggle(
-                        .boostQuietBuiltInMic,
-                        help: SettingsHelp.boostQuietBuiltInMic,
-                        isOn: $settings.boostQuietBuiltInMic,
-                    )
-                }
+                microphoneRows
+                    .rowDisabled(settings.noMic)
             }
 
             EchoSection(settings: settings)
 
-            PerChannelIndicatorSection(settings: settings)
+            SilentCaptureSection(settings: settings)
         }
         .formStyle(.grouped)
+    }
+
+    @ViewBuilder private var microphoneRows: some View {
+        SettingPicker(.microphone, selection: $settings.micDeviceUID) {
+            Text("System Default").tag("")
+            ForEach(audioDevices, id: \.id) { device in
+                Text(device.name).tag(device.id)
+            }
+        }
+        .onAppear { refreshAudioDevices() }
+
+        SettingToggle(.startRecordingsMicMuted, isOn: $settings.startRecordingsMicMuted)
+            .help("Your voice stays out of app recordings until you unmute. Microphone-only recordings always start unmuted.")
+
+        MicMuteHotkeyRow(hotkey: $settings.micMuteHotkey)
+
+        HelpfulToggle(
+            .boostQuietBuiltInMic,
+            help: SettingsHelp.boostQuietBuiltInMic,
+            isOn: $settings.boostQuietBuiltInMic,
+        )
     }
 
     private func refreshAudioDevices() {
@@ -76,32 +79,25 @@ private struct EchoSection: View {
     }
 }
 
-private struct PerChannelIndicatorSection: View {
+/// What the app does about a channel that delivers nothing.
+private struct SilentCaptureSection: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
-        Section(.perChannelIndicator) {
+        Section(.silentCapture) {
             HelpfulToggle(
                 .silentChannelIndicator,
                 help: SettingsHelp.silentCaptureChannel,
                 isOn: $settings.perChannelIndicatorEnabled,
             )
 
-            // Next to the indicator because it acts on the same failure the
-            // indicator shows: an app channel delivering only zeros.
-            HelpfulToggle(
-                .silentTrackWatchdog,
-                help: SettingsHelp.silentTrackWatchdog,
-                isOn: $settings.silentTrackWatchdogEnabled,
-            )
-
-            // Shown whether or not the toggle above is on. The toggle decides
+            // Usable whether or not the toggle above is on. The toggle decides
             // whether the menu bar turns red; this number decides how long a
             // channel must be failing before you are told about it, and that
-            // reporting happens either way. Hiding it with the toggle left a
-            // setting that still applied and could no longer be seen or changed.
+            // reporting happens either way. Tying it to the toggle left a
+            // setting that still applied and could no longer be changed.
             HStack {
-                Text("\(SettingID.silenceWarningDelay.name):")
+                Text(.silenceWarningDelay)
                 HelpBadge(text: SettingsHelp.asymmetricSilenceWarning)
                 Slider(
                     value: $settings.asymmetricSilenceWarningSeconds,
@@ -113,6 +109,12 @@ private struct PerChannelIndicatorSection: View {
                     .monospacedDigit()
                     .frame(width: 40)
             }
+
+            HelpfulToggle(
+                .silentTrackWatchdog,
+                help: SettingsHelp.silentTrackWatchdog,
+                isOn: $settings.silentTrackWatchdogEnabled,
+            )
         }
     }
 }

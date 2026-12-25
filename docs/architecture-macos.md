@@ -184,7 +184,7 @@ belongs lower, or the part that needs it belongs higher.
 | `SettingsView.swift` | Settings window — `NavigationSplitView` shell (sidebar of tabs) hosting eleven topic-grouped sub-views in `Sources/App/Settings/` |
 | `Settings/GeneralSettingsView.swift` | Startup (Launch at login, Start watching when the app opens = `AppSettings.autoWatch`) · Mode (Record-only) · Output Folder (`OutputFolderSection`) |
 | `Settings/MeetingsSettingsView.swift` | Apps to Watch (Teams/Zoom/Webex/Browser/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord) · Detection (Poll Interval, Grace Period) |
-| `Settings/AudioSettingsView.swift` | Microphone (device, start muted, mute mic shortcut) · Echo · Per-Channel Indicator |
+| `Settings/AudioSettingsView.swift` | Microphone (device, start muted, mute mic shortcut, boost) · Echo · Silent Capture |
 | `Settings/LiveTranscriptFileSettings.swift` | Captions settings rows for the live transcript file: the toggle, its hover help and the folder button |
 | `Settings/MicMuteHotkeyRow.swift` | Settings row that captures the shortcut toggling mic mute during a recording |
 | `Settings/TranscriptionSettingsView.swift` | ASR engine picker · engine-specific options · model status · Vocabulary section |
@@ -217,6 +217,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/SettingToggle.swift` | `SettingToggle`, `SettingPicker`, `SettingButton` and `Text(.x)`: Settings controls that take name and identifier from the catalog |
 | `Settings/SettingsSectionHeader.swift` | A Settings section's title with its optional "?" badge, and the `Section(.x)` initializer every pane uses |
 | `Settings/HelpBadge.swift` / `Settings/SettingsHelp.swift` | Reusable "?" help-popover badge + its shared copy, used across Settings sections |
+| `Settings/View+RowDisabled.swift` | `rowDisabled(_:)`: disables a settings row and dims it with its label |
 | `Settings/RecordOnlyHint.swift` | Row at the top of every pane that says what record-only mode leaves out there, with a button to General; it disables nothing |
 | `Settings/DraftTextField.swift` | Text field that commits its value on Return or focus loss rather than every keystroke, for settings an observer syncs immediately (custom WhisperKit model fields, API keys) |
 | `Settings/ProtocolAPIKeyDrafts.swift` | Draft state for the meeting-notes API key fields, kept out of the Keychain until a `DraftTextField` commits |
@@ -745,7 +746,7 @@ When one capture channel goes silent while the other is still carrying audio for
 
 The flags driving this overlay (`AppState.micSilentActive` / `AppState.appSilentActive`) are flipped by a ~10 Hz polling task that reads `WatchLoop.activeRecorder?.{mic,app}LevelDBFS` and feeds the values into a pure `ChannelHealthMonitor` state machine. The monitor uses two dBFS thresholds — `silenceThresholdDBFS` (-60) and `speechThresholdDBFS` (-50) — with hysteresis: an episode only starts when one channel is below silence *and* the other is above speech, and only resolves when the supposedly-silent side crosses back above the speech threshold. Transient dips into the dead zone between the thresholds (natural pauses between syllables) keep the debounce timer running rather than resetting it.
 
-**Settings → Audio → Per-Channel Indicator** turns the tint on or off (default on); the **Warn after** slider (30–300 s, default 90 s) sets the window. The toggle governs the tint alone: notifications are posted whether or not it is on, because a user who finds the red icon distracting is not asking to be left uninformed about a dead capture channel. The per-channel notification comes from `ChannelFaultMonitor`, which asks whether that channel has stopped delivering (no buffers, or buffers of digital zeroes) rather than whether it is quiet. On the app channel it also reports a floor below one 16-bit step (`AppNoiseFloorSensor`, issue #699): buffers that carry energy, so they never read as digital silence, but for two minutes at least 90% of them sit below 2^-15 RMS, which a tap of a silent meeting app never delivers. A write of either track that fails, on a full disk for example, is reported at once, with one notification per recording for both. The symmetric `Recording Appears Silent` still comes from `SilentRecordingMonitor` and its dBFS thresholds, so it remains level-based and can fire on a call in which nobody is speaking; moving it onto the ages needs the gap between the two monitors closed first.
+**Settings → Audio → Silent Capture → Detect Silent Capture Channel** turns the tint on or off (default on); the **Warn after** slider (30–300 s, default 90 s) sets the window. The toggle governs the tint alone: notifications are posted whether or not it is on, because a user who finds the red icon distracting is not asking to be left uninformed about a dead capture channel. The per-channel notification comes from `ChannelFaultMonitor`, which asks whether that channel has stopped delivering (no buffers, or buffers of digital zeroes) rather than whether it is quiet. On the app channel it also reports a floor below one 16-bit step (`AppNoiseFloorSensor`, issue #699): buffers that carry energy, so they never read as digital silence, but for two minutes at least 90% of them sit below 2^-15 RMS, which a tap of a silent meeting app never delivers. A write of either track that fails, on a full disk for example, is reported at once, with one notification per recording for both. The symmetric `Recording Appears Silent` still comes from `SilentRecordingMonitor` and its dBFS thresholds, so it remains level-based and can fire on a call in which nobody is speaking; moving it onto the ages needs the gap between the two monitors closed first.
 
 **Precedence ordering** (highest wins, composes over the others underneath):
 
@@ -1145,7 +1146,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 |---|---|---|---|
 | **General** | Startup · Mode · Output Folder · Permissions | `settings`, `loginItem?` | `permissions` |
 | **Meetings** | Apps to Watch · Detection | `settings` | `addAppRefusals` |
-| **Audio** | Microphone (device, start muted, mute mic shortcut) · Echo · Per-Channel Indicator | `settings` | `audioDevices` |
+| **Audio** | Microphone (device, start muted, mute mic shortcut, boost) · Echo · Silent Capture | `settings` | `audioDevices` |
 | **Transcription** | Engine + per-engine options + status · Vocabulary · VAD · Model Storage (idle-model retention, leftover WhisperKit models in `Documents`) | `settings`, three engines | — |
 | **Speakers** | Diarization · Speaker Identity · Known Voices · Experimental: Diarization Tuning | `settings`, `enrollmentDiarizerFactory` | `knownVoicesSheet` |
 | **Recordings** | Recording Storage (FLAC toggle, Keep combined recording, Export Combined Recording) · Recording Retention · Older Recordings (Compress Existing Recordings) | `settings` | combined-recording export and compaction state are handed in |
@@ -1156,7 +1157,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 
 **Conditional rendering rules:**
 - `EchoRemoval` is the one echo choice (Off, Transcript, Microphone Audio) over the stored `echoCancellationEnabled` and `echoDedupEnabled`; see `docs/architecture/echo.md`
-- `noMic` hides the mic-device picker (Audio) and the Speaker Identity section (Speakers)
+- `noMic` disables the microphone rows (Audio) and hides the Speaker Identity section (Speakers)
 - `diarize` hides the diarizer-mode picker and the Minimum and Maximum Speakers menus; a mode other than Offline hides the two menus too (the stored range is kept)
 - `vadEnabled` hides the VAD threshold slider
 - `transcriptionEngine` switches between the WhisperKit / Parakeet / Cohere option panels

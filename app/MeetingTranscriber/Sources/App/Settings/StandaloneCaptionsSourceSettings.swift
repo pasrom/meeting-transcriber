@@ -20,7 +20,7 @@ struct StandaloneCaptionsSourceSettings: View {
             }
         }
         SettingToggle(.standaloneCaptionsMicrophone, isOn: $settings.standaloneCaptionsIncludeMic)
-            .disabled(settings.noMic)
+            .rowDisabled(settings.noMic)
             .help(settings.noMic ? "Off while \(SettingID.noMicrophone.tab.label) uses No Microphone" : Self.micHelp)
         CaptionsSettingsView.footnote(Self.note)
     }

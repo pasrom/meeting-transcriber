@@ -23,7 +23,7 @@ struct CaptionStyleSettings: View {
             SettingToggle(.captionEngine, isOn: $settings.liveCaptionsShowsEngine)
                 .help("The model name shown above the captions, such as Parakeet EOU · EN.")
         }
-        .disabled(!settings.liveCaptionsOverlayEnabled)
+        .rowDisabled(!settings.liveCaptionsOverlayEnabled)
         // A hidden bar has nothing to preview.
         if settings.liveCaptionsOverlayEnabled {
             CaptionStylePreview(size: settings.liveCaptionsSize, style: settings.liveCaptionsStyle)
