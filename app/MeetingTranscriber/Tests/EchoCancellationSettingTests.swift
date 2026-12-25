@@ -2,11 +2,10 @@
 @testable import MeetingTranscriber
 @testable import Pipeline
 @testable import SpeechProcessing
-import ViewInspector
 import XCTest
 
-/// The switch behind echo cancellation, and the one interaction it has with
-/// the transcript dedup sitting under it.
+/// The stored switch behind echo cancellation; the control is in
+/// `EchoRemovalSettingTests`.
 @MainActor
 final class EchoCancellationSettingTests: XCTestCase {
     private func freshSettings() -> AppSettings {
@@ -36,36 +35,6 @@ final class EchoCancellationSettingTests: XCTestCase {
             AppSettings(defaults: defaults).echoCancellationEnabled,
             "the choice has to survive a relaunch",
         )
-    }
-
-    func testToggleWritesBackToSettings() throws {
-        let settings = freshSettings()
-        let before = settings.echoCancellationEnabled
-        let view = AudioSettingsView(settings: settings)
-        let toggle = try view.inspect()
-            .find(viewWithAccessibilityIdentifier: A11yID.echoCancellationToggle)
-        try toggle.find(ViewType.Toggle.self).tap()
-        XCTAssertEqual(settings.echoCancellationEnabled, !before)
-    }
-
-    /// The two remedies do not compose, and cancellation wins. The dedup row
-    /// therefore has to look unavailable rather than look like a choice: an
-    /// enabled switch that is on and does nothing is the failure this project
-    /// has already shipped once.
-    func testTheDedupRowIsDisabledWhileCancellationIsOn() throws {
-        let settings = freshSettings()
-        settings.echoCancellationEnabled = true
-        let view = AudioSettingsView(settings: settings)
-        let dedup = try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.echoDedupToggle)
-        XCTAssertTrue(dedup.isDisabled())
-    }
-
-    func testTheDedupRowIsAvailableWhenCancellationIsOff() throws {
-        let settings = freshSettings()
-        settings.echoCancellationEnabled = false
-        let view = AudioSettingsView(settings: settings)
-        let dedup = try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.echoDedupToggle)
-        XCTAssertFalse(dedup.isDisabled())
     }
 
     /// The queue is built once, when watching starts. Copied at construction,

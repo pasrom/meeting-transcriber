@@ -81,7 +81,7 @@ final class HelpBadgeTests: XCTestCase {
     /// Mirror of the badge rule for the row that hosts it. The row carried its
     /// own `.help`, so hovering the badge raised the row tooltip as well.
     func testHelpfulToggleRowCarriesNoTooltipOfItsOwn() throws {
-        let row = try HelpfulToggle(.echoDedup, help: "h", isOn: .constant(false)).inspect()
+        let row = try HelpfulToggle(.boostQuietBuiltInMic, help: "h", isOn: .constant(false)).inspect()
         // Anchor first. `XCTAssertThrowsError(row.hStack().help())` alone is
         // vacuum-safe in the wrong direction: if the row ever stops being an
         // HStack, `hStack()` throws and the assertion passes without a tooltip
@@ -150,8 +150,8 @@ final class HelpBadgeTests: XCTestCase {
     /// The badge must be a sibling of the toggle (own hit target, separately
     /// focusable), so both a HelpBadge and the Toggle live in the same row.
     func testHelpfulToggleRendersLabelBadgeAndToggle() throws {
-        let body = try HelpfulToggle(.echoDedup, help: "the help text", isOn: .constant(false)).inspect()
-        XCTAssertNoThrow(try body.find(text: SettingID.echoDedup.name))
+        let body = try HelpfulToggle(.boostQuietBuiltInMic, help: "the help text", isOn: .constant(false)).inspect()
+        XCTAssertNoThrow(try body.find(text: SettingID.boostQuietBuiltInMic.name))
         XCTAssertNoThrow(try body.find(ViewType.Toggle.self))
         // The help param must reach the badge, not just render some badge.
         XCTAssertEqual(
@@ -168,7 +168,7 @@ final class HelpBadgeTests: XCTestCase {
     /// automated guard for that regression (red if the badge moves into the
     /// Toggle's label, green while it stays a sibling).
     func testHelpfulToggleKeepsBadgeOutsideToggleSubtree() throws {
-        let toggle = try HelpfulToggle(.echoDedup, help: "h", isOn: .constant(false))
+        let toggle = try HelpfulToggle(.boostQuietBuiltInMic, help: "h", isOn: .constant(false))
             .inspect().find(ViewType.Toggle.self)
         XCTAssertThrowsError(
             try toggle.find(ViewType.Button.self),
@@ -225,26 +225,21 @@ final class HelpBadgeTests: XCTestCase {
         XCTAssertFalse(SettingsHelp.vad.isEmpty)
         XCTAssertFalse(SettingsHelp.silentCaptureChannel.isEmpty)
         XCTAssertFalse(SettingsHelp.asymmetricSilenceWarning.isEmpty)
-        XCTAssertFalse(SettingsHelp.echoDedup.isEmpty)
-        XCTAssertFalse(SettingsHelp.echoCancellation.isEmpty)
+        XCTAssertFalse(SettingsHelp.echoRemoval.isEmpty)
         XCTAssertFalse(SettingsHelp.silentTrackWatchdog.isEmpty)
         XCTAssertFalse(SettingsHelp.boostQuietBuiltInMic.isEmpty)
     }
 
     // MARK: - Adoption in AudioSettingsView (issue #505)
 
-    /// Built-in mic boost toggle + echo-cancellation toggle +
-    /// echo-dedup toggle + Detect Silent Capture Channel toggle +
-    /// silent-capture rebuild toggle + Warn-after row each carry a clickable
-    /// info badge. All six rows are visible with defaults
-    /// (the boost row is shown while a microphone is recorded, which is the
-    /// default; perChannelIndicatorEnabled defaults to true → warn-after row shown;
-    /// the dedup row is disabled while cancellation is on, and cancellation
-    /// defaults to off, so both echo rows are enabled here).
+    /// The echo choice, the built-in mic boost, Detect Silent Capture Channel,
+    /// the silent-capture rebuild and the Warn-after row each carry a clickable
+    /// info badge. All five rows are visible with defaults: the boost row is
+    /// shown while a microphone is recorded, which is the default.
     func testAudioTabShowsHelpBadgesForNamedOptions() throws {
         let settings = AppSettings(defaults: defaults)
         settings.perChannelIndicatorEnabled = true
-        XCTAssertEqual(try infoBadgeCount(in: AudioSettingsView(settings: settings)), 6)
+        XCTAssertEqual(try infoBadgeCount(in: AudioSettingsView(settings: settings)), 5)
     }
 
     /// The warn-after row stays whatever the per-channel toggle says.
@@ -276,6 +271,7 @@ final class HelpBadgeTests: XCTestCase {
         settings.perChannelIndicatorEnabled = true
         let body = try AudioSettingsView(settings: settings).inspect()
         let texts = body.findAll(HelpBadge.self).compactMap { try? $0.actualView().text }
+        XCTAssertTrue(texts.contains(SettingsHelp.echoRemoval))
         XCTAssertTrue(texts.contains(SettingsHelp.silentCaptureChannel))
         XCTAssertTrue(texts.contains(SettingsHelp.asymmetricSilenceWarning))
         XCTAssertTrue(texts.contains(SettingsHelp.silentTrackWatchdog))

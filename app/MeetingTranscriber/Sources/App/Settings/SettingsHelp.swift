@@ -16,34 +16,22 @@ enum SettingsHelp {
         lifted with it. An external microphone avoids the problem.
         """
 
-    static let echoCancellation =
-        """
-        Removes the remote voices from the microphone audio with an on-device \
-        model. Because it works on the audio rather than on the text, the \
-        cleaned track is also what speaker detection sees.
-
-        After a meeting, it only runs on recordings already reported as \
-        affected, and replaces the transcript option below wherever both are \
-        on. With live captions on, it also cleans the microphone captions for \
-        the whole meeting, which takes extra processor time even when you use \
-        headphones and there is no echo to remove.
-
-        The saved recording is not changed: what is kept on disk stays the \
-        audio your devices captured.
-        """
-
-    static let echoDedup =
+    static let echoRemoval =
         """
         When a meeting is held on loudspeakers, the microphone picks the remote \
-        voices up as well and they are transcribed twice. With this on, the \
-        second copy is left out of the transcript.
+        voices up as well and they are transcribed twice. The saved recording \
+        is never changed, and after a meeting only recordings already reported \
+        as affected are treated.
 
-        Only applies to recordings already reported as affected, and only the \
-        written transcript is shortened: nothing is removed from the recording.
+        Transcript leaves the second copy out of the text. It is not exact: a \
+        quiet remark you make while the far end is talking can be taken for \
+        part of the echo and left out.
 
-        It is not exact, which is why it is off: a quiet remark you make while \
-        the far end is talking can be taken for part of the echo and left out \
-        of the transcript.
+        Microphone Audio removes the remote voices with an on-device model \
+        before transcription, so speaker detection gets the cleaned track too. \
+        With live captions on, it also cleans the microphone captions for the \
+        whole meeting, which takes extra processor time even when you use \
+        headphones and there is no echo to remove.
         """
 
     static let vad =

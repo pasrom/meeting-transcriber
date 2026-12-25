@@ -45,8 +45,7 @@ package enum SettingID: CaseIterable {
     case startRecordingsMicMuted
     case micMuteHotkey
     case boostQuietBuiltInMic
-    case echoCancellation
-    case echoDedup
+    case echoRemoval
     case silentChannelIndicator
     case silentTrackWatchdog
     case silenceWarningDelay
