@@ -218,7 +218,8 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/AboutSettingsView.swift` | Version · bundle identifier · build date · project link · Updates |
 | `Settings/SettingToggle.swift` | `SettingToggle`, `SettingPicker`, `SettingButton` and `Text(.x)`: Settings controls that take name and identifier from the catalog |
 | `Settings/SettingsFoldRows.swift` | The one group of rare settings (`SettingsFold`): the row that opens it and says what was changed in it, and its rows while it is open |
-| `Settings/SettingsNavigator.swift` | Which groups are open, for the session; held by the app and put into the environment by `SettingsView` |
+| `Settings/SettingsNavigator.swift` | Which groups are open, for the session, and `reveal`, which leads to a setting: its pane, its group opened, its row in view and lit up; held by the app and put into the environment by `SettingsView` |
+| `Settings/SettingRowMark.swift` | The mark behind every setting's row that lights up and scrolls to it when it is revealed; a row built by hand takes it with `.settingRow(.x)` |
 | `Settings/PaneScrolling.swift` | Scrolls a pane to a row through AppKit, since `ScrollViewReader` leaves a grouped form where it is |
 | `Settings/SettingsSectionHeader.swift` | A Settings section's title with its optional "?" badge, and the `Section(.x)` initializer every pane uses |
 | `Settings/HelpBadge.swift` / `Settings/SettingsHelp.swift` | Reusable "?" help-popover badge + its shared copy, used across Settings sections |

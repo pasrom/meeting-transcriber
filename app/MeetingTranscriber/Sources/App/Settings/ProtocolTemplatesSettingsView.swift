@@ -470,6 +470,7 @@ struct ProtocolTemplatesSettingsView: View {
                     Label(SettingID.newTemplate.name, systemImage: "plus")
                 }
                 .accessibilityIdentifier(A11yID.protocolTemplateNewButton)
+                .settingRow(.newTemplate)
                 .sheet(isPresented: $model.isNewTemplateShown) {
                     NewProtocolTemplateSheet(model: model)
                 }

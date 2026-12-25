@@ -15,6 +15,12 @@ enum PaneScrolling {
         }
     }
 
+    /// To the middle of the pane, as far as the page reaches.
+    static func centre(_ row: NSView, animated: Bool) {
+        row.enclosingScrollView?.documentView?.layoutSubtreeIfNeeded()
+        scroll(row, to: row.bounds, animated: animated) { rect, visible in rect.midY - visible.height / 2 }
+    }
+
     /// The new top is worked out as if y grew downwards, which AppKit leaves to
     /// the view.
     private static func scroll(

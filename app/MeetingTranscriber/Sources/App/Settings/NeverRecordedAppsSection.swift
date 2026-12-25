@@ -83,6 +83,7 @@ struct NeverRecordedAppsSection: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                .settingRow(.consentDeniedApps)
                 ForEach(Array(settings.consentDeniedApps.enumerated()), id: \.element) { index, entry in
                     let app = lookup.app(for: entry)
                     HStack {

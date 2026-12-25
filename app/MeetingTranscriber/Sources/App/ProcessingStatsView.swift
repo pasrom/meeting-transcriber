@@ -77,6 +77,7 @@ struct ProcessingStatsView: View {
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier(SettingID.processingStats.id)
+        .settingRow(.processingStats)
     }
 
     private func statRow(_ config: StageConfig, _ agg: StageTimingStats.StageAggregate) -> some View {

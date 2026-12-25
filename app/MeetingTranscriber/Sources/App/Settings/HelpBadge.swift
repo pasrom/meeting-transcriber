@@ -101,5 +101,6 @@ struct HelpfulToggle: View {
                 // well, which comes first.
                 .accessibilityIdentifier(setting.id)
         }
+        .settingRow(setting)
     }
 }

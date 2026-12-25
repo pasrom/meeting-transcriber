@@ -24,6 +24,7 @@ struct VoiceActivityDetectionSection: View {
                             .monospacedDigit()
                             .frame(width: 35)
                     }
+                    .settingRow(.voiceActivityThreshold)
                 }
             }
         }

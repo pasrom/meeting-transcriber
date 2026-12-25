@@ -35,6 +35,7 @@ struct MicMuteHotkeyRow: View {
                     }
                 }
             }
+            .settingRow(.micMuteHotkey)
             if let conflict {
                 Label(conflict, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)

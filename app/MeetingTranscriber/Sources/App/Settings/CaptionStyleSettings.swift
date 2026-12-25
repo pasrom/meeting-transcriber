@@ -35,6 +35,7 @@ struct CaptionStyleSettings: View {
             Text(.captionOpacity)
         }
         .accessibilityIdentifier(A11yID.liveCaptionsOpacitySlider)
+        .settingRow(.captionOpacity)
         SettingToggle(.captionSpeakerNames, isOn: $settings.liveCaptionsShowsSpeakerNames)
         SettingToggle(.captionEngine, isOn: $settings.liveCaptionsShowsEngine)
             .help("The model name shown above the captions, such as Parakeet EOU · EN.")

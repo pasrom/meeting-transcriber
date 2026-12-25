@@ -68,6 +68,7 @@ struct MeetingsSettingsView: View {
                             .accessibilityIdentifier(A11yID.pollIntervalStepper)
                         Text("seconds").foregroundStyle(.secondary)
                     }
+                    .settingRow(.pollInterval)
 
                     HStack {
                         Text(.gracePeriod)
@@ -81,6 +82,7 @@ struct MeetingsSettingsView: View {
                             .accessibilityIdentifier(A11yID.gracePeriodStepper)
                         Text("seconds").foregroundStyle(.secondary)
                     }
+                    .settingRow(.gracePeriod)
                 }
             }
         }

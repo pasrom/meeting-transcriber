@@ -18,6 +18,7 @@ struct OutputFolderSection: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+            .settingRow(.outputFolder)
 
             HStack {
                 Button("Choose\u{2026}") {

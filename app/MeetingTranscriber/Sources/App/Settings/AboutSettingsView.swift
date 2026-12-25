@@ -103,6 +103,7 @@ struct AboutSettingsView: View {
         }
         .disabled(updateChecker.isChecking)
         .accessibilityIdentifier(A11yID.checkNowButton)
+        .settingRow(.checkNow)
     }
 
     /// A Homebrew install gets the brew command instead of the DMG, so the

@@ -228,6 +228,21 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(CaptionsSettingsView.followsTranscriptionNote, "Captions use the engine and language set in Transcription.")
     }
 
+    /// The search leads to a setting by the mark behind its row.
+    func testEveryShownSettingHasOneMark() async throws {
+        for situation in try await SettingsCatalogSituation.all(self) {
+            for pane in try situation.panes {
+                let marks = try pane.root.findAll(SettingRowMark.self).map { try $0.actualView().setting }
+                let shown = Set(pane.identifiers)
+                XCTAssertEqual(
+                    marks.map(String.init(describing:)).sorted(),
+                    SettingID.allCases.filter { shown.contains($0.id) }.map(String.init(describing:)).sorted(),
+                    "\(situation.name): \(pane.tab)",
+                )
+            }
+        }
+    }
+
     /// With every group closed, as somebody finds the window, exactly the rows
     /// of the groups are out of sight, and each group has its row there.
     func testAClosedGroupHidesExactlyItsSettings() async throws {
