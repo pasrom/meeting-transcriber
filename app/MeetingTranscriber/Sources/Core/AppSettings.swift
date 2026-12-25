@@ -1230,12 +1230,6 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         autoOpenSpeakerNaming = defaults.bool(forKey: "autoOpenSpeakerNaming", default: true)
         speakerRange = Self.loadSpeakerRange(from: defaults)
 
-        Self.migrateOldTuningDefault(
-            1.0, forKey: Self.minSegmentDurationKey, marker: "diarizerMinSegmentDurationDefaultMigrated", in: defaults,
-        )
-        Self.migrateOldTuningDefault(
-            0.07, forKey: Self.warmStartFaKey, marker: "diarizerWarmStartFaDefaultMigrated", in: defaults,
-        )
         let t = Self.loadDiarizerTuning(from: defaults)
         (clusterThreshold, warmStartFa, warmStartFb, minSegmentDurationSeconds, excludeOverlap) =
             (t.clusterThreshold, t.warmStartFa, t.warmStartFb, t.minSegmentDuration, t.excludeOverlap)
@@ -1360,32 +1354,41 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         let excludeOverlap: Bool
     }
 
-    /// Moves a stored old default of a tuning knob to the current one. Loading
-    /// never stores a default, but Reset to defaults did, which looks the same
-    /// as a user picking that value. Once per installation a stored
+    /// Loads a tuning knob whose default has changed. Loading never stores a
+    /// default, but Reset to defaults did, which looks the same as a user
+    /// picking that value. Once per installation a stored
     /// `oldDefault` is taken for the default and removed, so the user reads the
     /// current one; any other value is kept. The marker keeps the same value
     /// picked after this from being removed on the next launch.
-    private static func migrateOldTuningDefault(
-        _ oldDefault: Double, forKey key: String, marker: String, in defaults: UserDefaults,
-    ) {
-        guard !defaults.bool(forKey: marker) else { return }
-        if defaults.object(forKey: key) as? Double == oldDefault {
-            defaults.removeObject(forKey: key)
-        }
+    ///
+    /// Reads the key once and never after the removal: a `UserDefaults` read
+    /// right after a write can still return the value from before it.
+    private static func loadTuningValue(
+        forKey key: String, default current: Double, movedFrom oldDefault: Double,
+        marker: String, in defaults: UserDefaults,
+    ) -> Double {
+        let stored = defaults.object(forKey: key) as? Double
+        guard !defaults.bool(forKey: marker) else { return stored ?? current }
         defaults.set(true, forKey: marker)
+        guard stored == oldDefault else { return stored ?? current }
+        defaults.removeObject(forKey: key)
+        return current
     }
 
     private static func loadDiarizerTuning(from defaults: UserDefaults) -> LoadedDiarizerTuning {
         LoadedDiarizerTuning(
             clusterThreshold: defaults.object(forKey: "diarizerClusterThreshold") as? Double
                 ?? DiarizerTuningDefaults.clusterThreshold,
-            warmStartFa: defaults.object(forKey: warmStartFaKey) as? Double
-                ?? DiarizerTuningDefaults.warmStartFa,
+            warmStartFa: loadTuningValue(
+                forKey: warmStartFaKey, default: DiarizerTuningDefaults.warmStartFa, movedFrom: 0.07,
+                marker: "diarizerWarmStartFaDefaultMigrated", in: defaults,
+            ),
             warmStartFb: defaults.object(forKey: "diarizerWarmStartFb") as? Double
                 ?? DiarizerTuningDefaults.warmStartFb,
-            minSegmentDuration: defaults.object(forKey: minSegmentDurationKey) as? Double
-                ?? DiarizerTuningDefaults.minSegmentDurationSeconds,
+            minSegmentDuration: loadTuningValue(
+                forKey: minSegmentDurationKey, default: DiarizerTuningDefaults.minSegmentDurationSeconds, movedFrom: 1.0,
+                marker: "diarizerMinSegmentDurationDefaultMigrated", in: defaults,
+            ),
             excludeOverlap: defaults.bool(forKey: "diarizerExcludeOverlap", default: DiarizerTuningDefaults.excludeOverlap),
         )
     }

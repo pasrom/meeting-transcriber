@@ -8,6 +8,10 @@ import XCTest
 /// 1.0 s to 0 s, `warmStartFa` from 0.07 to 0.1. These pin that both default
 /// sources agree, that loading never stores a value, and how a value stored
 /// before is treated.
+///
+/// The two tests of a moved value use `StaleAfterRemovalDefaults`: a real suite
+/// can still return a removed value right after the removal (seen on a hosted
+/// CI runner), so the test would depend on when `UserDefaults` catches up.
 final class AppSettingsTuningMigrationTests: XCTestCase {
     /// The pipeline logs "defaults" only when the tuning built from fresh
     /// settings equals `OfflineDiarizerTuning.defaults`; the two default
@@ -39,13 +43,13 @@ final class AppSettingsTuningMigrationTests: XCTestCase {
     /// stored it, which cannot be told apart from a user picking 1.0, so a
     /// stored 1.0 is taken for the old default once and removed.
     func testStoredOldMinSegmentDefaultMovesToTheNewDefault() {
-        withScratchSuite { suite in
+        withScratchSuite(StaleAfterRemovalDefaults.open) { suite in
             suite.set(1.0, forKey: "diarizerMinSegmentDuration")
 
             let migrated = AppSettings(defaults: suite)
 
             XCTAssertEqual(migrated.minSegmentDurationSeconds, 0.0)
-            XCTAssertNil(suite.object(forKey: "diarizerMinSegmentDuration"))
+            XCTAssertEqual(suite.removedKeys, ["diarizerMinSegmentDuration"])
             XCTAssertTrue(migrated.diarizerTuningIsAllDefaults)
         }
     }
@@ -60,6 +64,7 @@ final class AppSettingsTuningMigrationTests: XCTestCase {
                 if let value { suite.set(value, forKey: "diarizerMinSegmentDuration") }
                 let first = AppSettings(defaults: suite)
                 first.minSegmentDurationSeconds = 1.0
+                waitUntilReadable(1.0, forKey: "diarizerMinSegmentDuration", in: suite)
 
                 let relaunched = AppSettings(defaults: suite)
 
@@ -83,13 +88,13 @@ final class AppSettingsTuningMigrationTests: XCTestCase {
     // MARK: - warmStartFa, 0.07 until it moved to 0.1
 
     func testStoredOldWarmStartFaDefaultMovesToTheNewDefault() {
-        withScratchSuite { suite in
+        withScratchSuite(StaleAfterRemovalDefaults.open) { suite in
             suite.set(0.07, forKey: "diarizerWarmStartFa")
 
             let migrated = AppSettings(defaults: suite)
 
             XCTAssertEqual(migrated.warmStartFa, 0.1)
-            XCTAssertNil(suite.object(forKey: "diarizerWarmStartFa"))
+            XCTAssertEqual(suite.removedKeys, ["diarizerWarmStartFa"])
             XCTAssertTrue(migrated.diarizerTuningIsAllDefaults)
         }
     }
@@ -110,13 +115,40 @@ final class AppSettingsTuningMigrationTests: XCTestCase {
         }
     }
 
+    /// The key was written before, so a read right now may still return the
+    /// earlier value. A real relaunch comes long after that.
+    private func waitUntilReadable(_ value: Double, forKey key: String, in suite: UserDefaults) {
+        let deadline = Date().addingTimeInterval(5)
+        while suite.object(forKey: key) as? Double != value, Date() < deadline {
+            usleep(10000)
+        }
+    }
+
     private func withScratchSuite(_ body: (UserDefaults) -> Void) {
+        withScratchSuite(DefaultsSuite.open, body)
+    }
+
+    private func withScratchSuite<Suite: UserDefaults>(_ open: (String) -> Suite?, _ body: (Suite) -> Void) {
         let suiteName = "AppSettingsTuningMigrationTests-\(getpid())-\(UUID().uuidString)"
-        guard let suite = DefaultsSuite.open(suiteName) else {
+        guard let suite = open(suiteName) else {
             XCTFail("Could not create suite")
             return
         }
         defer { DefaultsSuite.remove(suiteName) }
         body(suite)
+    }
+}
+
+/// A suite whose reads never see a removal, as a late `UserDefaults` read does
+/// for a moment. It notes what was removed instead.
+private final class StaleAfterRemovalDefaults: UserDefaults {
+    private(set) var removedKeys: [String] = []
+
+    static func open(_ name: String) -> StaleAfterRemovalDefaults? {
+        StaleAfterRemovalDefaults(suiteName: DefaultsSuite.domain(name))
+    }
+
+    override func removeObject(forKey defaultName: String) {
+        removedKeys.append(defaultName)
     }
 }
