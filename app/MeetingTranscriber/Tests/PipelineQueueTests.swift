@@ -3142,7 +3142,7 @@ final class PipelineQueueTests: XCTestCase {
         XCTAssertTrue(transcript.contains("Bob"), "mic utterance should be labeled Bob — got: \(transcript)")
     }
 
-    /// A user can set the Mic Speaker Name to "Remote" — the same literal used
+    /// A user can set the name of the microphone's speaker to "Remote" — the same literal used
     /// as the reserved app/remote routing tag (`DiarizationProcess.remoteSpeakerLabel`).
     /// Without sanitization, `mergeDualSourceSegments` tags both tracks "Remote"
     /// and `labelSegments`' per-track filters both match every segment, so each
@@ -3176,7 +3176,7 @@ final class PipelineQueueTests: XCTestCase {
         )
     }
 
-    /// The Settings caption advised leaving the Mic Speaker Name empty,
+    /// The Settings caption advised leaving that name empty,
     /// so some users have `micName == ""` stored. The mic-fail fallback keeps
     /// the raw mic label on mic segments, which is where a blank label would
     /// surface as a nameless speaker in the transcript and protocol.

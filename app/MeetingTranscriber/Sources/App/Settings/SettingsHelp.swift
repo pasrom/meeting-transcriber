@@ -66,6 +66,21 @@ enum SettingsHelp {
         a report about a silent app track needs.
         """
 
+    static let diarization =
+        """
+        A call recorded with your microphone has two tracks, the call audio and the microphone. The speakers of each \
+        are told apart separately.
+
+        Sortformer finds up to \(DiarizerMode.sortformer.speakerCap) speakers per track and Nemotron 3 up to \
+        \(DiarizerMode.nemotron.speakerCap). Offline has no such limit when it detects the count itself; switch to it for \
+        meetings with more participants.
+
+        Offline can be given a number of speakers. With both on Any, the count is detected. A minimum or a maximum \
+        steps in when the detected count falls outside it, and a maximum can now and then raise a result that looked in \
+        range up to the maximum. The same value in both forces exactly that many speakers (and over-splits a smaller \
+        meeting).
+        """
+
     static let compressKeptRecordings =
         """
         After a meeting is processed, its recording in the output folder's recordings folder is converted to FLAC: \

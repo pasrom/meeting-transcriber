@@ -183,9 +183,9 @@ package extension SettingID {
 
         case .staleNamingTimeout: .init(A11yID.staleNamingTimeoutPicker, "Keep unnamed meetings for", .speakerNaming, needs: [.diarization])
 
-        case .micName: .init(A11yID.micNameField, "Mic Speaker Name", .speakerIdentity, needs: [.microphone])
+        case .micName: .init(A11yID.micNameField, "Your name", .speakerIdentity, needs: [.microphone])
 
-        case .knownVoices: .init(A11yID.knownVoicesManageButton, "Manage\u{2026}", .knownVoices)
+        case .knownVoices: .init(A11yID.knownVoicesManageButton, "Manage Known Voices\u{2026}", .knownVoices)
 
         case .recognitionStats:
             .init(

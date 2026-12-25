@@ -42,32 +42,14 @@ struct SpeakersSettingsView: View {
             RecordOnlyHint(settings: settings, tab: .speakers)
 
             diarizationSection
-
             speakerNamingSection
-
-            if !settings.noMic {
-                Section(.speakerIdentity) {
-                    HStack {
-                        Text(.micName)
-                        Spacer()
-                        TextField("Me", text: $settings.micName)
-                            .frame(width: 160)
-                            .multilineTextAlignment(.trailing)
-                            .accessibilityIdentifier(A11yID.micNameField)
-                    }
-                    Text("Your name for dual-source mode.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            speakerIdentitySection
 
             Section(.knownVoices) {
                 SettingButton(.knownVoices) {
                     knownVoicesSheet = KnownVoicesSheetItem(matcher: matcherFactory())
                 }
-                Text("Rename, delete, or merge entries in your speaker DB.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                caption("Rename, delete or merge saved voices.")
             }
         }
         .formStyle(.grouped)
@@ -84,30 +66,58 @@ struct SpeakersSettingsView: View {
 
     // MARK: - Diarization Section
 
-    /// Hint under the mode picker. The cap holds per diarized input, not per
-    /// meeting: a dual-source recording diarizes the app track and the
-    /// microphone track separately and merges the results. With "No
-    /// Microphone" set, or for an imported file, there is one input.
-    static func speakerCapHint(for mode: DiarizerMode) -> String {
-        "\(mode.shortLabel) supports up to \(mode.speakerCap) speakers per input. "
-            + "A call recorded with your microphone has two inputs, the call audio and the microphone, each with this limit. "
-            + "Offline mode has no such limit when it detects the count itself; switch to it for meetings with more participants."
+    /// What the picked mode is for, under the picker. A limit holds per track,
+    /// not per meeting: a call recorded with a microphone has two, which are
+    /// diarized separately and merged. An imported file has one.
+    static func purpose(of mode: DiarizerMode) -> String {
+        switch mode {
+        case .offline:
+            "Any number of speakers, or as many as you set below."
+
+        case .sortformer:
+            "Counts the speakers itself, up to \(mode.speakerCap) per track."
+
+        case .nemotron:
+            "Counts the speakers itself, up to \(mode.speakerCap) per track. "
+                + "Downloads about 200 MB before its first use."
+        }
     }
 
     private var diarizationSection: some View {
-        Section(.diarization) {
+        Section(.diarization, help: SettingsHelp.diarization) {
             SettingToggle(.diarization, isOn: $settings.diarize)
             if settings.diarize {
                 diarizationModePicker
-                if settings.diarizerMode != .offline {
-                    Label(Self.speakerCapHint(for: settings.diarizerMode), systemImage: "info.circle")
-                        .foregroundStyle(.secondary)
-                        .font(.caption)
-                }
+                caption(Self.purpose(of: settings.diarizerMode))
                 if settings.diarizerMode == .offline {
                     speakerRangeMenus
                     experimentalTuningDisclosure
                 }
+            }
+        }
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    // MARK: - Speaker Identity Section
+
+    /// Without a microphone track there are no lines to label.
+    @ViewBuilder private var speakerIdentitySection: some View {
+        if !settings.noMic {
+            Section(.speakerIdentity) {
+                HStack {
+                    Text(.micName)
+                    Spacer()
+                    TextField("", text: $settings.micName, prompt: Text(verbatim: "Me"))
+                        .frame(width: 160)
+                        .multilineTextAlignment(.trailing)
+                        .accessibilityIdentifier(A11yID.micNameField)
+                }
+                caption("Labels what your microphone recorded, unless the speakers on it are told apart.")
             }
         }
     }
@@ -153,11 +163,6 @@ struct SpeakersSettingsView: View {
         .pickerStyle(.segmented)
     }
 
-    static let speakerRangeHint =
-        "With both on Any, the count is detected. A minimum or a maximum steps in when the detected count falls outside it, "
-            + "and a maximum can now and then raise a result that looked in range up to the maximum. "
-            + "The same value in both forces exactly that many speakers (and over-splits a smaller meeting)."
-
     /// Offline only: Sortformer and Nemotron 3 count speakers themselves and
     /// ignore the range, so the menus are not shown for them, and the stored
     /// range is left as it is for when Offline is picked again.
@@ -170,9 +175,6 @@ struct SpeakersSettingsView: View {
             title: SettingID.maxSpeakers.name, selection: $settings.speakerRange.maxBound, cap: DiarizerMode.offline.speakerCap,
         )
         .accessibilityIdentifier(A11yID.maxSpeakersPicker)
-        Label(Self.speakerRangeHint, systemImage: "info.circle")
-            .foregroundStyle(.secondary)
-            .font(.caption)
     }
 
     // MARK: - Experimental Tuning

@@ -279,7 +279,7 @@ The panes are grouped: Capture (Meetings, Audio), Transcript (Transcription, Cap
 | **Audio** | Microphone device, per-channel silence indicator, echo removal from the transcript or the microphone audio (off by default), start recordings muted, mute mic shortcut |
 | **Transcription** | ASR engine (WhisperKit / Parakeet / Cohere) and per-engine options (model incl. a custom WhisperKit model, language, custom vocabulary), terminology normalization rules, voice activity detection (VAD), when models leave memory |
 | **Captions** | When live captions show (off, during recordings, or always, which also captions a chosen app while nothing records), what "Always" listens to, the caption overlay and its size, saving captions to a file |
-| **Speakers** | Diarization, whether the naming window opens by itself, how long unnamed meetings wait before they get the automatic names, mic speaker name, known voices |
+| **Speakers** | Diarization, whether the naming window opens by itself, how long unnamed meetings wait before they get the automatic names, your name, known voices |
 | **Recordings** | How recordings are stored (FLAC, combined recording) and how long, a disk space limit, compressing older recordings |
 | **Meeting Notes** | AI provider (Claude CLI / OpenAI-compatible / none), saved OpenAI-compatible connections (each with its own endpoint, model and API key), transcript-retention options, notes language, a notification when meeting notes fail (on by default; the menu then offers Retry Meeting Notes), meeting notes templates (default, create, edit in the app you choose, delete, open the folder) |
 | **Integrations** | Notion export, Local Automation API |

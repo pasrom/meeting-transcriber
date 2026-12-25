@@ -16,7 +16,7 @@
 #   Audio          Microphone picker             recording.micDeviceUID (BlackHole 2ch)
 #                  Detect Silent Capture Channel recording.perChannelIndicatorEnabled
 #   Transcription  Language picker (WhisperKit)  transcription.whisperLanguage
-#   Speakers       Mic Speaker Name text field   recording.micName
+#   Speakers       Your name text field          recording.micName
 #                  Keep unnamed meetings for     no /state field: the picker's value
 #   Meeting Notes  Notes Language picker         protocolGeneration.language
 #                  Include full transcript       output.includeFullTranscriptInProtocol

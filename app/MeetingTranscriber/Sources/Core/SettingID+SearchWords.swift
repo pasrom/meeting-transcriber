@@ -136,7 +136,7 @@ package extension SettingID {
 
         case .staleNamingTimeout: ["waiting", "expire", "days", "name speakers"]
 
-        case .micName: ["my name", "own voice"]
+        case .micName: ["mic speaker name", "my name", "own voice"]
 
         case .knownVoices: ["voice profiles", "rename", "delete", "merge", "enroll"]
 
