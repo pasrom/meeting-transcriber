@@ -1,25 +1,39 @@
+@testable import Core
 @testable import MeetingTranscriber
 import XCTest
 
-/// The speaker-cap hints in Settings and in the naming dialog. A dual-source
+/// What is said about each mode's speaker limit in Settings and in the naming dialog. A dual-source
 /// recording diarizes the app track and the microphone track separately, so a
 /// mode's cap holds per input. The texts are spelled out here; the view tests
 /// check that each view shows what these functions return.
 @MainActor
 final class SpeakerCapHintTests: XCTestCase {
-    func testSettingsHintStatesTheCapPerInput() {
-        XCTAssertEqual(
-            SpeakersSettingsView.speakerCapHint(for: .sortformer),
-            "Sortformer supports up to 4 speakers per input. "
-                + "A call recorded with your microphone has two inputs, the call audio and the microphone, each with this limit. "
-                + "Offline mode has no such limit when it detects the count itself; switch to it for meetings with more participants.",
-        )
-        XCTAssertEqual(
-            SpeakersSettingsView.speakerCapHint(for: .nemotron),
-            "Nemotron 3 supports up to 8 speakers per input. "
-                + "A call recorded with your microphone has two inputs, the call audio and the microphone, each with this limit. "
-                + "Offline mode has no such limit when it detects the count itself; switch to it for meetings with more participants.",
-        )
+    func testSettingsSayWhatEachModeIsFor() throws {
+        let settings = try makeIsolatedSettings()
+        settings.diarize = true
+        for (mode, line) in [
+            (.offline, "Any number of speakers, or as many as you set below."),
+            (.sortformer, "Counts the speakers itself, up to 4 per track."),
+            (.nemotron, "Counts the speakers itself, up to 8 per track. Downloads about 200 MB before its first use."),
+        ] as [(DiarizerMode, String)] {
+            settings.diarizerMode = mode
+            let texts = try speakersPane(settings).texts[.diarization]
+            XCTAssertEqual(texts?.contains(line), true, "\(mode)")
+        }
+    }
+
+    /// The limits per track and what the speaker counts do take a paragraph
+    /// each, so they wait behind the help button of the section.
+    func testTheHelpExplainsTheLimitsAndTheSpeakerCounts() throws {
+        let settings = try makeIsolatedSettings()
+        settings.diarize = true
+        let help = try speakersPane(settings).root.findAll(HelpBadge.self).compactMap { try? $0.actualView().text }
+        XCTAssertTrue(help.contains(SettingsHelp.diarization))
+        XCTAssertTrue(SettingsHelp.diarization.contains("Sortformer finds up to 4 speakers per track and Nemotron 3 up to 8."))
+    }
+
+    private func speakersPane(_ settings: AppSettings) throws -> SettingsCatalogPane {
+        try SettingsCatalogPane(.speakers, SpeakersSettingsView(settings: settings, namingDialogActive: false, pipelineBusy: false))
     }
 
     func testNamingHintStatesTheCapPerTrackForADualSourceJob() {

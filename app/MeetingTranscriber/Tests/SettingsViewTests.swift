@@ -7,7 +7,7 @@ import ViewInspector
 import XCTest
 
 @MainActor
-final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_length
+final class SettingsViewTests: XCTestCase {
     // swiftlint:disable:next implicitly_unwrapped_optional
     private var defaults: UserDefaults!
     // swiftlint:disable:next implicitly_unwrapped_optional
@@ -270,51 +270,14 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         let settings = makeSettings()
         settings.noMic = false
         let body = try makeSpeakers(settings: settings).inspect()
-        XCTAssertNoThrow(try body.find(text: "Mic Speaker Name"))
+        XCTAssertNoThrow(try body.find(text: "Your name"))
     }
 
     func testMicSectionHiddenWhenNoMic() throws {
         let settings = makeSettings()
         settings.noMic = true
         let body = try makeSpeakers(settings: settings).inspect()
-        XCTAssertThrowsError(try body.find(text: "Mic Speaker Name"))
-    }
-
-    func testSortformerWarningShownWhenSelected() throws {
-        let settings = makeSettings()
-        settings.diarize = true
-        settings.diarizerMode = .sortformer
-        let body = try makeSpeakers(settings: settings).inspect()
-        XCTAssertNoThrow(try body.find(
-            text: SpeakersSettingsView.speakerCapHint(for: .sortformer),
-        ))
-    }
-
-    /// Pins the caption text: the mic name only labels the mic lines, so it says nothing else.
-    func testMicNameCaptionIsOnlyTheNamePrompt() throws {
-        let body = try makeSpeakers(settings: makeSettings()).inspect()
-        XCTAssertNoThrow(try body.find(text: "Your name for dual-source mode."))
-    }
-
-    func testSpeakerCapHintHiddenForOfflineMode() throws {
-        let settings = makeSettings()
-        settings.diarize = true
-        settings.diarizerMode = .offline
-        let body = try makeSpeakers(settings: settings).inspect()
-        // Offline's own hint: the Sortformer text never renders here, guard or not.
-        XCTAssertThrowsError(try body.find(
-            text: SpeakersSettingsView.speakerCapHint(for: .offline),
-        ))
-    }
-
-    func testNemotronWarningShownWhenSelected() throws {
-        let settings = makeSettings()
-        settings.diarize = true
-        settings.diarizerMode = .nemotron
-        let body = try makeSpeakers(settings: settings).inspect()
-        XCTAssertNoThrow(try body.find(
-            text: SpeakersSettingsView.speakerCapHint(for: .nemotron),
-        ))
+        XCTAssertThrowsError(try body.find(text: "Your name"))
     }
 
     // SpeakerMatcher.init reads + decodes speakers.json. It must run only
@@ -330,7 +293,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         XCTAssertEqual(matcherInits, 0)
     }
 
-    // Companion: tapping "Manage…" invokes the factory exactly once.
+    // Companion: tapping "Manage Known Voices…" invokes the factory exactly once.
     func testKnownVoicesMatcherCreatedOnManageTap() throws {
         var matcherInits = 0
         // A temp DB: the tap really builds the matcher, and a default one opens
@@ -340,7 +303,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
             matcherInits += 1
             return SpeakerMatcher(dbPath: dbPath)
         }
-        let button = try view.inspect().find(button: "Manage\u{2026}")
+        let button = try view.inspect().find(button: "Manage Known Voices\u{2026}")
         try button.tap()
         XCTAssertEqual(matcherInits, 1)
     }

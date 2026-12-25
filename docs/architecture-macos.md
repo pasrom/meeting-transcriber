@@ -194,7 +194,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/ModelStorageSection.swift` | Transcription settings' Model Storage section: unloading idle models, and moving WhisperKit model variants an earlier build left in `Documents` to the Trash |
 | `Settings/VoiceActivityDetectionSection.swift` | VAD toggle and threshold, in Transcription |
 | `Settings/LegacyWhisperModelsState.swift` | Lists the leftover WhisperKit variants in `Documents` and moves the ones the user picked to the Trash (backs the rows of `ModelStorageSection`) |
-| `Settings/SpeakersSettingsView.swift` | Diarization · Speaker Naming (open the naming window automatically, how long unnamed meetings wait) · Mic Speaker Name · Known Voices · Experimental: Diarization Tuning |
+| `Settings/SpeakersSettingsView.swift` | Diarization with Experimental: Diarization Tuning · Speaker Naming (open the naming window automatically, how long unnamed meetings wait) · Speaker Identity (your name) · Known Voices |
 | `Settings/RecordingsSettingsView.swift` | Recording storage (FLAC toggle, Keep combined recording, Export Combined Recording) · recording retention · older recordings (Compress Existing Recordings) |
 | `Settings/MeetingNotesSettingsView.swift` | AI Provider (provider, Claude CLI binary and key, connection picker, model) · Connection Settings · Meeting Notes (notes language, output toggles) · Meeting Notes Templates section |
 | `Settings/IntegrationsSettingsView.swift` | Notion Database Export · Hooks (`HooksSettingsSection`, `#if !APPSTORE`) · Automation (Local Automation API, `#if !APPSTORE`) |
@@ -1148,7 +1148,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 | **Meetings** | Apps to Watch · Detection | `settings` | `addAppRefusals` |
 | **Audio** | Microphone (device, start muted, mute mic shortcut, boost) · Echo · Silent Capture | `settings` | `audioDevices` |
 | **Transcription** | Engine + per-engine options + status · Vocabulary · VAD · Model Storage (idle-model retention, leftover WhisperKit models in `Documents`) | `settings`, three engines | — |
-| **Speakers** | Diarization · Speaker Identity · Known Voices · Experimental: Diarization Tuning | `settings`, `enrollmentDiarizerFactory` | `knownVoicesSheet` |
+| **Speakers** | Diarization with Experimental: Diarization Tuning · Speaker Naming · Speaker Identity · Known Voices | `settings`, `enrollmentDiarizerFactory` | `knownVoicesSheet` |
 | **Recordings** | Recording Storage (FLAC toggle, Keep combined recording, Export Combined Recording) · Recording Retention · Older Recordings (Compress Existing Recordings) | `settings` | combined-recording export and compaction state are handed in |
 | **Meeting Notes** | AI Provider · Connection Settings (endpoint, key, Advanced) · Meeting Notes (language, output toggles) · Meeting Notes Templates | `settings`, `templateStore` | `claudeBinaries` (#if !APPSTORE), connection-test state, `availableModels`; the templates section keeps its state in `ProtocolTemplatesModel` |
 | **Integrations** | Notion Database Export · Hooks and Automation (both `#if !APPSTORE`) | `settings`, `hooksModel?` (#if !APPSTORE) | connection state in `NotionExportSettingsModel`, a picked program in `HooksSettingsModel` |
