@@ -50,30 +50,35 @@ struct SettingsCatalogSituation {
         }
     }
 
-    /// Every pane of the window, built the way the window builds it.
+    /// Everything there is to see: every pane with its groups open, and the
+    /// parts drawn besides.
     var panes: [SettingsCatalogPane] {
-        get throws {
-            var window = SettingsView(
-                settings: settings,
-                navigator: SettingsNavigator(),
-                whisperKitEngine: WhisperKitEngine(),
-                parakeetEngine: ParakeetEngine(),
-                cohereEngine: CohereEngine(),
-                updateChecker: UpdateChecker(provider: MockUpdateProvider()),
-                loginItem: LoginItemController(registrar: InertLoginItem()),
-                recognitionStatsLog: RecognitionStatsLog(),
-                stageTimingLog: StageTimingLog(),
-                legacyWhisperModels: leftoverModels,
-                compressExistingRecordings: CompressExistingRecordingsState(
-                    compaction: fixture.makeCompaction(), countCompressible: { 0 }, compress: {},
-                ),
-                combinedRecordingExport: CombinedRecordingExport(),
-            )
-            #if !APPSTORE
-                window = window.hooks(hooks)
-            #endif
-            return try SettingsTab.allCases.map { try SettingsCatalogPane($0, window.detailView(for: $0)) } + alsoDrawn
-        }
+        get throws { try panes(nil) + alsoDrawn }
+    }
+
+    /// Every pane of the window, built the way the window builds it. Its groups
+    /// are as `navigator` has them, and all open without one.
+    func panes(_ navigator: SettingsNavigator?) throws -> [SettingsCatalogPane] {
+        var window = SettingsView(
+            settings: settings,
+            navigator: navigator ?? SettingsNavigator(),
+            whisperKitEngine: WhisperKitEngine(),
+            parakeetEngine: ParakeetEngine(),
+            cohereEngine: CohereEngine(),
+            updateChecker: UpdateChecker(provider: MockUpdateProvider()),
+            loginItem: LoginItemController(registrar: InertLoginItem()),
+            recognitionStatsLog: RecognitionStatsLog(),
+            stageTimingLog: StageTimingLog(),
+            legacyWhisperModels: leftoverModels,
+            compressExistingRecordings: CompressExistingRecordingsState(
+                compaction: fixture.makeCompaction(), countCompressible: { 0 }, compress: {},
+            ),
+            combinedRecordingExport: CombinedRecordingExport(),
+        )
+        #if !APPSTORE
+            window = window.hooks(hooks)
+        #endif
+        return try SettingsTab.allCases.map { try SettingsCatalogPane($0, window.detailView(for: $0).environment(navigator)) }
     }
 
     private init(_ name: String, _ testCase: XCTestCase, configure: (AppSettings) -> Void) throws {

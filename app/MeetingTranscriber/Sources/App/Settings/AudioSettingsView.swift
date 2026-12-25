@@ -110,11 +110,13 @@ private struct SilentCaptureSection: View {
                     .frame(width: 40)
             }
 
-            HelpfulToggle(
-                .silentTrackWatchdog,
-                help: SettingsHelp.silentTrackWatchdog,
-                isOn: $settings.silentTrackWatchdogEnabled,
-            )
+            SettingsFoldRows(fold: .captureRepair, settings: settings) {
+                HelpfulToggle(
+                    .silentTrackWatchdog,
+                    help: SettingsHelp.silentTrackWatchdog,
+                    isOn: $settings.silentTrackWatchdogEnabled,
+                )
+            }
         }
     }
 }

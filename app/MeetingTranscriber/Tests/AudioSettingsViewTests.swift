@@ -29,8 +29,11 @@ final class AudioSettingsViewTests: XCTestCase {
         settings.perChannelIndicatorEnabled = false
         let pane = try SettingsCatalogPane(.audio, AudioSettingsView(settings: settings))
         XCTAssertEqual(
-            pane.identifiers.suffix(3),
-            [SettingID.silentChannelIndicator.id, SettingID.silenceWarningDelay.id, SettingID.silentTrackWatchdog.id],
+            pane.identifiers.suffix(4),
+            [
+                SettingID.silentChannelIndicator.id, SettingID.silenceWarningDelay.id,
+                A11yID.settingsFold(.captureRepair), SettingID.silentTrackWatchdog.id,
+            ],
         )
         XCTAssertFalse(pane.disabledIdentifiers.contains(SettingID.silenceWarningDelay.id))
     }

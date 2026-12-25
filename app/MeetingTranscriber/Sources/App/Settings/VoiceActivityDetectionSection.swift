@@ -15,13 +15,15 @@ struct VoiceActivityDetectionSection: View {
             )
 
             if settings.vadEnabled {
-                HStack {
-                    Text(.voiceActivityThreshold)
-                    Slider(value: $settings.vadThreshold, in: 0.3 ... 0.9, step: 0.05)
-                        .accessibilityIdentifier(A11yID.vadThresholdSlider)
-                    Text(String(format: "%.2f", settings.vadThreshold))
-                        .monospacedDigit()
-                        .frame(width: 35)
+                SettingsFoldRows(fold: .speechThreshold, settings: settings) {
+                    HStack {
+                        Text(.voiceActivityThreshold)
+                        Slider(value: $settings.vadThreshold, in: 0.3 ... 0.9, step: 0.05)
+                            .accessibilityIdentifier(A11yID.vadThresholdSlider)
+                        Text(String(format: "%.2f", settings.vadThreshold))
+                            .monospacedDigit()
+                            .frame(width: 35)
+                    }
                 }
             }
         }

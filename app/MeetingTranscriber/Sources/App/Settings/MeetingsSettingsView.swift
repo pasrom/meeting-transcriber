@@ -55,30 +55,32 @@ struct MeetingsSettingsView: View {
             NeverRecordedAppsSection(settings: settings)
 
             Section(.detection) {
-                HStack {
-                    Text(.pollInterval)
-                    Spacer()
-                    TextField("", value: $settings.pollInterval, format: .number)
-                        .frame(width: 60)
-                        .multilineTextAlignment(.trailing)
-                        .accessibilityIdentifier(A11yID.pollIntervalField)
-                    Stepper("", value: $settings.pollInterval, in: 1 ... 30, step: 0.5)
-                        .labelsHidden()
-                        .accessibilityIdentifier(A11yID.pollIntervalStepper)
-                    Text("seconds").foregroundStyle(.secondary)
-                }
+                SettingsFoldRows(fold: .meetingTiming, settings: settings) {
+                    HStack {
+                        Text(.pollInterval)
+                        Spacer()
+                        TextField("", value: $settings.pollInterval, format: .number)
+                            .frame(width: 60)
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier(A11yID.pollIntervalField)
+                        Stepper("", value: $settings.pollInterval, in: 1 ... 30, step: 0.5)
+                            .labelsHidden()
+                            .accessibilityIdentifier(A11yID.pollIntervalStepper)
+                        Text("seconds").foregroundStyle(.secondary)
+                    }
 
-                HStack {
-                    Text(.gracePeriod)
-                    Spacer()
-                    TextField("", value: $settings.endGrace, format: .number)
-                        .frame(width: 60)
-                        .multilineTextAlignment(.trailing)
-                        .accessibilityIdentifier(A11yID.gracePeriodField)
-                    Stepper("", value: $settings.endGrace, in: 1 ... 120, step: 1)
-                        .labelsHidden()
-                        .accessibilityIdentifier(A11yID.gracePeriodStepper)
-                    Text("seconds").foregroundStyle(.secondary)
+                    HStack {
+                        Text(.gracePeriod)
+                        Spacer()
+                        TextField("", value: $settings.endGrace, format: .number)
+                            .frame(width: 60)
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier(A11yID.gracePeriodField)
+                        Stepper("", value: $settings.endGrace, in: 1 ... 120, step: 1)
+                            .labelsHidden()
+                            .accessibilityIdentifier(A11yID.gracePeriodStepper)
+                        Text("seconds").foregroundStyle(.secondary)
+                    }
                 }
             }
         }
