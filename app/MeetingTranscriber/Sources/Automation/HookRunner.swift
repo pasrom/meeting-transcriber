@@ -10,7 +10,8 @@
     /// its working folder, and how it ended.
     ///
     /// The program is started directly, without a shell and without arguments,
-    /// so nothing in the input can become part of a command. A run is stopped
+    /// so nothing in the input can become part of a command, and without the
+    /// permissions of the app (`DisclaimedProcess`). A run is stopped
     /// at the limit and when the calling task is cancelled, never because the
     /// app quits: a program still running then finishes by itself.
     package struct HookRunner: Sendable {
@@ -23,24 +24,35 @@
         let timeout: TimeInterval
         private let temporaryFolder: URL
         private let clock: any Clock<Duration>
+        private let calls: DisclaimedProcess.Calls
         private let check: @Sendable (String) -> HookFileProblem?
 
-        package init(
+        init(
             timeout: TimeInterval = defaultTimeout,
             temporaryFolder: URL = FileManager.default.temporaryDirectory,
             clock: any Clock<Duration> = SuspendingClock(),
+            calls: DisclaimedProcess.Calls = .system,
             check: @escaping @Sendable (String) -> HookFileProblem? = { HookFileProblem.check($0) },
         ) {
             self.timeout = timeout
             self.temporaryFolder = temporaryFolder
             self.clock = clock
+            self.calls = calls
             self.check = check
+        }
+
+        /// For the launch of the app: see `HookWorkspace.removeAbandoned`.
+        @Sendable
+        package static func removeAbandonedFolders(in folder: URL) {
+            HookWorkspace.removeAbandoned(in: folder)
         }
 
         /// Never throws: whatever goes wrong is a result to show.
         package func run(_ path: String, input: Data, copies: [HookFileCopy] = []) async -> HookRun {
-            HookWorkspace.removeLeftovers(in: temporaryFolder)
             let start = SuspendingClock.now
+            // Also here, so that copies an earlier run of the app left behind do
+            // not wait for its next launch.
+            HookWorkspace.removeAbandoned(in: temporaryFolder)
             // Before anything is copied for a program that will not run.
             if let problem = check(path) { return HookRun(outcome: .refused(problem)) }
             let workspace: HookWorkspace
@@ -63,14 +75,12 @@
         }
 
         private func outcome(of path: String, in workspace: HookWorkspace) async -> HookRun.Outcome {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: path)
-            process.environment = environment
-            process.currentDirectoryURL = workspace.folder
-            process.standardInput = workspace.input
-            // Reserved for hooks that answer.
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = workspace.errorOutput
+            // Its standard output is discarded: reserved for hooks that answer.
+            let process = DisclaimedProcess(
+                path: path, environment: environment, folder: workspace.folder,
+                input: workspace.input, errorOutput: workspace.errorOutput, calls: calls,
+                beforeItRuns: workspace.belongs,
+            )
 
             let trimming = Task.detached {
                 while true {
@@ -84,13 +94,20 @@
             // file that was looked at.
             if let problem = check(path) { return .refused(problem) }
             do {
-                switch try await BoundedProcess(process, clock: clock).run(timeout: timeout) {
-                case .timedOut: return .timedOut
-                case .exited(0) where process.terminationReason == .exit: return .succeeded
-                case let .exited(status): return process.terminationReason == .exit ? .exited(status) : .signalled(status)
+                guard try await BoundedProcess(process, clock: clock).run(timeout: timeout) != .timedOut else {
+                    return .timedOut
+                }
+                return switch process.end {
+                case .exited(0): .succeeded
+                case let .exited(code): .exited(code)
+                case let .signalled(signal): .signalled(signal)
+                case .unknown: .endUnknown
                 }
             } catch is CancellationError {
                 return .stopped
+            } catch let error as DisclaimedProcess.DisclaimError {
+                logger.error("hook_not_separated error=\(String(describing: error), privacy: .public)")
+                return .notSeparated
             } catch {
                 return Self.notStarted(error)
             }

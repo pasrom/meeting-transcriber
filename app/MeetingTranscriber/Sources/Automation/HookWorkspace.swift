@@ -47,6 +47,7 @@
             try FileManager.default.createDirectory(
                 at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700],
             )
+            HookFolderOwner(pid: getpid())?.write(on: folder)
             do {
                 let stdin = folder.appendingPathComponent("stdin")
                 try FileHandle(fileDescriptor: Self.open(stdin, O_WRONLY | O_CREAT | O_EXCL), closeOnDealloc: true)
@@ -121,6 +122,11 @@
             }
         }
 
+        /// From now on the folder is there for this program.
+        func belongs(to pid: pid_t) {
+            HookFolderOwner(pid: pid)?.write(on: folder)
+        }
+
         private static func open(_ url: URL, _ flags: Int32, mode: mode_t = 0o600) throws -> Int32 {
             let descriptor = Darwin.open(url.path, flags | O_CLOEXEC, mode)
             guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
@@ -132,16 +138,22 @@
             try? FileManager.default.removeItem(at: folder)
         }
 
-        /// Removes folders of runs whose end the app did not see, because it
-        /// quit before. Only old ones: a program may still work in a newer one.
-        static func removeLeftovers(in parent: URL, olderThan age: TimeInterval = 7 * 24 * 3600) {
-            let keys: Set<URLResourceKey> = [.isDirectoryKey, .contentModificationDateKey]
+        /// Removes the folders of runs whose end no app saw, because it quit or
+        /// crashed before. One whose program still runs stays, and so does one
+        /// another running copy of the app is just filling.
+        static func removeAbandoned(in parent: URL) {
             let files = FileManager.default
-            for item in (try? files.contentsOfDirectory(at: parent, includingPropertiesForKeys: Array(keys))) ?? [] {
-                guard item.lastPathComponent.hasPrefix(prefix),
-                      let values = try? item.resourceValues(forKeys: keys), values.isDirectory == true,
-                      let changed = values.contentModificationDate, changed.timeIntervalSinceNow < -age
+            for name in (try? files.contentsOfDirectory(atPath: parent.path)) ?? [] where name.hasPrefix(prefix) {
+                let item = parent.appendingPathComponent(name, isDirectory: true)
+                // Not a link by that name.
+                guard let values = try? files.attributesOfItem(atPath: item.path), values[.type] as? FileAttributeType == .typeDirectory
                 else { continue }
+                if let owner = HookFolderOwner(of: item) {
+                    guard !owner.isRunning else { continue }
+                } else {
+                    // Its app ended, or is, between making and marking it.
+                    guard let changed = values[.modificationDate] as? Date, changed.timeIntervalSinceNow < -3600 else { continue }
+                }
                 try? files.removeItem(at: item)
             }
         }
