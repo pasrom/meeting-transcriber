@@ -56,7 +56,7 @@ Zoom|watchZoom
 Webex|watchWebex
 WeChat|watchWeChat
 Tencent Meeting|watchTencentMeeting
-FaceTime|watchFaceTime
+FaceTime and Phone|watchFaceTime
 WhatsApp|watchWhatsApp
 Slack|watchSlack
 Discord|watchDiscord
