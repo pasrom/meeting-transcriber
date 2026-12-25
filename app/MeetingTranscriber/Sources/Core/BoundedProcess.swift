@@ -46,7 +46,8 @@ package final class BoundedProcess: Sendable {
         self.clock = clock
     }
 
-    /// Starts the process and waits for it to exit. At `timeout` on the
+    /// Starts the process and waits for it to exit. `onStart` runs once it has
+    /// been started, and not when it cannot be. At `timeout` on the
     /// clock given at init, or when the calling task is cancelled, the
     /// process is stopped and `onStop` runs. The wait itself ignores
     /// cancellation: it lasts until the process is gone.
@@ -57,7 +58,9 @@ package final class BoundedProcess: Sendable {
     /// cancelled, and whatever `ChildProcess.start` throws when the process
     /// cannot be started. A process that survives SIGKILL (stuck in
     /// uninterruptible I/O) keeps the wait from ending.
-    package func run(timeout: TimeInterval, onStop: @escaping @Sendable () -> Void = {}) async throws -> Outcome {
+    package func run(
+        timeout: TimeInterval, onStart: () -> Void = {}, onStop: @escaping @Sendable () -> Void = {},
+    ) async throws -> Outcome {
         try Task.checkCancellation()
         try process.start { [state] in
             let waiters = state.withLock { current in
@@ -69,6 +72,7 @@ package final class BoundedProcess: Sendable {
                 waiter.resume()
             }
         }
+        onStart()
         let stopRun: @Sendable () -> Void = { [self] in
             if stop() { onStop() }
         }

@@ -40,6 +40,8 @@
                     )
                 }
                 hooks.send(payload)
+                // Part of the work, so that a quit waits for the program's start.
+                await hooks.waitForStarts()
             }
         }
     }

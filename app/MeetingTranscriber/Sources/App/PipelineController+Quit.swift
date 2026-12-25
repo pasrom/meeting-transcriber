@@ -1,7 +1,7 @@
 import Pipeline
 
 // The pipeline side of a quit (see `TerminationFlush`): whether a snapshot
-// write is still owed, and waiting for it.
+// write or the start of a hook is still owed, and waiting for it.
 extension PipelineController {
     // Every queue this controller builds writes the same file, so asking the
     // current queue covers the writes of the queues it replaced as well:
@@ -10,6 +10,24 @@ extension PipelineController {
     /// Whether a snapshot write has not landed on disk yet.
     var hasPendingSnapshotWrites: Bool {
         queue.isSnapshotWorkerActive
+    }
+
+    /// Whether a hook still has to be told of a recording that ended.
+    var hasRecordingHooksToStart: Bool {
+        #if !APPSTORE
+            !recordingHooks.isEmpty
+        #else
+            false
+        #endif
+    }
+
+    /// Return once the hooks have been started for the recordings that ended,
+    /// not once they are done: a program outlives the app. A hook that is busy
+    /// is not waited for.
+    func awaitRecordingHookStarts() async {
+        #if !APPSTORE
+            await recordingHooks.waitForAll()
+        #endif
     }
 
     /// Return once every snapshot write has landed, including one that a

@@ -141,6 +141,95 @@
             XCTAssertTrue(app.pipeline.hasPendingSnapshotWrites, "test premise: nothing was written")
         }
 
+        // MARK: - Quit
+
+        /// A quit in the middle of a recording: it is finished, its hook is
+        /// started, and the quit waits for the start but not for the program.
+        func testAQuitWaitsUntilTheHookHasBeenStarted() async throws {
+            let app = try makeApp()
+            writes.release()
+            programs.holdsStarts = true
+            let (loop, _) = makeTestWatchLoop(pipelineQueue: app.pipeline.queue)
+            app.watching.watchLoop = loop
+            try await loop.startManualRecording(pid: 42, appName: "Teams", title: "Standup")
+            var isFinished = false
+            let quit = Task {
+                await app.finishRecordingBeforeQuit()
+                isFinished = true
+            }
+            await programs.waitForStarts(1)
+            for _ in 0 ..< 50 {
+                await Task.yield()
+            }
+            XCTAssertFalse(isFinished, "the quit did not wait for the start")
+            XCTAssertTrue(app.hasWorkBeforeQuit)
+
+            programs.letStartsThrough()
+            // Not the task's value: a quit that waits for too much would hang
+            // the test instead of failing it.
+            await waitFor { isFinished }
+
+            XCTAssertTrue(isFinished, "the quit waits for more than the start")
+            quit.cancel()
+            XCTAssertEqual(programs.running, 1, "a program outlives the app, so the quit does not wait for its end")
+            XCTAssertTrue(app.pipeline.recordingHooks.isEmpty)
+        }
+
+        /// A quit right after the recording ended has the event to wait for.
+        func testARecordingThatJustEndedHoldsTheQuit() async throws {
+            let app = try makeApp()
+            XCTAssertFalse(app.hasWorkBeforeQuit, "test premise")
+            programs.holdsStarts = true
+            app.pipeline.recordingFinished(recording(recordOnly))
+            XCTAssertTrue(app.hasWorkBeforeQuit)
+            await programs.waitForStarts(1)
+            programs.letStartsThrough()
+            await waitFor { !app.hasWorkBeforeQuit }
+            XCTAssertFalse(app.hasWorkBeforeQuit, "a running program holds no quit")
+        }
+
+        /// Behind a program that runs, the event is dropped rather than waited for.
+        func testAQuitDropsWhatWaitsBehindABusyHook() async throws {
+            let app = try makeApp()
+            app.pipeline.recordingFinished(recording(recordOnly))
+            await programs.waitForStarts(1)
+            app.pipeline.recordingFinished(recording(recordOnly))
+            await waitFor { app.pipeline.recordingHooks.isEmpty }
+            XCTAssertTrue(app.pipeline.recordingHooks.isEmpty, "an event behind a busy hook must not hold the quit")
+            XCTAssertEqual(app.pipeline.hooks.counts.waiting, 1, "test premise")
+
+            app.tearDownBeforeExit()
+
+            XCTAssertEqual(app.pipeline.hooks.counts.waiting, 0)
+            XCTAssertEqual(programs.running, 1)
+        }
+
+        /// The real runner reports the start while the program still runs.
+        func testTheRunnerReportsTheStartOfAProgram() async throws {
+            let dir = try makeTempDirectory(prefix: "recording_hook")
+            let go = dir.appendingPathComponent("go")
+            let path = try makeExecutableScript(
+                in: dir, name: "hook", body: "while [ ! -e '\(go.path)' ]; do sleep 0.02; done",
+            )
+            let started = expectation(description: "started")
+            let run = Task { await HookDispatcher.runProgram(path, Data(), []) { started.fulfill() } }
+            await fulfillment(of: [started], timeout: 10)
+            try Data().write(to: go)
+            let result = await run.value
+            XCTAssertEqual(result.outcome, .succeeded)
+        }
+
+        /// A program that cannot be started must not hold the quit.
+        func testAHookThatCannotBeStartedDoesNotHoldTheQuit() async throws {
+            let app = try makeApp()
+            programs.holdsStarts = true
+            app.pipeline.recordingFinished(recording(recordOnly))
+            await programs.waitForStarts(1)
+            programs.endNext(.notStarted(nil))
+            await waitFor { !app.hasWorkBeforeQuit }
+            XCTAssertFalse(app.hasWorkBeforeQuit)
+        }
+
         /// A quit asks this before it lets the app go.
         func testWithoutASubscriberNothingIsLeftToDo() throws {
             let app = try makeApp(subscribed: false)

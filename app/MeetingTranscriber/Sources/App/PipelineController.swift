@@ -64,7 +64,8 @@ final class PipelineController {
         /// Starts the user's hooks. One for the app's life, so that what waits
         /// and what failed survives a rebuild of the queue.
         let hooks: HookDispatcher
-        /// Finished recordings no hook was told about yet.
+        /// Finished recordings whose hooks have not all been started; a quit
+        /// waits for them.
         let recordingHooks = UnfinishedWork()
         let hookJobListWait: Duration
         /// The Hooks section of Settings. One instance, so that an open question
