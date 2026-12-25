@@ -66,10 +66,11 @@ struct SettingsView: View {
 
     private var splitView: some View {
         NavigationSplitView {
-            List(SettingsTab.allCases, selection: $selection) { tab in
-                Label(tab.label, systemImage: tab.systemImage)
-                    .tag(tab)
-                    .accessibilityIdentifier(A11yID.settingsTab(tab))
+            List(selection: $selection) {
+                rows(of: nil)
+                ForEach(SettingsGroup.allCases) { group in
+                    Section(group.title) { rows(of: group) }
+                }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
         } detail: {
@@ -84,6 +85,14 @@ struct SettingsView: View {
             idealHeight: 640,
             maxHeight: .infinity,
         )
+    }
+
+    private func rows(of group: SettingsGroup?) -> some View {
+        ForEach(SettingsTab.allCases.filter { $0.group == group }) { tab in
+            Label(tab.label, systemImage: tab.systemImage)
+                .tag(tab)
+                .accessibilityIdentifier(A11yID.settingsTab(tab))
+        }
     }
 
     @ViewBuilder

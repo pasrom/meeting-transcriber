@@ -1139,7 +1139,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 
 ## Settings UI
 
-`SettingsView` is a thin `NavigationSplitView` shell: a sidebar lists the tabs, the detail pane shows the selected one. Each tab is a self-contained `View` in `Sources/App/Settings/` owning only the bindings it needs and its own local `@State`. The settings window is resizable (`minWidth: 760, idealWidth: 860, maxWidth: 1000`).
+`SettingsView` is a thin `NavigationSplitView` shell: a sidebar lists the tabs in the groups of `SettingsGroup`, the detail pane shows the selected one. Each tab is a self-contained `View` in `Sources/App/Settings/` owning only the bindings it needs and its own local `@State`. The settings window is resizable (`minWidth: 760, idealWidth: 860, maxWidth: 1000`).
 
 | Tab | Sections | Bindings | Local state |
 |---|---|---|---|
