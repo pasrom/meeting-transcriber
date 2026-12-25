@@ -374,6 +374,7 @@ belongs lower, or the part that needs it belongs higher.
 | `LocalVQECanceller+File.swift` | File-to-file half of `LocalVQECanceller` — the shape the pipeline calls |
 | `LocalVQEModel.swift` | Resolves the bundled LocalVQE AEC model (`localvqe-*.gguf`) the canceller runs against; refuses to silently fall back when an override path is missing |
 | `LocalVQESelftest.swift` | Hidden `--localvqe-selftest` CLI probe proving the statically linked library resolves its compute backend from inside a signed `.app` bundle (`#if !APPSTORE`) |
+| `FinishedRecording.swift` | What a watch loop says about a recording it ended and saved: title, app, times, and the job or the record-only files |
 | `FinishedNotes.swift` | What a finished job reports about the notes it saved, and `CaptureWindow`, the time in which this app recorded |
 | `PipelineJob.swift` | Pipeline job model (waiting → transcribing → diarizing → generatingProtocol → done) |
 | `PipelineSnapshot.swift` | Pure I/O helpers for persisting `PipelineQueue` jobs to disk (atomic rename) |

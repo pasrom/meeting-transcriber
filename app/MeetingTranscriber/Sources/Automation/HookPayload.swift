@@ -19,10 +19,65 @@
         static let apiVersion = "0.1.0"
 
         package enum Event: String, CaseIterable, Sendable {
+            case recordingFinished = "recording.finished"
             case notesFinished = "notes.finished"
         }
 
-        package let event: Event
+        /// A file, and the copy of it the hook finds in its working folder.
+        struct File: Encodable, Equatable {
+            let path: String?
+            let copy: HookFileCopy?
+
+            init(path: String?, copy: HookFileCopy?) {
+                self.path = path
+                self.copy = copy
+            }
+
+            /// The path of the copy is relative and without the name of the
+            /// original, so the payload keeps its bytes whichever folder a run
+            /// gets. No `source`, no copy.
+            init(_ url: URL?, from source: URL?, as name: String, label: String, mayBeCloned: Bool = false) {
+                path = url?.absoluteURL.path
+                guard let url, let source else {
+                    copy = nil
+                    return
+                }
+                let ending = url.pathExtension.isEmpty ? "" : ".\(url.pathExtension)"
+                copy = HookFileCopy(path: "input/\(name)\(ending)", source: source, label: label, mayBeCloned: mayBeCloned)
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case path
+                case inputPath = "input_path"
+            }
+
+            func encode(to encoder: any Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(path, forKey: .path)
+                try container.encode(copy?.path, forKey: .inputPath)
+            }
+        }
+
+        struct RecordingFiles: Encodable, Equatable {
+            let mix: File
+            let app: File
+            let mic: File
+            let sidecar: File
+        }
+
+        /// What the event is about: the fields only it has.
+        enum Content: Equatable {
+            case recording(appName: String, mode: String, files: RecordingFiles?)
+            case notes(File, transcript: File)
+        }
+
+        package var event: Event {
+            switch content {
+            case .recording: .recordingFinished
+            case .notes: .notesFinished
+            }
+        }
+
         /// One production of one result. It stays the same when the event is
         /// sent again, also after a crash undid the end of the job, so a
         /// consumer can skip what it has seen; another result of the same job
@@ -38,48 +93,71 @@
         /// cut is best effort: an account in a form it does not know stays.
         let title: String?
         let capture: CaptureWindow?
-        let notesPath: String
-        let transcriptPath: String?
-        /// Where the copies are made from. Not sent; nil when the app makes none.
-        private let notesSource: URL?
-        private let transcriptSource: URL?
+        let content: Content
+
+        /// `canCopy` says whether a copy can be made when the hook starts. It
+        /// looks at the files, which can be on a slow volume.
+        package init(
+            _ recording: FinishedRecording, occurredAt: Date = Date(),
+            canCopy: (HookFileCopy) -> Bool = { $0.isPossible(in: FileManager.default.temporaryDirectory) },
+        ) {
+            // Of its own, since the event is never produced twice.
+            eventID = UUID().uuidString
+            self.occurredAt = occurredAt
+            title = Self.title(recording.title)
+            capture = recording.capture
+            switch recording.outcome {
+            case let .queued(job):
+                jobID = job.uuidString
+                // The job is about to move them: a path that is gone when the
+                // hook looks is worse than none.
+                content = .recording(appName: recording.appName, mode: "processed", files: nil)
+
+            case let .recordOnly(output):
+                jobID = nil
+                func file(_ url: URL?, _ name: String, _ label: String) -> File {
+                    // This run of the app wrote them, into a folder it had
+                    // resolved. Not resolved here: that would follow a link that
+                    // has taken a file's place.
+                    let file = File(url, from: url, as: name, label: label, mayBeCloned: true)
+                    return file.copy.map(canCopy) == true ? file : File(path: file.path, copy: nil)
+                }
+                content = .recording(appName: recording.appName, mode: "record_only", files: RecordingFiles(
+                    mix: file(output.mix, "mix", "recording"), app: file(output.app, "app", "track of the app"),
+                    mic: file(output.mic, "mic", "track of the microphone"),
+                    sidecar: file(output.sidecar, "sidecar", "JSON file of the recording"),
+                ))
+            }
+        }
 
         package init(_ notes: FinishedNotes, occurredAt: Date = Date()) {
             let job = notes.jobID.uuidString
-            event = .notesFinished
             // From the job alone, which is what makes it survive a crash
             // without being stored. A job saves its notes once; a future second
             // result needs a counter here.
             eventID = "\(job):\(Event.notesFinished.rawValue)"
             self.occurredAt = occurredAt
             jobID = job
-            title = notes.title.origin == .meeting ? ProtocolGenerator.titleWithoutAccount(notes.title.text) : nil
+            title = Self.title(notes.title)
             capture = notes.capture
-            notesPath = notes.notesPath.absoluteURL.path
-            transcriptPath = notes.transcriptPath?.absoluteURL.path
-            notesSource = notes.notesSource
-            transcriptSource = notes.transcriptSource
+            content = .notes(
+                File(notes.notesPath, from: notes.notesSource, as: "notes", label: "notes file"),
+                transcript: File(notes.transcriptPath, from: notes.transcriptSource, as: "transcript", label: "transcript"),
+            )
+        }
+
+        private static func title(_ title: MeetingTitle) -> String? {
+            title.origin == .meeting ? ProtocolGenerator.titleWithoutAccount(title.text) : nil
         }
 
         /// What has to lie in the hook's working folder, under the paths the
-        /// payload gives. Relative and without the name of the original, so the
-        /// payload keeps its bytes whichever folder a run gets.
+        /// payload gives.
         package var copies: [HookFileCopy] {
-            [notesCopy, transcriptCopy].compactMap(\.self)
-        }
-
-        private var notesCopy: HookFileCopy? {
-            Self.copy(of: notesPath, from: notesSource, as: "notes", label: "notes file")
-        }
-
-        private var transcriptCopy: HookFileCopy? {
-            Self.copy(of: transcriptPath, from: transcriptSource, as: "transcript", label: "transcript")
-        }
-
-        private static func copy(of path: String?, from source: URL?, as name: String, label: String) -> HookFileCopy? {
-            guard let path, let source else { return nil }
-            let ending = URL(fileURLWithPath: path).pathExtension
-            return HookFileCopy(path: "input/\(name)" + (ending.isEmpty ? "" : ".\(ending)"), source: source, label: label)
+            let files = switch content {
+            case let .recording(_, _, files): files.map { [$0.mix, $0.app, $0.mic, $0.sidecar] } ?? []
+            case let .notes(notes, transcript): [notes, transcript]
+            }
+            return files.compactMap(\.copy)
         }
 
         /// The object on one line, a newline at its end, UTF-8. Line breaks
@@ -112,6 +190,7 @@
             case jobID = "job_id"
             case meeting
             case capture
+            case recording
             case notes
             case transcript
         }
@@ -125,9 +204,10 @@
             case endedAt = "ended_at"
         }
 
-        private enum FileKey: String, CodingKey {
-            case path
-            case inputPath = "input_path"
+        private enum RecordingKey: String, CodingKey {
+            case appName = "app_name"
+            case mode
+            case files
         }
 
         /// By hand because the synthesized version leaves out what is nil.
@@ -147,12 +227,17 @@
             } else {
                 try root.encodeNil(forKey: .capture)
             }
-            var notes = root.nestedContainer(keyedBy: FileKey.self, forKey: .notes)
-            try notes.encode(notesPath, forKey: .path)
-            try notes.encode(notesCopy?.path, forKey: .inputPath)
-            var transcript = root.nestedContainer(keyedBy: FileKey.self, forKey: .transcript)
-            try transcript.encode(transcriptPath, forKey: .path)
-            try transcript.encode(transcriptCopy?.path, forKey: .inputPath)
+            switch content {
+            case let .recording(appName, mode, files):
+                var recording = root.nestedContainer(keyedBy: RecordingKey.self, forKey: .recording)
+                try recording.encode(appName, forKey: .appName)
+                try recording.encode(mode, forKey: .mode)
+                try recording.encode(files, forKey: .files)
+
+            case let .notes(notes, transcript):
+                try root.encode(notes, forKey: .notes)
+                try root.encode(transcript, forKey: .transcript)
+            }
         }
 
         /// RFC 3339 in UTC with milliseconds. Rounded first: the format style

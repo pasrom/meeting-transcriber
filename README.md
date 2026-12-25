@@ -123,7 +123,7 @@ flowchart TD
 - **Live transcript file**: optionally writes the live captions of a recording to a JSON Lines file as they appear, so a local agent such as Claude Code can follow the meeting and act on spoken requests. Off by default. See [`docs/live-transcript.md`](docs/live-transcript.md)
 - **Mic mute in the recording**: mute and unmute your microphone track from the menu bar or an optional global shortcut, or have recordings start muted. Only the recording is silenced; people on the call still hear you
 - **Notion export**: optionally exports generated meeting notes to a Notion database in the background; re-export after speaker renaming replaces the page's content in place, and a failed export can be retried without re-running transcription or meeting notes generation
-- **Hooks** (Homebrew build): have the app start a program or script of yours when meeting notes are saved. It gets the job, the title and the file locations as one line of JSON on standard input, and copies of the notes and the transcript in the folder it starts in. Off until you add one in Settings → Output → Hooks; the app itself sends nothing, what your program does is up to it
+- **Hooks** (Homebrew build): have the app start a program or script of yours when a recording is finished or meeting notes are saved. It gets the job, the title and the file locations as one line of JSON on standard input, and copies of the files in the folder it starts in. Off until you add one in Settings → Output → Hooks; the app itself sends nothing, what your program does is up to it
 - **Distribution** — Install via Homebrew Cask or build from source
 
 ---

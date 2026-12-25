@@ -64,6 +64,9 @@ final class PipelineController {
         /// Starts the user's hooks. One for the app's life, so that what waits
         /// and what failed survives a rebuild of the queue.
         let hooks: HookDispatcher
+        /// Finished recordings no hook was told about yet.
+        let recordingHooks = UnfinishedWork()
+        let hookJobListWait: Duration
         /// The Hooks section of Settings. One instance, so that an open question
         /// survives the Settings scene being rebuilt.
         @ObservationIgnored private(set) lazy var hooksSettings = HooksSettingsModel(settings: settings, dispatcher: hooks)
@@ -121,6 +124,9 @@ final class PipelineController {
             var runHook = HookDispatcher.runProgram
             /// At launch, off the main actor, with the user's temporary folder.
             var removeAbandonedHookFolders: @Sendable (URL) -> Void = HookRunner.removeAbandonedFolders(in:)
+            /// How long `recording.finished` waits for the job list to reach
+            /// the disk. Any healthy write takes milliseconds.
+            var hookJobListWait: Duration = .seconds(2)
         #endif
     }
 
@@ -181,6 +187,7 @@ final class PipelineController {
                 logDir: queueEnvironment.logDir, stagingDir: queueEnvironment.stagingDir,
             )
         #if !APPSTORE
+            hookJobListWait = queueEnvironment.hookJobListWait
             hooks = Self.makeHooks(settings: settings, notifier: notifier, run: queueEnvironment.runHook)
         #endif
         recordingRetention = Self.makeRecordingRetention(

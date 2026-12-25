@@ -138,8 +138,8 @@ enum SettingsHelp {
         static let hooks =
             """
             A hook is a program or script of yours that the app starts when something is finished. It gets one line of \
-            JSON on its standard input, which says what is finished and where the files are, and copies of the notes and \
-            the transcript in the folder it starts in.
+            JSON on its standard input, which says what is finished and where the files are, and copies of the notes, the \
+            transcript or the recording in the folder it starts in.
 
             The app does not wait for it, and a hook that fails changes nothing about the meeting. It has ten minutes. \
             Failed runs are listed here until the app quits, and are only started again when you say so.

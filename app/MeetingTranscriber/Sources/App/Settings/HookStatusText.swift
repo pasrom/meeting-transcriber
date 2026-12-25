@@ -7,6 +7,7 @@
     enum HookStatusText {
         static func label(_ event: HookPayload.Event) -> String {
             switch event {
+            case .recordingFinished: "When a recording is finished"
             case .notesFinished: "When meeting notes are saved"
             }
         }

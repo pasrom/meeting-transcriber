@@ -4,7 +4,7 @@ import Pipeline
 /// What every loop the controller holds is wired to, whichever path built it.
 ///
 /// Its own file because `WatchingController.swift` sits at the line cap; the
-/// members it reaches into (`builtLoops`, `channelHealth`) are internal rather
+/// members it reaches into (`builtLoops`, `channelHealth`, `pipeline`) are internal rather
 /// than private for exactly that.
 @MainActor
 extension WatchingController {
@@ -15,5 +15,8 @@ extension WatchingController {
         builtLoops.add(loop)
         loop.onMicMuteAvailabilityChange = { [weak self] in self?.syncMicMuteHotkey() }
         loop.onRecorderStopped = { [weak self] in self?.channelHealth.recorderStopped($0) }
+        #if !APPSTORE
+            loop.onRecordingFinished = { [pipeline] in pipeline.recordingFinished($0) }
+        #endif
     }
 }
