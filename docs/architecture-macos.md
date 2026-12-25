@@ -640,9 +640,9 @@ belongs lower, or the part that needs it belongs higher.
 | `HookDispatcher.swift` | A queue per hook in memory: order, limit, failures, Run Again, consent checked at every start, one notification per series of failures |
 | `HookRunner.swift` | Starts a hook over `BoundedProcess` with a fixed environment and a ten-minute limit; the rules are in `docs/architecture/hooks.md` |
 | `DisclaimedProcess.swift` | The start itself, by `posix_spawn`: a program responsible for itself, so without the app's privacy permissions, or no start at all |
-| `HookFileCopy.swift` | A file a hook finds in its working folder: its path there and where it is copied from |
+| `HookFileCopy.swift` | A file a hook finds in its working folder: its path there, where it is copied from, and whether that can be done |
 | `HookFolderOwner.swift` | The process a run's working folder is there for, written on the folder, so that only abandoned ones are removed |
-| `HookWorkspace.swift` | One run's working folder with the copies of the notes and the transcript, its input and its bounded standard error, both files that are already unlinked |
+| `HookWorkspace.swift` | One run's working folder with the copies of the files, a large recording as a clone, its input and its bounded standard error, both files that are already unlinked |
 | `HookFileProblem.swift` | Why a file is not started as a hook: file type, mode and owner, checked before every start |
 | `HookRun.swift` | How one start of a hook ended, with the text for the user and the log |
 | `SpeakerDBActions.swift` | Outcome and closure types of the speaker-DB `/action/*` routes (line-cap split from `DebugRPCServer.swift`) |

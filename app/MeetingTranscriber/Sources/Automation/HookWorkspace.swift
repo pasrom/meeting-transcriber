@@ -92,8 +92,8 @@
             }
         }
 
-        /// The content alone and no clone: a clone brings the locks, access lists
-        /// and attributes of the original along, and these are small texts.
+        /// The content alone and no clone where that is small: a clone brings
+        /// the locks and attributes of the original along.
         ///
         /// From a regular file only, as the app writes them, and with no link on
         /// the way: `HookFileCopy.source` has none, so one that is there now was
@@ -108,7 +108,11 @@
             )
             var file = stat()
             guard fstat(source.fileDescriptor, &file) == 0, file.st_mode & S_IFMT == S_IFREG else { throw POSIXError(.EFTYPE) }
-            guard file.st_size <= Self.maxCopyBytes else { throw POSIXError(.EFBIG) }
+            if file.st_size > Self.maxCopyBytes {
+                guard copy.mayBeCloned else { throw POSIXError(.EFBIG) }
+                try Self.clone(source.fileDescriptor, to: target)
+                return
+            }
             let destination = try FileHandle(
                 fileDescriptor: Self.open(target, O_WRONLY | O_CREAT | O_EXCL, mode: 0o400), closeOnDealloc: true,
             )
@@ -120,6 +124,16 @@
                 guard left >= 0 else { throw POSIXError(.EFBIG) }
                 try destination.write(contentsOf: data)
             }
+        }
+
+        /// Takes no time and no space, and a change to either file is not seen in
+        /// the other. Fails on another volume than the one of the original: a
+        /// recording is hundreds of megabytes.
+        private static func clone(_ source: Int32, to target: URL) throws {
+            guard fclonefileat(source, AT_FDCWD, target.path, UInt32(CLONE_NOOWNERCOPY)) == 0,
+                  // A lock would keep the folder from being removed.
+                  lchflags(target.path, 0) == 0, chmod(target.path, 0o400) == 0
+            else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         }
 
         /// From now on the folder is there for this program.
