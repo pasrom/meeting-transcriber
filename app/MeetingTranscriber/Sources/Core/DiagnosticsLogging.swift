@@ -15,16 +15,14 @@ package protocol DiagnosticsLogging: Sendable {
     func warning(_ line: String)
 }
 
-/// The production sink: the unified log, under the app's subsystem.
+/// The production sink: the unified log and the in-process diagnostic store.
 ///
 /// `.notice` rather than `.info` for the lines this carries: by default the
 /// unified log persists `.notice` to disk and keeps `.info` only in memory, so
 /// a `.notice` line can still be read with `log show` or a sysdiagnose after
-/// the fact. That is all it buys. The app's own diagnostics export reads the
-/// streamer's file when there is one; without it (the App Store build, or a
-/// streamer that failed to start) it falls back to `OSLogStore` scoped to the
-/// current process, which does not see lines from a previous run whatever
-/// their level.
+/// the fact, for a user who can open the unified log. The app's own export
+/// reads the persistent file `AppLogger` writes, which does not need that
+/// access.
 package struct OSLogDiagnostics: DiagnosticsLogging {
     private let logger: Logger
 

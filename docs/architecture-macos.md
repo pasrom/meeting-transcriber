@@ -499,6 +499,7 @@ belongs lower, or the part that needs it belongs higher.
 | `FluidVAD.swift` | VAD preprocessing via FluidAudio Silero v6 — silence trimming + `VadSegmentMap` timeline remapping |
 | `LiveAudioResampler.swift` | Streams live `LiveAudioBuffer` through `AVAudioConverter` → 16 kHz mono Float32 (feeds `StreamingTranscriber`) |
 | `SampleRateDriftDetector.swift` | Watches actual vs declared CATap sample rate (catches USB hot-plug + HFP↔A2DP renegotiation drift) |
+| `tools/audiotap/Sources/Logger.swift` | Capture-library logger named `Logger`: unified log plus `AudioTapLogSink` when the app has installed one |
 | `tools/audiotap/Sources/AppAudioCapture.swift` | CATapDescription + IOProc → FileHandle |
 | `tools/audiotap/Sources/AppAudioCapture+PIDTranslation.swift` | Translates PIDs to CoreAudio `AudioObjectID`s (multi-process tap for Electron apps like Teams 2.x) |
 | `tools/audiotap/Sources/AppAudioCapture+DebugLogging.swift` | Per-buffer dBFS/RMS logging helpers extracted from `AppAudioCapture` (line-cap split) |
@@ -604,7 +605,7 @@ belongs lower, or the part that needs it belongs higher.
 | `DebugRPCServer+UIPress.swift` | `POST /ui/press` handler — presses an allowlisted control via in-process `AXUIElementPerformAction`, or via `MouseInjection` when `"via":"click"` is requested |
 | `DebugRPCServer+UIType.swift` | `POST /ui/type` handler — types into an allowlisted plain-text field via `KeyboardInjection` |
 | `DebugRPCServer+AXElement.swift` | Shared self-pid `AXUIElement` tree walk backing `/ui/tree` and `/ui/press` |
-| `DebugRPCServer+Log.swift` | `GET /log` handler: the app's own recent unified-log entries via `OSLogStore(scope: .currentProcessIdentifier)`, read off the main actor, one read at a time |
+| `DebugRPCServer+Log.swift` | `GET /log` handler: the app's own recent log entries from `DiagnosticLogStore`, read off the main actor, one read at a time |
 | `DebugRPCServer+MeetingNotes.swift` | `POST /v1/jobs/<id>/notes/retry`, `POST /v1/jobs/notes/retry` and `POST /v1/jobs/notes/generate`, wired through `MeetingNotesActions` |
 | `CaptionsRPCActions.swift` | What the `/v1/captions` routes do, wired to `StandaloneCaptionsController` in `AppState+RPC.swift` |
 | `SpeakerDBActions.swift` | Outcome and closure types of the speaker-DB `/action/*` routes (line-cap split from `DebugRPCServer.swift`) |
@@ -625,7 +626,11 @@ belongs lower, or the part that needs it belongs higher.
 | `RPCStateSnapshot+CaptureEvents.swift` | One entry of `channelHealth.events`, the recording's capture event log flattened for JSON (`#if !APPSTORE`) |
 | `Bundle+AppVersion.swift` | Bundle extension: `appVersion` + `gitCommitHash` from `Info.plist` |
 | `DiagnosticExporter.swift` | Reads log entries and writes shareable `.log` file (Settings → Advanced → Export Diagnostics) |
-| `PersistentDiagnosticLog.swift` | Persistent `log stream` subprocess with sliding-window restart policy for long-term log retention |
+| `PersistentDiagnosticLog.swift` | Daily diagnostic log files, retention cleanup, and leftover `log stream` orphan reaping |
+| `DiagnosticLogStore.swift` | In-process diagnostic log buffer and file writer; does not need admin rights or `OSLogStore` |
+| `AppLogger.swift` | App logger that writes to the unified log and to `DiagnosticLogStore` |
+| `Logger.swift` | Module `typealias Logger = AppLogger` (or `Core.AppLogger`) so call sites keep the name `Logger` |
+| `DiagnosticLogMessage.swift` | Log-line interpolation that keeps os_log privacy and stores hidden values as `<private>` |
 | `DiagnosticsLogging.swift` | Seam for where a component writes the diagnostics lines a field report is triaged from, so a test can assert a line was written at its claimed call site |
 | `String+LogRedaction.swift` | String extensions: `.pseudonymized` (SHA-256 4-hex prefix) and `.redactedName` for log privacy |
 | `FileManager+OwnerOnly.swift` | `FileManager` extension: owner-only file permission constant (`rw-------`) as single source of truth |

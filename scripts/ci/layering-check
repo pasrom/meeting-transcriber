@@ -61,7 +61,9 @@ overloads of one global function) counts as a dependency on every one of them,
 the file's own declaration included: without types the check cannot tell which
 overload a call picks, so a name that a forbidden layer also declares fails
 even when the call would resolve to the file's own overload. Rename one of
-them, or move it.
+them, or move it. A type or typealias declared in the file's own layer is
+the exception: Swift prefers the current module, so a same-named type in
+another layer is not treated as a use of that layer.
 
 A bare regex literal (`/.../`) is read as code, since telling it from division
 needs a Swift lexer. A name inside one counts as a use. A `"` inside one, or an
@@ -391,6 +393,13 @@ def analyse(files):
             owners[name].add(rel)
     # The file's own declarations are not subtracted: a name another file
     # declares too (an overload, an `#if` twin) counts against that file.
+    # A type or typealias declared in the file's own layer is different:
+    # Swift prefers the current module, so a same-named type in another
+    # layer is not a use of that layer. Function overloads stay counted
+    # against every declaring layer.
+    layer_types = collections.defaultdict(set)
+    for f in files.values():
+        layer_types[f["layer"]].update(f["types"])
     refs = {}
     for rel, f in files.items():
         # An escaped use also names a bare declaration (`Later` for Later).
@@ -401,6 +410,11 @@ def analyse(files):
             for name in uses
             for other in owners.get(name, ())
             if other != rel
+            and not (
+                name in layer_types[f["layer"]]
+                and name in files[other]["types"]
+                and files[other]["layer"] != f["layer"]
+            )
         }
     return refs
 

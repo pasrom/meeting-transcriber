@@ -1,4 +1,5 @@
 import Audio
+import AudioTapLib
 import Combine
 import Core
 import os.log
@@ -118,18 +119,24 @@ struct MeetingTranscriberApp: App {
         // the application delegate here because `init` runs before the run
         // loop, so every quit request finds it, however early it comes and
         // whether or not the menu-bar item is ever shown.
+        AudioTapLogSink.install { record in
+            DiagnosticLogStore.shared.record(
+                level: record.level,
+                subsystem: record.subsystem,
+                category: record.category,
+                message: record.message,
+                date: record.date,
+            )
+        }
         let state = AppState(pipelineEnvironment: .production, notifier: NotificationManager.shared)
+        PersistentDiagnosticLog.cleanup()
         #if !APPSTORE
-            PersistentDiagnosticLog.cleanup()
-            // Reap any `log stream` children orphaned by a previous crash/SIGKILL
-            // (re-parented to launchd) so they can't accumulate across launches.
-            // `reapOrphans` is nonisolated, so it runs off the main actor.
-            // The reap is deliberately NOT ordered before the streamer start — an
-            // orphan surviving a few extra ms is benign next to blocking launch,
-            // and the new streamer is matched by parent pid so it's never reaped.
+            // Reap any `log stream` children leftover from a previous version
+            // that crashed or was SIGKILL'd (re-parented to launchd). New
+            // launches no longer spawn `log stream`.
             Task(priority: .utility) { await PersistentDiagnosticLog.reapOrphans() }
-            state.startPersistentLogStreamer()
         #endif
+        state.startPersistentLogStreamer()
         _appState = State(initialValue: state)
         AppDelegate.install(state)
         let updater = MenuStageProgressUpdater()

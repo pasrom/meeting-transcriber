@@ -1,51 +1,9 @@
 @testable import Core
 @testable import MeetingTranscriber
+import os.log
 import XCTest
 
 final class PersistentDiagnosticLogTests: XCTestCase {
-    // MARK: - RestartPolicy
-
-    func test_restartPolicy_emptyHistory_restartsImmediately() {
-        let policy = RestartPolicy(maxFailuresInWindow: 5, window: 60, maxBackoff: 30)
-        let now = Date()
-        XCTAssertEqual(policy.decide(now: now, recentFailures: []), .restart(after: 1))
-    }
-
-    func test_restartPolicy_oneRecentFailure_doublesBackoff() {
-        let policy = RestartPolicy(maxFailuresInWindow: 5, window: 60, maxBackoff: 30)
-        let now = Date()
-        let recent = [now.addingTimeInterval(-5)]
-        XCTAssertEqual(policy.decide(now: now, recentFailures: recent), .restart(after: 2))
-    }
-
-    func test_restartPolicy_fourFailures_uses16sBackoff() {
-        let policy = RestartPolicy(maxFailuresInWindow: 5, window: 60, maxBackoff: 30)
-        let now = Date()
-        let recent = (1 ... 4).map { now.addingTimeInterval(-Double($0)) }
-        XCTAssertEqual(policy.decide(now: now, recentFailures: recent), .restart(after: 16))
-    }
-
-    func test_restartPolicy_atMaxFailures_givesUp() {
-        let policy = RestartPolicy(maxFailuresInWindow: 5, window: 60, maxBackoff: 30)
-        let now = Date()
-        let recent = (1 ... 5).map { now.addingTimeInterval(-Double($0)) }
-        XCTAssertEqual(policy.decide(now: now, recentFailures: recent), .giveUp)
-    }
-
-    func test_restartPolicy_failuresOutsideWindow_areIgnored() {
-        let policy = RestartPolicy(maxFailuresInWindow: 5, window: 60, maxBackoff: 30)
-        let now = Date()
-        let stale = (1 ... 10).map { now.addingTimeInterval(-Double($0) - 60) }
-        XCTAssertEqual(policy.decide(now: now, recentFailures: stale), .restart(after: 1))
-    }
-
-    func test_restartPolicy_backoffCappedAtMaxBackoff() {
-        let policy = RestartPolicy(maxFailuresInWindow: 100, window: 60, maxBackoff: 5)
-        let now = Date()
-        let recent = (1 ... 10).map { now.addingTimeInterval(-Double($0)) }
-        XCTAssertEqual(policy.decide(now: now, recentFailures: recent), .restart(after: 5))
-    }
-
     // MARK: - Static helpers
 
     func test_logFileName_isYYYYMMDD() {
@@ -239,292 +197,149 @@ final class PersistentDiagnosticLogTests: XCTestCase {
 
     // MARK: - Streamer day-rotation
 
-    #if !APPSTORE
-        func test_streamer_rotatesToNewFileWhenDayChanges() throws {
-            let tmp = try makeTempDirectory(prefix: "StreamerRotation")
+    private func makeStreamer(
+        directory: URL, clock: @escaping () -> Date,
+    ) throws -> (PersistentDiagnosticLog.Streamer, DiagnosticLogStore) {
+        let store = DiagnosticLogStore(now: clock)
+        let streamer = PersistentDiagnosticLog.Streamer(logDirectory: directory, store: store)
+        try streamer.start()
+        return (streamer, store)
+    }
 
-            var clock = try XCTUnwrap(
-                ISO8601DateFormatter().date(from: "2026-05-04T23:59:50Z"),
-            )
-            let streamer = try PersistentDiagnosticLog.Streamer(logDirectory: tmp) { clock }
+    func test_streamer_rotatesToNewFileWhenDayChanges() throws {
+        let tmp = try makeTempDirectory(prefix: "StreamerRotation")
 
-            streamer.append(Data("before-midnight\n".utf8))
+        var clock = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-05-04T23:59:50Z"),
+        )
+        let (streamer, _) = try makeStreamer(directory: tmp) { clock }
 
-            clock = try XCTUnwrap(
-                ISO8601DateFormatter().date(from: "2026-05-05T00:00:10Z"),
-            )
-            streamer.append(Data("after-midnight\n".utf8))
+        streamer.append(Data("before-midnight\n".utf8))
 
-            let day1 = tmp.appendingPathComponent("diagnostics-2026-05-04.log")
-            let day2 = tmp.appendingPathComponent("diagnostics-2026-05-05.log")
+        clock = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-05-05T00:00:10Z"),
+        )
+        streamer.append(Data("after-midnight\n".utf8))
 
-            XCTAssertEqual(try String(contentsOf: day1), "before-midnight\n")
-            XCTAssertEqual(try String(contentsOf: day2), "after-midnight\n")
-        }
+        let day1 = tmp.appendingPathComponent("diagnostics-2026-05-04.log")
+        let day2 = tmp.appendingPathComponent("diagnostics-2026-05-05.log")
 
-        func test_streamer_keepsSameFileWhenDayUnchanged() throws {
-            let tmp = try makeTempDirectory(prefix: "StreamerRotation")
+        XCTAssertEqual(try String(contentsOf: day1), "before-midnight\n")
+        XCTAssertEqual(try String(contentsOf: day2), "after-midnight\n")
+    }
 
-            var clock = try XCTUnwrap(
-                ISO8601DateFormatter().date(from: "2026-05-04T08:00:00Z"),
-            )
-            let streamer = try PersistentDiagnosticLog.Streamer(logDirectory: tmp) { clock }
+    func test_streamer_keepsSameFileWhenDayUnchanged() throws {
+        let tmp = try makeTempDirectory(prefix: "StreamerRotation")
 
-            streamer.append(Data("a\n".utf8))
-            clock = try XCTUnwrap(
-                ISO8601DateFormatter().date(from: "2026-05-04T20:00:00Z"),
-            )
-            streamer.append(Data("b\n".utf8))
+        var clock = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-05-04T08:00:00Z"),
+        )
+        let (streamer, _) = try makeStreamer(directory: tmp) { clock }
 
-            let day1 = tmp.appendingPathComponent("diagnostics-2026-05-04.log")
-            XCTAssertEqual(try String(contentsOf: day1), "a\nb\n")
-            // No second file should appear.
-            let entries = try FileManager.default.contentsOfDirectory(atPath: tmp.path)
-            XCTAssertEqual(entries.sorted(), ["diagnostics-2026-05-04.log"])
-        }
+        streamer.append(Data("a\n".utf8))
+        clock = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-05-04T20:00:00Z"),
+        )
+        streamer.append(Data("b\n".utf8))
 
-        /// Regression guard: rotation must open the new handle BEFORE closing
-        /// the old one. If the old handle is closed eagerly and the new open
-        /// fails, every subsequent `append` would write to a closed FD and
-        /// silently drop entries.
-        func test_streamer_keepsWritingToOldFileWhenRotationOpenFails() throws {
-            let tmp = try makeTempDirectory(prefix: "StreamerRotation")
-            // Restore writable perms BEFORE makeTempDirectory's removal teardown
-            // runs. addTeardownBlock is LIFO, so this fires first.
-            addTeardownBlock {
-                try? FileManager.default.setAttributes(
-                    [.posixPermissions: 0o755], ofItemAtPath: tmp.path,
-                )
-            }
+        let day1 = tmp.appendingPathComponent("diagnostics-2026-05-04.log")
+        XCTAssertEqual(try String(contentsOf: day1), "a\nb\n")
+        // No second file should appear.
+        let entries = try FileManager.default.contentsOfDirectory(atPath: tmp.path)
+        XCTAssertEqual(entries.sorted(), ["diagnostics-2026-05-04.log"])
+    }
 
-            var clock = try XCTUnwrap(
-                ISO8601DateFormatter().date(from: "2026-05-04T23:59:50Z"),
-            )
-            let streamer = try PersistentDiagnosticLog.Streamer(logDirectory: tmp) { clock }
-            streamer.append(Data("before\n".utf8))
-
-            // Make the directory read-only so creating tomorrow's file fails.
-            try FileManager.default.setAttributes(
-                [.posixPermissions: 0o555], ofItemAtPath: tmp.path,
-            )
-
-            clock = try XCTUnwrap(
-                ISO8601DateFormatter().date(from: "2026-05-05T00:00:10Z"),
-            )
-            streamer.append(Data("after\n".utf8))
-
-            // Old file kept being writable — entry landed there, not dropped.
-            let day1 = tmp.appendingPathComponent("diagnostics-2026-05-04.log")
-            XCTAssertEqual(try String(contentsOf: day1), "before\nafter\n")
-        }
-
-        // MARK: - Streamer auto-restart
-
-        /// Wait for `condition` to become true, polling every 20 ms, up to
-        /// `timeout` seconds. Returns the final value. Used instead of a
-        /// fixed `Thread.sleep` so the test exits as soon as the streamer's
-        /// state settles instead of always paying the worst-case wait.
-        private func waitForCondition(
-            timeout: TimeInterval,
-            _ condition: () -> Bool,
-        ) -> Bool {
-            let deadline = Date().addingTimeInterval(timeout)
-            while Date() < deadline {
-                if condition() { return true }
-                Thread.sleep(forTimeInterval: 0.02)
-            }
-            return condition()
-        }
-
-        /// What the child writes while it is being stopped still reaches the
-        /// file. A quit logs its budget lines right before the teardown stops
-        /// the streamer, so they are exactly that output. The stand-in prints
-        /// its last line when it is terminated, as a process that flushes on
-        /// SIGTERM does.
-        func test_streamer_stopKeepsWhatTheChildWritesWhileStopping() throws {
-            let tmp = try makeTempDirectory(prefix: "StreamerDrain")
-            let streamer = try PersistentDiagnosticLog.Streamer(
-                logDirectory: tmp,
-                logExecutable: URL(fileURLWithPath: "/bin/sh"),
-                logArguments: ["-c", "trap 'echo last-line; exit 0' TERM; echo ready; while :; do sleep 0.05; done"],
-            )
-            let file = tmp.appendingPathComponent(PersistentDiagnosticLog.logFileName(for: Date()))
-            try streamer.start()
-            XCTAssertTrue(
-                waitForCondition(timeout: 5) { (try? String(contentsOf: file))?.contains("ready") == true },
-                "test premise: the stand-in's output never reached the file",
-            )
-
-            streamer.stop()
-
-            XCTAssertTrue(
-                try (String(contentsOf: file)).contains("last-line"),
-                "a line the child wrote while being stopped was dropped",
+    /// Regression guard: rotation must open the new handle BEFORE closing
+    /// the old one. If the old handle is closed eagerly and the new open
+    /// fails, every subsequent `append` would write to a closed FD and
+    /// silently drop entries.
+    func test_streamer_keepsWritingToOldFileWhenRotationOpenFails() throws {
+        let tmp = try makeTempDirectory(prefix: "StreamerRotation")
+        // Restore writable perms BEFORE makeTempDirectory's removal teardown
+        // runs. addTeardownBlock is LIFO, so this fires first.
+        addTeardownBlock {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o755], ofItemAtPath: tmp.path,
             )
         }
 
-        /// A readability callback that has read the child's last line and not
-        /// yet appended it when `stop()` runs: the stop waits for it (within its
-        /// bound) before it closes the file, or the line is written to a closed
-        /// handle and lost. The hook holds the callback until the test has
-        /// started the stop.
-        func test_streamer_stopWaitsForACallbackThatHoldsTheLastLine() throws {
-            let tmp = try makeTempDirectory(prefix: "StreamerInFlight")
-            let holding = DispatchSemaphore(value: 0)
-            // Named rather than passed as a literal: as a trailing closure the
-            // formatter would bind it to another parameter.
-            let holdTheLastLine: @Sendable (Data) -> Void = { data in
-                guard String(bytes: data, encoding: .utf8)?.contains("last-line") == true else { return }
-                holding.signal()
-                Thread.sleep(forTimeInterval: 0.3)
-            }
-            let streamer = try PersistentDiagnosticLog.Streamer(
-                logDirectory: tmp,
-                logExecutable: URL(fileURLWithPath: "/bin/sh"),
-                logArguments: ["-c", "echo last-line; sleep 30"],
-                afterRead: holdTheLastLine,
-            )
-            let file = tmp.appendingPathComponent(PersistentDiagnosticLog.logFileName(for: Date()))
-            try streamer.start()
-            XCTAssertEqual(holding.wait(timeout: .now() + 5), .success, "test premise: no callback read the line")
+        var clock = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-05-04T23:59:50Z"),
+        )
+        let (streamer, _) = try makeStreamer(directory: tmp) { clock }
+        streamer.append(Data("before\n".utf8))
 
-            streamer.stop()
+        // Make the directory read-only so creating tomorrow's file fails.
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o555], ofItemAtPath: tmp.path,
+        )
 
-            let text = try String(contentsOf: file)
-            XCTAssertTrue(text.contains("last-line"), "the line a callback held while the stop ran was lost")
+        clock = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-05-05T00:00:10Z"),
+        )
+        streamer.append(Data("after\n".utf8))
+
+        // Old file kept being writable — entry landed there, not dropped.
+        let day1 = tmp.appendingPathComponent("diagnostics-2026-05-04.log")
+        XCTAssertEqual(try String(contentsOf: day1), "before\nafter\n")
+    }
+
+    /// Starting the writer must not spawn `/usr/bin/log`. That command is
+    /// what failed for a standard user with "Must be admin to run 'stream'".
+    func test_streamer_startDoesNotSpawnLogStream() throws {
+        let tmp = try makeTempDirectory(prefix: "StreamerNoLog")
+        let store = DiagnosticLogStore()
+        let streamer = PersistentDiagnosticLog.Streamer(logDirectory: tmp, store: store)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: tmp.path), [])
+        try streamer.start()
+        defer { streamer.stop() }
+
+        XCTAssertTrue(streamer.isRunning)
+        let children = try processChildren(of: getpid())
+        XCTAssertFalse(
+            children.contains { $0.contains("/usr/bin/log") && $0.contains("stream") },
+            "persistent diagnostics spawned log stream: \(children)",
+        )
+    }
+
+    /// A line logged through `Logger` lands in today's file without any
+    /// unified-log read. This is the path a standard user depends on.
+    func test_streamer_writesAppLoggerLinesToTodaysFile() throws {
+        let tmp = try makeTempDirectory(prefix: "StreamerAppLogger")
+        let store = DiagnosticLogStore()
+        let streamer = PersistentDiagnosticLog.Streamer(logDirectory: tmp, store: store)
+        try streamer.start()
+        defer { streamer.stop() }
+
+        let marker = "diag-store-\(UUID().uuidString)"
+        Logger(subsystem: AppPaths.logSubsystem, category: "PersistentDiagnosticLogTests", store: store)
+            .error("\(marker, privacy: .public)")
+        store.flush()
+
+        let file = tmp.appendingPathComponent(PersistentDiagnosticLog.logFileName(for: Date()))
+        let text = try String(contentsOf: file)
+        XCTAssertTrue(text.contains(marker), text)
+        XCTAssertNotNil(DiagnosticExporter.parseLineDate(text.split(separator: "\n").first ?? ""))
+    }
+
+    private func processChildren(of pid: Int32) throws -> [String] {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/ps")
+        proc.arguments = ["-axo", "ppid=,command="]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = FileHandle.nullDevice
+        try proc.run()
+        // Read before waiting: `ps` can fill the pipe and block if the parent
+        // waits first.
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        proc.waitUntilExit()
+        let text = String(bytes: data, encoding: .utf8) ?? ""
+        return text.split(separator: "\n").compactMap { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let parts = trimmed.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+            guard parts.count == 2, Int32(parts[0]) == pid else { return nil }
+            return String(parts[1])
         }
-
-        /// The wait in `stop()` is bounded, and the drain does not block: a
-        /// child that ignores SIGTERM (and holds the pipe open until it exits
-        /// on its own, three seconds later) must not hold the quit that stops
-        /// the streamer.
-        func test_streamer_stopIsBoundedWhenTheChildIgnoresTermination() throws {
-            let tmp = try makeTempDirectory(prefix: "StreamerDrainBound")
-            let streamer = try PersistentDiagnosticLog.Streamer(
-                logDirectory: tmp,
-                logExecutable: URL(fileURLWithPath: "/bin/sh"),
-                logArguments: ["-c", "trap '' TERM; echo ready; sleep 3"],
-            )
-            let file = tmp.appendingPathComponent(PersistentDiagnosticLog.logFileName(for: Date()))
-            try streamer.start()
-            XCTAssertTrue(
-                waitForCondition(timeout: 5) { (try? String(contentsOf: file))?.contains("ready") == true },
-                "test premise: the stand-in's output never reached the file",
-            )
-
-            let start = Date()
-            streamer.stop()
-
-            XCTAssertLessThan(
-                Date().timeIntervalSince(start), 1.5,
-                "stop() waited for a child that does not exit on SIGTERM",
-            )
-        }
-
-        /// `/usr/bin/false` exits immediately with status 1 — a reliable
-        /// crash-stub for the auto-restart path that doesn't need a real
-        /// `log` daemon. Combined with `maxBackoff = 0.01` the whole loop
-        /// completes in well under a second.
-        func test_streamer_givesUpAfterRepeatedUnexpectedExits() throws {
-            let tmp = try makeTempDirectory(prefix: "StreamerRestart")
-            let policy = RestartPolicy(
-                maxFailuresInWindow: 3, window: 60, maxBackoff: 0.01,
-            )
-            let streamer = try PersistentDiagnosticLog.Streamer(
-                logDirectory: tmp,
-                restartPolicy: policy,
-                logExecutable: URL(fileURLWithPath: "/usr/bin/false"),
-                logArguments: [],
-            )
-            try streamer.start()
-            // Don't assert `isRunning == true` here: `/usr/bin/false` exits in
-            // microseconds and the terminationHandler's `restartQueue.async`
-            // hop can flip `_isRunning = false` (via failFastWindow) before
-            // the test thread's `restartQueue.sync { _isRunning }` read lands.
-            // The give-up behavior is the real claim — asserted below.
-
-            XCTAssertTrue(
-                waitForCondition(timeout: 2.0) { !streamer.isRunning },
-                "Streamer should have given up after 3 failures",
-            )
-        }
-
-        /// macOS 26 made `log stream` admin-only — the spawn → exit-1
-        /// cycle ran up to maxFailuresInWindow times and pegged 2 cores
-        /// on dev builds. With the guard, an exit inside `failFastWindow`
-        /// triggers an immediate give-up.
-        ///
-        /// Falsifiability: `maxBackoff: 60` means the un-guarded slow
-        /// path would need ~60 s for the first relaunch alone — well past
-        /// the 2 s assertion. Without the guard, this test fails.
-        func test_streamer_failsFastOnInstantExit() throws {
-            let tmp = try makeTempDirectory(prefix: "StreamerFailFast")
-            let policy = RestartPolicy(
-                maxFailuresInWindow: 100, window: 60, maxBackoff: 60,
-            )
-            let streamer = try PersistentDiagnosticLog.Streamer(
-                logDirectory: tmp,
-                restartPolicy: policy,
-                logExecutable: URL(fileURLWithPath: "/usr/bin/false"),
-                logArguments: [],
-            )
-            try streamer.start()
-            XCTAssertTrue(
-                waitForCondition(timeout: 2.0) { !streamer.isRunning },
-                "Streamer should fail fast on instant exit, not wait for the slow-path backoff",
-            )
-        }
-
-        /// PR #218 fail-fast stops relaunching but the pipe's readabilityHandler
-        /// stays subscribed to the dead subprocess's pipe. Foundation reschedules
-        /// the handler on persistent EOF — observed as ~100 % CPU on macOS 26.
-        /// The handler must self-detach on first empty `availableData`.
-        func test_streamer_pipeReadabilityHandlerDetachesOnSubprocessEOF() throws {
-            let tmp = try makeTempDirectory(prefix: "StreamerEOFDetach")
-            let policy = RestartPolicy(
-                maxFailuresInWindow: 100, window: 60, maxBackoff: 60,
-            )
-            let streamer = try PersistentDiagnosticLog.Streamer(
-                logDirectory: tmp,
-                restartPolicy: policy,
-                logExecutable: URL(fileURLWithPath: "/usr/bin/false"),
-                logArguments: [],
-            )
-            try streamer.start()
-            // Wait for fail-fast to fire AND the readabilityHandler to
-            // self-detach. Without the fix, isRunning flips false but the
-            // handler stays attached and fires forever.
-            XCTAssertTrue(
-                waitForCondition(timeout: 2.0) {
-                    !streamer.isRunning && !streamer.hasReadabilityHandlerForTesting
-                },
-                "Pipe readabilityHandler must detach on EOF — otherwise it spins on an empty Data forever",
-            )
-        }
-
-        /// `stop()` must short-circuit any pending relaunch; otherwise an
-        /// `asyncAfter` enqueued during the restart loop could fire after
-        /// the test (and the `Streamer`) is gone, writing to a freed FD.
-        func test_streamer_stopDuringRestartLoopIsCleanlyTerminated() throws {
-            let tmp = try makeTempDirectory(prefix: "StreamerStopMidRestart")
-            let policy = RestartPolicy(
-                maxFailuresInWindow: 100, window: 60, maxBackoff: 0.05,
-            )
-            let streamer = try PersistentDiagnosticLog.Streamer(
-                logDirectory: tmp,
-                restartPolicy: policy,
-                logExecutable: URL(fileURLWithPath: "/usr/bin/false"),
-                logArguments: [],
-            )
-            try streamer.start()
-            // Let the restart loop iterate at least once before pulling the rug.
-            Thread.sleep(forTimeInterval: 0.1)
-            streamer.stop()
-            XCTAssertFalse(streamer.isRunning)
-            // Give any in-flight `asyncAfter` a chance to fire — it must
-            // observe `isRunning == false` and bail.
-            Thread.sleep(forTimeInterval: 0.2)
-            XCTAssertFalse(streamer.isRunning)
-        }
-    #endif
+    }
 }

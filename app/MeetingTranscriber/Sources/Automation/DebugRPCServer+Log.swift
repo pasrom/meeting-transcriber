@@ -2,15 +2,13 @@ import Core
 
 #if !APPSTORE
     import Foundation
-    import OSLog
 
     /// One unified-log entry as `GET /log` returns it.
     package struct RPCLogEntry: Encodable, Sendable {
         let date: Date
-        /// `info`, `notice`, `error`, `fault` or `undefined`; `debug` only
-        /// when debug logging was enabled for the process (a logging profile
-        /// or `log config`), because the store does not keep debug entries
-        /// otherwise (measured on macOS 27.2).
+        /// `debug`, `info`, `notice`, `warning`, `error`, `fault` or
+        /// `undefined`. Debug lines stay in the in-process buffer for this
+        /// route and are not written to the daily file.
         let level: String
         let subsystem: String
         let category: String
@@ -63,13 +61,11 @@ import Core
 
     /// Collects what `GET /log` returns from the entries a reader hands it:
     /// the app's own subsystems only, from `since` on, and of those the
-    /// newest `limit`, oldest first. Filtered here as well as in the store
-    /// query, because this is the tested guard and `OSLogStore.position(date:)`
-    /// is reported to be ignored for the process scope on some releases;
-    /// filtering before keeping is what stops a foreign or older entry from
-    /// using up `limit`. Holds fewer than `2 * limit` entries at any time,
-    /// however many it is handed: once it reaches that it drops the older
-    /// half in one go, one copy per `limit` entries rather than per entry.
+    /// newest `limit`, oldest first. Filtering before keeping is what stops a
+    /// foreign or older entry from using up `limit`. Holds fewer than
+    /// `2 * limit` entries at any time, however many it is handed: once it
+    /// reaches that it drops the older half in one go, one copy per `limit`
+    /// entries rather than per entry.
     struct RPCLogCollector {
         let since: Date
         let limit: Int
@@ -100,7 +96,7 @@ import Core
     extension DebugRPCServer {
         /// Hands `visit` the entries from `since` on, oldest first, one at a
         /// time, so the caller decides what to keep. The production reader is
-        /// `osLogStoreReader`; tests inject their own.
+        /// `diagnosticLogReader`; tests inject their own.
         package typealias LogReader = @Sendable (_ since: Date, _ visit: (RPCLogEntry) -> Void) throws -> Void
 
         /// `GET /log` handler. Debug only and deliberately not under `/v1`:
@@ -108,18 +104,17 @@ import Core
         /// get no stability contract that would invite outside clients.
         ///
         /// The store is read, filtered and encoded on a detached task, never
-        /// on the main actor that serves the route: `getEntries` walks every
-        /// entry of the process since `since`, which can take seconds in an
-        /// app that has run for days, and up to `maxLimit` entries are
-        /// encoded. One read at a time: a client that times out does not
+        /// on the main actor that serves the route: a snapshot of a long-running
+        /// process can hold thousands of lines, and up to `maxLimit` entries
+        /// are encoded. One read at a time: a client that times out does not
         /// cancel its walk, so a polling driver would otherwise stack walks
-        /// inside the app it is measuring. There is no timeout: a `getEntries`
+        /// inside the app it is measuring. There is no timeout: a snapshot
         /// that never returned would keep this server answering 429 until the
         /// API is turned off and on again, which builds a new server; the hung
         /// walk stays parked on its thread, and a new server can start another
         /// one. Accepted for a debug route, since no hang has been seen. 400 on
         /// a malformed query and 429 while another read runs (the store is
-        /// not read for either), 503 when the store cannot be opened or read.
+        /// not read for either), 503 when the store cannot be read.
         func logResponse(target: String) async -> HTTPResponse {
             guard let query = RPCLogQuery.parse(target: target) else { return HTTPResponse.badRequest() }
             guard !logReadInFlight else {
@@ -153,38 +148,16 @@ import Core
             }
         }
 
-        /// This process's entries in the unified log. Needs a user that can
-        /// read its own log store; where opening or reading the store throws,
-        /// the route answers 503. That was observed once on the self-hosted CI
-        /// runner (non-admin account, under AddressSanitizer, run
-        /// 44952578295); the cause is not isolated. The diagnostics export
-        /// walks the same store with its own reader (`DiagnosticExporter`).
-        nonisolated static let osLogStoreReader: LogReader = { since, visit in
-            let store = try OSLogStore(scope: .currentProcessIdentifier)
-            let predicate = NSPredicate(
-                format: "subsystem == %@ OR subsystem BEGINSWITH %@",
-                AppPaths.logSubsystem, AppPaths.logSubsystem + ".",
-            )
-            for entry in try store.getEntries(at: store.position(date: since), matching: predicate) {
-                // Before `composedMessage`: formatting is the costly part, and
-                // `position(date:)` may not have skipped the older entries.
-                guard let log = entry as? OSLogEntryLog, log.date >= since else { continue }
+        /// This process's entries from the in-process diagnostic store.
+        /// Standard users cannot open `OSLogStore`, so `GET /log` reads the
+        /// lines `Logger` recorded. The diagnostics export reads the same
+        /// lines from the persistent file (`DiagnosticExporter`).
+        nonisolated static let diagnosticLogReader: LogReader = { since, visit in
+            for entry in DiagnosticLogStore.shared.snapshot(since: since) {
                 visit(RPCLogEntry(
-                    date: log.date, level: levelName(log.level),
-                    subsystem: log.subsystem, category: log.category, message: log.composedMessage,
+                    date: entry.date, level: entry.level,
+                    subsystem: entry.subsystem, category: entry.category, message: entry.message,
                 ))
-            }
-        }
-
-        nonisolated private static func levelName(_ level: OSLogEntryLog.Level) -> String {
-            switch level {
-            case .debug: "debug"
-            case .info: "info"
-            case .notice: "notice"
-            case .error: "error"
-            case .fault: "fault"
-            case .undefined: "undefined"
-            @unknown default: "undefined"
             }
         }
 
