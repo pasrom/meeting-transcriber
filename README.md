@@ -270,6 +270,8 @@ Open Settings via the menu bar item or ⌘,.
 
 <img src="docs/settings-overview.png" width="600" alt="Settings window">
 
+The panes are grouped: Capture (Meetings, Audio), Transcript (Transcription, Captions, Speakers), Results (Recordings, Meeting Notes, Integrations) and App (Diagnostics, About), with General above them.
+
 | Tab | What's in it |
 |---|---|
 | **General** | Startup (launch at login, start watching on open), record-only mode, output folder, permissions status |

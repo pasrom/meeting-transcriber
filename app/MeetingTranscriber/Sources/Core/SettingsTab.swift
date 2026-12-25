@@ -1,5 +1,24 @@
 import Foundation
 
+/// A group of panes in the sidebar: what happens to a meeting, in that order,
+/// and the app itself.
+package enum SettingsGroup: CaseIterable, Identifiable {
+    case capture, transcript, results, app
+
+    package var id: Self {
+        self
+    }
+
+    package var title: String {
+        switch self {
+        case .capture: "Capture"
+        case .transcript: "Transcript"
+        case .results: "Results"
+        case .app: "App"
+        }
+    }
+}
+
 /// A pane of the Settings window, in sidebar order. The raw value is part of
 /// the row's accessibility identifier (`A11yID.settingsTab`).
 package enum SettingsTab: String, CaseIterable, Identifiable {
@@ -22,6 +41,17 @@ package enum SettingsTab: String, CaseIterable, Identifiable {
         case .integrations: "Integrations"
         case .diagnostics: "Diagnostics"
         case .about: "About"
+        }
+    }
+
+    /// General stands above the groups and has none.
+    package var group: SettingsGroup? {
+        switch self {
+        case .general: nil
+        case .meetings, .audio: .capture
+        case .transcription, .captions, .speakers: .transcript
+        case .recordings, .meetingNotes, .integrations: .results
+        case .diagnostics, .about: .app
         }
     }
 
