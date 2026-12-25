@@ -27,6 +27,9 @@ public enum CaptureRestartReason: String, Sendable {
     case outputDeviceChange
     /// The opt-in silent-track watchdog rebuilt the tap (app, issue #672).
     case silentTrackWatchdogRebuild
+    /// The process that carries the app's call audio connected to Core Audio
+    /// after the tap was built, so the tap was rebuilt with it (app, issue #1148).
+    case callAudioProcessAppeared
     /// The delivery watch saw buffers arrive at a rate the engine was not
     /// started for and rebuilt it (microphone, issue #1107).
     case deliveryRateChange

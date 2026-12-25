@@ -30,6 +30,8 @@ final class ProcessTapFallbackTests: XCTestCase {
             /// The capture's clock, and what each failing build adds to it.
             var now: TimeInterval = 0
             var failureTakes: TimeInterval = 0
+            /// How often the call audio process was looked up.
+            var lookups = 0
         }
 
         let state = OSAllocatedUnfairLock(initialState: State())
@@ -101,7 +103,8 @@ final class ProcessTapFallbackTests: XCTestCase {
 
     private func capture(on fake: FakeHAL, pids: [pid_t] = [ownPID], daemonRuns: Bool = true) -> AppAudioCapture {
         let lookup = CallAudioProcessLookup(bundleIDs: [Self.daemonID]) {
-            daemonRuns
+            fake.state.withLock { $0.lookups += 1 }
+            return daemonRuns
                 ? [AudioProcessObject(objectID: Self.daemon.audioObjectID, pid: Self.daemon.pid, bundleID: Self.daemonID)]
                 : []
         }
@@ -111,7 +114,7 @@ final class ProcessTapFallbackTests: XCTestCase {
         )
         addTeardownBlock { diagnostics.cancelNoBufferProbes() }
         return AppAudioCapture(
-            pids: pids, outputFileDescriptor: nil, attemptBody: nil, callAudio: lookup,
+            pids: pids, outputFileDescriptor: nil, attemptBody: nil, callAudio: CallAudioProcessWatch(lookup: lookup) { _ in {} },
             buildHAL: fake.hal, silentTrackDiagnostics: diagnostics,
             clockOverride: { fake.state.withLock { $0.now } }, readDefaultOutputUID: { "output" },
             followsDefaultOutput: false,
@@ -156,6 +159,44 @@ final class ProcessTapFallbackTests: XCTestCase {
             XCTAssertEqual(session.tapID, 102, "\(stage)")
             XCTAssertEqual(session.aggregateID, 202, "\(stage)")
             XCTAssertEqual(session.tappedProcesses, [Self.own], "\(stage): must not claim to record the daemon")
+            XCTAssertEqual(session.refusedProcesses, [Self.daemon], "\(stage): or it causes rebuilds that only ask again")
+        }
+    }
+
+    /// Runs the check that follows a restart: once the lookup has run and the
+    /// main queue heard its result. The second lookup shows that the first
+    /// one's result is on the main queue, where it goes in the same block.
+    private func deliverCallAudioLookup(of capture: AppAudioCapture, on fake: FakeHAL) {
+        for _ in 0 ..< 2 {
+            let before = fake.state.withLock { $0.lookups }
+            capture.callAudio.check()
+            let ran = XCTNSPredicateExpectation(
+                predicate: NSPredicate { _, _ in fake.state.withLock { $0.lookups } > before }, object: nil,
+            )
+            XCTAssertEqual(XCTWaiter().wait(for: [ran], timeout: 10), .completed, "no lookup")
+        }
+        let delivered = expectation(description: "the main queue got to it")
+        DispatchQueue.main.async { delivered.fulfill() }
+        wait(for: [delivered], timeout: 10)
+    }
+
+    /// While macOS has refused the daemon since the start, a restart falls back
+    /// at once, and the daemon it left out is not taken for one that appeared
+    /// since: one more try, no rebuild.
+    @MainActor
+    func testARestartFallsBackOnceAndCausesNoRebuild() throws {
+        for stage in Stage.allCases {
+            let fake = FakeHAL(failing: stage, with: Self.daemon.audioObjectID)
+            let capture = try startedCapture(on: fake)
+            capture.followCallAudioProcesses()
+            fake.state.withLock { $0.requests = [] }
+
+            restart(capture, "\(stage)")
+            deliverCallAudioLookup(of: capture, on: fake)
+
+            XCTAssertEqual(capture.deviceChangeCoordinator.state, .idle, "\(stage): a rebuild was asked for")
+            XCTAssertEqual(fake.state.withLock { $0.requests }, [[10, 90], [10]], "\(stage)")
+            XCTAssertTrue(capture.isRunning, "\(stage)")
         }
     }
 
@@ -222,6 +263,7 @@ final class ProcessTapFallbackTests: XCTestCase {
         let session = try XCTUnwrap(capture(on: fake).performAttempt())
         XCTAssertEqual(fake.state.withLock { $0.requests }, [[10, 90]])
         XCTAssertEqual(session.tappedProcesses, [Self.own, Self.daemon])
+        XCTAssertEqual(session.refusedProcesses, [])
     }
 
     /// Nothing to leave out, or nothing left: the failure is the answer.

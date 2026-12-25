@@ -48,7 +48,8 @@ final class CallAudioProcessLookupTests: XCTestCase {
     /// a capture that dropped the lookup would throw instead.
     func testTheTapTargetsHoldTheProcess() throws {
         let capture = AppAudioCapture(
-            pids: [999_999], outputFileDescriptor: nil, attemptBody: nil, callAudio: lookup([daemon]),
+            pids: [999_999], outputFileDescriptor: nil, attemptBody: nil,
+            callAudio: CallAudioProcessWatch(lookup: lookup([daemon])),
         )
         XCTAssertEqual(try capture.translatePIDs(), [TappedProcess(pid: 9, audioObjectID: 90)])
     }
@@ -63,7 +64,7 @@ final class CallAudioProcessLookupTests: XCTestCase {
             ),
             fileDescriptor: nil, attemptBody: { nil }, eventLog: CaptureEventLog(),
         )
-        XCTAssertEqual(capture.callAudio.bundleIDs, ["com.example.daemon"])
+        XCTAssertEqual(capture.callAudio.lookup.bundleIDs, ["com.example.daemon"])
     }
 
     /// The real list, read only: every entry is a process that can be asked.

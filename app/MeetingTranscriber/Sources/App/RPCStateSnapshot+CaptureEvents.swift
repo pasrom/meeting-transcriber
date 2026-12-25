@@ -23,9 +23,9 @@
             let trackSeconds: Double?
             /// `restart` only: defaultInputChange, configurationChange,
             /// progressDeadlineRebuild, revival, retry, outputDeviceChange,
-            /// silentTrackWatchdogRebuild, deliveryRateChange,
-            /// deliveryMovedEngine, deliveryFallback, firstStartRecovery,
-            /// configuredDeviceReturned.
+            /// silentTrackWatchdogRebuild, callAudioProcessAppeared,
+            /// deliveryRateChange, deliveryMovedEngine, deliveryFallback,
+            /// firstStartRecovery, configuredDeviceReturned.
             private(set) var reason: String?
             /// `pinnedDeviceUnavailable` only: absent, refused, notAdopted.
             private(set) var pinFailure: String?

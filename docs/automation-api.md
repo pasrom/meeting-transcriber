@@ -1150,7 +1150,10 @@ the other keys its kind has; a key that does not apply is omitted, never
   `progressDeadlineRebuild` (no buffer within the watchdog's deadline),
   `revival` (a stalled microphone started again by an input change), `retry`
   (an attempt that failed is tried again; the restart before it says why the
-  first one ran), `outputDeviceChange`, `silentTrackWatchdogRebuild`, and
+  first one ran), `outputDeviceChange`, `silentTrackWatchdogRebuild`,
+  `callAudioProcessAppeared` (the system process that carries Phone's or
+  FaceTime's calls connected to Core Audio after the tap was built, issue
+  #1148), and
   the microphone's delivery watch (issue #1107): `deliveryRateChange`
   (buffers arrive at a rate the engine was not started for),
   `deliveryMovedEngine` (a run of exact zeros, or signal back after one, on a

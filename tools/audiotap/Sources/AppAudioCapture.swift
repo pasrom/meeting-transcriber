@@ -21,7 +21,8 @@ public class AppAudioCapture: @unchecked Sendable {
     /// extension can read it; it's not otherwise touched from outside.
     let pids: [pid_t]
     /// The processes outside the app that carry its call audio (issue #1148).
-    let callAudio: CallAudioProcessLookup
+    let callAudio: CallAudioProcessWatch
+    var callAudioRebuilds = 0
     /// `sampleRate` and `liveSink` are `internal` (not `private`) so the
     /// cross-file `+LiveSink` extension can populate the live buffer struct.
     let sampleRate: Int
@@ -216,7 +217,7 @@ public class AppAudioCapture: @unchecked Sendable {
         liveSink: LiveAudioSink? = nil,
         attemptBody: (() throws -> AppTapSession?)?,
         droppedHelpers: [DroppedHelper] = [],
-        callAudio: CallAudioProcessLookup = CallAudioProcessLookup(bundleIDs: []),
+        callAudio: CallAudioProcessWatch = CallAudioProcessWatch(lookup: .init(bundleIDs: [])),
         buildHAL: AppTapBuildHAL = .real,
         silentTrackDiagnostics: SilentTrackDiagnostics? = nil,
         silentTrackWatchdog: Bool = false,
@@ -280,7 +281,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// in `MicCaptureHandler`: overwritten mid-recording, the time corrupted
     /// micDelay and produced a mix.wav at 2x duration (see #99).
     func noteBuffer(from tap: AppTapSession) {
-        tap.noteDelivered()
+        if tap.noteDelivered() { logFirstCallAudioBuffer(from: tap) }
         if appFirstFrameTime == 0 { appFirstFrameTime = mach_absolute_time() }
     }
 
@@ -323,6 +324,7 @@ public class AppAudioCapture: @unchecked Sendable {
         isRunning = true
         _ = restartArbiter.withLock { $0.handle(.startSucceeded) }
         installOutputDeviceChangeListener()
+        followCallAudioProcesses()
         logSilentTrackWatchdogArmed()
     }
 
@@ -375,7 +377,9 @@ public class AppAudioCapture: @unchecked Sendable {
     // swiftlint:disable function_body_length
     /// One attempt on `processes`, from the tap to the running device. Destroys
     /// what it built before it throws. Called by `buildSessionOrFallBack` only.
-    func buildSession(on processes: [TappedProcess], outputUID: String) throws -> AppTapSession {
+    func buildSession(
+        on processes: [TappedProcess], leavingOut refused: [TappedProcess], outputUID: String,
+    ) throws -> AppTapSession {
         let tap = try createProcessTap(on: processes)
         // From here the attempt owns what it builds. Every failure below hands
         // back one object instead of remembering which of three ids it created.
@@ -384,7 +388,9 @@ public class AppAudioCapture: @unchecked Sendable {
         // would silently skip the barrier once self is gone, which is exactly the
         // write-after-close bug the barrier exists to prevent, and a strong self
         // would make the session keep its owner alive.
-        let session = AppTapSession(tapID: tap.id, tappedProcesses: processes, hal: buildHAL.release) { [writeQueue] in
+        let session = AppTapSession(
+            tapID: tap.id, tappedProcesses: processes, refusedProcesses: refused, hal: buildHAL.release,
+        ) { [writeQueue] in
             writeQueue.sync {}
         }
 
@@ -564,6 +570,7 @@ public class AppAudioCapture: @unchecked Sendable {
             break
         }
         removeOutputDeviceChangeListener()
+        callAudio.stop()
         logger.info("Audio capture stopped")
     }
 }

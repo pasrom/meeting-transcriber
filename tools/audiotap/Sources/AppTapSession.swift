@@ -52,6 +52,13 @@ final class AppTapSession: @unchecked Sendable {
     /// PID is reused, and because re-translating is another HAL call. Defaults
     /// to empty so a session built by a test seam is honest about having none.
     let tappedProcesses: [TappedProcess]
+    /// The processes left out because the build failed with them in the tap
+    /// (`buildSessionOrFallBack`), so that they are not taken for ones that
+    /// appeared after it was built.
+    let refusedProcesses: [TappedProcess]
+    /// When the tap was created, in mach ticks: how long it waited for its
+    /// first buffer is read against this.
+    let builtTicks = mach_absolute_time()
     /// Filled in as the attempt gets further. A session that never got past the
     /// tap still cleans up correctly, which is the point: every failure path
     /// hands back one object instead of remembering which of three ids it owns.
@@ -74,11 +81,13 @@ final class AppTapSession: @unchecked Sendable {
     init(
         tapID: AudioObjectID,
         tappedProcesses: [TappedProcess] = [],
+        refusedProcesses: [TappedProcess] = [],
         hal: AppTapSessionHAL = .real,
         drain: @escaping () -> Void,
     ) {
         self.tapID = tapID
         self.tappedProcesses = tappedProcesses
+        self.refusedProcesses = refusedProcesses
         self.hal = hal
         self.drain = drain
     }
@@ -87,8 +96,12 @@ final class AppTapSession: @unchecked Sendable {
         delivered.withLock { $0 }
     }
 
-    func noteDelivered() {
-        delivered.withLock { $0 = true }
+    /// Returns whether this was the tap's first buffer.
+    func noteDelivered() -> Bool {
+        delivered.withLock { delivered in
+            defer { delivered = true }
+            return !delivered
+        }
     }
 
     /// The aggregate wraps the tap, so it can only exist once the tap does. The

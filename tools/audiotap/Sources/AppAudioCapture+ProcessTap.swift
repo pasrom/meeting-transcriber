@@ -71,7 +71,7 @@ extension AppAudioCapture {
         on processes: [TappedProcess], outputUID: String, fallback: CallAudioFallback,
     ) throws -> AppTapSession {
         do {
-            return try buildSession(on: processes, outputUID: outputUID)
+            return try buildSession(on: processes, leavingOut: [], outputUID: outputUID)
         } catch {
             let own = processes.filter { pids.contains($0.pid) }
             guard !own.isEmpty, own.count < processes.count,
@@ -79,7 +79,7 @@ extension AppAudioCapture {
             logger.error(
                 "App audio tap: failed with the call audio process in it (\(error.localizedDescription, privacy: .public)); trying the app's own \(own.count, privacy: .public) PID(s), so calls it carries will be missing",
             )
-            return try buildSession(on: own, outputUID: outputUID)
+            return try buildSession(on: own, leavingOut: processes.filter { !own.contains($0) }, outputUID: outputUID)
         }
     }
 
