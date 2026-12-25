@@ -1,4 +1,5 @@
 import AudioTapLib
+import Core
 import Foundation
 
 /// Short, plain-English explanations for settings options, surfaced via ``HelpBadge``.
@@ -63,6 +64,52 @@ enum SettingsHelp {
         at least half a second of audio, and a far end that is genuinely silent looks \
         the same. Every attempt is written to the diagnostic log, which is what \
         a report about a silent app track needs.
+        """
+
+    static let compressKeptRecordings =
+        """
+        After a meeting is processed, its recording in the output folder's recordings folder is converted to FLAC: \
+        _mix.flac, _app.flac and _mic.flac instead of the .wav files. Each file is checked against its WAV before \
+        the WAV is removed.
+
+        Recordings made before this was switched on, imported files and record-only recordings stay as they are. \
+        Older versions of the app do not pair FLAC tracks when they are imported again.
+        """
+
+    static let keepCombinedRecording =
+        """
+        When off, a processed recording with two tracks loses its combined file (_mix) once its app and microphone \
+        tracks and its _recording.json are checked to rebuild it exactly. Those three files stay, and importing the \
+        two tracks again still works. Keep the _recording.json: it holds the offset between the tracks.
+
+        Recordings with one track, recordings processed while this was on, imported files and record-only recordings \
+        keep every file.
+        """
+
+    static let exportCombinedRecording =
+        """
+        Select the _app and _mic tracks of one recording, or its _recording.json. A recording that still has its \
+        combined file gets a copy of it. For one without, it is rebuilt from the two tracks with the offset in the \
+        _recording.json. Without a readable _recording.json nothing is exported, since the tracks would not line up.
+        """
+
+    static let recordingRetention =
+        """
+        Counted from the recording date. A recording is deleted only after its meeting notes were saved, or its \
+        transcript when no AI provider is set. A recording waiting for speaker names is kept until they are given or \
+        skipped, or the naming wait set under \(SettingID.staleNamingTimeout.tab.label) runs out.
+
+        Only audio this app recorded and moved into the output folder is affected: imported files, record-only \
+        recordings and recordings processed by earlier versions are never deleted.
+        """
+
+    static let recordingStorageLimit =
+        """
+        The recordings deleted are those whose notes were saved before the notification. One whose notes are saved \
+        later, also after a retry, is only deleted after a notification of its own.
+
+        The rules of Delete old recordings decide which recordings can go: meeting notes saved, and only audio this \
+        app recorded. Recordings that cannot go yet still count toward the limit.
         """
 
     static let notionExport =

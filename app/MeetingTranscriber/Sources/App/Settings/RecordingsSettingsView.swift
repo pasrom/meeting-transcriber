@@ -39,7 +39,7 @@ struct RecordingsSettingsView: View {
     private var recordingStorageSection: some View {
         let unavailable = OutputSettingsLogic.flacUnavailableReason(keptRecordingCodec)
         return Section(.recordingStorage) {
-            SettingToggle(.compressKeptRecordings, isOn: $settings.compressKeptRecordings)
+            HelpfulToggle(.compressKeptRecordings, help: SettingsHelp.compressKeptRecordings, isOn: $settings.compressKeptRecordings)
                 // Still switchable off when it was on before FLAC went away.
                 .rowDisabled(unavailable != nil && !settings.compressKeptRecordings)
 
@@ -50,16 +50,7 @@ struct RecordingsSettingsView: View {
                     .accessibilityIdentifier(A11yID.compressKeptRecordingsUnavailable)
             }
 
-            Text(
-                "After a meeting is processed, its recording in the output folder's recordings folder is converted "
-                    + "to FLAC: _mix.flac, _app.flac and _mic.flac instead of the .wav files, smaller and with "
-                    + "exactly the same audio. Each file is checked against its WAV before the "
-                    + "WAV is removed. Recordings made before this was switched on, imported files and "
-                    + "record-only recordings stay as they are. Older versions of the app do not pair FLAC "
-                    + "tracks when they are imported again.",
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            caption("Smaller files with exactly the same audio, for meetings processed from now on.")
 
             keepCombinedRecordingRow
             exportCombinedRecordingRow
@@ -68,7 +59,7 @@ struct RecordingsSettingsView: View {
 
     private var recordingRetentionSection: some View {
         Section(.recordingRetention) {
-            SettingToggle(.recordingRetention, isOn: $settings.recordingRetentionEnabled)
+            HelpfulToggle(.recordingRetention, help: SettingsHelp.recordingRetention, isOn: $settings.recordingRetentionEnabled)
 
             HStack {
                 Text(.recordingRetentionDays)
@@ -81,19 +72,17 @@ struct RecordingsSettingsView: View {
             }
             .rowDisabled(!settings.recordingRetentionEnabled)
 
-            Text(
-                "Counted from the recording date. A recording is deleted only after its meeting notes were saved, "
-                    + "or its transcript when no LLM provider is set. A recording waiting for speaker names is kept "
-                    + "until they are given or skipped, or the naming wait set under \(SettingID.staleNamingTimeout.tab.label) runs out. "
-                    + "Only audio this app recorded and moved into "
-                    + "the output folder is affected: imported files, record-only recordings and recordings "
-                    + "processed by earlier versions are never deleted. Switching this on, or shortening the "
-                    + "period, deletes the recordings already past it.",
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            // In view rather than in the help: it is what deletes recordings.
+            caption("Switching this on, or shortening the period, deletes the recordings already past it.")
 
             RecordingStorageLimitRows(settings: settings)
         }
+    }
+
+    func caption(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

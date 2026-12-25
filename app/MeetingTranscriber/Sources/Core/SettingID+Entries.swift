@@ -267,9 +267,9 @@ package extension SettingID {
                 parts: [A11yID.exportCombinedRecordingCancelButton],
             )
 
-        case .recordingRetention: .init(A11yID.recordingRetentionToggle, "Delete recordings after processing", .recordingRetention)
+        case .recordingRetention: .init(A11yID.recordingRetentionToggle, "Delete old recordings", .recordingRetention)
 
-        case .recordingRetentionDays: .init(A11yID.recordingRetentionDaysStepper, "Keep recordings for", .recordingRetention)
+        case .recordingRetentionDays: .init(A11yID.recordingRetentionDaysStepper, "Delete after", .recordingRetention)
 
         case .recordingStorageLimit: .init(A11yID.recordingStorageLimitToggle, "Limit recording storage", .recordingRetention)
 
