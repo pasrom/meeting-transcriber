@@ -39,8 +39,6 @@ final class SpeakerRangeSettingsTests: XCTestCase {
     private func makeSpeakers(settings: AppSettings) -> SpeakersSettingsView {
         SpeakersSettingsView(
             settings: settings,
-            recognitionStatsLog: RecognitionStatsLog(),
-            stageTimingLog: StageTimingLog(),
             enrollmentDiarizerFactory: nil,
             namingDialogActive: false,
             pipelineBusy: false,

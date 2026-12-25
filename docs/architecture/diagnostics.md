@@ -4,7 +4,7 @@ What the audio-capture path logs, verbose and unconditional, and how to read it.
 
 **Adding a log line.** Users export these logs and attach them to public issues, so what they said or typed stays out: transcript, notes, speaker names, meeting titles and file names are `privacy: .private`, as is an error text that can carry a path. What makes a line useful is public: the short job id, counts, durations, levels, a reason from a fixed set. `String.pseudonymized` tells speakers apart without naming them (`LogRedactionTests`). A string interpolated without a `privacy:` argument is redacted by default, numbers are not. Log a transition once, not every buffer or poll. A line that a script or a doc below reads is a format others depend on; search for its text before changing it.
 
-`AppSettings.verboseDiagnostics` (Settings → Advanced → Diagnostics → "Verbose Diagnostic Logging"; renamed from the legacy `audioDebugLogging` key, which is migrated on read) enables forensic logging in the audio-capture path:
+`AppSettings.verboseDiagnostics` (Settings → Diagnostics → Logging → "Verbose Diagnostic Logging"; renamed from the legacy `audioDebugLogging` key, which is migrated on read) enables forensic logging in the audio-capture path:
 
 - `[debug] Tap target: pid=… exe=… bundle=… audioObjectID=…` at start
 - `[debug] Default output device: name=… uid=… transport=… rate=…` at start and on device change

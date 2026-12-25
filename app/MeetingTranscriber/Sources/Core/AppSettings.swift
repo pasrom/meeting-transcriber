@@ -1100,7 +1100,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     /// (top-2 candidates + margins), and protocol generation. Off by
     /// default. Logs go to `com.meetingtranscriber` and
     /// `com.meetingtranscriber.audiotap`. Use the "Export Diagnostics"
-    /// button in Settings → Advanced to attach a log to a bug report.
+    /// button in Settings → Diagnostics to attach a log to a bug report.
     package var verboseDiagnostics: Bool {
         didSet { defaults.set(verboseDiagnostics, forKey: "verboseDiagnostics") }
     }

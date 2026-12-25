@@ -1,5 +1,4 @@
 import AppKit
-import Audio
 import Core
 import SwiftUI
 
@@ -19,14 +18,6 @@ struct AboutSettingsView: View {
                     .textSelection(.enabled)
                 LabeledContent("Build Date", value: Self.buildDate)
                     .textSelection(.enabled)
-                LabeledContent("ffmpeg") {
-                    Label(
-                        FFmpegHelper.isAvailable ? "Available" : "Not installed",
-                        systemImage: FFmpegHelper.isAvailable ? "checkmark.circle.fill" : "xmark.circle.fill",
-                    )
-                    .foregroundStyle(FFmpegHelper.isAvailable ? .green : .secondary)
-                    .font(.caption)
-                }
                 Link("GitHub", destination: Self.githubURL)
             }
 

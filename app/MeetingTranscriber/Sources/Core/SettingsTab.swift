@@ -3,7 +3,7 @@ import Foundation
 /// A pane of the Settings window, in sidebar order. The raw value is part of
 /// the row's accessibility identifier (`A11yID.settingsTab`).
 package enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, meetings, audio, transcription, captions, speakers, recordings, meetingNotes, integrations, advanced, about
+    case general, meetings, audio, transcription, captions, speakers, recordings, meetingNotes, integrations, diagnostics, about
 
     package var id: String {
         rawValue
@@ -20,7 +20,7 @@ package enum SettingsTab: String, CaseIterable, Identifiable {
         case .recordings: "Recordings"
         case .meetingNotes: "Meeting Notes"
         case .integrations: "Integrations"
-        case .advanced: "Advanced"
+        case .diagnostics: "Diagnostics"
         case .about: "About"
         }
     }
@@ -36,7 +36,7 @@ package enum SettingsTab: String, CaseIterable, Identifiable {
         case .recordings: "recordingtape"
         case .meetingNotes: "doc.text"
         case .integrations: "puzzlepiece.extension"
-        case .advanced: "wrench.and.screwdriver"
+        case .diagnostics: "wrench.and.screwdriver"
         case .about: "info.circle"
         }
     }

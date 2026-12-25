@@ -384,12 +384,12 @@ package extension SettingID {
             case .accessibilityPermission: .init(A11yID.accessibilityPermissionRow, "Accessibility", .permissions)
         #endif
 
-        case .verboseDiagnostics: .init(A11yID.verboseDiagnosticsToggle, "Verbose Diagnostic Logging", .diagnostics)
+        case .verboseDiagnostics: .init(A11yID.verboseDiagnosticsToggle, "Verbose Diagnostic Logging", .logging)
 
-        case .exportDiagnostics: .init(A11yID.exportDiagnosticsButton, "Export Diagnostics\u{2026}", .diagnostics)
+        case .exportDiagnostics: .init(A11yID.exportDiagnosticsButton, "Export Diagnostics\u{2026}", .logging)
 
         #if !APPSTORE
-            case .diagnosticLogsFolder: .init(A11yID.diagnosticLogsFolderButton, "Open Diagnostic Logs Folder", .diagnostics)
+            case .diagnosticLogsFolder: .init(A11yID.diagnosticLogsFolderButton, "Open Diagnostic Logs Folder", .logging)
 
             case .automationAPI: .init(A11yID.automationAPIToggle, "Local Automation API", .automation)
         #endif

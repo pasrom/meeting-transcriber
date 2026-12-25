@@ -60,7 +60,7 @@ body:
       description: |
         Only useful if you answered the question above. To produce one:
 
-        1. Open Meeting Transcriber → **Settings → Advanced → Diagnostics**
+        1. Open Meeting Transcriber → **Settings → Diagnostics** (in version 0.11 and earlier: **Settings → Advanced**)
         2. Toggle **Verbose Diagnostic Logging** ON
         3. Reproduce what you observed
         4. Click **Export Diagnostics…** and Finder will reveal a `.log` file

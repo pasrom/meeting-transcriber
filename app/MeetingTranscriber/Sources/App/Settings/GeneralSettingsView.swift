@@ -3,12 +3,18 @@ import Core
 import Pipeline
 import SwiftUI
 
-/// Settings → General: how the app starts, what it does with a meeting and where files go.
+/// Settings → General: how the app starts, what it does with a meeting, where
+/// files go and what macOS lets it do.
 struct GeneralSettingsView: View {
     @Bindable var settings: AppSettings
 
     /// Backs the Launch at Login toggle. Nil hides the row.
     var loginItem: LoginItemController?
+
+    /// Reads what macOS grants right now; tests count the calls.
+    var readPermissions: () -> PermissionsStatus = { .current() }
+
+    @State private var permissions = PermissionsStatus()
 
     var body: some View {
         Form {
@@ -27,16 +33,23 @@ struct GeneralSettingsView: View {
             }
 
             OutputFolderSection(settings: settings)
+
+            PermissionsSection(status: $permissions)
         }
         .formStyle(.grouped)
-        // macOS owns the login-item status and the user can change it in System
-        // Settings at any time, including while this window stays open (the
-        // approval hint sends them there), so re-read it on appear and whenever
-        // the app comes back to the front.
-        .onAppear { loginItem?.refresh() }
+        // macOS owns the login-item status and the permissions, and the user can
+        // change both in System Settings at any time, including while this
+        // window stays open (the hint and the rows send them there), so re-read
+        // them on appear and whenever the app comes back to the front.
+        .onAppear { refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            loginItem?.refresh()
+            refresh()
         }
+    }
+
+    private func refresh() {
+        loginItem?.refresh()
+        permissions = readPermissions()
     }
 
     private func launchAtLogin(_ loginItem: LoginItemController) -> some View {
