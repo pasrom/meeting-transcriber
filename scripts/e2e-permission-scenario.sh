@@ -83,7 +83,7 @@ restore() {
     if [ "$BROWSER0" = true ] || [ "$BROWSER0" = false ]; then
         # Step 7 closed Settings after turning the switch on.
         open_settings >/dev/null 2>&1 || true
-        gd select-row --title General --window settings >/dev/null 2>&1 || true
+        gd select-row --id settings-tab-general --window settings >/dev/null 2>&1 || true
         gd wait-element --id watchBrowserToggle --window settings --timeout 5 >/dev/null 2>&1 || true
         [ "$(jstate .settings.detection.watchBrowserMeetings 2>/dev/null)" = "$BROWSER0" ] \
             || gd press --id watchBrowserToggle --window settings >/dev/null 2>&1 || true
@@ -170,8 +170,8 @@ step "Settings > Advanced shows the microphone's state"
 # print past one pipe buffer dies of SIGPIPE when the match comes early.
 settings_text() { local t; t="$(gd tree --window settings)" && grep -Eq "label=$1( value=|$)" <<<"$t"; }
 open_settings || fail "Settings window did not open"
-gd select-row --title Advanced --window settings >/dev/null
-gd wait-element --title Refresh --role AXButton --window settings --timeout 5 >/dev/null \
+gd select-row --id settings-tab-advanced --window settings >/dev/null
+gd wait-element --id permissionsRefreshButton --window settings --timeout 5 >/dev/null \
     || fail "the Advanced tab did not show"
 # The row as AX exposes it, for the log.
 gd tree --window settings | grep -A4 'label=Microphone value=' | sed 's/^ */    /'
@@ -310,7 +310,7 @@ fi
 if $CONSENT; then
     step "Browser Web Meetings on: the notification warning"
     open_settings || fail "Settings window did not open"
-    gd select-row --title General --window settings >/dev/null
+    gd select-row --id settings-tab-general --window settings >/dev/null
     gd wait-element --id watchBrowserToggle --window settings --timeout 5 >/dev/null
     # The setting itself, not the control: a failed AX read would leave the
     # starting value empty, and the switch pressed but never put back.

@@ -73,13 +73,13 @@ restore() {
     # Put back whatever this run changed, whatever step it died in.
     gd answer --button Cancel >/dev/null 2>&1 || true
     if [ -n "$AUTO0" ] && [ "$(jstate .settings.detection.autoWatch 2>/dev/null)" != "$AUTO0" ]; then
-        gd select-row --title General --window settings >/dev/null 2>&1 || true
+        gd select-row --id settings-tab-general --window settings >/dev/null 2>&1 || true
         gd wait-element --id autoWatchToggle --window settings --timeout 5 >/dev/null 2>&1 || true
         gd press --id autoWatchToggle --window settings >/dev/null 2>&1 || true
         await_state .settings.detection.autoWatch "$AUTO0" 5 || echo "WARN autoWatch NOT restored (was $AUTO0)"
     fi
     if [ -n "$EXTRA0" ]; then
-        gd select-row --title General --window settings >/dev/null 2>&1 || true
+        gd select-row --id settings-tab-general --window settings >/dev/null 2>&1 || true
         gd wait-element --id "$EXTRA_TOGGLE" --window settings --timeout 5 >/dev/null 2>&1 || true
     fi
     if [ -n "$EXTRA0" ] && [ "$(ax_value --id "$EXTRA_TOGGLE" --window settings 2>/dev/null)" != "$EXTRA0" ]; then
@@ -111,7 +111,7 @@ else fail "Settings window did not open"; fi
 
 step "flip 'Start watching when the app opens' and restore it"
 # select-row returns once the row is selected; the tab's content follows.
-gd select-row --title General --window settings >/dev/null
+gd select-row --id settings-tab-general --window settings >/dev/null
 gd wait-element --id autoWatchToggle --window settings --timeout 5 >/dev/null
 AXV="$(ax_value --id autoWatchToggle --window settings)"
 [ "$AXV" = "$([ "$AUTO0" = true ] && echo 1 || echo 0)" ] \
@@ -137,7 +137,7 @@ fi
 # ---- 3. a sheet: open, type, cancel ----------------------------------------
 
 step "New Template sheet: open, type, cancel"
-gd select-row --title Output --window settings >/dev/null
+gd select-row --id settings-tab-output --window settings >/dev/null
 # Counted only once the tab is on screen, or a race reads 0 rows and skips step 4.
 gd wait-element --id protocolTemplateNewButton --window settings --timeout 5 >/dev/null
 ROWS0="$(template_rows)"

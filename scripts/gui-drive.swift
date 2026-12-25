@@ -24,12 +24,14 @@
 //   windows                         list the app's windows and sheets
 //   tree   [--window W] [--depth N] role/subrole/id/label/value per element
 //                                   (--window menubar: the open menu bar extra menu)
-//   press  (--id X | --title T [--role R] | --after L --role R) [--window W]
+//   press  (--id X [--role R] | --title T [--role R] | --after L --role R) [--window W]
 //                                   AXPress the first match
-//   select-row --title T [--window W]
-//                                   select an outline/list row whose text is T
-//                                   (Settings sidebar tabs; no mouse, no focus)
-//   value  (--id X | --title T [--role R]) [--window W]
+//   select-row (--id X | --title T) [--window W]
+//                                   select the outline/list row that holds an element
+//                                   with identifier X, or whose text is T
+//                                   (Settings sidebar tabs: settings-tab-general, ...;
+//                                   no mouse, no focus)
+//   value  (--id X [--role R] | --title T [--role R]) [--window W]
 //                                   print the element's AXValue and enabled state
 //   set-value (--id X | ...) --value V
 //                                   write AXValue
@@ -43,9 +45,9 @@
 //                                   (--global: through the HID tap, see deliver)
 //   wait-window W [--gone]          until a window matching W (as for --window
 //                                   below) exists, or until none does
-//   wait-element (--id X | --title T [--role R]) [--window W] [--gone]
+//   wait-element (--id X [--role R] | --title T [--role R]) [--window W] [--gone]
 //                                   until the element exists, or is gone
-//   wait-value (--id X | --title T [--role R]) [--window W]
+//   wait-value (--id X [--role R] | --title T [--role R]) [--window W]
 //              (--value V | --enabled true|false) [--not]
 //                                   until the element's AXValue (or its enabled
 //                                   state) equals V, or with --not differs from V
@@ -62,11 +64,11 @@
 //                                   typing replaces it
 //
 // Locator --after L --role R: the first element of role R that follows, in
-// document order, a static text reading L. For the controls SwiftUI exposes
-// without a title or identifier of their own: a Form row's Toggle or Picker is
+// document order, a static text reading L. For a control SwiftUI exposes
+// without a title or identifier of its own: a Form row's Toggle or Picker is
 // an unlabelled AXCheckBox or AXPopUpButton right after its label's static
-// text, and an identifier set on an enclosing Section is reported on every
-// control inside it, so --id cannot tell them apart.
+// text. The controls of every setting have an identifier (A11yID.swift), so
+// there use --id, with --role where a label may report the same one.
 //
 // Window selector W: AXIdentifier (`settings`, `speaker-naming`, `record-app`)
 // or window title; omitted means every window. Sheets are searched as part of
@@ -259,8 +261,8 @@ func elementAfter(text: String, role wantedRole: String, in root: AXUIElement) -
     return found
 }
 
-/// First element under `roots` matching --id, or --title (and --role), or
-/// --after (and --role).
+/// First element under `roots` matching --id or --title, or following --after,
+/// and of role --role when that is given.
 func findTarget(in roots: [AXUIElement]) -> AXUIElement? {
     let id = argument("--id")
     let title = argument("--title")
@@ -273,15 +275,11 @@ func findTarget(in roots: [AXUIElement]) -> AXUIElement? {
     for root in roots {
         var found: AXUIElement?
         bfs(root) { e, _ in
-            if let id, string(e, kAXIdentifierAttribute) == id {
-                found = e
-                return false
-            }
-            if let title, label(e) == title, wantedRole == nil || role(e) == wantedRole {
-                found = e
-                return false
-            }
-            return true
+            let named = id.map { string(e, kAXIdentifierAttribute) == $0 } ?? false
+                || title.map { label(e) == $0 } ?? false
+            guard named, wantedRole == nil || role(e) == wantedRole else { return true }
+            found = e
+            return false
         }
         if let found { return found }
     }
@@ -573,27 +571,28 @@ case "select-row":
     // A SwiftUI List(selection:) sidebar ignores AXPress on its rows, and a
     // mouse click needs the window frontmost and unoccluded. Setting the row's
     // AXSelected attribute goes through the table's own selection path.
-    guard let title = argument("--title") else { usage() }
+    let id = argument("--id")
+    let title = argument("--title")
+    guard id != nil || title != nil else { usage() }
     var row: AXUIElement?
     for window in selectedWindows() where row == nil {
         walk(window) { e, _ in
             guard role(e) == kAXRowRole as String else { return true }
-            var text = ""
+            var text: String?
+            var holdsID = false
             walk(e, maxDepth: 4) { c, _ in
-                if role(c) == kAXStaticTextRole as String, let v = valueText(c) {
-                    text = v
-                    return false
-                }
-                return true
+                if let id { holdsID = string(c, kAXIdentifierAttribute) == id }
+                if text == nil, role(c) == kAXStaticTextRole as String { text = valueText(c) }
+                return id == nil ? text == nil : !holdsID
             }
-            if text == title {
+            if id == nil ? text == title : holdsID {
                 row = e
                 return false
             }
             return true
         }
     }
-    guard let row else { fail(5, "no row titled \(title)") }
+    guard let row else { fail(5, "no row with \(locatorText())") }
     let r = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue)
     guard r == .success else { fail(8, "set AXSelected failed: \(r.rawValue)") }
     print("selected=\(awaitCondition(timeout: 2) { (attribute(row, kAXSelectedAttribute) as? Bool) == true })")

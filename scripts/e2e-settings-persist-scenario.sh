@@ -29,11 +29,8 @@
 # Counter-test: "Save raw transcript separately" is left alone; after the
 # restart it must still read the value it had before the changes.
 #
-# Controls SwiftUI exposes without a title of their own are found by the label
-# before them (gui-drive.swift --after): an identifier set on a Section is
-# reported on every control inside it, so several of these share one. The two
-# switches drawn by HelpfulToggle (the ones with a Help badge) are found by
-# their own title instead (--title); docs/architecture/gui-testing.md says why.
+# Tabs and controls are found by their identifiers (A11yID.swift), so neither
+# a new title nor a new place in the pane changes this script.
 #
 # Usage: bash scripts/e2e-settings-persist-scenario.sh --app PATH [--bundle-id ID]
 #   --app  the installed dev app, relaunched after the quit;
@@ -66,33 +63,30 @@ trap '[ -n "$(app_pids)" ] || launch_app >/dev/null 2>&1 || true' EXIT
 set +e
 
 S=.settings
-# name;tab;locator kind;locator;control kind;/state jq path;new value;what the control shows
+# tab;identifier;control kind;/state jq path;new value;what the control shows
 # kind: switch (AXCheckBox, value 0/1), popup (AXPopUpButton, menu item title),
 # text (AXTextField, typed).
-CHANGES="teams;General;--after;Microsoft Teams;switch;$S.detection.watchTeams;false;0
-microphone;Audio;--after;Microphone;popup;$S.recording.micDeviceUID | startswith(\"BlackHole\");true;BlackHole 2ch
-silentchannel;Audio;--title;Detect Silent Capture Channel;switch;$S.recording.perChannelIndicatorEnabled;false;0
-language;Transcription;--after;Language;popup;$S.transcription.whisperLanguage;en;English
-micname;Speakers;--id;micNameField;text;$S.recording.micName;Speaker B;Speaker B
-stale;Speakers;--id;staleNamingTimeoutPicker;popup;;7 days;7 days
-notes;Output;--after;Notes Language;popup;$S.protocolGeneration.language;English;English
-fulltext;Output;--after;Include full transcript;switch;$S.output.includeFullTranscriptInProtocol;false;0
-aititle;Output;--title;Name files with AI meeting title;switch;$S.output.useAITitleForFilenames;true;1
-verbose;Advanced;--after;Verbose Diagnostic Logging;switch;$S.diagnostics.verboseDiagnostics;true;1"
+CHANGES="general;watchTeamsToggle;switch;$S.detection.watchTeams;false;0
+audio;microphonePicker;popup;$S.recording.micDeviceUID | startswith(\"BlackHole\");true;BlackHole 2ch
+audio;silentChannelIndicatorToggle;switch;$S.recording.perChannelIndicatorEnabled;false;0
+transcription;whisperKitLanguagePicker;popup;$S.transcription.whisperLanguage;en;English
+speakers;micNameField;text;$S.recording.micName;Speaker B;Speaker B
+speakers;staleNamingTimeoutPicker;popup;;7 days;7 days
+output;notesLanguagePicker;popup;$S.protocolGeneration.language;English;English
+output;includeFullTranscriptToggle;switch;$S.output.includeFullTranscriptInProtocol;false;0
+output;useAITitleForFilenamesToggle;switch;$S.output.useAITitleForFilenames;true;1
+advanced;verboseDiagnosticsToggle;switch;$S.diagnostics.verboseDiagnostics;true;1"
 UNCHANGED="$S.output.saveRawTranscriptSeparately"
 
-# The locator arguments of one control: --id X, --title T --role R, or
-# --after L --role R; --window settings always.
+# The locator arguments of one control. With its role, since a label may report
+# the identifier too.
 locate() {
-    local by="$1" what="$2" kind="$3" r
-    case "$kind" in switch) r=AXCheckBox ;; popup) r=AXPopUpButton ;; text) r=AXTextField ;; esac
-    case "$by" in
-        --id) LOC=(--id "$what" --window settings) ;;
-        *) LOC=("$by" "$what" --role "$r" --window settings) ;;
-    esac
+    local role
+    case "$2" in switch) role=AXCheckBox ;; popup) role=AXPopUpButton ;; text) role=AXTextField ;; esac
+    LOC=(--id "$1" --role "$role" --window settings)
 }
 open_tab() {
-    gd select-row --title "$1" --window settings >/dev/null
+    gd select-row --id "settings-tab-$1" --window settings >/dev/null
     gd wait-element "${LOC[@]}" --timeout 5 >/dev/null
 }
 # changed_from BEFORE WANT PATH: /state at PATH reads WANT and WANT is not BEFORE.
@@ -115,7 +109,7 @@ step "open Settings"
 open_settings && pass "Settings window open" || fail "Settings did not open"
 declare -a BEFORE=()
 i=0
-while IFS=';' read -r _ tab by what kind path want shown; do
+while IFS=';' read -r tab what kind path want shown; do
     BEFORE[i]="$( [ -n "$path" ] && jstate "$path" )"
     i=$((i + 1))
 done <<<"$CHANGES"
@@ -125,9 +119,9 @@ echo "  before: ${BEFORE[*]} | $UNCHANGED=$UNCHANGED0"
 # ---- change ---------------------------------------------------------------
 
 i=0
-while IFS=';' read -r _ tab by what kind path want shown; do
+while IFS=';' read -r tab what kind path want shown; do
     step "$tab: $what -> $want"
-    locate "$by" "$what" "$kind"
+    locate "$what" "$kind"
     open_tab "$tab" || { fail "$what not on the $tab tab"; i=$((i + 1)); continue; }
     # A failed AX read fails the assignment (pipefail), so it is no "differs".
     ax0="$(ax_value "${LOC[@]}")" && [ "$ax0" != "$shown" ] \
@@ -159,9 +153,9 @@ open_settings && pass "Settings window open again" || fail "Settings did not ope
 # ---- read back --------------------------------------------------------------
 
 i=0
-while IFS=';' read -r _ tab by what kind path want shown; do
+while IFS=';' read -r tab what kind path want shown; do
     step "after the relaunch: $tab: $what"
-    locate "$by" "$what" "$kind"
+    locate "$what" "$kind"
     open_tab "$tab" || { fail "$what not on the $tab tab"; i=$((i + 1)); continue; }
     got="$(ax_value "${LOC[@]}")"
     [ "$got" = "$shown" ] && pass "the control shows '$got'" || fail "the control shows '$got', expected '$shown'"
