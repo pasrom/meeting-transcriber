@@ -72,6 +72,7 @@ struct RecognitionStatsView: View {
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier(SettingID.recognitionStats.id)
+        .settingRow(.recognitionStats)
     }
 
     @ViewBuilder

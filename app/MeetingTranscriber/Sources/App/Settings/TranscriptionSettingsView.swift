@@ -164,6 +164,7 @@ struct TranscriptionSettingsView: View {
         ) { settings.whisperKitCustomRepo = $0 }
             .textFieldStyle(.roundedBorder)
             .accessibilityIdentifier(A11yID.whisperKitCustomRepoField)
+            .settingRow(.whisperKitCustomRepo)
         DraftTextField(
             SettingID.whisperKitCustomVariant.name,
             value: settings.whisperKitCustomVariant,
@@ -172,6 +173,7 @@ struct TranscriptionSettingsView: View {
         ) { settings.whisperKitCustomVariant = $0 }
             .textFieldStyle(.roundedBorder)
             .accessibilityIdentifier(A11yID.whisperKitCustomVariantField)
+            .settingRow(.whisperKitCustomVariant)
         HStack {
             DraftTextField(
                 SettingID.whisperKitCustomModelFolder.name,
@@ -197,6 +199,7 @@ struct TranscriptionSettingsView: View {
             .accessibilityIdentifier(A11yID.whisperKitCustomModelFolderClearButton)
         }
         .help(Self.customModelFolderHelpText)
+        .settingRow(.whisperKitCustomModelFolder)
         Text(settings.whisperKitCustomModelValidation.message)
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -338,6 +341,7 @@ extension TranscriptionSettingsView {
             .accessibilityIdentifier(A11yID.customVocabularyChooseButton)
         }
         .help(Self.vocabularyHelpText(for: settings.transcriptionEngine))
+        .settingRow(.customVocabularyFile)
     }
 
     private var customVocabularyValidation: some View {
@@ -383,6 +387,7 @@ private extension TranscriptionSettingsView {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        .settingRow(.terminologyRules)
     }
 
     var terminologyRulesFileRow: some View {

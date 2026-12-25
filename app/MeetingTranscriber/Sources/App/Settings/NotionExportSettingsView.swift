@@ -59,6 +59,7 @@ private extension NotionExportSettingsView {
             .textFieldStyle(.roundedBorder)
             .multilineTextAlignment(.leading)
             .accessibilityIdentifier(A11yID.notionAPIKeyField)
+            .settingRow(.notionAPIToken)
             .focused($apiKeyFocused)
             .onSubmit { model.commitAPIKey() }
             .onChange(of: apiKeyFocused) { _, focused in

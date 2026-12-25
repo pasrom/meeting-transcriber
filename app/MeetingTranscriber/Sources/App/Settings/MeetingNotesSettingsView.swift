@@ -119,6 +119,7 @@ struct MeetingNotesSettingsView: View {
                     .frame(width: Self.fieldWidth)
                     .accessibilityIdentifier(A11yID.claudeAPIKeyField)
                 }
+                .settingRow(.claudeAPIKey)
 
                 // In view rather than in the help popover: it is what saves a surprise bill.
                 Text("A key set here is billed separately from your subscription.")
@@ -182,6 +183,7 @@ struct MeetingNotesSettingsView: View {
             .accessibilityLabel(fetchTitle)
             .accessibilityIdentifier(A11yID.openAIRefreshModelsButton)
         }
+        .settingRow(.openAIModel)
         .onAppear {
             if availableModels.isEmpty && !didAttemptConnectionTest {
                 testConnection()

@@ -67,14 +67,16 @@ private struct EchoSection: View {
                     .accessibilityHidden(true)
                 HelpBadge(text: SettingsHelp.echoRemoval)
                 Spacer()
-                SettingPicker(.echoRemoval, selection: $settings.echoRemoval) {
+                Picker(SettingID.echoRemoval.name, selection: $settings.echoRemoval) {
                     ForEach(EchoRemoval.allCases) { choice in
                         Text(choice.label).tag(choice)
                     }
                 }
                 .labelsHidden()
                 .fixedSize()
+                .accessibilityIdentifier(A11yID.echoRemovalPicker)
             }
+            .settingRow(.echoRemoval)
         }
     }
 }
@@ -109,6 +111,7 @@ private struct SilentCaptureSection: View {
                     .monospacedDigit()
                     .frame(width: 40)
             }
+            .settingRow(.silenceWarningDelay)
 
             SettingsFoldRows(fold: .captureRepair, settings: settings) {
                 HelpfulToggle(

@@ -112,6 +112,7 @@ struct SpeakersSettingsView: View {
                         .multilineTextAlignment(.trailing)
                         .accessibilityIdentifier(A11yID.micNameField)
                 }
+                .settingRow(.micName)
                 caption("Labels what your microphone recorded, unless the speakers on it are told apart.")
             }
         }
@@ -166,10 +167,12 @@ struct SpeakersSettingsView: View {
             title: SettingID.minSpeakers.name, selection: $settings.speakerRange.minBound, cap: DiarizerMode.offline.speakerCap,
         )
         .accessibilityIdentifier(A11yID.minSpeakersPicker)
+        .settingRow(.minSpeakers)
         SpeakerBoundPicker(
             title: SettingID.maxSpeakers.name, selection: $settings.speakerRange.maxBound, cap: DiarizerMode.offline.speakerCap,
         )
         .accessibilityIdentifier(A11yID.maxSpeakersPicker)
+        .settingRow(.maxSpeakers)
     }
 
     // MARK: - Experimental Tuning
@@ -272,5 +275,6 @@ private struct TuningSliderRow: View {
             Slider(value: $value, in: knob.range, step: knob.step)
                 .accessibilityIdentifier(knob.setting.id)
         }
+        .settingRow(knob.setting)
     }
 }

@@ -73,6 +73,7 @@ struct RecordingsSettingsView: View {
                     .labelsHidden()
                     .accessibilityIdentifier(A11yID.recordingRetentionDaysStepper)
             }
+            .settingRow(.recordingRetentionDays)
             .rowDisabled(!settings.recordingRetentionEnabled)
 
             // In view rather than in the help: it is what deletes recordings.

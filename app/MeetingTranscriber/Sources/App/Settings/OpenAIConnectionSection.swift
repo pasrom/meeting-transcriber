@@ -18,6 +18,7 @@ struct OpenAIConnectionSection: View {
                     .frame(width: MeetingNotesSettingsView.fieldWidth)
                     .accessibilityIdentifier(A11yID.openAIEndpointField)
             }
+            .settingRow(.openAIEndpoint)
 
             HStack {
                 Text(.openAIAPIKey)
@@ -28,6 +29,7 @@ struct OpenAIConnectionSection: View {
                 .frame(width: MeetingNotesSettingsView.fieldWidth)
                 .accessibilityIdentifier(A11yID.openAIAPIKeyField)
             }
+            .settingRow(.openAIAPIKey)
 
             SettingsFoldRows(fold: .connectionOptions, settings: settings, needsAttention: headerNameInvalid) {
                 optionRows
@@ -53,6 +55,7 @@ struct OpenAIConnectionSection: View {
                         .multilineTextAlignment(.trailing)
                         .accessibilityIdentifier(A11yID.openAIAPIKeyHeaderNameField)
                 }
+                .settingRow(.openAIHeaderName)
                 if headerNameInvalid {
                     Text("Enter a valid HTTP header name. Content-Type, Content-Length, Host and other connection-level headers are reserved.")
                         .font(.caption)

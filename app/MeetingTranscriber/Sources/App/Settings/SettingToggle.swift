@@ -17,6 +17,7 @@ struct SettingToggle: View {
     var body: some View {
         Toggle(setting.name, isOn: $isOn)
             .accessibilityIdentifier(setting.id)
+            .settingRow(setting)
     }
 }
 
@@ -34,6 +35,7 @@ struct SettingPicker<Value: Hashable, Options: View>: View {
     var body: some View {
         Picker(setting.name, selection: $selection) { options }
             .accessibilityIdentifier(setting.id)
+            .settingRow(setting)
     }
 }
 
@@ -49,6 +51,7 @@ struct SettingButton: View {
     var body: some View {
         Button(setting.name, action: action)
             .accessibilityIdentifier(setting.id)
+            .settingRow(setting)
     }
 }
 

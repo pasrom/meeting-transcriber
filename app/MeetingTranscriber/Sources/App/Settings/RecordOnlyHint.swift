@@ -9,6 +9,9 @@ struct RecordOnlyHint: View {
     let settings: AppSettings
     let tab: SettingsTab
 
+    @Environment(SettingsNavigator.self)
+    private var navigator: SettingsNavigator?
+
     var body: some View {
         if settings.recordOnly, let effect = Self.effect(on: tab) {
             Section {
@@ -17,7 +20,11 @@ struct RecordOnlyHint: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Show in \(SettingID.recordOnly.tab.label)") {
-                        settings.settingsPane = SettingID.recordOnly.tab
+                        if let navigator {
+                            navigator.reveal(.recordOnly, in: settings)
+                        } else {
+                            settings.settingsPane = SettingID.recordOnly.tab
+                        }
                     }
                     .buttonStyle(.link)
                     .accessibilityIdentifier(A11yID.recordOnlyHintButton)

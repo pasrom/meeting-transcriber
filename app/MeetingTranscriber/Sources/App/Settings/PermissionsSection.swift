@@ -49,6 +49,7 @@ struct PermissionsSection: View {
                 settingsURL: PrivacyPane.screenCapture.url,
                 identifier: SettingID.screenRecordingPermission.id,
             )
+            .settingRow(.screenRecordingPermission)
             PermissionRow(
                 label: SettingID.microphonePermission.name,
                 detail: status.microphone == .authorized ? "Granted"
@@ -60,6 +61,7 @@ struct PermissionsSection: View {
                 settingsURL: PrivacyPane.microphone.url,
                 identifier: SettingID.microphonePermission.id,
             )
+            .settingRow(.microphonePermission)
             if showsAccessibility {
                 accessibilityRow
             }
@@ -83,6 +85,9 @@ struct PermissionsSection: View {
             settingsURL: PrivacyPane.accessibility.url,
             identifier: A11yID.accessibilityPermissionRow,
         )
+        #if !APPSTORE
+        .settingRow(.accessibilityPermission)
+        #endif
     }
 
     /// Meeting detection reads no window titles. The grant sharpens the meeting
