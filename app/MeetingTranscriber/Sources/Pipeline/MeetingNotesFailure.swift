@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import ProtocolGen
 
@@ -64,7 +65,7 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         case .truncated: "The notes were cut off before they were finished"
         case .providerRejected: "The notes provider refused the request"
         case .providerUnreachable: "The notes provider could not be reached"
-        case .noProvider: "No meeting notes provider is chosen in Settings → Output"
+        case .noProvider: "No meeting notes provider is chosen in \(SettingID.notesProvider.tab.location)"
         case .transcriptUnreadable: "The saved transcript could not be read"
         case .other: "Generating them failed"
         }

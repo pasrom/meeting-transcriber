@@ -34,4 +34,9 @@ package enum SettingsTab: String, CaseIterable, Identifiable {
         case .about: "info.circle"
         }
     }
+
+    /// How a text tells the user where to go: "Settings → Output".
+    package var location: String {
+        "Settings → \(label)"
+    }
 }

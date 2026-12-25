@@ -52,7 +52,7 @@ struct CaptionsSettingsView: View {
     static let overlayHelp = "Hidden with Save captions off, captions pause. "
         + "Hold \u{2325} (Option) to drag the bar; its position is remembered."
 
-    static let followsTranscriptionNote = "Captions use the engine and language set in \(SettingsTab.transcription.label)."
+    static let followsTranscriptionNote = "Captions use the engine and language set in \(SettingID.transcriptionEngine.tab.label)."
     static let liveCaptionsFootnote =
         "Lets other apps read the captions as they appear. Recordings get their full transcript either way."
 

@@ -126,6 +126,28 @@ final class SettingsCatalogTests: XCTestCase {
         }
     #endif
 
+    /// The words the app showed before the catalog named the place. The first two
+    /// are saved with jobs, so moving their setting also needs the old wording
+    /// kept where the warning is cleared; docs/automation-api.md quotes the pane.
+    func testTextsSayWhereTheirSettingIs() {
+        XCTAssertEqual(
+            PipelineQueue.notionExportUnconfiguredWarning,
+            "Notion export skipped: add an API token and choose a database in Settings → Output",
+        )
+        XCTAssertEqual(
+            PipelineQueue.notesRetryNoProviderWarning,
+            "Choose a meeting notes provider in Settings → Output to make the meeting notes",
+        )
+        XCTAssertEqual(MeetingNotesFailure.noProvider.summary, "No meeting notes provider is chosen in Settings → Output")
+        XCTAssertEqual(
+            PipelineController.notesProviderNoneNotice.body,
+            "Choose a meeting notes provider in Settings → Output first.",
+        )
+        XCTAssertEqual(SettingsSection.notionExport.location, "Settings → Output → Notion Database Export")
+        XCTAssertEqual(SettingID.consentDeniedApps.tab.location, "Settings → General")
+        XCTAssertEqual(CaptionsSettingsView.followsTranscriptionNote, "Captions use the engine and language set in Transcription.")
+    }
+
     // MARK: - Helpers
 
     private static var owners: [String: SettingID] {

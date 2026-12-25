@@ -380,7 +380,7 @@ package class MicInputDetector: MeetingDetecting {
         guard loggedDenied.insert(appName).inserted else { return }
         logger.info("""
         Mic input from \(appName, privacy: .public) matched but is ignored: \
-        the app is on the "Never for this app" list (Settings → General).
+        the app is on the "Never for this app" list (\(SettingID.consentDeniedApps.tab.location, privacy: .public)).
         """)
     }
 

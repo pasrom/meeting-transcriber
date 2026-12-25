@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Retrying meeting notes that could not be generated, from the transcript the
@@ -13,8 +14,11 @@ extension PipelineQueue {
         "Meeting notes already exist next to the transcript, so they were not generated again"
     static let notesWrittenMeanwhileWarning =
         "Meeting notes were generated, but notes had appeared next to the transcript in the meantime, so they were not written"
+    /// Matched by /v1 clients and persisted jobs, and it names the pane of its
+    /// setting: when that moves, keep the old wording in `clearNotesFailure`, or
+    /// jobs saved by an earlier version keep the warning.
     static let notesRetryNoProviderWarning =
-        "Choose a meeting notes provider in Settings → Output to make the meeting notes"
+        "Choose a meeting notes provider in \(SettingID.notesProvider.tab.location) to make the meeting notes"
     /// Matched by /v1 clients and persisted jobs; keep the text stable.
     static let rawTranscriptRetainedWithoutNotesWarning = "Raw transcript retained because no protocol was saved"
 

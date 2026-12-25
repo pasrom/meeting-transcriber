@@ -92,8 +92,11 @@ struct NotionExportRun {
 }
 
 extension PipelineQueue {
+    /// Saved with the job and matched there once the export works. Names the pane
+    /// of its setting: when that moves, keep the old wording among the warnings a
+    /// finished export removes, or jobs saved by an earlier version keep it.
     static let notionExportUnconfiguredWarning =
-        "Notion export skipped: add an API token and choose a database in Settings → Output"
+        "Notion export skipped: add an API token and choose a database in \(SettingID.notionDatabase.tab.location)"
     private static let notionExportFailurePrefix = "Notion export failed"
     private static let notionExportBackupNote = "saved locally as backup"
     private static let notionExportBackupMissingNote = "local backup could not be saved"
@@ -386,7 +389,7 @@ extension PipelineQueue {
         addWarning(
             id: jobID,
             "Notion export omitted \(fields): the database has no recognized column for \(fields). "
-                + "Add one in Settings → Output → Notion Database Export.",
+                + "Add one in \(SettingsSection.notionExport.location).",
         )
     }
 }

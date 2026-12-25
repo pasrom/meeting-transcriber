@@ -194,7 +194,7 @@
 
             XCTAssertEqual(expected, [1, 1, 1, 2])
             XCTAssertEqual(notifier.calls.first?.title, "A hook failed")
-            XCTAssertEqual(notifier.calls.first?.body, "See Settings, Output, Hooks.")
+            XCTAssertEqual(notifier.calls.first?.body, "See Settings → Output → Hooks.")
             XCTAssertEqual(notifier.calls.first?.urgency, .standard)
         }
 
