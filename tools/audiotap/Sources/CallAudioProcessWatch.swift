@@ -81,34 +81,9 @@ final class CallAudioProcessWatch: @unchecked Sendable {
         }
     }
 
-    /// The C listener and not the block one: from Swift, removing a block
-    /// listener returns `noErr` and it keeps firing, even with the same stored
-    /// block passed to both calls (measured on macOS 27.3).
+    /// Not a block listener: removed from Swift, one keeps firing, even with
+    /// the same stored block passed to both calls (measured on macOS 27.3).
     static let processListChanges: Subscribe = { onChange in
-        // Never released: a call can still be under way when the removal
-        // returns. One small object per recording of an app with an entry.
-        let context = Unmanaged.passRetained(ChangeHandler(onChange)).toOpaque()
-        let listener: AudioObjectPropertyListenerProc = { _, _, _, context in
-            if let context {
-                Unmanaged<ChangeHandler>.fromOpaque(context).takeUnretainedValue().run()
-            }
-            return noErr
-        }
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        var address = AudioProcessObject.listAddress
-        guard AudioObjectAddPropertyListener(system, &address, listener, context) == noErr else { return nil }
-        let registered = UInt(bitPattern: context)
-        return {
-            var address = AudioProcessObject.listAddress
-            AudioObjectRemovePropertyListener(system, &address, listener, UnsafeMutableRawPointer(bitPattern: registered))
-        }
-    }
-
-    private final class ChangeHandler: Sendable {
-        let run: @Sendable () -> Void
-
-        init(_ run: @escaping @Sendable () -> Void) {
-            self.run = run
-        }
+        DefaultInputListenerRegistrar.register(onChange, for: AudioProcessObject.listAddress.mSelector)
     }
 }
