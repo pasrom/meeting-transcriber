@@ -167,10 +167,11 @@ final class SpeakerNamingSession {
     }
 
     /// Skipped or stale-cleanup path: the user accepted (implicitly or by
-    /// timeout) the auto-names. Drops sidecar files synchronously, transitions
-    /// to .done. If a protocol generator is configured AND the transcript file
-    /// exists, fires off protocol generation in the background; the job
-    /// transitions through .generatingProtocol → .done as that completes.
+    /// timeout) the auto-names. Drops the naming data and transitions to .done.
+    /// If a protocol generator is configured AND the job has a transcript,
+    /// fires off protocol generation in the background; the job transitions
+    /// through .generatingProtocol → .done as that completes, and its sidecar
+    /// files go once the saved job has that state and the names.
     private func acceptAutoNames(jobID: UUID, slug: String?) {
         // Probe the factory's actual output, not just its existence — the
         // closure is wired even when protocolProvider is `.none`, but returns
@@ -181,12 +182,12 @@ final class SpeakerNamingSession {
             && delegate?.job(withID: jobID)?.transcriptPath != nil
 
         let speakerNames = speakerNamingDataByJob[jobID].map { Array($0.mapping.values) } ?? []
-        removeNamingData(jobID: jobID, slug: slug)
 
         // `canGenerateProtocol == true` implies the delegate was alive above
         // (it resolved the job's transcriptPath); binding it here lets the Task
         // closure hold the queue strongly from spawn (see `delegate`).
         if canGenerateProtocol, let delegate {
+            forgetNamingData(jobID: jobID)
             // Out of `.speakerNamingPending` now, like a confirm, not on the
             // late task's first turn: until then the job counted as awaiting
             // naming with its naming data already gone, and the dialog would
@@ -195,10 +196,18 @@ final class SpeakerNamingSession {
                 delegate.updateJobState(id: jobID, to: .generatingProtocol)
             }
             startLateWork(jobID: jobID) {
+                // A launch that finds the job still awaiting names but its
+                // sidecar gone finishes it without a protocol.
+                await delegate.saveNotesSpeakerNames(id: jobID, speakerNames)
+                guard delegate.isStillQueued(jobID) else { return }
+                self.removeNamingData(jobID: jobID, slug: slug)
                 await self.generateProtocolForExistingJob(jobID: jobID, delegate: delegate, speakerNames: speakerNames)
             }
-        } else if delegate?.job(withID: jobID)?.state == .speakerNamingPending {
-            delegate?.finishWithAcceptedAutoNames(jobID: jobID)
+        } else {
+            removeNamingData(jobID: jobID, slug: slug)
+            if delegate?.job(withID: jobID)?.state == .speakerNamingPending {
+                delegate?.finishWithAcceptedAutoNames(jobID: jobID)
+            }
         }
     }
 

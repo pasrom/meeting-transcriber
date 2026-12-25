@@ -5,8 +5,9 @@ import os
 import XCTest
 
 /// Confirming names after the run rewrites the transcript and then deletes the
-/// naming sidecar. From there on the job list on disk is the only place that
-/// has the names the notes are tagged with, so they have to be in it first.
+/// naming sidecar; accepting the automatic names deletes it too. From there on
+/// the job list on disk is the only place that has the names the notes are
+/// tagged with, so they have to be in it first.
 @MainActor
 final class LateConfirmNamesOnDiskTests: XCTestCase {
     // swiftlint:disable:previous balanced_xctest_lifecycle
@@ -107,6 +108,48 @@ final class LateConfirmNamesOnDiskTests: XCTestCase {
 
         XCTAssertTrue(writer.sidecarThere.first ?? false, "the sidecar went before the names were on disk")
         XCTAssertTrue(try String(contentsOf: XCTUnwrap(job.transcriptPath), encoding: .utf8).contains("Speaker B"))
+    }
+
+    /// The same for a skip, which leaves the dialog at once all the same.
+    func testASkipLeavesTheSidecarUntilTheNamesAreOnDisk() async throws {
+        let writer = makeWriter()
+        let generator = MockProtocolGen()
+        let (queue, job) = try await makePendingJob(writer: writer, generator: generator)
+
+        queue.completeSpeakerNaming(jobID: job.id, result: .skipped)
+        XCTAssertEqual(queue.jobs.first?.state, .generatingProtocol)
+        XCTAssertNil(queue.naming.speakerNamingDataByJob[job.id])
+        await waitFor(writer.arrived == 1)
+        writer.release()
+        await waitFor(queue.jobs.first?.state == .done)
+        await queue.awaitSnapshotFlush()
+
+        XCTAssertTrue(writer.sidecarThere.first ?? false, "the sidecar went before the names were on disk")
+        XCTAssertTrue(generator.generateCalled)
+        let slug = try XCTUnwrap(job.namingSlug)
+        XCTAssertFalse(SpeakerNamingStore(outputDir: tmpDir).hasNamingData(slug: slug), "the sidecar goes in the end")
+    }
+
+    /// A job cancelled while a skip waits gets no protocol, and the skip
+    /// deletes nothing any more: the cancel already cleaned up.
+    func testASkippedJobCancelledDuringTheWaitGetsNoProtocol() async throws {
+        let writer = makeWriter()
+        let generator = MockProtocolGen()
+        let (queue, job) = try await makePendingJob(writer: writer, generator: generator)
+
+        queue.completeSpeakerNaming(jobID: job.id, result: .skipped)
+        await waitFor(writer.arrived == 1)
+        XCTAssertEqual(writer.arrived, 1, "test premise: the names are being written")
+        let work = try XCTUnwrap(queue.naming.lateWork[job.id]?.values.first, "test premise: the skip is waiting")
+        queue.cancelJob(id: job.id)
+        let slug = try XCTUnwrap(job.namingSlug)
+        let later = tmpDir.appendingPathComponent("recordings/\(slug)\(SpeakerNamingStore.namingJSONSuffix)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: later.path), "test premise: the cancel deleted it")
+        try Data([0]).write(to: later)
+        await work.value
+
+        XCTAssertFalse(generator.generateCalled)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: later.path))
     }
 
     /// The wait is a suspension: a job cancelled in it is left alone.
