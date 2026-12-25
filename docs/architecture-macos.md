@@ -462,7 +462,7 @@ belongs lower, or the part that needs it belongs higher.
 | `ClaudeCLIProtocolGenerator+SafeMode.swift` | Starts the CLI without the user's own Claude Code customizations (`CLAUDE_CODE_SAFE_MODE=1`) so a protocol run can't pick up their global `CLAUDE.md` or hooks |
 | `ClaudeCLIProtocolGenerator+SessionPersistence.swift` | Keeps the meeting transcript out of the Claude CLI's own session store (`--no-session-persistence` + auto-memory disabled + empty-folder cleanup) |
 | `ClaudeCLIProtocolGenerator+Subprocess.swift` | One run of the CLI: its pipes, stdin delivery and bounded lifetime |
-| `ClaudeCLIProtocolGenerator+ToolRestriction.swift` | Starts the CLI with no tools and no MCP servers (`--tools ""` + `--strict-mcp-config`), since the transcript piped in is untrusted text |
+| `ClaudeCLIProtocolGenerator+ToolRestriction.swift` | Starts the CLI with no tools and no MCP servers, since the transcript piped in is untrusted text: `--tools "" --disallowedTools "mcp__*" --safe-mode` when `--help` lists `--safe-mode`, otherwise `--tools ""` + `--strict-mcp-config` |
 | `BoundedProcess.swift` | A subprocess run with a time limit: stops it at the deadline or on task cancellation, SIGTERM then SIGKILL |
 | `ProcessOutput.swift` | Reads a subprocess's stdout/stderr pipes with no thread blocked in a read; each stream ends at EOF or a drain grace after the process exits |
 | `OpenAIProtocolGenerator.swift` | OpenAI-compatible API protocol generation (Ollama, LM Studio, etc.) |
@@ -984,12 +984,20 @@ always use the default handler.
 
 ### Claude CLI Invocation
 
+When the installed CLI's `--help` lists `--safe-mode`:
+
+```bash
+/usr/bin/env claude -p - --output-format stream-json --verbose --model sonnet --tools "" --disallowedTools "mcp__*" --safe-mode
+```
+
+When it does not (for example Claude Code 2.1.165):
+
 ```bash
 /usr/bin/env claude -p - --output-format stream-json --verbose --model sonnet --tools "" --strict-mcp-config
 ```
 
 - **Input:** Meeting metadata + protocol prompt (with variables substituted) + transcript piped to stdin
-- **No tools:** `--tools ""` and `--strict-mcp-config` start the session without built-in tools or MCP servers, since the transcript is untrusted text. A CLI too old for these options fails the protocol with a message asking for an update; it is never run without them
+- **No tools:** the transcript is untrusted text, so the session starts without built-in tools or MCP servers. The generator asks `claude --help` which restriction the CLI knows. A CLI that lists `--safe-mode` gets `--tools "" --disallowedTools "mcp__*" --safe-mode` and not `--strict-mcp-config`, which a managed enterprise MCP config refuses. A CLI that does not list `--safe-mode` keeps `--tools ""` and `--strict-mcp-config`. A CLI too old for the options it is given fails the protocol with a message asking for an update; it is never run without them. `--no-session-persistence` is still added when the same `--help` lists it
 - **Output:** Stream-json parsed line-by-line (content_block_delta + assistant message)
 - **Environment:** `CLAUDECODE` env var stripped to allow nested invocation; `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `CLAUDE_CODE_SAFE_MODE=1` forced, so the run uses no auto memory and does not load the user's `CLAUDE.md`, hooks, skills or plugins, while the `env` block and `apiKeyHelper` of their `settings.json` still apply
 - **Timeout:** 10 minutes

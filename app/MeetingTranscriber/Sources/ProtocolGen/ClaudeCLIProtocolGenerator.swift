@@ -386,12 +386,19 @@ import Core
 
         /// Build the CLI argument vector. When `resolvedBin` is the
         /// `/usr/bin/env` fallback, prepend `claudeBin` so env can resolve
-        /// it from PATH. `noToolsArguments` are always there, after the
-        /// prompt marker. `noSessionPersistence` adds
-        /// `noSessionPersistenceFlag`; pass what
-        /// the CLI's `--help` lists it (see `launchConfiguration`).
-        static func buildSubprocessArgs(claudeBin: String, resolvedBin: String, noSessionPersistence: Bool) -> [String] {
-            var args = ["-p", "-", "--output-format", "stream-json", "--verbose", "--model", "sonnet"] + noToolsArguments
+        /// it from PATH. The tool restriction is always there, after the
+        /// prompt marker: `safeModeArguments` when the CLI's `--help` lists
+        /// `--safe-mode`, otherwise `noToolsArguments`. `noSessionPersistence`
+        /// adds `noSessionPersistenceFlag`; pass what the CLI's `--help`
+        /// lists it (see `launchConfiguration`).
+        static func buildSubprocessArgs(
+            claudeBin: String,
+            resolvedBin: String,
+            noSessionPersistence: Bool,
+            safeMode: Bool = false,
+        ) -> [String] {
+            var args = ["-p", "-", "--output-format", "stream-json", "--verbose", "--model", "sonnet"]
+                + (safeMode ? safeModeArguments : noToolsArguments)
             if noSessionPersistence {
                 args.append(noSessionPersistenceFlag)
             }
