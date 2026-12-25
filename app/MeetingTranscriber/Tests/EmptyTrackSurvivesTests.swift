@@ -63,7 +63,7 @@ final class EmptyTrackSurvivesTests: XCTestCase {
             logDir: tmpDir,
             stagingDir: tmpDir.appendingPathComponent("staging"),
             diarizeEnabled: diarizeEnabled,
-            echoDedupEnabled: false,
+            echoDedupEnabled: switchedOff,
         )
         return Harness(queue: queue, engine: engine, diarization: diarization)
     }

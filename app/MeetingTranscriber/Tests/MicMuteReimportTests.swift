@@ -36,7 +36,7 @@ final class MicMuteReimportTests: XCTestCase {
                 engine: engine, diarizationFactory: { MockDiarization() },
                 protocolGeneratorFactory: { MockProtocolGen() }, outputDir: tmpDir, logDir: tmpDir,
                 stagingDir: tmpDir.appendingPathComponent("staging"),
-                diarizeEnabled: false, echoDedupEnabled: false,
+                diarizeEnabled: false, echoDedupEnabled: switchedOff,
             )),
         )
         let urls = suffixes.map { tmpDir.appendingPathComponent("m" + $0) }

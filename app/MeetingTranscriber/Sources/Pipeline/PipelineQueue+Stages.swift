@@ -496,9 +496,10 @@ extension PipelineQueue {
                 jobID: ctx.jobID, appURL: app16k, micURL: mic16k, micDelay: ctx.micDelay,
             )
             : EchoBleedAnalysis(verdict: .notMeasured)
-        let intended = EchoRemedy.intended(
-            cancellationEnabled: echoCancellationEnabled, dedupEnabled: echoDedupEnabled,
-        )
+        // Read once, so a choice changed while this job cancels its echo cannot
+        // leave it with half of the old one and half of the new one.
+        let dedupEnabled = echoDedupEnabled
+        let intended = EchoRemedy.intended(cancellationEnabled: echoCancellationEnabled, dedupEnabled: dedupEnabled)
         // Both remedies are tied to a verdict the user was told about rather
         // than applied wherever two tracks happen to correlate. For the
         // canceller that also keeps it off the large majority of recordings
@@ -514,7 +515,7 @@ extension PipelineQueue {
         // leaves the microphone track exactly as recorded, and the dedup's
         // reason for standing down goes with it.
         let remedy = EchoRemedy.applied(
-            cancellationSucceeded: echoRemoved, dedupEnabled: echoDedupEnabled,
+            cancellationSucceeded: echoRemoved, dedupEnabled: dedupEnabled,
         )
         announceEchoBleed(echoAnalysis, jobID: ctx.jobID, echoRemoved: echoRemoved)
 
