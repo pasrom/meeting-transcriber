@@ -16,6 +16,7 @@ struct CaptionsSettingsView: View {
 
     var body: some View {
         Form {
+            RecordOnlyHint(settings: settings, tab: .captions)
             captionSections
         }
         .formStyle(.grouped)
@@ -45,7 +46,10 @@ struct CaptionsSettingsView: View {
         }
         Section(.saveCaptions) {
             LiveTranscriptFileSettings(settings: settings)
-            Self.footnote(Self.liveCaptionsFootnote)
+            Self.footnote(Self.captionsFileNote)
+            if !settings.recordOnly {
+                Self.footnote(Self.fullTranscriptNote)
+            }
         }
     }
 
@@ -53,8 +57,8 @@ struct CaptionsSettingsView: View {
         + "Hold \u{2325} (Option) to drag the bar; its position is remembered."
 
     static let followsTranscriptionNote = "Captions use the engine and language set in \(SettingID.transcriptionEngine.tab.label)."
-    static let liveCaptionsFootnote =
-        "Lets other apps read the captions as they appear. Recordings get their full transcript either way."
+    static let captionsFileNote = "Lets other apps read the captions as they appear."
+    static let fullTranscriptNote = "Recordings get their full transcript either way."
 
     static func footnote(_ text: String) -> some View {
         Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

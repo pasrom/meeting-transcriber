@@ -545,48 +545,4 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         let body = try makeGeneral(settings: settings).inspect()
         XCTAssertNoThrow(try body.find(viewWithAccessibilityIdentifier: A11yID.recordOnlyBanner))
     }
-
-    func testRecordOnlyDisablesTranscriptionSection() throws {
-        let settings = makeSettings()
-        settings.recordOnly = true
-        let body = try makeTranscription(settings: settings).inspect()
-        let section = try body.find(section: .transcription)
-        XCTAssertTrue(section.isDisabled())
-    }
-
-    func testRecordOnlyDisablesProtocolSections() throws {
-        let settings = makeSettings()
-        settings.recordOnly = true
-        settings.protocolProvider = .openAICompatible
-        let body = try makeMeetingNotes(settings: settings).inspect()
-        for section in [SettingsSection.meetingNotes, .aiProvider, .connectionSettings] {
-            XCTAssertTrue(try body.find(section: section).isDisabled(), section.title)
-        }
-    }
-
-    func testRecordOnlyDoesNotDisableOutputFolderSection() throws {
-        // Output Folder is where WAVs land in record-only mode too,
-        // so it must remain interactive when the panes for what follows are dimmed.
-        let settings = makeSettings()
-        settings.recordOnly = true
-        let body = try makeGeneral(settings: settings).inspect()
-        let section = try body.find(section: .outputFolder)
-        XCTAssertFalse(section.isDisabled())
-    }
-
-    func testRecordOnlyDisablesDiarizationSection() throws {
-        let settings = makeSettings()
-        settings.recordOnly = true
-        let body = try makeSpeakers(settings: settings).inspect()
-        let section = try body.find(section: .diarization)
-        XCTAssertTrue(section.isDisabled())
-    }
-
-    func testRecordOnlyDisablesVadSection() throws {
-        let settings = makeSettings()
-        settings.recordOnly = true
-        let body = try makeTranscription(settings: settings).inspect()
-        let section = try body.find(section: .voiceActivityDetection)
-        XCTAssertTrue(section.isDisabled())
-    }
 }

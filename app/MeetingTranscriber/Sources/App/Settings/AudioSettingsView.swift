@@ -8,6 +8,8 @@ struct AudioSettingsView: View {
 
     var body: some View {
         Form {
+            RecordOnlyHint(settings: settings, tab: .audio)
+
             Section(.microphone) {
                 SettingToggle(.noMicrophone, isOn: $settings.noMic)
 
@@ -71,7 +73,6 @@ private struct EchoSection: View {
                 .fixedSize()
             }
         }
-        .recordOnlyDisabled(settings.recordOnly)
     }
 }
 

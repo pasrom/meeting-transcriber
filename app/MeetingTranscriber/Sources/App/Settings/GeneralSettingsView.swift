@@ -77,9 +77,8 @@ struct GeneralSettingsView: View {
                 Text("Record-only mode is active.")
                     .font(.callout.weight(.semibold))
                 Text(
-                    "Files land in `\(display)`. Each recording gets a `<timestamp>_meta.json` " +
-                        "sidecar next to its WAVs. No transcription, diarization, or meeting notes " +
-                        "generation runs on this device.",
+                    "New recordings are saved to \(display) without a transcript or meeting notes. "
+                        + "A _meta.json file next to each one describes it, for processing it elsewhere.",
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)

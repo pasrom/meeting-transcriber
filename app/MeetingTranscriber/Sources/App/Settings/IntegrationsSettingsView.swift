@@ -14,6 +14,8 @@ struct IntegrationsSettingsView: View {
 
     var body: some View {
         Form {
+            RecordOnlyHint(settings: settings, tab: .integrations)
+
             NotionExportSettingsView(settings: settings)
             #if !APPSTORE
                 if let hooksModel { HooksSettingsSection(model: hooksModel) }

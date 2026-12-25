@@ -161,12 +161,6 @@ final class NotionExportSettingsViewTests: XCTestCase {
         XCTAssertEqual(model.databaseSchemaStatus?.hasAllOptionalColumns, true)
     }
 
-    func testRecordOnlyModeDisablesExportSection() throws {
-        let (settings, _, _, view) = makeView()
-        settings.recordOnly = true
-        XCTAssertTrue(try toggle(A11yID.notionExportToggle, in: view).isDisabled())
-    }
-
     private func toggle(_ id: String, in view: NotionExportSettingsView) throws -> InspectableView<ViewType.Toggle> {
         try view.inspect().find(ViewType.Toggle.self) { try $0.accessibilityIdentifier() == id }
     }

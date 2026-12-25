@@ -25,6 +25,5 @@ struct VoiceActivityDetectionSection: View {
                 }
             }
         }
-        .recordOnlyDisabled(settings.recordOnly)
     }
 }
