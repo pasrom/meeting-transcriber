@@ -13,17 +13,15 @@ struct StandaloneCaptionsSourceSettings: View {
     static let micHelp = "Bluetooth earbuds that are also your microphone switch to call-quality sound while it is on."
 
     var body: some View {
-        Picker("Listen to", selection: $settings.standaloneCaptionsAppBundleID) {
+        SettingPicker(.standaloneCaptionsSource, selection: $settings.standaloneCaptionsAppBundleID) {
             Text("None").tag(String?.none)
             ForEach(sourceApps) { app in
                 Text(app.name).tag(Optional(app.bundleID))
             }
         }
-        .accessibilityIdentifier(A11yID.standaloneCaptionsSourcePicker)
-        Toggle("Include microphone", isOn: $settings.standaloneCaptionsIncludeMic)
+        SettingToggle(.standaloneCaptionsMicrophone, isOn: $settings.standaloneCaptionsIncludeMic)
             .disabled(settings.noMic)
-            .help(settings.noMic ? "Off while Audio uses No Microphone" : Self.micHelp)
-            .accessibilityIdentifier(A11yID.standaloneCaptionsMicToggle)
+            .help(settings.noMic ? "Off while \(SettingsTab.audio.label) uses No Microphone" : Self.micHelp)
         CaptionsSettingsView.footnote(Self.note)
     }
 

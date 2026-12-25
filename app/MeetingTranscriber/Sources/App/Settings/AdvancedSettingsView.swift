@@ -39,14 +39,15 @@ struct AdvancedSettingsView: View {
         Form {
             Section(.permissions) {
                 PermissionRow(
-                    label: "Screen Recording",
+                    label: SettingID.screenRecordingPermission.name,
                     detail: Self.screenRecordingDetail,
                     granted: screenRecordingOK,
                     help: "\(SystemSettingsPaths.screenRecording) → enable Meeting Transcriber",
                     settingsURL: PrivacyPane.screenCapture.url,
+                    identifier: SettingID.screenRecordingPermission.id,
                 )
                 PermissionRow(
-                    label: "Microphone",
+                    label: SettingID.microphonePermission.name,
                     detail: micPermission == .authorized ? "Granted"
                         : micPermission == .notDetermined ? "Will prompt on first recording"
                         : "Denied — click to open Settings",
@@ -54,6 +55,7 @@ struct AdvancedSettingsView: View {
                     warning: micPermission == .notDetermined,
                     help: "System Settings → Privacy & Security → Microphone → enable Meeting Transcriber",
                     settingsURL: PrivacyPane.microphone.url,
+                    identifier: SettingID.microphonePermission.id,
                 )
                 if showsAccessibility {
                     accessibilityRow
@@ -63,11 +65,12 @@ struct AdvancedSettingsView: View {
                     refreshPermissions()
                 }
                 .font(.caption)
+                .accessibilityIdentifier(A11yID.permissionsRefreshButton)
             }
 
             // swiftlint:disable:next closure_body_length
             Section(.diagnostics) {
-                Toggle("Verbose Diagnostic Logging", isOn: $settings.verboseDiagnostics)
+                SettingToggle(.verboseDiagnostics, isOn: $settings.verboseDiagnostics)
                 Text(
                     "Logs detailed diagnostics across recording, transcription,"
                         + " diarization, and meeting notes generation. Used to debug"
@@ -79,7 +82,7 @@ struct AdvancedSettingsView: View {
                 .foregroundStyle(.secondary)
 
                 HStack {
-                    Button("Export Diagnostics…") { exportDiagnostics() }
+                    SettingButton(.exportDiagnostics) { exportDiagnostics() }
                         .disabled(isExportingDiagnostics)
                     if isExportingDiagnostics {
                         ProgressView()
@@ -91,7 +94,7 @@ struct AdvancedSettingsView: View {
                 }
 
                 #if !APPSTORE
-                    Button("Open Diagnostic Logs Folder") {
+                    SettingButton(.diagnosticLogsFolder) {
                         NSWorkspace.shared.activateFileViewerSelecting([PersistentDiagnosticLog.logDirectory])
                     }
                     Text(
@@ -103,7 +106,7 @@ struct AdvancedSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                    Toggle("Local Automation API", isOn: $settings.debugRPCEnabled)
+                    SettingToggle(.automationAPI, isOn: $settings.debugRPCEnabled)
                     Text(
                         "Exposes the local automation API + pipeline state on"
                             + " 127.0.0.1:9876 (POST /v1/transcribe, /v1/jobs, and"
@@ -123,14 +126,15 @@ struct AdvancedSettingsView: View {
 
     private var accessibilityRow: some View {
         PermissionRow(
+            // A literal: the App Store build has the row's code but no such setting.
             label: "Accessibility",
             detail: "Optional — reads Teams participant names",
             granted: accessibilityOK,
             optional: true,
             help: "System Settings → Privacy & Security → Accessibility → enable Meeting Transcriber",
             settingsURL: PrivacyPane.accessibility.url,
+            identifier: A11yID.accessibilityPermissionRow,
         )
-        .accessibilityIdentifier(A11yID.accessibilityPermissionRow)
     }
 
     /// Meeting detection reads no window titles. The grant sharpens the meeting

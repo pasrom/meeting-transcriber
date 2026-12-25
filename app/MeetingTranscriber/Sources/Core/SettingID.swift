@@ -1,0 +1,194 @@
+import Foundation
+
+/// Every setting of the Settings window, one case each: what a text, a script
+/// or a search names when it means one. `entry` says what is known about
+/// it and `searchWords` how else people call it; the compiler asks for both
+/// with every new case.
+///
+/// `SettingsCatalogTests` draws every pane in a handful of situations. Of what
+/// they draw, it is red when a control belongs to no setting, or when a
+/// setting's control is missing, sits in another section than its entry says or
+/// appears under other conditions. A control none of the situations draws is
+/// seen only by the lint rule `settings_control_name`, and only when it is a
+/// `Toggle` or `Picker` named by a literal.
+package enum SettingID: CaseIterable {
+    // General
+    case launchAtLogin
+    case autoWatch
+    case recordOnly
+    case watchTeams
+    case watchZoom
+    case watchWebex
+    case watchWeChat
+    case watchTencentMeeting
+    case watchFaceTime
+    case watchWhatsApp
+    case watchSlack
+    case watchDiscord
+    case watchCustomApps
+    case watchBrowserMeetings
+    case consentDeniedApps
+    case pollInterval
+    case gracePeriod
+
+    // Audio
+    case noMicrophone
+    case microphone
+    case startRecordingsMicMuted
+    case micMuteHotkey
+    case boostQuietBuiltInMic
+    case voiceActivityDetection
+    case voiceActivityThreshold
+    case echoCancellation
+    case echoDedup
+    case silentChannelIndicator
+    case silentTrackWatchdog
+    case silenceWarningDelay
+
+    // Transcription
+    case transcriptionEngine
+    case whisperKitModel
+    case whisperKitCustomRepo
+    case whisperKitCustomVariant
+    case whisperKitCustomModelFolder
+    case whisperKitLanguage
+    case parakeetModel
+    case parakeetLanguage
+    case cohereModel
+    case cohereLanguage
+    case unloadModelsWhenIdle
+    case customVocabulary
+    case customVocabularyFile
+    case terminologyRules
+    case leftoverWhisperKitModels
+
+    // Captions
+    case captionMode
+    case standaloneCaptionsSource
+    case standaloneCaptionsMicrophone
+    case captionOverlay
+    case captionSize
+    case captionColors
+    case captionFont
+    case captionOpacity
+    case captionSpeakerNames
+    case captionEngine
+    case saveCaptions
+    case captionsFolder
+
+    // Speakers
+    case diarization
+    case diarizer
+    case minSpeakers
+    case maxSpeakers
+    case clusterThreshold
+    case warmStartFa
+    case warmStartFb
+    case minSegmentDuration
+    case excludeOverlap
+    case autoOpenSpeakerNaming
+    case staleNamingTimeout
+    case micName
+    case knownVoices
+    case recognitionStats
+    case processingStats
+
+    // Output
+    case outputFolder
+    case notionExport
+    case notionAPIToken
+    case notionDatabase
+    case notionSkipLocalMarkdown
+    case notionSpeakerTags
+    #if !APPSTORE
+        case hooks
+    #endif
+    case compressKeptRecordings
+    case compressExistingRecordings
+    case keepCombinedRecording
+    case exportCombinedRecording
+    case recordingRetention
+    case recordingRetentionDays
+    case recordingStorageLimit
+    case recordingStorageLimitSize
+    case notesLanguage
+    case includeFullTranscript
+    case saveRawTranscript
+    case aiTitleForFilenames
+    case addFrontmatter
+    case notifyOnNotesFailure
+    case defaultTemplate
+    case newTemplate
+    case templatesFolder
+    case notesProvider
+    #if !APPSTORE
+        case claudeBinary
+        case claudeAPIKey
+    #endif
+    case openAIConnection
+    case openAIModel
+    case openAIEndpoint
+    case openAIAPIKey
+    case openAIAuthentication
+    case openAIHeaderName
+    case openAITemperature
+    case openAITopP
+
+    // Advanced
+    case screenRecordingPermission
+    case microphonePermission
+    #if !APPSTORE
+        case accessibilityPermission
+    #endif
+    case verboseDiagnostics
+    case exportDiagnostics
+    #if !APPSTORE
+        case diagnosticLogsFolder
+        case automationAPI
+    #endif
+
+    // About
+    case checkForUpdates
+    case includePreReleases
+    case checkNow
+}
+
+/// One setting's entry in the catalog.
+package struct SettingsEntry {
+    /// The accessibility identifier of its control (`A11yID`).
+    package let id: String
+    /// The name its row shows.
+    package let name: String
+    /// Where it is; the pane follows from the section.
+    package let section: SettingsSection
+    /// What hides the row while it does not hold.
+    package let needs: [SettingRequirement]
+    /// Identifiers of the further controls of the same setting: its Choose, Clear
+    /// or Reset button, or the controls of each row of a list, given for row 0.
+    package let parts: [String]
+
+    init(
+        _ id: String,
+        _ name: String,
+        _ section: SettingsSection,
+        needs: [SettingRequirement] = [],
+        parts: [String] = [],
+    ) {
+        self.id = id
+        self.name = name
+        self.section = section
+        self.needs = needs
+        self.parts = parts
+    }
+}
+
+package extension SettingID {
+    /// The accessibility identifier of the setting's control.
+    var id: String {
+        entry.id
+    }
+
+    var name: String {
+        entry.name
+    }
+}

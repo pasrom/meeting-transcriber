@@ -1,3 +1,4 @@
+import Core
 import SwiftUI
 
 /// A small, clickable ⓘ that explains a settings option in a popover.
@@ -66,20 +67,26 @@ struct HelpBadge: View {
 /// intercept the tap). Keeping it a sibling keeps the badge separately
 /// focusable with its own hit target.
 struct HelpfulToggle: View {
-    let title: String
+    let setting: SettingID
     let help: String
     @Binding var isOn: Bool
+
+    init(_ setting: SettingID, help: String, isOn: Binding<Bool>) {
+        self.setting = setting
+        self.help = help
+        _isOn = isOn
+    }
 
     var body: some View {
         HStack(spacing: 4) {
             // The hidden Toggle label carries the accessibility name; this
             // visible copy is decorative, so keep it out of the a11y tree to
             // avoid announcing the title twice.
-            Text(title)
+            Text(setting)
                 .accessibilityHidden(true)
             HelpBadge(text: help)
             Spacer()
-            Toggle(title, isOn: $isOn)
+            Toggle(setting.name, isOn: $isOn)
                 .labelsHidden()
                 // A labels-hidden Toggle is exposed with no AX action, so an
                 // AXPress returns success and changes nothing (measured on
@@ -90,6 +97,9 @@ struct HelpfulToggle: View {
                 // disabled row does not run the action (measured with the
                 // echo dedup, VAD and AI file name switches, each left off).
                 .accessibilityAction { isOn.toggle() }
+                // The switch's alone. On the row it would name the badge as
+                // well, which comes first.
+                .accessibilityIdentifier(setting.id)
         }
     }
 }

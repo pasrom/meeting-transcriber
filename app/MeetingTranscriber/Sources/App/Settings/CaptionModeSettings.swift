@@ -49,11 +49,10 @@ struct CaptionModeSettings: View {
     }
 
     var body: some View {
-        Picker("Show captions", selection: Binding(get: { mode }, set: choose)) {
+        SettingPicker(.captionMode, selection: Binding(get: { mode }, set: choose)) {
             ForEach(CaptionMode.allCases, id: \.self) { Text($0.label).tag($0) }
         }
         .help(Self.modeHelp + help)
-        .accessibilityIdentifier(A11yID.captionModePicker)
         .alert(CaptionsSettingsView.captionModelAlertTitle, isPresented: Binding(
             get: { pendingMode != nil },
             set: { if !$0 { pendingMode = nil } },

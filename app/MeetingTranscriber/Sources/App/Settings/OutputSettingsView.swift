@@ -72,7 +72,7 @@ struct OutputSettingsView: View {
             // section deliberately sits outside the .recordOnlyDisabled block.
             Section(.outputFolder) {
                 HStack {
-                    Text("Output Folder")
+                    Text(.outputFolder)
                     Spacer()
                     Text(outputDirDisplay)
                         .foregroundStyle(.secondary)
@@ -84,11 +84,13 @@ struct OutputSettingsView: View {
                     Button("Choose\u{2026}") {
                         chooseOutputFolder()
                     }
+                    .accessibilityIdentifier(A11yID.outputFolderChooseButton)
 
                     Button("Reset") {
                         settings.clearCustomOutputDir()
                     }
                     .disabled(settings.customOutputDirBookmark == nil)
+                    .accessibilityIdentifier(A11yID.outputFolderResetButton)
 
                     Spacer()
                 }
@@ -135,37 +137,32 @@ struct OutputSettingsView: View {
 
     private var meetingNotesSection: some View {
         Section(.meetingNotes) {
-            Picker("Notes Language", selection: $settings.protocolLanguage) {
+            SettingPicker(.notesLanguage, selection: $settings.protocolLanguage) {
                 ForEach(languagePickerOptions, id: \.self) { lang in
                     Text(lang).tag(lang)
                 }
             }
 
-            Toggle("Include full transcript", isOn: $settings.includeFullTranscriptInProtocol)
-                .accessibilityIdentifier(A11yID.includeFullTranscriptToggle)
-            Toggle("Save raw transcript separately", isOn: $settings.saveRawTranscriptSeparately)
-                .accessibilityIdentifier(A11yID.saveRawTranscriptToggle)
+            SettingToggle(.includeFullTranscript, isOn: $settings.includeFullTranscriptInProtocol)
+            SettingToggle(.saveRawTranscript, isOn: $settings.saveRawTranscriptSeparately)
             HelpfulToggle(
-                title: "Name files with AI meeting title",
+                .aiTitleForFilenames,
                 help: SettingsHelp.aiTitleForFilenames,
                 isOn: $settings.useAITitleForFilenames,
             )
-            .accessibilityIdentifier(A11yID.useAITitleForFilenamesToggle)
             HelpfulToggle(
-                title: "Add YAML frontmatter",
+                .addFrontmatter,
                 help: SettingsHelp.addFrontmatterToNotes,
                 isOn: $settings.addFrontmatterToNotes,
             )
-            .accessibilityIdentifier(A11yID.addFrontmatterToNotesToggle)
-            Toggle("Notify when meeting notes fail", isOn: $settings.notifyOnMeetingNotesFailure)
-                .accessibilityIdentifier(A11yID.notifyOnMeetingNotesFailureToggle)
+            SettingToggle(.notifyOnNotesFailure, isOn: $settings.notifyOnMeetingNotesFailure)
         }
         .recordOnlyDisabled(settings.recordOnly)
     }
 
     private var providerSection: some View {
         Section(.aiProvider, help: providerHelp) {
-            Picker("Provider", selection: $settings.protocolProvider) {
+            SettingPicker(.notesProvider, selection: $settings.protocolProvider) {
                 ForEach(ProtocolProvider.allCases, id: \.self) { provider in
                     Text(provider.label).tag(provider)
                 }
@@ -186,8 +183,7 @@ struct OutputSettingsView: View {
     private var recordingStorageSection: some View {
         let unavailable = OutputSettingsLogic.flacUnavailableReason(keptRecordingCodec)
         return Section(.recordingStorage) {
-            Toggle("Store recordings as FLAC (lossless)", isOn: $settings.compressKeptRecordings)
-                .accessibilityIdentifier(A11yID.compressKeptRecordingsToggle)
+            SettingToggle(.compressKeptRecordings, isOn: $settings.compressKeptRecordings)
                 // Still switchable off when it was on before FLAC went away.
                 .disabled(unavailable != nil && !settings.compressKeptRecordings)
 
@@ -220,11 +216,10 @@ struct OutputSettingsView: View {
 
     private var recordingRetentionSection: some View {
         Section(.recordingRetention) {
-            Toggle("Delete recordings after processing", isOn: $settings.recordingRetentionEnabled)
-                .accessibilityIdentifier(A11yID.recordingRetentionToggle)
+            SettingToggle(.recordingRetention, isOn: $settings.recordingRetentionEnabled)
 
             HStack {
-                Text("Keep recordings for")
+                Text(.recordingRetentionDays)
                 Spacer()
                 Text(OutputSettingsLogic.retentionDaysLabel(settings.recordingRetentionDays))
                     .foregroundStyle(.secondary)
@@ -237,7 +232,7 @@ struct OutputSettingsView: View {
             Text(
                 "Counted from the recording date. A recording is deleted only after its meeting notes were saved, "
                     + "or its transcript when no LLM provider is set. A recording waiting for speaker names is kept "
-                    + "until they are given or skipped, or the naming wait set under Speakers runs out. "
+                    + "until they are given or skipped, or the naming wait set under \(SettingsTab.speakers.label) runs out. "
                     + "Only audio this app recorded and moved into "
                     + "the output folder is affected: imported files, record-only recordings and recordings "
                     + "processed by earlier versions are never deleted. Switching this on, or shortening the "
@@ -255,14 +250,14 @@ struct OutputSettingsView: View {
         switch settings.protocolProvider {
         #if !APPSTORE
             case .claudeCLI:
-                Picker("Claude CLI", selection: $settings.claudeBin) {
+                SettingPicker(.claudeBinary, selection: $settings.claudeBin) {
                     ForEach(claudeBinaries, id: \.self) { bin in
                         Text(bin).tag(bin)
                     }
                 }
 
                 HStack {
-                    Text("API Key")
+                    Text(.claudeAPIKey)
                     Spacer()
                     DraftTextField("", value: apiKeyDrafts.savedClaude, draft: $apiKeyDrafts.claude, secure: true) { key in
                         apiKeyDrafts.commitClaude(key, to: settings)
@@ -309,6 +304,7 @@ struct OutputSettingsView: View {
                 } label: {
                     modelLabel
                 }
+                .accessibilityIdentifier(A11yID.openAIModelField)
             } else {
                 modelLabel
                 Spacer()
@@ -341,7 +337,7 @@ struct OutputSettingsView: View {
 
     private var modelLabel: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Model")
+            Text(.openAIModel)
             if testingConnection {
                 Text("Checking\u{2026}")
                     .font(.caption)

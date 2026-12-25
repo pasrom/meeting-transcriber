@@ -25,14 +25,12 @@ struct LiveTranscriptFileSettings: View {
     #endif
 
     var body: some View {
-        Toggle("Save captions to a file", isOn: $settings.liveTranscriptFileEnabled)
+        SettingToggle(.saveCaptions, isOn: $settings.liveTranscriptFileEnabled)
             .help(Self.help)
-            .accessibilityIdentifier(A11yID.liveTranscriptFileToggle)
         // The folder appears with the first file; creating it here means the
         // button opens the folder even before that.
-        Button("Open Captions Folder") {
+        SettingButton(.captionsFolder) {
             if LiveTranscriptFile.createDirectory(directory) { reveal(directory) }
         }
-        .accessibilityIdentifier(A11yID.liveTranscriptFolderButton)
     }
 }

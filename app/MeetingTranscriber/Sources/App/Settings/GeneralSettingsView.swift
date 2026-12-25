@@ -37,33 +37,28 @@ struct GeneralSettingsView: View {
                 if let loginItem {
                     launchAtLogin(loginItem)
                 }
-                Toggle("Start watching when the app opens", isOn: $settings.autoWatch)
-                    .accessibilityIdentifier(A11yID.autoWatchToggle)
+                SettingToggle(.autoWatch, isOn: $settings.autoWatch)
             }
 
             Section(.mode) {
-                Toggle("Record-only mode", isOn: $settings.recordOnly)
-                    .accessibilityIdentifier(A11yID.recordOnlyToggle)
+                SettingToggle(.recordOnly, isOn: $settings.recordOnly)
                 if settings.recordOnly {
                     recordOnlyBanner
                 }
             }
 
             Section(.appsToWatch) {
-                Toggle("Microsoft Teams", isOn: $settings.watchTeams)
-                Toggle("Zoom", isOn: $settings.watchZoom)
-                Toggle("Webex", isOn: $settings.watchWebex)
-                Toggle("WeChat", isOn: $settings.watchWeChat)
-                Toggle("Tencent Meeting", isOn: $settings.watchTencentMeeting)
-                Toggle("FaceTime and Phone", isOn: $settings.watchFaceTime)
-                Toggle("WhatsApp", isOn: $settings.watchWhatsApp)
-                Toggle("Slack", isOn: $settings.watchSlack)
-                    .accessibilityIdentifier(A11yID.watchSlackToggle)
-                Toggle("Discord", isOn: $settings.watchDiscord)
-                    .accessibilityIdentifier(A11yID.watchDiscordToggle)
+                SettingToggle(.watchTeams, isOn: $settings.watchTeams)
+                SettingToggle(.watchZoom, isOn: $settings.watchZoom)
+                SettingToggle(.watchWebex, isOn: $settings.watchWebex)
+                SettingToggle(.watchWeChat, isOn: $settings.watchWeChat)
+                SettingToggle(.watchTencentMeeting, isOn: $settings.watchTencentMeeting)
+                SettingToggle(.watchFaceTime, isOn: $settings.watchFaceTime)
+                SettingToggle(.watchWhatsApp, isOn: $settings.watchWhatsApp)
+                SettingToggle(.watchSlack, isOn: $settings.watchSlack)
+                SettingToggle(.watchDiscord, isOn: $settings.watchDiscord)
                 customApps
-                Toggle("Browser Web Meetings", isOn: $settings.watchBrowserMeetings)
-                    .accessibilityIdentifier(A11yID.watchBrowserToggle)
+                SettingToggle(.watchBrowserMeetings, isOn: $settings.watchBrowserMeetings)
                 Text(Self.browserMeetingsCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -73,24 +68,28 @@ struct GeneralSettingsView: View {
 
             Section(.detection) {
                 HStack {
-                    Text("Poll Interval")
+                    Text(.pollInterval)
                     Spacer()
                     TextField("", value: $settings.pollInterval, format: .number)
                         .frame(width: 60)
                         .multilineTextAlignment(.trailing)
+                        .accessibilityIdentifier(A11yID.pollIntervalField)
                     Stepper("", value: $settings.pollInterval, in: 1 ... 30, step: 0.5)
                         .labelsHidden()
+                        .accessibilityIdentifier(A11yID.pollIntervalStepper)
                     Text("seconds").foregroundStyle(.secondary)
                 }
 
                 HStack {
-                    Text("Grace Period")
+                    Text(.gracePeriod)
                     Spacer()
                     TextField("", value: $settings.endGrace, format: .number)
                         .frame(width: 60)
                         .multilineTextAlignment(.trailing)
+                        .accessibilityIdentifier(A11yID.gracePeriodField)
                     Stepper("", value: $settings.endGrace, in: 1 ... 120, step: 1)
                         .labelsHidden()
+                        .accessibilityIdentifier(A11yID.gracePeriodStepper)
                     Text("seconds").foregroundStyle(.secondary)
                 }
             }
@@ -108,11 +107,10 @@ struct GeneralSettingsView: View {
 
     private func launchAtLogin(_ loginItem: LoginItemController) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Toggle("Launch at login", isOn: Binding(
+            SettingToggle(.launchAtLogin, isOn: Binding(
                 get: { loginItem.isOn },
                 set: { loginItem.setEnabled($0) },
             ))
-            .accessibilityIdentifier(A11yID.launchAtLoginToggle)
             if let hint = loginItem.hint {
                 Text(hint)
                     .font(.caption)
@@ -137,7 +135,7 @@ struct GeneralSettingsView: View {
             }
         }
         VStack(alignment: .leading, spacing: 4) {
-            Button("Add App…", action: addCustomApps)
+            SettingButton(.watchCustomApps, action: addCustomApps)
             Text("Recording starts when an added app keeps the microphone busy for a few seconds.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -245,9 +243,11 @@ struct GeneralSettingsView: View {
     @ViewBuilder private var consentDenyList: some View {
         if !settings.consentDeniedApps.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Never record these apps")
+                Text(.consentDeniedApps)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    // Not on the stack: every Remove button in it would report it.
+                    .accessibilityIdentifier(A11yID.consentDenyListSection)
                 ForEach(Array(settings.consentDeniedApps.enumerated()), id: \.element) { index, app in
                     HStack {
                         Text(app)
@@ -260,7 +260,6 @@ struct GeneralSettingsView: View {
                     }
                 }
             }
-            .accessibilityIdentifier(A11yID.consentDenyListSection)
         }
     }
 
@@ -285,6 +284,7 @@ struct GeneralSettingsView: View {
                     }
                     .buttonStyle(.link)
                     .font(.caption)
+                    .accessibilityIdentifier(A11yID.browserNotificationSettingsButton)
                 }
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")

@@ -9,6 +9,8 @@ struct PermissionRow: View {
     var optional: Bool = false
     var help: String = ""
     var settingsURL: String = ""
+    /// Goes on the label: on the row, everything inside would report it.
+    var identifier: String = ""
     @State private var showingHelp = false
 
     private var icon: String {
@@ -30,6 +32,7 @@ struct PermissionRow: View {
                 .foregroundStyle(iconColor)
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
+                    .accessibilityIdentifier(identifier)
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)

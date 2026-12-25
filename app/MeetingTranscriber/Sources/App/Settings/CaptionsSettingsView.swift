@@ -52,7 +52,7 @@ struct CaptionsSettingsView: View {
     static let overlayHelp = "Hidden with Save captions off, captions pause. "
         + "Hold \u{2325} (Option) to drag the bar; its position is remembered."
 
-    static let followsTranscriptionNote = "Captions use the engine and language set in Transcription."
+    static let followsTranscriptionNote = "Captions use the engine and language set in \(SettingsTab.transcription.label)."
     static let liveCaptionsFootnote =
         "Lets other apps read the captions as they appear. Recordings get their full transcript either way."
 
@@ -69,9 +69,8 @@ struct CaptionsSettingsView: View {
     /// recording's captions (`LiveTranscriptionCoordinator.applyPause`) and
     /// stops standalone captions' capture.
     private var captionOverlayToggle: some View {
-        Toggle("Show caption overlay", isOn: $settings.liveCaptionsOverlayEnabled)
+        SettingToggle(.captionOverlay, isOn: $settings.liveCaptionsOverlayEnabled)
             .help(Self.overlayHelp)
-            .accessibilityIdentifier(A11yID.liveCaptionsOverlayToggle)
     }
 
     /// Nested one level deeper than the overlay toggle: a hidden bar has no
@@ -79,14 +78,13 @@ struct CaptionsSettingsView: View {
     /// Segmented, since three named presets read better side by side than in
     /// a menu.
     private var captionSizePicker: some View {
-        Picker("Caption size", selection: $settings.liveCaptionsSize) {
+        SettingPicker(.captionSize, selection: $settings.liveCaptionsSize) {
             ForEach(LiveCaptionsSize.allCases, id: \.self) { size in
                 Text(size.label).tag(size)
             }
         }
         .pickerStyle(.segmented)
         .disabled(!settings.liveCaptionsOverlayEnabled)
-        .accessibilityIdentifier(A11yID.liveCaptionsSizePicker)
     }
 
     /// The backend live captions would use if enabled, from the one routing rule.

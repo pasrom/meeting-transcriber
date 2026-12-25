@@ -7,19 +7,18 @@ struct CohereSettingsRows: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
-        Picker("Model", selection: $settings.cohereModel) {
+        SettingPicker(.cohereModel, selection: $settings.cohereModel) {
             ForEach(CohereModelVariant.allCases, id: \.self) { variant in
                 Text(variant.label).tag(variant)
             }
         }
-        .accessibilityIdentifier(A11yID.cohereModelPicker)
         caption(settings.cohereModel.hint)
         caption(
             "Beta. Cohere Transcribe 2.0 knows 14 languages; for any other language use WhisperKit. "
                 + "The model downloads the first time it is needed.",
         )
 
-        Picker("Language", selection: $settings.cohereLanguage) {
+        SettingPicker(.cohereLanguage, selection: $settings.cohereLanguage) {
             ForEach(PickerLanguages.cohere, id: \.code) { lang in
                 Text(lang.label).tag(lang.code)
             }
@@ -29,7 +28,6 @@ struct CohereSettingsRows: View {
                 Text("\(code) (not supported)").tag(code)
             }
         }
-        .accessibilityIdentifier(A11yID.cohereLanguagePicker)
 
         if case let .unsupported(code) = settings.cohereLanguageSelection {
             Text(Self.unsupportedLanguageWarning(code))

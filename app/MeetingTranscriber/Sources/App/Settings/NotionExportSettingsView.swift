@@ -21,8 +21,7 @@ struct NotionExportSettingsView: View {
 
     var body: some View {
         Section(.notionExport, help: SettingsHelp.notionExport) {
-            Toggle("Export to Notion Database", isOn: $settings.notionExportEnabled)
-                .accessibilityIdentifier(A11yID.notionExportToggle)
+            SettingToggle(.notionExport, isOn: $settings.notionExportEnabled)
 
             if settings.notionExportEnabled {
                 if let notice = model.configurationNotice {
@@ -57,7 +56,7 @@ private extension NotionExportSettingsView {
     // MARK: - Notion Export Views & Logic
 
     @ViewBuilder private var notionConfigView: some View {
-        SecureField("API Token", text: $model.apiKeyDraft, prompt: Text("ntn_... or secret_..."))
+        SecureField(SettingID.notionAPIToken.name, text: $model.apiKeyDraft, prompt: Text("ntn_... or secret_..."))
             .textFieldStyle(.roundedBorder)
             .multilineTextAlignment(.leading)
             .accessibilityIdentifier(A11yID.notionAPIKeyField)
@@ -122,8 +121,7 @@ private extension NotionExportSettingsView {
             }
         }
 
-        Toggle("Skip local markdown file on success", isOn: $settings.notionSkipLocalMarkdownOnSuccess)
-            .accessibilityIdentifier(A11yID.notionSkipLocalMarkdownToggle)
+        SettingToggle(.notionSkipLocalMarkdown, isOn: $settings.notionSkipLocalMarkdownOnSuccess)
         #if !APPSTORE
             // Only where it applies: most users have no hook.
             if HookStatusText.keepsNotesFile(settings.hooks) {
@@ -133,8 +131,7 @@ private extension NotionExportSettingsView {
                     .accessibilityIdentifier(A11yID.hookNotionNote)
             }
         #endif
-        Toggle("Include speaker names as tags", isOn: $settings.notionSpeakerTagsEnabled)
-            .accessibilityIdentifier(A11yID.notionSpeakerTagsToggle)
+        SettingToggle(.notionSpeakerTags, isOn: $settings.notionSpeakerTagsEnabled)
         Text("Adds confirmed speaker names to the database’s Tags column.")
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -142,7 +139,7 @@ private extension NotionExportSettingsView {
 
     private var notionDatabaseSelectionRow: some View {
         HStack {
-            Picker("Database", selection: Binding(
+            SettingPicker(.notionDatabase, selection: Binding(
                 get: { model.selectedDatabaseTag },
                 set: { tag in
                     model.selectDatabase(tag)
@@ -159,7 +156,6 @@ private extension NotionExportSettingsView {
                 Text("Custom Database ID or URL\u{2026}")
                     .tag(NotionExportSettingsModel.customDatabaseTag)
             }
-            .accessibilityIdentifier(A11yID.notionDatabasePicker)
 
             Button {
                 model.commitAPIKey()
@@ -255,6 +251,8 @@ private extension NotionExportSettingsView {
                 .foregroundStyle(.secondary)
 
             if !model.availablePages.isEmpty {
+                // Part of choosing the database, no setting of its own.
+                // swiftlint:disable:next settings_control_name
                 Picker("Parent Page", selection: $model.selectedParentPageID) {
                     Text("Choose a page\u{2026}").tag("")
                     ForEach(model.availablePages) { page in

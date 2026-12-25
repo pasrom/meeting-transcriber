@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import Pipeline
 import SwiftUI
 
@@ -29,12 +30,7 @@ struct ProcessingStatsView: View {
 
     var body: some View {
         Section(.processingStats) {
-            Picker("Window", selection: $windowDays) {
-                ForEach(WindowChoice.allCases) { choice in
-                    Text(choice.label).tag(choice)
-                }
-            }
-            .pickerStyle(.segmented)
+            windowPicker
 
             if let aggregates {
                 if aggregates.isEmpty {
@@ -56,13 +52,26 @@ struct ProcessingStatsView: View {
                 Button("Open Log Folder") {
                     NSWorkspace.shared.activateFileViewerSelecting([StageTimingLog.defaultPath])
                 }
+                .accessibilityIdentifier(A11yID.processingStatsLogFolderButton)
                 Spacer()
                 Button("Reload") {
                     Task { await reload() }
                 }
+                .accessibilityIdentifier(A11yID.processingStatsReloadButton)
             }
         }
         .task(id: windowDays) { await reload() }
+    }
+
+    /// Not a `SettingPicker`, which would draw these segments two points narrower.
+    private var windowPicker: some View {
+        Picker(SettingID.processingStats.name, selection: $windowDays) {
+            ForEach(WindowChoice.allCases) { choice in
+                Text(choice.label).tag(choice)
+            }
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier(SettingID.processingStats.id)
     }
 
     private func statRow(_ config: StageConfig, _ agg: StageTimingStats.StageAggregate) -> some View {
