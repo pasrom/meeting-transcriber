@@ -214,7 +214,7 @@ enum SettingsHelp {
         """
 
     static let noProvider =
-        "No LLM summarization will be generated. Raw transcripts are retained if no meeting notes are saved."
+        "No meeting notes are written. The raw transcript is kept."
 
     static let openAIConnection =
         """

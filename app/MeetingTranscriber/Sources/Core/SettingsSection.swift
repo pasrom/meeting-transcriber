@@ -11,7 +11,7 @@ package enum SettingsSection: CaseIterable {
     case liveCaptions, liveCaptionsSource, captionOverlay, saveCaptions
     case diarization, speakerNaming, speakerIdentity, knownVoices
     case recordingStorage, recordingRetention, olderRecordings
-    case meetingNotes, meetingNotesTemplates, aiProvider, connectionSettings
+    case aiProvider, connectionSettings, meetingNotes, meetingNotesTemplates
     case notionExport
     #if !APPSTORE
         case hooks, automation

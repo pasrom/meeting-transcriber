@@ -109,15 +109,6 @@ package enum SettingID: CaseIterable {
     case recordingStorageLimitSize
 
     // Meeting Notes
-    case notesLanguage
-    case includeFullTranscript
-    case saveRawTranscript
-    case aiTitleForFilenames
-    case addFrontmatter
-    case notifyOnNotesFailure
-    case defaultTemplate
-    case newTemplate
-    case templatesFolder
     case notesProvider
     #if !APPSTORE
         case claudeBinary
@@ -131,6 +122,15 @@ package enum SettingID: CaseIterable {
     case openAIHeaderName
     case openAITemperature
     case openAITopP
+    case notesLanguage
+    case includeFullTranscript
+    case saveRawTranscript
+    case aiTitleForFilenames
+    case addFrontmatter
+    case notifyOnNotesFailure
+    case defaultTemplate
+    case newTemplate
+    case templatesFolder
 
     // Integrations
     case notionExport
