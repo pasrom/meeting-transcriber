@@ -148,6 +148,17 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(CaptionsSettingsView.followsTranscriptionNote, "Captions use the engine and language set in Transcription.")
     }
 
+    /// One order for the sections, so that a list made from the catalog goes
+    /// down a pane the way the pane does.
+    func testEachPaneShowsItsSectionsInTheOrderOfTheCatalog() async throws {
+        for situation in try await SettingsCatalogSituation.all(self) {
+            for pane in try situation.panes {
+                let shown = pane.sections
+                XCTAssertEqual(shown, SettingsSection.allCases.filter(shown.contains), "\(situation.name): \(pane.tab)")
+            }
+        }
+    }
+
     /// The restart scenario runs in a VM only; a control it looks for on the
     /// wrong tab would be found out there, as a timeout.
     func testTheRestartScenarioLooksOnTheTabOfEachSetting() throws {
