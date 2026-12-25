@@ -252,6 +252,57 @@
             XCTAssertEqual(result.errorOutput, "\(HookWorkspace.maxCopyBytes)\n")
         }
 
+        /// Past that size a recording is cloned, also a locked one, and the copy
+        /// goes with the folder.
+        func testALargeRecordingIsCloned() async throws {
+            let source = try makeFile("large", Data("RIFF".utf8)).withoutLinks
+            try FileHandle(forWritingTo: source).truncate(atOffset: UInt64(HookWorkspace.maxCopyBytes) + 1)
+            XCTAssertEqual(chflags(source.path, UInt32(UF_IMMUTABLE)), 0)
+            defer { chflags(source.path, 0) }
+            let hook = try makeExecutableScript(in: dir, name: "hook", body: "stat -f '%z %Lp %f' input/mix.wav >&2; head -c 4 input/mix.wav >&2; exit 1")
+            let copy = HookFileCopy(path: "input/mix.wav", source: source, label: "recording", mayBeCloned: true)
+            XCTAssertTrue(copy.isPossible(in: temporaryFolder))
+
+            let result = await HookRunner(temporaryFolder: temporaryFolder).run(hook, input: Data(), copies: [copy])
+
+            XCTAssertEqual(result.errorOutput, "\(HookWorkspace.maxCopyBytes + 1) 400 0\nRIFF")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: temporaryFolder.path), [])
+        }
+
+        /// Its file in the staging folder can be a second name of it.
+        func testARecordingWithASecondNameIsCopied() async throws {
+            let source = try makeFile("mix", Data("RIFF".utf8)).withoutLinks
+            try FileManager.default.linkItem(at: source, to: dir.appendingPathComponent("staging"))
+            let hook = try makeExecutableScript(in: dir, name: "hook", body: "cat input/mix.wav >&2; exit 1")
+            let copy = HookFileCopy(path: "input/mix.wav", source: source, label: "recording", mayBeCloned: true)
+
+            let result = await HookRunner(temporaryFolder: temporaryFolder).run(hook, input: Data(), copies: [copy])
+
+            XCTAssertEqual(result.errorOutput, "RIFF")
+        }
+
+        /// What the payload promises is what the start does.
+        func testACopyThatCannotBeMadeIsKnownBefore() throws {
+            let large = try makeFile("large").withoutLinks
+            try FileHandle(forWritingTo: large).truncate(atOffset: UInt64(HookWorkspace.maxCopyBytes) + 1)
+            func isPossible(_ source: URL, cloned: Bool = true, in parent: URL? = nil) -> Bool {
+                HookFileCopy(path: "input/a", source: source, label: "a", mayBeCloned: cloned).isPossible(in: parent ?? temporaryFolder)
+            }
+
+            XCTAssertTrue(isPossible(large))
+            XCTAssertFalse(isPossible(large, cloned: false))
+            // Another volume that can clone, there on every Mac.
+            let preboot = URL(fileURLWithPath: "/System/Volumes/Preboot")
+            let values = try preboot.resourceValues(forKeys: [.volumeSupportsFileCloningKey])
+            XCTAssertTrue(try XCTUnwrap(values.volumeSupportsFileCloning), "test premise")
+            XCTAssertFalse(isPossible(large, in: preboot))
+            // One that cannot clone.
+            XCTAssertFalse(isPossible(large, in: URL(fileURLWithPath: "/dev")))
+            XCTAssertTrue(try isPossible(makeFile("small"), in: URL(fileURLWithPath: "/dev")))
+            XCTAssertFalse(isPossible(output("gone")))
+            XCTAssertFalse(isPossible(temporaryFolder))
+        }
+
         /// A stop while the files are copied is a stop, and not a copy that
         /// failed: the user withdrew the hook.
         func testAStopWhileCopyingStartsNothing() async throws {
