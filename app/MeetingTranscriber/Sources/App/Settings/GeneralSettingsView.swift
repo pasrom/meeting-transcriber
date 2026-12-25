@@ -55,7 +55,7 @@ struct GeneralSettingsView: View {
                 Toggle("Webex", isOn: $settings.watchWebex)
                 Toggle("WeChat", isOn: $settings.watchWeChat)
                 Toggle("Tencent Meeting", isOn: $settings.watchTencentMeeting)
-                Toggle("FaceTime", isOn: $settings.watchFaceTime)
+                Toggle("FaceTime and Phone", isOn: $settings.watchFaceTime)
                 Toggle("WhatsApp", isOn: $settings.watchWhatsApp)
                 Toggle("Slack", isOn: $settings.watchSlack)
                     .accessibilityIdentifier(A11yID.watchSlackToggle)
