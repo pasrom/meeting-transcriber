@@ -14,18 +14,27 @@
 
         private(set) var started: [(path: String, input: Data)] = []
         private var programs: [Program] = []
+        /// Asked to start, but as if the system still worked on it.
+        var holdsStarts = false
+        private var heldStarts: [@Sendable () -> Void] = []
+
+        func letStartsThrough() {
+            heldStarts.forEach { $0() }
+            heldStarts = []
+        }
 
         var running: Int {
             programs.count
         }
 
         var run: HookDispatcher.Run {
-            { path, input, _ in await self.start(path, input) }
+            { path, input, _, onStart in await self.start(path, input, onStart) }
         }
 
-        private func start(_ path: String, _ input: Data) async -> HookRun {
+        private func start(_ path: String, _ input: Data, _ onStart: @escaping @Sendable () -> Void) async -> HookRun {
             let id = UUID()
             started.append((path, input))
+            if holdsStarts { heldStarts.append(onStart) } else { onStart() }
             return await withTaskCancellationHandler {
                 await withCheckedContinuation { programs.append(Program(id: id, path: path, end: $0)) }
             } onCancel: {

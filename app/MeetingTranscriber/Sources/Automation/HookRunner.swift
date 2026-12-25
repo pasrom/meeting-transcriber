@@ -47,8 +47,11 @@
             HookWorkspace.removeAbandoned(in: folder)
         }
 
-        /// Never throws: whatever goes wrong is a result to show.
-        package func run(_ path: String, input: Data, copies: [HookFileCopy] = []) async -> HookRun {
+        /// Never throws: whatever goes wrong is a result to show. `onStart` runs
+        /// when the program has been started, and not when it cannot be.
+        package func run(
+            _ path: String, input: Data, copies: [HookFileCopy] = [], onStart: @Sendable () -> Void = {},
+        ) async -> HookRun {
             let start = SuspendingClock.now
             // Also here, so that copies an earlier run of the app left behind do
             // not wait for its next launch.
@@ -69,12 +72,14 @@
             } catch {
                 return HookRun(outcome: .stopped)
             }
-            let outcome = await outcome(of: path, in: workspace)
+            let outcome = await outcome(of: path, in: workspace, onStart: onStart)
             let duration = (SuspendingClock.now - start) / .seconds(1)
             return HookRun(outcome: outcome, duration: duration, errorOutput: workspace.errorText)
         }
 
-        private func outcome(of path: String, in workspace: HookWorkspace) async -> HookRun.Outcome {
+        private func outcome(
+            of path: String, in workspace: HookWorkspace, onStart: @Sendable () -> Void,
+        ) async -> HookRun.Outcome {
             // Its standard output is discarded: reserved for hooks that answer.
             let process = DisclaimedProcess(
                 path: path, environment: environment, folder: workspace.folder,
@@ -94,7 +99,7 @@
             // file that was looked at.
             if let problem = check(path) { return .refused(problem) }
             do {
-                guard try await BoundedProcess(process, clock: clock).run(timeout: timeout) != .timedOut else {
+                guard try await BoundedProcess(process, clock: clock).run(timeout: timeout, onStart: onStart) != .timedOut else {
                     return .timedOut
                 }
                 return switch process.end {

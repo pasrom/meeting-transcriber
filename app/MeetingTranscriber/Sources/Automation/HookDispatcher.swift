@@ -19,7 +19,11 @@
     @MainActor
     @Observable
     package final class HookDispatcher {
-        package typealias Run = @Sendable (_ path: String, _ input: Data, _ copies: [HookFileCopy]) async -> HookRun
+        /// Calls `onStart` when the program has been started; a run that ends
+        /// without a start does not have to.
+        package typealias Run = @Sendable (
+            _ path: String, _ input: Data, _ copies: [HookFileCopy], _ onStart: @escaping @Sendable () -> Void,
+        ) async -> HookRun
 
         /// The most events one hook holds: waiting, running and failed together.
         nonisolated static let limit = 100
@@ -63,9 +67,16 @@
             package static let empty = Self()
         }
 
+        private struct Running {
+            let event: Event
+            let task: Task<Void, Never>
+            /// Ends when the program has been started, or never will be.
+            let started: Task<Void, Never>
+        }
+
         private struct Queue {
             var waiting: [Event] = []
-            var running: (event: Event, task: Task<Void, Never>)?
+            var running: Running?
             var failures: [Failure] = []
             var notDelivered = 0
             /// A failure was announced, and since then the hook has not
@@ -95,7 +106,7 @@
         }
 
         /// The production way to run a hook.
-        package nonisolated static let runProgram: Run = { await HookRunner().run($0, input: $1, copies: $2) }
+        package nonisolated static let runProgram: Run = { await HookRunner().run($0, input: $1, copies: $2, onStart: $3) }
 
         // MARK: - Events
 
@@ -156,11 +167,16 @@
                 let path = configuration.path
                 // Weak, and never cancelled on the way out: the program goes on
                 // without the dispatcher.
+                let (starts, start) = AsyncStream.makeStream(of: Never.self)
                 let task = Task { [weak self] in
-                    let result = await run(path, event.input, event.copies)
+                    let result = await run(path, event.input, event.copies) { start.finish() }
+                    start.finish()
                     self?.ended(event, in: hook, with: result)
                 }
-                queues[hook]?.running = (event, task)
+                // A task, because more than one can wait for it and a stream has
+                // one reader.
+                let started = Task { for await _ in starts {} }
+                queues[hook]?.running = Running(event: event, task: task, started: started)
             }
         }
 
@@ -191,6 +207,27 @@
             }
             queues[hook] = queue
             startNext(hook)
+        }
+
+        // MARK: - The end of the app
+
+        /// Returns once every program that is due has been started, or could not
+        /// be. What waits behind a running program is not due.
+        package func waitForStarts() async {
+            for running in queues.values.compactMap(\.running) {
+                await running.started.value
+            }
+        }
+
+        /// The app is about to exit: what waits is lost, and the log says how
+        /// much. A program that runs is left alone.
+        package func dropWaiting() {
+            let count = counts.waiting
+            guard count > 0 else { return }
+            for hook in Array(queues.keys) {
+                queues[hook]?.waiting = []
+            }
+            logger.warning("hook_dropped reason=quit events=\(count, privacy: .public)")
         }
 
         // MARK: - The user

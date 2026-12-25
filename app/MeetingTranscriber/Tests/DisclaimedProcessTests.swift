@@ -38,7 +38,7 @@
             XCTAssertEqual(ProcessResponsibility.responsiblePID(of: process.processIdentifier), own)
 
             let held = try makeHeldFake(in: dir, name: "held")
-            let run = Task { await HookDispatcher.runProgram(held.path, Data(), []) }
+            let run = Task { await HookDispatcher.runProgram(held.path, Data(), []) {} }
             defer { run.cancel() }
             try await waitForStart(of: held)
             let hook = try XCTUnwrap(readPID(held.pidFile))
