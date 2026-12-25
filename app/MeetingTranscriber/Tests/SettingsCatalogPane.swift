@@ -49,6 +49,11 @@ struct SettingsCatalogPane {
         }
     }
 
+    /// The catalog's sections from top to bottom.
+    var sections: [SettingsSection] {
+        root.findAll(ViewType.Section.self).compactMap(Self.section(of:))
+    }
+
     /// The catalog's section a `Section` is drawn for.
     static func section(of view: InspectableView<ViewType.Section>) -> SettingsSection? {
         try? view.header().find(SettingsSectionHeader.self).actualView().section
