@@ -162,21 +162,21 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
     }
 
     func testVADToggleExists() throws {
-        let body = try makeAudio().inspect()
+        let body = try makeTranscription().inspect()
         XCTAssertNoThrow(try body.find(text: "Voice Activity Detection (VAD)"))
     }
 
     func testVADThresholdShownWhenEnabled() throws {
         let settings = makeSettings()
         settings.vadEnabled = true
-        let body = try makeAudio(settings: settings).inspect()
+        let body = try makeTranscription(settings: settings).inspect()
         XCTAssertNoThrow(try body.find(text: "Threshold:"))
     }
 
     func testVADThresholdHiddenWhenDisabled() throws {
         let settings = makeSettings()
         settings.vadEnabled = false
-        let body = try makeAudio(settings: settings).inspect()
+        let body = try makeTranscription(settings: settings).inspect()
         XCTAssertThrowsError(try body.find(text: "Threshold:"))
     }
 
@@ -585,7 +585,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
     func testRecordOnlyDisablesVadSection() throws {
         let settings = makeSettings()
         settings.recordOnly = true
-        let body = try makeAudio(settings: settings).inspect()
+        let body = try makeTranscription(settings: settings).inspect()
         let section = try body.find(section: .voiceActivityDetection)
         XCTAssertTrue(section.isDisabled())
     }

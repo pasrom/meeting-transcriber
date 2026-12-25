@@ -184,15 +184,16 @@ belongs lower, or the part that needs it belongs higher.
 | `SettingsView.swift` | Settings window — `NavigationSplitView` shell (sidebar of tabs) hosting eleven topic-grouped sub-views in `Sources/App/Settings/` |
 | `Settings/GeneralSettingsView.swift` | Startup (Launch at login, Start watching when the app opens = `AppSettings.autoWatch`) · Mode (Record-only) · Output Folder (`OutputFolderSection`) |
 | `Settings/MeetingsSettingsView.swift` | Apps to Watch (Teams/Zoom/Webex/Browser/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord) · Detection (Poll Interval, Grace Period) |
-| `Settings/AudioSettingsView.swift` | Microphone (device, start muted, mute mic shortcut) · VAD (enabled + threshold) · Echo · Per-Channel Indicator |
+| `Settings/AudioSettingsView.swift` | Microphone (device, start muted, mute mic shortcut) · Echo · Per-Channel Indicator |
 | `Settings/LiveTranscriptFileSettings.swift` | Captions settings rows for the live transcript file: the toggle, its hover help and the folder button |
 | `Settings/MicMuteHotkeyRow.swift` | Settings row that captures the shortcut toggling mic mute during a recording |
 | `Settings/TranscriptionSettingsView.swift` | ASR engine picker · engine-specific options · model status · Vocabulary section |
 | `Settings/TranscriptionSettingsView+Text.swift` | The pane's vocabulary help texts |
 | `Settings/CohereSettingsRows.swift` | Cohere's variant picker with its measured hint, the Beta note, the 14-language picker and the warning for a stored language Cohere does not support |
 | `Settings/CaptionsSettingsView.swift` | Captions tab: Live captions (Show captions picker, warmup status) · Live captions source · Caption overlay · Live transcript file; caption backend help and first-use model consent |
-| `Settings/LegacyWhisperModelsSection.swift` | Transcription settings' Storage section: lets the user move WhisperKit model variants an earlier build left in `Documents` to the Trash |
-| `Settings/LegacyWhisperModelsState.swift` | Lists the leftover WhisperKit variants in `Documents` and moves the ones the user picked to the Trash (backs `LegacyWhisperModelsSection`) |
+| `Settings/ModelStorageSection.swift` | Transcription settings' Model Storage section: unloading idle models, and moving WhisperKit model variants an earlier build left in `Documents` to the Trash |
+| `Settings/VoiceActivityDetectionSection.swift` | VAD toggle and threshold, in Transcription |
+| `Settings/LegacyWhisperModelsState.swift` | Lists the leftover WhisperKit variants in `Documents` and moves the ones the user picked to the Trash (backs the rows of `ModelStorageSection`) |
 | `Settings/SpeakersSettingsView.swift` | Diarization · Speaker Naming (open the naming window automatically, how long unnamed meetings wait) · Mic Speaker Name · Known Voices · Experimental: Diarization Tuning |
 | `Settings/RecordingsSettingsView.swift` | Recording storage (FLAC toggle, Keep combined recording, Export Combined Recording) · recording retention · older recordings (Compress Existing Recordings) |
 | `Settings/MeetingNotesSettingsView.swift` | Meeting Notes (notes language, output toggles) · Meeting Notes Templates section · AI Provider (provider, Claude CLI binary and key, connection picker, model) · Connection Settings |
@@ -1144,8 +1145,8 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 |---|---|---|---|
 | **General** | Startup · Mode · Output Folder · Permissions | `settings`, `loginItem?` | `permissions` |
 | **Meetings** | Apps to Watch · Detection | `settings` | `addAppRefusals` |
-| **Audio** | Microphone (device, start muted, mute mic shortcut) · VAD · Echo · Per-Channel Indicator | `settings` | `audioDevices` |
-| **Transcription** | Engine + per-engine options + status + idle-model retention + Storage (leftover WhisperKit models in `Documents`) | `settings`, three engines | — |
+| **Audio** | Microphone (device, start muted, mute mic shortcut) · Echo · Per-Channel Indicator | `settings` | `audioDevices` |
+| **Transcription** | Engine + per-engine options + status · Vocabulary · VAD · Model Storage (idle-model retention, leftover WhisperKit models in `Documents`) | `settings`, three engines | — |
 | **Speakers** | Diarization · Speaker Identity · Known Voices · Experimental: Diarization Tuning | `settings`, `enrollmentDiarizerFactory` | `knownVoicesSheet` |
 | **Recordings** | Recording Storage (FLAC toggle, Keep combined recording, Export Combined Recording) · Recording Retention · Older Recordings (Compress Existing Recordings) | `settings` | combined-recording export and compaction state are handed in |
 | **Meeting Notes** | Meeting Notes (language, output toggles) · Meeting Notes Templates · AI Provider · Connection Settings (endpoint, key, Advanced) | `settings`, `templateStore` | `claudeBinaries` (#if !APPSTORE), connection-test state, `availableModels`; the templates section keeps its state in `ProtocolTemplatesModel` |
@@ -1158,7 +1159,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 - `diarize` hides the diarizer-mode picker and the Minimum and Maximum Speakers menus; a mode other than Offline hides the two menus too (the stored range is kept)
 - `vadEnabled` hides the VAD threshold slider
 - `transcriptionEngine` switches between the WhisperKit / Parakeet / Cohere option panels
-- `unloadModelsWhenIdle` (default on) skips the launch ASR load (a missing model is still downloaded at launch) and releases in-memory ASR and batch VAD models at a safe pipeline drain; the toggle sits beside model status and "Load Model". Turning it off restores launch preload and retains models across drains and engine switches. With the setting on, unloaded status reads "Loads when needed" while `/state` continues to report `"unloaded"`.
+- `unloadModelsWhenIdle` (default on) skips the launch ASR load (a missing model is still downloaded at launch) and releases in-memory ASR and batch VAD models at a safe pipeline drain; the toggle sits in Model Storage. Turning it off restores launch preload and retains models across drains and engine switches. With the setting on, unloaded status reads "Loads when needed" while `/state` continues to report `"unloaded"`.
 - `protocolProvider` switches the AI Provider section between Claude CLI / OpenAI-compatible / None; OpenAI-compatible shows the saved-connection controls (`OpenAIConnectionControls`, see `docs/architecture/pipeline.md`) and the model row there, and adds a Connection Settings section with the selected connection's endpoint, key and a collapsed Advanced group (key placement, sampling overrides; an invalid header name keeps it open, and editing a row inside it or clicking Advanced while the name is invalid latches it open, so fixing the name never closes it under the cursor). The explanations for these sections are `HelpBadge` popovers on the section headers (`SettingsHelp`), not footers, except the note that a Claude CLI API key is billed separately from the subscription, which stays in view under the key. None also hides the prompt row
 - `#if APPSTORE` removes the Claude CLI provider option entirely
 - `updateChecker == nil` hides the entire Updates section in About

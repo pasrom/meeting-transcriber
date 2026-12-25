@@ -33,8 +33,6 @@ struct AudioSettingsView: View {
                 }
             }
 
-            VoiceActivityDetectionSection(settings: settings)
-
             EchoSection(settings: settings)
 
             PerChannelIndicatorSection(settings: settings)
@@ -52,36 +50,8 @@ struct AudioSettingsView: View {
     }
 }
 
-private struct VoiceActivityDetectionSection: View {
-    @Bindable var settings: AppSettings
-
-    var body: some View {
-        Section(.voiceActivityDetection) {
-            HelpfulToggle(
-                .voiceActivityDetection,
-                help: SettingsHelp.vad,
-                isOn: $settings.vadEnabled,
-            )
-
-            if settings.vadEnabled {
-                HStack {
-                    Text("\(SettingID.voiceActivityThreshold.name):")
-                    Slider(value: $settings.vadThreshold, in: 0.3 ... 0.9, step: 0.05)
-                        .accessibilityIdentifier(A11yID.vadThresholdSlider)
-                    Text(String(format: "%.2f", settings.vadThreshold))
-                        .monospacedDigit()
-                        .frame(width: 35)
-                }
-            }
-        }
-        .recordOnlyDisabled(settings.recordOnly)
-    }
-}
-
-/// Its own section rather than a row inside the VAD one: the VAD threshold
-/// slider sits directly under whatever shares that section, and a threshold
-/// row reading as if it tuned the echo removal is exactly the knob this
-/// feature refuses to have.
+/// Away from every slider: a threshold row reading as if it tuned the echo
+/// removal is exactly the knob this feature refuses to have.
 private struct EchoSection: View {
     @Bindable var settings: AppSettings
 

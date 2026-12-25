@@ -6,8 +6,8 @@ import Foundation
 package enum SettingsSection: CaseIterable {
     case startup, mode, outputFolder, permissions
     case appsToWatch, detection
-    case microphone, voiceActivityDetection, echo, perChannelIndicator
-    case transcription, vocabulary, whisperKitStorage
+    case microphone, echo, perChannelIndicator
+    case transcription, vocabulary, voiceActivityDetection, modelStorage
     case liveCaptions, liveCaptionsSource, captionOverlay, saveCaptions
     case diarization, speakerNaming, speakerIdentity, knownVoices
     case recordingStorage, recordingRetention, olderRecordings
@@ -27,10 +27,10 @@ package enum SettingsSection: CaseIterable {
         case .appsToWatch, .detection:
             .meetings
 
-        case .microphone, .voiceActivityDetection, .echo, .perChannelIndicator:
+        case .microphone, .echo, .perChannelIndicator:
             .audio
 
-        case .transcription, .vocabulary, .whisperKitStorage:
+        case .transcription, .vocabulary, .voiceActivityDetection, .modelStorage:
             .transcription
 
         case .liveCaptions, .liveCaptionsSource, .captionOverlay, .saveCaptions:
@@ -73,7 +73,7 @@ package enum SettingsSection: CaseIterable {
         case .perChannelIndicator: "Per-Channel Indicator"
         case .transcription: "Transcription"
         case .vocabulary: "Vocabulary"
-        case .whisperKitStorage: "Storage"
+        case .modelStorage: "Model Storage"
         case .liveCaptions: "Live captions"
         case .liveCaptionsSource: "Live captions source"
         case .captionOverlay: "Caption overlay"
