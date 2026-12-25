@@ -49,7 +49,7 @@ struct SpeakersSettingsView: View {
             if !settings.noMic {
                 Section(.speakerIdentity) {
                     HStack {
-                        Text("Mic Speaker Name")
+                        Text(.micName)
                         Spacer()
                         TextField("Me", text: $settings.micName)
                             .frame(width: 160)
@@ -64,7 +64,7 @@ struct SpeakersSettingsView: View {
             }
 
             Section(.knownVoices) {
-                Button("Manage\u{2026}") {
+                SettingButton(.knownVoices) {
                     knownVoicesSheet = KnownVoicesSheetItem(matcher: matcherFactory())
                 }
                 Text("Rename, delete, or merge entries in your speaker DB.")
@@ -102,7 +102,7 @@ struct SpeakersSettingsView: View {
 
     private var diarizationSection: some View {
         Section(.diarization) {
-            Toggle("Speaker Diarization", isOn: $settings.diarize)
+            SettingToggle(.diarization, isOn: $settings.diarize)
             if settings.diarize {
                 diarizationModePicker
                 if settings.diarizerMode != .offline {
@@ -124,18 +124,16 @@ struct SpeakersSettingsView: View {
     @ViewBuilder private var speakerNamingSection: some View {
         if settings.diarize {
             Section(.speakerNaming) {
-                Toggle("Open naming window automatically", isOn: $settings.autoOpenSpeakerNaming)
-                    .accessibilityIdentifier(A11yID.autoOpenSpeakerNamingToggle)
+                SettingToggle(.autoOpenSpeakerNaming, isOn: $settings.autoOpenSpeakerNaming)
                 Text("When off, a notification says a meeting is waiting, and you name speakers from the menu bar (Name Speakers...).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Picker("Keep unnamed meetings for", selection: $settings.staleNamingTimeout) {
+                SettingPicker(.staleNamingTimeout, selection: $settings.staleNamingTimeout) {
                     ForEach(StaleNamingTimeout.allCases) { timeout in
                         Text(timeout.label).tag(timeout)
                     }
                 }
                 .pickerStyle(.menu)
-                .accessibilityIdentifier(A11yID.staleNamingTimeoutPicker)
                 Text(settings.staleNamingTimeout.caption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -154,7 +152,7 @@ struct SpeakersSettingsView: View {
     }
 
     private var diarizationModePicker: some View {
-        Picker("Diarizer", selection: $settings.diarizerMode) {
+        SettingPicker(.diarizer, selection: $settings.diarizerMode) {
             ForEach(DiarizerMode.allCases, id: \.self) { mode in
                 Text(mode.label).tag(mode)
             }
@@ -172,11 +170,11 @@ struct SpeakersSettingsView: View {
     /// range is left as it is for when Offline is picked again.
     @ViewBuilder private var speakerRangeMenus: some View {
         SpeakerBoundPicker(
-            title: "Minimum Speakers", selection: $settings.speakerRange.minBound, cap: DiarizerMode.offline.speakerCap,
+            title: SettingID.minSpeakers.name, selection: $settings.speakerRange.minBound, cap: DiarizerMode.offline.speakerCap,
         )
         .accessibilityIdentifier(A11yID.minSpeakersPicker)
         SpeakerBoundPicker(
-            title: "Maximum Speakers", selection: $settings.speakerRange.maxBound, cap: DiarizerMode.offline.speakerCap,
+            title: SettingID.maxSpeakers.name, selection: $settings.speakerRange.maxBound, cap: DiarizerMode.offline.speakerCap,
         )
         .accessibilityIdentifier(A11yID.maxSpeakersPicker)
         Label(Self.speakerRangeHint, systemImage: "info.circle")
@@ -192,12 +190,13 @@ struct SpeakersSettingsView: View {
         } label: {
             tuningDisclosureLabel
         }
-        .accessibilityIdentifier(A11yID.experimentalTuningDisclosure)
     }
 
     private var tuningDisclosureLabel: some View {
         HStack(spacing: 4) {
+            // Not on the group: its controls would report it.
             Text("Experimental: Diarization Tuning")
+                .accessibilityIdentifier(A11yID.experimentalTuningDisclosure)
             if !settings.diarizerTuningIsAllDefaults {
                 Circle()
                     .fill(Color.orange)
@@ -215,7 +214,7 @@ struct SpeakersSettingsView: View {
             TuningSliderRow(knob: .warmStartFb, value: $settings.warmStartFb)
             TuningSliderRow(knob: .minSegmentDuration, value: $settings.minSegmentDurationSeconds)
             HStack {
-                Toggle("Exclude overlap", isOn: $settings.excludeOverlap)
+                SettingToggle(.excludeOverlap, isOn: $settings.excludeOverlap)
                 HelpBadge(
                     text: "When enabled, frames with multiple active speakers are masked out during embedding extraction.",
                 )
@@ -225,6 +224,7 @@ struct SpeakersSettingsView: View {
                 settings.resetDiarizerTuning()
             }
             .disabled(settings.diarizerTuningIsAllDefaults)
+            .accessibilityIdentifier(A11yID.diarizerTuningResetButton)
         }
         .padding(.top, 4)
     }
@@ -246,7 +246,7 @@ struct SpeakersSettingsView: View {
 /// per-knob configuration (range, step, format, label, help text) out of
 /// the SwiftUI body so it stays easy to read and lint-friendly.
 private struct TuningKnob {
-    let title: String
+    let setting: SettingID
     let range: ClosedRange<Double>
     let step: Double
     let format: String
@@ -254,7 +254,7 @@ private struct TuningKnob {
     let help: String
 
     static let clusterThreshold = Self(
-        title: "Cluster threshold",
+        setting: .clusterThreshold,
         range: 0.0 ... 1.0,
         step: 0.05,
         format: "%.2f",
@@ -263,7 +263,7 @@ private struct TuningKnob {
     )
 
     static let warmStartFa = Self(
-        title: "Warm-start Fa",
+        setting: .warmStartFa,
         range: 0.0 ... 1.0,
         step: 0.01,
         format: "%.2f",
@@ -272,7 +272,7 @@ private struct TuningKnob {
     )
 
     static let warmStartFb = Self(
-        title: "Warm-start Fb",
+        setting: .warmStartFb,
         range: 0.0 ... 2.0,
         step: 0.05,
         format: "%.2f",
@@ -281,7 +281,7 @@ private struct TuningKnob {
     )
 
     static let minSegmentDuration = Self(
-        title: "Min segment duration",
+        setting: .minSegmentDuration,
         range: 0.0 ... 5.0,
         step: 0.1,
         format: "%.1f",
@@ -299,7 +299,7 @@ private struct TuningSliderRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(knob.title)
+                Text(knob.setting)
                 HelpBadge(text: knob.help)
                 Spacer()
                 Text("\(String(format: knob.format, value))\(knob.suffix)")
@@ -307,6 +307,7 @@ private struct TuningSliderRow: View {
                     .foregroundStyle(.secondary)
             }
             Slider(value: $value, in: knob.range, step: knob.step)
+                .accessibilityIdentifier(knob.setting.id)
         }
     }
 }

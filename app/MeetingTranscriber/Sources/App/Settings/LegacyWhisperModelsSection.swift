@@ -52,9 +52,8 @@ struct LegacyWhisperModelsSection: View {
     private var trashRow: some View {
         HStack {
             Spacer()
-            Button("Move Selected to Trash\u{2026}") { state.isConfirming = true }
+            SettingButton(.leftoverWhisperKitModels) { state.isConfirming = true }
                 .disabled(state.selection.isEmpty || state.isRemoving)
-                .accessibilityIdentifier(A11yID.legacyWhisperModelsTrashButton)
         }
         .confirmationDialog("Move old models to the Trash?", isPresented: Bindable(state).isConfirming) {
             Button("Move to Trash", role: .destructive) {

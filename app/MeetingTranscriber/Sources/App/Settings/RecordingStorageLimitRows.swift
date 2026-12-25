@@ -6,11 +6,10 @@ struct RecordingStorageLimitRows: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
-        Toggle("Limit recording storage", isOn: $settings.recordingStorageLimitEnabled)
-            .accessibilityIdentifier(A11yID.recordingStorageLimitToggle)
+        SettingToggle(.recordingStorageLimit, isOn: $settings.recordingStorageLimitEnabled)
 
         HStack {
-            Text("Storage limit")
+            Text(.recordingStorageLimitSize)
             Spacer()
             Text("\(settings.recordingStorageLimitGB) GB")
                 .foregroundStyle(.secondary)

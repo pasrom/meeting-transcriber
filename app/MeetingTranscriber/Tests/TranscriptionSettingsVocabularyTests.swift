@@ -128,8 +128,7 @@ final class TranscriptionSettingsVocabularyTests: XCTestCase {
         let body = try makeView(settings: settings).inspect()
 
         XCTAssertEqual(
-            try body.find(viewWithAccessibilityIdentifier: A11yID.customVocabularyToggle)
-                .find(HelpBadge.self).actualView().text,
+            try body.helpText(of: .customVocabulary),
             SettingsHelp.customVocabularyWhisperKit,
         )
         XCTAssertThrowsError(try body.find(text: "When enabled, WhisperKit uses a 32-token hint; earlier terms have priority."))
@@ -168,9 +167,7 @@ final class TranscriptionSettingsVocabularyTests: XCTestCase {
         settings.transcriptionEngine = .parakeet
 
         XCTAssertEqual(
-            try makeView(settings: settings).inspect()
-                .find(viewWithAccessibilityIdentifier: A11yID.customVocabularyToggle)
-                .find(HelpBadge.self).actualView().text,
+            try makeView(settings: settings).inspect().helpText(of: .customVocabulary),
             SettingsHelp.customVocabulary,
         )
     }

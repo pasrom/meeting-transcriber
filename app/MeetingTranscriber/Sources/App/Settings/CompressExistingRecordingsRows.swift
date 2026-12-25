@@ -144,7 +144,6 @@ final class CompressExistingRecordingsState {
 
 /// The texts of the rows. Pure, so each wording can be pinned on its own.
 enum CompressExistingRecordingsText {
-    static let buttonTitle = "Compress Existing Recordings\u{2026}"
     static let confirmationTitle = "Compress existing recordings?"
     static let confirmButtonTitle = "Compress"
 
@@ -276,9 +275,8 @@ struct CompressExistingRecordingsRows: View {
             ? nil
             : CompressExistingRecordingsText.unavailableReason(codec: compaction.codecStatus) { state.compressibleCount }
         HStack {
-            Button(CompressExistingRecordingsText.buttonTitle) { state.requestConfirmation() }
+            SettingButton(.compressExistingRecordings) { state.requestConfirmation() }
                 .disabled(state.isBusy || unavailable != nil)
-                .accessibilityIdentifier(A11yID.compressExistingRecordingsButton)
             Spacer()
             if compaction.requestedRun != .idle {
                 // Stops after the track in work; what is not converted stays WAV.

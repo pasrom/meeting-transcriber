@@ -94,8 +94,7 @@ final class TranscriptionSettingsCaptionFootnoteTests: XCTestCase {
             parakeetEngine: ParakeetEngine(),
         )
         let inspected = try view.inspect()
-        let help = try inspected.find(viewWithAccessibilityIdentifier: A11yID.liveCaptionsOverlayToggle)
-            .help().string()
+        let help = try inspected.tooltip(of: .captionOverlay)
 
         XCTAssertEqual(help, CaptionsSettingsView.overlayHelp)
         XCTAssertTrue(help.contains("Save captions off"))
@@ -112,6 +111,6 @@ final class TranscriptionSettingsCaptionFootnoteTests: XCTestCase {
 extension CaptionsSettingsView {
     /// The "Show captions" picker's hover help.
     func captionModeHelp() throws -> String {
-        try inspect().find(viewWithAccessibilityIdentifier: A11yID.captionModePicker).help().string()
+        try inspect().tooltip(of: .captionMode)
     }
 }

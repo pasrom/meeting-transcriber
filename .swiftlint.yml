@@ -188,3 +188,16 @@ custom_rules:
       - string
     message: "Open test suites with DefaultsSuite.open(_:), which keeps their file out of ~/Library/Preferences"
     severity: error
+  # A control of the Settings window takes its name from its catalog entry.
+  # SettingsCatalogTests compares what its situations draw; this also catches a
+  # switch or picker behind a condition none of them meets. The wrappers take a
+  # SettingID, so only the plain controls can be named by a literal.
+  settings_control_name:
+    name: "Settings control named by the catalog"
+    regex: '\b(Toggle|Picker)\(\s*"[^"]'
+    included: '/app/MeetingTranscriber/Sources/App/Settings/'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+    message: "Add the setting to SettingID and use SettingToggle, SettingPicker or HelpfulToggle with it"
+    severity: error

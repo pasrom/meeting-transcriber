@@ -19,7 +19,7 @@ struct MicMuteHotkeyRow: View {
 
     var body: some View {
         Group {
-            LabeledContent("Mute Mic Shortcut") {
+            LabeledContent(SettingID.micMuteHotkey.name) {
                 HStack {
                     Button(buttonTitle) {
                         isCapturing ? stopCapturing() : startCapturing()
@@ -31,6 +31,7 @@ struct MicMuteHotkeyRow: View {
                             hotkey = nil
                             conflict = nil
                         }
+                        .accessibilityIdentifier(A11yID.micMuteHotkeyClearButton)
                     }
                 }
             }

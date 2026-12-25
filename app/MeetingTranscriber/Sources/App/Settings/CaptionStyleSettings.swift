@@ -9,23 +9,19 @@ struct CaptionStyleSettings: View {
 
     var body: some View {
         Group {
-            Picker("Colors", selection: $settings.liveCaptionsTheme) {
+            SettingPicker(.captionColors, selection: $settings.liveCaptionsTheme) {
                 ForEach(LiveCaptionsTheme.allCases, id: \.self) { Text($0.label).tag($0) }
             }
-            .accessibilityIdentifier(A11yID.liveCaptionsThemePicker)
-            Picker("Font", selection: $settings.liveCaptionsFontDesign) {
+            SettingPicker(.captionFont, selection: $settings.liveCaptionsFontDesign) {
                 ForEach(LiveCaptionsFontDesign.allCases, id: \.self) { Text($0.label).tag($0) }
             }
-            .accessibilityIdentifier(A11yID.liveCaptionsFontPicker)
             Slider(value: $settings.liveCaptionsBackgroundOpacity, in: LiveCaptionsStyle.backgroundOpacityRange) {
-                Text("Background opacity")
+                Text(.captionOpacity)
             }
             .accessibilityIdentifier(A11yID.liveCaptionsOpacitySlider)
-            Toggle("Show speaker names", isOn: $settings.liveCaptionsShowsSpeakerNames)
-                .accessibilityIdentifier(A11yID.liveCaptionsSpeakerNamesToggle)
-            Toggle("Show caption engine", isOn: $settings.liveCaptionsShowsEngine)
+            SettingToggle(.captionSpeakerNames, isOn: $settings.liveCaptionsShowsSpeakerNames)
+            SettingToggle(.captionEngine, isOn: $settings.liveCaptionsShowsEngine)
                 .help("The model name shown above the captions, such as Parakeet EOU · EN.")
-                .accessibilityIdentifier(A11yID.liveCaptionsEngineToggle)
         }
         .disabled(!settings.liveCaptionsOverlayEnabled)
         // A hidden bar has nothing to preview.

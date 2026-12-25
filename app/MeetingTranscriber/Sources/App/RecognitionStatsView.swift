@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import SpeechProcessing
 import SwiftUI
 
@@ -28,12 +29,7 @@ struct RecognitionStatsView: View {
 
     var body: some View {
         Section(.recognitionStats) {
-            Picker("Window", selection: $windowDays) {
-                ForEach(WindowChoice.allCases) { choice in
-                    Text(choice.label).tag(choice)
-                }
-            }
-            .pickerStyle(.segmented)
+            windowPicker
 
             if let aggregate {
                 if aggregate.total > 0 {
@@ -51,13 +47,26 @@ struct RecognitionStatsView: View {
                 Button("Open Log Folder") {
                     NSWorkspace.shared.activateFileViewerSelecting([RecognitionStatsLog.defaultPath])
                 }
+                .accessibilityIdentifier(A11yID.recognitionStatsLogFolderButton)
                 Spacer()
                 Button("Reload") {
                     Task { await reload() }
                 }
+                .accessibilityIdentifier(A11yID.recognitionStatsReloadButton)
             }
         }
         .task(id: windowDays) { await reload() }
+    }
+
+    /// Not a `SettingPicker`, which would draw these segments two points narrower.
+    private var windowPicker: some View {
+        Picker(SettingID.recognitionStats.name, selection: $windowDays) {
+            ForEach(WindowChoice.allCases) { choice in
+                Text(choice.label).tag(choice)
+            }
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier(SettingID.recognitionStats.id)
     }
 
     @ViewBuilder

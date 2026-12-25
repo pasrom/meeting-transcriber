@@ -200,10 +200,9 @@ final class OutputSettingsViewTests: XCTestCase {
 
     /// The file-name toggle says which line of the notes names the files.
     func testUseAITitleForFilenamesToggleExplainsTheHeadingRule() throws {
-        let toggle = try OutputSettingsView(settings: AppSettings(defaults: makeIsolatedDefaults())).inspect()
-            .find(viewWithAccessibilityIdentifier: A11yID.useAITitleForFilenamesToggle)
+        let body = try OutputSettingsView(settings: AppSettings(defaults: makeIsolatedDefaults())).inspect()
 
-        XCTAssertEqual(try toggle.find(HelpBadge.self).actualView().text, SettingsHelp.aiTitleForFilenames)
+        XCTAssertEqual(try body.helpText(of: .aiTitleForFilenames), SettingsHelp.aiTitleForFilenames)
     }
 
     /// The templates section's model is not made in the Output tab's init,

@@ -86,8 +86,7 @@ struct TranscriptionSettingsView: View {
             whisperKitPickers
             parakeetOrCohereRows
             engineStatusView
-            Toggle("Unload models when idle", isOn: $settings.unloadModelsWhenIdle)
-                .accessibilityIdentifier(A11yID.unloadModelsWhenIdleToggle)
+            SettingToggle(.unloadModelsWhenIdle, isOn: $settings.unloadModelsWhenIdle)
                 .help(
                     "Free transcription model memory while waiting for meetings. "
                         + "Models load automatically for processing; live captions keep the models they need.",
@@ -100,7 +99,7 @@ struct TranscriptionSettingsView: View {
     }
 
     private var enginePicker: some View {
-        Picker("Engine", selection: $settings.transcriptionEngine) {
+        SettingPicker(.transcriptionEngine, selection: $settings.transcriptionEngine) {
             ForEach(TranscriptionEngineSetting.availableCases, id: \.self) { engine in
                 Text(engine.label).tag(engine)
             }
@@ -112,7 +111,7 @@ struct TranscriptionSettingsView: View {
         if settings.transcriptionEngine == .whisperKit {
             whisperKitModelPicker
 
-            Picker("Language", selection: $settings.whisperLanguage) {
+            SettingPicker(.whisperKitLanguage, selection: $settings.whisperLanguage) {
                 ForEach(PickerLanguages.whisperKit, id: \.code) { lang in
                     Text(lang.label).tag(lang.code)
                 }
@@ -124,13 +123,12 @@ struct TranscriptionSettingsView: View {
     /// this body rather than `whisperKitPickers`.
     @ViewBuilder
     private var whisperKitModelPicker: some View { // swiftlint:disable:this attributes
-        Picker("Model", selection: whisperKitModelPickerSelection) {
+        SettingPicker(.whisperKitModel, selection: whisperKitModelPickerSelection) {
             ForEach(Self.whisperKitModels, id: \.variant) { model in
                 Text(model.label).tag(model.variant)
             }
             Text("Custom model\u{2026}").tag(Self.customModelTag)
         }
-        .accessibilityIdentifier(A11yID.whisperKitModelPicker)
 
         if settings.whisperKitCustomModelEnabled {
             customWhisperKitModelFields
@@ -169,7 +167,7 @@ struct TranscriptionSettingsView: View {
     @ViewBuilder private var customWhisperKitModelFields: some View {
         let drafts = Bindable(customModelDrafts)
         DraftTextField(
-            "Hugging Face repository",
+            SettingID.whisperKitCustomRepo.name,
             value: settings.whisperKitCustomRepo,
             draft: drafts.repo,
             prompt: Text("owner/name"),
@@ -177,7 +175,7 @@ struct TranscriptionSettingsView: View {
             .textFieldStyle(.roundedBorder)
             .accessibilityIdentifier(A11yID.whisperKitCustomRepoField)
         DraftTextField(
-            "Variant",
+            SettingID.whisperKitCustomVariant.name,
             value: settings.whisperKitCustomVariant,
             draft: drafts.variant,
             prompt: Text("folder in the repository"),
@@ -186,7 +184,7 @@ struct TranscriptionSettingsView: View {
             .accessibilityIdentifier(A11yID.whisperKitCustomVariantField)
         HStack {
             DraftTextField(
-                "Or model folder",
+                SettingID.whisperKitCustomModelFolder.name,
                 value: settings.whisperKitCustomModelFolderPath,
                 draft: drafts.folder,
             ) { settings.setWhisperKitCustomModelFolderPath($0) }
@@ -201,10 +199,12 @@ struct TranscriptionSettingsView: View {
                     customModelDrafts.chooseFolder(url, in: settings)
                 }
             }
+            .accessibilityIdentifier(A11yID.whisperKitCustomModelFolderChooseButton)
             Button("Clear") {
                 customModelDrafts.clearFolder(in: settings)
             }
             .disabled(settings.whisperKitCustomModelFolderPath.isEmpty)
+            .accessibilityIdentifier(A11yID.whisperKitCustomModelFolderClearButton)
         }
         .help(Self.customModelFolderHelpText)
         Text(settings.whisperKitCustomModelValidation.message)
@@ -272,6 +272,7 @@ struct TranscriptionSettingsView: View {
                 }
                 Task { await engine.loadModel() }
             }
+            .accessibilityIdentifier(A11yID.loadModelButton)
         }
 
         // Why the last load failed, next to the state it explains. The engine keeps
@@ -302,13 +303,12 @@ extension TranscriptionSettingsView {
     /// vocabulary can cost completeness.
     private var customVocabularyToggle: some View {
         HelpfulToggle(
-            title: "Use custom vocabulary",
+            .customVocabulary,
             help: settings.transcriptionEngine == .whisperKit
                 ? SettingsHelp.customVocabularyWhisperKit
                 : SettingsHelp.customVocabulary,
             isOn: $settings.customVocabularyEnabled,
         )
-        .accessibilityIdentifier(A11yID.customVocabularyToggle)
         // The stored choice stays for the engines that read the file.
         .disabled(!settings.transcriptionEngine.supportsCustomVocabulary)
     }
@@ -332,7 +332,7 @@ extension TranscriptionSettingsView {
 
     private var customVocabularyRow: some View {
         HStack {
-            TextField("Custom vocabulary file", text: Binding(
+            TextField(SettingID.customVocabularyFile.name, text: Binding(
                 get: { settings.customVocabularyPath },
                 set: { settings.setCustomVocabularyPath($0) },
             ))
@@ -346,6 +346,7 @@ extension TranscriptionSettingsView {
                     settings.setCustomVocabularyFile(url)
                 }
             }
+            .accessibilityIdentifier(A11yID.customVocabularyChooseButton)
         }
         .help(Self.vocabularyHelpText(for: settings.transcriptionEngine))
     }
@@ -366,7 +367,7 @@ extension TranscriptionSettingsView {
 private extension TranscriptionSettingsView {
     var terminologyRulesEditor: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Canonical terminology")
+            Text(.terminologyRules)
             terminologyRulesFileRow
             terminologyRulesSource
             Text(
@@ -402,6 +403,7 @@ private extension TranscriptionSettingsView {
                     settings.setTerminologyRulesFile(url)
                 }
             }
+            .accessibilityIdentifier(A11yID.terminologyRulesFileChooseButton)
         }
         .help("When a file is set, its rules are used instead of the text area and are read again at the start of each job.")
     }

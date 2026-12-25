@@ -81,7 +81,7 @@ final class HelpBadgeTests: XCTestCase {
     /// Mirror of the badge rule for the row that hosts it. The row carried its
     /// own `.help`, so hovering the badge raised the row tooltip as well.
     func testHelpfulToggleRowCarriesNoTooltipOfItsOwn() throws {
-        let row = try HelpfulToggle(title: "T", help: "h", isOn: .constant(false)).inspect()
+        let row = try HelpfulToggle(.echoDedup, help: "h", isOn: .constant(false)).inspect()
         // Anchor first. `XCTAssertThrowsError(row.hStack().help())` alone is
         // vacuum-safe in the wrong direction: if the row ever stops being an
         // HStack, `hStack()` throws and the assertion passes without a tooltip
@@ -150,8 +150,8 @@ final class HelpBadgeTests: XCTestCase {
     /// The badge must be a sibling of the toggle (own hit target, separately
     /// focusable), so both a HelpBadge and the Toggle live in the same row.
     func testHelpfulToggleRendersLabelBadgeAndToggle() throws {
-        let body = try HelpfulToggle(title: "My Option", help: "the help text", isOn: .constant(false)).inspect()
-        XCTAssertNoThrow(try body.find(text: "My Option"))
+        let body = try HelpfulToggle(.echoDedup, help: "the help text", isOn: .constant(false)).inspect()
+        XCTAssertNoThrow(try body.find(text: SettingID.echoDedup.name))
         XCTAssertNoThrow(try body.find(ViewType.Toggle.self))
         // The help param must reach the badge, not just render some badge.
         XCTAssertEqual(
@@ -168,7 +168,7 @@ final class HelpBadgeTests: XCTestCase {
     /// automated guard for that regression (red if the badge moves into the
     /// Toggle's label, green while it stays a sibling).
     func testHelpfulToggleKeepsBadgeOutsideToggleSubtree() throws {
-        let toggle = try HelpfulToggle(title: "T", help: "h", isOn: .constant(false))
+        let toggle = try HelpfulToggle(.echoDedup, help: "h", isOn: .constant(false))
             .inspect().find(ViewType.Toggle.self)
         XCTAssertThrowsError(
             try toggle.find(ViewType.Button.self),

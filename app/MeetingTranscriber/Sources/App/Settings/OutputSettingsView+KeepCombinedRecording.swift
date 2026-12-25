@@ -5,8 +5,7 @@ import SwiftUI
 extension OutputSettingsView {
     @ViewBuilder
     var keepCombinedRecordingRow: some View { // swiftlint:disable:this attributes
-        Toggle("Keep combined recording", isOn: $settings.keepCombinedRecording)
-            .accessibilityIdentifier(A11yID.keepCombinedRecordingToggle)
+        SettingToggle(.keepCombinedRecording, isOn: $settings.keepCombinedRecording)
 
         Text(
             "When off, a processed recording with two tracks loses its combined file (_mix) once its app and "

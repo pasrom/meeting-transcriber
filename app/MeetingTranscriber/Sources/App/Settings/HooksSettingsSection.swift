@@ -25,9 +25,8 @@
 
         private var addRow: some View {
             HStack {
-                Button("Add Hook\u{2026}") { model.pick() }
+                SettingButton(.hooks) { model.pick() }
                     .disabled(model.isPicking)
-                    .accessibilityIdentifier(A11yID.hookAddButton)
                 Spacer()
                 Link("How to Write a Hook", destination: Self.documentation)
                     .font(.caption)

@@ -62,29 +62,15 @@ struct AboutSettingsView: View {
     }()
 
     private func updatesSection(updateChecker: UpdateChecker) -> some View {
-        // swiftlint:disable:next closure_body_length
         Section(.updates) {
-            Toggle("Check for Updates", isOn: $settings.checkForUpdates)
+            SettingToggle(.checkForUpdates, isOn: $settings.checkForUpdates)
 
             if settings.checkForUpdates {
-                Toggle("Include Pre-Releases", isOn: $settings.includePreReleases)
+                SettingToggle(.includePreReleases, isOn: $settings.includePreReleases)
             }
 
             HStack {
-                Button {
-                    updateChecker.checkNow(
-                        includePreReleases: settings.includePreReleases,
-                    )
-                } label: {
-                    HStack(spacing: 4) {
-                        if updateChecker.isChecking {
-                            ProgressView()
-                                .controlSize(.small)
-                        }
-                        Text("Check Now")
-                    }
-                }
-                .disabled(updateChecker.isChecking)
+                checkNowButton(updateChecker: updateChecker)
 
                 if let error = updateChecker.lastError {
                     Label(error, systemImage: "xmark.circle.fill")
@@ -106,6 +92,24 @@ struct AboutSettingsView: View {
 
             updateAction(updateChecker: updateChecker)
         }
+    }
+
+    private func checkNowButton(updateChecker: UpdateChecker) -> some View {
+        Button {
+            updateChecker.checkNow(
+                includePreReleases: settings.includePreReleases,
+            )
+        } label: {
+            HStack(spacing: 4) {
+                if updateChecker.isChecking {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Text(.checkNow)
+            }
+        }
+        .disabled(updateChecker.isChecking)
+        .accessibilityIdentifier(A11yID.checkNowButton)
     }
 
     /// A Homebrew install gets the brew command instead of the DMG, so the

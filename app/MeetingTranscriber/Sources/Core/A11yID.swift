@@ -10,8 +10,9 @@ import Foundation
 /// curl) use the raw string value and are not compiler-checked — keep them in
 /// sync by hand when a value changes.
 ///
-/// Add an entry on demand when a test or the harness needs to find/drive a
-/// control — don't spray identifiers onto controls nothing drives. The string
+/// The controls of every setting have an entry, since the settings catalog
+/// (`SettingID`) names them by it; help badges have none. Elsewhere add one on
+/// demand when a test or the harness needs to find/drive a control. The string
 /// values are the stable contract (VoiceOver + tests + allowlist read them) and
 /// are heterogeneous on purpose (some kebab-case, some camelCase — they mirror
 /// the pre-existing identifiers); don't "tidy" or otherwise change a value
@@ -23,13 +24,29 @@ package enum A11yID {
     /// Stays off the `/ui/press` allowlist: a live press would add a real login item.
     package static let launchAtLoginToggle = "launchAtLoginToggle"
     package static let launchAtLoginHint = "launchAtLoginHint"
+    package static let noMicToggle = "noMicToggle"
+    package static let microphonePicker = "microphonePicker"
     package static let startRecordingsMicMutedToggle = "startRecordingsMicMutedToggle"
     package static let boostQuietBuiltInMicToggle = "boostQuietBuiltInMicToggle"
     package static let micMuteHotkeyButton = "micMuteHotkeyButton"
     package static let micMuteHotkeyConflict = "micMuteHotkeyConflict"
+    package static let micMuteHotkeyClearButton = "micMuteHotkeyClearButton"
+    package static let watchTeamsToggle = "watchTeamsToggle"
+    package static let watchZoomToggle = "watchZoomToggle"
+    package static let watchWebexToggle = "watchWebexToggle"
+    package static let watchWeChatToggle = "watchWeChatToggle"
+    package static let watchTencentMeetingToggle = "watchTencentMeetingToggle"
+    package static let watchFaceTimeToggle = "watchFaceTimeToggle"
+    package static let watchWhatsAppToggle = "watchWhatsAppToggle"
+    package static let watchCustomAppAddButton = "watchCustomAppAddButton"
     package static let watchBrowserToggle = "watchBrowserToggle"
     package static let watchSlackToggle = "watchSlackToggle"
     package static let watchDiscordToggle = "watchDiscordToggle"
+    package static let browserNotificationSettingsButton = "browserNotificationSettingsButton"
+    package static let pollIntervalField = "pollIntervalField"
+    package static let pollIntervalStepper = "pollIntervalStepper"
+    package static let gracePeriodField = "gracePeriodField"
+    package static let gracePeriodStepper = "gracePeriodStepper"
     package static let browserConsentWarning = "browserConsentWarning"
     package static let consentDenyListSection = "consentDenyListSection"
     /// Per-row Remove button in the never-record list, addressed by ROW INDEX,
@@ -76,6 +93,15 @@ package enum A11yID {
     /// Settings → Advanced: the line saying where the diagnostics export went.
     package static let diagnosticExportStatus = "diagnosticExportStatus"
     package static let accessibilityPermissionRow = "accessibilityPermissionRow"
+    package static let screenRecordingPermissionRow = "screenRecordingPermissionRow"
+    package static let microphonePermissionRow = "microphonePermissionRow"
+    package static let permissionsRefreshButton = "permissionsRefreshButton"
+    package static let verboseDiagnosticsToggle = "verboseDiagnosticsToggle"
+    package static let exportDiagnosticsButton = "exportDiagnosticsButton"
+    package static let diagnosticLogsFolderButton = "diagnosticLogsFolderButton"
+    package static let automationAPIToggle = "automationAPIToggle"
+    package static let transcriptionEnginePicker = "transcriptionEnginePicker"
+    package static let loadModelButton = "loadModelButton"
     package static let unloadModelsWhenIdleToggle = "unloadModelsWhenIdleToggle"
     /// Opens a confirmation dialog, so it stays off the `/ui/press` allowlist.
     package static let legacyWhisperModelsTrashButton = "legacyWhisperModelsTrashButton"
@@ -86,6 +112,9 @@ package enum A11yID {
         "legacyWhisperModelToggle.\(index)"
     }
 
+    package static let notesLanguagePicker = "notesLanguagePicker"
+    package static let notesProviderPicker = "notesProviderPicker"
+    package static let claudeBinaryPicker = "claudeBinaryPicker"
     package static let notifyOnMeetingNotesFailureToggle = "notifyOnMeetingNotesFailureToggle"
     package static let protocolTemplateDefaultPicker = "protocolTemplateDefaultPicker"
     /// New Template… opens a sheet, so it stays off the `/ui/press` allowlist.
@@ -218,9 +247,15 @@ package enum A11yID {
     package static let exportCombinedRecordingButton = "exportCombinedRecordingButton"
     package static let exportCombinedRecordingCancelButton = "exportCombinedRecordingCancelButton"
     package static let exportCombinedRecordingStatus = "exportCombinedRecordingStatus"
+    package static let vadToggle = "vadToggle"
+    package static let vadThresholdSlider = "vadThresholdSlider"
+    package static let outputFolderChooseButton = "outputFolderChooseButton"
+    package static let outputFolderResetButton = "outputFolderResetButton"
     package static let staleNamingTimeoutPicker = "staleNamingTimeoutPicker"
     package static let echoCancellationToggle = "echoCancellationToggle"
     package static let echoDedupToggle = "echoDedupToggle"
+    package static let diarizationToggle = "diarizationToggle"
+    package static let diarizerModePicker = "diarizerModePicker"
     package static let autoOpenSpeakerNamingToggle = "autoOpenSpeakerNamingToggle"
     package static let captionModePicker = "captionModePicker"
     package static let liveCaptionsOverlayToggle = "liveCaptionsOverlayToggle"
@@ -236,8 +271,16 @@ package enum A11yID {
     package static let standaloneCaptionsMicToggle = "standaloneCaptionsMicToggle"
     package static let liveCaptionsWarmupStatus = "liveCaptionsWarmupStatus"
     package static let liveCaptionsWarmupElapsed = "liveCaptionsWarmupElapsed"
+    package static let silentChannelIndicatorToggle = "silentChannelIndicatorToggle"
+    package static let silenceWarningDelaySlider = "silenceWarningDelaySlider"
     package static let silentTrackWatchdogToggle = "silentTrackWatchdogToggle"
     package static let experimentalTuningDisclosure = "experimentalTuningDisclosure"
+    package static let clusterThresholdSlider = "clusterThresholdSlider"
+    package static let warmStartFaSlider = "warmStartFaSlider"
+    package static let warmStartFbSlider = "warmStartFbSlider"
+    package static let minSegmentDurationSlider = "minSegmentDurationSlider"
+    package static let excludeOverlapToggle = "excludeOverlapToggle"
+    package static let diarizerTuningResetButton = "diarizerTuningResetButton"
     package static let speakerCapHint = "speaker-cap-hint"
     /// Expected-speakers bounds in Settings → Speakers.
     package static let minSpeakersPicker = "min-speakers-picker"
@@ -247,11 +290,20 @@ package enum A11yID {
     /// only entry: a plain, non-secret text field whose write-back is readable in
     /// `/state`, which is what makes it a usable text-entry probe.
     package static let micNameField = "micNameField"
+    package static let knownVoicesManageButton = "knownVoicesManageButton"
+    package static let recognitionStatsWindowPicker = "recognitionStatsWindowPicker"
+    package static let recognitionStatsLogFolderButton = "recognitionStatsLogFolderButton"
+    package static let recognitionStatsReloadButton = "recognitionStatsReloadButton"
+    package static let processingStatsWindowPicker = "processingStatsWindowPicker"
+    package static let processingStatsLogFolderButton = "processingStatsLogFolderButton"
+    package static let processingStatsReloadButton = "processingStatsReloadButton"
     package static let customVocabularyPathField = "customVocabularyPathField"
+    package static let customVocabularyChooseButton = "customVocabularyChooseButton"
     package static let customVocabularyToggle = "customVocabularyToggle"
     package static let whisperKitModelPicker = "whisperKitModelPicker"
     package static let parakeetModelPicker = "parakeetModelPicker"
     package static let parakeetModelPending = "parakeetModelPending"
+    package static let parakeetLanguagePicker = "parakeetLanguagePicker"
     /// Cohere Transcribe rows in Settings → Transcription (`CohereSettingsRows`).
     package static let cohereModelPicker = "cohereModelPicker"
     package static let cohereLanguagePicker = "cohereLanguagePicker"
@@ -260,8 +312,12 @@ package enum A11yID {
     package static let whisperKitCustomRepoField = "whisperKitCustomRepoField"
     package static let whisperKitCustomVariantField = "whisperKitCustomVariantField"
     package static let whisperKitCustomModelFolderField = "whisperKitCustomModelFolderField"
+    package static let whisperKitCustomModelFolderChooseButton = "whisperKitCustomModelFolderChooseButton"
+    package static let whisperKitCustomModelFolderClearButton = "whisperKitCustomModelFolderClearButton"
+    package static let whisperKitLanguagePicker = "whisperKitLanguagePicker"
     package static let terminologyRulesEditor = "terminologyRulesEditor"
     package static let terminologyRulesFilePathField = "terminologyRulesFilePathField"
+    package static let terminologyRulesFileChooseButton = "terminologyRulesFileChooseButton"
     package static let terminologyRulesFilePreview = "terminologyRulesFilePreview"
 
     /// Settings sidebar row for one tab (`settings-tab-<rawValue>`). The detail
@@ -280,6 +336,9 @@ package enum A11yID {
     package static let settingsTabAbout = settingsTab(.about)
 
     // About tab, update actions: one per install route.
+    package static let checkForUpdatesToggle = "checkForUpdatesToggle"
+    package static let includePreReleasesToggle = "includePreReleasesToggle"
+    package static let checkNowButton = "checkNowButton"
     package static let updateDownload = "update-download"
     package static let updateCopyBrewCommand = "update-copy-brew-command"
 

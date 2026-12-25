@@ -381,7 +381,7 @@ struct ProtocolTemplatesSettingsView: View {
     /// Also carries the section's reloads: the picker is always shown, so
     /// they run exactly once however many rows the section has.
     private var defaultPicker: some View {
-        Picker("Default template", selection: $model.defaultSelection) {
+        SettingPicker(.defaultTemplate, selection: $model.defaultSelection) {
             Text(ProtocolTemplatesModel.builtInLabel).tag(ProtocolTemplateID.builtIn)
             if let missing = model.missingDefaultName {
                 Text(ProtocolTemplatesModel.missingLabel(missing)).tag(ProtocolTemplateID.file(name: missing))
@@ -391,7 +391,6 @@ struct ProtocolTemplatesSettingsView: View {
                     .tag(ProtocolTemplateID.file(name: name))
             }
         }
-        .accessibilityIdentifier(A11yID.protocolTemplateDefaultPicker)
         .onAppear { model.reload() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.reload()
@@ -468,14 +467,13 @@ struct ProtocolTemplatesSettingsView: View {
                 Button {
                     model.showNewTemplate()
                 } label: {
-                    Label("New Template…", systemImage: "plus")
+                    Label(SettingID.newTemplate.name, systemImage: "plus")
                 }
                 .accessibilityIdentifier(A11yID.protocolTemplateNewButton)
                 .sheet(isPresented: $model.isNewTemplateShown) {
                     NewProtocolTemplateSheet(model: model)
                 }
-                Button("Open Templates Folder") { model.openFolder() }
-                    .accessibilityIdentifier(A11yID.protocolTemplatesOpenFolderButton)
+                SettingButton(.templatesFolder) { model.openFolder() }
             }
             noticeLine
         }

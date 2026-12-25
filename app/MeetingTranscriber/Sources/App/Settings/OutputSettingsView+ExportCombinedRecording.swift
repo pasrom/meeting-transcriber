@@ -10,10 +10,9 @@ extension OutputSettingsView {
     var exportCombinedRecordingRow: some View { // swiftlint:disable:this attributes
         if let export = combinedRecordingExport {
             HStack {
-                Button("Export Combined Recording...") {
+                SettingButton(.exportCombinedRecording) {
                     export.run(panels: combinedRecordingExportPanels, outputFolder: settings.effectiveOutputDir)
                 }
-                .accessibilityIdentifier(A11yID.exportCombinedRecordingButton)
                 .disabled(export.isExporting)
 
                 switch export.state {

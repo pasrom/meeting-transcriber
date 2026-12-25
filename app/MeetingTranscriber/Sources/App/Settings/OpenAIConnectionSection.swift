@@ -24,7 +24,7 @@ struct OpenAIConnectionSection: View {
     var body: some View {
         Section(.connectionSettings, help: SettingsHelp.openAIConnection) {
             HStack {
-                Text("Endpoint")
+                Text(.openAIEndpoint)
                 Spacer()
                 TextField("", text: $settings.openAIEndpoint, prompt: Text(verbatim: "http://localhost:1234/v1"))
                     .frame(width: OutputSettingsView.fieldWidth)
@@ -32,7 +32,7 @@ struct OpenAIConnectionSection: View {
             }
 
             HStack {
-                Text("API Key")
+                Text(.openAIAPIKey)
                 Spacer()
                 DraftTextField("", value: apiKeyDrafts.savedOpenAI, draft: $apiKeyDrafts.openAI, secure: true) { key in
                     apiKeyDrafts.commitOpenAI(key, to: settings)
@@ -91,17 +91,16 @@ struct OpenAIConnectionSection: View {
 
     @ViewBuilder
     private var advancedRows: some View { // swiftlint:disable:this attributes
-        Picker("Authentication", selection: latchingOpen($settings.openAIAPIKeyPlacement)) {
+        SettingPicker(.openAIAuthentication, selection: latchingOpen($settings.openAIAPIKeyPlacement)) {
             ForEach(OpenAIAPIKeyPlacement.allCases, id: \.self) { placement in
                 Text(placement.label).tag(placement)
             }
         }
-        .accessibilityIdentifier(A11yID.openAIAPIKeyPlacementPicker)
 
         if settings.openAIAPIKeyPlacement == .customHeader {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("Header Name")
+                    Text(.openAIHeaderName)
                     Spacer()
                     TextField("", text: latchingOpen($settings.openAIAPIKeyHeaderName))
                         .frame(width: OutputSettingsView.fieldWidth)
@@ -120,13 +119,13 @@ struct OpenAIConnectionSection: View {
         SamplingOverrideRow(
             parameter: .temperature,
             value: $settings.openAITemperature,
-            toggleID: A11yID.openAITemperatureToggle,
+            setting: .openAITemperature,
             valueID: A11yID.openAITemperatureValue,
         )
         SamplingOverrideRow(
             parameter: .topP,
             value: $settings.openAITopP,
-            toggleID: A11yID.openAITopPToggle,
+            setting: .openAITopP,
             valueID: A11yID.openAITopPValue,
             scrollPending: advanced.scrollPending,
             onScrolled: advanced.scrollHandled,
@@ -159,15 +158,14 @@ struct OpenAIConnectionSection: View {
 private struct SamplingOverrideRow: View {
     let parameter: OpenAISamplingParameter
     @Binding var value: Double?
-    let toggleID: String
+    let setting: SettingID
     let valueID: String
     /// While set, this row's last line scrolls into view, then `onScrolled` runs.
     var scrollPending = false
     var onScrolled: () -> Void = {}
 
     var body: some View {
-        Toggle("Override \(parameter.label)", isOn: isOverridden)
-            .accessibilityIdentifier(toggleID)
+        SettingToggle(setting, isOn: isOverridden)
             .background(value == nil ? scrollAnchor : nil)
 
         if value != nil {
