@@ -14,7 +14,7 @@ The app itself sends nothing anywhere because of a hook. A hook you add can.
 
 1. Make the file executable (`chmod 755 my-hook`). A script needs a first line
    such as `#!/bin/sh`.
-2. **Settings → Output → Hooks → Add Hook…**, select the file, and read what the
+2. **Settings → Integrations → Hooks → Add Hook…**, select the file, and read what the
    app says about it before you agree.
 3. Turn on the events it should get. A new hook gets none.
 

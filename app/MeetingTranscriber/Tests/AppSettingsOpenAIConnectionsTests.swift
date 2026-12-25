@@ -4,7 +4,7 @@ import Foundation
 @testable import SpeechProcessing
 import XCTest
 
-/// Saved OpenAI-compatible connections (Settings → Output → AI Provider): the live
+/// Saved OpenAI-compatible connections (Settings → Meeting Notes → AI Provider): the live
 /// `openAI*` settings and the API key follow the selected connection, each
 /// connection keeps its own Keychain item, and the list survives a relaunch.
 final class AppSettingsOpenAIConnectionsTests: XCTestCase {

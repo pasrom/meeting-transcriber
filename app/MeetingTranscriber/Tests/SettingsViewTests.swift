@@ -92,8 +92,8 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         )
     }
 
-    private func makeOutput(settings: AppSettings? = nil) -> OutputSettingsView {
-        OutputSettingsView(settings: settings ?? makeSettings())
+    private func makeMeetingNotes(settings: AppSettings? = nil) -> MeetingNotesSettingsView {
+        MeetingNotesSettingsView(settings: settings ?? makeSettings())
     }
 
     private func makeAdvanced(settings: AppSettings? = nil) -> AdvancedSettingsView {
@@ -423,10 +423,10 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         XCTAssertTrue(settings.diarizerTuningIsAllDefaults)
     }
 
-    // MARK: - Output tab
+    // MARK: - Meeting Notes, Integrations and Diagnostics
 
     func testProviderPickerExists() throws {
-        let body = try makeOutput().inspect()
+        let body = try makeMeetingNotes().inspect()
         XCTAssertNoThrow(try body.find(text: "Provider"))
     }
 
@@ -434,7 +434,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         func testClaudeCLIProviderShowsBinaryPicker() throws {
             let settings = makeSettings()
             settings.protocolProvider = .claudeCLI
-            let body = try makeOutput(settings: settings).inspect()
+            let body = try makeMeetingNotes(settings: settings).inspect()
             XCTAssertNoThrow(try body.find(text: "Claude CLI"))
         }
     #endif
@@ -442,7 +442,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
     func testOpenAIProviderShowsEndpointField() throws {
         let settings = makeSettings()
         settings.protocolProvider = .openAICompatible
-        let body = try makeOutput(settings: settings).inspect()
+        let body = try makeMeetingNotes(settings: settings).inspect()
         XCTAssertNoThrow(try body.find(text: "Endpoint"))
         XCTAssertNoThrow(try body.find(text: "API Key"))
         XCTAssertNoThrow(try body.find(viewWithAccessibilityIdentifier: A11yID.openAIRefreshModelsButton))
@@ -451,46 +451,46 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
     func testOpenAIModelFieldShown() throws {
         let settings = makeSettings()
         settings.protocolProvider = .openAICompatible
-        let body = try makeOutput(settings: settings).inspect()
+        let body = try makeMeetingNotes(settings: settings).inspect()
         XCTAssertNoThrow(try body.find(text: "Model"))
     }
 
     func testNoneProviderShowsTranscriptOnlyMessage() throws {
         let settings = makeSettings()
         settings.protocolProvider = .none
-        let body = try makeOutput(settings: settings).inspect()
+        let body = try makeMeetingNotes(settings: settings).inspect()
         XCTAssertNoThrow(try body.find(HelpBadge.self) { try $0.actualView().text == SettingsHelp.noProvider })
     }
 
     func testNoneProviderHidesEndpointField() throws {
         let settings = makeSettings()
         settings.protocolProvider = .none
-        let body = try makeOutput(settings: settings).inspect()
+        let body = try makeMeetingNotes(settings: settings).inspect()
         XCTAssertThrowsError(try body.find(text: "Endpoint"))
     }
 
     func testProtocolLanguagePickerExists() throws {
-        let body = try makeOutput().inspect()
+        let body = try makeMeetingNotes().inspect()
         XCTAssertNoThrow(try body.find(text: "Notes Language"))
     }
 
     func testOutputFolderSectionExists() throws {
-        let body = try makeOutput().inspect()
+        let body = try makeGeneral().inspect()
         XCTAssertNoThrow(try body.find(text: "Output Folder"))
     }
 
     func testResetButtonDisabledWhenNoCustomDir() throws {
         let settings = makeSettings()
         settings.clearCustomOutputDir()
-        let body = try makeOutput(settings: settings).inspect()
+        let body = try makeGeneral(settings: settings).inspect()
         let button = try body.find(button: "Reset")
         XCTAssertTrue(button.isDisabled())
     }
 
     /// The single custom prompt's controls gave way to the templates section.
-    func testOutputShowsMeetingNotesTemplatesInsteadOfThePromptControls() throws {
+    func testMeetingNotesShowsTemplatesInsteadOfThePromptControls() throws {
         let store = try ProtocolTemplateStore(directory: makeTempDirectory(prefix: "settings-templates"))
-        let body = try OutputSettingsView(settings: makeSettings(), templateStore: store).inspect()
+        let body = try MeetingNotesSettingsView(settings: makeSettings(), templateStore: store).inspect()
         for identifier in [A11yID.protocolTemplateDefaultPicker, A11yID.protocolTemplatesOpenFolderButton] {
             XCTAssertNoThrow(try body.find(viewWithAccessibilityIdentifier: identifier), identifier)
         }
@@ -515,14 +515,14 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
 
     #if !APPSTORE
         func testDebugRPCToggleExists() throws {
-            let body = try makeAdvanced().inspect()
+            let body = try IntegrationsSettingsView(settings: makeSettings()).inspect()
             XCTAssertNoThrow(try body.find(text: "Local Automation API"))
         }
 
         func testDebugRPCToggleBindsToSetting() throws {
             let settings = makeSettings()
             settings.debugRPCEnabled = false
-            let view = AdvancedSettingsView(settings: settings)
+            let view = IntegrationsSettingsView(settings: settings)
             let toggle = try view.inspect().find(ViewType.Toggle.self) { toggle in
                 try toggle.labelView().text().string() == "Local Automation API"
             }
@@ -564,7 +564,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         let settings = makeSettings()
         settings.recordOnly = true
         settings.protocolProvider = .openAICompatible
-        let body = try makeOutput(settings: settings).inspect()
+        let body = try makeMeetingNotes(settings: settings).inspect()
         for section in [SettingsSection.meetingNotes, .aiProvider, .connectionSettings] {
             XCTAssertTrue(try body.find(section: section).isDisabled(), section.title)
         }
@@ -572,10 +572,10 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
 
     func testRecordOnlyDoesNotDisableOutputFolderSection() throws {
         // Output Folder is where WAVs land in record-only mode too,
-        // so it must remain interactive when the rest of Output is dimmed.
+        // so it must remain interactive when the panes for what follows are dimmed.
         let settings = makeSettings()
         settings.recordOnly = true
-        let body = try makeOutput(settings: settings).inspect()
+        let body = try makeGeneral(settings: settings).inspect()
         let section = try body.find(section: .outputFolder)
         XCTAssertFalse(section.isDisabled())
     }

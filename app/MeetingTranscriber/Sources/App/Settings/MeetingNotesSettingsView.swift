@@ -4,7 +4,8 @@ import Pipeline
 import ProtocolGen
 import SwiftUI
 
-struct OutputSettingsView: View {
+/// Settings → Meeting Notes: what the notes contain and who writes them.
+struct MeetingNotesSettingsView: View {
     @Bindable var settings: AppSettings
 
     #if !APPSTORE
@@ -21,46 +22,14 @@ struct OutputSettingsView: View {
     /// The API key fields type into these, not into the Keychain.
     @StateObject private var apiKeyDrafts: ProtocolAPIKeyDrafts
 
-    /// What the launch probe found; the FLAC toggle is disabled, with the
-    /// reason, when this Mac cannot write FLAC.
-    let keptRecordingCodec: KeptRecordingCodecStatus
-    /// The "Compress Existing Recordings" rows; nil leaves them out, which is
-    /// what tests of other rows get.
-    let compressExisting: CompressExistingRecordingsState?
-
-    /// The pipeline's export; nil hides "Export Combined Recording".
-    let combinedRecordingExport: CombinedRecordingExport?
-    let combinedRecordingExportPanels: any CombinedRecordingExportPanels
-
-    #if !APPSTORE
-        /// The user's hooks; nil leaves the section out, which is what tests of
-        /// other rows get.
-        private var hooksModel: HooksSettingsModel?
-
-        /// Apart from `init`, whose parameters cannot differ by build variant.
-        func hooks(_ model: HooksSettingsModel?) -> Self {
-            var view = self
-            view.hooksModel = model
-            return view
-        }
-    #endif
-
     /// `templateStore` is the templates folder; tests hand in a temp folder.
     init(
         settings: AppSettings,
         templateStore: ProtocolTemplateStore = .production,
-        keptRecordingCodec: KeptRecordingCodecStatus = .unknown,
-        compressExisting: CompressExistingRecordingsState? = nil,
-        combinedRecordingExport: CombinedRecordingExport? = nil,
-        combinedRecordingExportPanels: any CombinedRecordingExportPanels = SystemCombinedRecordingExportPanels(),
         // swiftlint:disable:next unneeded_escaping
         apiKeyDrafts: @autoclosure @escaping () -> ProtocolAPIKeyDrafts? = nil,
     ) {
         self.settings = settings
-        self.keptRecordingCodec = keptRecordingCodec
-        self.compressExisting = compressExisting
-        self.combinedRecordingExport = combinedRecordingExport
-        self.combinedRecordingExportPanels = combinedRecordingExportPanels
         // Built once, by `StateObject`; see `ProtocolTemplatesModelHolder`.
         _templates = StateObject(wrappedValue: ProtocolTemplatesModelHolder(store: templateStore, settings: settings))
         _apiKeyDrafts = StateObject(wrappedValue: apiKeyDrafts() ?? ProtocolAPIKeyDrafts(settings: settings))
@@ -68,41 +37,6 @@ struct OutputSettingsView: View {
 
     var body: some View {
         Form {
-            // Output folder applies to record-only AND protocol mode, so this
-            // section deliberately sits outside the .recordOnlyDisabled block.
-            Section(.outputFolder) {
-                HStack {
-                    Text(.outputFolder)
-                    Spacer()
-                    Text(outputDirDisplay)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-
-                HStack {
-                    Button("Choose\u{2026}") {
-                        chooseOutputFolder()
-                    }
-                    .accessibilityIdentifier(A11yID.outputFolderChooseButton)
-
-                    Button("Reset") {
-                        settings.clearCustomOutputDir()
-                    }
-                    .disabled(settings.customOutputDirBookmark == nil)
-                    .accessibilityIdentifier(A11yID.outputFolderResetButton)
-
-                    Spacer()
-                }
-            }
-
-            exportSections
-
-            // Outside the record-only block as well: entries recorded before
-            // record-only was switched on are still swept, and record-only
-            // output itself is never recorded, so the setting cannot reach it.
-            recordingSections
-
             meetingNotesSections
             providerSection
 
@@ -125,14 +59,6 @@ struct OutputSettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             apiKeyDrafts.commitPending(to: settings)
         }
-    }
-
-    @ViewBuilder
-    private var exportSections: some View { // swiftlint:disable:this attributes
-        NotionExportSettingsView(settings: settings)
-        #if !APPSTORE
-            if let hooksModel { HooksSettingsSection(model: hooksModel) }
-        #endif
     }
 
     private var meetingNotesSection: some View {
@@ -171,78 +97,6 @@ struct OutputSettingsView: View {
             providerConfigView
         }
         .recordOnlyDisabled(settings.recordOnly)
-    }
-
-    /// Storage first: retention deletes what storage keeps.
-    @ViewBuilder
-    private var recordingSections: some View { // swiftlint:disable:this attributes
-        recordingStorageSection
-        recordingRetentionSection
-    }
-
-    private var recordingStorageSection: some View {
-        let unavailable = OutputSettingsLogic.flacUnavailableReason(keptRecordingCodec)
-        return Section(.recordingStorage) {
-            SettingToggle(.compressKeptRecordings, isOn: $settings.compressKeptRecordings)
-                // Still switchable off when it was on before FLAC went away.
-                .disabled(unavailable != nil && !settings.compressKeptRecordings)
-
-            if let reason = unavailable {
-                Text(reason)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier(A11yID.compressKeptRecordingsUnavailable)
-            }
-
-            Text(
-                "After a meeting is processed, its recording in the output folder's recordings folder is converted "
-                    + "to FLAC: _mix.flac, _app.flac and _mic.flac instead of the .wav files, smaller and with "
-                    + "exactly the same audio. Each file is checked against its WAV before the "
-                    + "WAV is removed. Recordings made before this was switched on, imported files and "
-                    + "record-only recordings stay as they are. Older versions of the app do not pair FLAC "
-                    + "tracks when they are imported again.",
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-            if let compressExisting {
-                CompressExistingRecordingsRows(state: compressExisting)
-            }
-
-            keepCombinedRecordingRow
-            exportCombinedRecordingRow
-        }
-    }
-
-    private var recordingRetentionSection: some View {
-        Section(.recordingRetention) {
-            SettingToggle(.recordingRetention, isOn: $settings.recordingRetentionEnabled)
-
-            HStack {
-                Text(.recordingRetentionDays)
-                Spacer()
-                Text(OutputSettingsLogic.retentionDaysLabel(settings.recordingRetentionDays))
-                    .foregroundStyle(.secondary)
-                Stepper("", value: $settings.recordingRetentionDays, in: 0 ... 3650)
-                    .labelsHidden()
-                    .accessibilityIdentifier(A11yID.recordingRetentionDaysStepper)
-            }
-            .disabled(!settings.recordingRetentionEnabled)
-
-            Text(
-                "Counted from the recording date. A recording is deleted only after its meeting notes were saved, "
-                    + "or its transcript when no LLM provider is set. A recording waiting for speaker names is kept "
-                    + "until they are given or skipped, or the naming wait set under \(SettingID.staleNamingTimeout.tab.label) runs out. "
-                    + "Only audio this app recorded and moved into "
-                    + "the output folder is affected: imported files, record-only recordings and recordings "
-                    + "processed by earlier versions are never deleted. Switching this on, or shortening the "
-                    + "period, deletes the recordings already past it.",
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-            RecordingStorageLimitRows(settings: settings)
-        }
     }
 
     @ViewBuilder
@@ -407,28 +261,10 @@ struct OutputSettingsView: View {
             }
         }
     }
-
-    private var outputDirDisplay: String {
-        OutputSettingsLogic.displayPath(
-            for: settings.effectiveOutputDir,
-            home: FileManager.default.homeDirectoryForCurrentUser,
-        )
-    }
-
-    private func chooseOutputFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.message = "Choose a folder for recordings, transcripts and meeting notes"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        settings.setCustomOutputDir(url)
-    }
 }
 
 // Outside the struct body, which is at its length limit.
-private extension OutputSettingsView {
+private extension MeetingNotesSettingsView {
     /// The notes options and, with a provider chosen, the templates: without
     /// one no notes are made, so there is no template to pick.
     @ViewBuilder var meetingNotesSections: some View {

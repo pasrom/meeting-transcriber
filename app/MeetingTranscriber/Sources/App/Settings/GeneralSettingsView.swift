@@ -3,7 +3,7 @@ import Core
 import Pipeline
 import SwiftUI
 
-/// Settings → General: how the app starts and what it does with a meeting.
+/// Settings → General: how the app starts, what it does with a meeting and where files go.
 struct GeneralSettingsView: View {
     @Bindable var settings: AppSettings
 
@@ -25,6 +25,8 @@ struct GeneralSettingsView: View {
                     recordOnlyBanner
                 }
             }
+
+            OutputFolderSection(settings: settings)
         }
         .formStyle(.grouped)
         // macOS owns the login-item status and the user can change it in System

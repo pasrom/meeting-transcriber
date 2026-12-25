@@ -98,7 +98,7 @@ final class ProtocolAPIKeyDraftsTests: XCTestCase {
     // MARK: - Field wiring (one per control)
 
     private func secureField(
-        _ identifier: String, in view: OutputSettingsView,
+        _ identifier: String, in view: MeetingNotesSettingsView,
     ) throws -> InspectableView<ViewType.SecureField> {
         try view.inspect()
             .find(DraftTextField.self) { try $0.accessibilityIdentifier() == identifier }
@@ -109,7 +109,7 @@ final class ProtocolAPIKeyDraftsTests: XCTestCase {
         let settings = makeSettings()
         settings.protocolProvider = .openAICompatible
         let drafts = ProtocolAPIKeyDrafts(settings: settings)
-        let view = OutputSettingsView(settings: settings, apiKeyDrafts: drafts)
+        let view = MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts)
         let field = try secureField(A11yID.openAIAPIKeyField, in: view)
 
         try field.setInput("sk-half")
@@ -125,7 +125,7 @@ final class ProtocolAPIKeyDraftsTests: XCTestCase {
             let settings = makeSettings()
             settings.protocolProvider = .claudeCLI
             let drafts = ProtocolAPIKeyDrafts(settings: settings)
-            let view = OutputSettingsView(settings: settings, apiKeyDrafts: drafts)
+            let view = MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts)
             let field = try secureField(A11yID.claudeAPIKeyField, in: view)
 
             try field.setInput("sk-ant-half")

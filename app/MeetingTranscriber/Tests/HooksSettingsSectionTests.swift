@@ -8,7 +8,7 @@
     import ViewInspector
     import XCTest
 
-    /// The Hooks section in Settings, Output: one test per control, and that a
+    /// The Hooks section in Settings → Integrations: one test per control, and that a
     /// program is only added after the user was asked.
     @MainActor
     final class HooksSettingsSectionTests: XCTestCase {
@@ -289,14 +289,14 @@
             XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(path).standardizedFileURL.path), path)
         }
 
-        func testOutputShowsTheSectionItIsGiven() throws {
+        func testIntegrationsShowsTheSectionItIsGiven() throws {
             let settings = try XCTUnwrap(settings)
             func hasSection(_ model: HooksSettingsModel?) throws -> Bool {
                 let view = SettingsView(
                     settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
                     cohereEngine: CohereEngine(), recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
                 ).hooks(model)
-                return try !view.detailView(for: .output).inspect()
+                return try !view.detailView(for: .integrations).inspect()
                     .findAll { try $0.accessibilityIdentifier() == A11yID.hookAddButton }.isEmpty
             }
             XCTAssertTrue(try hasSection(makeModel()))

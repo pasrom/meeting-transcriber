@@ -50,7 +50,7 @@ Needs an Apple Silicon Mac with macOS 14.2 or later.
 
 The app lives in your menu bar. Choose **Start Watching** and the next Teams, Zoom or Webex call is recorded automatically. macOS asks for the microphone then, and for recording the audio of other apps when the first call starts; both are needed. It also asks for Screen Recording (for the real meeting title) and Accessibility (for participant names in Teams). Calls are recorded without those two.
 
-The Homebrew build and the DMG write summaries with the Claude CLI by default. If you do not have it, choose *OpenAI-Compatible API* (for a local model in Ollama or LM Studio) or *None (Transcript Only)* in Settings → Output.
+The Homebrew build and the DMG write summaries with the Claude CLI by default. If you do not have it, choose *OpenAI-Compatible API* (for a local model in Ollama or LM Studio) or *None (Transcript Only)* in Settings → Meeting Notes (Settings → Output up to version 0.11).
 
 If it replaces a subscription for you, a star helps others find it.
 
@@ -111,7 +111,7 @@ flowchart TD
 - **VAD preprocessing** — Optional silence trimming via FluidAudio Silero v6 before transcription, with automatic timestamp remapping
 - **AI meeting notes generation** — Structured Markdown via [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code), OpenAI-compatible APIs (Ollama, LM Studio, etc.), or disabled (save transcript only)
 - **Meeting notes from a transcript** — *Generate Meeting Notes from Transcript…* in the menu makes notes for one or more saved `.txt` transcripts, without transcribing again (not in the App Store build); transcripts that already have notes are skipped
-- **Meeting notes templates** — Named prompts as Markdown files in `~/Library/Application Support/MeetingTranscriber/Protocol Templates/`, created from the built-in template, opened in the app you choose, deleted and picked as the default in Settings → Output, next to the read-only built-in "Standard (built-in)"; a custom prompt from an earlier version (`protocol_prompt.md`) becomes the template "Custom Prompt" and the default; after that the app reads `protocol_prompt.md` only to set up another build that has no default yet, so edit the template instead. Every template can use `{LANGUAGE}`, `{MEETING_DATE}` (`YYYY-MM-DD`), and `{MEETING_TIME}` (`HH:mm`) variables; recordings include authoritative metadata, while imports and recovery jobs resolve time placeholders to `Unknown`
+- **Meeting notes templates** — Named prompts as Markdown files in `~/Library/Application Support/MeetingTranscriber/Protocol Templates/`, created from the built-in template, opened in the app you choose, deleted and picked as the default in Settings → Meeting Notes, next to the read-only built-in "Standard (built-in)"; a custom prompt from an earlier version (`protocol_prompt.md`) becomes the template "Custom Prompt" and the default; after that the app reads `protocol_prompt.md` only to set up another build that has no default yet, so edit the template instead. Every template can use `{LANGUAGE}`, `{MEETING_DATE}` (`YYYY-MM-DD`), and `{MEETING_TIME}` (`HH:mm`) variables; recordings include authoritative metadata, while imports and recovery jobs resolve time placeholders to `Unknown`
 - **Manual recording** — Record any app via app picker, not just detected meetings
 - **Multi-format input** — Supports WAV, MP3, M4A, MP4, FLAC, plus the phone and messenger voice formats AMR, 3GP/3G2 and OPUS/OGG; MKV and WebM additionally need ffmpeg
 - **Update checker** — Notifies when a new version is available
@@ -123,7 +123,7 @@ flowchart TD
 - **Live transcript file**: optionally writes the live captions of a recording to a JSON Lines file as they appear, so a local agent such as Claude Code can follow the meeting and act on spoken requests. Off by default. See [`docs/live-transcript.md`](docs/live-transcript.md)
 - **Mic mute in the recording**: mute and unmute your microphone track from the menu bar or an optional global shortcut, or have recordings start muted. Only the recording is silenced; people on the call still hear you
 - **Notion export**: optionally exports generated meeting notes to a Notion database in the background; re-export after speaker renaming replaces the page's content in place, and a failed export can be retried without re-running transcription or meeting notes generation
-- **Hooks** (Homebrew build): have the app start a program or script of yours when a recording is finished or meeting notes are saved. It gets the job, the title and the file locations as one line of JSON on standard input, and copies of the files in the folder it starts in. Off until you add one in Settings → Output → Hooks; the app itself sends nothing, what your program does is up to it. See [`docs/hooks.md`](docs/hooks.md)
+- **Hooks** (Homebrew build): have the app start a program or script of yours when a recording is finished or meeting notes are saved. It gets the job, the title and the file locations as one line of JSON on standard input, and copies of the files in the folder it starts in. Off until you add one in Settings → Integrations → Hooks; the app itself sends nothing, what your program does is up to it. See [`docs/hooks.md`](docs/hooks.md)
 - **Distribution** — Install via Homebrew Cask or build from source
 
 ---
@@ -298,14 +298,14 @@ Settings → Transcription → Model → **Custom model…** loads a fine-tuned 
 
 ## Output
 
-Files are saved to `~/Downloads/MeetingTranscriber/`, or to the folder chosen under Settings → Output → Output Folder:
+Files are saved to `~/Downloads/MeetingTranscriber/`, or to the folder chosen under Settings → General → Output Folder:
 
 | File | Content |
 |------|---------|
 | `20260225_1400_meeting.txt` | Raw transcript (when enabled) |
 | `20260225_1400_meeting.md` | Structured meeting notes (when an LLM provider is configured) |
 
-In **Settings → Output**, both transcript options default to enabled for backward compatibility:
+In **Settings → Meeting Notes**, both transcript options default to enabled for backward compatibility:
 
 - **Include full transcript** appends the verbatim transcript to generated Markdown.
 - **Save raw transcript separately** retains the standalone `.txt` file.

@@ -6,7 +6,7 @@ import os
 import ViewInspector
 import XCTest
 
-/// The "Compress Existing Recordings" rows in Settings → Output: the button
+/// The "Compress Existing Recordings" rows in Settings → Recordings: the button
 /// asks first, the confirmation starts the compactor's run, Cancel stops it,
 /// and the button says why when it cannot be used. One test per control.
 @MainActor
@@ -40,17 +40,17 @@ final class CompressExistingRecordingsRowsTests: XCTestCase {
         )
     }
 
-    /// The rows as Settings → Output shows them, inside the Recording
-    /// Storage section, so the test also pins that they are placed there.
-    private func makeView(_ state: CompressExistingRecordingsState) throws -> OutputSettingsView {
-        try OutputSettingsView(settings: AppSettings(defaults: XCTUnwrap(DefaultsSuite.open(suiteName))), compressExisting: state)
+    /// The rows as Settings → Recordings shows them, inside the Older
+    /// Recordings section, so the test also pins that they are placed there.
+    private func makeView(_ state: CompressExistingRecordingsState) throws -> RecordingsSettingsView {
+        try RecordingsSettingsView(settings: AppSettings(defaults: XCTUnwrap(DefaultsSuite.open(suiteName))), compressExisting: state)
     }
 
-    private func button(_ id: String, in view: OutputSettingsView) throws -> InspectableView<ViewType.Button> {
+    private func button(_ id: String, in view: RecordingsSettingsView) throws -> InspectableView<ViewType.Button> {
         try view.inspect().find(viewWithAccessibilityIdentifier: id).button()
     }
 
-    private func caption(_ id: String, in view: OutputSettingsView) throws -> String {
+    private func caption(_ id: String, in view: RecordingsSettingsView) throws -> String {
         try view.inspect().find(viewWithAccessibilityIdentifier: id).text().string()
     }
 

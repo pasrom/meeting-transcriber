@@ -123,6 +123,7 @@ extension PipelineQueue {
         // is the one field a discard record is worth reading for.
         let interruptedStates = Dictionary(loaded.map { ($0.id, $0.state) }) { _, last in last }
 
+        Self.updateEarlierWarnings(in: &loaded)
         protocolResumeDispositions = resumeDispositions(for: loaded)
         _ = recoverInterruptedNotionExports(in: &loaded)
 

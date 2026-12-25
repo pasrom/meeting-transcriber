@@ -1,4 +1,4 @@
-// The New Template window that Settings → Output → Meeting Notes Templates opens
+// The New Template window that Settings → Meeting Notes → Meeting Notes Templates opens
 // as a sheet: a Name field, a note on what Create does, Cancel and Create. Its
 // state and writes are the `ProtocolTemplatesModel`'s.
 

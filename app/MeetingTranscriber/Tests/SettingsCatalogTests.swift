@@ -126,24 +126,24 @@ final class SettingsCatalogTests: XCTestCase {
         }
     #endif
 
-    /// The words the app showed before the catalog named the place. The first two
-    /// are saved with jobs, so moving their setting also needs the old wording
-    /// kept where the warning is cleared; docs/automation-api.md quotes the pane.
+    /// The first two are saved with jobs, so moving their setting also needs the
+    /// old wording in `PipelineQueue.earlierWarningTexts`; docs/automation-api.md
+    /// quotes the pane.
     func testTextsSayWhereTheirSettingIs() {
         XCTAssertEqual(
             PipelineQueue.notionExportUnconfiguredWarning,
-            "Notion export skipped: add an API token and choose a database in Settings → Output",
+            "Notion export skipped: add an API token and choose a database in Settings → Integrations",
         )
         XCTAssertEqual(
             PipelineQueue.notesRetryNoProviderWarning,
-            "Choose a meeting notes provider in Settings → Output to make the meeting notes",
+            "Choose a meeting notes provider in Settings → Meeting Notes to make the meeting notes",
         )
-        XCTAssertEqual(MeetingNotesFailure.noProvider.summary, "No meeting notes provider is chosen in Settings → Output")
+        XCTAssertEqual(MeetingNotesFailure.noProvider.summary, "No meeting notes provider is chosen in Settings → Meeting Notes")
         XCTAssertEqual(
             PipelineController.notesProviderNoneNotice.body,
-            "Choose a meeting notes provider in Settings → Output first.",
+            "Choose a meeting notes provider in Settings → Meeting Notes first.",
         )
-        XCTAssertEqual(SettingsSection.notionExport.location, "Settings → Output → Notion Database Export")
+        XCTAssertEqual(SettingsSection.notionExport.location, "Settings → Integrations → Notion Database Export")
         XCTAssertEqual(SettingID.consentDeniedApps.tab.location, "Settings → Meetings")
         XCTAssertEqual(CaptionsSettingsView.followsTranscriptionNote, "Captions use the engine and language set in Transcription.")
     }

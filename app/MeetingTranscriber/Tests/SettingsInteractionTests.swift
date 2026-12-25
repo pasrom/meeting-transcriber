@@ -62,7 +62,7 @@ final class SettingsInteractionTests: XCTestCase {
     func testLLMProviderPickerSelectionWritesBackToSettings() throws {
         let settings = makeSettings()
         settings.protocolProvider = .none
-        let view = OutputSettingsView(settings: settings)
+        let view = MeetingNotesSettingsView(settings: settings)
 
         let picker = try view.inspect().find(ViewType.Picker.self) { picker in
             try picker.labelView().text().string() == "Provider"
@@ -74,7 +74,7 @@ final class SettingsInteractionTests: XCTestCase {
 
     func testProtocolLanguagePickerOffersIndonesianAndWritesBack() throws {
         let settings = makeSettings()
-        let view = OutputSettingsView(settings: settings)
+        let view = MeetingNotesSettingsView(settings: settings)
 
         let picker = try view.inspect().find(ViewType.Picker.self) { picker in
             try picker.labelView().text().string() == "Notes Language"
@@ -91,7 +91,7 @@ final class SettingsInteractionTests: XCTestCase {
         let settings = makeSettings()
         settings.protocolLanguage = "Thai"
         XCTAssertFalse(AppSettings.protocolLanguages.contains("Thai"), "precondition: the stored value must be off-list")
-        let view = OutputSettingsView(settings: settings)
+        let view = MeetingNotesSettingsView(settings: settings)
 
         let picker = try view.inspect().find(ViewType.Picker.self) { picker in
             try picker.labelView().text().string() == "Notes Language"
@@ -257,7 +257,7 @@ final class SettingsInteractionTests: XCTestCase {
     func testIncludeFullTranscriptToggleWritesBackToSettings() throws {
         let settings = makeSettings()
         settings.includeFullTranscriptInProtocol = true
-        let view = OutputSettingsView(settings: settings)
+        let view = MeetingNotesSettingsView(settings: settings)
 
         let toggle = try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.includeFullTranscriptToggle)
@@ -270,7 +270,7 @@ final class SettingsInteractionTests: XCTestCase {
     func testSaveRawTranscriptToggleWritesBackToSettings() throws {
         let settings = makeSettings()
         settings.saveRawTranscriptSeparately = true
-        let view = OutputSettingsView(settings: settings)
+        let view = MeetingNotesSettingsView(settings: settings)
 
         let toggle = try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.saveRawTranscriptToggle)
@@ -283,7 +283,7 @@ final class SettingsInteractionTests: XCTestCase {
     func testUseAITitleForFilenamesToggleWritesBackToSettings() throws {
         let settings = makeSettings()
         settings.useAITitleForFilenames = false
-        let view = OutputSettingsView(settings: settings)
+        let view = MeetingNotesSettingsView(settings: settings)
 
         let toggle = try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.useAITitleForFilenamesToggle)
@@ -296,7 +296,7 @@ final class SettingsInteractionTests: XCTestCase {
     func testRecordingRetentionToggleWritesBackToSettings() throws {
         let settings = makeSettings()
         settings.recordingRetentionEnabled = false
-        let view = OutputSettingsView(settings: settings)
+        let view = RecordingsSettingsView(settings: settings)
 
         let toggle = try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.recordingRetentionToggle)
@@ -312,7 +312,7 @@ final class SettingsInteractionTests: XCTestCase {
         let settings = makeSettings()
         settings.recordingRetentionEnabled = true
         settings.recordingRetentionDays = 0
-        let view = OutputSettingsView(settings: settings)
+        let view = RecordingsSettingsView(settings: settings)
 
         try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.recordingRetentionDaysStepper)

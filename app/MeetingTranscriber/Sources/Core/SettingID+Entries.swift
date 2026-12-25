@@ -269,7 +269,7 @@ package extension SettingID {
 
         case .compressExistingRecordings:
             .init(
-                A11yID.compressExistingRecordingsButton, "Compress Existing Recordings\u{2026}", .recordingStorage,
+                A11yID.compressExistingRecordingsButton, "Compress Existing Recordings\u{2026}", .olderRecordings,
                 parts: [A11yID.compressExistingRecordingsCancelButton],
             )
 
@@ -391,7 +391,7 @@ package extension SettingID {
         #if !APPSTORE
             case .diagnosticLogsFolder: .init(A11yID.diagnosticLogsFolderButton, "Open Diagnostic Logs Folder", .diagnostics)
 
-            case .automationAPI: .init(A11yID.automationAPIToggle, "Local Automation API", .diagnostics)
+            case .automationAPI: .init(A11yID.automationAPIToggle, "Local Automation API", .automation)
         #endif
 
         case .checkForUpdates: .init(A11yID.checkForUpdatesToggle, "Check for Updates", .updates)

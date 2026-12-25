@@ -4,7 +4,7 @@
 import ViewInspector
 import XCTest
 
-/// The storage-limit controls in Settings → Output write back to the settings.
+/// The storage-limit controls in Settings → Recordings write back to the settings.
 @MainActor
 final class RecordingStorageLimitSettingsViewTests: XCTestCase {
     // swiftlint:disable:next implicitly_unwrapped_optional
@@ -28,7 +28,7 @@ final class RecordingStorageLimitSettingsViewTests: XCTestCase {
     func testToggleWritesBackToSettings() throws {
         let settings = try makeSettings()
         settings.recordingStorageLimitEnabled = false
-        let view = OutputSettingsView(settings: settings)
+        let view = RecordingsSettingsView(settings: settings)
 
         let toggle = try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.recordingStorageLimitToggle)
@@ -42,7 +42,7 @@ final class RecordingStorageLimitSettingsViewTests: XCTestCase {
         let settings = try makeSettings()
         settings.recordingStorageLimitEnabled = true
         settings.recordingStorageLimitGB = 10
-        let view = OutputSettingsView(settings: settings)
+        let view = RecordingsSettingsView(settings: settings)
 
         try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.recordingStorageLimitStepper)
@@ -57,13 +57,13 @@ final class RecordingStorageLimitSettingsViewTests: XCTestCase {
         settings.recordingStorageLimitEnabled = true
         settings.recordingStorageStatus = RecordingStorageStatus(totalBytes: 2_000_000_000, keptBytes: 0, warning: nil)
 
-        let status = try OutputSettingsView(settings: settings).inspect()
+        let status = try RecordingsSettingsView(settings: settings).inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.recordingStorageStatus)
         XCTAssertEqual(try status.find(ViewType.Text.self).string(), "Recordings use 2 GB.")
 
         settings.recordingStorageLimitEnabled = false
         XCTAssertThrowsError(
-            try OutputSettingsView(settings: settings).inspect()
+            try RecordingsSettingsView(settings: settings).inspect()
                 .find(viewWithAccessibilityIdentifier: A11yID.recordingStorageStatus),
         )
     }
@@ -75,7 +75,7 @@ final class RecordingStorageLimitSettingsViewTests: XCTestCase {
         let warning = RecordingStorageWarning(since: Date().addingTimeInterval(-7 * 86400), limitBytes: 1, root: nil)
         settings.recordingStorageStatus = RecordingStorageStatus(totalBytes: 2_000_000_000, keptBytes: 0, warning: warning)
 
-        let texts = try OutputSettingsView(settings: settings).inspect()
+        let texts = try RecordingsSettingsView(settings: settings).inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.recordingStorageStatus)
             .findAll(ViewType.Text.self).map { try $0.string() }
         XCTAssertTrue(texts.contains { $0.contains("are being deleted") }, "\(texts)")

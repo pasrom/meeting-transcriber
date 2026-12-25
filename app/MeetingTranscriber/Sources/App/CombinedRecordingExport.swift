@@ -20,8 +20,8 @@ protocol CombinedRecordingExportPanels {
     func chooseDestination(suggestedName: String, fileExtension: String) async -> URL?
 }
 
-/// "Export Combined Recording" (Settings, Output, Recording Storage): one
-/// export at a time, its state for the row that shows it. The files are read
+/// "Export Combined Recording" (Settings → Recordings → Recording Storage):
+/// one export at a time, its state for the row that shows it. The files are read
 /// and written off the main actor, under the output folder's security scope
 /// so a sidecar beside picked tracks there can be read in the sandbox. The
 /// exported file is the user's: nothing registers it, so retention and the

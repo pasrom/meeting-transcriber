@@ -27,7 +27,7 @@ struct OpenAIConnectionSection: View {
                 Text(.openAIEndpoint)
                 Spacer()
                 TextField("", text: $settings.openAIEndpoint, prompt: Text(verbatim: "http://localhost:1234/v1"))
-                    .frame(width: OutputSettingsView.fieldWidth)
+                    .frame(width: MeetingNotesSettingsView.fieldWidth)
                     .accessibilityIdentifier(A11yID.openAIEndpointField)
             }
 
@@ -37,7 +37,7 @@ struct OpenAIConnectionSection: View {
                 DraftTextField("", value: apiKeyDrafts.savedOpenAI, draft: $apiKeyDrafts.openAI, secure: true) { key in
                     apiKeyDrafts.commitOpenAI(key, to: settings)
                 }
-                .frame(width: OutputSettingsView.fieldWidth)
+                .frame(width: MeetingNotesSettingsView.fieldWidth)
                 .accessibilityIdentifier(A11yID.openAIAPIKeyField)
             }
 
@@ -103,7 +103,7 @@ struct OpenAIConnectionSection: View {
                     Text(.openAIHeaderName)
                     Spacer()
                     TextField("", text: latchingOpen($settings.openAIAPIKeyHeaderName))
-                        .frame(width: OutputSettingsView.fieldWidth)
+                        .frame(width: MeetingNotesSettingsView.fieldWidth)
                         .multilineTextAlignment(.trailing)
                         .accessibilityIdentifier(A11yID.openAIAPIKeyHeaderNameField)
                 }

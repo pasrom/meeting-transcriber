@@ -4,23 +4,24 @@ import Foundation
 /// section moves to another pane by changing `tab` here and the pane that
 /// draws it.
 package enum SettingsSection: CaseIterable {
-    case startup, mode
+    case startup, mode, outputFolder
     case appsToWatch, detection
     case microphone, voiceActivityDetection, echo, perChannelIndicator
     case transcription, vocabulary, whisperKitStorage
     case liveCaptions, liveCaptionsSource, captionOverlay, saveCaptions
     case diarization, speakerNaming, speakerIdentity, knownVoices, recognitionStats, processingStats
-    case outputFolder, notionExport, recordingStorage, recordingRetention
+    case recordingStorage, recordingRetention, olderRecordings
     case meetingNotes, meetingNotesTemplates, aiProvider, connectionSettings
+    case notionExport
     #if !APPSTORE
-        case hooks
+        case hooks, automation
     #endif
     case permissions, diagnostics
     case about, updates
 
     package var tab: SettingsTab {
         switch self {
-        case .startup, .mode:
+        case .startup, .mode, .outputFolder:
             .general
 
         case .appsToWatch, .detection:
@@ -38,13 +39,18 @@ package enum SettingsSection: CaseIterable {
         case .diarization, .speakerNaming, .speakerIdentity, .knownVoices, .recognitionStats, .processingStats:
             .speakers
 
-        case .outputFolder, .notionExport, .recordingStorage, .recordingRetention,
-             .meetingNotes, .meetingNotesTemplates, .aiProvider, .connectionSettings:
-            .output
+        case .recordingStorage, .recordingRetention, .olderRecordings:
+            .recordings
+
+        case .meetingNotes, .meetingNotesTemplates, .aiProvider, .connectionSettings:
+            .meetingNotes
+
+        case .notionExport:
+            .integrations
 
         #if !APPSTORE
-            case .hooks:
-                .output
+            case .hooks, .automation:
+                .integrations
         #endif
 
         case .permissions, .diagnostics:
@@ -82,6 +88,7 @@ package enum SettingsSection: CaseIterable {
         case .notionExport: "Notion Database Export"
         case .recordingStorage: "Recording Storage"
         case .recordingRetention: "Recording Retention"
+        case .olderRecordings: "Older Recordings"
         case .meetingNotes: "Meeting Notes"
         case .meetingNotesTemplates: "Meeting Notes Templates"
         case .aiProvider: "AI Provider"
@@ -92,11 +99,12 @@ package enum SettingsSection: CaseIterable {
         case .updates: "Updates"
         #if !APPSTORE // swiftlint:disable:this vertical_whitespace_between_cases
             case .hooks: "Hooks"
+            case .automation: "Automation"
         #endif
         }
     }
 
-    /// "Settings → Output → AI Provider".
+    /// "Settings → Meeting Notes → AI Provider".
     package var location: String {
         "\(tab.location) → \(title)"
     }

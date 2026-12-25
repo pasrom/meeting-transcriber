@@ -93,8 +93,7 @@ struct NotionExportRun {
 
 extension PipelineQueue {
     /// Saved with the job and matched there once the export works. Names the pane
-    /// of its setting: when that moves, keep the old wording among the warnings a
-    /// finished export removes, or jobs saved by an earlier version keep it.
+    /// of its setting: when that moves, add the old wording to `earlierWarningTexts`.
     static let notionExportUnconfiguredWarning =
         "Notion export skipped: add an API token and choose a database in \(SettingID.notionDatabase.tab.location)"
     private static let notionExportFailurePrefix = "Notion export failed"

@@ -2,7 +2,7 @@ import Core
 import SwiftUI
 
 /// Connection picker with Add, Delete and Rename buttons at the top of the
-/// OpenAI-compatible settings in Settings → Output. Each button asks first.
+/// OpenAI-compatible settings in Settings → Meeting Notes. Each button asks first.
 struct OpenAIConnectionControls: View {
     @Bindable var settings: AppSettings
     /// Runs a change of the selected connection; the parent hands the key

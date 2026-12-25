@@ -1,7 +1,7 @@
 import Core
 import SwiftUI
 
-/// The storage-limit rows of Settings → Output → Recording Retention.
+/// The storage-limit rows of Settings → Recordings → Recording Retention.
 struct RecordingStorageLimitRows: View {
     @Bindable var settings: AppSettings
 

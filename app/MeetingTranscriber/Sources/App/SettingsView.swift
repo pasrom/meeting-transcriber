@@ -39,14 +39,14 @@ struct SettingsView: View {
     /// out, which is what tests and the App Store build get.
     var legacyWhisperModels: LegacyWhisperModelsState?
     var captionWarmup: LiveCaptionsWarmup = .idle
-    /// What the launch probe found, for the FLAC toggle in Output.
+    /// What the launch probe found, for the FLAC toggle in Recordings.
     var keptRecordingCodec: KeptRecordingCodecStatus = .unknown
-    /// The "Compress Existing Recordings" rows in Output; nil leaves them out.
+    /// The "Compress Existing Recordings" rows in Recordings; nil leaves them out.
     var compressExistingRecordings: CompressExistingRecordingsState?
     var combinedRecordingExport: CombinedRecordingExport?
 
     #if !APPSTORE
-        /// The user's hooks in Output; nil leaves them out.
+        /// The user's hooks in Integrations; nil leaves them out.
         private(set) var hooksModel: HooksSettingsModel?
 
         /// Apart from the initializer, whose arguments cannot differ by build
@@ -131,13 +131,19 @@ struct SettingsView: View {
                 matcherFactory: speakerMatcherFactory,
             )
 
-        case .output:
-            OutputSettingsView(
+        case .recordings:
+            RecordingsSettingsView(
                 settings: settings, keptRecordingCodec: keptRecordingCodec, compressExisting: compressExistingRecordings,
                 combinedRecordingExport: combinedRecordingExport,
             )
+
+        case .meetingNotes:
+            MeetingNotesSettingsView(settings: settings)
+
+        case .integrations:
+            IntegrationsSettingsView(settings: settings)
             #if !APPSTORE
-            .hooks(hooksModel)
+                .hooks(hooksModel)
             #endif
 
         case .advanced:

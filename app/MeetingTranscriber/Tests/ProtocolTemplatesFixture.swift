@@ -6,7 +6,7 @@ import Foundation
 import XCTest
 
 /// A templates folder in a temp directory, settings over a throwaway defaults
-/// suite and a fake opener, for the tests of Settings → Output → Meeting Notes
+/// suite and a fake opener, for the tests of Settings → Meeting Notes → Meeting Notes
 /// Templates. Opened folders and trashed files are recorded instead of reaching
 /// Finder or the real Trash.
 @MainActor

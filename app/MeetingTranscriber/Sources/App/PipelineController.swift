@@ -77,7 +77,7 @@ final class PipelineController {
     /// queue keeps `lastRecordingRelocation`. It opens and closes the output
     /// folder's scope once.
     @ObservationIgnored private(set) var compactionLaunch: Task<Void, Never>?
-    /// The "Compress Existing Recordings" rows in Settings → Output, on this
+    /// The "Compress Existing Recordings" rows in Settings → Recordings, on this
     /// compactor. One instance, so the confirmation survives the Settings
     /// scene being rebuilt.
     @ObservationIgnored private(set) lazy var existingRecordingsCompression = CompressExistingRecordingsState(pipeline: self)
