@@ -228,6 +228,21 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(CaptionsSettingsView.followsTranscriptionNote, "Captions use the engine and language set in Transcription.")
     }
 
+    /// With every group closed, as somebody finds the window, exactly the rows
+    /// of the groups are out of sight, and each group has its row there.
+    func testAClosedGroupHidesExactlyItsSettings() async throws {
+        for situation in try await SettingsCatalogSituation.all(self) {
+            let shown = try Set(situation.panes(SettingsNavigator()).flatMap(\.identifiers))
+            for setting in SettingID.allCases where setting.entry.needs.allSatisfy(situation.meets) {
+                XCTAssertEqual(shown.contains(setting.id), setting.entry.fold == nil, "\(situation.name): \(setting)")
+            }
+            for fold in SettingsFold.allCases {
+                let isPossible = fold.settings.isEmpty || fold.settings.contains { $0.entry.needs.allSatisfy(situation.meets) }
+                XCTAssertEqual(shown.contains(A11yID.settingsFold(fold)), isPossible, "\(situation.name): \(fold)")
+            }
+        }
+    }
+
     /// One order for the sections, so that a list made from the catalog goes
     /// down a pane the way the pane does.
     func testEachPaneShowsItsSectionsInTheOrderOfTheCatalog() async throws {

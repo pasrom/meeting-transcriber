@@ -284,7 +284,7 @@ extension TranscriptionSettingsView {
         Section(.vocabulary) {
             customVocabularyToggle
             customVocabularyFileRows
-            terminologyRulesEditor
+            terminologyRules
         }
     }
 
@@ -354,6 +354,19 @@ extension TranscriptionSettingsView {
 // MARK: - Terminology rules
 
 private extension TranscriptionSettingsView {
+    /// Checked with the pane and not with the rows: a closed group has to know
+    /// that its rules file went missing in order to open.
+    var terminologyRules: some View {
+        SettingsFoldRows(
+            fold: .preferredSpellings, settings: settings,
+            needsAttention: settings.terminologyRulesValidation.needsAttention,
+        ) { terminologyRulesEditor }
+            .onAppear { settings.refreshTerminologyRulesValidation() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                settings.refreshTerminologyRulesValidation()
+            }
+    }
+
     var terminologyRulesEditor: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(.terminologyRules)
@@ -369,10 +382,6 @@ private extension TranscriptionSettingsView {
             Text(settings.terminologyRulesValidation.message)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .onAppear { settings.refreshTerminologyRulesValidation() }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                    settings.refreshTerminologyRulesValidation()
-                }
         }
     }
 

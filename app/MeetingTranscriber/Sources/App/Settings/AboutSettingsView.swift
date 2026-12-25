@@ -14,10 +14,12 @@ struct AboutSettingsView: View {
             Section(.about) {
                 LabeledContent("Version", value: Self.versionString)
                     .textSelection(.enabled)
-                LabeledContent("Identifier", value: Bundle.main.bundleID)
-                    .textSelection(.enabled)
-                LabeledContent("Build date", value: Self.buildDate)
-                    .textSelection(.enabled)
+                SettingsFoldRows(fold: .buildDetails, settings: settings) {
+                    LabeledContent("Identifier", value: Bundle.main.bundleID)
+                        .textSelection(.enabled)
+                    LabeledContent("Build date", value: Self.buildDate)
+                        .textSelection(.enabled)
+                }
                 Link("GitHub", destination: Self.githubURL)
             }
 

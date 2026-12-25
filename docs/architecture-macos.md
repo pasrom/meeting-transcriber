@@ -185,7 +185,7 @@ belongs lower, or the part that needs it belongs higher.
 | `SettingsFold.swift`, `AppSettings+Folds.swift` | The groups of rare settings (Core), and what a closed one says was changed in it |
 | `SettingsView.swift` | Settings window — `NavigationSplitView` shell (sidebar of tabs) hosting eleven topic-grouped sub-views in `Sources/App/Settings/` |
 | `Settings/GeneralSettingsView.swift` | Startup (Launch at login, Start watching when the app opens = `AppSettings.autoWatch`) · Mode (Record-only) · Output Folder (`OutputFolderSection`) |
-| `Settings/MeetingsSettingsView.swift` | Apps to Watch (Teams/Zoom/Webex/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord, added apps) · Browser Meetings · Detection (how often to check, how long to wait before ending) |
+| `Settings/MeetingsSettingsView.swift` | Apps to Watch (Teams/Zoom/Webex/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord, added apps) · Browser Meetings · Detection (how often to check and how long to wait before ending, in a group) |
 | `Settings/AudioSettingsView.swift` | Microphone (device, start muted, microphone mute shortcut, boost) · Echo · Silent Tracks |
 | `Settings/LiveTranscriptFileSettings.swift` | Captions settings rows for the live transcript file: the toggle, its hover help and the folder button |
 | `Settings/MicMuteHotkeyRow.swift` | Settings row that captures the shortcut toggling mic mute during a recording |
@@ -1161,6 +1161,8 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 | **Integrations** | Notion Database Export · Hooks and Automation (both `#if !APPSTORE`) | `settings`, `hooksModel?` (#if !APPSTORE) | connection state in `NotionExportSettingsModel`, a picked program in `HooksSettingsModel` |
 | **Diagnostics** | Logging · Recognition Stats · Processing Stats · Tools (ffmpeg) | `settings`, `recognitionStatsLog`, `stageTimingLog` | export status |
 | **About** | Build identity · Updates | `settings`, `updateChecker?` | — |
+
+**Groups of rare settings:** what few people change, or only read, is behind a row that opens it (`SettingsFoldRows`), closed until somebody opens it in this session: Timing (Meetings), Automatic Repair (Audio), Sensitivity and Spelling Corrections (Transcription), Appearance with its preview (Captions), Number of Speakers and Diarization Tuning (Speakers), Convert to FLAC (Recordings), Authentication and Sampling (Meeting Notes), both statistics (Diagnostics) and Build Details (About). `SettingsEntry.fold` puts a setting in its group. The closed row shows which settings in it differ from their default (`AppSettings.foldSummary`), so a new setting in a group needs its line in `changedValue(of:)`. A group opens by itself for an invalid header name, for spelling rules with a mistake or a missing file, and while older recordings are being compressed. The statistics read their log only while open.
 
 **Conditional rendering rules:**
 - `EchoRemoval` is the one echo choice (Off, Transcript, Microphone Audio) over the stored `echoCancellationEnabled` and `echoDedupEnabled`; see `docs/architecture/echo.md`

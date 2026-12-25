@@ -11,9 +11,11 @@ struct ProcessingStatsView: View {
     @State private var aggregates: [StageConfig: StageTimingStats.StageAggregate]?
     @State private var windowDays: WindowChoice = .thirty
 
+    private let settings: AppSettings
     private let log: StageTimingLog
 
-    init(log: StageTimingLog) {
+    init(settings: AppSettings, log: StageTimingLog) {
+        self.settings = settings
         self.log = log
     }
 
@@ -30,37 +32,40 @@ struct ProcessingStatsView: View {
 
     var body: some View {
         Section(.processingStats) {
-            windowPicker
+            SettingsFoldRows(fold: .processingStats, settings: settings) {
+                // The log is read once somebody looks.
+                windowPicker
+                    .task(id: windowDays) { await reload() }
 
-            if let aggregates {
-                if aggregates.isEmpty {
-                    Text("No data yet — process a meeting to start collecting.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(aggregates.keys.sorted(by: StageConfig.displayedBefore), id: \.self) { config in
-                        if let agg = aggregates[config] {
-                            statRow(config, agg)
+                if let aggregates {
+                    if aggregates.isEmpty {
+                        Text("No data yet — process a meeting to start collecting.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(aggregates.keys.sorted(by: StageConfig.displayedBefore), id: \.self) { config in
+                            if let agg = aggregates[config] {
+                                statRow(config, agg)
+                            }
                         }
                     }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, alignment: .center)
                 }
-            } else {
-                ProgressView().frame(maxWidth: .infinity, alignment: .center)
-            }
 
-            HStack {
-                Button("Open Log Folder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([StageTimingLog.defaultPath])
+                HStack {
+                    Button("Open Log Folder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([StageTimingLog.defaultPath])
+                    }
+                    .accessibilityIdentifier(A11yID.processingStatsLogFolderButton)
+                    Spacer()
+                    Button("Reload") {
+                        Task { await reload() }
+                    }
+                    .accessibilityIdentifier(A11yID.processingStatsReloadButton)
                 }
-                .accessibilityIdentifier(A11yID.processingStatsLogFolderButton)
-                Spacer()
-                Button("Reload") {
-                    Task { await reload() }
-                }
-                .accessibilityIdentifier(A11yID.processingStatsReloadButton)
             }
         }
-        .task(id: windowDays) { await reload() }
     }
 
     /// Not a `SettingPicker`, which would draw these segments two points narrower.

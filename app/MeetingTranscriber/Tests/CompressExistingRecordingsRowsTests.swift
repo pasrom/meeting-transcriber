@@ -117,6 +117,11 @@ final class CompressExistingRecordingsRowsTests: XCTestCase {
             try caption(A11yID.compressExistingRecordingsProgress, in: view),
             "Compressing recordings: 0 of 3 files done.",
         )
+        XCTAssertNoThrow(
+            try view.environment(SettingsNavigator()).inspect()
+                .find(viewWithAccessibilityIdentifier: A11yID.compressExistingRecordingsCancelButton),
+            "a closed group hides the run",
+        )
         try button(A11yID.compressExistingRecordingsCancelButton, in: view).tap()
         gate.open()
         await run.value

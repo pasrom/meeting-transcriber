@@ -40,7 +40,6 @@ struct CaptionsSettingsView: View {
         }
         Section(.captionOverlay) {
             captionOverlayToggle
-            captionSizePicker
             CaptionStyleSettings(settings: settings)
             Self.footnote(Self.overlayHelp)
         }
@@ -75,20 +74,6 @@ struct CaptionsSettingsView: View {
     private var captionOverlayToggle: some View {
         SettingToggle(.captionOverlay, isOn: $settings.liveCaptionsOverlayEnabled)
             .help(Self.overlayHelp)
-    }
-
-    /// Nested one level deeper than the overlay toggle: a hidden bar has no
-    /// size, so the picker is disabled whenever the toggle is off or disabled.
-    /// Segmented, since three named presets read better side by side than in
-    /// a menu.
-    private var captionSizePicker: some View {
-        SettingPicker(.captionSize, selection: $settings.liveCaptionsSize) {
-            ForEach(LiveCaptionsSize.allCases, id: \.self) { size in
-                Text(size.label).tag(size)
-            }
-        }
-        .pickerStyle(.segmented)
-        .rowDisabled(!settings.liveCaptionsOverlayEnabled)
     }
 
     /// The backend live captions would use if enabled, from the one routing rule.

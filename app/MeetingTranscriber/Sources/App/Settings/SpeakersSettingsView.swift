@@ -85,7 +85,7 @@ struct SpeakersSettingsView: View {
                 diarizationModePicker
                 caption(Self.purpose(of: settings.diarizerMode))
                 if settings.diarizerMode == .offline {
-                    speakerRangeMenus
+                    SettingsFoldRows(fold: .speakerCount, settings: settings) { speakerRangeMenus }
                     SettingsFoldRows(fold: .diarizationTuning, settings: settings) { tuningRows }
                 }
             }

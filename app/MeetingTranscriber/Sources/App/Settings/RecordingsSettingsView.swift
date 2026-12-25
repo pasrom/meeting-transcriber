@@ -29,7 +29,10 @@ struct RecordingsSettingsView: View {
             recordingRetentionSection
             if let compressExisting {
                 Section(.olderRecordings) {
-                    CompressExistingRecordingsRows(state: compressExisting)
+                    // In view while it runs, with its progress and Cancel.
+                    SettingsFoldRows(fold: .olderRecordings, settings: settings, needsAttention: compressExisting.isBusy) {
+                        CompressExistingRecordingsRows(state: compressExisting)
+                    }
                 }
             }
         }

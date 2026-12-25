@@ -24,9 +24,9 @@ struct DiagnosticsSettingsView: View {
         Form {
             loggingSection
 
-            RecognitionStatsView(log: recognitionStatsLog)
+            RecognitionStatsView(settings: settings, log: recognitionStatsLog)
 
-            ProcessingStatsView(log: stageTimingLog)
+            ProcessingStatsView(settings: settings, log: stageTimingLog)
 
             Section(.tools) {
                 LabeledContent("ffmpeg") {

@@ -1,6 +1,7 @@
 import AppKit
 @testable import Core
 @testable import MeetingTranscriber
+@testable import SpeechProcessing
 import SwiftUI
 import ViewInspector
 import XCTest
@@ -79,6 +80,24 @@ final class SettingsFoldRowsTests: XCTestCase {
         pump(timeout: 0.2) { false }
         XCTAssertTrue(navigator.isOpen(.connectionOptions))
         XCTAssertNil(navigator.foldToScrollTo, "it was in view already")
+    }
+
+    /// Closed, the group is what has to notice that its rules file is gone.
+    func testAMissingSpellingRulesFileOpensItsGroup() throws {
+        let settings = try makeIsolatedSettings()
+        let file = try makeTempDirectory(prefix: "fold-rules").appendingPathComponent("rules.txt")
+        try "Fjord => fyord\n".write(to: file, atomically: true, encoding: .utf8)
+        settings.setTerminologyRulesFile(file)
+        let navigator = SettingsNavigator()
+        let pane = TranscriptionSettingsView(settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine())
+        _ = makeWindow(pane.environment(navigator), height: 1200)
+        pump(timeout: 0.3) { navigator.isOpen(.preferredSpellings) }
+        XCTAssertFalse(navigator.isOpen(.preferredSpellings), "nothing is wrong yet")
+
+        try FileManager.default.removeItem(at: file)
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        pump { navigator.isOpen(.preferredSpellings) }
+        XCTAssertTrue(navigator.isOpen(.preferredSpellings))
     }
 
     /// The window is short enough that the opened rows land below its edge.
