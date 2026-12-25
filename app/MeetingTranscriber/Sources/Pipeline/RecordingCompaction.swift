@@ -158,7 +158,7 @@ package final class RecordingCompaction {
     /// How many recordings under `root` the explicit run would work on, for
     /// Settings, with the run's selection rules. By name only: no file of a
     /// recording is looked at on the main actor (the caller may resolve the
-    /// output folder's bookmark, as the Output tab already does); what the
+    /// output folder's bookmark, as General already does to show it); what the
     /// files say (gone, evicted) is the run's to find and count.
     package func compressibleCount(under root: URL) -> Int {
         RecordingCompactionPlan.select(registry.entries, request: .everyEntry, in: .init(

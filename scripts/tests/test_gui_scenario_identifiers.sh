@@ -15,7 +15,7 @@ bad() { echo "$1 ... FAIL: $2"; FAILED=1; }
 # "settings-tab-name".
 known="$(
     sed -nE 's/.*static let [A-Za-z0-9]+ = "([^"]+)".*/\1/p; s/^ *"([A-Za-z0-9]+)\..*/\1/p' "$CORE/A11yID.swift"
-    sed -nE '/enum SettingsTab/,/var /s/^ *case ([a-z, ]+)$/\1/p' "$CORE/SettingsTab.swift" \
+    sed -nE '/enum SettingsTab/,/var /s/^ *case ([A-Za-z, ]+)$/\1/p' "$CORE/SettingsTab.swift" \
         | tr ',' '\n' | sed -E 's/^ */settings-tab-/'
 )"
 
@@ -28,7 +28,7 @@ used_by() {
     {
         grep -oE -- '--id [A-Za-z][A-Za-z0-9.-]*' "$1" | sed 's/^--id //'
         sed -nE 's/^(SWITCHES=")?([A-Za-z]+(Toggle|Picker|Field|Button))\|.*/\2/p' "$1"
-        sed -nE 's/^(CHANGES=")?([a-z]+);([A-Za-z]+);(switch|popup|text);.*/settings-tab-\2 \3/p' "$1" | tr ' ' '\n'
+        sed -nE 's/^(CHANGES=")?([A-Za-z]+);([A-Za-z]+);(switch|popup|text);.*/settings-tab-\2 \3/p' "$1" | tr ' ' '\n'
     } | grep -vxE 'OKButton|PathTextField' | sort -u
 }
 

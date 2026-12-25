@@ -17,7 +17,7 @@ final class ExportCombinedRecordingSettingsTests: XCTestCase {
         let asked = expectation(description: "open panel asked for")
         panels.onChooseRecording = { asked.fulfill() }
         let export = CombinedRecordingExport()
-        let body = try OutputSettingsView(
+        let body = try RecordingsSettingsView(
             settings: settings, combinedRecordingExport: export, combinedRecordingExportPanels: panels,
         ).inspect()
 
@@ -38,7 +38,7 @@ final class ExportCombinedRecordingSettingsTests: XCTestCase {
 
     /// Without the pipeline's export (as in other tests' views) there is no row.
     func testWithoutAnExportThereIsNoButton() throws {
-        let body = try OutputSettingsView(settings: AppSettings(defaults: makeIsolatedDefaults())).inspect()
+        let body = try RecordingsSettingsView(settings: AppSettings(defaults: makeIsolatedDefaults())).inspect()
         XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.exportCombinedRecordingButton))
     }
 
@@ -63,13 +63,13 @@ final class ExportCombinedRecordingSettingsTests: XCTestCase {
         let task = export.run(panels: FakePanels(picked: [app, mic], destination: target), outputFolder: settings.effectiveOutputDir)
         await fulfillment(of: [started], timeout: 10)
 
-        let body = try OutputSettingsView(settings: settings, combinedRecordingExport: export).inspect()
+        let body = try RecordingsSettingsView(settings: settings, combinedRecordingExport: export).inspect()
         XCTAssertTrue(try body.find(viewWithAccessibilityIdentifier: A11yID.exportCombinedRecordingButton).isDisabled())
         try body.find(viewWithAccessibilityIdentifier: A11yID.exportCombinedRecordingCancelButton).find(ViewType.Button.self).tap()
 
         // The rebuild cannot be interrupted: until it returns, the row says so
         // and a second export cannot start.
-        let cancelling = try OutputSettingsView(settings: settings, combinedRecordingExport: export).inspect()
+        let cancelling = try RecordingsSettingsView(settings: settings, combinedRecordingExport: export).inspect()
         XCTAssertNoThrow(try cancelling.find(text: "Cancelling..."))
         XCTAssertTrue(try cancelling.find(viewWithAccessibilityIdentifier: A11yID.exportCombinedRecordingButton).isDisabled())
         release.signal()
@@ -87,12 +87,12 @@ final class ExportCombinedRecordingSettingsTests: XCTestCase {
         let app = folder.appendingPathComponent("20260311_140000" + RecordingFileSuffix.app)
         try AudioMixer.saveWAV(samples: [0.1, 0.2], sampleRate: 16000, url: app)
         let export = CombinedRecordingExport()
-        let before = try OutputSettingsView(settings: settings, combinedRecordingExport: export).inspect()
+        let before = try RecordingsSettingsView(settings: settings, combinedRecordingExport: export).inspect()
         XCTAssertThrowsError(try before.find(viewWithAccessibilityIdentifier: A11yID.exportCombinedRecordingStatus))
 
         await export.run(panels: FakePanels(picked: [app], destination: nil), outputFolder: settings.effectiveOutputDir)?.value
 
-        let body = try OutputSettingsView(settings: settings, combinedRecordingExport: export).inspect()
+        let body = try RecordingsSettingsView(settings: settings, combinedRecordingExport: export).inspect()
         let status = try body.find(viewWithAccessibilityIdentifier: A11yID.exportCombinedRecordingStatus).find(ViewType.Text.self)
         XCTAssertEqual(try status.string(), CombinedRecordingExportPlan.Refusal.oneTrack(stem: "20260311_140000").message)
     }
@@ -100,7 +100,7 @@ final class ExportCombinedRecordingSettingsTests: XCTestCase {
     /// The row says that nothing is exported without a readable sidecar, the
     /// one refusal a user cannot work around by picking other files.
     func testTheRowSaysASidecarIsNeeded() throws {
-        let body = try OutputSettingsView(
+        let body = try RecordingsSettingsView(
             settings: AppSettings(defaults: makeIsolatedDefaults()), combinedRecordingExport: CombinedRecordingExport(),
         ).inspect()
         XCTAssertNoThrow(try body.find(ViewType.Text.self) { text in

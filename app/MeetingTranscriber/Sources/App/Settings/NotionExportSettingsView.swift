@@ -3,8 +3,8 @@ import Core
 import ProtocolGen
 import SwiftUI
 
-/// Notion database export configuration. Split out of `OutputSettingsView`
-/// so the connection, schema-check, and database-creation state has one home.
+/// Notion database export configuration: the connection, schema-check and
+/// database-creation state, in Settings → Integrations.
 struct NotionExportSettingsView: View {
     @Bindable var settings: AppSettings
 

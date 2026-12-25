@@ -2,7 +2,7 @@ import Core
 import SwiftUI
 
 /// The "Keep combined recording" row of Recording Storage.
-extension OutputSettingsView {
+extension RecordingsSettingsView {
     @ViewBuilder
     var keepCombinedRecordingRow: some View { // swiftlint:disable:this attributes
         SettingToggle(.keepCombinedRecording, isOn: $settings.keepCombinedRecording)

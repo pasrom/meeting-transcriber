@@ -819,7 +819,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     package static let defaultProtocolTemplateKey = "defaultProtocolTemplate"
 
     /// The app meeting-notes templates open in, by bundle identifier: the one
-    /// last chosen under Open With or Other… in Settings → Output. Absent until
+    /// last chosen under Open With or Other… in Settings → Meeting Notes. Absent until
     /// one is chosen, which means the Mac's default app for Markdown files
     /// (`TemplateEditor.resolve`).
     package var templateEditorBundleIdentifier: String? {
@@ -1029,7 +1029,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
 
     #if !APPSTORE
         /// API key for the Claude CLI protocol generator, entered by the user
-        /// in Settings → Output → AI Provider. Empty means use the CLI's own
+        /// in Settings → Meeting Notes → AI Provider. Empty means use the CLI's own
         /// `claude login` session; this is never populated automatically.
         package var claudeAPIKey: String {
             get { KeychainHelper.read(key: claudeAPIKeyAccount) ?? "" }

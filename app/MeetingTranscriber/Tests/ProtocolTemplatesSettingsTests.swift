@@ -4,7 +4,7 @@
 import ViewInspector
 import XCTest
 
-/// Settings → Output → Meeting Notes Templates: what deleting, the default picker
+/// Settings → Meeting Notes → Meeting Notes Templates: what deleting, the default picker
 /// and the folder do to the folder and the default setting, then one wiring test
 /// per control. The New Template window's behaviour is pinned in
 /// `ProtocolTemplatesNewTemplateTests`, opening a template in

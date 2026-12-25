@@ -1,4 +1,4 @@
-// How Settings → Output → Meeting Notes Templates reaches the Mac when it opens a
+// How Settings → Meeting Notes → Meeting Notes Templates reaches the Mac when it opens a
 // template: the apps macOS offers for Markdown files, an app by its bundle
 // identifier, opening a file in an app, Finder, and the app picker. The section
 // goes through `TemplateOpener` alone, so its tests inject a fake and never

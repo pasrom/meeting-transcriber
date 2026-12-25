@@ -22,7 +22,7 @@ extension SettingsCatalogSituation {
 
     /// Connection Settings with its Advanced rows open.
     static func advancedConnectionRows(_ settings: AppSettings) throws -> SettingsCatalogPane {
-        try SettingsCatalogPane(.output, OpenAIConnectionSection(
+        try SettingsCatalogPane(.meetingNotes, OpenAIConnectionSection(
             settings: settings,
             apiKeyDrafts: ProtocolAPIKeyDrafts(settings: settings),
             advanced: OpenAIAdvancedDisclosure(isOpen: true),
@@ -44,7 +44,7 @@ extension SettingsCatalogSituation {
             model.databaseSchemaStatus = client.schema
             model.availablePages = [NotionPageItem(id: StubNotionSettingsClient.parentID, title: "Team")]
             model.selectedParentPageID = parentPage
-            return try SettingsCatalogPane(.output, NotionExportSettingsView(settings: settings, model: model))
+            return try SettingsCatalogPane(.integrations, NotionExportSettingsView(settings: settings, model: model))
         }
         return try [
             pane(StubNotionSettingsClient.databaseID),
@@ -55,7 +55,7 @@ extension SettingsCatalogSituation {
 
     private static func templateRows(_ testCase: XCTestCase) throws -> SettingsCatalogPane {
         let fixture = try ProtocolTemplatesFixture(testCase, templates: ["Standup"])
-        return try SettingsCatalogPane(.output, ProtocolTemplatesSettingsView(model: fixture.makeModel()))
+        return try SettingsCatalogPane(.meetingNotes, ProtocolTemplatesSettingsView(model: fixture.makeModel()))
     }
 
     /// An available update, for a Homebrew install and for one from the DMG.

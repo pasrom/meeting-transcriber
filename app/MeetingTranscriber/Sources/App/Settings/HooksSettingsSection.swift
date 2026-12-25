@@ -3,7 +3,7 @@
     import Core
     import SwiftUI
 
-    /// Settings, Output, Hooks: the programs the app starts, what each is
+    /// Settings → Integrations → Hooks: the programs the app starts, what each is
     /// started for, and what failed.
     ///
     /// The app's only place where a hook is added, changed or switched on. File names

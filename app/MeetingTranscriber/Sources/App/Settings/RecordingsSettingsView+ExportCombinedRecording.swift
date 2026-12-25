@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The "Export Combined Recording" row of Recording Storage.
-extension OutputSettingsView {
+extension RecordingsSettingsView {
     @ViewBuilder
     var exportCombinedRecordingRow: some View { // swiftlint:disable:this attributes
         if let export = combinedRecordingExport {

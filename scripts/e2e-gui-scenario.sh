@@ -139,7 +139,7 @@ fi
 # ---- 3. a sheet: open, type, cancel ----------------------------------------
 
 step "New Template sheet: open, type, cancel"
-gd select-row --id settings-tab-output --window settings >/dev/null
+gd select-row --id settings-tab-meetingNotes --window settings >/dev/null
 # Counted only once the tab is on screen, or a race reads 0 rows and skips step 4.
 gd wait-element --id protocolTemplateNewButton --window settings --timeout 5 >/dev/null
 ROWS0="$(template_rows)"

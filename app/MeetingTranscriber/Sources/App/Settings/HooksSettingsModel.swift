@@ -4,7 +4,7 @@
     import Core
     import Observation
 
-    /// What the Hooks section in Settings, Output shows and does: picking a
+    /// What the Hooks section in Settings → Integrations shows and does: picking a
     /// program, asking before it is added, and what became of its runs.
     ///
     /// A reference type so a test holds the object the buttons write to (see

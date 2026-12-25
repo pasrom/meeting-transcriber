@@ -4,7 +4,7 @@
 import ViewInspector
 import XCTest
 
-/// Wiring of the saved-connection controls in Settings → Output → AI Provider; the
+/// Wiring of the saved-connection controls in Settings → Meeting Notes → AI Provider; the
 /// switching logic itself is pinned in `AppSettingsOpenAIConnectionsTests`.
 @MainActor
 final class OpenAIConnectionSettingsTests: XCTestCase {
@@ -42,7 +42,7 @@ final class OpenAIConnectionSettingsTests: XCTestCase {
         settings.addOpenAIConnection()
         settings.openAIAPIKey = "sk-local"
         let drafts = ProtocolAPIKeyDrafts(settings: settings)
-        let view = OutputSettingsView(settings: settings, apiKeyDrafts: drafts)
+        let view = MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts)
 
         try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.openAIConnectionPicker)
@@ -59,7 +59,7 @@ final class OpenAIConnectionSettingsTests: XCTestCase {
         let local = settings.activeOpenAIConnectionID
         let drafts = ProtocolAPIKeyDrafts(settings: settings)
         drafts.openAI = "sk-typed-not-committed"
-        let view = OutputSettingsView(settings: settings, apiKeyDrafts: drafts)
+        let view = MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts)
 
         try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.openAIConnectionPicker)
@@ -220,7 +220,7 @@ final class OpenAIConnectionSettingsTests: XCTestCase {
     }
 
     func testDeleteButtonIsDisabledForTheLastConnection() throws {
-        let button = try OutputSettingsView(settings: settings).inspect()
+        let button = try MeetingNotesSettingsView(settings: settings).inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.openAIConnectionDeleteButton)
             .find(ViewType.Button.self)
 

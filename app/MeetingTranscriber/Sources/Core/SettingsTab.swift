@@ -3,7 +3,7 @@ import Foundation
 /// A pane of the Settings window, in sidebar order. The raw value is part of
 /// the row's accessibility identifier (`A11yID.settingsTab`).
 package enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, meetings, audio, transcription, captions, speakers, output, advanced, about
+    case general, meetings, audio, transcription, captions, speakers, recordings, meetingNotes, integrations, advanced, about
 
     package var id: String {
         rawValue
@@ -17,7 +17,9 @@ package enum SettingsTab: String, CaseIterable, Identifiable {
         case .transcription: "Transcription"
         case .captions: "Captions"
         case .speakers: "Speakers"
-        case .output: "Output"
+        case .recordings: "Recordings"
+        case .meetingNotes: "Meeting Notes"
+        case .integrations: "Integrations"
         case .advanced: "Advanced"
         case .about: "About"
         }
@@ -31,13 +33,15 @@ package enum SettingsTab: String, CaseIterable, Identifiable {
         case .transcription: "waveform"
         case .captions: "captions.bubble"
         case .speakers: "person.2"
-        case .output: "doc.text"
+        case .recordings: "recordingtape"
+        case .meetingNotes: "doc.text"
+        case .integrations: "puzzlepiece.extension"
         case .advanced: "wrench.and.screwdriver"
         case .about: "info.circle"
         }
     }
 
-    /// How a text tells the user where to go: "Settings → Output".
+    /// How a text tells the user where to go: "Settings → Recordings".
     package var location: String {
         "Settings → \(label)"
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Pure derivations used by `OutputSettingsView`. Extracted so the wrapping
+/// Pure derivations used by the panes of what the app writes. Extracted so the wrapping
 /// logic can be unit-tested without instantiating a SwiftUI host.
 package enum OutputSettingsLogic {
     /// Abbreviate `url` for display by replacing the home-directory prefix

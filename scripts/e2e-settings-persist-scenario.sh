@@ -72,9 +72,9 @@ audio;silentChannelIndicatorToggle;switch;$S.recording.perChannelIndicatorEnable
 transcription;whisperKitLanguagePicker;popup;$S.transcription.whisperLanguage;en;English
 speakers;micNameField;text;$S.recording.micName;Speaker B;Speaker B
 speakers;staleNamingTimeoutPicker;popup;;7 days;7 days
-output;notesLanguagePicker;popup;$S.protocolGeneration.language;English;English
-output;includeFullTranscriptToggle;switch;$S.output.includeFullTranscriptInProtocol;false;0
-output;useAITitleForFilenamesToggle;switch;$S.output.useAITitleForFilenames;true;1
+meetingNotes;notesLanguagePicker;popup;$S.protocolGeneration.language;English;English
+meetingNotes;includeFullTranscriptToggle;switch;$S.output.includeFullTranscriptInProtocol;false;0
+meetingNotes;useAITitleForFilenamesToggle;switch;$S.output.useAITitleForFilenames;true;1
 advanced;verboseDiagnosticsToggle;switch;$S.diagnostics.verboseDiagnostics;true;1"
 UNCHANGED="$S.output.saveRawTranscriptSeparately"
 
@@ -92,7 +92,7 @@ open_tab() {
 # changed_from BEFORE WANT PATH: /state at PATH reads WANT and WANT is not BEFORE.
 changed_from() { [ "$2" != "$1" ] && [ "$(jstate "$3")" = "$2" ]; }
 # Opens a picker's menu and waits for ITEM in it. A press that lands while the
-# tab is still being laid out can open nothing (seen once on the Output tab),
+# tab is still being laid out can open nothing (seen once on the pane of the notes settings),
 # so the press is repeated, up to three times, until the item is there.
 open_menu_for() {
     local item="$1" try

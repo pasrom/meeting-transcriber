@@ -43,7 +43,7 @@ final class NotesFrontmatterSettingTests: XCTestCase {
     }
 
     func testAddFrontmatterToNotesToggleWritesBackToSettings() throws {
-        let toggle = try OutputSettingsView(settings: settings).inspect()
+        let toggle = try MeetingNotesSettingsView(settings: settings).inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.addFrontmatterToNotesToggle)
             .find(ViewType.Toggle.self)
         try toggle.tap()

@@ -1,4 +1,4 @@
-// Settings → Output → Meeting Notes Templates: the default template, one row per
+// Settings → Meeting Notes → Meeting Notes Templates: the default template, one row per
 // template file with the split button Edit and Delete, New Template… and Open
 // Templates Folder. Templates open in the app the user chose last
 // (`TemplateEditor`); the New Template window is `NewProtocolTemplateSheet`.
@@ -332,7 +332,7 @@ final class ProtocolTemplatesModel {
 /// Holds the section's model for a view that keeps it as a `StateObject`:
 /// that takes its value as an autoclosure and builds it once, when SwiftUI
 /// installs the view, so the folder listing in the model's init does not run
-/// in every init of the Output tab, as `State(initialValue:)` made it. The
+/// in every init of the Meeting Notes tab, as `State(initialValue:)` made it. The
 /// model itself is `@Observable` and drives the section, so this publishes
 /// nothing.
 @MainActor

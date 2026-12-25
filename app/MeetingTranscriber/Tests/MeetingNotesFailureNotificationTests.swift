@@ -30,7 +30,7 @@ final class MeetingNotesFailureNotificationTests: XCTestCase {
 
     func testTheToggleWritesBackToSettings() throws {
         let settings = freshSettings()
-        let toggle = try OutputSettingsView(settings: settings).inspect()
+        let toggle = try MeetingNotesSettingsView(settings: settings).inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.notifyOnMeetingNotesFailureToggle)
         try toggle.find(ViewType.Toggle.self).tap()
         XCTAssertFalse(settings.notifyOnMeetingNotesFailure)

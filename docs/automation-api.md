@@ -23,7 +23,7 @@ The inspection-only `/state` response's `lastJob` also exposes the optional
   Store variant (`#if !APPSTORE`), because the sandbox forbids the
   `network.server` entitlement the listener needs.
 - **Off by default.** Enable it one of two ways:
-  - **Settings → Advanced → "Local Automation API"** (persistent toggle, backed
+  - **Settings → Integrations → "Local Automation API"** (persistent toggle, backed
     by the `debugRPCEnabled` user default).
   - **`MEETINGTRANSCRIBER_DEBUG_RPC=1`** environment variable, which force-starts
     the server at launch (used by `./scripts/run_app.sh` and the E2E drivers).
@@ -460,7 +460,7 @@ The same holds for a notes-only job (a retry, or one from
 `POST /v1/jobs/notes/generate`) that ended `done` without notes for one of two
 reasons, each named by a warning on the job: the meeting notes provider was
 switched to None while the job waited ("Choose a meeting notes provider in
-Settings → Output to make the meeting notes"), or the transcript could not be
+Settings → Meeting Notes to make the meeting notes"), or the transcript could not be
 read when the job ran ("The saved transcript could not be read, so no meeting
 notes were made"). Both stay in the queue and can be retried through this
 route. The retry is refused with `409` while no provider is chosen or the
@@ -474,7 +474,7 @@ Responses:
 - `200 OK` with the job's [JobStatusDTO](#jobstatusdto) (`state: waiting`).
 - `409 Conflict` if the job exists but has no failed notes to retry, or the
   retry was refused. A refusal adds a warning to the job: the meeting notes
-  provider is None (Settings → Output), notes already exist next to the
+  provider is None (Settings → Meeting Notes), notes already exist next to the
   transcript (they are never overwritten, and the job stops offering the
   retry), or the transcript is gone (the job keeps offering it).
 - `404 Not Found` if the id is unknown.
@@ -538,7 +538,7 @@ Responses:
   transcript gained notes leaves the queue like any finished job.
   The request posts no user notification; the response is the answer.
 - `400 Bad Request` if `paths` is missing/empty or the body is undecodable.
-- `409 Conflict` if the meeting notes provider is None (Settings → Output):
+- `409 Conflict` if the meeting notes provider is None (Settings → Meeting Notes):
   nothing is queued.
 
 ```bash

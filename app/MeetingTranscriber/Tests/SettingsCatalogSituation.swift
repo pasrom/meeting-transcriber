@@ -151,7 +151,7 @@ struct SettingsCatalogSituation {
         }
         // As after switching the export off in an open window: still connected.
         off.notion.isNotionConnected = true
-        off.alsoDrawn = try [SettingsCatalogPane(.output, NotionExportSettingsView(settings: off.settings, model: off.notion))]
+        off.alsoDrawn = try [SettingsCatalogPane(.integrations, NotionExportSettingsView(settings: off.settings, model: off.notion))]
         let cohere = try Self("Cohere", testCase) { settings in
             settings.transcriptionEngine = .cohere
             settings.protocolProvider = .none

@@ -16,6 +16,9 @@ package enum SettingID: CaseIterable {
     case launchAtLogin
     case autoWatch
     case recordOnly
+    case outputFolder
+
+    // Meetings
     case watchTeams
     case watchZoom
     case watchWebex
@@ -93,16 +96,7 @@ package enum SettingID: CaseIterable {
     case recognitionStats
     case processingStats
 
-    // Output
-    case outputFolder
-    case notionExport
-    case notionAPIToken
-    case notionDatabase
-    case notionSkipLocalMarkdown
-    case notionSpeakerTags
-    #if !APPSTORE
-        case hooks
-    #endif
+    // Recordings
     case compressKeptRecordings
     case compressExistingRecordings
     case keepCombinedRecording
@@ -111,6 +105,8 @@ package enum SettingID: CaseIterable {
     case recordingRetentionDays
     case recordingStorageLimit
     case recordingStorageLimitSize
+
+    // Meeting Notes
     case notesLanguage
     case includeFullTranscript
     case saveRawTranscript
@@ -134,6 +130,17 @@ package enum SettingID: CaseIterable {
     case openAITemperature
     case openAITopP
 
+    // Integrations
+    case notionExport
+    case notionAPIToken
+    case notionDatabase
+    case notionSkipLocalMarkdown
+    case notionSpeakerTags
+    #if !APPSTORE
+        case hooks
+        case automationAPI
+    #endif
+
     // Advanced
     case screenRecordingPermission
     case microphonePermission
@@ -144,7 +151,6 @@ package enum SettingID: CaseIterable {
     case exportDiagnostics
     #if !APPSTORE
         case diagnosticLogsFolder
-        case automationAPI
     #endif
 
     // About
