@@ -182,33 +182,20 @@ extension AppAudioCapture {
         isRunning = false
     }
 
-    func installOutputDeviceChangeListener() {
-        guard listensForOutputDeviceChanges, !outputListenerInstalled else { return }
-        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            self?.handleOutputDeviceChanged()
-        }
-        let status = AudioObjectAddPropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject),
-            &defaultOutputAddress,
-            DispatchQueue.main,
-            listener,
-        )
-        if status == noErr {
-            outputDeviceChangeListener = listener
-            outputListenerInstalled = true
+    /// `register` is a test seam; production registers with CoreAudio.
+    func installOutputDeviceChangeListener(
+        register: (@escaping @Sendable () -> Void) -> (@Sendable () -> Void)? = { listener in
+            DefaultInputListenerRegistrar.register(listener, for: kAudioHardwarePropertyDefaultOutputDevice)
+        },
+    ) {
+        guard listensForOutputDeviceChanges, removeOutputDeviceChangeListener == nil else { return }
+        let changed: @Sendable () -> Void = { [weak self] in self?.handleOutputDeviceChanged() }
+        // Not a block listener: removed from Swift, one stays registered.
+        removeOutputDeviceChangeListener = register(changed)
+        if removeOutputDeviceChangeListener != nil {
             logger.info("App audio: listening for default output device changes")
+        } else {
+            logger.warning("App audio: not listening for default output device changes")
         }
-    }
-
-    func removeOutputDeviceChangeListener() {
-        guard outputListenerInstalled, let listener = outputDeviceChangeListener else { return }
-        AudioObjectRemovePropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject),
-            &defaultOutputAddress,
-            DispatchQueue.main,
-            listener,
-        )
-        outputDeviceChangeListener = nil
-        outputListenerInstalled = false
     }
 }
