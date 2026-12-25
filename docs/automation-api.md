@@ -700,7 +700,7 @@ curl -sS "$BASE/v1/mic-mute" -H "Authorization: Bearer $TOKEN"
 ```
 
 Returns `200` with `{"canMute":true,"muted":false}` for an unmuted track.
-With **Start recordings with mic muted** on, an app recording starts with
+With **Start recordings with the microphone muted** on, an app recording starts with
 `muted:true`. A recording that ends muted can also pass its mute to the next
 recording of the same app at a call split or the recording length limit.
 Browser meetings ask for consent again and do not carry the mute over.

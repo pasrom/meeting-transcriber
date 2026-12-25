@@ -141,12 +141,12 @@ final class SettingsViewTests: XCTestCase {
 
     func testPollIntervalFieldExists() throws {
         let body = try makeMeetings().inspect()
-        XCTAssertNoThrow(try body.find(text: "Poll Interval"))
+        XCTAssertNoThrow(try body.find(text: "Check for meetings every"))
     }
 
     func testGracePeriodFieldExists() throws {
         let body = try makeMeetings().inspect()
-        XCTAssertNoThrow(try body.find(text: "Grace Period"))
+        XCTAssertNoThrow(try body.find(text: "Wait before ending a recording"))
     }
 
     func testUpdatesSectionNoLongerInGeneral() throws {
@@ -196,7 +196,7 @@ final class SettingsViewTests: XCTestCase {
         let settings = makeSettings()
         settings.transcriptionEngine = .whisperKit
         let body = try makeTranscription(settings: settings).inspect()
-        XCTAssertNoThrow(try body.find(text: "Language"))
+        XCTAssertNoThrow(try body.find(text: "Spoken language"))
     }
 
     func testWhisperKitModelPickerShownForWhisperKit() throws {
@@ -204,7 +204,7 @@ final class SettingsViewTests: XCTestCase {
         settings.transcriptionEngine = .whisperKit
         let body = try makeTranscription(settings: settings).inspect()
         XCTAssertNoThrow(try body.find(text: "Model"))
-        XCTAssertNoThrow(try body.find(text: "Language"))
+        XCTAssertNoThrow(try body.find(text: "Spoken language"))
     }
 
     func testParakeetHidesLanguagePicker() throws {
@@ -240,7 +240,7 @@ final class SettingsViewTests: XCTestCase {
         settings.customVocabularyEnabled = true
         let body = try makeTranscription(settings: settings).inspect()
         XCTAssertNoThrow(try body.find(text: "Custom vocabulary file"))
-        XCTAssertNoThrow(try body.find(text: "Language"))
+        XCTAssertNoThrow(try body.find(text: "Spoken language"))
         XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.whisperKitModelPicker))
     }
 
@@ -248,7 +248,7 @@ final class SettingsViewTests: XCTestCase {
 
     func testDiarizeToggleExists() throws {
         let body = try makeSpeakers().inspect()
-        XCTAssertNoThrow(try body.find(text: "Speaker diarization"))
+        XCTAssertNoThrow(try body.find(text: "Tell speakers apart"))
     }
 
     func testDiarizeEnabledShowsSpeakerBounds() throws {
@@ -433,7 +433,7 @@ final class SettingsViewTests: XCTestCase {
 
     func testOutputFolderSectionExists() throws {
         let body = try makeGeneral().inspect()
-        XCTAssertNoThrow(try body.find(text: "Output Folder"))
+        XCTAssertNoThrow(try body.find(text: "Save files to"))
     }
 
     func testResetButtonDisabledWhenNoCustomDir() throws {

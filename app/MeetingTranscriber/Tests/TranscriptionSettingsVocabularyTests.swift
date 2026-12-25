@@ -56,7 +56,7 @@ final class TranscriptionSettingsVocabularyTests: XCTestCase {
         XCTAssertThrowsError(try view.find(viewWithAccessibilityIdentifier: A11yID.terminologyRulesEditor))
         let preview = try view.find(viewWithAccessibilityIdentifier: A11yID.terminologyRulesFilePreview)
         XCTAssertEqual(try preview.find(ViewType.Text.self).string(), "Aster => Astor\n")
-        XCTAssertNoThrow(try view.find(text: "1 active terminology rule."))
+        XCTAssertNoThrow(try view.find(text: "1 active spelling rule."))
     }
 
     func testTerminologyRulesFilePathFieldWritesBackThroughTheBookmarkSafeSetter() throws {

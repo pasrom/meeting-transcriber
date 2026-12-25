@@ -73,6 +73,59 @@ final class SettingsCatalogTests: XCTestCase {
         }
     }
 
+    /// Headings and buttons in title case, every other setting in sentence case.
+    func testNamesAreCapitalizedOneWay() async throws {
+        let properNouns: Set = [
+            "Phone", "Teams", "Meeting", "Hugging", "Face", "FLAC", "VAD", "AI", "YAML", "Notion", "API", "CLI", "Markdown", "Top", "P", "Fa", "Fb",
+            // The answer in the notification, as it stands there.
+            "Never",
+            // Named after the pane of System Settings, and the name of a feature.
+            "Recording", "Automation",
+        ]
+        let buttons = try await Set(SettingsCatalogSituation.all(self).flatMap { situation in
+            try situation.panes.flatMap { pane in
+                pane.root.findAll(ViewType.Button.self).flatMap { $0.findAll(ViewType.Text.self) }.compactMap { try? $0.string() }
+            }
+        })
+        for setting in SettingID.allCases where !buttons.contains(setting.name) {
+            let capitalized = Self.words(setting.name).dropFirst().filter { $0.first?.isUppercase == true }
+            XCTAssertEqual(Set(capitalized).subtracting(properNouns), [], setting.name)
+        }
+        for title in SettingsSection.allCases.map(\.title) + SettingID.allCases.map(\.name).filter(buttons.contains) {
+            let small = Self.words(title).filter { $0.first?.isLowercase == true }
+            XCTAssertEqual(Set(small).subtracting(["to", "for", "and", "or", "of", "a", "the", "in"]), [], title)
+        }
+    }
+
+    /// Issues, posts and habits name a setting as it was called before.
+    func testRenamedSettingsAreFoundByTheirOldNames() {
+        let oldNames: [SettingID: String] = [
+            .watchBrowserMeetings: "Browser Web Meetings", .pollInterval: "Poll Interval", .gracePeriod: "Grace Period",
+            .startRecordingsMicMuted: "Mic Muted", .micMuteHotkey: "Mute Mic Shortcut",
+            .silentChannelIndicator: "Detect Silent Capture Channel", .silentTrackWatchdog: "Rebuild a Silent App-Audio Capture",
+            .terminologyRules: "Canonical terminology", .micName: "Mic Speaker Name", .recognitionStats: "Window", .processingStats: "Window",
+            .diarization: "Speaker Diarization", .diarizer: "Diarizer",
+            .recordingRetentionDays: "Keep recordings for", .outputFolder: "Output Folder",
+        ]
+        for (setting, old) in oldNames {
+            XCTAssertTrue(setting.searchWords.contains { $0.localizedCaseInsensitiveCompare(old) == .orderedSame }, old)
+            XCTAssertFalse(setting.name.localizedCaseInsensitiveContains(old), old)
+        }
+    }
+
+    /// A text built from a String shows Markdown as it is written.
+    func testNoPaneShowsBackticks() async throws {
+        for situation in try await SettingsCatalogSituation.all(self) {
+            for text in try situation.panes.flatMap(\.texts.values).joined() {
+                XCTAssertFalse(text.contains("`"), "\(situation.name): \(text)")
+            }
+        }
+    }
+
+    private static func words(_ text: String) -> [String] {
+        text.matches(of: /[\w-]+/).map { String($0.output) }
+    }
+
     func testEveryPaneDrawsTheSectionsOfItsTab() async throws {
         var drawn: Set<SettingsSection> = []
         for situation in try await SettingsCatalogSituation.all(self) {

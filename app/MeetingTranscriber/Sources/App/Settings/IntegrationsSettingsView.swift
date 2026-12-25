@@ -37,12 +37,9 @@ struct IntegrationsSettingsView: View {
             Section(.automation) {
                 SettingToggle(.automationAPI, isOn: $settings.debugRPCEnabled)
                 Text(
-                    "Exposes the local automation API + pipeline state on"
-                        + " 127.0.0.1:9876 (POST /v1/transcribe, /v1/jobs, and"
-                        + " /v1/watch to start/stop watching from a hotkey or"
-                        + " Stream Deck; also `mt-cli`). Localhost-only,"
-                        + " bearer-token auth. Off by default; enable for"
-                        + " headless automation or shell-driven inspection.",
+                    "Lets a hotkey, a Stream Deck or a script on this Mac start and stop recordings, transcribe files "
+                        + "and read the results. Off by default. Any program on this Mac that has the access token can use it, "
+                        + "also to see what the app is doing and to operate its Settings window.",
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)

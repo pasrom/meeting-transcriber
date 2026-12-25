@@ -498,7 +498,7 @@ OUTPUT_FOLDER_HINT="Clear the custom Output Folder in the dev app's Settings, th
 # launch, and the app then writes the file's path back into those
 # preferences, which are the host's. Refuse rather than rely on the pin alone.
 [ -z "$(read_dev_default_effective "$DEV_BUNDLE_ID" "$(dev_container_plist)" terminologyRulesFileBookmark)" ] \
-    || fail "the dev app's preferences carry a terminology rules file, which the lane's app could select again and write back into them. Clear the terminology rules file in the dev app's Settings, then run the lane again"
+    || fail "the dev app's preferences carry a terminology rules file, which the lane's app could select again and write back into them. Clear the spelling rules file (Settings → Transcription → Vocabulary) in the dev app, then run the lane again"
 # Nothing is downloaded: Parakeet's model must already be in the host's cache,
 # which the home links in. A missing one would be fetched into the host's
 # real cache through that link.

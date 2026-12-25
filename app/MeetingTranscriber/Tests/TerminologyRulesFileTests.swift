@@ -39,7 +39,7 @@ final class TerminologyRulesFileTests: XCTestCase {
 
         XCTAssertFalse(settings.usesTerminologyRulesFile)
         XCTAssertEqual(settings.terminologyNormalizerForJob().normalize("Astor"), "Aster")
-        XCTAssertEqual(settings.terminologyRulesValidation.message, "1 active terminology rule.")
+        XCTAssertEqual(settings.terminologyRulesValidation.message, "1 active spelling rule.")
     }
 
     // MARK: - Selection and bookmark
@@ -158,7 +158,7 @@ final class TerminologyRulesFileTests: XCTestCase {
         XCTAssertEqual(settings.terminologyRulesFileContents, contents)
         XCTAssertEqual(
             settings.terminologyRulesValidation.message,
-            "1 active terminology rule. 1 invalid line was ignored.",
+            "1 active spelling rule. 1 invalid line was ignored.",
         )
     }
 
@@ -172,7 +172,7 @@ final class TerminologyRulesFileTests: XCTestCase {
 
         XCTAssertEqual(firstJob.normalize("Astor northstar"), "Aster northstar", "a running job keeps its rules")
         XCTAssertEqual(secondJob.normalize("Astor northstar"), "Aster Northstar")
-        XCTAssertEqual(settings.terminologyRulesValidation.message, "2 active terminology rules.")
+        XCTAssertEqual(settings.terminologyRulesValidation.message, "2 active spelling rules.")
     }
 
     /// Same size, same inode, same modification time: a cache keyed by the
@@ -205,7 +205,7 @@ final class TerminologyRulesFileTests: XCTestCase {
         settings.refreshTerminologyRulesValidation()
 
         XCTAssertEqual(settings.terminologyRulesFileContents, edited)
-        XCTAssertEqual(settings.terminologyRulesValidation.message, "2 active terminology rules.")
+        XCTAssertEqual(settings.terminologyRulesValidation.message, "2 active spelling rules.")
     }
 
     // MARK: - A file that cannot be used applies no rules
@@ -249,7 +249,7 @@ final class TerminologyRulesFileTests: XCTestCase {
         try settings.setTerminologyRulesFile(makeRulesFile(contents: oversized))
 
         XCTAssertTrue(settings.terminologyNormalizerForJob().isEmpty)
-        XCTAssertEqual(settings.terminologyRulesValidation.message, "Terminology rules are too large to apply.")
+        XCTAssertEqual(settings.terminologyRulesValidation.message, "Spelling rules are too large to apply.")
         XCTAssertEqual(settings.terminologyRulesFileContents, "")
     }
 
@@ -276,7 +276,7 @@ final class TerminologyRulesFileTests: XCTestCase {
         settings.setTerminologyRulesFilePath(link.path)
 
         XCTAssertTrue(settings.terminologyNormalizerForJob().isEmpty)
-        XCTAssertEqual(settings.terminologyRulesValidation.message, "Terminology rules are too large to apply.")
+        XCTAssertEqual(settings.terminologyRulesValidation.message, "Spelling rules are too large to apply.")
         XCTAssertEqual(settings.terminologyRulesFileContents, "")
     }
 
@@ -316,7 +316,7 @@ final class TerminologyRulesFileTests: XCTestCase {
 
         XCTAssertEqual(
             settings.terminologyRulesValidation.message,
-            "200 active terminology rules. 1 invalid line was ignored.",
+            "200 active spelling rules. 1 invalid line was ignored.",
         )
     }
 
@@ -329,7 +329,7 @@ final class TerminologyRulesFileTests: XCTestCase {
         try "Aster => Astor\n".write(to: file, atomically: true, encoding: .utf8)
 
         XCTAssertEqual(settings.terminologyNormalizerForJob().normalize("Astor"), "Aster")
-        XCTAssertEqual(settings.terminologyRulesValidation.message, "1 active terminology rule.")
+        XCTAssertEqual(settings.terminologyRulesValidation.message, "1 active spelling rule.")
     }
 
     private func makeRulesFile(contents: String) throws -> URL {

@@ -14,8 +14,8 @@
 # The changes, each from its default (AppSettings init) to another value:
 #   Meetings       Microsoft Teams switch        /state detection.watchTeams
 #   Audio          Microphone picker             recording.micDeviceUID (BlackHole 2ch)
-#                  Detect Silent Capture Channel recording.perChannelIndicatorEnabled
-#   Transcription  Language picker (WhisperKit)  transcription.whisperLanguage
+#                  Red menu bar icon switch      recording.perChannelIndicatorEnabled
+#   Transcription  Spoken language (WhisperKit)  transcription.whisperLanguage
 #   Speakers       Your name text field          recording.micName
 #                  Keep unnamed meetings for     no /state field: the picker's value
 #   Meeting Notes  Notes language picker         protocolGeneration.language

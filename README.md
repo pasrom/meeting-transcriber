@@ -248,7 +248,7 @@ When one capture channel goes silent while the other is still carrying audio for
 - **Top half red** — mic channel is dead (the meeting is audible but your voice isn't being captured — wrong input device, mic muted at system level)
 - **Both halves red** — both channels are silent while in recording state
 
-The tint follows the levels, and **Settings → Audio → Silent Capture → Detect Silent Capture Channel** is what turns it on or off (default: on). Dual dBFS thresholds with hysteresis keep transient dips between syllables from resetting the debounce timer.
+The tint follows the levels, and **Settings → Audio → Silent Tracks → Turn the menu bar icon red when a track goes silent** is what turns it on or off (default: on). Dual dBFS thresholds with hysteresis keep transient dips between syllables from resetting the debounce timer.
 
 Notifications do not follow the tint. A single channel is reported only once it stops delivering, either no buffers at all or buffers carrying nothing but digital zeroes, measured from what the capture layer records per buffer rather than from a level: a microphone whose owner is listening rather than talking is quiet, not broken, and is not reported. The separate "Recording Appears Silent" warning, for the case where *both* channels are quiet, is still decided from levels and can therefore still fire on a call in which nobody is speaking. How long the condition must last first is the **Warn after** slider (30–300 s, default 90 s), which applies whether or not the tint is switched on.
 
@@ -276,7 +276,7 @@ The panes are grouped: Capture (Meetings, Audio), Transcript (Transcription, Cap
 |---|---|
 | **General** | Startup (launch at login, start watching on open), record-only mode, output folder, permissions status |
 | **Meetings** | Apps to watch (Teams/Zoom/Webex/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord; Discord's app audio not yet verified in a live recording), meetings in browsers, apps never to record, detection timing |
-| **Audio** | Microphone device, per-channel silence indicator, echo removal from the transcript or the microphone audio (off by default), start recordings muted, mute mic shortcut |
+| **Audio** | Microphone device, per-channel silence indicator, echo removal from the transcript or the microphone audio (off by default), start recordings muted, microphone mute shortcut |
 | **Transcription** | ASR engine (WhisperKit / Parakeet / Cohere) and per-engine options (model incl. a custom WhisperKit model, language, custom vocabulary), terminology normalization rules, voice activity detection (VAD), when models leave memory |
 | **Captions** | When live captions show (off, during recordings, or always, which also captions a chosen app while nothing records), what "Always" listens to, the caption overlay and its size, saving captions to a file |
 | **Speakers** | Diarization, whether the naming window opens by itself, how long unnamed meetings wait before they get the automatic names, your name, known voices |

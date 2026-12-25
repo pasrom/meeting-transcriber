@@ -15,7 +15,7 @@ package enum TerminologyRulesStatus: Equatable {
     package var message: String {
         switch self {
         case let .rules(diagnostics): diagnostics.message
-        case .fileUnavailable: "Terminology rules file cannot be read. No rules are applied."
+        case .fileUnavailable: "Spelling rules file cannot be read. No rules are applied."
         }
     }
 }

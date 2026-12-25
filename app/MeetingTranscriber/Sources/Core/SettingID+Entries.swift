@@ -40,17 +40,17 @@ package extension SettingID {
                 parts: [A11yID.consentDeniedAppRemove(0)],
             )
 
-        case .pollInterval: .init(A11yID.pollIntervalField, "Poll Interval", .detection, parts: [A11yID.pollIntervalStepper])
+        case .pollInterval: .init(A11yID.pollIntervalField, "Check for meetings every", .detection, parts: [A11yID.pollIntervalStepper])
 
-        case .gracePeriod: .init(A11yID.gracePeriodField, "Grace Period", .detection, parts: [A11yID.gracePeriodStepper])
+        case .gracePeriod: .init(A11yID.gracePeriodField, "Wait before ending a recording", .detection, parts: [A11yID.gracePeriodStepper])
 
         case .noMicrophone: .init(A11yID.noMicToggle, "No microphone (app audio only)", .microphone)
 
         case .microphone: .init(A11yID.microphonePicker, "Microphone", .microphone)
 
-        case .startRecordingsMicMuted: .init(A11yID.startRecordingsMicMutedToggle, "Start recordings with mic muted", .microphone)
+        case .startRecordingsMicMuted: .init(A11yID.startRecordingsMicMutedToggle, "Start recordings with the microphone muted", .microphone)
 
-        case .micMuteHotkey: .init(A11yID.micMuteHotkeyButton, "Mute mic shortcut", .microphone, parts: [A11yID.micMuteHotkeyClearButton])
+        case .micMuteHotkey: .init(A11yID.micMuteHotkeyButton, "Microphone mute shortcut", .microphone, parts: [A11yID.micMuteHotkeyClearButton])
 
         case .boostQuietBuiltInMic:
             .init(A11yID.boostQuietBuiltInMicToggle, "Boost the built-in microphone when another app uses voice processing", .microphone)
@@ -61,9 +61,9 @@ package extension SettingID {
 
         case .echoRemoval: .init(A11yID.echoRemovalPicker, "Remove echoed remote speech from", .echo)
 
-        case .silentChannelIndicator: .init(A11yID.silentChannelIndicatorToggle, "Detect Silent Capture Channel", .silentCapture)
+        case .silentChannelIndicator: .init(A11yID.silentChannelIndicatorToggle, "Turn the menu bar icon red when a track goes silent", .silentCapture)
 
-        case .silentTrackWatchdog: .init(A11yID.silentTrackWatchdogToggle, "Rebuild a Silent App-Audio Capture", .silentCapture)
+        case .silentTrackWatchdog: .init(A11yID.silentTrackWatchdogToggle, "Restart app audio capture when it goes silent", .silentCapture)
 
         case .silenceWarningDelay: .init(A11yID.silenceWarningDelaySlider, "Warn after", .silentCapture)
 
@@ -90,15 +90,15 @@ package extension SettingID {
                 parts: [A11yID.whisperKitCustomModelFolderChooseButton, A11yID.whisperKitCustomModelFolderClearButton],
             )
 
-        case .whisperKitLanguage: .init(A11yID.whisperKitLanguagePicker, "Language", .transcription, needs: [.engine(.whisperKit)])
+        case .whisperKitLanguage: .init(A11yID.whisperKitLanguagePicker, "Spoken language", .transcription, needs: [.engine(.whisperKit)])
 
         case .parakeetModel: .init(A11yID.parakeetModelPicker, "Model", .transcription, needs: [.engine(.parakeet)])
 
-        case .parakeetLanguage: .init(A11yID.parakeetLanguagePicker, "Language", .transcription, needs: [.engine(.parakeet)])
+        case .parakeetLanguage: .init(A11yID.parakeetLanguagePicker, "Spoken language", .transcription, needs: [.engine(.parakeet)])
 
         case .cohereModel: .init(A11yID.cohereModelPicker, "Model", .transcription, needs: [.engine(.cohere)])
 
-        case .cohereLanguage: .init(A11yID.cohereLanguagePicker, "Language", .transcription, needs: [.engine(.cohere)])
+        case .cohereLanguage: .init(A11yID.cohereLanguagePicker, "Spoken language", .transcription, needs: [.engine(.cohere)])
 
         case .unloadModelsWhenIdle: .init(A11yID.unloadModelsWhenIdleToggle, "Unload models when idle", .modelStorage)
 
@@ -113,7 +113,7 @@ package extension SettingID {
 
         case .terminologyRules:
             .init(
-                A11yID.terminologyRulesFilePathField, "Canonical terminology", .vocabulary,
+                A11yID.terminologyRulesFilePathField, "Preferred spellings", .vocabulary,
                 parts: [A11yID.terminologyRulesFileChooseButton, A11yID.terminologyRulesEditor],
             )
 
@@ -148,9 +148,9 @@ package extension SettingID {
 
         case .captionsFolder: .init(A11yID.liveTranscriptFolderButton, "Open Captions Folder", .saveCaptions)
 
-        case .diarization: .init(A11yID.diarizationToggle, "Speaker diarization", .diarization)
+        case .diarization: .init(A11yID.diarizationToggle, "Tell speakers apart", .diarization)
 
-        case .diarizer: .init(A11yID.diarizerModePicker, "Diarizer", .diarization, needs: [.diarization])
+        case .diarizer: .init(A11yID.diarizerModePicker, "Method", .diarization, needs: [.diarization])
 
         case .minSpeakers: .init(A11yID.minSpeakersPicker, "Minimum speakers", .diarization, needs: [.diarization, .diarizer(.offline)])
 
@@ -189,17 +189,17 @@ package extension SettingID {
 
         case .recognitionStats:
             .init(
-                A11yID.recognitionStatsWindowPicker, "Window", .recognitionStats,
+                A11yID.recognitionStatsWindowPicker, "Period", .recognitionStats,
                 parts: [A11yID.recognitionStatsLogFolderButton, A11yID.recognitionStatsReloadButton],
             )
 
         case .processingStats:
             .init(
-                A11yID.processingStatsWindowPicker, "Window", .processingStats,
+                A11yID.processingStatsWindowPicker, "Period", .processingStats,
                 parts: [A11yID.processingStatsLogFolderButton, A11yID.processingStatsReloadButton],
             )
 
-        case .outputFolder: .init(A11yID.outputFolderChooseButton, "Output Folder", .outputFolder, parts: [A11yID.outputFolderResetButton])
+        case .outputFolder: .init(A11yID.outputFolderChooseButton, "Save files to", .outputFolder, parts: [A11yID.outputFolderResetButton])
 
         case .notionExport: .init(A11yID.notionExportToggle, "Export to Notion database", .notionExport)
 

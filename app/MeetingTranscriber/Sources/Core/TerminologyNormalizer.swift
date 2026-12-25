@@ -16,9 +16,9 @@ package struct TerminologyNormalizer: Sendable {
 
         var message: String {
             if isTooLarge {
-                return "Terminology rules are too large to apply."
+                return "Spelling rules are too large to apply."
             }
-            var result = "\(activeRuleCount) active terminology rule\(activeRuleCount == 1 ? "" : "s")."
+            var result = "\(activeRuleCount) active spelling rule\(activeRuleCount == 1 ? "" : "s")."
             if ignoredLineCount > 0 {
                 result += " \(ignoredLineCount) invalid line\(ignoredLineCount == 1 ? " was" : "s were") ignored."
             }
