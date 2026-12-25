@@ -183,7 +183,7 @@ belongs lower, or the part that needs it belongs higher.
 | `SettingsTab.swift`, `SettingsSection.swift`, `SettingRequirement.swift` | The catalog's vocabulary (Core): the tabs, the sections and which tab each is on, and what can hide a row |
 | `SettingsView.swift` | Settings window — `NavigationSplitView` shell (sidebar of tabs) hosting eleven topic-grouped sub-views in `Sources/App/Settings/` |
 | `Settings/GeneralSettingsView.swift` | Startup (Launch at login, Start watching when the app opens = `AppSettings.autoWatch`) · Mode (Record-only) · Output Folder (`OutputFolderSection`) |
-| `Settings/MeetingsSettingsView.swift` | Apps to Watch (Teams/Zoom/Webex/Browser/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord) · Detection (Poll Interval, Grace Period) |
+| `Settings/MeetingsSettingsView.swift` | Apps to Watch (Teams/Zoom/Webex/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord, added apps) · Browser Meetings · Detection (Poll Interval, Grace Period) |
 | `Settings/AudioSettingsView.swift` | Microphone (device, start muted, mute mic shortcut, boost) · Echo · Silent Capture |
 | `Settings/LiveTranscriptFileSettings.swift` | Captions settings rows for the live transcript file: the toggle, its hover help and the folder button |
 | `Settings/MicMuteHotkeyRow.swift` | Settings row that captures the shortcut toggling mic mute during a recording |
@@ -218,6 +218,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/SettingsSectionHeader.swift` | A Settings section's title with its optional "?" badge, and the `Section(.x)` initializer every pane uses |
 | `Settings/HelpBadge.swift` / `Settings/SettingsHelp.swift` | Reusable "?" help-popover badge + its shared copy, used across Settings sections |
 | `Settings/View+RowDisabled.swift` | `rowDisabled(_:)`: disables a settings row and dims it with its label |
+| `Settings/NeverRecordedAppsSection.swift` | Never Record These Apps in the Meetings pane: the apps answered with "Never for this app", with name and icon where installed, and Remove |
 | `Settings/RecordOnlyHint.swift` | Row at the top of every pane that says what record-only mode leaves out there, with a button to General; it disables nothing |
 | `Settings/DraftTextField.swift` | Text field that commits its value on Return or focus loss rather than every keystroke, for settings an observer syncs immediately (custom WhisperKit model fields, API keys) |
 | `Settings/ProtocolAPIKeyDrafts.swift` | Draft state for the meeting-notes API key fields, kept out of the Keychain until a `DraftTextField` commits |
@@ -276,7 +277,7 @@ belongs lower, or the part that needs it belongs higher.
 | `MeetingTitleOrigin.swift` | Whether a job's title is known to name the meeting (read from a vouched-for meeting window or typed) or not (made up by the app, or a real title nothing vouches for), decided where the title is created; only a known meeting title reaches the meeting-notes prompt |
 | `PowerAssertionDetector.swift` | IOKit power assertion–based meeting detection (sandbox-safe); carries the Chrome WebRTC pattern for browser meetings (issue #503) |
 | `PowerAssertionDetector+Diagnostics.swift` | "Saw something that looks like a meeting and did not act on it" diagnostic, split out of `PowerAssertionDetector` (line-cap) |
-| `MicInputDetector.swift` | Third `MeetingDetecting` strategy: watches which processes hold `kAudioProcessPropertyIsRunningInput` via the Core Audio process-object API — covers call apps (WeChat, Tencent Meeting, FaceTime, WhatsApp, Slack Huddles, Discord) with no reliable power-assertion signal; each app opt-in and off by default. Also carries Safari browser meetings (WebKit GPU process attributed to Safari), selected by Browser Web Meetings and consent-gated |
+| `MicInputDetector.swift` | Third `MeetingDetecting` strategy: watches which processes hold `kAudioProcessPropertyIsRunningInput` via the Core Audio process-object API — covers call apps (WeChat, Tencent Meeting, FaceTime, WhatsApp, Slack Huddles, Discord) with no reliable power-assertion signal; each app opt-in and off by default. Also carries Safari browser meetings (WebKit GPU process attributed to Safari), selected by "Detect meetings in browsers" and consent-gated |
 | `MeetingPatterns.swift` | Regex patterns for Teams, Zoom, Webex, browser (Chrome WebRTC) |
 | `CallAudioProcess.swift` | The table of apps whose call audio another process carries (Phone and FaceTime: the daemon `avconferenced`), read by detection and by tap resolution (issue #1148) |
 | `BrowserConsentPolicy.swift` | Pure decision logic for the browser-meeting "ask before recording" prompt — decline cooldown (issue #503) |
@@ -1145,7 +1146,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 | Tab | Sections | Bindings | Local state |
 |---|---|---|---|
 | **General** | Startup · Mode · Output Folder · Permissions | `settings`, `loginItem?` | `permissions` |
-| **Meetings** | Apps to Watch · Detection | `settings` | `addAppRefusals` |
+| **Meetings** | Apps to Watch · Browser Meetings · Never Record These Apps · Detection | `settings` | `addAppRefusals` |
 | **Audio** | Microphone (device, start muted, mute mic shortcut, boost) · Echo · Silent Capture | `settings` | `audioDevices` |
 | **Transcription** | Engine + per-engine options + status · Vocabulary · VAD · Model Storage (idle-model retention, leftover WhisperKit models in `Documents`) | `settings`, three engines | — |
 | **Speakers** | Diarization with Experimental: Diarization Tuning · Speaker Naming · Speaker Identity · Known Voices | `settings`, `enrollmentDiarizerFactory` | `knownVoicesSheet` |

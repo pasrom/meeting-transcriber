@@ -29,13 +29,13 @@ package extension SettingID {
 
         case .watchBrowserMeetings:
             .init(
-                A11yID.watchBrowserToggle, "Browser Web Meetings", .appsToWatch,
+                A11yID.watchBrowserToggle, "Detect meetings in browsers", .browserMeetings,
                 parts: [A11yID.browserNotificationSettingsButton],
             )
 
         case .consentDeniedApps:
             .init(
-                A11yID.consentDenyListSection, "Never record these apps", .appsToWatch,
+                A11yID.consentDenyListSection, "Answered with \"Never for this app\"", .neverRecordedApps,
                 needs: [.deniedApps],
                 parts: [A11yID.consentDeniedAppRemove(0)],
             )

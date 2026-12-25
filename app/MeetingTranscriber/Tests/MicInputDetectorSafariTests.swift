@@ -100,7 +100,7 @@ import XCTest
         func testBrowserToggleSelectsTheSafariPatterns() {
             XCTAssertTrue(
                 MicInputDetector.patterns(watching: []).isEmpty,
-                "with Browser Web Meetings off, Safari must not be watched",
+                "with browser meetings off, Safari must not be watched",
             )
             let watched = MicInputDetector.patterns(watching: [AppMeetingPattern.browserMeetings.appName])
             XCTAssertEqual(watched.map(\.appName), MicInputDetector.safariPatterns.map(\.appName))
@@ -251,7 +251,7 @@ import XCTest
 
             let off = try detector(browserMeetings: false)
             _ = off.checkOnce()
-            XCTAssertNil(off.checkOnce(), "Browser Web Meetings off must leave Safari alone")
+            XCTAssertNil(off.checkOnce(), "browser meetings off must leave Safari alone")
 
             let denied = try detector(browserMeetings: true, denied: ["Safari"])
             _ = denied.checkOnce()
