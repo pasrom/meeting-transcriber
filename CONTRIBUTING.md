@@ -25,6 +25,7 @@ To check that everything works, run the tests as [Running the tests](#running-th
 
 - For anything larger than a fix, an issue that describes the use case first helps: it can save you from building something that does not fit.
 - Read the document for the area you will touch; [`CLAUDE.md`](CLAUDE.md), Architecture Docs, lists them. Much of the capture and detection code looks odd and is deliberate, with the measurement written down there.
+- Before adding a setting, ask whether the app can get it right by itself or with a better default. A setting is for something people really want to differ on, special cases of a single service belong in a hook script (#1171), and there is no Simple/Expert switch: it would hide settings without saying why.
 
 ## Development workflow
 
