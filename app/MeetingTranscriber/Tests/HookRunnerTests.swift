@@ -203,7 +203,7 @@
             """)
 
             let result = await HookRunner(temporaryFolder: temporaryFolder)
-                .run(hook, input: Data(), copies: [HookFileCopy(path: "input/notes.md", source: source, label: "notes file")])
+                .run(hook, input: Data(), copies: [HookFileCopy(path: "input/notes.md", source: source.withoutLinks, label: "notes file")])
 
             XCTAssertEqual(result.outcome, .succeeded)
             XCTAssertEqual(try String(contentsOf: output("read"), encoding: .utf8), "# Notes \u{E4}\n")
@@ -310,27 +310,90 @@
             XCTAssertEqual(result.outcome, .refused(.missing))
         }
 
-        /// What a run left behind because the app quit during it goes with a
-        /// later run, but not a folder a program may still work in, and nothing
-        /// that is not a hook's.
-        func testOldFoldersOfEarlierRunsAreRemoved() async throws {
-            let files = FileManager.default
-            let old = Date(timeIntervalSinceNow: -8 * 24 * 3600)
-            let ages = [
-                "meeting-transcriber-hook-old": old, "meeting-transcriber-hook-new": Date(), "hook-of-somebody-else": old,
-            ]
-            for (name, date) in ages {
-                let folder = temporaryFolder.appendingPathComponent(name)
-                try files.createDirectory(at: folder, withIntermediateDirectories: false)
-                try files.setAttributes([.modificationDate: date], ofItemAtPath: folder.path)
-            }
+        // MARK: - What a run left behind
 
+        private func makeFolder(_ name: String, changed: Date = Date()) throws -> URL {
+            let folder = temporaryFolder.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            try FileManager.default.setAttributes([.modificationDate: changed], ofItemAtPath: folder.path)
+            return folder
+        }
+
+        private func names() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: temporaryFolder.path).sorted()
+        }
+
+        /// The app that started it may be gone: the folder is the program's as
+        /// long as that runs, and nobody's from then on.
+        func testAFolderIsRemovedOnceItsProgramHasEnded() async throws {
+            let held = try makeHeldFake(in: dir, name: "held")
+            let folder = try makeFolder("meeting-transcriber-hook-1")
+            let program = Process()
+            program.executableURL = URL(fileURLWithPath: held.path)
+            try program.run()
+            try await waitForStart(of: held)
+            try XCTUnwrap(HookFolderOwner(pid: program.processIdentifier)).write(on: folder)
+
+            HookWorkspace.removeAbandoned(in: temporaryFolder)
+            XCTAssertEqual(try names(), ["meeting-transcriber-hook-1"], "removed under a running program")
+
+            program.terminate()
+            program.waitUntilExit()
+            HookWorkspace.removeAbandoned(in: temporaryFolder)
+            XCTAssertEqual(try names(), [])
+        }
+
+        /// The folder of a real run is marked with the hook, not with the app.
+        func testTheFolderOfARunBelongsToTheHook() async throws {
+            let held = try makeHeldFake(in: dir, name: "held")
+            let runner = HookRunner(timeout: HeldFake.noLimit, temporaryFolder: temporaryFolder)
+            let run = Task { await runner.run(held.path, input: Data()) }
+            defer { run.cancel() }
+            try await waitForStart(of: held)
+
+            let name = try XCTUnwrap(names().first)
+            let owner = HookFolderOwner(of: temporaryFolder.appendingPathComponent(name))
+            XCTAssertEqual(owner?.pid, readPID(held.pidFile))
+            XCTAssertEqual(owner?.isRunning, true)
+
+            run.cancel()
+            _ = await run.value
+            XCTAssertEqual(owner?.isRunning, false)
+        }
+
+        /// Copies an earlier run of the app left do not wait for its launch.
+        func testARunRemovesAbandonedFolders() async throws {
+            _ = try makeFolder("meeting-transcriber-hook-old", changed: Date(timeIntervalSinceNow: -2 * 3600))
             _ = try await run("exit 0")
+            XCTAssertEqual(try names(), [])
+        }
 
-            XCTAssertEqual(
-                try files.contentsOfDirectory(atPath: temporaryFolder.path).sorted(),
-                ["hook-of-somebody-else", "meeting-transcriber-hook-new"],
-            )
+        /// Until there is a program, so that another copy of the app leaves it
+        /// alone while large files are copied into it.
+        func testANewFolderBelongsToTheApp() throws {
+            let workspace = try HookWorkspace(in: temporaryFolder, input: Data())
+            defer { workspace.remove() }
+
+            XCTAssertEqual(HookFolderOwner(of: workspace.folder), HookFolderOwner(pid: getpid()))
+        }
+
+        /// A process ID that came again is another process. A folder without a
+        /// mark is one that is just being made, unless it is old. What is not a
+        /// hook's stays.
+        func testOnlyAbandonedFoldersOfHooksAreRemoved() throws {
+            let old = Date(timeIntervalSinceNow: -2 * 3600)
+            let again = try makeFolder("meeting-transcriber-hook-again")
+            let mark = "\(getpid()) 1.0"
+            XCTAssertEqual(setxattr(again.path, "com.meetingtranscriber.hook-owner", mark, mark.utf8.count, 0, 0), 0)
+            XCTAssertEqual(HookFolderOwner(of: again)?.pid, getpid(), "test premise: the mark is read")
+            try XCTUnwrap(HookFolderOwner(pid: getpid())).write(on: makeFolder("meeting-transcriber-hook-filling", changed: old))
+            _ = try makeFolder("meeting-transcriber-hook-new")
+            _ = try makeFolder("meeting-transcriber-hook-old", changed: old)
+            _ = try makeFolder("somebody-else", changed: old)
+
+            HookWorkspace.removeAbandoned(in: temporaryFolder)
+
+            XCTAssertEqual(try names(), ["meeting-transcriber-hook-filling", "meeting-transcriber-hook-new", "somebody-else"])
         }
 
         // MARK: - Limits

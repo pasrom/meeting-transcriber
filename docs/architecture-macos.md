@@ -631,7 +631,9 @@ belongs lower, or the part that needs it belongs higher.
 | `CaptionsRPCActions.swift` | What the `/v1/captions` routes do, wired to `StandaloneCaptionsController` in `AppState+RPC.swift` |
 | `HookPayload.swift` | The JSON object a hook reads, a public contract with its own version; see `docs/architecture/hooks.md` |
 | `HookRunner.swift` | Starts a hook over `BoundedProcess` with a fixed environment and a ten-minute limit; the rules are in `docs/architecture/hooks.md` |
+| `DisclaimedProcess.swift` | The start itself, by `posix_spawn`: a program responsible for itself, so without the app's privacy permissions, or no start at all |
 | `HookFileCopy.swift` | A file a hook finds in its working folder: its path there and where it is copied from |
+| `HookFolderOwner.swift` | The process a run's working folder is there for, written on the folder, so that only abandoned ones are removed |
 | `HookWorkspace.swift` | One run's working folder with the copies of the notes and the transcript, its input and its bounded standard error, both files that are already unlinked |
 | `HookFileProblem.swift` | Why a file is not started as a hook: file type, mode and owner, checked before every start |
 | `HookRun.swift` | How one start of a hook ended, with the text for the user and the log |

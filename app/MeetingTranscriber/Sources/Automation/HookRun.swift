@@ -7,6 +7,8 @@
             case succeeded
             case exited(Int32)
             case signalled(Int32)
+            /// It is gone, and the system did not say how it ended.
+            case endUnknown
             /// Stopped because it was still running at the limit.
             case timedOut
             case refused(HookFileProblem)
@@ -15,6 +17,9 @@
             case notCopied(String)
             /// The system did not start it. The error number, when there was one.
             case notStarted(Int32?)
+            /// Not started, because macOS did not let the app keep its own
+            /// permissions from it.
+            case notSeparated
             /// Stopped because the user took the hook away while it ran.
             case stopped
         }
@@ -42,12 +47,14 @@
             case .succeeded: "succeeded"
             case let .exited(code): "exit code \(code)"
             case let .signalled(signal): "ended by signal \(signal)"
+            case .endUnknown: "ended, but macOS did not say how"
             case .timedOut: "still running after \(Int(HookRunner.defaultTimeout / 60)) minutes"
             case let .refused(problem): "not started: \(problem.summary)"
             case let .notCopied(file): "not started: the \(file) could not be copied"
             case .notStarted(ENOEXEC): "not started: a script needs a first line such as #!/bin/sh"
             case let .notStarted(code?): "not started: \(String(cString: strerror(code)))"
             case .notStarted(nil): "not started"
+            case .notSeparated: "not started: this macOS does not let the app keep its own permissions from a hook"
             case .stopped: "stopped"
             }
         }
