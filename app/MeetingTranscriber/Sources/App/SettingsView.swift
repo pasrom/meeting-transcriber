@@ -19,10 +19,10 @@ struct SettingsView: View {
     /// Meetings tab so it can warn when browser-meeting consent cannot reach the
     /// user. Nil until the first permission check completes.
     var notificationVisibility: NotificationVisibility?
-    /// Required: the same actor instance the pipeline writes to, so the Stats
-    /// tab and the pipeline don't race two writers on `recognition_log.jsonl`.
+    /// Required: the same actor instance the pipeline writes to, so the
+    /// Diagnostics tab and the pipeline don't race two writers on `recognition_log.jsonl`.
     var recognitionStatsLog: RecognitionStatsLog
-    /// Same actor instance the pipeline writes to, so the Processing Stats tab
+    /// Same actor instance the pipeline writes to, so the Diagnostics tab
     /// and the pipeline don't race two writers on `stage_timing.jsonl`.
     var stageTimingLog: StageTimingLog
     /// Factory for the voice-enrollment diarizer. nil → enroll button hidden.
@@ -122,8 +122,6 @@ struct SettingsView: View {
         case .speakers:
             SpeakersSettingsView(
                 settings: settings,
-                recognitionStatsLog: recognitionStatsLog,
-                stageTimingLog: stageTimingLog,
                 enrollmentDiarizerFactory: enrollmentDiarizerFactory,
                 namingDialogActive: namingDialogActive,
                 pipelineBusy: pipelineBusy,
@@ -146,8 +144,10 @@ struct SettingsView: View {
                 .hooks(hooksModel)
             #endif
 
-        case .advanced:
-            AdvancedSettingsView(settings: settings)
+        case .diagnostics:
+            DiagnosticsSettingsView(
+                settings: settings, recognitionStatsLog: recognitionStatsLog, stageTimingLog: stageTimingLog,
+            )
 
         case .about:
             AboutSettingsView(settings: settings, updateChecker: updateChecker)

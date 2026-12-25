@@ -1,7 +1,7 @@
 import Core
 import SwiftUI
 
-/// What Settings → Advanced says after Export Diagnostics. An export that
+/// What Settings → Diagnostics says after Export Diagnostics. An export that
 /// found no recent entry still writes a file (the header plus a notice saying
 /// why), so it is a success, but it must not read like a full one.
 struct DiagnosticExportStatus: Equatable {

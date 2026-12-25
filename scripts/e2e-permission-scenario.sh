@@ -155,9 +155,9 @@ WANT_MIC_OK="$(denied microphone && echo false || echo true)"
 GOT="$(rpc GET /v1/record | jq -r .microphoneHealthy)"
 [ "$GOT" = "$WANT_MIC_OK" ] && pass "microphoneHealthy = $GOT" || fail "microphoneHealthy = $GOT, expected $WANT_MIC_OK"
 
-# ---- 4. Settings > Advanced: the Microphone row --------------------------------
+# ---- 4. Settings > General: the Microphone row --------------------------------
 #
-# AdvancedSettingsView.swift (46-55): the row's detail reads "Granted" for an
+# PermissionsSection.swift: the row's detail reads "Granted" for an
 # authorized microphone and "Denied", then "click to open Settings", for a
 # denied one, followed by the help button whose popover opens the Microphone
 # pane (PermissionRow.swift).
@@ -165,14 +165,14 @@ GOT="$(rpc GET /v1/record | jq -r .microphoneHealthy)"
 # here; "Granted" is the Microphone row's alone (the other rows' details are
 # fixed texts).
 
-step "Settings > Advanced shows the microphone's state"
+step "Settings > General shows the microphone's state"
 # Read once, then matched: piped straight into grep -q under pipefail, a tree
 # print past one pipe buffer dies of SIGPIPE when the match comes early.
 settings_text() { local t; t="$(gd tree --window settings)" && grep -Eq "label=$1( value=|$)" <<<"$t"; }
 open_settings || fail "Settings window did not open"
-gd select-row --id settings-tab-advanced --window settings >/dev/null
+gd select-row --id settings-tab-general --window settings >/dev/null
 gd wait-element --id permissionsRefreshButton --window settings --timeout 5 >/dev/null \
-    || fail "the Advanced tab did not show"
+    || fail "the General tab did not show"
 # The row as AX exposes it, for the log.
 gd tree --window settings | grep -A4 'label=Microphone value=' | sed 's/^ */    /'
 if denied microphone; then

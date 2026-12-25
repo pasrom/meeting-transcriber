@@ -204,8 +204,6 @@ final class HelpBadgeTests: XCTestCase {
             ("Audio", AudioSettingsView(settings: settings).inspect()),
             ("Speakers", SpeakersSettingsView(
                 settings: settings,
-                recognitionStatsLog: RecognitionStatsLog(),
-                stageTimingLog: StageTimingLog(),
                 enrollmentDiarizerFactory: nil,
                 namingDialogActive: false,
                 pipelineBusy: false,

@@ -147,8 +147,6 @@ final class StaleNamingTimeoutTests: XCTestCase {
     private func makeSpeakersView(settings: AppSettings) -> SpeakersSettingsView {
         SpeakersSettingsView(
             settings: settings,
-            recognitionStatsLog: RecognitionStatsLog(),
-            stageTimingLog: StageTimingLog(),
             enrollmentDiarizerFactory: nil,
             namingDialogActive: false,
             pipelineBusy: false,

@@ -3,7 +3,7 @@ import OSLog
 
 /// Reads recent unified-log entries for the app's subsystems and writes them
 /// to a shareable `.log` file with a header describing the app build state.
-/// Used by Settings → Advanced → "Export Diagnostics…".
+/// Used by Settings → Diagnostics → "Export Diagnostics…".
 ///
 /// Source preference: today's `PersistentDiagnosticLog` file when it has an
 /// entry inside the window (it survives longer than OSLogStore retention).

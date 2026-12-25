@@ -83,8 +83,6 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
     ) -> SpeakersSettingsView {
         SpeakersSettingsView(
             settings: settings ?? makeSettings(),
-            recognitionStatsLog: RecognitionStatsLog(),
-            stageTimingLog: StageTimingLog(),
             enrollmentDiarizerFactory: nil,
             namingDialogActive: false,
             pipelineBusy: false,
@@ -94,10 +92,6 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
 
     private func makeMeetingNotes(settings: AppSettings? = nil) -> MeetingNotesSettingsView {
         MeetingNotesSettingsView(settings: settings ?? makeSettings())
-    }
-
-    private func makeAdvanced(settings: AppSettings? = nil) -> AdvancedSettingsView {
-        AdvancedSettingsView(settings: settings ?? makeSettings())
     }
 
     // MARK: - Top-level SettingsView
@@ -423,7 +417,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         XCTAssertTrue(settings.diarizerTuningIsAllDefaults)
     }
 
-    // MARK: - Meeting Notes, Integrations and Diagnostics
+    // MARK: - Meeting Notes
 
     func testProviderPickerExists() throws {
         let body = try makeMeetingNotes().inspect()
@@ -503,14 +497,14 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         }
     }
 
-    // MARK: - Advanced tab
+    // MARK: - Permissions and Integrations
 
     func testPermissionsSectionExists() throws {
-        let body = try makeAdvanced().inspect()
+        let body = try makeGeneral().inspect()
         XCTAssertNoThrow(try body.find(text: "Screen Recording"))
         XCTAssertNoThrow(try body.find(text: "Microphone"))
         // The Accessibility row depends on the build variant; see
-        // `AdvancedSettingsAccessibilityRowTests`.
+        // `PermissionsSectionAccessibilityRowTests`.
     }
 
     #if !APPSTORE

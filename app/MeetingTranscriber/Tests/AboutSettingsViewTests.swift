@@ -4,7 +4,7 @@
 import ViewInspector
 import XCTest
 
-/// The About tab (Version, Identifier, Build Date, ffmpeg, GitHub link) plus
+/// The About tab (Version, Identifier, Build Date, GitHub link) plus
 /// the Updates section moved into it from General. Split out of
 /// `SettingsViewTests` when adding the identifier row took that file past the
 /// 600-line cap; the section is self-contained, so it makes a natural seam.
@@ -62,11 +62,6 @@ final class AboutSettingsViewTests: XCTestCase {
     func testAboutSectionShowsBundleIdentifier() throws {
         let body = try makeAbout().inspect()
         XCTAssertNoThrow(try body.find(text: "Identifier"))
-    }
-
-    func testAboutSectionShowsFfmpegStatus() throws {
-        let body = try makeAbout().inspect()
-        XCTAssertNoThrow(try body.find(text: "ffmpeg"))
     }
 
     func testAboutSectionShowsGitHubLink() throws {

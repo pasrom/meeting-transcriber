@@ -12,16 +12,16 @@
 # it changes settings and does not put them back.
 #
 # The changes, each from its default (AppSettings init) to another value:
-#   General        Microsoft Teams switch        /state detection.watchTeams
+#   Meetings       Microsoft Teams switch        /state detection.watchTeams
 #   Audio          Microphone picker             recording.micDeviceUID (BlackHole 2ch)
 #                  Detect Silent Capture Channel recording.perChannelIndicatorEnabled
 #   Transcription  Language picker (WhisperKit)  transcription.whisperLanguage
 #   Speakers       Mic Speaker Name text field   recording.micName
 #                  Keep unnamed meetings for     no /state field: the picker's value
-#   Output         Notes Language picker         protocolGeneration.language
+#   Meeting Notes  Notes Language picker         protocolGeneration.language
 #                  Include full transcript       output.includeFullTranscriptInProtocol
 #                  AI meeting title switch       output.useAITitleForFilenames
-#   Advanced       Verbose Diagnostic Logging    diagnostics.verboseDiagnostics
+#   Diagnostics    Verbose Diagnostic Logging    diagnostics.verboseDiagnostics
 # Persistence: every AppSettings property writes UserDefaults in its didSet
 # (AppSettings.swift), and AppKit's termination path flushes the domain, so a
 # menu Quit must keep them.
@@ -75,7 +75,7 @@ speakers;staleNamingTimeoutPicker;popup;;7 days;7 days
 meetingNotes;notesLanguagePicker;popup;$S.protocolGeneration.language;English;English
 meetingNotes;includeFullTranscriptToggle;switch;$S.output.includeFullTranscriptInProtocol;false;0
 meetingNotes;useAITitleForFilenamesToggle;switch;$S.output.useAITitleForFilenames;true;1
-advanced;verboseDiagnosticsToggle;switch;$S.diagnostics.verboseDiagnostics;true;1"
+diagnostics;verboseDiagnosticsToggle;switch;$S.diagnostics.verboseDiagnostics;true;1"
 UNCHANGED="$S.output.saveRawTranscriptSeparately"
 
 # The locator arguments of one control. With its role, since a label may report

@@ -17,6 +17,11 @@ package enum SettingID: CaseIterable {
     case autoWatch
     case recordOnly
     case outputFolder
+    case screenRecordingPermission
+    case microphonePermission
+    #if !APPSTORE
+        case accessibilityPermission
+    #endif
 
     // Meetings
     case watchTeams
@@ -93,8 +98,6 @@ package enum SettingID: CaseIterable {
     case staleNamingTimeout
     case micName
     case knownVoices
-    case recognitionStats
-    case processingStats
 
     // Recordings
     case compressKeptRecordings
@@ -141,17 +144,14 @@ package enum SettingID: CaseIterable {
         case automationAPI
     #endif
 
-    // Advanced
-    case screenRecordingPermission
-    case microphonePermission
-    #if !APPSTORE
-        case accessibilityPermission
-    #endif
+    // Diagnostics
     case verboseDiagnostics
     case exportDiagnostics
     #if !APPSTORE
         case diagnosticLogsFolder
     #endif
+    case recognitionStats
+    case processingStats
 
     // About
     case checkForUpdates

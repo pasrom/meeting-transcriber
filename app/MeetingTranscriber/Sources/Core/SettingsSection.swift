@@ -4,24 +4,24 @@ import Foundation
 /// section moves to another pane by changing `tab` here and the pane that
 /// draws it.
 package enum SettingsSection: CaseIterable {
-    case startup, mode, outputFolder
+    case startup, mode, outputFolder, permissions
     case appsToWatch, detection
     case microphone, voiceActivityDetection, echo, perChannelIndicator
     case transcription, vocabulary, whisperKitStorage
     case liveCaptions, liveCaptionsSource, captionOverlay, saveCaptions
-    case diarization, speakerNaming, speakerIdentity, knownVoices, recognitionStats, processingStats
+    case diarization, speakerNaming, speakerIdentity, knownVoices
     case recordingStorage, recordingRetention, olderRecordings
     case meetingNotes, meetingNotesTemplates, aiProvider, connectionSettings
     case notionExport
     #if !APPSTORE
         case hooks, automation
     #endif
-    case permissions, diagnostics
+    case logging, recognitionStats, processingStats, tools
     case about, updates
 
     package var tab: SettingsTab {
         switch self {
-        case .startup, .mode, .outputFolder:
+        case .startup, .mode, .outputFolder, .permissions:
             .general
 
         case .appsToWatch, .detection:
@@ -36,7 +36,7 @@ package enum SettingsSection: CaseIterable {
         case .liveCaptions, .liveCaptionsSource, .captionOverlay, .saveCaptions:
             .captions
 
-        case .diarization, .speakerNaming, .speakerIdentity, .knownVoices, .recognitionStats, .processingStats:
+        case .diarization, .speakerNaming, .speakerIdentity, .knownVoices:
             .speakers
 
         case .recordingStorage, .recordingRetention, .olderRecordings:
@@ -53,8 +53,8 @@ package enum SettingsSection: CaseIterable {
                 .integrations
         #endif
 
-        case .permissions, .diagnostics:
-            .advanced
+        case .logging, .recognitionStats, .processingStats, .tools:
+            .diagnostics
 
         case .about, .updates:
             .about
@@ -94,7 +94,8 @@ package enum SettingsSection: CaseIterable {
         case .aiProvider: "AI Provider"
         case .connectionSettings: "Connection Settings"
         case .permissions: "Permissions"
-        case .diagnostics: "Diagnostics"
+        case .logging: "Logging"
+        case .tools: "Tools"
         case .about: "About"
         case .updates: "Updates"
         #if !APPSTORE // swiftlint:disable:this vertical_whitespace_between_cases
