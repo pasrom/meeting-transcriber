@@ -217,7 +217,7 @@ final class StandaloneCaptionsSettingsTests: XCTestCase {
             settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
         )
 
-        XCTAssertNoThrow(try window.inspect().find(viewWithAccessibilityIdentifier: A11yID.settingsTab("captions")))
+        XCTAssertNoThrow(try window.inspect().find(viewWithAccessibilityIdentifier: A11yID.settingsTab(.captions)))
         XCTAssertNoThrow(try window.detailView(for: .captions).inspect().find(viewWithAccessibilityIdentifier: A11yID.captionModePicker))
         XCTAssertThrowsError(try transcription.inspect().find(viewWithAccessibilityIdentifier: A11yID.captionModePicker))
     }
