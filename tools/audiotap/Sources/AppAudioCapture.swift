@@ -64,9 +64,9 @@ public class AppAudioCapture: @unchecked Sendable {
         set { runningLock.withLock { $0 = newValue } }
     }
 
-    var outputListenerInstalled = false
-    /// Stored listener block so we can pass the same instance to remove.
-    var outputDeviceChangeListener: AudioObjectPropertyListenerBlock?
+    /// Removes the listener for default output changes; nil while none is
+    /// registered.
+    var removeOutputDeviceChangeListener: (@Sendable () -> Void)?
     private let writeQueue = DispatchQueue(label: "audiotap.writer", qos: .userInteractive)
 
     /// `internal` (not `private`) so the cross-file `+DebugLogging` extension
@@ -91,13 +91,6 @@ public class AppAudioCapture: @unchecked Sendable {
     /// Whether this capture is on the host's default output, so the session notes
     /// that device at the start: the listening rule, or a test that says so.
     let followsDefaultOutput: Bool
-
-    /// CoreAudio property address for default output device changes.
-    var defaultOutputAddress = AudioObjectPropertyAddress(
-        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-        mScope: kAudioObjectPropertyScopeGlobal,
-        mElement: kAudioObjectPropertyElementMain,
-    )
 
     /// mach_absolute_time() of first audio callback.
     public private(set) var appFirstFrameTime: UInt64 = 0
@@ -568,7 +561,8 @@ public class AppAudioCapture: @unchecked Sendable {
             break
         }
         trackWriter.finish(outputFileDescriptor)
-        removeOutputDeviceChangeListener()
+        removeOutputDeviceChangeListener?()
+        removeOutputDeviceChangeListener = nil
         callAudio.stop()
         logger.info("Audio capture stopped")
     }

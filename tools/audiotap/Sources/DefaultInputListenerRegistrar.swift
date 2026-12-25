@@ -5,7 +5,8 @@ import os
 private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", category: "MicCapture")
 
 /// Registers and removes the microphone handler's listeners for the system's
-/// default input and its list of devices. A seam so a test can watch the handler
+/// default input and its list of devices; the app track registers its listener
+/// for the default output through `register` too. A seam so a test can watch the handler
 /// add and remove them without registering any on the host, where a real
 /// device change would reach it and restart the capture under the test's feet.
 struct DefaultInputListenerRegistrar: Sendable {
