@@ -149,7 +149,7 @@ import Core
             captions: CaptionsRPCActions = CaptionsRPCActions(),
             meetingNotes: MeetingNotesActions = MeetingNotesActions(),
             uploads: UploadActions = UploadActions(),
-            logReader: @escaping LogReader = DebugRPCServer.osLogStoreReader,
+            logReader: @escaping LogReader = DebugRPCServer.diagnosticLogReader,
             limits: RPCConnectionLimits = RPCConnectionLimits(),
         ) {
             self.port = NWEndpoint.Port(rawValue: port) ?? NWEndpoint.Port.any

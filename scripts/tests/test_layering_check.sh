@@ -28,7 +28,9 @@
 # string text, Detection importing AudioTapLib, a private declaration in
 # another layer, the type arguments of a generic initializer, also several
 # or nested ones or after a comment, a member declared inside a type, also
-# after a comment spanning lines, the keyword an escaped name spells) pass. The whole file runs in about a second.
+# after a comment spanning lines, the keyword an escaped name spells, a
+# typealias declared in the file's own layer while another layer declares
+# the same name) pass. The whole file runs in about a second.
 
 set -uo pipefail   # NOT -e: keep running after a failed case
 
@@ -252,6 +254,17 @@ func show() { display(42) }'
     expect_fail "Core/Display.swift"
 }
 
+test_same_layer_typealias_shadows_other_layers() {
+    base_tree
+    put Core/Logger.swift 'typealias Logger = Int'
+    put Audio/Logger.swift 'typealias Logger = Int'
+    put Pipeline/Logger.swift 'typealias Logger = Int'
+    put App/Logger.swift 'typealias Logger = Int'
+    put Audio/Use.swift 'func makeAudio() -> Logger { 0 }'
+    put Pipeline/Use.swift 'func makePipeline() -> Logger { 0 }'
+    expect_pass
+}
+
 test_private_declaration_elsewhere_is_ignored() {
     base_tree
     put Core/Row.swift 'struct Container { struct Row {} }
@@ -441,6 +454,7 @@ run_test test_import_with_modifier_is_checked
 run_test test_global_with_modifier_is_counted
 run_test test_every_binding_is_counted
 run_test test_overload_in_forbidden_layer_fails
+run_test test_same_layer_typealias_shadows_other_layers
 run_test test_private_declaration_elsewhere_is_ignored
 run_test test_regex_literal_does_not_hide_later_declarations
 run_test test_division_is_not_a_regex

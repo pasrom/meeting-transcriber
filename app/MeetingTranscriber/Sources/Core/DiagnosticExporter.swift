@@ -1,14 +1,17 @@
 import Foundation
 import OSLog
 
-/// Reads recent unified-log entries for the app's subsystems and writes them
+/// Reads recent diagnostic-log entries for the app's subsystems and writes them
 /// to a shareable `.log` file with a header describing the app build state.
 /// Used by Settings → Advanced → "Export Diagnostics…".
 ///
 /// Source preference: today's `PersistentDiagnosticLog` file when it has an
 /// entry inside the window (it survives longer than OSLogStore retention).
-/// Otherwise fall back to `OSLogStore` (~1h window for `.info`-level entries),
-/// and when that yields nothing either, write a notice saying so.
+/// Otherwise fall back to `OSLogStore` (~1h window for `.info`-level entries)
+/// for a user who can open that store, and when that yields nothing either,
+/// write a notice saying so. On macOS 26 a standard user cannot open
+/// `OSLogStore`, so that fallback cannot supply their export. The persistent
+/// file is the source that has to work for them.
 package enum DiagnosticExporter {
     /// Bundle of identity fields stamped into the export header. Keeps the
     /// `export(...)` parameter count manageable.
@@ -31,8 +34,8 @@ package enum DiagnosticExporter {
     /// despite not being formally `Sendable`.
     nonisolated(unsafe) private static let formatter = ISO8601DateFormatter()
 
-    /// Length of the timestamp `log stream --style syslog` puts at the start of
-    /// every entry: `2026-11-09 08:00:00.530686+0100`.
+    /// Length of the timestamp the persistent diagnostic log puts at the start
+    /// of every entry: `2026-11-09 08:00:00.530686+0100`.
     private static let lineStampLength = 31
 
     /// Cached `DateFormatter` for that prefix. Reused for every line in
@@ -108,8 +111,7 @@ package enum DiagnosticExporter {
     /// An `Error` only so it can be a `Result`'s failure; it is never thrown.
     private enum FileShortfall: Error {
         /// Readable, with no entry inside the window. `prelude` is whatever
-        /// stands before the file's first entry: `log stream` sends its own
-        /// stdout and stderr into the file, so a refusal to start lands there.
+        /// stands before the file's first entry.
         case nothingInWindow(prelude: [Substring])
         case missing
         case unreadable(any Error)
@@ -122,18 +124,19 @@ package enum DiagnosticExporter {
     /// the export holds no recent entry.
     ///
     /// The diagnostic log file is the source only when it has an entry inside
-    /// the window. Its existence proves nothing: the streamer creates today's
-    /// file before `log stream` starts, and `log stream` can give up right
-    /// away (it needs admin rights on some macOS builds), which would leave a
-    /// file with nothing recent in it. Otherwise the export comes from
-    /// `fallback`, filtered to the window here rather than trusting the
-    /// source's own starting position. When that yields nothing either, the
-    /// export still succeeds, with a notice saying whether no entries were
-    /// found or a source failed, and which. For a user whose log store is closed to
-    /// them both sources can fail, and an honest empty export is more useful
-    /// than an error, and unlike a header-only file it cannot pass for a full
-    /// one. Only the sources' reads are classified this way: failing to write
-    /// the export itself throws.
+    /// the window. Its existence proves nothing: the writer creates today's
+    /// file when it starts, and a launch that logged nothing recent would
+    /// leave a file with nothing in the window. Otherwise the export comes
+    /// from `fallback`, filtered to the window here rather than trusting the
+    /// source's own starting position. The default fallback opens
+    /// `OSLogStore`, which a standard user cannot do on macOS 26, so for that
+    /// user the persistent file is the source that has to work. When the
+    /// fallback yields nothing either, the export still succeeds, with a
+    /// notice saying whether no entries were found or a source failed, and
+    /// which. An honest empty export is more useful than an error, and unlike
+    /// a header-only file it cannot pass for a full one. Only the sources'
+    /// reads are classified this way: failing to write the export itself
+    /// throws.
     package static func export(
         to outputURL: URL,
         info: HeaderInfo,
@@ -142,6 +145,7 @@ package enum DiagnosticExporter {
         fallback: LogSource = .osLogStore,
         now: Date = Date(),
     ) throws -> Int {
+        DiagnosticLogStore.shared.flush()
         let cutoff = now.addingTimeInterval(-windowSeconds)
         let todayFile = logDirectory
             .appendingPathComponent(PersistentDiagnosticLog.logFileName(for: now))
@@ -263,17 +267,17 @@ package enum DiagnosticExporter {
     /// inside the window starting at `cutoff`. Throws only when the file
     /// cannot be read; invalid UTF-8 is decoded lossily.
     static func readExcerpt(of sourceFile: URL, cutoff: Date) throws -> FileExcerpt {
-        // The streamer appends raw pipe chunks, so a read can meet a
-        // multi-byte character split across two chunks. That decodes lossily
-        // rather than discarding the file; only an I/O error throws. The
-        // strict `String(contentsOf:encoding:)` reports such a file as
-        // corrupt. Mapped, so the bytes are not held on the heap next to the
-        // decoded string. Lossy on purpose, hence not the failable initializer.
+        // A concurrent append can leave a multi-byte character split at the
+        // end of a read. That decodes lossily rather than discarding the
+        // file; only an I/O error throws. The strict
+        // `String(contentsOf:encoding:)` reports such a file as corrupt.
+        // Mapped, so the bytes are not held on the heap next to the decoded
+        // string. Lossy on purpose, hence not the failable initializer.
         // swiftlint:disable:next optional_data_string_conversion
         let raw = try String(decoding: Data(contentsOf: sourceFile, options: .mappedIfSafe), as: UTF8.self)
         // omittingEmptySubsequences: false so blank lines in the source are
         // preserved verbatim — they may be intentional separators in the
-        // streamed log output and dropping them changes the file shape.
+        // diagnostic log and dropping them changes the file shape.
         // Empty source short-circuits to no body lines (split would otherwise
         // return [""] for the empty string).
         //
@@ -296,8 +300,11 @@ package enum DiagnosticExporter {
     }
 
     /// Reads this process's entries for our subsystems from `OSLogStore`,
-    /// formatted one per line. Used by the App Store build, which has no
-    /// streamer, and whenever the diagnostic log file has nothing recent.
+    /// formatted one per line. Used only when the diagnostic log file has
+    /// nothing recent. On macOS 26 a standard user cannot open `OSLogStore`,
+    /// including `OSLogStore(scope: .currentProcessIdentifier)`, so this
+    /// fallback cannot supply their export. The persistent file is written
+    /// in-process so that export does not depend on it.
     static func osLogStoreLines(since: Date) throws -> [LogLine] {
         let store = try OSLogStore(scope: .currentProcessIdentifier)
         let position = store.position(date: since)
@@ -317,9 +324,8 @@ package enum DiagnosticExporter {
     }
 
     /// Parses the timestamp that starts an entry in the persistent diagnostic
-    /// log (`yyyy-MM-dd HH:mm:ss.SSSSSS+ZZZZ`, the `log stream --style syslog`
-    /// shape). Returns nil for lines without it, such as the continuation
-    /// lines of a multi-line message.
+    /// log (`yyyy-MM-dd HH:mm:ss.SSSSSS+ZZZZ`). Returns nil for lines without
+    /// it, such as the continuation lines of a multi-line message.
     static func parseLineDate(_ line: some StringProtocol) -> Date? {
         // An entry starts with a digit; this skips the formatter for the
         // common non-entry lines without building a prefix string.

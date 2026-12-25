@@ -97,11 +97,13 @@ final class AppState {
         /// projection (`rpcStateSnapshot`) + speaker-DB actions.
         let rpcController: RPCServerController
 
-        /// Background `log stream` subprocess that mirrors our subsystems to
-        /// `~/Library/Logs/MeetingTranscriber/diagnostics-YYYY-MM-DD.log`.
-        /// Survives longer than OSLogStore retention (~1h for `.info`).
-        private(set) var persistentLogStreamer: PersistentDiagnosticLog.Streamer?
     #endif
+
+    /// In-process writer that mirrors our subsystems to
+    /// `~/Library/Logs/MeetingTranscriber/diagnostics-YYYY-MM-DD.log`.
+    /// Survives longer than OSLogStore retention (~1h for `.info`), and
+    /// works for a standard user who cannot run `log stream`.
+    private(set) var persistentLogStreamer: PersistentDiagnosticLog.Streamer?
 
     // MARK: - Dependency factories
 
@@ -233,7 +235,7 @@ final class AppState {
             // The diagnostic log's launch steps (cleanup of expired files, the
             // orphan reap and `startPersistentLogStreamer`) run from the app's
             // entry point, not here: tests construct `AppState` too, and those
-            // steps touch the user's diagnostics folder and spawn `log stream`.
+            // steps touch the user's diagnostics folder.
         #endif
     }
 
@@ -250,33 +252,32 @@ final class AppState {
         }
     }
 
-    #if !APPSTORE
-        /// Start mirroring the app's log into `directory`. Stopped on the quit
-        /// path (`tearDownBeforeExit`). A running streamer is kept: replacing it
-        /// would leave its `log stream` child writing on with nothing to stop it.
-        func startPersistentLogStreamer(in directory: URL = PersistentDiagnosticLog.logDirectory) {
-            guard persistentLogStreamer == nil else { return }
-            do {
-                persistentLogStreamer = try PersistentDiagnosticLog.startForToday(in: directory)
-            } catch {
-                Logger(subsystem: AppPaths.logSubsystem, category: "AppState")
-                    .error("persistent_log_streamer_failed_to_start error=\(error.localizedDescription, privacy: .public)")
-                persistentLogStreamer = nil
-            }
-        }
-    #endif
-
-    #if !APPSTORE
-        /// Stop the persistent log streamer cleanly, so the file handle
-        /// flushes and the child `log` process exits. Called by the
-        /// application delegate right before a quit is let through. It used
-        /// to run from a `willTerminateNotification` observer that hopped
-        /// onto the main actor through a `Task`, and `terminate` calls `exit`
-        /// right after posting that notification, so the hop never ran.
-        func stopPersistentLogStreamer() {
-            persistentLogStreamer?.stop()
+    /// Start mirroring the app's log into `directory`. Stopped on the quit
+    /// path (`tearDownBeforeExit`). A running writer is kept: replacing it
+    /// would close the file the first writer still owns.
+    func startPersistentLogStreamer(in directory: URL = PersistentDiagnosticLog.logDirectory) {
+        guard persistentLogStreamer == nil else { return }
+        do {
+            persistentLogStreamer = try PersistentDiagnosticLog.startForToday(in: directory)
+        } catch {
+            Logger(subsystem: AppPaths.logSubsystem, category: "AppState")
+                .error("persistent_log_writer_failed_to_start error=\(error.localizedDescription, privacy: .public)")
             persistentLogStreamer = nil
         }
+    }
+
+    /// Stop the persistent log writer cleanly, so the file handle
+    /// flushes. Called by the application delegate right before a quit
+    /// is let through. It used to run from a `willTerminateNotification`
+    /// observer that hopped onto the main actor through a `Task`, and
+    /// `terminate` calls `exit` right after posting that notification,
+    /// so the hop never ran.
+    func stopPersistentLogStreamer() {
+        persistentLogStreamer?.stop()
+        persistentLogStreamer = nil
+    }
+
+    #if !APPSTORE
 
         /// E2E hook: force a per-channel silence flag on at launch so a driver
         /// script can assert the menu-bar red-tint pipeline end-to-end without
