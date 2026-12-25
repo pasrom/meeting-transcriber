@@ -266,6 +266,7 @@ belongs lower, or the part that needs it belongs higher.
 | `PowerAssertionDetector+Diagnostics.swift` | "Saw something that looks like a meeting and did not act on it" diagnostic, split out of `PowerAssertionDetector` (line-cap) |
 | `MicInputDetector.swift` | Third `MeetingDetecting` strategy: watches which processes hold `kAudioProcessPropertyIsRunningInput` via the Core Audio process-object API — covers call apps (WeChat, Tencent Meeting, FaceTime, WhatsApp, Slack Huddles, Discord) with no reliable power-assertion signal; each app opt-in and off by default. Also carries Safari browser meetings (WebKit GPU process attributed to Safari), selected by Browser Web Meetings and consent-gated |
 | `MeetingPatterns.swift` | Regex patterns for Teams, Zoom, Webex, browser (Chrome WebRTC) |
+| `CallAudioProcess.swift` | The table of apps whose call audio another process carries (Phone and FaceTime: the daemon `avconferenced`), read by detection and by tap resolution (issue #1148) |
 | `BrowserConsentPolicy.swift` | Pure decision logic for the browser-meeting "ask before recording" prompt — decline cooldown (issue #503) |
 | `ConsentAnswer.swift` | Three-way outcome of a consent prompt (yes / no / unanswered) — kept distinct from a `Bool` so a decline and a timeout get different re-prompt cooldowns (issue #543) |
 | `BrowserConsentReadiness.swift` | Whether a browser-meeting consent prompt can actually reach the user — polls `NotificationVisibility` since the prompt is itself a notification and a broken notification channel can't report its own brokenness |
@@ -516,6 +517,9 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/NoFirstBufferProbeSchedule.swift` | When an app-audio capture that has delivered nothing is probed, and what the resulting diagnostic line says |
 | `tools/audiotap/Sources/ProcessOutputState.swift` | What a tapped process's CoreAudio object says about its own output (issue #672) |
 | `tools/audiotap/Sources/DroppedHelperState.swift` | Whether a helper `ChromiumHelperFilter` left out of the tap runs output, read by the silent-track probes and kept apart from the tapped processes (issue #1096) |
+| `tools/audiotap/Sources/AudioProcessObject.swift` | One entry of Core Audio's process object list: object, pid, bundle ID |
+| `tools/audiotap/Sources/AppAudioCapture+ProcessTap.swift` | Creates the process tap, once more without the call audio process if macOS refuses it (issue #1148) |
+| `tools/audiotap/Sources/CallAudioProcessLookup.swift` | Finds the processes outside an app that carry its call audio, by bundle ID, at every tap build (issue #1148) |
 | `tools/audiotap/Sources/TappedProcess.swift` | One process the tap was built from, kept so its state can be read again later |
 | `tools/audiotap/Sources/AggregateRunState.swift` | What the aggregate device says about itself and which output device it is bound to (issue #693), since `AudioDeviceStart` returning `noErr` says the object exists, not that IO is running |
 | `tools/audiotap/Sources/DeliveredRateTracker.swift` | Measures the rate the tap is actually delivering, so a device that renegotiates its nominal rate in place (without a default-device change) is still followed (issue #673) |

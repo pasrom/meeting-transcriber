@@ -84,6 +84,26 @@ final class DualSourceRecorderResolveTapPIDsTests: XCTestCase {
         XCTAssertEqual(selectedPIDs("com.hnc.DiscordCanary"), [42, 200])
     }
 
+    /// Phone and FaceTime do not carry their own call audio, so their
+    /// selection names the daemon that does (issue #1148), next to the
+    /// bundle-derived set and not instead of it. Nobody else's does: the
+    /// daemon could be on a call that has nothing to do with the recording.
+    func testOnlyPhoneAndFaceTimeNameTheDaemonThatCarriesTheirCalls() {
+        func selection(_ bundleID: String?, bundle: URL? = URL(fileURLWithPath: "/Applications/App.app")) -> ChromiumHelperFilter.Selection {
+            DualSourceRecorder.resolveTapPIDs(
+                rootPID: 42, bundleURL: bundle, bundleIdentifier: bundleID,
+            ) { _ in [42] }
+        }
+
+        let daemon = ["com.apple.avconferenced"]
+        XCTAssertEqual(selection("com.apple.mobilephone"), .init(kept: [42], callAudioBundleIDs: daemon))
+        XCTAssertEqual(selection("com.apple.FaceTime"), .init(kept: [42], callAudioBundleIDs: daemon))
+        XCTAssertEqual(selection("com.apple.mobilephone", bundle: nil), .init(kept: [42], callAudioBundleIDs: daemon))
+        XCTAssertEqual(selection("com.microsoft.teams2"), .init(kept: [42]))
+        XCTAssertEqual(selection("com.apple.avconferenced"), .init(kept: [42]))
+        XCTAssertEqual(selection(nil), .init(kept: [42]))
+    }
+
     /// What the selection left out reaches the caller with what it kept:
     /// the capture reads those helpers in its silent-track probes (issue #1096).
     func testTheLeftOutHelpersComeBackWithTheTappedOnes() {

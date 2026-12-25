@@ -404,6 +404,7 @@ final class StandaloneCaptionsController {
             sampleRate: DualSourceRecorder.defaultRecordRate,
             channels: DualSourceRecorder.defaultAppChannels,
             droppedHelpers: selection.dropped,
+            callAudioBundleIDs: selection.callAudioBundleIDs,
             micDeviceUID: micDeviceUID,
             debugLogging: settings.verboseDiagnostics,
             appLiveSink: watchForSound(sinks.app),

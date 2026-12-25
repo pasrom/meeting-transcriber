@@ -16,6 +16,9 @@ extension DualSourceRecorder {
     /// finds no PIDs under it. Otherwise taps every PID under the bundle,
     /// prepending the root if enumeration somehow missed it — order matters
     /// for the aggregate device's cosmetic name tag (root first).
+    ///
+    /// Phone and FaceTime also bring the bundle ID of the system process that
+    /// carries their calls (`CallAudioProcess`, issue #1148).
     package static func resolveTapPIDs(rootPID: pid_t) -> ChromiumHelperFilter.Selection {
         let app = NSRunningApplication(processIdentifier: rootPID)
         return resolveTapPIDs(
@@ -47,11 +50,14 @@ extension DualSourceRecorder {
         widen: ([pid_t]) -> [pid_t] = \.self,
         select: ([pid_t], Bool) -> ChromiumHelperFilter.Selection = { pids, _ in .init(kept: pids) },
     ) -> ChromiumHelperFilter.Selection {
-        guard let bundleURL else { return .init(kept: [rootPID]) }
+        let callAudioBundleIDs = CallAudioProcess.bundleIDs(forApp: bundleIdentifier)
+        guard let bundleURL else { return .init(kept: [rootPID], callAudioBundleIDs: callAudioBundleIDs) }
         let enumerated = enumerate(bundleURL)
         // Empty `enumerated` needs no guard: it falls through to `[rootPID] + []`, the root alone.
         let bundleDerived = enumerated.contains(rootPID) ? enumerated : [rootPID] + enumerated
         // Stable Discord keeps its renderers; why, see the `ChromiumHelperFilter` type comment.
-        return select(widen(bundleDerived), bundleIdentifier == AppMeetingPattern.discordBundleID)
+        var selection = select(widen(bundleDerived), bundleIdentifier == AppMeetingPattern.discordBundleID)
+        selection.callAudioBundleIDs = callAudioBundleIDs
+        return selection
     }
 }

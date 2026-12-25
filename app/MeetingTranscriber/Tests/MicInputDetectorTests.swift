@@ -66,6 +66,18 @@ final class MicInputDetectorTests: XCTestCase {
         XCTAssertEqual(result?.windowTitle, "Unlisted Call App Call")
     }
 
+    /// During a FaceTime call the microphone belongs to a system daemon, never
+    /// to the app (measured on macOS 26.5.2). Detection takes that daemon from
+    /// the table the recording resolves its tap from (issue #1148).
+    func testAFaceTimeCallIsRecognisedByTheDaemonThatOwnsItsMicrophone() {
+        let detector = makeDetector()
+        detector.processProvider = { [snapshot("com.apple.avconferenced", pid: 77)] }
+
+        let result = detector.checkOnce()
+        XCTAssertEqual(result?.pattern.appName, "FaceTime")
+        XCTAssertEqual(result?.windowPID, 77, "the daemon is what the recorder taps")
+    }
+
     /// The default install watches none of these apps, and then this channel
     /// must cost nothing: no Core Audio enumeration per poll, and no diagnostic
     /// naming the bundle of every app that touches the mic.

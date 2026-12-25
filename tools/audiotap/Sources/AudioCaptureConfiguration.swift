@@ -30,6 +30,12 @@ public struct AudioCaptureConfiguration: Sendable {
     /// (issue #1096). Empty for every app the filter left alone.
     public let droppedHelpers: [DroppedHelper]
 
+    /// Bundle IDs of processes outside the app that carry its call audio, as
+    /// a system daemon does for Phone and FaceTime (issue #1148). Tapped along
+    /// with `pids` and looked up among the Core Audio process objects at every
+    /// tap the capture builds. Empty for every other app.
+    public let callAudioBundleIDs: [String]
+
     /// Where to write the app-audio track, or nil to open no process tap at
     /// all. Nil is the microphone-only shape: the session then has exactly one
     /// channel, so a mic failure is terminal rather than the degradation it is
@@ -119,6 +125,7 @@ public struct AudioCaptureConfiguration: Sendable {
         sampleRate: Int,
         channels: Int,
         droppedHelpers: [DroppedHelper] = [],
+        callAudioBundleIDs: [String] = [],
         micDeviceUID: String? = nil,
         debugLogging: Bool = false,
         silentTrackWatchdog: Bool = false,
@@ -131,6 +138,7 @@ public struct AudioCaptureConfiguration: Sendable {
     ) {
         self.pids = pids
         self.droppedHelpers = droppedHelpers
+        self.callAudioBundleIDs = callAudioBundleIDs
         self.appOutputURL = liveOnlyChannels.contains(.app) ? nil : appOutputURL
         self.micOutputURL = liveOnlyChannels.contains(.mic) ? nil : micOutputURL
         self.sampleRate = sampleRate

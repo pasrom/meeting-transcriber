@@ -92,17 +92,19 @@ package class MicInputDetector: MeetingDetecting {
         ),
         // Measured on macOS 26.5.2 during a native FaceTime audio call: the
         // owner is `com.apple.avconferenced`, and `com.apple.FaceTime` never
-        // reports input at all. The app bundle is kept in case another macOS
-        // version attributes it differently. Two consequences of the owner
-        // being a daemon: the reported PID is the daemon's, so the recorder
-        // taps `avconferenced` (correct, the call audio lives there) while the
+        // reports input at all (which process carries it is in
+        // `CallAudioProcess`). Two consequences of the owner being a daemon:
+        // the reported PID is the daemon's, so the recorder taps
+        // `avconferenced` (correct, the call audio lives there) while the
         // window-title matcher finds no window and falls back to the
         // placeholder, and ParticipantReader has no window to read. Note also
         // that `avconferenced` serves AV conferencing in general, not FaceTime
-        // alone. A FaceTime *link* joined in a browser is owned by
+        // alone: it holds the microphone during a phone call too (measured on
+        // macOS 27.3), and that call is filed as FaceTime.
+        // A FaceTime *link* joined in a browser is owned by
         // `com.apple.WebKit.GPU` instead and is not covered here; in Safari it
         // is a browser meeting (`safariPatterns`).
-        MicPattern(appName: "FaceTime", bundleIDs: ["com.apple.FaceTime", "com.apple.avconferenced"]),
+        MicPattern(appName: "FaceTime", bundleIDs: CallAudioProcess.faceTimeMicOwners),
         MicPattern(appName: "WhatsApp", bundleIDs: ["net.whatsapp.WhatsApp"]),
         // Slack Huddles. Not measured on a real huddle: Slack is Electron, so
         // the mic is assumed to be held by a helper such as
