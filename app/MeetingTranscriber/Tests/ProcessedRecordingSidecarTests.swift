@@ -29,7 +29,7 @@ final class ProcessedRecordingSidecarTests: XCTestCase {
             engine: engine, diarizationFactory: { MockDiarization() },
             protocolGeneratorFactory: { MockProtocolGen() }, outputDir: tmpDir, logDir: tmpDir,
             stagingDir: staging ?? tmpDir.appendingPathComponent("staging"),
-            diarizeEnabled: false, echoDedupEnabled: false,
+            diarizeEnabled: false, echoDedupEnabled: switchedOff,
         ))
     }
 

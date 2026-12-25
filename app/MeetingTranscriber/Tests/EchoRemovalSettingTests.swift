@@ -1,5 +1,7 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import Pipeline
+@testable import SpeechProcessing
 import ViewInspector
 import XCTest
 
@@ -58,6 +60,23 @@ final class EchoRemovalSettingTests: XCTestCase {
                 XCTAssertEqual(settings.echoCancellationEnabled, cancels, "\(choice)")
                 XCTAssertEqual(settings.echoDedupEnabled, dedups, "\(choice)")
             }
+        }
+    }
+
+    /// The queue is built once, when watching starts, and has to follow the
+    /// choice from then on. With one switch copied and the other read live, a
+    /// change from the audio to the transcript removed the echo from neither.
+    func testAQueueBuiltBeforeFollowsTheChoice() throws {
+        let controller = try makeIsolatedPipelineController()
+        controller.activate { ParakeetEngine() }
+        controller.settings.echoRemoval = .microphoneAudio
+        let queue = try XCTUnwrap(controller.makeQueue())
+        for (choice, cancels, dedups) in [
+            (EchoRemoval.transcript, false, true), (.microphoneAudio, true, false), (.off, false, false),
+        ] {
+            controller.settings.echoRemoval = choice
+            XCTAssertEqual(queue.echoCancellationEnabled, cancels, "\(choice)")
+            XCTAssertEqual(queue.echoDedupEnabled, dedups, "\(choice)")
         }
     }
 

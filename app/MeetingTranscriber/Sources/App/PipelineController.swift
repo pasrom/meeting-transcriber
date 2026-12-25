@@ -382,7 +382,7 @@ final class PipelineController {
             stagingDir: queueEnvironment.stagingDir,
             diarizeEnabled: settings.diarize,
             staleNamingMaxAge: { [settings] in settings.staleNamingTimeout.maxAge },
-            echoDedupEnabled: settings.echoDedupEnabled,
+            echoDedupEnabled: { [settings] in settings.echoDedupEnabled },
             echoCancellationEnabled: { [settings] in settings.echoCancellationEnabled },
             autoOpenSpeakerNaming: { [settings] in settings.autoOpenSpeakerNaming },
             speakerRange: settings.speakerRange,

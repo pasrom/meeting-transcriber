@@ -142,7 +142,14 @@ package class PipelineQueue {
     }
 
     /// Leave loudspeaker copies out of the transcript (`AppSettings.echoDedupEnabled`).
-    let echoDedupEnabled: Bool
+    /// Read through a closure like `isEchoCancellationEnabled`: Settings offers
+    /// the two as one choice, and a copy of one next to a live read of the other
+    /// leaves a changed choice with neither.
+    private let isEchoDedupEnabled: () -> Bool
+
+    var echoDedupEnabled: Bool {
+        isEchoDedupEnabled()
+    }
 
     /// Take the far end out of the microphone audio (`AppSettings.echoCancellationEnabled`).
     /// Wins over `echoDedupEnabled`; `EchoRemedy` holds that precedence.
@@ -151,7 +158,7 @@ package class PipelineQueue {
     /// built once when watching starts, so a copied value meant turning the
     /// feature on mid-session did nothing at all until watching was restarted:
     /// the switch said yes and the next recording was processed by a queue
-    /// still holding no. Its neighbours here are still copies, which is the
+    /// still holding no. Several settings further down are still copies, the
     /// same latent problem; widening that is not this change's to make, and
     /// `transcriptOutputOptionsProvider` below shows the shape it would take.
     private let isEchoCancellationEnabled: () -> Bool
@@ -493,7 +500,7 @@ package class PipelineQueue {
         self.stagingDir = stagingDir
         self.diarizeEnabled = false
         staleNamingMaxAgeProvider = staleNamingMaxAge
-        echoDedupEnabled = true
+        isEchoDedupEnabled = { true }
         isEchoCancellationEnabled = echoCancellationEnabled
         self.echoCancellerFactory = echoCancellerFactory ?? { Self.bundledEchoCanceller() }
         isSpeakerNamingAutoOpenEnabled = autoOpenSpeakerNaming
@@ -650,7 +657,7 @@ package class PipelineQueue {
         stagingDir: URL = AppPaths.recordingsDir,
         diarizeEnabled: Bool = false,
         staleNamingMaxAge: @escaping () -> TimeInterval? = { StaleNamingTimeout.oneDay.maxAge },
-        echoDedupEnabled: Bool = true,
+        echoDedupEnabled: @escaping () -> Bool = { true },
         echoCancellationEnabled: @escaping () -> Bool = { false },
         echoCancellerFactory: (() -> (any EchoCancelling)?)? = nil,
         autoOpenSpeakerNaming: @escaping () -> Bool = { true },
@@ -691,7 +698,7 @@ package class PipelineQueue {
         self.stagingDir = stagingDir
         self.diarizeEnabled = diarizeEnabled
         staleNamingMaxAgeProvider = staleNamingMaxAge
-        self.echoDedupEnabled = echoDedupEnabled
+        isEchoDedupEnabled = echoDedupEnabled
         isEchoCancellationEnabled = echoCancellationEnabled
         self.echoCancellerFactory = echoCancellerFactory ?? { Self.bundledEchoCanceller() }
         isSpeakerNamingAutoOpenEnabled = autoOpenSpeakerNaming

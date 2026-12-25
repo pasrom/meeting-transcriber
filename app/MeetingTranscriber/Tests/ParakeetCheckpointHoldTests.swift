@@ -68,7 +68,7 @@ final class ParakeetCheckpointHoldTests: XCTestCase {
             logDir: dir,
             stagingDir: dir.appendingPathComponent("staging"),
             diarizeEnabled: false,
-            echoDedupEnabled: false,
+            echoDedupEnabled: switchedOff,
         )
         engines.activateModelLifetime(queue: { queue }, isRecording: { false })
         let tracks = try EchoTestAudio.writeTrackPair(into: dir)

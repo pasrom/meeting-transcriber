@@ -146,7 +146,7 @@ final class WorkflowIntegrationTests: XCTestCase {
             logDir: tmpDir,
             stagingDir: stagingDir ?? AppPaths.recordingsDir,
             diarizeEnabled: diarizeEnabled,
-            echoDedupEnabled: echoDedupEnabled,
+            echoDedupEnabled: { echoDedupEnabled },
             echoCancellationEnabled: { echoCancellationEnabled },
             echoCancellerFactory: echoCancellerFactory,
             micLabel: "Me",

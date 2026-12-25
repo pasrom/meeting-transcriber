@@ -37,7 +37,7 @@ final class MicMutePipelineIntegrationTests: XCTestCase {
             logDir: tmpDir,
             stagingDir: tmpDir.appendingPathComponent("staging"),
             diarizeEnabled: false,
-            echoDedupEnabled: false,
+            echoDedupEnabled: switchedOff,
         )
         queue.enqueue(job)
         await queue.processNext()
