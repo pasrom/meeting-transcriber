@@ -1155,6 +1155,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 | **About** | Build identity · Updates | `settings`, `updateChecker?` | — |
 
 **Conditional rendering rules:**
+- `EchoRemoval` is the one echo choice (Off, Transcript, Microphone Audio) over the stored `echoCancellationEnabled` and `echoDedupEnabled`; see `docs/architecture/echo.md`
 - `noMic` hides the mic-device picker (Audio) and the Speaker Identity section (Speakers)
 - `diarize` hides the diarizer-mode picker and the Minimum and Maximum Speakers menus; a mode other than Offline hides the two menus too (the stored range is kept)
 - `vadEnabled` hides the VAD threshold slider

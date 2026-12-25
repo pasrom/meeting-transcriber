@@ -71,9 +71,7 @@ package extension SettingID {
 
         case .voiceActivityThreshold: .init(A11yID.vadThresholdSlider, "Threshold", .voiceActivityDetection, needs: [.voiceActivityDetection])
 
-        case .echoCancellation: .init(A11yID.echoCancellationToggle, "Remove echoed remote speech from the microphone audio", .echo)
-
-        case .echoDedup: .init(A11yID.echoDedupToggle, "Remove echoed remote speech from the transcript", .echo)
+        case .echoRemoval: .init(A11yID.echoRemovalPicker, "Remove echoed remote speech from", .echo)
 
         case .silentChannelIndicator: .init(A11yID.silentChannelIndicatorToggle, "Detect Silent Capture Channel", .perChannelIndicator)
 

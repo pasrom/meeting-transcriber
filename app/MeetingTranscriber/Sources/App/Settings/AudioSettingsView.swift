@@ -57,23 +57,19 @@ private struct EchoSection: View {
 
     var body: some View {
         Section(.echo) {
-            HelpfulToggle(
-                .echoCancellation,
-                help: SettingsHelp.echoCancellation,
-                isOn: $settings.echoCancellationEnabled,
-            )
-
-            HelpfulToggle(
-                .echoDedup,
-                help: SettingsHelp.echoDedup,
-                isOn: $settings.echoDedupEnabled,
-            )
-            // Disabled rather than hidden while cancellation is on. The two
-            // remedies do not compose, so this one would not run; a switch
-            // that is on and does nothing is worse than one that is visibly
-            // unavailable, and hiding it would leave a stored setting nobody
-            // can see or change.
-            .disabled(settings.echoCancellationEnabled)
+            HStack(spacing: 4) {
+                Text(.echoRemoval)
+                    .accessibilityHidden(true)
+                HelpBadge(text: SettingsHelp.echoRemoval)
+                Spacer()
+                SettingPicker(.echoRemoval, selection: $settings.echoRemoval) {
+                    ForEach(EchoRemoval.allCases) { choice in
+                        Text(choice.label).tag(choice)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
         }
         .recordOnlyDisabled(settings.recordOnly)
     }

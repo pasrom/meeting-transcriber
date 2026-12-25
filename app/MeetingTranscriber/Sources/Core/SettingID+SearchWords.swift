@@ -52,9 +52,7 @@ package extension SettingID {
 
         case .voiceActivityThreshold: ["VAD", "sensitivity", "silence"]
 
-        case .echoCancellation: ["echo cancellation", "AEC", "loudspeaker", "bleed"]
-
-        case .echoDedup: ["duplicate", "twice", "loudspeaker", "bleed"]
+        case .echoRemoval: ["echo cancellation", "AEC", "loudspeaker", "bleed", "duplicate", "twice"]
 
         case .silentChannelIndicator: ["no audio", "warning", "red icon"]
 
