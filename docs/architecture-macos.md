@@ -550,7 +550,7 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/MicConfigurationChangePolicy.swift` | Whether a configuration change on a pinned microphone engine has to restart it (issues #706, #724) |
 | `tools/audiotap/Sources/MicDevicePinOutcome.swift` | What came of recording from the configured device, as its own type rather than a raw `OSStatus` |
 | `tools/audiotap/Sources/MicInputDevice.swift` | The input device the microphone diagnostics actually name, which may differ from the system default |
-| `tools/audiotap/Sources/DefaultInputListenerRegistrar.swift` | Registers/removes the mic handler's listeners for default-input and device-list changes, as a seam so a test can watch them without reaching a real device, and the app track's for the default output |
+| `tools/audiotap/Sources/DefaultInputListenerRegistrar.swift` | Registers/removes the mic handler's listeners for default-input and device-list changes, as a seam so a test can watch them without reaching a real device, and the app track's for the default output and the process list |
 | `tools/audiotap/Sources/MicChannelMap.swift` | Decides when a discrete multi-channel mic input needs an explicit converter `channelMap` — `AVAudioConverter`'s implicit downmix silently writes digital silence for most non-stereo layouts |
 | `tools/audiotap/Sources/MicConverterFactory.swift` | Builds the tap → WAV converter for one mic capture, applying `MicChannelMap`'s explicit channel selection when needed |
 | `tools/audiotap/Sources/AudioCaptureSession.swift` | Orchestrator (start/stop, computes micDelay) |
