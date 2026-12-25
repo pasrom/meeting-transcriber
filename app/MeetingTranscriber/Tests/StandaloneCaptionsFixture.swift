@@ -23,6 +23,7 @@ final class StandaloneCaptionsFixture {
         var available = true
         var runningPIDs: [String: [pid_t]] = [StandaloneCaptionsFixture.defaultAppBundleID: [100]]
         var droppedHelpers: [String: [DroppedHelper]] = [:]
+        var callAudioBundleIDs: [String: [String]] = [:]
         var micAccessGranted = true
         var micAccessChecks = 0
         var onEnsureMicAccess: (@MainActor () async -> Bool)?
@@ -125,6 +126,7 @@ final class StandaloneCaptionsFixture {
                 ChromiumHelperFilter.Selection(
                     kept: stage.runningPIDs[bundleID] ?? [],
                     dropped: stage.droppedHelpers[bundleID] ?? [],
+                    callAudioBundleIDs: stage.callAudioBundleIDs[bundleID] ?? [],
                 )
             },
             ensureMicAccess: { [stage] in

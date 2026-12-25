@@ -1,4 +1,3 @@
-import CoreAudio
 import Darwin
 import Foundation
 
@@ -50,38 +49,7 @@ public enum ProcessResponsibility {
     /// PIDs that CoreAudio has a process object for — every process that could
     /// meaningfully be tapped, typically a few dozen.
     public static func audioCapablePIDs() -> Set<pid_t> {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyProcessObjectList,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain,
-        )
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(
-            AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size,
-        ) == noErr, size > 0 else { return [] }
-
-        var objects = [AudioObjectID](
-            repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size,
-        )
-        guard AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &objects,
-        ) == noErr else { return [] }
-
-        var pids = Set<pid_t>()
-        for object in objects {
-            var pidAddress = AudioObjectPropertyAddress(
-                mSelector: kAudioProcessPropertyPID,
-                mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMain,
-            )
-            var pid: pid_t = -1
-            var pidSize = UInt32(MemoryLayout<pid_t>.size)
-            if AudioObjectGetPropertyData(object, &pidAddress, 0, nil, &pidSize, &pid) == noErr,
-               pid > 0 {
-                pids.insert(pid)
-            }
-        }
-        return pids
+        Set(AudioProcessObject.objectIDs().compactMap(AudioProcessObject.pid))
     }
 
     /// Audio-capable processes that macOS attributes to `owner`, including

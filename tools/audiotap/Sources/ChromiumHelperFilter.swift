@@ -102,16 +102,25 @@ public enum ChromiumHelperFilter {
 
     /// What a selection keeps in the tap, the helpers it leaves out, which the
     /// capture's silent-track probes read without tapping them (issue #1096),
-    /// and the renderers it keeps, which the tap log line names.
+    /// the renderers it keeps, which the tap log line names, and the bundle IDs
+    /// of processes outside the app that carry its call audio (issue #1148),
+    /// which this filter does not decide and the capture looks up by itself.
     public struct Selection: Equatable, Sendable {
         public let kept: [pid_t]
         public let dropped: [DroppedHelper]
         public let keptRenderers: [pid_t]
+        public var callAudioBundleIDs: [String]
 
-        public init(kept: [pid_t], dropped: [DroppedHelper] = [], keptRenderers: [pid_t] = []) {
+        public init(
+            kept: [pid_t],
+            dropped: [DroppedHelper] = [],
+            keptRenderers: [pid_t] = [],
+            callAudioBundleIDs: [String] = [],
+        ) {
             self.kept = kept
             self.dropped = dropped
             self.keptRenderers = keptRenderers
+            self.callAudioBundleIDs = callAudioBundleIDs
         }
     }
 

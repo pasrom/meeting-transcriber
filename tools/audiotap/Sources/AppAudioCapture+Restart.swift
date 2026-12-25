@@ -45,6 +45,8 @@ extension AppAudioCapture {
         // `.backingOff`, where a device change is deliberately ignored.
         guard case let .launchAttempt(generation) = restartArbiter.withLock({ $0.handle(.retryDue) })
         else { return }
+        // Read here: the coordinator is main queue state.
+        let fallback = callAudioFallbackForRestart()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + RestartArbiter.attemptTimeout) { [weak self] in
             self?.handleRestartTimeout(generation: generation)
@@ -55,7 +57,7 @@ extension AppAudioCapture {
             var failed = false
             var built: AppTapSession?
             do {
-                built = try self.performAttempt()
+                built = try self.performAttempt(fallback: fallback)
             } catch {
                 logger.error("Failed to restart app audio capture: \(error.localizedDescription, privacy: .public)")
                 failed = true
@@ -194,5 +196,17 @@ extension AppAudioCapture {
             outputListenerInstalled = true
             logger.info("App audio: listening for default output device changes")
         }
+    }
+
+    func removeOutputDeviceChangeListener() {
+        guard outputListenerInstalled, let listener = outputDeviceChangeListener else { return }
+        AudioObjectRemovePropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &defaultOutputAddress,
+            DispatchQueue.main,
+            listener,
+        )
+        outputDeviceChangeListener = nil
+        outputListenerInstalled = false
     }
 }

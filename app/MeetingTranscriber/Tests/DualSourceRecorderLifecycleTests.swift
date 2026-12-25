@@ -117,6 +117,25 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         XCTAssertEqual(configuration.droppedHelpers, leftOut)
     }
 
+    /// The process that carries the app's calls reaches the capture as a
+    /// bundle ID, for it to look up at each tap it builds (issue #1148).
+    func testTheCallAudioProcessReachesTheCapture() throws {
+        let dir = try makeTempDirectory(prefix: "lifecycle_call_audio")
+        let session = FakeCaptureSession()
+        let recorder = DualSourceRecorder(
+            recordingsDir: dir,
+            makeCaptureSession: { configuration in
+                session.lastConfiguration = configuration
+                return session
+            },
+            selectTapPIDs: { .init(kept: [$0], callAudioBundleIDs: ["com.example.daemon"]) },
+        )
+
+        try recorder.start(source: .appOnly(pid: 42))
+
+        XCTAssertEqual(session.lastConfiguration?.callAudioBundleIDs, ["com.example.daemon"])
+    }
+
     /// A start that threw before capture opened is not an interrupted
     /// recording, and nothing else would ever clear its marker: `stop()` is
     /// unreachable with `isRecording` still false, and the janitor keys on

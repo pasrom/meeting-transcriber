@@ -126,6 +126,18 @@ final class StandaloneCaptionsHealthAndEdgeTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(configurations.first).droppedHelpers, [helper])
     }
 
+    /// Captions of Phone or FaceTime have to hear the daemon that carries the
+    /// call, as a recording does (issue #1148).
+    func testTheCallAudioProcessIsPassedToCaptureConfiguration() async throws {
+        stage.callAudioBundleIDs[StandaloneCaptionsFixture.defaultAppBundleID] = ["com.example.daemon"]
+        let (controller, _) = make()
+
+        controller.setEnabled(true)
+        await controller.settled()
+
+        XCTAssertEqual(try XCTUnwrap(configurations.first).callAudioBundleIDs, ["com.example.daemon"])
+    }
+
     /// App capture giving up stops captions with a failure instead of leaving a dead capture on.
     func testAppCaptureGiveUpStopsCaptionsWithFailure() async throws {
         let (controller, _) = make(healthCheckInterval: .milliseconds(10))

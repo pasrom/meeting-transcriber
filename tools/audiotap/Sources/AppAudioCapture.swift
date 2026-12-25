@@ -20,6 +20,8 @@ public class AppAudioCapture: @unchecked Sendable {
     /// `internal` (not `private`) so the cross-file `+PIDTranslation`
     /// extension can read it; it's not otherwise touched from outside.
     let pids: [pid_t]
+    /// The processes outside the app that carry its call audio (issue #1148).
+    let callAudio: CallAudioProcessLookup
     /// `sampleRate` and `liveSink` are `internal` (not `private`) so the
     /// cross-file `+LiveSink` extension can populate the live buffer struct.
     let sampleRate: Int
@@ -134,6 +136,11 @@ public class AppAudioCapture: @unchecked Sendable {
     /// that blocks the way a wedged HAL call does; nil means the real thing.
     private let attemptBody: (() throws -> AppTapSession?)?
 
+    /// What builds an attempt; see `+ProcessTap`.
+    let buildHAL: AppTapBuildHAL
+    /// Whether a tap of this recording held a call audio process. Main queue only.
+    private(set) var hasTappedCallAudio = false
+
     /// Called when app-audio capture was abandoned, either because a restart
     /// attempt exceeded its deadline or because the retry budget ran out.
     public var onGiveUp: (() -> Void)?
@@ -209,6 +216,8 @@ public class AppAudioCapture: @unchecked Sendable {
         liveSink: LiveAudioSink? = nil,
         attemptBody: (() throws -> AppTapSession?)?,
         droppedHelpers: [DroppedHelper] = [],
+        callAudio: CallAudioProcessLookup = CallAudioProcessLookup(bundleIDs: []),
+        buildHAL: AppTapBuildHAL = .real,
         silentTrackDiagnostics: SilentTrackDiagnostics? = nil,
         silentTrackWatchdog: Bool = false,
         signalAgesOverride: (@Sendable () -> ChannelSignalAges)? = nil,
@@ -222,6 +231,8 @@ public class AppAudioCapture: @unchecked Sendable {
         self.readDefaultOutputUID = readDefaultOutputUID
         eventLog.guardDeviceReads { [restartArbiter] in restartArbiter.withLock { $0.mayReadDeviceState } }
         self.pids = pids
+        self.callAudio = callAudio
+        self.buildHAL = buildHAL
         self.outputFileDescriptor = outputFileDescriptor
         self.sampleRate = sampleRate
         self.channels = channels
@@ -242,11 +253,11 @@ public class AppAudioCapture: @unchecked Sendable {
     }
 
     /// One attempt's worth of work: bring the tap up, or whatever a test injected.
-    func performAttempt() throws -> AppTapSession? {
+    func performAttempt(fallback: CallAudioFallback = .firstStart) throws -> AppTapSession? {
         if let attemptBody {
             return try attemptBody()
         }
-        return try startCapture()
+        return try startCapture(fallback: fallback)
     }
 
     /// Install what an attempt built and publish its rate. The only two callers
@@ -258,6 +269,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// something" a fact the type system carries rather than a convention.
     func install(_ session: AppTapSession) {
         tapSession = session
+        if session.tappedProcesses.contains(where: { !pids.contains($0.pid) }) { hasTappedCallAudio = true }
         silentTrackDiagnostics.remember(session.tappedProcesses, aggregateID: session.aggregateID)
         actualSampleRate = session.resolvedSampleRate
         noteTapInstalledForWatchdog()
@@ -314,10 +326,8 @@ public class AppAudioCapture: @unchecked Sendable {
         logSilentTrackWatchdogArmed()
     }
 
-    // swiftlint:disable:next function_body_length
-    private func startCapture() throws -> AppTapSession {
+    private func startCapture(fallback: CallAudioFallback) throws -> AppTapSession {
         let translated = try translatePIDs()
-        let processObjectIDs = translated.map(\.audioObjectID)
 
         // Always log at info level with exe names so a "silent _app.wav"
         // report can be triaged without the user toggling Verbose Audio
@@ -338,7 +348,7 @@ public class AppAudioCapture: @unchecked Sendable {
         }
 
         // Get default output device UID
-        guard let systemOutputUID = getDefaultOutputDeviceUID() else {
+        guard let systemOutputUID = readDefaultOutputUID() else {
             throw NSError(
                 domain: "audiotap", code: -1,
                 userInfo: [NSLocalizedDescriptionKey: "Cannot get default output device UID"],
@@ -359,27 +369,14 @@ public class AppAudioCapture: @unchecked Sendable {
             )
         }
 
-        // Create CATapDescription for the target process(es). For Electron
-        // apps this covers the helper tree so the renderer holding the audio
-        // handle is included; for native apps the array is a single PID.
-        let tap = CATapDescription(stereoMixdownOfProcesses: processObjectIDs)
-        tap.uuid = UUID()
-        tap.name = "MeetingTranscriber-tap"
-        tap.isPrivate = true
-        tap.muteBehavior = .unmuted
+        return try buildSessionOrFallBack(on: translated, outputUID: systemOutputUID, fallback: fallback)
+    }
 
-        var newTapID = AudioObjectID(kAudioObjectUnknown)
-        let tapStatus = AudioHardwareCreateProcessTap(tap, &newTapID)
-        guard tapStatus == noErr else {
-            let hint = Self.describeTapError(tapStatus)
-            logger.error(
-                "Failed to create process tap (pids=\(self.pids, privacy: .public)): \(hint, privacy: .public)",
-            )
-            throw NSError(
-                domain: "audiotap", code: Int(tapStatus),
-                userInfo: [NSLocalizedDescriptionKey: hint],
-            )
-        }
+    // swiftlint:disable function_body_length
+    /// One attempt on `processes`, from the tap to the running device. Destroys
+    /// what it built before it throws. Called by `buildSessionOrFallBack` only.
+    func buildSession(on processes: [TappedProcess], outputUID: String) throws -> AppTapSession {
+        let tap = try createProcessTap(on: processes)
         // From here the attempt owns what it builds. Every failure below hands
         // back one object instead of remembering which of three ids it created.
         //
@@ -387,30 +384,21 @@ public class AppAudioCapture: @unchecked Sendable {
         // would silently skip the barrier once self is gone, which is exactly the
         // write-after-close bug the barrier exists to prevent, and a strong self
         // would make the session keep its owner alive.
-        let session = AppTapSession(tapID: newTapID, tappedProcesses: translated) { [writeQueue] in
+        let session = AppTapSession(tapID: tap.id, tappedProcesses: processes, hal: buildHAL.release) { [writeQueue] in
             writeQueue.sync {}
         }
-        logger.info("Created process tap: \(newTapID)")
 
         let desc = Self.aggregateDescription(
             nameTag: pids.first.map(String.init) ?? "0",
-            outputUID: systemOutputUID,
-            tapUUID: tap.uuid.uuidString,
+            outputUID: outputUID,
+            tapUUID: tap.uuid,
         )
 
         var newAggregateID = AudioObjectID(kAudioObjectUnknown)
-        let aggStatus = AudioHardwareCreateAggregateDevice(
-            desc as CFDictionary, &newAggregateID,
-        )
+        let aggStatus = buildHAL.createAggregate(desc as CFDictionary, &newAggregateID)
         guard aggStatus == noErr else {
             session.destroy()
-            throw NSError(
-                domain: "audiotap", code: Int(aggStatus),
-                userInfo: [
-                    NSLocalizedDescriptionKey:
-                        "Failed to create aggregate device (status: \(aggStatus))",
-                ],
-            )
+            throw Self.buildError("create aggregate device", aggStatus)
         }
         // Resolving the rate here rather than after the IOProc is value ordering,
         // not race-safety: it reads only the device's nominal and stream-format
@@ -425,7 +413,7 @@ public class AppAudioCapture: @unchecked Sendable {
         logger.info(
             "Created aggregate device: \(newAggregateID), rate \(resolved.rate) Hz (\(rung, privacy: .public)), default \(self.sampleRate) Hz",
         )
-        Self.logTapLayout(aggregateID: newAggregateID, anchorUID: systemOutputUID)
+        Self.logTapLayout(aggregateID: newAggregateID, anchorUID: outputUID)
 
         // Set up IOProc to read audio data and write to file descriptor
         let fd = outputFileDescriptor
@@ -435,7 +423,7 @@ public class AppAudioCapture: @unchecked Sendable {
         // block that outlives its own attempt would correct its rate against a
         // stranger.
         var newProcID: AudioDeviceIOProcID?
-        let ioProcStatus = AudioDeviceCreateIOProcIDWithBlock(
+        let ioProcStatus = buildHAL.createIOProc(
             &newProcID, newAggregateID, writeQueue,
         ) { [weak self, session] _, inInputData, inInputTime, _, _ in
             guard let self, self.isRunning else { return }
@@ -492,13 +480,7 @@ public class AppAudioCapture: @unchecked Sendable {
 
         guard ioProcStatus == noErr, let validProcID = newProcID else {
             session.destroy()
-            throw NSError(
-                domain: "audiotap", code: Int(ioProcStatus),
-                userInfo: [
-                    NSLocalizedDescriptionKey:
-                        "Failed to create IOProc (status: \(ioProcStatus))",
-                ],
-            )
+            throw Self.buildError("create IOProc", ioProcStatus)
         }
         session.attach(procID: validProcID)
 
@@ -508,16 +490,10 @@ public class AppAudioCapture: @unchecked Sendable {
         // our control that can change the route belongs outside that window,
         // which is why `AudioCaptureSession.start()` opens the microphone before
         // it reaches this function rather than after.
-        let startStatus = AudioDeviceStart(newAggregateID, validProcID)
+        let startStatus = buildHAL.startDevice(newAggregateID, validProcID)
         guard startStatus == noErr else {
             session.destroy()
-            throw NSError(
-                domain: "audiotap", code: Int(startStatus),
-                userInfo: [
-                    NSLocalizedDescriptionKey:
-                        "Failed to start audio device (status: \(startStatus))",
-                ],
-            )
+            throw Self.buildError("start audio device", startStatus)
         }
 
         // Deliberately does NOT declare capture running. Only start() and the
@@ -540,6 +516,8 @@ public class AppAudioCapture: @unchecked Sendable {
         armNoBufferProbes(session.tappedProcesses, aggregateID: session.aggregateID)
         return session
     }
+
+    // swiftlint:enable function_body_length
 
     func stopCapture() {
         isRunning = false
@@ -585,16 +563,7 @@ public class AppAudioCapture: @unchecked Sendable {
         default:
             break
         }
-        if outputListenerInstalled, let listener = outputDeviceChangeListener {
-            AudioObjectRemovePropertyListenerBlock(
-                AudioObjectID(kAudioObjectSystemObject),
-                &defaultOutputAddress,
-                DispatchQueue.main,
-                listener,
-            )
-            outputDeviceChangeListener = nil
-            outputListenerInstalled = false
-        }
+        removeOutputDeviceChangeListener()
         logger.info("Audio capture stopped")
     }
 }

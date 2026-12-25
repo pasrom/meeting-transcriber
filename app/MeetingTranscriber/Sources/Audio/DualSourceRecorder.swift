@@ -513,6 +513,7 @@ package class DualSourceRecorder: RecordingProvider {
                 sampleRate: recordRate,
                 channels: appChannels,
                 droppedHelpers: tapSelection?.dropped ?? [],
+                callAudioBundleIDs: tapSelection?.callAudioBundleIDs ?? [],
                 micDeviceUID: (micDeviceUID?.isEmpty ?? true) ? nil : micDeviceUID,
                 debugLogging: debugLogging,
                 silentTrackWatchdog: silentTrackWatchdogEnabled,

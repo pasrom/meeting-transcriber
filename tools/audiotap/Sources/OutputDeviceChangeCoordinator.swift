@@ -61,6 +61,13 @@ struct OutputDeviceChangeCoordinator {
     /// device going away.
     let decideRetry: @Sendable (Int) -> CaptureRestartRetryAction
 
+    /// Whether the attempt out now is the last one: if it fails, the next
+    /// action is `giveUp`.
+    var isLastAttempt: Bool {
+        let attemptsSoFar = if case let .retrying(attempts) = state { attempts } else { 0 }
+        return decideRetry(attemptsSoFar) == .giveUp
+    }
+
     init(
         initialRestartDelay: TimeInterval = 0.5,
         decideRetry: @escaping @Sendable (Int) -> CaptureRestartRetryAction
