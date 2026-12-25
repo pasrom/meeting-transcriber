@@ -217,7 +217,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/SettingToggle.swift` | `SettingToggle`, `SettingPicker`, `SettingButton` and `Text(.x)`: Settings controls that take name and identifier from the catalog |
 | `Settings/SettingsSectionHeader.swift` | A Settings section's title with its optional "?" badge, and the `Section(.x)` initializer every pane uses |
 | `Settings/HelpBadge.swift` / `Settings/SettingsHelp.swift` | Reusable "?" help-popover badge + its shared copy, used across Settings sections |
-| `Settings/View+RecordOnly.swift` | `recordOnlyDisabled(_:)` view modifier — dims + disables the Transcription/Protocol/VAD/Diarization sections when record-only mode is on |
+| `Settings/RecordOnlyHint.swift` | Row at the top of every pane that says what record-only mode leaves out there, with a button to General; it disables nothing |
 | `Settings/DraftTextField.swift` | Text field that commits its value on Return or focus loss rather than every keystroke, for settings an observer syncs immediately (custom WhisperKit model fields, API keys) |
 | `Settings/ProtocolAPIKeyDrafts.swift` | Draft state for the meeting-notes API key fields, kept out of the Keychain until a `DraftTextField` commits |
 | `Settings/WhisperKitCustomModelDrafts.swift` | Draft state for the custom WhisperKit model fields, kept out of `AppSettings` until a `DraftTextField` commits |

@@ -30,15 +30,21 @@ struct SettingsCatalogPane {
         controls(ViewType.Toggle.self) + controls(ViewType.Picker.self) + controls(ViewType.Slider.self)
             + controls(ViewType.Stepper.self) + controls(ViewType.TextField.self) + controls(ViewType.SecureField.self)
             + controls(ViewType.TextEditor.self) + controls(ViewType.Menu.self)
-            // The help buttons explain a setting and are none.
+            // The help buttons and the record-only hint explain settings and are none.
             + controls(ViewType.Button.self) { button in
                 (try? button.find(HelpBadge.self, relation: .parent)) == nil
                     && (try? button.find(PermissionRow.self, relation: .parent)) == nil
+                    && (try? button.find(RecordOnlyHint.self, relation: .parent)) == nil
             }
     }
 
     var identifiers: [String] {
         root.findAll { (try? $0.accessibilityIdentifier()) != nil }.compactMap { try? $0.accessibilityIdentifier() }
+    }
+
+    /// The controls that cannot be used.
+    var disabledIdentifiers: [String] {
+        root.findAll { (try? $0.accessibilityIdentifier()) != nil && $0.isDisabled() }.compactMap { try? $0.accessibilityIdentifier() }
     }
 
     /// The texts each section shows.

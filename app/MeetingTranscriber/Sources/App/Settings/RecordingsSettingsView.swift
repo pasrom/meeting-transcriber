@@ -4,9 +4,8 @@ import SwiftUI
 
 /// Settings → Recordings: how recordings are stored and when they are deleted.
 ///
-/// None of it is dimmed in record-only mode: entries recorded before
-/// record-only was switched on are still swept, and record-only output itself
-/// is never recorded, so the settings cannot reach it.
+/// In record-only mode the meetings recorded without it are still swept, and
+/// what is recorded with it is never registered, so the settings cannot reach it.
 struct RecordingsSettingsView: View {
     @Bindable var settings: AppSettings
 
@@ -23,6 +22,8 @@ struct RecordingsSettingsView: View {
 
     var body: some View {
         Form {
+            RecordOnlyHint(settings: settings, tab: .recordings)
+
             // Storage first: retention deletes what storage keeps.
             recordingStorageSection
             recordingRetentionSection

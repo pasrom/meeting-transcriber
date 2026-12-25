@@ -37,12 +37,13 @@ struct MeetingNotesSettingsView: View {
 
     var body: some View {
         Form {
+            RecordOnlyHint(settings: settings, tab: .meetingNotes)
+
             meetingNotesSections
             providerSection
 
             if settings.protocolProvider == .openAICompatible {
                 OpenAIConnectionSection(settings: settings, apiKeyDrafts: apiKeyDrafts)
-                    .recordOnlyDisabled(settings.recordOnly)
             }
         }
         .formStyle(.grouped)
@@ -83,7 +84,6 @@ struct MeetingNotesSettingsView: View {
             )
             SettingToggle(.notifyOnNotesFailure, isOn: $settings.notifyOnMeetingNotesFailure)
         }
-        .recordOnlyDisabled(settings.recordOnly)
     }
 
     private var providerSection: some View {
@@ -96,7 +96,6 @@ struct MeetingNotesSettingsView: View {
 
             providerConfigView
         }
-        .recordOnlyDisabled(settings.recordOnly)
     }
 
     @ViewBuilder
@@ -271,7 +270,6 @@ private extension MeetingNotesSettingsView {
         meetingNotesSection
         if settings.protocolProvider != .none {
             ProtocolTemplatesSettingsView(model: templates.model)
-                .recordOnlyDisabled(settings.recordOnly)
         }
     }
 

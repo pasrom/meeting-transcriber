@@ -14,7 +14,6 @@ struct ModelStorageSection: View {
                     "Free transcription model memory while waiting for meetings. "
                         + "Models load automatically for processing; live captions keep the models they need.",
                 )
-                .recordOnlyDisabled(settings.recordOnly)
                 // Off loads the model, which may be the one whose old copy is
                 // on its way to the Trash.
                 .disabled(legacyModels?.isRemoving == true)
@@ -26,8 +25,7 @@ struct ModelStorageSection: View {
     }
 }
 
-/// The leftovers matter whichever engine is picked, and record-only mode does
-/// not make them any smaller, so these rows are never dimmed by it. One
+/// The leftovers matter whichever engine is picked. One
 /// checkbox per variant and nothing ticked up front: only the user can know
 /// whether another app still uses a copy. Shown only while there is something
 /// to remove or to explain.

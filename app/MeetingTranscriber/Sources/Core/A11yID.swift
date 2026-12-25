@@ -90,6 +90,7 @@ package enum A11yID {
     package static let menuStandaloneCaptionsStatus = "menuStandaloneCaptionsStatus"
 
     package static let recordOnlyBanner = "recordOnlyBanner"
+    package static let recordOnlyHintButton = "recordOnlyHintButton"
     /// Settings → Diagnostics: the line saying where the diagnostics export went.
     package static let diagnosticExportStatus = "diagnosticExportStatus"
     package static let accessibilityPermissionRow = "accessibilityPermissionRow"

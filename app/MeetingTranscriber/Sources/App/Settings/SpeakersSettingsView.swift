@@ -39,8 +39,9 @@ struct SpeakersSettingsView: View {
 
     var body: some View {
         Form {
+            RecordOnlyHint(settings: settings, tab: .speakers)
+
             diarizationSection
-                .recordOnlyDisabled(settings.recordOnly)
 
             speakerNamingSection
 
@@ -58,7 +59,6 @@ struct SpeakersSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .recordOnlyDisabled(settings.recordOnly)
             }
 
             Section(.knownVoices) {
@@ -141,7 +141,6 @@ struct SpeakersSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
-            .recordOnlyDisabled(settings.recordOnly)
         }
     }
 

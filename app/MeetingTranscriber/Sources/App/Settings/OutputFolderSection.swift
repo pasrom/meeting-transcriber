@@ -3,8 +3,8 @@ import Core
 import Pipeline
 import SwiftUI
 
-/// Where recordings, transcripts and meeting notes land. In General, and not
-/// dimmed there, since it applies in record-only mode as well.
+/// Where recordings, transcripts and meeting notes land. In General,
+/// since it applies in record-only mode as well.
 struct OutputFolderSection: View {
     let settings: AppSettings
 

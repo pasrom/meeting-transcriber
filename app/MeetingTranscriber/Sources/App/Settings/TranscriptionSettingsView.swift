@@ -55,6 +55,8 @@ struct TranscriptionSettingsView: View {
 
     var body: some View {
         Form {
+            RecordOnlyHint(settings: settings, tab: .transcription)
+
             transcriptionSection
             vocabularySection
             VoiceActivityDetectionSection(settings: settings)
@@ -81,7 +83,6 @@ struct TranscriptionSettingsView: View {
             parakeetOrCohereRows
             engineStatusView
         }
-        .recordOnlyDisabled(settings.recordOnly)
         // Not while a removal runs: a model picked or loaded meanwhile could be
         // one whose old copy is on its way to the Trash.
         .disabled(legacyModels?.isRemoving == true)
@@ -285,7 +286,6 @@ extension TranscriptionSettingsView {
             customVocabularyFileRows
             terminologyRulesEditor
         }
-        .recordOnlyDisabled(settings.recordOnly)
     }
 
     /// WhisperKit's help adds the experimental warning: it is the engine where the

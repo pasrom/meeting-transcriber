@@ -33,7 +33,6 @@ struct NotionExportSettingsView: View {
                 notionConfigView
             }
         }
-        .recordOnlyDisabled(settings.recordOnly)
         .task {
             if model.isNotionConnected { await model.refresh(silent: true) }
         }
