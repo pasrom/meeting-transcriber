@@ -23,7 +23,7 @@
 #              first use; the build needs network): detection, the meeting
 #              title and what the app track hears. Routes the guest's output
 #              into BlackHole for the run, so the microphone hears the meeting.
-#   --consent  also turn on Browser Web Meetings and hold a WebRTC power
+#   --consent  also turn on browser meetings and hold a WebRTC power
 #              assertion: the consent prompt parks and is answered from the menu
 #
 # Exit: 0 all checks passed, 1 a check failed, 2 usage, 3 the host lacks the
@@ -298,7 +298,7 @@ fi
 #
 # detection.md (browser meetings, and the consent prompt's dependency on
 # notifications): any process holding a power assertion named "WebRTC has
-# active PeerConnections" is a browser meeting once Browser Web Meetings is on;
+# active PeerConnections" is a browser meeting once browser meetings is on;
 # it asks before recording, parks the question in /state.pendingConsentApp,
 # mirrors it as menu items ("Record This Meeting" / "Don't Record", MenuBarView)
 # and shows the userAction badge. NotificationManager.askToRecord (283-306)
@@ -308,7 +308,7 @@ fi
 # notifications (BrowserConsentReadiness.swift, evaluate and headline).
 
 if $CONSENT; then
-    step "Browser Web Meetings on: the notification warning"
+    step "browser meetings on: the notification warning"
     open_settings || fail "Settings window did not open"
     gd select-row --id settings-tab-meetings --window settings >/dev/null
     gd wait-element --id watchBrowserToggle --window settings --timeout 5 >/dev/null
@@ -318,7 +318,7 @@ if $CONSENT; then
     [ "$BROWSER0" = true ] || [ "$BROWSER0" = false ] || fail "/state did not report watchBrowserMeetings"
     [ "$BROWSER0" = false ] && gd press --id watchBrowserToggle --window settings >/dev/null
     gd wait-value --id watchBrowserToggle --window settings --value 1 --timeout 5 >/dev/null \
-        && pass "Browser Web Meetings on" || fail "Browser Web Meetings did not turn on"
+        && pass "browser meetings on" || fail "browser meetings did not turn on"
     HEADLINE="Browser meetings cannot be recorded."
     if denied notifications; then
         gd wait-element --title "$HEADLINE" --window settings --timeout 5 >/dev/null \

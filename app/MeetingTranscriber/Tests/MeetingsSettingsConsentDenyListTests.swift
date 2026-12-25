@@ -62,6 +62,58 @@ final class MeetingsSettingsConsentDenyListTests: XCTestCase {
         )
     }
 
+    /// An entry is what the detector calls the app: mostly its name, sometimes
+    /// its bundle ID. Either way the row shows the installed app.
+    func testAnEntryIsFoundByBundleIDAndByName() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("NeverRecordedApp-\(UUID().uuidString)")
+        let app = folder.appendingPathComponent("Fjordfox.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let byBundleID = { $0 == "com.example.fjordfox" ? app : nil }
+
+        for entry in ["com.example.fjordfox", "Fjordfox"] {
+            let found = NeverRecordedApp(entry: entry, folders: [folder], appWithBundleID: byBundleID)
+            XCTAssertEqual(found.name, "Fjordfox")
+            XCTAssertEqual(found.url?.standardizedFileURL.path, app.standardizedFileURL.path)
+        }
+
+        let path = "../\(folder.lastPathComponent)/Fjordfox"
+        XCTAssertNil(NeverRecordedApp(entry: path, folders: [folder], appWithBundleID: byBundleID).url, "a path is no app name")
+    }
+
+    func testAnEntryOfAnAppThatIsNotInstalledShowsAsItIs() {
+        for entry in ["com.example.gone", "Gone", ""] {
+            let gone = NeverRecordedApp(entry: entry, folders: [URL(fileURLWithPath: "/Applications")]) { _ in nil }
+            XCTAssertEqual(gone.name, entry)
+            XCTAssertNil(gone.url)
+        }
+    }
+
+    func testAnEntryIsLookedUpOnce() {
+        var asked: [String] = []
+        let lookup = NeverRecordedAppLookup { entry in
+            asked.append(entry)
+            return NeverRecordedApp(entry: entry, folders: []) { _ in nil }
+        }
+        for entry in ["Fjordfox", "Slack", "Fjordfox"] {
+            XCTAssertEqual(lookup.app(for: entry).name, entry)
+        }
+        XCTAssertEqual(asked, ["Fjordfox", "Slack"])
+    }
+
+    func testTheListHasASectionOfItsOwn() throws {
+        let shown = try SettingsCatalogPane(.meetings, view(browserMeetings: true, denied: ["Fjordfox"]))
+        XCTAssertEqual(shown.sections, [.appsToWatch, .browserMeetings, .neverRecordedApps, .detection])
+        XCTAssertEqual(shown.texts[.neverRecordedApps]?.contains("Fjordfox"), true)
+        let empty = try SettingsCatalogPane(.meetings, view(browserMeetings: true, denied: []))
+        XCTAssertEqual(empty.sections, [.appsToWatch, .browserMeetings, .detection])
+    }
+
+    func testBrowserMeetingsSayThatTheAppAsksFirst() throws {
+        let shown = try SettingsCatalogPane(.meetings, view(browserMeetings: false, denied: []))
+        XCTAssertEqual(shown.texts[.browserMeetings]?.contains { $0.contains("The app asks first and records only if you agree.") }, true)
+    }
+
     func testRemoveIdentifiersCarryNoAppNames() throws {
         // `GET /ui/tree` publishes identifiers unredacted because they are
         // app-set. An app name here would expose which apps the user refused to

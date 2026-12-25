@@ -5,7 +5,7 @@ import Foundation
 /// draws it.
 package enum SettingsSection: CaseIterable {
     case startup, mode, outputFolder, permissions
-    case appsToWatch, detection
+    case appsToWatch, browserMeetings, neverRecordedApps, detection
     case microphone, echo, silentCapture
     case transcription, vocabulary, voiceActivityDetection, modelStorage
     case liveCaptions, liveCaptionsSource, captionOverlay, saveCaptions
@@ -24,7 +24,7 @@ package enum SettingsSection: CaseIterable {
         case .startup, .mode, .outputFolder, .permissions:
             .general
 
-        case .appsToWatch, .detection:
+        case .appsToWatch, .browserMeetings, .neverRecordedApps, .detection:
             .meetings
 
         case .microphone, .echo, .silentCapture:
@@ -66,6 +66,8 @@ package enum SettingsSection: CaseIterable {
         case .startup: "Startup"
         case .mode: "Mode"
         case .appsToWatch: "Apps to Watch"
+        case .browserMeetings: "Browser Meetings"
+        case .neverRecordedApps: "Never Record These Apps"
         case .detection: "Detection"
         case .microphone: "Microphone"
         case .voiceActivityDetection: "Voice Activity Detection"

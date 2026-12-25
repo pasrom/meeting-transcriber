@@ -42,13 +42,17 @@ struct MeetingsSettingsView: View {
                 SettingToggle(.watchSlack, isOn: $settings.watchSlack)
                 SettingToggle(.watchDiscord, isOn: $settings.watchDiscord)
                 customApps
+            }
+
+            Section(.browserMeetings) {
                 SettingToggle(.watchBrowserMeetings, isOn: $settings.watchBrowserMeetings)
                 Text(Self.browserMeetingsCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 browserConsentWarning
-                consentDenyList
             }
+
+            NeverRecordedAppsSection(settings: settings)
 
             Section(.detection) {
                 HStack {
@@ -134,21 +138,19 @@ struct MeetingsSettingsView: View {
         return refusals
     }
 
-    /// The Browser Web Meetings caption. Safari is named only where it is
-    /// detected: the App Store build cannot attribute WebKit's GPU process to
-    /// Safari (`MicInputDetector.patterns(watching:)`).
+    /// Safari is named only where it is detected: the App Store build cannot
+    /// attribute WebKit's GPU process to Safari (`MicInputDetector.patterns(watching:)`).
     #if APPSTORE
         static let browserMeetingsCaption = """
-        Detects web meetings (Google Meet, Whereby, web Zoom/Teams) in Chromium browsers \
-        by the WebRTC signal. Other apps that place calls can trigger it too; it always \
-        asks before recording, and "Never for this app" stops one for good.
+        Google Meet, Whereby, and Zoom or Teams on the web, in Chromium browsers such as Chrome. \
+        The app asks first and records only if you agree. Other apps that place calls can lead \
+        to the question too; "Never for this app" ends it for that app.
         """
     #else
         static let browserMeetingsCaption = """
-        Detects web meetings (Google Meet, Whereby, web Zoom/Teams) by the WebRTC signal \
-        in Chromium browsers and by microphone use in Safari. Other apps that place calls, \
-        or a page that only uses the microphone, can trigger it too; it always asks before \
-        recording, and "Never for this app" stops one for good.
+        Google Meet, Whereby, and Zoom or Teams on the web, in Safari and Chromium browsers such as Chrome. \
+        The app asks first and records only if you agree. Other apps that place calls, or a page in Safari \
+        that only uses the microphone, can lead to the question too; "Never for this app" ends it for that app.
         """
     #endif
 
@@ -168,7 +170,7 @@ struct MeetingsSettingsView: View {
             return "\(builtInName) has its own toggle above."
         }
         guard isBrowser(info: info) else { return nil }
-        return "\(name) is a browser and can't be watched as an app. Browser meetings are detected by Browser Web Meetings."
+        return "\(name) is a browser and can't be watched as an app. Turn on \"\(SettingID.watchBrowserMeetings.name)\" below instead."
     }
 
     private static func isBrowser(info: [String: Any]) -> Bool {
@@ -188,40 +190,6 @@ struct MeetingsSettingsView: View {
             return NSWorkspace.shared.icon(for: .application)
         }
         return NSWorkspace.shared.icon(forFile: url.path)
-    }
-
-    /// Apps the user answered "Never for this app" about.
-    ///
-    /// Shown whenever the list is non-empty, deliberately NOT gated on the
-    /// browser toggle. Today only browser meetings ask for consent, but the
-    /// gate it hangs off is `requiresRecordingConsent`, a general pattern
-    /// property, and the moment another app adopts it a denial made there would
-    /// become impossible to undo behind a browser-specific switch. An empty
-    /// list stays hidden: the only reason to come here is to take back a Never.
-    ///
-    /// Writes go through `ConsentDenyListStore`, the same path the consent gate
-    /// uses, so list semantics live in one place instead of two.
-    @ViewBuilder private var consentDenyList: some View {
-        if !settings.consentDeniedApps.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(.consentDeniedApps)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    // Not on the stack: every Remove button in it would report it.
-                    .accessibilityIdentifier(A11yID.consentDenyListSection)
-                ForEach(Array(settings.consentDeniedApps.enumerated()), id: \.element) { index, app in
-                    HStack {
-                        Text(app)
-                            .font(.caption)
-                        Spacer()
-                        Button("Remove") {
-                            ConsentDenyListStore(settings: settings).revert(app)
-                        }
-                        .accessibilityIdentifier(A11yID.consentDeniedAppRemove(index))
-                    }
-                }
-            }
-        }
     }
 
     /// Warns when browser watching is on but the consent prompt cannot reach the

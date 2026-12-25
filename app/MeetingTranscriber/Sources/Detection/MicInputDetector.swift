@@ -167,7 +167,7 @@ package class MicInputDetector: MeetingDetecting {
 
     /// The `defaultPatterns` subset selected by the user's "Apps to Watch"
     /// toggles — same contract as `PowerAssertionDetector.patterns(watching:)`
-    /// — plus `safariPatterns` when Browser Web Meetings is on.
+    /// — plus `safariPatterns` when browser meetings is on.
     /// Custom bundle IDs a selected built-in already matches are dropped, so
     /// one process is never watched under two patterns; with that built-in
     /// deselected the custom entry applies again. The Safari patterns take no
