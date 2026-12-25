@@ -97,8 +97,7 @@ final class TranscriptionSettingsCaptionFootnoteTests: XCTestCase {
         let help = try inspected.tooltip(of: .captionOverlay)
 
         XCTAssertEqual(help, CaptionsSettingsView.overlayHelp)
-        XCTAssertTrue(help.contains("Save captions off"))
-        XCTAssertTrue(help.contains("captions pause"))
+        XCTAssertTrue(help.hasPrefix("Captions run only while this bar is shown or they are saved to a file. "), help)
         XCTAssertNoThrow(try inspected.find(text: CaptionsSettingsView.overlayHelp))
 
         let englishFootnote = CaptionsSettingsView.captionBackendFootnote(

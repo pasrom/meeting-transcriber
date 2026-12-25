@@ -53,7 +53,7 @@ struct CaptionsSettingsView: View {
         }
     }
 
-    static let overlayHelp = "Hidden with Save captions off, captions pause. "
+    static let overlayHelp = "Captions run only while this bar is shown or they are saved to a file. "
         + "Hold \u{2325} (Option) to drag the bar; its position is remembered."
 
     static let followsTranscriptionNote = "Captions use the engine and language set in \(SettingID.transcriptionEngine.tab.label)."
