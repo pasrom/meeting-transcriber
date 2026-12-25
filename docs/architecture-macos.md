@@ -466,6 +466,7 @@ belongs lower, or the part that needs it belongs higher.
 | `ClaudeCLIProtocolGenerator+Subprocess.swift` | One run of the CLI: its pipes, stdin delivery and bounded lifetime |
 | `ClaudeCLIProtocolGenerator+ToolRestriction.swift` | Starts the CLI with no tools and no MCP servers (`--tools ""` + `--strict-mcp-config`), since the transcript piped in is untrusted text |
 | `BoundedProcess.swift` | A subprocess run with a time limit: stops it at the deadline or on task cancellation, SIGTERM then SIGKILL |
+| `ChildProcess.swift` | What `BoundedProcess` needs of a subprocess; Foundation's `Process` is one, a hook's `DisclaimedProcess` another |
 | `ProcessOutput.swift` | Reads a subprocess's stdout/stderr pipes with no thread blocked in a read; each stream ends at EOF or a drain grace after the process exits |
 | `OpenAIProtocolGenerator.swift` | OpenAI-compatible API protocol generation (Ollama, LM Studio, etc.) |
 | `OpenAIConnection.swift` | One saved OpenAI-compatible connection (key in the Keychain) |
