@@ -16,7 +16,7 @@ struct SettingsView: View {
     var loginItem: LoginItemController?
 
     /// Notification visibility from `PermissionsController`, forwarded to the
-    /// General tab so it can warn when browser-meeting consent cannot reach the
+    /// Meetings tab so it can warn when browser-meeting consent cannot reach the
     /// user. Nil until the first permission check completes.
     var notificationVisibility: NotificationVisibility?
     /// Required: the same actor instance the pipeline writes to, so the Stats
@@ -92,9 +92,11 @@ struct SettingsView: View {
         case .general:
             GeneralSettingsView(
                 settings: settings,
-                notificationVisibility: notificationVisibility,
                 loginItem: loginItem,
             )
+
+        case .meetings:
+            MeetingsSettingsView(settings: settings, notificationVisibility: notificationVisibility)
 
         case .audio:
             AudioSettingsView(settings: settings)

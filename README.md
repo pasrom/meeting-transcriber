@@ -323,7 +323,7 @@ Disable both to retain only the generated meeting notes. The recording follows i
 | Problem | Solution |
 |---------|----------|
 | `claude not found` | Install Claude Code CLI, run `claude --version` — or switch to OpenAI-compatible provider in Settings |
-| No meeting detected | Check the app is enabled under Settings → General → Apps to Watch. Screen Recording is not required for detection; it only sharpens the meeting title |
+| No meeting detected | Check the app is enabled under Settings → Meetings → Apps to Watch (Settings → General up to version 0.11). Screen Recording is not required for detection; it only sharpens the meeting title |
 | No app audio | Requires macOS 14.2+ for CATapDescription audio capture |
 | Empty transcription | Check that the file contains an audio track — the app converts to 16 kHz mono automatically |
 | Models not loading | Models download on first run (WhisperKit ~1 GB, Parakeet ~480 MB, Parakeet Ultra ~630 MB); check internet connectivity |

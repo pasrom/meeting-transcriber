@@ -27,7 +27,7 @@ import XCTest
         }
 
         func testCaptionDoesNotPromiseSafari() {
-            XCTAssertFalse(GeneralSettingsView.browserMeetingsCaption.contains("Safari"))
+            XCTAssertFalse(MeetingsSettingsView.browserMeetingsCaption.contains("Safari"))
         }
     }
 #endif

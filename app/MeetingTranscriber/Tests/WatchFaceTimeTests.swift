@@ -15,7 +15,7 @@ final class WatchFaceTimeTests: XCTestCase {
         defaults.set(true, forKey: "watchFaceTime")
         let settings = AppSettings(defaults: defaults)
 
-        let toggle = try GeneralSettingsView(settings: settings, notificationVisibility: nil)
+        let toggle = try MeetingsSettingsView(settings: settings, notificationVisibility: nil)
             .inspect()
             .find(ViewType.Toggle.self) { toggle in
                 try toggle.labelView().text().string() == "FaceTime and Phone"

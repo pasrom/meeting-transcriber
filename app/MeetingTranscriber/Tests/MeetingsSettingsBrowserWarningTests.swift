@@ -7,7 +7,7 @@ import ViewInspector
 import XCTest
 
 /// Wiring test for the browser-consent warning: `BrowserConsentReadinessTests`
-/// owns the decision logic, this only proves the General tab actually renders it.
+/// owns the decision logic, this only proves the Meetings tab actually renders it.
 ///
 /// It exists because the failure it guards against is invisible by construction:
 /// with notifications denied the browser-meeting toggle looks enabled, detection
@@ -15,12 +15,12 @@ import XCTest
 /// can say so, since warning by notification would depend on the very channel
 /// that is broken.
 @MainActor
-final class GeneralSettingsBrowserWarningTests: XCTestCase {
+final class MeetingsSettingsBrowserWarningTests: XCTestCase {
     /// Isolated defaults per call, torn down by the test itself — the idiom
     /// `makeRPCTestState()` uses, which needs no stored properties, no
     /// setUp/tearDown overrides and no implicitly-unwrapped optionals.
     private func makeSettings(browserMeetings: Bool) throws -> AppSettings {
-        let suiteName = "GeneralSettingsBrowserWarningTests.\(UUID().uuidString)"
+        let suiteName = "MeetingsSettingsBrowserWarningTests.\(UUID().uuidString)"
         let suite = try XCTUnwrap(DefaultsSuite.open(suiteName))
         addTeardownBlock { DefaultsSuite.remove(suiteName) }
         let settings = AppSettings(defaults: suite)
@@ -47,7 +47,7 @@ final class GeneralSettingsBrowserWarningTests: XCTestCase {
         browserMeetings: Bool,
         visibility: NotificationVisibility?,
     ) throws -> String? {
-        let view = try GeneralSettingsView(
+        let view = try MeetingsSettingsView(
             settings: makeSettings(browserMeetings: browserMeetings),
             notificationVisibility: visibility,
         )
@@ -57,7 +57,7 @@ final class GeneralSettingsBrowserWarningTests: XCTestCase {
 
     func test_deniedNotifications_showTheWarning() throws {
         let text = try warningText(browserMeetings: true, visibility: visibility(authorization: .denied))
-        let warning = try XCTUnwrap(text, "denied notifications must warn in the General tab")
+        let warning = try XCTUnwrap(text, "denied notifications must warn in the Meetings tab")
         XCTAssertTrue(warning.lowercased().contains("record"), warning)
     }
 
@@ -76,7 +76,7 @@ final class GeneralSettingsBrowserWarningTests: XCTestCase {
     /// alert style says no banner, and the old view saw only the first half.
     func test_authorizedButNoBanner_showsTheWarning() throws {
         let text = try warningText(browserMeetings: true, visibility: visibility(alertStyle: .none))
-        let warning = try XCTUnwrap(text, "an invisible prompt must warn in the General tab")
+        let warning = try XCTUnwrap(text, "an invisible prompt must warn in the Meetings tab")
         XCTAssertTrue(warning.lowercased().contains("record"), warning)
     }
 
@@ -87,10 +87,10 @@ final class GeneralSettingsBrowserWarningTests: XCTestCase {
         XCTAssertNil(try warningText(browserMeetings: true, visibility: nil))
     }
 
-    /// The General tab is reached through `SettingsView`, so the value has to
+    /// The Meetings tab is reached through `SettingsView`, so the value has to
     /// survive one more hop than the tests above exercise. Without this, passing
     /// nil (or the wrong property) from the scene would go unnoticed.
-    func test_settingsView_forwardsAuthorizationToTheGeneralTab() throws {
+    func test_settingsView_forwardsAuthorizationToTheMeetingsTab() throws {
         let view = try SettingsView(
             settings: makeSettings(browserMeetings: true),
             whisperKitEngine: WhisperKitEngine(),
@@ -101,7 +101,7 @@ final class GeneralSettingsBrowserWarningTests: XCTestCase {
             recognitionStatsLog: RecognitionStatsLog(),
             stageTimingLog: StageTimingLog(),
         )
-        let warning = try view.inspect()
+        let warning = try view.detailView(for: .meetings).inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.browserConsentWarning)
         XCTAssertTrue(try warning.text().string().lowercased().contains("record"))
     }

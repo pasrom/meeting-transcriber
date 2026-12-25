@@ -61,6 +61,10 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         GeneralSettingsView(settings: settings ?? makeSettings())
     }
 
+    private func makeMeetings(settings: AppSettings? = nil) -> MeetingsSettingsView {
+        MeetingsSettingsView(settings: settings ?? makeSettings())
+    }
+
     private func makeAudio(settings: AppSettings? = nil) -> AudioSettingsView {
         AudioSettingsView(settings: settings ?? makeSettings())
     }
@@ -102,10 +106,10 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         XCTAssertNoThrow(try makeSettingsView().inspect())
     }
 
-    // MARK: - General tab
+    // MARK: - General and Meetings
 
     func testAppsToWatchSection() throws {
-        let body = try makeGeneral().inspect()
+        let body = try makeMeetings().inspect()
         XCTAssertNoThrow(try body.find(text: "Microsoft Teams"))
         XCTAssertNoThrow(try body.find(text: "Zoom"))
         XCTAssertNoThrow(try body.find(text: "Webex"))
@@ -114,7 +118,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
     func testAppsToWatchTogglesBindToSettings() throws {
         // Each toggle flips its OWN setting (the UI end of the watchApps wiring).
         let settings = makeSettings()
-        let view = makeGeneral(settings: settings)
+        let view = makeMeetings(settings: settings)
         let cases: [(label: String, get: () -> Bool)] = [
             ("Microsoft Teams", { settings.watchTeams }),
             ("Zoom", { settings.watchZoom }),
@@ -142,12 +146,12 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
     }
 
     func testPollIntervalFieldExists() throws {
-        let body = try makeGeneral().inspect()
+        let body = try makeMeetings().inspect()
         XCTAssertNoThrow(try body.find(text: "Poll Interval"))
     }
 
     func testGracePeriodFieldExists() throws {
-        let body = try makeGeneral().inspect()
+        let body = try makeMeetings().inspect()
         XCTAssertNoThrow(try body.find(text: "Grace Period"))
     }
 

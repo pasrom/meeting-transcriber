@@ -4,7 +4,8 @@ import Foundation
 /// section moves to another pane by changing `tab` here and the pane that
 /// draws it.
 package enum SettingsSection: CaseIterable {
-    case startup, mode, appsToWatch, detection
+    case startup, mode
+    case appsToWatch, detection
     case microphone, voiceActivityDetection, echo, perChannelIndicator
     case transcription, vocabulary, whisperKitStorage
     case liveCaptions, liveCaptionsSource, captionOverlay, saveCaptions
@@ -19,8 +20,11 @@ package enum SettingsSection: CaseIterable {
 
     package var tab: SettingsTab {
         switch self {
-        case .startup, .mode, .appsToWatch, .detection:
+        case .startup, .mode:
             .general
+
+        case .appsToWatch, .detection:
+            .meetings
 
         case .microphone, .voiceActivityDetection, .echo, .perChannelIndicator:
             .audio

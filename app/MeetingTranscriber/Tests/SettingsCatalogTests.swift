@@ -144,8 +144,22 @@ final class SettingsCatalogTests: XCTestCase {
             "Choose a meeting notes provider in Settings → Output first.",
         )
         XCTAssertEqual(SettingsSection.notionExport.location, "Settings → Output → Notion Database Export")
-        XCTAssertEqual(SettingID.consentDeniedApps.tab.location, "Settings → General")
+        XCTAssertEqual(SettingID.consentDeniedApps.tab.location, "Settings → Meetings")
         XCTAssertEqual(CaptionsSettingsView.followsTranscriptionNote, "Captions use the engine and language set in Transcription.")
+    }
+
+    /// The restart scenario runs in a VM only; a control it looks for on the
+    /// wrong tab would be found out there, as a timeout.
+    func testTheRestartScenarioLooksOnTheTabOfEachSetting() throws {
+        let script = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().appendingPathComponent("../../../scripts/e2e-settings-persist-scenario.sh")
+        let rows = try String(contentsOf: script, encoding: .utf8)
+            .matches(of: /(?m)^(?:CHANGES=")?(\w+);(\w+);(?:switch|popup|text);/)
+        XCTAssertFalse(rows.isEmpty)
+        for row in rows {
+            let setting = Self.owners[String(row.2)]
+            XCTAssertEqual(setting?.tab.rawValue, String(row.1), String(row.2))
+        }
     }
 
     // MARK: - Helpers

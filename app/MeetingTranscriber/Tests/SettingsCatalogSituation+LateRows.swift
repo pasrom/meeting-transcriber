@@ -16,7 +16,7 @@ extension SettingsCatalogSituation {
         try notionRows(testCase) + updateRows(settings) + [
             advancedConnectionRows(settings),
             templateRows(testCase),
-            SettingsCatalogPane(.general, GeneralSettingsView(settings: settings, notificationVisibility: .unread)),
+            SettingsCatalogPane(.meetings, MeetingsSettingsView(settings: settings, notificationVisibility: .unread)),
         ]
     }
 

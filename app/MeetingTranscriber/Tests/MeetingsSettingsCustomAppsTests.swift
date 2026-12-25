@@ -5,11 +5,11 @@ import ViewInspector
 import XCTest
 
 @MainActor
-final class GeneralSettingsCustomAppsTests: XCTestCase {
+final class MeetingsSettingsCustomAppsTests: XCTestCase {
     private let finderURL = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
 
     private func makeSettings(customApps: [String]) throws -> AppSettings {
-        let suiteName = "GeneralSettingsCustomAppsTests.\(UUID().uuidString)"
+        let suiteName = "MeetingsSettingsCustomAppsTests.\(UUID().uuidString)"
         let suite = try XCTUnwrap(DefaultsSuite.open(suiteName))
         addTeardownBlock { DefaultsSuite.remove(suiteName) }
         let settings = AppSettings(defaults: suite)
@@ -19,7 +19,7 @@ final class GeneralSettingsCustomAppsTests: XCTestCase {
 
     func testCustomAppsAreListedByNameIncludingUninstalledOnes() throws {
         let settings = try makeSettings(customApps: ["com.apple.finder", "com.example.not-installed"])
-        let view = GeneralSettingsView(settings: settings, notificationVisibility: nil)
+        let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
 
         XCTAssertNoThrow(try view.inspect().find(text: "Finder"))
         XCTAssertNoThrow(try view.inspect().find(text: "com.example.not-installed"))
@@ -28,7 +28,7 @@ final class GeneralSettingsCustomAppsTests: XCTestCase {
 
     func testRemoveWritesBackAndLeavesTheOtherEntries() throws {
         let settings = try makeSettings(customApps: ["com.apple.finder", "com.example.callapp"])
-        let view = GeneralSettingsView(settings: settings, notificationVisibility: nil)
+        let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
 
         try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.watchCustomAppRemove(0))
@@ -40,7 +40,7 @@ final class GeneralSettingsCustomAppsTests: XCTestCase {
 
     func testAddingAppsSkipsDuplicatesAndNonBundles() throws {
         let settings = try makeSettings(customApps: [])
-        let view = GeneralSettingsView(settings: settings, notificationVisibility: nil)
+        let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
 
         view.addWatchedApps(at: [finderURL, finderURL, URL(fileURLWithPath: "/nonexistent.app")])
 
@@ -49,7 +49,7 @@ final class GeneralSettingsCustomAppsTests: XCTestCase {
 
     func testAddingABrowserIsRefusedWithAReason() throws {
         let settings = try makeSettings(customApps: [])
-        let view = GeneralSettingsView(settings: settings, notificationVisibility: nil)
+        let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
 
         let safariURL = URL(fileURLWithPath: "/Applications/Safari.app")
         let refusals = view.addWatchedApps(at: [safariURL, finderURL, safariURL])
@@ -75,12 +75,12 @@ final class GeneralSettingsCustomAppsTests: XCTestCase {
         ]
         let callApp: [String: Any] = ["CFBundleURLTypes": [["CFBundleURLSchemes": ["callapp"]]]]
 
-        XCTAssertNotNil(GeneralSettingsView.watchRefusal(name: "Chromium", bundleID: "com.example.chromium", info: chromiumStyle))
-        XCTAssertNotNil(GeneralSettingsView.watchRefusal(name: "DuckDuckGo", bundleID: "com.example.ddg", info: duckDuckGoStyle))
-        XCTAssertNil(GeneralSettingsView.watchRefusal(name: "Player", bundleID: "com.example.player", info: mediaPlayer))
-        XCTAssertNil(GeneralSettingsView.watchRefusal(name: "Call App", bundleID: "com.example.callapp", info: callApp))
-        XCTAssertNil(GeneralSettingsView.watchRefusal(name: "Plain", bundleID: "com.example.plain", info: [:]))
-        XCTAssertNotNil(GeneralSettingsView.watchRefusal(
+        XCTAssertNotNil(MeetingsSettingsView.watchRefusal(name: "Chromium", bundleID: "com.example.chromium", info: chromiumStyle))
+        XCTAssertNotNil(MeetingsSettingsView.watchRefusal(name: "DuckDuckGo", bundleID: "com.example.ddg", info: duckDuckGoStyle))
+        XCTAssertNil(MeetingsSettingsView.watchRefusal(name: "Player", bundleID: "com.example.player", info: mediaPlayer))
+        XCTAssertNil(MeetingsSettingsView.watchRefusal(name: "Call App", bundleID: "com.example.callapp", info: callApp))
+        XCTAssertNil(MeetingsSettingsView.watchRefusal(name: "Plain", bundleID: "com.example.plain", info: [:]))
+        XCTAssertNotNil(MeetingsSettingsView.watchRefusal(
             name: "MeetingTranscriber",
             bundleID: "com.example.self",
             info: [:],
@@ -90,14 +90,14 @@ final class GeneralSettingsCustomAppsTests: XCTestCase {
 
     func testWatchRefusalPointsAppsWithABuiltInToggleAtThatToggle() {
         XCTAssertEqual(
-            GeneralSettingsView.watchRefusal(name: "WhatsApp", bundleID: "net.whatsapp.WhatsApp", info: [:]),
+            MeetingsSettingsView.watchRefusal(name: "WhatsApp", bundleID: "net.whatsapp.WhatsApp", info: [:]),
             "WhatsApp has its own toggle above.",
         )
         XCTAssertEqual(
-            GeneralSettingsView.watchRefusal(name: "zoom.us", bundleID: "us.zoom.xos", info: ["CFBundleExecutable": "zoom.us"]),
+            MeetingsSettingsView.watchRefusal(name: "zoom.us", bundleID: "us.zoom.xos", info: ["CFBundleExecutable": "zoom.us"]),
             "Zoom has its own toggle above.",
         )
-        XCTAssertNil(GeneralSettingsView.watchRefusal(
+        XCTAssertNil(MeetingsSettingsView.watchRefusal(
             name: "Call App",
             bundleID: "com.example.callapp",
             info: ["CFBundleExecutable": "Call App"],
@@ -108,7 +108,7 @@ final class GeneralSettingsCustomAppsTests: XCTestCase {
     /// where that built-in matches helpers; WeChat's deliberately does not.
     func testWatchRefusalAcceptsAHelperItsBuiltInDoesNotMatch() {
         XCTAssertNil(
-            GeneralSettingsView.watchRefusal(name: "WeChat Helper", bundleID: "com.tencent.xinWeChat.IPCHelper", info: [:]),
+            MeetingsSettingsView.watchRefusal(name: "WeChat Helper", bundleID: "com.tencent.xinWeChat.IPCHelper", info: [:]),
             "WeChat's pattern does not match helpers, so one is not refused, just as the detector keeps it",
         )
     }
