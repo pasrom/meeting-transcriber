@@ -25,7 +25,8 @@ enum ProtocolResumePolicy {
     ///     rewrite did not happen. Resuming there would publish the auto-names
     ///     and silently discard what the user had just confirmed; a full run
     ///     parks the job back in the dialog and asks again, which is what
-    ///     happened before this policy existed.
+    ///     happened before this policy existed. A skip drops it once the names
+    ///     are saved; found after one, it asks again too.
     ///   - transcriptExists: checked against the filesystem, not merely a
     ///     non-nil path.
     ///   - hasNamingSlug: without it `generateProtocol` falls back to a freshly
