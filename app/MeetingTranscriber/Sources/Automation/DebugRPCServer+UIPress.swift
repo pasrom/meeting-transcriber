@@ -105,11 +105,12 @@ import Core
         /// real justification.
         /// The Settings sidebar rows are safe under the invariant above: selecting
         /// one swaps the detail pane, it opens nothing modal. They are needed
-        /// because a control outside the General tab is absent from the
-        /// accessibility tree until its tab is selected, and they only actuate
+        /// because the window opens on the pane it was left on, and a control of
+        /// another is absent from the accessibility tree. They only actuate
         /// via `"click"` (the AX press reports success without selecting).
         nonisolated static let uiPressAllowedIdentifiers: Set<String> = [
             A11yID.recordOnlyToggle,
+            A11yID.settingsTabGeneral,
             A11yID.settingsTabSpeakers,
             A11yID.settingsTabAbout,
         ]

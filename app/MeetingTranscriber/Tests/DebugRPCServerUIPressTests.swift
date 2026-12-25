@@ -237,6 +237,7 @@
 
         func testIsIdentifierAllowedForUIPress() {
             XCTAssertTrue(DebugRPCServer.isIdentifierAllowedForUIPress("recordOnlyToggle"))
+            XCTAssertTrue(DebugRPCServer.isIdentifierAllowedForUIPress(A11yID.settingsTabGeneral))
             XCTAssertTrue(DebugRPCServer.isIdentifierAllowedForUIPress(A11yID.settingsTabAbout))
             XCTAssertFalse(DebugRPCServer.isIdentifierAllowedForUIPress("someOtherControl"))
             XCTAssertFalse(DebugRPCServer.isIdentifierAllowedForUIPress(""))

@@ -463,6 +463,14 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(micName, forKey: "micName") }
     }
 
+    // MARK: - Settings window
+
+    /// The pane the Settings window shows, kept so that it opens where it was
+    /// left. A stored value this build does not know reads as General.
+    package var settingsPane: SettingsTab {
+        didSet { defaults.set(settingsPane.rawValue, forKey: "settingsPane") }
+    }
+
     // MARK: - Transcription
 
     package var unloadModelsWhenIdle: Bool {
@@ -1186,6 +1194,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         liveCaptionsShowsEngine = defaults.bool(forKey: "liveCaptionsShowsEngine", default: true)
         asymmetricSilenceWarningSeconds = max(30, min(300, defaults.object(forKey: "asymmetricSilenceWarningSeconds") as? Double ?? 90))
 
+        settingsPane = defaults.string(forKey: "settingsPane").flatMap(SettingsTab.init(rawValue:)) ?? .general
         unloadModelsWhenIdle = defaults.bool(forKey: "unloadModelsWhenIdle", default: true)
         transcriptionEngine = (defaults.string(forKey: "transcriptionEngine")
             .flatMap(TranscriptionEngineSetting.init(rawValue:))) ?? .whisperKit
