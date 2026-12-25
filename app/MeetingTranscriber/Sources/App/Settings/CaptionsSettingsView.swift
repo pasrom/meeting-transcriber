@@ -22,7 +22,7 @@ struct CaptionsSettingsView: View {
     }
 
     @ViewBuilder private var captionSections: some View {
-        Section("Live captions") {
+        Section(.liveCaptions) {
             CaptionModeSettings(
                 settings: settings, needsModelConsent: needsCaptionModelConsent, help: captionBackendFootnote,
             )
@@ -34,17 +34,16 @@ struct CaptionsSettingsView: View {
             }
             Self.footnote(Self.followsTranscriptionNote)
         }
-        .accessibilityIdentifier(A11yID.captionsSection)
-        Section("Live captions source") {
+        Section(.liveCaptionsSource) {
             StandaloneCaptionsSourceSettings(settings: settings)
         }
-        Section("Caption overlay") {
+        Section(.captionOverlay) {
             captionOverlayToggle
             captionSizePicker
             CaptionStyleSettings(settings: settings)
             Self.footnote(Self.overlayHelp)
         }
-        Section("Save captions") {
+        Section(.saveCaptions) {
             LiveTranscriptFileSettings(settings: settings)
             Self.footnote(Self.liveCaptionsFootnote)
         }

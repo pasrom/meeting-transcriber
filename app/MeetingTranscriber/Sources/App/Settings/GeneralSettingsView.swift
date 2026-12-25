@@ -33,7 +33,7 @@ struct GeneralSettingsView: View {
     var body: some View {
         // swiftlint:disable:next closure_body_length
         Form {
-            Section("Startup") {
+            Section(.startup) {
                 if let loginItem {
                     launchAtLogin(loginItem)
                 }
@@ -41,7 +41,7 @@ struct GeneralSettingsView: View {
                     .accessibilityIdentifier(A11yID.autoWatchToggle)
             }
 
-            Section("Mode") {
+            Section(.mode) {
                 Toggle("Record-only mode", isOn: $settings.recordOnly)
                     .accessibilityIdentifier(A11yID.recordOnlyToggle)
                 if settings.recordOnly {
@@ -49,7 +49,7 @@ struct GeneralSettingsView: View {
                 }
             }
 
-            Section("Apps to Watch") {
+            Section(.appsToWatch) {
                 Toggle("Microsoft Teams", isOn: $settings.watchTeams)
                 Toggle("Zoom", isOn: $settings.watchZoom)
                 Toggle("Webex", isOn: $settings.watchWebex)
@@ -71,7 +71,7 @@ struct GeneralSettingsView: View {
                 consentDenyList
             }
 
-            Section("Detection") {
+            Section(.detection) {
                 HStack {
                     Text("Poll Interval")
                     Spacer()

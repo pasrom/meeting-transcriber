@@ -15,16 +15,11 @@
         @Bindable var model: HooksSettingsModel
 
         var body: some View {
-            Section {
+            Section(.hooks, help: SettingsHelp.hooks) {
                 ForEach(Array(model.settings.hooks.enumerated()), id: \.element.id) { index, hook in
                     HookRows(model: model, hook: hook, index: index)
                 }
                 addRow
-            } header: {
-                HStack(spacing: 4) {
-                    Text("Hooks")
-                    HelpBadge(text: SettingsHelp.hooks, systemImage: "questionmark.circle")
-                }
             }
         }
 

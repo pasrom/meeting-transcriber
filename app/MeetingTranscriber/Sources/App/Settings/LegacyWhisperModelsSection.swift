@@ -13,7 +13,7 @@ struct LegacyWhisperModelsSection: View {
 
     var body: some View {
         if state.isVisible {
-            Section("Storage") {
+            Section(.whisperKitStorage) {
                 if !state.models.isEmpty {
                     Text(state.summary)
                     Text(LegacyWhisperModelInventory.sharedFolderNote)

@@ -20,7 +20,7 @@ struct NotionExportSettingsView: View {
     }
 
     var body: some View {
-        Section {
+        Section(.notionExport, help: SettingsHelp.notionExport) {
             Toggle("Export to Notion Database", isOn: $settings.notionExportEnabled)
                 .accessibilityIdentifier(A11yID.notionExportToggle)
 
@@ -32,12 +32,6 @@ struct NotionExportSettingsView: View {
                         .accessibilityIdentifier(A11yID.notionConfigurationNotice)
                 }
                 notionConfigView
-            }
-        } header: {
-            HStack(spacing: 4) {
-                Text("Notion Database Export")
-                    .accessibilityIdentifier(A11yID.notionSection)
-                HelpBadge(text: SettingsHelp.notionExport, systemImage: "questionmark.circle")
             }
         }
         .recordOnlyDisabled(settings.recordOnly)

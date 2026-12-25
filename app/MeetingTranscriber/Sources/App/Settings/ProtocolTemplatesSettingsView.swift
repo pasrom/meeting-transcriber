@@ -366,7 +366,7 @@ struct ProtocolTemplatesSettingsView: View {
 
     var body: some View {
         let editor = model.editor
-        Section("Meeting Notes Templates") {
+        Section(.meetingNotesTemplates) {
             defaultPicker
             templateRows(editor: editor)
             actionsRow

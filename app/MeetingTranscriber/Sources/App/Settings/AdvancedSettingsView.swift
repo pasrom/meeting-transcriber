@@ -37,7 +37,7 @@ struct AdvancedSettingsView: View {
     var body: some View {
         // swiftlint:disable:next closure_body_length
         Form {
-            Section("Permissions") {
+            Section(.permissions) {
                 PermissionRow(
                     label: "Screen Recording",
                     detail: Self.screenRecordingDetail,
@@ -66,7 +66,7 @@ struct AdvancedSettingsView: View {
             }
 
             // swiftlint:disable:next closure_body_length
-            Section("Diagnostics") {
+            Section(.diagnostics) {
                 Toggle("Verbose Diagnostic Logging", isOn: $settings.verboseDiagnostics)
                 Text(
                     "Logs detailed diagnostics across recording, transcription,"

@@ -552,7 +552,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         let settings = makeSettings()
         settings.recordOnly = true
         let body = try makeTranscription(settings: settings).inspect()
-        let section = try body.find(viewWithAccessibilityIdentifier: A11yID.transcriptionSection)
+        let section = try body.find(section: .transcription)
         XCTAssertTrue(section.isDisabled())
     }
 
@@ -561,8 +561,8 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         settings.recordOnly = true
         settings.protocolProvider = .openAICompatible
         let body = try makeOutput(settings: settings).inspect()
-        for id in [A11yID.protocolSection, A11yID.protocolProviderSection, A11yID.openAIConnectionSection] {
-            XCTAssertTrue(try body.find(viewWithAccessibilityIdentifier: id).isDisabled(), id)
+        for section in [SettingsSection.meetingNotes, .aiProvider, .connectionSettings] {
+            XCTAssertTrue(try body.find(section: section).isDisabled(), section.title)
         }
     }
 
@@ -572,7 +572,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         let settings = makeSettings()
         settings.recordOnly = true
         let body = try makeOutput(settings: settings).inspect()
-        let section = try body.find(viewWithAccessibilityIdentifier: A11yID.outputFolderSection)
+        let section = try body.find(section: .outputFolder)
         XCTAssertFalse(section.isDisabled())
     }
 
@@ -580,7 +580,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         let settings = makeSettings()
         settings.recordOnly = true
         let body = try makeSpeakers(settings: settings).inspect()
-        let section = try body.find(viewWithAccessibilityIdentifier: A11yID.diarizationSection)
+        let section = try body.find(section: .diarization)
         XCTAssertTrue(section.isDisabled())
     }
 
@@ -588,7 +588,7 @@ final class SettingsViewTests: XCTestCase { // swiftlint:disable:this type_body_
         let settings = makeSettings()
         settings.recordOnly = true
         let body = try makeAudio(settings: settings).inspect()
-        let section = try body.find(viewWithAccessibilityIdentifier: A11yID.vadSection)
+        let section = try body.find(section: .voiceActivityDetection)
         XCTAssertTrue(section.isDisabled())
     }
 }

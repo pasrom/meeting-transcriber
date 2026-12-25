@@ -99,7 +99,7 @@ final class TranscriptionSettingsVocabularyTests: XCTestCase {
 
         let vocabularyControl = try makeView(settings: settings)
             .inspect()
-            .find(viewWithAccessibilityIdentifier: A11yID.vocabularySection)
+            .find(section: .vocabulary)
             .find(ViewType.HStack.self) { (try? $0.find(viewWithAccessibilityIdentifier: A11yID.customVocabularyPathField)) != nil }
 
         XCTAssertEqual(
@@ -139,7 +139,7 @@ final class TranscriptionSettingsVocabularyTests: XCTestCase {
         let settings = AppSettings(defaults: defaults)
         settings.transcriptionEngine = .whisperKit
         let section = try makeView(settings: settings).inspect()
-            .find(viewWithAccessibilityIdentifier: A11yID.vocabularySection)
+            .find(section: .vocabulary)
         XCTAssertNoThrow(try section.find(viewWithAccessibilityIdentifier: A11yID.customVocabularyToggle))
         XCTAssertThrowsError(try section.find(viewWithAccessibilityIdentifier: A11yID.customVocabularyPathField))
         XCTAssertNoThrow(try section.find(viewWithAccessibilityIdentifier: A11yID.terminologyRulesEditor))
@@ -147,7 +147,7 @@ final class TranscriptionSettingsVocabularyTests: XCTestCase {
         settings.customVocabularyEnabled = true
         XCTAssertNoThrow(
             try makeView(settings: settings).inspect()
-                .find(viewWithAccessibilityIdentifier: A11yID.vocabularySection)
+                .find(section: .vocabulary)
                 .find(viewWithAccessibilityIdentifier: A11yID.customVocabularyPathField),
         )
     }
@@ -157,7 +157,7 @@ final class TranscriptionSettingsVocabularyTests: XCTestCase {
         settings.transcriptionEngine = .parakeet
         settings.customVocabularyEnabled = false
         let section = try makeView(settings: settings).inspect()
-            .find(viewWithAccessibilityIdentifier: A11yID.vocabularySection)
+            .find(section: .vocabulary)
 
         XCTAssertNoThrow(try section.find(viewWithAccessibilityIdentifier: A11yID.customVocabularyToggle))
         XCTAssertThrowsError(try section.find(viewWithAccessibilityIdentifier: A11yID.customVocabularyPathField))
