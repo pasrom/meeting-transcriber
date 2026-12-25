@@ -274,8 +274,8 @@ Open Settings via the menu bar item or ⌘,.
 |---|---|
 | **General** | Startup (launch at login, start watching on open), record-only mode, output folder, permissions status |
 | **Meetings** | Apps to watch (Teams/Zoom/Webex/Browser/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord; Discord's app audio not yet verified in a live recording), detection timing |
-| **Audio** | Microphone device, voice activity detection (VAD), per-channel silence indicator, echo cancellation (off by default), start recordings muted, mute mic shortcut |
-| **Transcription** | ASR engine (WhisperKit / Parakeet / Cohere) and per-engine options (model incl. a custom WhisperKit model, language, custom vocabulary), terminology normalization rules |
+| **Audio** | Microphone device, per-channel silence indicator, echo cancellation (off by default), start recordings muted, mute mic shortcut |
+| **Transcription** | ASR engine (WhisperKit / Parakeet / Cohere) and per-engine options (model incl. a custom WhisperKit model, language, custom vocabulary), terminology normalization rules, voice activity detection (VAD), when models leave memory |
 | **Captions** | When live captions show (off, during recordings, or always, which also captions a chosen app while nothing records), what "Always" listens to, the caption overlay and its size, saving captions to a file |
 | **Speakers** | Diarization, whether the naming window opens by itself, how long unnamed meetings wait before they get the automatic names, mic speaker name, known voices |
 | **Recordings** | How recordings are stored (FLAC, combined recording) and how long, a disk space limit, compressing older recordings |

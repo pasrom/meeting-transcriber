@@ -57,20 +57,14 @@ struct TranscriptionSettingsView: View {
         Form {
             transcriptionSection
             vocabularySection
-            legacyModelsSection
+            VoiceActivityDetectionSection(settings: settings)
+            ModelStorageSection(settings: settings, legacyModels: legacyModels)
         }
         .formStyle(.grouped)
         // On appear, and again whenever the model settings change, so the list
         // never offers what just became the selected or picked model.
         .onAppear { legacyModels?.paneAppeared() }
         .task(id: LegacyWhisperModelsState.ScopeInputs(settings)) { await legacyModels?.refresh() }
-    }
-
-    /// Last, so it moves no control the view tests reach by position.
-    @ViewBuilder private var legacyModelsSection: some View {
-        if let legacyModels {
-            LegacyWhisperModelsSection(state: legacyModels)
-        }
     }
 
     /// Each group of controls is a named property rather than inline in
@@ -86,11 +80,6 @@ struct TranscriptionSettingsView: View {
             whisperKitPickers
             parakeetOrCohereRows
             engineStatusView
-            SettingToggle(.unloadModelsWhenIdle, isOn: $settings.unloadModelsWhenIdle)
-                .help(
-                    "Free transcription model memory while waiting for meetings. "
-                        + "Models load automatically for processing; live captions keep the models they need.",
-                )
         }
         .recordOnlyDisabled(settings.recordOnly)
         // Not while a removal runs: a model picked or loaded meanwhile could be

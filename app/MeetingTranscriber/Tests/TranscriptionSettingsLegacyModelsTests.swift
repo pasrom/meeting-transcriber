@@ -543,20 +543,19 @@ extension TranscriptionSettingsLegacyModelsTests {
         }
         let view = makeView(state, settings: settings)
         let picker = Result { try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.whisperKitModelPicker) }
-        let disabled = Result { try (picker.get().isDisabled(), toggle(0, in: view).isDisabled(), trashButton(in: view).isDisabled()) }
+        let unload = Result { try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.unloadModelsWhenIdleToggle) }
+        let disabled = Result {
+            try [picker.get().isDisabled(), unload.get().isDisabled(), toggle(0, in: view).isDisabled(), trashButton(in: view).isDisabled()]
+        }
         // Released before any assertion can throw: a parked trash holds the
         // migration lock, which other tests in this process take too.
         gate.signal()
         await removal.value
-        let (pickerDisabled, toggleDisabled, buttonDisabled) = try disabled.get()
-        XCTAssertTrue(pickerDisabled)
-        XCTAssertTrue(toggleDisabled)
-        XCTAssertTrue(buttonDisabled)
+        XCTAssertEqual(try disabled.get(), [true, true, true, true], "model, unloading, old copy, Trash")
 
-        XCTAssertFalse(
-            try makeView(state, settings: settings).inspect()
-                .find(viewWithAccessibilityIdentifier: A11yID.whisperKitModelPicker).isDisabled(),
-        )
+        for id in [A11yID.whisperKitModelPicker, A11yID.unloadModelsWhenIdleToggle] {
+            XCTAssertFalse(try makeView(state, settings: settings).inspect().find(viewWithAccessibilityIdentifier: id).isDisabled(), id)
+        }
     }
 
     func testFailuresAreShownInTheRow() async throws {

@@ -45,8 +45,6 @@ package enum SettingID: CaseIterable {
     case startRecordingsMicMuted
     case micMuteHotkey
     case boostQuietBuiltInMic
-    case voiceActivityDetection
-    case voiceActivityThreshold
     case echoCancellation
     case echoDedup
     case silentChannelIndicator
@@ -64,10 +62,12 @@ package enum SettingID: CaseIterable {
     case parakeetLanguage
     case cohereModel
     case cohereLanguage
-    case unloadModelsWhenIdle
     case customVocabulary
     case customVocabularyFile
     case terminologyRules
+    case voiceActivityDetection
+    case voiceActivityThreshold
+    case unloadModelsWhenIdle
     case leftoverWhisperKitModels
 
     // Captions

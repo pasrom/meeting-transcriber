@@ -233,10 +233,10 @@ final class HelpBadgeTests: XCTestCase {
 
     // MARK: - Adoption in AudioSettingsView (issue #505)
 
-    /// Built-in mic boost toggle + VAD toggle + echo-cancellation toggle +
+    /// Built-in mic boost toggle + echo-cancellation toggle +
     /// echo-dedup toggle + Detect Silent Capture Channel toggle +
     /// silent-capture rebuild toggle + Warn-after row each carry a clickable
-    /// info badge. All seven rows are visible with defaults
+    /// info badge. All six rows are visible with defaults
     /// (the boost row is shown while a microphone is recorded, which is the
     /// default; perChannelIndicatorEnabled defaults to true → warn-after row shown;
     /// the dedup row is disabled while cancellation is on, and cancellation
@@ -244,7 +244,7 @@ final class HelpBadgeTests: XCTestCase {
     func testAudioTabShowsHelpBadgesForNamedOptions() throws {
         let settings = AppSettings(defaults: defaults)
         settings.perChannelIndicatorEnabled = true
-        XCTAssertEqual(try infoBadgeCount(in: AudioSettingsView(settings: settings)), 7)
+        XCTAssertEqual(try infoBadgeCount(in: AudioSettingsView(settings: settings)), 6)
     }
 
     /// The warn-after row stays whatever the per-channel toggle says.
@@ -276,10 +276,14 @@ final class HelpBadgeTests: XCTestCase {
         settings.perChannelIndicatorEnabled = true
         let body = try AudioSettingsView(settings: settings).inspect()
         let texts = body.findAll(HelpBadge.self).compactMap { try? $0.actualView().text }
-        XCTAssertTrue(texts.contains(SettingsHelp.vad))
         XCTAssertTrue(texts.contains(SettingsHelp.silentCaptureChannel))
         XCTAssertTrue(texts.contains(SettingsHelp.asymmetricSilenceWarning))
         XCTAssertTrue(texts.contains(SettingsHelp.silentTrackWatchdog))
         XCTAssertTrue(texts.contains(SettingsHelp.boostQuietBuiltInMic))
+    }
+
+    func testVoiceActivityDetectionCarriesItsHelpText() throws {
+        let section = try VoiceActivityDetectionSection(settings: AppSettings(defaults: defaults)).inspect()
+        XCTAssertEqual(try section.find(HelpBadge.self).actualView().text, SettingsHelp.vad)
     }
 }

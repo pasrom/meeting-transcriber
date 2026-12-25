@@ -114,7 +114,7 @@ package extension SettingID {
 
         case .cohereLanguage: .init(A11yID.cohereLanguagePicker, "Language", .transcription, needs: [.engine(.cohere)])
 
-        case .unloadModelsWhenIdle: .init(A11yID.unloadModelsWhenIdleToggle, "Unload models when idle", .transcription)
+        case .unloadModelsWhenIdle: .init(A11yID.unloadModelsWhenIdleToggle, "Unload models when idle", .modelStorage)
 
         case .customVocabulary: .init(A11yID.customVocabularyToggle, "Use custom vocabulary", .vocabulary)
 
@@ -133,7 +133,7 @@ package extension SettingID {
 
         case .leftoverWhisperKitModels:
             .init(
-                A11yID.legacyWhisperModelsTrashButton, "Move Selected to Trash\u{2026}", .whisperKitStorage,
+                A11yID.legacyWhisperModelsTrashButton, "Move Selected to Trash\u{2026}", .modelStorage,
                 needs: [.leftoverWhisperKitModels],
                 parts: [A11yID.legacyWhisperModelToggle(0)],
             )
