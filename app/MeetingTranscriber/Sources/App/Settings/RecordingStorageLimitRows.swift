@@ -6,7 +6,7 @@ struct RecordingStorageLimitRows: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
-        SettingToggle(.recordingStorageLimit, isOn: $settings.recordingStorageLimitEnabled)
+        HelpfulToggle(.recordingStorageLimit, help: SettingsHelp.recordingStorageLimit, isOn: $settings.recordingStorageLimitEnabled)
 
         HStack {
             Text(.recordingStorageLimitSize)
@@ -27,16 +27,10 @@ struct RecordingStorageLimitRows: View {
             .accessibilityIdentifier(A11yID.recordingStorageStatus)
         }
 
-        Text(
-            "When the recordings this app keeps use more than the limit, you get a notification. "
-                + "24 hours later, the oldest recordings whose notes were saved before the notification are "
-                + "deleted until they fit; a recording whose notes are saved later, also after a retry, is "
-                + "only deleted after a notification of its own. The same rules as above decide which "
-                + "recordings can go: meeting notes saved, and only audio this app recorded. Recordings "
-                + "that cannot go yet still count toward the limit.",
-        )
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        // In view rather than in the help: it is what deletes recordings.
+        Text("Over the limit, you get a notification. 24 hours later, the oldest recordings are deleted until they fit.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
     }
 
     /// The usage line, and the pending deletion while a warning is stored.

@@ -168,9 +168,9 @@ package extension SettingID {
 
         case .exportCombinedRecording: ["mix", "single file", "rebuild"]
 
-        case .recordingRetention: ["clean up", "remove", "disk space"]
+        case .recordingRetention: ["clean up", "remove", "disk space", "after processing"]
 
-        case .recordingRetentionDays: ["days", "delete", "clean up"]
+        case .recordingRetentionDays: ["days", "keep recordings for", "clean up"]
 
         case .recordingStorageLimit: ["disk space", "delete oldest", "quota"]
 

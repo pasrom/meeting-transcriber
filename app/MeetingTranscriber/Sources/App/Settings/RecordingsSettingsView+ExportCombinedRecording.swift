@@ -14,6 +14,7 @@ extension RecordingsSettingsView {
                     export.run(panels: combinedRecordingExportPanels, outputFolder: settings.effectiveOutputDir)
                 }
                 .disabled(export.isExporting)
+                HelpBadge(text: SettingsHelp.exportCombinedRecording)
 
                 switch export.state {
                 case let .exporting(name):
@@ -41,14 +42,7 @@ extension RecordingsSettingsView {
                     .accessibilityIdentifier(A11yID.exportCombinedRecordingStatus)
             }
 
-            Text(
-                "Saves the single combined file of one recording where you choose. For a recording without one, it "
-                    + "is rebuilt from the _app and _mic tracks with the offset in its _recording.json; a recording "
-                    + "that still has one gets a copy. Select the two tracks or the _recording.json. Without a "
-                    + "readable _recording.json nothing is exported, since the tracks would not line up.",
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            caption("Saves one playable file of a recording where you choose.")
         }
     }
 }

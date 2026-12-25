@@ -97,14 +97,14 @@ final class ExportCombinedRecordingSettingsTests: XCTestCase {
         XCTAssertEqual(try status.string(), CombinedRecordingExportPlan.Refusal.oneTrack(stem: "20260311_140000").message)
     }
 
-    /// The row says that nothing is exported without a readable sidecar, the
+    /// The help beside the button says that nothing is exported without a readable sidecar, the
     /// one refusal a user cannot work around by picking other files.
-    func testTheRowSaysASidecarIsNeeded() throws {
+    func testTheHelpSaysASidecarIsNeeded() throws {
         let body = try RecordingsSettingsView(
             settings: AppSettings(defaults: makeIsolatedDefaults()), combinedRecordingExport: CombinedRecordingExport(),
         ).inspect()
-        XCTAssertNoThrow(try body.find(ViewType.Text.self) { text in
-            try text.string().contains("Without a readable _recording.json nothing is exported")
+        XCTAssertTrue(body.findAll(HelpBadge.self).contains { badge in
+            (try? badge.actualView().text.contains("Without a readable _recording.json nothing is exported")) == true
         })
     }
 
