@@ -25,7 +25,7 @@
 # enqueued. It opens no microphone and records nothing.
 #
 # Usage: bash scripts/e2e-gui-scenario.sh [--bundle-id ID] [--extra-toggle AXID] [--visual]
-#   --extra-toggle AXID  also flip and restore this Settings > General switch,
+#   --extra-toggle AXID  also flip and restore this Settings > Meetings switch,
 #                        checked through its AX value (for a toggle /state does
 #                        not report yet)
 #   --visual             also open the status item's menu on screen, then close it
@@ -79,7 +79,7 @@ restore() {
         await_state .settings.detection.autoWatch "$AUTO0" 5 || echo "WARN autoWatch NOT restored (was $AUTO0)"
     fi
     if [ -n "$EXTRA0" ]; then
-        gd select-row --id settings-tab-general --window settings >/dev/null 2>&1 || true
+        gd select-row --id settings-tab-meetings --window settings >/dev/null 2>&1 || true
         gd wait-element --id "$EXTRA_TOGGLE" --window settings --timeout 5 >/dev/null 2>&1 || true
     fi
     if [ -n "$EXTRA0" ] && [ "$(ax_value --id "$EXTRA_TOGGLE" --window settings 2>/dev/null)" != "$EXTRA0" ]; then
@@ -124,6 +124,8 @@ await_state .settings.detection.autoWatch "$AUTO0" 5 && pass "autoWatch restored
 
 if [ -n "$EXTRA_TOGGLE" ]; then
     step "flip $EXTRA_TOGGLE and restore it (AX value)"
+    gd select-row --id settings-tab-meetings --window settings >/dev/null
+    gd wait-element --id "$EXTRA_TOGGLE" --window settings --timeout 5 >/dev/null
     EXTRA0="$(ax_value --id "$EXTRA_TOGGLE" --window settings)"
     gd press --id "$EXTRA_TOGGLE" --window settings >/dev/null
     gd wait-value --id "$EXTRA_TOGGLE" --window settings --value "$EXTRA0" --not --timeout 5 \

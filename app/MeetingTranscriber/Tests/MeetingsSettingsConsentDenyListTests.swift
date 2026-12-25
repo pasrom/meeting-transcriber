@@ -4,14 +4,14 @@
 import ViewInspector
 import XCTest
 
-/// Wiring test for the never-record list in the General tab.
+/// Wiring test for the never-record list in the Meetings tab.
 /// `ConsentDenyListTests` owns the list logic; this only proves the tab
 /// renders the rows and that Remove writes back, which is the user's only way
 /// to undo a "Never for this app" they regret.
 @MainActor
-final class GeneralSettingsConsentDenyListTests: XCTestCase {
+final class MeetingsSettingsConsentDenyListTests: XCTestCase {
     private func makeSettings(browserMeetings: Bool, denied: [String]) throws -> AppSettings {
-        let suiteName = "GeneralSettingsConsentDenyListTests.\(UUID().uuidString)"
+        let suiteName = "MeetingsSettingsConsentDenyListTests.\(UUID().uuidString)"
         let suite = try XCTUnwrap(DefaultsSuite.open(suiteName))
         addTeardownBlock { DefaultsSuite.remove(suiteName) }
         let settings = AppSettings(defaults: suite)
@@ -20,8 +20,8 @@ final class GeneralSettingsConsentDenyListTests: XCTestCase {
         return settings
     }
 
-    private func view(browserMeetings: Bool, denied: [String]) throws -> GeneralSettingsView {
-        try GeneralSettingsView(
+    private func view(browserMeetings: Bool, denied: [String]) throws -> MeetingsSettingsView {
+        try MeetingsSettingsView(
             settings: makeSettings(browserMeetings: browserMeetings, denied: denied),
             notificationVisibility: nil,
         )
@@ -77,7 +77,7 @@ final class GeneralSettingsConsentDenyListTests: XCTestCase {
 
     func testRemoveWritesBackAndLeavesTheOtherEntries() throws {
         let settings = try makeSettings(browserMeetings: true, denied: ["Fjordfox", "Slack"])
-        let view = GeneralSettingsView(
+        let view = MeetingsSettingsView(
             settings: settings,
             notificationVisibility: nil,
         )

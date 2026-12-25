@@ -9,7 +9,7 @@ import XCTest
 final class WatchDiscordTests: XCTestCase {
     func testDiscordToggleOptsIntoMicDetectionAndTapsTheMainApp() throws {
         let settings = try makeIsolatedSettings()
-        let view = GeneralSettingsView(settings: settings, notificationVisibility: nil)
+        let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
         XCTAssertFalse(settings.watchDiscord)
         XCTAssertFalse(settings.watchApps.contains("Discord"))
 

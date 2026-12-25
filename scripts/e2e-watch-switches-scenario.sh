@@ -2,7 +2,7 @@
 # `check && pass || fail` is safe throughout: pass only prints and returns 0.
 # shellcheck disable=SC2015
 # Unattended scenario against the RUNNING dev app: every Apps to Watch switch
-# in Settings > General, flipped through the window, is followed by
+# in Settings > Meetings, flipped through the window, is followed by
 # /state.settings.detection (AppSettings+RPC.swift, rpcDetectionSettings), and
 # an app added with "Add App…" and removed again shows up in and leaves
 # watchCustomApps. Each switch is flipped and put back, so the next one starts
@@ -18,7 +18,7 @@
 # "Add App…" opens an NSOpenPanel for applications; the app added is
 # Calculator (/System/Applications/Calculator.app, com.apple.calculator): no
 # built-in pattern claims it and it is no browser, so the panel's refusal rules
-# (GeneralSettingsView.watchRefusal) let it in. Its Go to Folder needs the app
+# (MeetingsSettingsView.watchRefusal) let it in. Its Go to Folder needs the app
 # frontmost (panel_choose).
 #
 # Usage: bash scripts/e2e-watch-switches-scenario.sh [--bundle-id ID]
@@ -65,11 +65,11 @@ watchBrowserToggle|watchBrowserMeetings"
 others() { state | jq -c --arg f "$1" "$D | del(.[\$f])"; }
 
 preflight
-step "open Settings > General"
+step "open Settings > Meetings"
 open_settings && pass "Settings open" || fail "Settings did not open"
-gd select-row --id settings-tab-general --window settings >/dev/null
+gd select-row --id settings-tab-meetings --window settings >/dev/null
 gd wait-element --id watchTeamsToggle --role AXCheckBox --window settings --timeout 5 >/dev/null \
-    && pass "General tab shown" || fail "no Microsoft Teams switch"
+    && pass "Meetings tab shown" || fail "no Microsoft Teams switch"
 echo "  $D: $(state | jq -c "$D")"
 
 while IFS='|' read -r id field; do

@@ -66,7 +66,7 @@ S=.settings
 # tab;identifier;control kind;/state jq path;new value;what the control shows
 # kind: switch (AXCheckBox, value 0/1), popup (AXPopUpButton, menu item title),
 # text (AXTextField, typed).
-CHANGES="general;watchTeamsToggle;switch;$S.detection.watchTeams;false;0
+CHANGES="meetings;watchTeamsToggle;switch;$S.detection.watchTeams;false;0
 audio;microphonePicker;popup;$S.recording.micDeviceUID | startswith(\"BlackHole\");true;BlackHole 2ch
 audio;silentChannelIndicatorToggle;switch;$S.recording.perChannelIndicatorEnabled;false;0
 transcription;whisperKitLanguagePicker;popup;$S.transcription.whisperLanguage;en;English

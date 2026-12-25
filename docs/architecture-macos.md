@@ -181,8 +181,9 @@ belongs lower, or the part that needs it belongs higher.
 | `A11yID.swift` | Shared accessibility-identifier namespace — one constant per control, referenced by the view modifier, ViewInspector tests, and the `/ui/press` allowlist |
 | `SettingID.swift`, `SettingID+Entries.swift`, `SettingID+SearchWords.swift` | The settings catalog (Core): one case per setting with its identifier, name, section, conditions and search words. The Settings rows and the texts that send a user to a setting read from it |
 | `SettingsTab.swift`, `SettingsSection.swift`, `SettingRequirement.swift` | The catalog's vocabulary (Core): the tabs, the sections and which tab each is on, and what can hide a row |
-| `SettingsView.swift` | Settings window — `NavigationSplitView` shell (sidebar of tabs) hosting eight topic-grouped sub-views in `Sources/App/Settings/` |
-| `Settings/GeneralSettingsView.swift` | Startup (Launch at login, Start watching when the app opens = `AppSettings.autoWatch`) · Mode (Record-only) · Apps to Watch (Teams/Zoom/Webex/Browser/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord) · Detection (Poll Interval, Grace Period) |
+| `SettingsView.swift` | Settings window — `NavigationSplitView` shell (sidebar of tabs) hosting nine topic-grouped sub-views in `Sources/App/Settings/` |
+| `Settings/GeneralSettingsView.swift` | Startup (Launch at login, Start watching when the app opens = `AppSettings.autoWatch`) · Mode (Record-only) |
+| `Settings/MeetingsSettingsView.swift` | Apps to Watch (Teams/Zoom/Webex/Browser/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord) · Detection (Poll Interval, Grace Period) |
 | `Settings/AudioSettingsView.swift` | Microphone (device, start muted, mute mic shortcut) · VAD (enabled + threshold) · Echo · Per-Channel Indicator |
 | `Settings/LiveTranscriptFileSettings.swift` | Captions settings rows for the live transcript file: the toggle, its hover help and the folder button |
 | `Settings/MicMuteHotkeyRow.swift` | Settings row that captures the shortcut toggling mic mute during a recording |
@@ -1138,7 +1139,8 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 
 | Tab | Sections | Bindings | Local state |
 |---|---|---|---|
-| **General** | Startup · Mode · Apps to Watch · Detection | `settings` | — |
+| **General** | Startup · Mode | `settings` | — |
+| **Meetings** | Apps to Watch · Detection | `settings` | `addAppRefusals` |
 | **Audio** | Microphone (device, start muted, mute mic shortcut) · VAD · Echo · Per-Channel Indicator | `settings` | `audioDevices` |
 | **Transcription** | Engine + per-engine options + status + idle-model retention + Storage (leftover WhisperKit models in `Documents`) | `settings`, three engines | — |
 | **Speakers** | Diarization · Speaker Identity · Known Voices · Recognition Stats · Experimental: Diarization Tuning | `settings`, `recognitionStatsLog`, `enrollmentDiarizerFactory` | `knownVoicesSheet` |

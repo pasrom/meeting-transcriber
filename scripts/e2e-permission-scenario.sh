@@ -83,7 +83,7 @@ restore() {
     if [ "$BROWSER0" = true ] || [ "$BROWSER0" = false ]; then
         # Step 7 closed Settings after turning the switch on.
         open_settings >/dev/null 2>&1 || true
-        gd select-row --id settings-tab-general --window settings >/dev/null 2>&1 || true
+        gd select-row --id settings-tab-meetings --window settings >/dev/null 2>&1 || true
         gd wait-element --id watchBrowserToggle --window settings --timeout 5 >/dev/null 2>&1 || true
         [ "$(jstate .settings.detection.watchBrowserMeetings 2>/dev/null)" = "$BROWSER0" ] \
             || gd press --id watchBrowserToggle --window settings >/dev/null 2>&1 || true
@@ -304,13 +304,13 @@ fi
 # and shows the userAction badge. NotificationManager.askToRecord (283-306)
 # parks it whatever the notification permission, so with notifications denied
 # the prompt is never seen but stays answerable from the menu. Settings >
-# General warns "Browser meetings cannot be recorded." for denied
+# Meetings warns "Browser meetings cannot be recorded." for denied
 # notifications (BrowserConsentReadiness.swift, evaluate and headline).
 
 if $CONSENT; then
     step "Browser Web Meetings on: the notification warning"
     open_settings || fail "Settings window did not open"
-    gd select-row --id settings-tab-general --window settings >/dev/null
+    gd select-row --id settings-tab-meetings --window settings >/dev/null
     gd wait-element --id watchBrowserToggle --window settings --timeout 5 >/dev/null
     # The setting itself, not the control: a failed AX read would leave the
     # starting value empty, and the switch pressed but never put back.

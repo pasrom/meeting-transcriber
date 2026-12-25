@@ -94,7 +94,7 @@ import XCTest
         }
 
         func testCaptionNamesSafari() {
-            XCTAssertTrue(GeneralSettingsView.browserMeetingsCaption.contains("Safari"))
+            XCTAssertTrue(MeetingsSettingsView.browserMeetingsCaption.contains("Safari"))
         }
 
         func testBrowserToggleSelectsTheSafariPatterns() {
