@@ -156,17 +156,21 @@ final class SettingsSidebarTests: XCTestCase {
             .find(RecordOnlyHint.self).find(ViewType.Label.self).title().text().string()
     }
 
-    /// It says so only while there are notes to export and an export to take them.
+    /// It says so only while there are notes to export and an export that can take them.
     func testIntegrationsSaysThatNotesOfImportedFilesAreExported() throws {
         let settings = try makeIsolatedSettings()
         settings.recordOnly = true
+        settings.notionExportEnabled = true
+        let navigator = SettingsNavigator()
         for (exports, provider, isSaid) in [
             (true, ProtocolProvider.openAICompatible, true), (false, .openAICompatible, false), (true, .none, false),
         ] {
-            settings.notionExportEnabled = exports
+            navigator.canExportToNotion = exports
             settings.protocolProvider = provider
+            let hint = try RecordOnlyHint(settings: settings, tab: .integrations).environment(navigator).inspect()
+                .find(ViewType.Label.self).title().text().string()
             XCTAssertEqual(
-                try recordOnlyHint(.integrations, settings).contains(" Notes of imported files are still exported."), isSaid,
+                hint.contains(" Notes of imported files are still exported."), isSaid,
                 "export: \(exports), provider: \(provider)",
             )
         }

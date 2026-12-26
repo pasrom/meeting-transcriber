@@ -42,8 +42,12 @@ struct NotionExportSettingsView: View {
         .onChange(of: model.isNotionConnected, initial: true) { _, isConnected in
             navigator?.shownNotionConnection = isConnected ? .connected : .notConnected
         }
+        .onChange(of: model.canExport, initial: true) { _, canExport in
+            navigator?.canExportToNotion = canExport
+        }
         .onDisappear {
             model.commitAPIKey()
+            navigator?.canExportToNotion = false
             navigator?.shownNotionConnection = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in

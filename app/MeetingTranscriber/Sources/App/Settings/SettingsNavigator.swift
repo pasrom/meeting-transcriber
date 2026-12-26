@@ -57,6 +57,11 @@ final class SettingsNavigator {
         didSet { storedNotionKey = nil }
     }
 
+    /// Whether a finished set of notes would reach Notion, as far as the settings
+    /// go. The Notion settings say so while they are on screen, since whether
+    /// there is a token takes the Keychain.
+    var canExportToNotion = false
+
     /// The search asks with every key pressed, and the Keychain is slow.
     @ObservationIgnored private var storedNotionKey: NotionKey?
     private let hasNotionKey: (AppSettings) -> Bool

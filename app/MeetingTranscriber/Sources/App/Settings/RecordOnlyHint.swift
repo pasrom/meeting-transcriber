@@ -39,7 +39,7 @@ struct RecordOnlyHint: View {
     }
 
     private var importedNotes: String {
-        tab == .integrations && makesNotes && settings.notionExportEnabled ? " Notes of imported files are still exported." : ""
+        tab == .integrations && makesNotes && navigator?.canExportToNotion == true ? " Notes of imported files are still exported." : ""
     }
 
     #if APPSTORE
