@@ -262,7 +262,7 @@ final class SettingsCatalogTests: XCTestCase {
         )
         XCTAssertEqual(SettingsSection.notionExport.location, "Settings → Integrations → Notion Database Export")
         XCTAssertEqual(SettingID.consentDeniedApps.tab.location, "Settings → Meetings")
-        XCTAssertEqual(CaptionsSettingsView.followsTranscriptionNote, "Captions use the engine and language set in Transcription.")
+        XCTAssertEqual(CaptionsSettingsView.followsTranscriptionNote, "Captioning depends on the engine and spoken language chosen in Transcription.")
     }
 
     /// The search leads to a setting by the mark behind its row.
