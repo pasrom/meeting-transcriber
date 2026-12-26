@@ -306,7 +306,7 @@ public class AudioCaptureSession {
             }
             // "Will continue", not "continuing": the tap has not been
             // attempted yet and can still fail after this line.
-            logger.error("Failed to start mic capture: \(error.localizedDescription, privacy: .public). Will continue with app audio only.")
+            logger.error("Failed to start mic capture: \(error.logText, privacy: .public). Will continue with app audio only.")
         }
     }
 

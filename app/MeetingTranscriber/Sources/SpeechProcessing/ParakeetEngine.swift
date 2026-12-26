@@ -170,7 +170,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
             modelState = .loaded
             downloadProgress = 1
         } catch {
-            logger.error("Parakeet model load failed: \(error.localizedDescription, privacy: .public)")
+            logger.error("Parakeet model load failed: \(error.logText, privacy: .public): \(error.localizedDescription, privacy: .private)")
             modelState = .unloaded
             downloadProgress = 0
         }
@@ -484,7 +484,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         ) else { return }
         vocabularyBooster = nil
         vocabularyPreparationState = .failed(configuration)
-        logger.warning("Parakeet: vocabulary preparation failed for \(configuration.path): \(error.localizedDescription, privacy: .public)")
+        logger.warning("Parakeet: vocabulary preparation failed for \(configuration.path): \(error.logText, privacy: .public)")
     }
 
     private func canAdoptVocabulary(
@@ -588,7 +588,7 @@ extension ParakeetEngine {
                 downloadProgress = fraction
             }
         } catch {
-            logger.error("Parakeet model download failed: \(error.localizedDescription, privacy: .public)")
+            logger.error("Parakeet model download failed: \(error.logText, privacy: .public): \(error.localizedDescription, privacy: .private)")
         }
         if asrManager == nil {
             modelState = .unloaded

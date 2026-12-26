@@ -1111,7 +1111,7 @@ package class PipelineQueue {
                 jobs[index].transcriptPath = nil
             } catch {
                 logger.warning(
-                    "Failed to remove transcript according to output setting: \(error.localizedDescription, privacy: .public)",
+                    "Failed to remove transcript according to output setting: \(error.logText, privacy: .public)",
                 )
                 jobs[index].warnings.append("Raw transcript could not be removed")
             }
@@ -1120,7 +1120,7 @@ package class PipelineQueue {
             try naming.removeTranscriptSegments(slug: slug)
         } catch {
             logger.warning(
-                "Failed to remove transcript segments according to output setting: \(error.localizedDescription, privacy: .public)",
+                "Failed to remove transcript segments according to output setting: \(error.logText, privacy: .public)",
             )
             let warning = "Raw transcript segments could not be removed"
             if !jobs[index].warnings.contains(warning) {

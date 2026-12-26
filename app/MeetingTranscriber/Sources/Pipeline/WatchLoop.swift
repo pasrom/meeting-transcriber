@@ -378,7 +378,7 @@ package class WatchLoop {
     private func finishManualRecording(failure: (any Error)?) {
         var failureMessage: String?
         if let failure {
-            logger.error("Failed to stop manual recording: \(failure.localizedDescription, privacy: .public)")
+            logger.error("Failed to stop manual recording: \(failure.logText, privacy: .public)")
             if !isNothingRecordedAtQuit(failure) { failureMessage = failure.localizedDescription }
         }
 
@@ -435,8 +435,7 @@ package class WatchLoop {
             endReason = try await handleMeeting(meeting)
         } catch {
             if error is CancellationError || isNothingRecordedAtQuit(error) { return true }
-            let msg = "Recording error: \(error.localizedDescription)"
-            logger.error("\(msg, privacy: .public)")
+            logger.error("Recording error: \(error.logText, privacy: .public)")
             update { next in
                 next.phase = .error
                 next.lastError = error.localizedDescription

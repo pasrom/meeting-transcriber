@@ -143,7 +143,7 @@ package class SpeakerMatcher {
                 // The atomic replace never happened, so the original is still
                 // in place, untouched; the copy stays too, is named, and is
                 // reused by the next attempt while the file is unchanged.
-                logger.error("Failed to save speaker DB: \(error.localizedDescription, privacy: .public)")
+                logger.error("Failed to save speaker DB: \(error.logText, privacy: .public)")
                 persistence = .writeFailed
                 problem = .saveFailed(copiedTo: copiedTo)
             }
@@ -534,7 +534,7 @@ package class SpeakerMatcher {
         do {
             try Self.writeDB(speakers, to: dbPath)
         } catch {
-            logger.error("Failed to save speaker DB: \(error.localizedDescription, privacy: .public)")
+            logger.error("Failed to save speaker DB: \(error.logText, privacy: .public)")
         }
     }
 

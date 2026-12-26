@@ -184,7 +184,7 @@ extension MicCaptureHandler {
         case .retry:
             // A transient invalid format / installTap raise (issue #379) is
             // recoverable: the device usually settles within a few hundred ms.
-            let reason = failure?.localizedDescription ?? "unknown error"
+            let reason = failure?.logText ?? "unknown error"
             logger.error(
                 "Failed to restart mic after device change: \(reason, privacy: .public) — scheduling retry",
             )

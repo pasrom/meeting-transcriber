@@ -77,7 +77,7 @@ extension AppAudioCapture {
             guard !own.isEmpty, own.count < processes.count,
                   case let .until(latest) = fallback, watchdogNow <= latest else { throw error }
             logger.error(
-                "App audio tap: failed with the call audio process in it (\(error.localizedDescription, privacy: .public)); trying the app's own \(own.count, privacy: .public) PID(s), so calls it carries will be missing",
+                "App audio tap: failed with the call audio process in it (\(error.logText, privacy: .public)); trying the app's own \(own.count, privacy: .public) PID(s), so calls it carries will be missing",
             )
             return try buildSession(on: own, leavingOut: processes.filter { !own.contains($0) }, outputUID: outputUID)
         }
@@ -86,7 +86,7 @@ extension AppAudioCapture {
     /// The error of a HAL call that failed while an attempt was built.
     static func buildError(_ what: String, _ status: OSStatus) -> NSError {
         NSError(
-            domain: "audiotap", code: Int(status),
+            domain: errorDomain, code: Int(status),
             userInfo: [NSLocalizedDescriptionKey: "Failed to \(what) (status: \(status))"],
         )
     }
@@ -108,7 +108,7 @@ extension AppAudioCapture {
                 "Failed to create process tap (pids=\(processes.map(\.pid), privacy: .public)): \(hint, privacy: .public)",
             )
             throw NSError(
-                domain: "audiotap", code: Int(status),
+                domain: Self.errorDomain, code: Int(status),
                 userInfo: [NSLocalizedDescriptionKey: hint],
             )
         }

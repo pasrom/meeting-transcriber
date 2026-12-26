@@ -144,7 +144,7 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         return lines
     }
 
-    /// The start of an error body that is logged and shown: the lines joined
+    /// The start of an error body that is shown, and logged as private: the lines joined
     /// with newlines, like the full body (joining without a separator fuses
     /// words across lines), then cut at `errorBodyShownCap` characters. A
     /// character bound rather than a line bound, because a single line can
@@ -354,13 +354,13 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
             (bytes, response) = try await session.bytes(for: request, delegate: redirectGuard)
         } catch {
             logger.error(
-                "openai_connection_failed endpoint=\(requestURL.absoluteString, privacy: .public) model=\(model, privacy: .public) error=\(error.localizedDescription, privacy: .public)",
+                "openai_connection_failed endpoint=\(endpointLogText(requestURL), privacy: .public) model=\(model, privacy: .public) error=\(error.logText, privacy: .public)",
             )
             throw ProtocolError.connectionFailed(error.localizedDescription)
         }
 
         guard let httpResponse = response as? HTTPURLResponse else {
-            logger.error("openai_invalid_response endpoint=\(requestURL.absoluteString, privacy: .public)")
+            logger.error("openai_invalid_response endpoint=\(endpointLogText(requestURL), privacy: .public)")
             throw ProtocolError.connectionFailed("Invalid response")
         }
 
@@ -368,7 +368,7 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
             let lines = try await errorBodyLines(from: bytes.lines)
             let shownBody = shownErrorBody(lines)
             logger.error(
-                "openai_http_error status=\(httpResponse.statusCode, privacy: .public) endpoint=\(requestURL.absoluteString, privacy: .public) body=\(shownBody, privacy: .public)",
+                "openai_http_error status=\(httpResponse.statusCode, privacy: .public) endpoint=\(endpointLogText(requestURL), privacy: .public) error=\(errorKind(in: lines), privacy: .public) body=\(shownBody, privacy: .private)",
             )
             throw HTTPRefusal(
                 status: httpResponse.statusCode,

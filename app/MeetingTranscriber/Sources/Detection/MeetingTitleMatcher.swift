@@ -100,7 +100,7 @@ struct MeetingTitleMatcher {
                 return try NSRegularExpression(pattern: pattern)
             } catch {
                 logger.error(
-                    "Invalid \(kind, privacy: .public) regex for \(appName, privacy: .public): \(pattern, privacy: .public) — \(error.localizedDescription, privacy: .public)",
+                    "Invalid \(kind, privacy: .public) regex for \(appName, privacy: .public): \(pattern, privacy: .public) — \(error.logText, privacy: .public)",
                 )
                 return nil
             }

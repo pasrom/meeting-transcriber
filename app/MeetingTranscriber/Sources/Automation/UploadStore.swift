@@ -359,7 +359,7 @@ import Core
                 try fm.setAttributes(mode, ofItemAtPath: directory.path)
                 return true
             } catch {
-                logger.error("Uploads folder not usable: \(error.localizedDescription, privacy: .public)")
+                logger.error("Uploads folder not usable: \(error.logText, privacy: .public)")
                 return false
             }
         }
@@ -370,7 +370,7 @@ import Core
             } catch CocoaError.fileNoSuchFile {
                 // Already gone.
             } catch {
-                logger.error("Upload not deleted: \(error.localizedDescription, privacy: .public)")
+                logger.error("Upload not deleted: \(error.logText, privacy: .public)")
             }
         }
 

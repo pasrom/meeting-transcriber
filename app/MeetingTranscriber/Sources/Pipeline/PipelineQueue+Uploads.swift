@@ -93,7 +93,7 @@ extension PipelineQueue {
         } catch CocoaError.fileNoSuchFile {
             // Already gone: deleted when the job parked for names.
         } catch {
-            logger.error("[\(job.shortID, privacy: .public)] uploaded audio not deleted: \(error.localizedDescription, privacy: .public)")
+            logger.error("[\(job.shortID, privacy: .public)] uploaded audio not deleted: \(error.logText, privacy: .public)")
         }
     }
 }

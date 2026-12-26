@@ -329,7 +329,7 @@ public class MicCaptureHandler: @unchecked Sendable {
                 hardwareRate: hwFormat.sampleRate,
                 hardwareChannels: hwFormat.channelCount,
             )
-            logger.info("\(line, privacy: .public)")
+            logger.info("[debug] Mic input device: name=\(device?.name ?? "?", privacy: .private) \(line, privacy: .public)")
         }
 
         logger.info("Mic tap format: \(tapFormat.sampleRate) Hz, \(tapFormat.channelCount)ch")
@@ -432,7 +432,7 @@ public class MicCaptureHandler: @unchecked Sendable {
                 feed.next(outStatus)
             }
             if let error {
-                logger.warning("Mic resample error: \(error.localizedDescription, privacy: .public)")
+                logger.warning("Mic resample error: \(error.logText, privacy: .public)")
                 return
             }
             // In float, before the 16-bit write and the mute: file, live sink and level get it.

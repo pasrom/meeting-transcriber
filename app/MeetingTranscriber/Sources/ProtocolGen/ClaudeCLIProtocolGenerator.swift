@@ -142,7 +142,7 @@ import Core
             // ever emitted) — never safe to log at .public. Kept .private,
             // unchanged from the redaction in PR #692's 4th commit.
             logger.error(
-                "claude_cli_failed exit=\(exitCode, privacy: .public) stderr=\(stderrText, privacy: .public) text=\(text, privacy: .private)",
+                "claude_cli_failed exit=\(exitCode, privacy: .public) stderr=\(AppPaths.abbreviatingHome(in: stderrText), privacy: .public) text=\(text, privacy: .private)",
             )
             // The terminal result event's own error fields are CLI-authored
             // diagnostic metadata, never generated content by construction —
@@ -153,7 +153,7 @@ import Core
             // place.
             let publicMessage = publicFailureMessage(resultEvent: resultEvent, stderrText: stderrText)
             logger.error(
-                "claude_cli_failed_reason exit=\(exitCode, privacy: .public) reason=\(publicMessage, privacy: .public)",
+                "claude_cli_failed_reason exit=\(exitCode, privacy: .public) reason=\(AppPaths.abbreviatingHome(in: publicMessage), privacy: .public)",
             )
             // Checked first and never retried: a CLI that refuses the tool
             // restriction gets no run at all (see `noToolsArguments`).

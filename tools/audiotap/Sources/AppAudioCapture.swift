@@ -17,6 +17,9 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 /// rather than expressible to the compiler.
 @available(macOS 14.2, *)
 public class AppAudioCapture: @unchecked Sendable {
+    /// Of the errors built here, whose text names a call and its status.
+    static let errorDomain = "audiotap"
+
     /// `internal` (not `private`) so the cross-file `+PIDTranslation`
     /// extension can read it; it's not otherwise touched from outside.
     let pids: [pid_t]
@@ -346,7 +349,7 @@ public class AppAudioCapture: @unchecked Sendable {
         // Get default output device UID
         guard let systemOutputUID = readDefaultOutputUID() else {
             throw NSError(
-                domain: "audiotap", code: -1,
+                domain: Self.errorDomain, code: -1,
                 userInfo: [NSLocalizedDescriptionKey: "Cannot get default output device UID"],
             )
         }
@@ -361,7 +364,7 @@ public class AppAudioCapture: @unchecked Sendable {
             let deviceName = getDefaultOutputDeviceName() ?? "?"
             let deviceRate = getDefaultOutputDeviceSampleRate() ?? 0
             logger.info(
-                "[debug] Default output device: name=\(deviceName, privacy: .public) uid=\(systemOutputUID, privacy: .public) transport=\(transport, privacy: .public) rate=\(deviceRate, privacy: .public)",
+                "[debug] Default output device: name=\(deviceName, privacy: .private) uid=\(systemOutputUID, privacy: .public) transport=\(transport, privacy: .public) rate=\(deviceRate, privacy: .public)",
             )
         }
 

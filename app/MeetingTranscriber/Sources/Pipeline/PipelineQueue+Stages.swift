@@ -54,7 +54,7 @@ extension PipelineQueue {
     }
 
     /// Typed errors thrown by the pipeline stages.
-    enum PipelineError: LocalizedError {
+    enum PipelineError: LogSafeError {
         case missingMixPath
         case noMixAudioForDiarization
         case micMutedThroughout
@@ -315,7 +315,7 @@ extension PipelineQueue {
             if !isStillQueued(ctx.jobID) {
                 logger.info("Job \(ctx.jobID) cancelled")
             } else {
-                logger.error("Pipeline error for job \(ctx.jobID): \(error.localizedDescription, privacy: .public)")
+                logger.error("Pipeline error for job \(ctx.jobID): \(error.logText, privacy: .public)")
                 updateJobState(id: ctx.jobID, to: .error, error: error.localizedDescription)
             }
         }
@@ -340,7 +340,7 @@ extension PipelineQueue {
             try await AudioMixer.resampleFile(from: source, to: destination)
         } catch {
             logger.warning(
-                "[\(ctx.shortID, privacy: .public)] \(track, privacy: .public)_resample_failed error=\(error.localizedDescription, privacy: .public)",
+                "[\(ctx.shortID, privacy: .public)] \(track, privacy: .public)_resample_failed error=\(error.logText, privacy: .public)",
             )
         }
     }
@@ -413,9 +413,11 @@ extension PipelineQueue {
         let kept = try DualTrackTranscription.resolve(app: appAttempt, mic: micAttempt, viability: viability)
         if kept.viability != viability {
             setTrackViability(id: ctx.jobID, kept.viability)
+            logger.warning(
+                "[\(ctx.shortID, privacy: .public)] dual_track_dropped=\(String(describing: kept.viability), privacy: .public)",
+            )
         }
         for warning in kept.warnings {
-            logger.warning("[\(ctx.shortID, privacy: .public)] \(warning, privacy: .public)")
             addWarning(id: ctx.jobID, warning)
         }
         if echoRemoved, !kept.viability.carriesAppAudio {
@@ -449,6 +451,7 @@ extension PipelineQueue {
         } catch {
             try ensureStillQueued(ctx.jobID)
             guard canDrop, TranscriptionFailureScope.of(error) == .file else { throw error }
+            logger.warning("[\(ctx.shortID, privacy: .public)] track_transcription_failed error=\(error.logText, privacy: .public)")
             return .failure(error)
         }
     }
@@ -747,7 +750,7 @@ extension PipelineQueue {
             // Nothing failed, and the job is gone. Any other error, including a
             // stray `CancellationError` for a job still ours, costs the labels.
             guard isStillQueued(ctx.jobID) else { throw CancellationError() }
-            logger.warning("[\(ctx.shortID, privacy: .public)] diarization_failed error=\(error.localizedDescription, privacy: .public)")
+            logger.warning("[\(ctx.shortID, privacy: .public)] diarization_failed error=\(error.logText, privacy: .public)")
             addWarning(id: ctx.jobID, "Diarization failed — speakers not identified")
             // Continue with original transcript
         }
@@ -886,7 +889,7 @@ extension PipelineQueue {
             // said so once.
             if micError != nil {
                 logger.warning(
-                    "[\(sid, privacy: .public)] mic_diarization_failed error=\(micError?.localizedDescription ?? "unknown", privacy: .public) — falling back to app-only diarization",
+                    "[\(sid, privacy: .public)] mic_diarization_failed error=\(micError?.logText ?? "unknown", privacy: .public) — falling back to app-only diarization",
                 )
                 addWarning(id: jobID, "Mic track diarization failed — speaker labels reflect remote audio only")
             }
@@ -896,7 +899,7 @@ extension PipelineQueue {
             // Mirror of the arm above: silent when the track was never offered.
             if appError != nil {
                 logger.warning(
-                    "[\(sid, privacy: .public)] app_diarization_failed error=\(appError?.localizedDescription ?? "unknown", privacy: .public) — falling back to mic-only diarization",
+                    "[\(sid, privacy: .public)] app_diarization_failed error=\(appError?.logText ?? "unknown", privacy: .public) — falling back to mic-only diarization",
                 )
                 addWarning(id: jobID, "App track diarization failed — speaker labels reflect local mic only")
             }
@@ -904,7 +907,7 @@ extension PipelineQueue {
 
         case (nil, nil):
             logger.warning(
-                "[\(sid, privacy: .public)] diarization_failed_both app=\(appError?.localizedDescription ?? "unknown", privacy: .public) mic=\(micError?.localizedDescription ?? "unknown", privacy: .public)",
+                "[\(sid, privacy: .public)] diarization_failed_both app=\(appError?.logText ?? "unknown", privacy: .public) mic=\(micError?.logText ?? "unknown", privacy: .public)",
             )
             throw appError ?? micError ?? DiarizationError.notAvailable
         }
@@ -1171,7 +1174,8 @@ extension PipelineQueue {
             // way may report an error of its own (the CLI one does), and either
             // way it is no failure, and there is no job left to warn.
             try ensureStillQueued(jobID)
-            // Every ProtocolGenerating error's message is now guaranteed
+            // `ProtocolError` promises its log text (`LogSafeError`), and any
+            // other error shows its domain and code. Its messages are
             // content-free: ClaudeCLIProtocolGenerator sources cliFailed's
             // text from the stream-json result event (never generated
             // content, see ClaudeCLIProtocolGenerator.publicFailureMessage)
@@ -1181,9 +1185,10 @@ extension PipelineQueue {
             // only ever carried diagnostic text. Safe to log at .public —
             // restores the visibility traded away in PR #692's 4th commit.
             // Content-free means no meeting content: an HTTP error still
-            // carries part of the server's response body, which is why only
-            // this line keeps the message and the job keeps the kind.
-            logger.warning("[\(shortID, privacy: .public)] protocol_generation_failed error=\(error.localizedDescription, privacy: .public)")
+            // carries part of the server's response body, which stays on the
+            // generator's own line; here it is the status, and the job keeps
+            // the kind.
+            logger.warning("[\(shortID, privacy: .public)] protocol_generation_failed error=\(error.logText, privacy: .public)")
             // Matched by /v1 clients and persisted jobs; keep the text stable.
             addWarning(id: jobID, Self.protocolGenerationFailedWarning)
             recordNotesFailure(id: jobID, MeetingNotesFailure(error))

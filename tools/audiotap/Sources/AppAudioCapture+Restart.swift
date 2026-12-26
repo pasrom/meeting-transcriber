@@ -30,7 +30,7 @@ extension AppAudioCapture {
             let newName = getDefaultOutputDeviceName() ?? "?"
             let newUID = getDefaultOutputDeviceUID() ?? "?"
             logger.info(
-                "[debug] Output device change → name=\(newName, privacy: .public) uid=\(newUID, privacy: .public)",
+                "[debug] Output device change → name=\(newName, privacy: .private) uid=\(newUID, privacy: .public)",
             )
         }
         applyAction(action)
@@ -59,7 +59,7 @@ extension AppAudioCapture {
             do {
                 built = try self.performAttempt(fallback: fallback)
             } catch {
-                logger.error("Failed to restart app audio capture: \(error.localizedDescription, privacy: .public)")
+                logger.error("Failed to restart app audio capture: \(error.logText, privacy: .public)")
                 failed = true
             }
             let succeeded = !failed

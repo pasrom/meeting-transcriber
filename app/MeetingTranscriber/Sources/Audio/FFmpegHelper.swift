@@ -141,7 +141,7 @@ package enum FFmpegHelper {
         } catch let error as CancellationError {
             throw error
         } catch {
-            logger.error("ffmpeg_not_started error=\(error.localizedDescription, privacy: .public)")
+            logger.error("ffmpeg_not_started error=\(error.logText, privacy: .public)")
             throw AudioMixerError.ffmpegNotAvailable
         }
         switch run.outcome {

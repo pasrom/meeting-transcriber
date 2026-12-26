@@ -197,7 +197,7 @@ extension SpeakerNamingSession {
             // left to finish.
             return
         } catch {
-            logger.error("Failed to re-apply speaker names: \(error.localizedDescription, privacy: .public)")
+            logger.error("Failed to re-apply speaker names: \(error.logText, privacy: .public)")
             delegate.addWarning(id: jobID, "Protocol not generated: rewriting the transcript with the speaker names failed")
         }
 
@@ -399,7 +399,7 @@ extension SpeakerNamingSession {
             // A cancelled job ends here when its diarizer honours cancellation.
             // Nothing failed, and there is no job left to roll back.
             guard isStillRerunning(jobID: jobID, delegate: delegate) else { return }
-            logger.error("Late re-diarization failed: \(error.localizedDescription, privacy: .public)")
+            logger.error("Late re-diarization failed: \(error.logText, privacy: .public)")
             returnToNaming(jobID: jobID, delegate: delegate, failure: .rerunFailed)
         }
     }

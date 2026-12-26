@@ -145,7 +145,7 @@ package enum LivenessMarker {
             // directory. A dead marker the write could not replace goes too,
             // or every later launch reposts the same notice with a window
             // that never ends. A live instance's marker is not ours to drop.
-            logger.error("liveness_marker_write_failed error=\(error.localizedDescription, privacy: .public)")
+            logger.error("liveness_marker_write_failed error=\(error.logText, privacy: .public)")
             if case .unclean = previous { remove(at: url) }
             return previous
         }

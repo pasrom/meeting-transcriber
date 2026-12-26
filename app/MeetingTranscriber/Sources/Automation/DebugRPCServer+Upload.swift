@@ -93,7 +93,7 @@ import Core
             do {
                 files = try uploadActions.filesInUse()
             } catch {
-                logger.error("Uploads not swept: the queue snapshot is unreadable (\(error.localizedDescription, privacy: .public))")
+                logger.error("Uploads not swept: the queue snapshot is unreadable (\(error.logText, privacy: .public))")
                 return
             }
             let names = files

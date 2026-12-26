@@ -79,7 +79,7 @@ import Core
                 let rep = NSBitmapImageRep(cgImage: cgImage)
                 return rep.representation(using: .png, properties: [:])
             } catch {
-                logger.warning("Screenshot capture failed: \(error.localizedDescription, privacy: .public)")
+                logger.warning("Screenshot capture failed: \(error.logText, privacy: .public)")
                 return nil
             }
         }

@@ -143,7 +143,7 @@ extension SpeakerMatcher {
             break
 
         case let .undecodable(error):
-            logger.error("Speaker DB undecodable: \(error.localizedDescription, privacy: .public)")
+            logger.error("Speaker DB undecodable: \(error.logText, privacy: .public)")
             plan.damage = .undecodable
 
         // Nothing usable is the same loss as an undecodable file.
@@ -156,7 +156,7 @@ extension SpeakerMatcher {
             plan.damage = .salvaged(kept: kept.count, dropped: dropped)
 
         case let .unreadable(error):
-            logger.error("Speaker DB unreadable, not writing: \(error.localizedDescription, privacy: .public)")
+            logger.error("Speaker DB unreadable, not writing: \(error.logText, privacy: .public)")
             plan.writable = false
         }
         return plan
@@ -233,7 +233,7 @@ extension SpeakerMatcher {
             try fm.restrictToOwner(partial)
         } catch {
             try? fm.removeItem(at: partial)
-            logger.error("Could not copy \(kind, privacy: .public) speaker DB aside: \(error.localizedDescription, privacy: .public)")
+            logger.error("Could not copy \(kind, privacy: .public) speaker DB aside: \(error.logText, privacy: .public)")
             return nil
         }
         let base = "\(path.lastPathComponent).corrupt-\(quarantineStampFormatter.string(from: Date()))"
@@ -287,7 +287,7 @@ extension SpeakerMatcher {
         do {
             try FileManager.default.restrictToOwner(path)
         } catch {
-            logger.error("Could not restrict speaker DB: \(error.localizedDescription, privacy: .public)")
+            logger.error("Could not restrict speaker DB: \(error.logText, privacy: .public)")
         }
     }
 

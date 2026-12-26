@@ -293,8 +293,9 @@ package final class CohereEngine: TranscribingEngine {
         if result.cappedWindows > 0 {
             logger.warning("Cohere: \(result.cappedWindows) window(s) ran out of decode budget; the end of those windows is missing from the transcript")
         }
-        if let error = result.alignmentError {
-            logger.warning("Cohere: word alignment incomplete: \(error, privacy: .public)")
+        // FluidAudio's fixed texts with counts, no word of the transcript.
+        if let reason = result.alignmentError {
+            logger.warning("Cohere: word alignment incomplete: \(reason, privacy: .public)")
         }
         if grouped.estimated {
             logger.warning("Cohere: no word times, \(grouped.segments.count) segment times estimated from text length")
@@ -472,6 +473,15 @@ package enum CohereEngineError: LocalizedError {
 
         case let .unreadableAudio(underlying):
             "Cohere Transcribe could not read the audio: \(underlying.localizedDescription)"
+        }
+    }
+}
+
+extension CohereEngineError: LogSafeError {
+    package var safeLogText: String {
+        switch self {
+        case .modelNotLoaded: "Cohere Transcribe model not loaded"
+        case let .unreadableAudio(underlying): "Cohere Transcribe could not read the audio: \(underlying.logText)"
         }
     }
 }

@@ -25,7 +25,7 @@ actor SnapshotWriterActor {
             try writer(jobs, dir)
             return true
         } catch {
-            logger.error("Failed to write queue snapshot: \(error.localizedDescription, privacy: .public)")
+            logger.error("Failed to write queue snapshot: \(error.logText, privacy: .public)")
             return false
         }
     }

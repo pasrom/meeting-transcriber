@@ -218,7 +218,8 @@ final class MicDeviceDiagnosticsTests: XCTestCase {
 
     // MARK: - What the line reads like
 
-    func testTheLineNamesTheDeviceItWasGiven() {
+    /// The name can be its owner's, so it is logged apart, as a private value.
+    func testTheLineGivesTheDevicesUIDButNotItsName() {
         let line = micInputDeviceLogLine(
             device: MicInputDevice(
                 uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone", transportType: nil, inputVolume: nil,
@@ -228,8 +229,7 @@ final class MicDeviceDiagnosticsTests: XCTestCase {
 
         XCTAssertEqual(
             line,
-            "[debug] Mic input device: name=MacBook Pro Microphone uid=BuiltInMicrophoneDevice"
-                + " hwRate=48000.000000 hwChannels=1",
+            "uid=BuiltInMicrophoneDevice hwRate=48000.000000 hwChannels=1",
         )
     }
 
@@ -249,7 +249,7 @@ final class MicDeviceDiagnosticsTests: XCTestCase {
     func testAnUnreadableDeviceKeepsTheLineShape() {
         let line = micInputDeviceLogLine(device: nil, hardwareRate: 48000, hardwareChannels: 2)
 
-        XCTAssertTrue(line.contains("name=? uid=?"), line)
+        XCTAssertTrue(line.hasPrefix("uid=? "), line)
         XCTAssertTrue(line.contains("hwChannels=2"), line)
     }
 }

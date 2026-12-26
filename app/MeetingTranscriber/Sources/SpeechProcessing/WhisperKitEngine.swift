@@ -560,6 +560,17 @@ package enum TranscriptionError: LocalizedError {
     }
 }
 
+extension TranscriptionError: LogSafeError {
+    /// Without the load's reason, which can name a model folder of the user's.
+    package var safeLogText: String {
+        switch self {
+        case .modelNotLoaded: "WhisperKit model not loaded"
+        case .streamingNotSupported: localizedDescription
+        case let .transcriptionFailed(underlying): "WhisperKit transcription failed: \(underlying.logText)"
+        }
+    }
+}
+
 // MARK: - Download without load
 
 extension WhisperKitEngine {

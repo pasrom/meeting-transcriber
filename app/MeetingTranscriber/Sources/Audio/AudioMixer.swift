@@ -197,7 +197,7 @@ package enum AudioMixer {
         }
 
         if let error {
-            logger.warning("AVAudioConverter failed: \(error.localizedDescription, privacy: .public), falling back")
+            logger.warning("AVAudioConverter failed: \(error.logText, privacy: .public), falling back")
             return resampleLinear(samples, from: sourceRate, to: targetRate)
         }
 
@@ -266,7 +266,7 @@ package enum AudioMixer {
                 // MKV, a path given over the API), or a broken file.
                 logger
                     .info(
-                        "AVAsset failed for \(url.lastPathComponent, privacy: .private): \(assetError.localizedDescription, privacy: .public), trying ffmpeg fallback",
+                        "AVAsset failed for \(url.lastPathComponent, privacy: .private): \(assetError.logText, privacy: .public), trying ffmpeg fallback",
                     )
                 do {
                     return try await FFmpegHelper.loadAudioWithFFmpeg(url: url, binary: ffmpegBinary)
@@ -307,7 +307,7 @@ package enum AudioMixer {
                     return
                 } catch {
                     logger.info(
-                        "Streaming resample failed for \(source.lastPathComponent, privacy: .private): \(error.localizedDescription, privacy: .public), trying buffered fallbacks",
+                        "Streaming resample failed for \(source.lastPathComponent, privacy: .private): \(error.logText, privacy: .public), trying buffered fallbacks",
                     )
                 }
             }
@@ -568,6 +568,18 @@ package enum AudioMixerError: LocalizedError {
         case let .undecodable(reason): "Could not decode the audio file: \(Self.sentence(reason)) \(Self.ffmpegHint)"
         case .ffmpegNotAvailable: "ffmpeg not found. Install: brew install ffmpeg"
         case let .ffmpegFailed(detail): "ffmpeg failed: \(detail)"
+        }
+    }
+}
+
+extension AudioMixerError: LogSafeError {
+    /// Without the detail, which quotes a system error or ffmpeg and can name the file.
+    package var safeLogText: String {
+        switch self {
+        case .audioExtractionFailed: "Audio extraction failed"
+        case .undecodable: "Could not decode the audio file"
+        case .ffmpegFailed: "ffmpeg failed"
+        case .bufferCreationFailed, .noFloatData, .formatCreationFailed, .noAudioTrack, .ffmpegNotAvailable: localizedDescription
         }
     }
 }

@@ -38,7 +38,7 @@ extension AppAudioCapture {
         }
         guard !translated.isEmpty else {
             throw NSError(
-                domain: "audiotap", code: -1,
+                domain: Self.errorDomain, code: -1,
                 userInfo: [
                     NSLocalizedDescriptionKey:
                         "Failed to translate any of \(pids.count) PIDs to audio objects",

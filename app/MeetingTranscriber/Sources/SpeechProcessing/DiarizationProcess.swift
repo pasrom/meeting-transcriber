@@ -388,7 +388,7 @@ package extension DiarizationProcess {
     }
 }
 
-package enum DiarizationError: LocalizedError {
+package enum DiarizationError: LogSafeError {
     case notAvailable
     case notPrepared
 

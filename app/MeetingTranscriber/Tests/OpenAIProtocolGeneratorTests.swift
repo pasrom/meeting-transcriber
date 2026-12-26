@@ -788,6 +788,23 @@ final class OpenAIProtocolGeneratorTests: XCTestCase { // swiftlint:disable:this
         XCTAssertEqual(OpenAIProtocolGenerator.shownErrorBody(["Bad Request", "x"]), "Bad Request\nx")
     }
 
+    /// The public part of a refusal: identifiers, never the message, which can echo the request.
+    func testErrorKindNamesTypeAndCodeOnly() {
+        let kind = { OpenAIProtocolGenerator.errorKind(in: [$0]) }
+        XCTAssertEqual(
+            kind(#"{"error":{"message":"echoed talk","type":"invalid_request_error","code":"context_length_exceeded"}}"#),
+            "type:invalid_request_error,code:context_length_exceeded",
+        )
+        XCTAssertEqual(kind(#"[{"error":{"code":400,"message":"echoed talk"}}]"#), "code:400")
+        XCTAssertEqual(kind(#"{"error":{"type":"echoed talk"}}"#), "unnamed", "prose is no identifier")
+        XCTAssertEqual(kind("echoed talk"), "unnamed")
+    }
+
+    func testEndpointLogTextLeavesCredentialsOut() throws {
+        let url = try XCTUnwrap(URL(string: "https://me:secret@host.example:8443/v1/chat/completions?key=secret#x"))
+        XCTAssertEqual(OpenAIProtocolGenerator.endpointLogText(url), "https://host.example:8443/v1/chat/completions")
+    }
+
     /// A compact JSON error arrives as one line. Some servers echo the
     /// request, transcript included, in a validation error, so the shown
     /// body must stay bounded however long that line is.

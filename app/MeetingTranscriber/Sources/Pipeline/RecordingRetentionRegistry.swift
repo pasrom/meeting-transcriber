@@ -196,7 +196,7 @@ package final class RecordingRetentionRegistry {
             isPersisted = true
         } catch {
             isPersisted = false
-            logger.error("Failed to write retained recordings: \(error.localizedDescription, privacy: .public)")
+            logger.error("Failed to write retained recordings: \(error.logText, privacy: .public)")
         }
     }
 
@@ -211,7 +211,7 @@ package final class RecordingRetentionRegistry {
         do {
             return try JSONDecoder().decode([RetainedRecording].self, from: Data(contentsOf: path))
         } catch {
-            logger.error("Failed to read retained recordings: \(error.localizedDescription, privacy: .public)")
+            logger.error("Failed to read retained recordings: \(error.logText, privacy: .public)")
             let aside = path.appendingPathExtension("unreadable")
             try? FileManager.default.removeItem(at: aside)
             try? FileManager.default.moveItem(at: path, to: aside)
