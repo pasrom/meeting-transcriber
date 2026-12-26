@@ -314,6 +314,30 @@ final class AskBeforeRecordingTests: XCTestCase {
         XCTAssertFalse(rig.resets.contains(nil), "its count stands, so it is asked about on the next poll")
     }
 
+    func testACallThatReachesTheDurationCapIsAskedAboutAgain() async throws {
+        let rig = AskFirstRig()
+        let loop = try makeAskFirstLoop(rig, watching: [\.watchTeams], askingFirst: ["Microsoft Teams"], maxDuration: 100)
+        rig.assertions = AskFirstRig.teamsCall(id: 1)
+        loop.start()
+        defer { loop.stop() }
+
+        await waitUntil(rig.prompt.count == 1)
+        rig.prompt.answer(.granted)
+        await waitUntil(rig.recorded == ["Microsoft Teams"])
+        await rig.waitForPolls(3)
+        rig.now += 101
+        await waitUntil(loop.state == .watching)
+        rig.now += AskFirstRig.cooldown
+
+        await waitUntil(rig.prompt.count == 2)
+        await rig.waitForPolls(5)
+        XCTAssertEqual(rig.prompt.count, 2)
+        XCTAssertEqual(rig.recorded, ["Microsoft Teams"], "nothing records until the answer")
+        rig.prompt.answer(.granted)
+        await waitUntil(rig.recorded.count == 2)
+        XCTAssertEqual(rig.recorded.count, 2)
+    }
+
     func testAYesForACallThatEndedDoesNotRecordTheNextOne() async throws {
         // WhatsApp call A is asked about, a Teams call records meanwhile, the
         // yes for A arrives, A ends and B starts before Teams is over.

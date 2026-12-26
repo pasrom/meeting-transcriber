@@ -113,6 +113,13 @@ final class AskFirstRig {
         XCTAssertGreaterThanOrEqual(polls, target, "the loop stopped polling", file: file, line: line)
     }
 
+    /// Let what an answer started on the main actor run.
+    func waitUntilIdle() async {
+        for _ in 0 ..< 20 {
+            await Task.yield()
+        }
+    }
+
     /// Make a call go away for longer than the grace period.
     func endCall(_ remove: () -> Void, beforeTheLastPolls: () -> Void = {}) async {
         remove()
@@ -155,7 +162,7 @@ extension XCTestCase {
     /// and the rig.
     func makeAskFirstLoop(
         _ rig: AskFirstRig, watching: [ReferenceWritableKeyPath<AppSettings, Bool>], askingFirst: [String],
-        addedApps: [String] = [],
+        addedApps: [String] = [], maxDuration: TimeInterval = 14400,
     ) throws -> WatchLoop {
         let settings = try makeIsolatedSettings()
         for app in [\.watchTeams, \.watchZoom, \.watchWebex] as [ReferenceWritableKeyPath<AppSettings, Bool>] {
@@ -205,6 +212,7 @@ extension XCTestCase {
             },
             pollInterval: 1,
             endGracePeriod: AskFirstRig.grace,
+            maxDuration: maxDuration,
             notifier: rig.prompt,
             nowProvider: { rig.now },
             sleepProvider: { _ in
