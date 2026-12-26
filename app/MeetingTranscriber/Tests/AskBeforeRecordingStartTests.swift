@@ -288,4 +288,47 @@ final class AskBeforeRecordingStartTests: XCTestCase {
         await loop.stopManualRecording()
         XCTAssertEqual(rig.recorders.count, 1, "nothing else records behind it")
     }
+
+    // MARK: - Mute
+
+    func testAMuteWaitsForTheNextCallsAnswer() async throws {
+        let rig = AskFirstRig()
+        rig.assertions = AskFirstRig.teamsCall(id: 1)
+        let loop = try await askedLoop(rig, about: \.watchTeams, named: "Microsoft Teams")
+        defer { loop.stop() }
+
+        rig.prompt.answer(.granted)
+        await waitUntil(loop.canMuteMic)
+        loop.toggleMicMute()
+        rig.assertions = AskFirstRig.teamsCall(id: 2)
+        await waitUntil(rig.prompt.count == 2)
+        await rig.waitForPolls(3)
+        rig.prompt.answer(.granted)
+
+        await waitUntil(rig.recorders.count == 2)
+        XCTAssertEqual(rig.recorders.map(\.startedMicMuted), [false, true])
+    }
+
+    func testARecordingInBetweenUsesTheMuteUp() async throws {
+        let rig = AskFirstRig()
+        let loop = try makeAskFirstLoop(rig, watching: [\.watchTeams, \.watchWhatsApp], askingFirst: ["Microsoft Teams"])
+        rig.assertions = AskFirstRig.teamsCall(id: 1)
+        loop.start()
+        defer { loop.stop() }
+
+        await waitUntil(rig.prompt.count == 1)
+        rig.prompt.answer(.granted)
+        await waitUntil(loop.canMuteMic)
+        loop.toggleMicMute()
+        rig.assertions = AskFirstRig.teamsCall(id: 2)
+        await waitUntil(rig.prompt.count == 2)
+        rig.microphone = [AskFirstRig.whatsAppID]
+        await waitUntil(rig.recorders.count == 2)
+        rig.prompt.answer(.granted)
+        await rig.endCalls()
+
+        await waitUntil(rig.recorders.count == 3)
+        XCTAssertEqual(rig.recorded, ["Microsoft Teams", "WhatsApp", "Microsoft Teams"])
+        XCTAssertEqual(rig.recorders.map(\.startedMicMuted), [false, false, false])
+    }
 }

@@ -29,8 +29,8 @@ extension WatchLoop {
     /// The call a muted recording hands its mute to, nil when the meeting
     /// ended it. Not for a browser meeting: its next recording waits for a
     /// fresh answer, and a browser identity covers every tab. A native app set
-    /// to ask first carries it like any other, so the switch never makes the
-    /// microphone record where it would have started muted.
+    /// to ask first carries it like any other, also while its next call waits
+    /// for an answer, unless another recording starts in between.
     func mutedCallIfItGoesOn(_ meeting: DetectedMeeting, endReason: MeetingEndReason) -> MutedCall? {
         guard endReason != .ended, !meeting.pattern.requiresRecordingConsent else { return nil }
 
