@@ -8,7 +8,8 @@
 # Usage: run-gui-e2e.sh --app PATH_TO_BUNDLE --repo PATH_TO_CHECKOUT
 #                       [--out DIR] [--keep]
 #                       [--lane gui|live|permissions|device-change|crash-recovery|
-#                               settings-persist|import-formats|watch-switches]
+#                               settings-persist|import-formats|watch-switches|
+#                               menu-icon]
 #                       [--deny SERVICE[,SERVICE...]]
 #                       [--models-out DIR] [-- LANE_ARGS...]
 #   --app    the dev app to test; it must satisfy the requirement the golden
@@ -39,6 +40,8 @@
 #            open panel and driven to its end, and a corrupt file to its error
 #            watch-switches: scripts/e2e-watch-switches-scenario.sh, every
 #            Apps to Watch switch and an added app, followed on /state
+#            menu-icon: scripts/e2e-menu-icon-scenario.sh, the menu bar icon
+#            captured with the app's menu closed and open during a recording
 #   --deny   start the app with these permissions denied, in this clone only:
 #            microphone, screen-capture, audio-capture (TCC rows rewritten with
 #            auth_value 0 over the golden image's grants) and notifications
@@ -222,6 +225,12 @@ if [ -n "$MODELS_OUT" ]; then
     G /bin/bash -c 'A="$HOME/Library/Application Support"; cd "$A" && for d in MeetingTranscriber/huggingface FluidAudio; do
         [ -d "$d" ] && mkdir -p "$0/$(dirname "$d")" && rsync -a --delete "$d/" "$0/$d/"; done
         du -sh "$0"/*' "$GUEST_SHARES/models-out"
+fi
+if [ "$LANE" = menu-icon ]; then
+    # The screenshots the scenario left for a person to look at.
+    mkdir -p "$OUT/evidence"
+    G /bin/bash -c 'tar -C /tmp/mt-e2e-evidence -cf - . | base64' 2>/dev/null \
+        | base64 -d | tar -C "$OUT/evidence" -xf - 2>/dev/null || log "no evidence folder came out of the VM"
 fi
 G /bin/bash -c 'screencapture -x /tmp/vm-screen.png && base64 -i /tmp/vm-screen.png' 2>/dev/null \
     | base64 -d >"$OUT/screen-after-run.png" 2>/dev/null || true

@@ -89,8 +89,8 @@ are in `CLAUDE.md`, Key Commands.
   `docs/architecture/gui-testing.md` (Out-of-process GUI driver and the VM
   lane).
 - The other VM lanes (`permissions`, `device-change`, `crash-recovery`,
-  `settings-persist`, `import-formats`, `watch-switches`) have no workflow
-  step: run them by hand with `scripts/vm/run-gui-e2e.sh --lane <name>` on
+  `settings-persist`, `import-formats`, `watch-switches`, `menu-icon`) have no
+  workflow step: run them by hand with `scripts/vm/run-gui-e2e.sh --lane <name>` on
   the Mac mini.
 
 ## Why the live-recording variant exists
