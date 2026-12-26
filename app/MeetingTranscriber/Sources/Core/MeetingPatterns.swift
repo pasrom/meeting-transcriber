@@ -16,6 +16,10 @@ package struct AppMeetingPattern: Equatable {
     /// the user's choice (`AppSettings.askBeforeRecordingApps`), not the
     /// pattern's.
     package let requiresRecordingConsent: Bool
+    /// What anything asking "is this the same app" goes by. The app name, except
+    /// for an app the user added: that one's name is its file name, which can
+    /// change, so it is known by its bundle ID.
+    package let identity: String
 
     package init(
         appName: String,
@@ -25,6 +29,7 @@ package struct AppMeetingPattern: Equatable {
         minWindowWidth: CGFloat = 200,
         minWindowHeight: CGFloat = 200,
         requiresRecordingConsent: Bool = false,
+        identity: String? = nil,
     ) {
         self.appName = appName
         self.ownerNames = ownerNames
@@ -33,6 +38,15 @@ package struct AppMeetingPattern: Equatable {
         self.minWindowWidth = minWindowWidth
         self.minWindowHeight = minWindowHeight
         self.requiresRecordingConsent = requiresRecordingConsent
+        self.identity = identity ?? appName
+    }
+
+    /// Whether both stand for one app. Two added apps are one only by bundle
+    /// ID; an added app and one known by name also count as one when they share
+    /// the name, as Teams added by hand and Teams found by its power assertion do.
+    package func isSameApp(as other: Self) -> Bool {
+        if identity == other.identity { return true }
+        return appName == other.appName && (identity == appName || other.identity == other.appName)
     }
 }
 
@@ -153,7 +167,7 @@ package extension AppMeetingPattern {
         meetingPatterns: [],
     )
 
-    internal static let faceTime = AppMeetingPattern(
+    static let faceTime = AppMeetingPattern(
         appName: "FaceTime",
         ownerNames: ["FaceTime"],
         meetingPatterns: [],

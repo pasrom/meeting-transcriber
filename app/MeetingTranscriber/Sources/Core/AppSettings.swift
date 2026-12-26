@@ -266,8 +266,9 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(consentDeniedApps, forKey: "consentDeniedApps") }
     }
 
-    /// Native call apps, by the name they are watched under, whose calls wait
-    /// for a yes before they are recorded, as browser meetings always do.
+    /// Native call apps whose calls wait for a yes before they are recorded, as
+    /// browser meetings always do: a built-in app by the name it is watched
+    /// under, an added one by bundle ID (`AppMeetingPattern.identity`).
     /// Empty by default: every native app records on its own.
     package var askBeforeRecordingApps: [String] {
         didSet { defaults.set(askBeforeRecordingApps, forKey: "askBeforeRecordingApps") }

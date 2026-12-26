@@ -54,13 +54,13 @@ package struct ConsentDenyList: Equatable {
 @MainActor
 package protocol ConsentDenyListStoring: AnyObject {
     var denyList: ConsentDenyList { get set }
-    /// Native apps whose calls are asked about before they are recorded.
-    var appsAskingFirst: Set<String> { get }
+    /// Whether a native app's calls are asked about before they are recorded.
+    func asksFirst(_ app: AppMeetingPattern) -> Bool
 }
 
 package extension ConsentDenyListStoring {
-    var appsAskingFirst: Set<String> {
-        []
+    func asksFirst(_: AppMeetingPattern) -> Bool {
+        false
     }
 
     func isDenied(_ app: String) -> Bool {
@@ -104,7 +104,17 @@ package final class ConsentDenyListStore: ConsentDenyListStoring {
         set { settings.consentDeniedApps = newValue.denied }
     }
 
-    package var appsAskingFirst: Set<String> {
-        Set(settings.askBeforeRecordingApps)
+    package func asksFirst(_ app: AppMeetingPattern) -> Bool {
+        settings.askBeforeRecordingApps.contains { app.isMeant(byAskFirstEntry: $0) }
+    }
+}
+
+package extension AppMeetingPattern {
+    /// Whether an entry of `AppSettings.askBeforeRecordingApps` is about this
+    /// app. In doubt it is, because a miss records without asking: an entry also
+    /// covers an app known by name that carries the added app's present name.
+    func isMeant(byAskFirstEntry entry: String) -> Bool {
+        if entry == identity || entry == appName { return true }
+        return identity == appName && MicInputDetector.appDisplayName(bundleID: entry) == appName
     }
 }

@@ -221,10 +221,10 @@ package class PowerAssertionDetector: MeetingDetecting {
     /// meeting if it never confirms.
     package var isIdentityDenied: (String) -> Bool = { _ in false }
 
-    private var heldBackApps: Set<String> = []
+    private var isHeldBack: (AppMeetingPattern) -> Bool = { _ in false }
 
-    package func holdBack(_ apps: Set<String>) {
-        heldBackApps = apps
+    package func holdBack(where isHeldBack: @escaping (AppMeetingPattern) -> Bool) {
+        self.isHeldBack = isHeldBack
     }
 
     /// `patterns` is asked on every poll, see `WatchedPatterns`.
@@ -309,8 +309,9 @@ package class PowerAssertionDetector: MeetingDetecting {
         // `firstMatch` entries are this round's hits, so they are the
         // candidates.
         let confirmed = firstMatch.compactMap { key, match -> Candidate? in
-            guard consecutiveHits[key, default: 0] >= confirmationCount, !heldBackApps.contains(key) else { return nil }
+            guard consecutiveHits[key, default: 0] >= confirmationCount else { return nil }
             let identity = Self.meetingIdentity(pattern: match.pattern, processName: match.processName)
+            guard !isHeldBack(identity) else { return nil }
             return Candidate(key: key, match: match, identity: identity)
         }
         if let pick = confirmed.min(by: { Self.startRank($0) < Self.startRank($1) }) {

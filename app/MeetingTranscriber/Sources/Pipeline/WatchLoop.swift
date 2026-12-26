@@ -129,7 +129,7 @@ package class WatchLoop {
     /// The task awaiting the parked answer. Held so `stop()` can let go of it.
     var consentTask: Task<Void, Never>?
 
-    /// Native calls asked about and not recording yet, by app; see
+    /// Native calls asked about and not recording yet, by app identity; see
     /// `WatchLoop+CallConsent.swift`.
     var consentCalls: [String: ConsentCall] = [:]
 

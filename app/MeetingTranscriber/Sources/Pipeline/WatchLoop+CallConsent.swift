@@ -34,6 +34,17 @@ extension WatchLoop {
         }
     }
 
+    /// Where the followed call of this app is filed: under the app's identity,
+    /// unless another detection channel found the same app first.
+    func consentKey(of app: AppMeetingPattern) -> String {
+        if consentCalls[app.identity] != nil { return app.identity }
+        return consentCalls.first { $0.value.meeting.pattern.isSameApp(as: app) }?.key ?? app.identity
+    }
+
+    func consentCall(in app: AppMeetingPattern) -> ConsentCall? {
+        consentCalls[consentKey(of: app)]
+    }
+
     /// Start following the call a question is about to be asked about. False,
     /// and nothing followed, when a detector that knows the calls sees none
     /// and nothing else keeps the meeting active.
@@ -45,7 +56,7 @@ extension WatchLoop {
             guard active else { return false }
             ids = current
         }
-        consentCalls[meeting.pattern.appName] = ConsentCall(meeting: meeting, callIDsSeen: ids)
+        consentCalls[consentKey(of: meeting.pattern)] = ConsentCall(meeting: meeting, callIDsSeen: ids)
         return true
     }
 
@@ -78,7 +89,8 @@ extension WatchLoop {
 
     /// A per-call question answered with "no" or not at all. "Never" is not
     /// offered for a native call, so one that arrives anyway is a "no".
-    func keepUnrecorded(_ app: String, answer: ConsentAnswer) {
+    func keepUnrecorded(_ meeting: DetectedMeeting, answer: ConsentAnswer) {
+        let app = consentKey(of: meeting.pattern)
         if case .expired = answer {
             let askAgainAt = nowProvider().addingTimeInterval(consentPolicy.expiryCooldown)
             consentCalls[app]?.answer = .unanswered(askAgainAt: askAgainAt)
@@ -106,7 +118,7 @@ extension WatchLoop {
         guard !meeting.pattern.requiresRecordingConsent else { return true }
 
         followConsentCalls()
-        guard let call = consentCalls[meeting.pattern.appName] else { return recordsWithoutAsking(meeting) }
+        guard let call = consentCall(in: meeting.pattern) else { return recordsWithoutAsking(meeting) }
 
         return call.answer == .granted && presence(of: call.meeting).active
     }
@@ -114,7 +126,7 @@ extension WatchLoop {
     /// The recorder runs, so the question about this call is settled. Returns
     /// the call IDs seen since it was asked.
     func takeStartedCall(_ meeting: DetectedMeeting) -> Set<String> {
-        consentCalls.removeValue(forKey: meeting.pattern.appName)?.callIDsSeen ?? []
+        consentCalls.removeValue(forKey: consentKey(of: meeting.pattern))?.callIDsSeen ?? []
     }
 
     /// Keeps following the asked calls while the loop handles a meeting and does
@@ -139,9 +151,11 @@ extension WatchLoop {
     private func holdBackWaitingApps() {
         let now = nowProvider()
         let canAsk = pendingConsentApp == nil
-        var apps = Set(consentCalls.filter { !(canAsk && $0.value.isDueAgain(at: now)) }.keys)
-        if !canAsk { apps.formUnion(denyListStore.appsAskingFirst) }
-        detector.holdBack(apps)
+        let waiting = consentCalls.values.filter { !(canAsk && $0.isDueAgain(at: now)) }.map(\.meeting.pattern)
+        detector.holdBack { [denyListStore] app in
+            waiting.contains { $0.isSameApp(as: app) }
+                || (!canAsk && !app.requiresRecordingConsent && denyListStore.asksFirst(app))
+        }
     }
 
     private func forgetEndedCall(_ app: String) {
