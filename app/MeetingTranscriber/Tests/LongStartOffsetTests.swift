@@ -103,7 +103,62 @@ final class LongStartOffsetTests: XCTestCase {
         try await assertEchoIsFound(appStart: 45, micStart: 0, padApp: false)
     }
 
+    /// The user speaks alone until the call connects at second 30, where the
+    /// analysed stretch begins, and one segment runs across that moment. What
+    /// it holds before it was never compared with anything.
+    @MainActor
+    func testASegmentThatBeginsBeforeTheAnalysedStretchIsUndecided() async throws {
+        let far = EchoTestAudio.speechLike(seconds: 60, seed: 5)
+        let own = EchoTestAudio.speechLike(seconds: 30, seed: 77)
+
+        let verdicts = try await verdicts(
+            app: [Float](repeating: 0, count: 30 * rate) + far,
+            mic: own + EchoTestAudio.bleed(far, delayMs: 100, gain: 0.3),
+            segments: [(25, 38), (50, 53), (84, 90.3)],
+        )
+
+        // The last one ends past the file, as engines round it, not past the
+        // stretch: there is no audio left in it that was not compared.
+        XCTAssertEqual(verdicts, [.undecided, .echoOnly, .echoOnly])
+    }
+
+    /// The same at the other end: only ten minutes are analysed, and the user
+    /// answers right after them, in a segment that began with the far end.
+    @MainActor
+    func testASegmentThatRunsPastTheAnalysedStretchIsUndecided() async throws {
+        let minute = EchoTestAudio.speechLike(seconds: 60, seed: 5)
+        let far = (0 ..< 10).flatMap { _ in minute }
+        XCTAssertEqual(Double(far.count / rate), PipelineQueue.echoBleedAnalysisSeconds)
+
+        let verdicts = try await verdicts(
+            app: far + [Float](repeating: 0, count: 20 * rate),
+            mic: EchoTestAudio.bleed(far, delayMs: 100, gain: 0.3) + EchoTestAudio.speechLike(seconds: 20, seed: 77),
+            segments: [(500, 503), (590, 606)],
+        )
+
+        XCTAssertEqual(verdicts, [.echoOnly, .undecided])
+    }
+
     // MARK: - Helpers
+
+    /// What the echo analysis and the classification after it say about
+    /// `segments` of a pair whose tracks started together.
+    @MainActor
+    private func verdicts(
+        app: [Float], mic: [Float], segments: [(start: TimeInterval, end: TimeInterval)],
+    ) async throws -> [EchoSegmentVerdict] {
+        let dir = try makeTempDirectory(prefix: "long_offset_verdicts")
+        let appURL = dir.appendingPathComponent("app.wav")
+        let micURL = dir.appendingPathComponent("mic.wav")
+        try AudioMixer.saveWAV(samples: app, sampleRate: rate, url: appURL)
+        try AudioMixer.saveWAV(samples: mic, sampleRate: rate, url: micURL)
+        let queue = PipelineQueue(logDir: dir, stagingDir: dir)
+        let analysis = await queue.measureEchoBleed(jobID: UUID(), appURL: appURL, micURL: micURL, micDelay: 0)
+        return await queue.classifyMicEcho(
+            remedy: .transcriptDedup, analysis: analysis, tracks: (app: appURL, mic: micURL, micDelay: 0),
+            micSegments: segments.map { TimestampedSegment(start: $0.start, end: $0.end, text: "x") },
+        )
+    }
 
     private func build(
         app: [Float], mic: [Float], micDelay: TimeInterval,

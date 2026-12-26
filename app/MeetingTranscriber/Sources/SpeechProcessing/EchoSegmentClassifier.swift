@@ -12,7 +12,7 @@ package enum EchoSegmentVerdict: Equatable {
     case mixed
     /// Nothing here came from the loudspeaker.
     case ownVoice
-    /// No honest answer: nothing audible, or outside the recording.
+    /// No honest answer: nothing audible, or not wholly inside what was compared.
     case undecided
 }
 
@@ -108,7 +108,7 @@ package enum EchoSegmentClassifier {
     /// how long the sound took to travel. Empty means nobody measured, and
     /// the alignment falls back to `micDelay`. `micStart` is the second of the
     /// microphone file `mic` begins at; the segments count from the file's own
-    /// start.
+    /// start. `micContinues` says that the file goes on after `mic`.
     package static func classify(
         app: [Float],
         mic: [Float],
@@ -116,6 +116,7 @@ package enum EchoSegmentClassifier {
         micDelay: TimeInterval,
         micSegments: [TimestampedSegment],
         micStart: TimeInterval = 0,
+        micContinues: Bool = false,
         windowScores: [EchoBleedDetector.WindowScore] = [],
     ) -> [EchoSegmentVerdict] {
         // One verdict per segment, always. A shorter array would still be safe
@@ -150,6 +151,7 @@ package enum EchoSegmentClassifier {
             gain: estimateGain(appEnvelope, micEnvelope, offset: offset, floor: speechFloor(appEnvelope)),
             framesPerSecond: framesPerSecond,
             micStart: micStart,
+            micContinues: micContinues,
         )
         return micSegments.map(path.verdict(for:))
     }
@@ -168,6 +170,7 @@ package enum EchoSegmentClassifier {
         let gain: Double
         let framesPerSecond: Double
         let micStart: TimeInterval
+        let micContinues: Bool
 
         /// What the loudspeaker alone would put in microphone frame `frame`.
         func predicted(_ frame: Int) -> Double {
@@ -180,8 +183,13 @@ package enum EchoSegmentClassifier {
             // An estimated time names a stretch the words were not measured in,
             // so the audio there says nothing about them.
             guard !segment.timesEstimated else { return .undecided }
-            let first = max(0, Int((segment.start - micStart) * framesPerSecond))
-            let last = min(micEnvelope.count, Int((segment.end - micStart) * framesPerSecond))
+            let first = Int((segment.start - micStart) * framesPerSecond)
+            let end = Int((segment.end - micStart) * framesPerSecond)
+            // Words outside the stretch would go with a verdict on the part
+            // inside. Past the end of the file there are none: engines round
+            // the last segment's end up over it.
+            guard first >= 0, !micContinues || end <= micEnvelope.count else { return .undecided }
+            let last = min(micEnvelope.count, end)
             guard last > first else { return .undecided }
 
             var micEnergy = 0.0
