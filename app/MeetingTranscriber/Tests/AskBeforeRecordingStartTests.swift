@@ -204,4 +204,88 @@ final class AskBeforeRecordingStartTests: XCTestCase {
         XCTAssertEqual(rig.prompt.count, 2)
         XCTAssertEqual(rig.recorded, [])
     }
+
+    /// The detector found the call, and it is gone when the question is about
+    /// to be asked: with no call ID to follow, the next call would pass for it.
+    func testACallGoneBeforeTheQuestionIsNotAskedAbout() throws {
+        let rig = AskFirstRig()
+        let loop = try makeAskFirstLoop(rig, watching: [\.watchTeams], askingFirst: ["Microsoft Teams"])
+        let call = DetectedMeeting(
+            pattern: .teams, windowTitle: "Microsoft Teams Call", ownerName: "MSTeams", windowPID: 700,
+        )
+
+        XCTAssertTrue(loop.requestConsentIfNeeded(for: call), "and it is not recorded either")
+        XCTAssertNil(loop.pendingConsentApp)
+
+        rig.assertions = AskFirstRig.teamsCall(id: 1)
+        XCTAssertTrue(loop.requestConsentIfNeeded(for: call))
+        XCTAssertEqual(loop.pendingConsentApp, "Microsoft Teams")
+        loop.stop()
+    }
+
+    // MARK: - Watching stops and starts
+
+    /// Stopping is not an answer about the call, so watching it again asks
+    /// again, and the browser's ten minutes of quiet have no part in it.
+    func testStoppingTakesTheQuestionBackAndTheNextSessionAsksAgain() async throws {
+        let rig = AskFirstRig()
+        rig.microphone = [AskFirstRig.whatsAppID]
+        let loop = try await askedLoop(rig, about: \.watchWhatsApp, named: "WhatsApp")
+
+        loop.stop()
+        XCTAssertFalse(rig.prompt.isOpen)
+        XCTAssertTrue(loop.consentCalls.isEmpty, "taken back, not answered")
+        loop.start()
+        defer { loop.stop() }
+
+        await waitUntil(rig.prompt.count == 2)
+        XCTAssertEqual(rig.prompt.count, 2)
+        XCTAssertEqual(rig.recorded, [])
+    }
+
+    /// The added app and the browser of one name share the policy's key.
+    func testABrowsersQuietPeriodDoesNotSilenceANativeCall() async throws {
+        let rig = AskFirstRig()
+        rig.microphone = [AskFirstRig.whatsAppID]
+        let loop = try makeAskFirstLoop(rig, watching: [\.watchWhatsApp], askingFirst: ["WhatsApp"])
+        loop.consentPolicy.recordDecline(app: "WhatsApp", now: rig.now)
+        loop.start()
+        defer { loop.stop() }
+
+        await waitUntil(rig.prompt.count == 1)
+        XCTAssertEqual(rig.prompt.count, 1)
+    }
+
+    func testAYesDoesNotCarryIntoTheNextWatchSession() async throws {
+        let rig = AskFirstRig()
+        rig.microphone = [AskFirstRig.whatsAppID]
+        let loop = try await askedLoop(rig, about: \.watchWhatsApp, named: "WhatsApp")
+        rig.microphone = []
+        await rig.waitForPolls(2)
+        rig.prompt.answer(.granted)
+        await rig.waitForPolls(2)
+
+        loop.stop()
+        rig.microphone = [AskFirstRig.whatsAppID]
+        loop.start()
+        defer { loop.stop() }
+
+        await waitUntil(rig.prompt.count == 2)
+        XCTAssertEqual(rig.prompt.count, 2)
+        XCTAssertEqual(rig.recorded, [])
+    }
+
+    /// Starting a recording by hand is the user's own yes to that recording,
+    /// and it ends the watching the open question was asked for.
+    func testAManualRecordingNeedsNoAnswerAndTakesTheOpenQuestionBack() async throws {
+        let rig = AskFirstRig()
+        rig.microphone = [AskFirstRig.whatsAppID]
+        let loop = try await askedLoop(rig, about: \.watchWhatsApp, named: "WhatsApp")
+
+        try await loop.startManualRecording(pid: getpid(), appName: "WhatsApp", title: "")
+        XCTAssertFalse(rig.prompt.isOpen)
+        XCTAssertEqual(rig.recorders.count, 1)
+        await loop.stopManualRecording()
+        XCTAssertEqual(rig.recorders.count, 1, "nothing else records behind it")
+    }
 }
