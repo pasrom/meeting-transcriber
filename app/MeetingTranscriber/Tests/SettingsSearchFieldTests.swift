@@ -213,26 +213,35 @@ final class SettingsSearchFieldTests: XCTestCase {
 
     /// With the mouse, too, the next result stays one key away.
     func testAClickOnAResultLeavesTheCursorInTheField() throws {
+        let settings = try makeIsolatedSettings()
         let navigator = SettingsNavigator { _ in }
-        let window = try makeWindow(makeIsolatedSettings(), navigator)
-        let field = try searchField(in: window)
-        let editor = try edit(field)
+        let window = makeWindow(settings, navigator)
+        let hits = SettingsSearch.groups(for: "threshold", meets: SettingConditions(
+            settings: settings, hasLeftoverWhisperKitModels: false,
+        ) { false }.meets).flatMap(\.hits)
+        XCTAssertEqual(hits.count, 2, "precondition")
+        XCTAssertNotEqual(hits[0].destination.tab, hits[1].destination.tab, "precondition: each under a heading of its own")
+        let editor = try edit(searchField(in: window))
         editor.insertText("threshold", replacementRange: editor.selectedRange())
         pump { (2 ..< SettingsTab.allCases.count).contains(sidebarList(in: window)?.numberOfRows ?? 0) }
         let list = try XCTUnwrap(sidebarList(in: window))
         window.layoutIfNeeded()
 
-        // The first row is the heading of the pane.
-        let row = list.convert(list.rect(ofRow: 1), to: nil)
+        // Not the first result, which is highlighted without a click. Above it
+        // are the first result and the headings of both panes.
+        let row = list.convert(list.rect(ofRow: 3), to: nil)
         try click(NSPoint(x: row.midX, y: row.midY), in: window)
         pump { navigator.marked != nil }
-        let opened = try XCTUnwrap(navigator.marked, "the click opens nothing")
-        waitForRow(of: opened, in: window)
+        XCTAssertEqual(navigator.marked, hits[1].destination)
+        waitForRow(of: hits[1].destination, in: window)
         XCTAssertIdentical(window.firstResponder, editor)
 
-        editor.doCommand(by: #selector(NSResponder.moveDown))
+        // The keys go on from the result that was clicked.
         editor.doCommand(by: #selector(NSResponder.insertNewline))
-        XCTAssertNotEqual(navigator.marked, opened, "the arrows go on from the result that was clicked")
+        XCTAssertEqual(navigator.marked, hits[1].destination)
+        editor.doCommand(by: #selector(NSResponder.moveUp))
+        editor.doCommand(by: #selector(NSResponder.insertNewline))
+        XCTAssertEqual(navigator.marked, hits[0].destination)
     }
 
     func testCommandFShowsAHiddenSidebarAndReachesTheField() throws {
