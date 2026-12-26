@@ -14,7 +14,7 @@ final class SettingsSidebarTests: XCTestCase {
         SettingsView(
             settings: settings, navigator: SettingsNavigator(), whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
             cohereEngine: CohereEngine(), recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
-        )
+        ) { _ in nil }
     }
 
     /// Every pane has a row, each group is named above its own, and General

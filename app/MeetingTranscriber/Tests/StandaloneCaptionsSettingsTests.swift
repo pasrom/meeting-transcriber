@@ -217,7 +217,7 @@ final class StandaloneCaptionsSettingsTests: XCTestCase {
         let window = SettingsView(
             settings: settings, navigator: SettingsNavigator(), whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
             cohereEngine: CohereEngine(), recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
-        )
+        ) { _ in nil }
         let transcription = TranscriptionSettingsView(
             settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
         )

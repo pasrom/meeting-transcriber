@@ -285,7 +285,7 @@ final class SettingsInteractionTests: XCTestCase {
     func testRecordingRetentionToggleWritesBackToSettings() throws {
         let settings = makeSettings()
         settings.recordingRetentionEnabled = false
-        let view = RecordingsSettingsView(settings: settings)
+        let view = RecordingsSettingsView(settings: settings) { _ in 0 }
 
         let toggle = try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.recordingRetentionToggle)

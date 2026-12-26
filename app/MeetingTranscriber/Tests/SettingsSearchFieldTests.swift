@@ -363,6 +363,7 @@ final class SettingsSearchFieldTests: XCTestCase {
         SettingsView(
             settings: settings, navigator: navigator, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
             cohereEngine: CohereEngine(), recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
+            recordingsDeleted: { _ in nil },
             legacyWhisperModels: legacyModels,
         )
     }

@@ -19,7 +19,7 @@ final class RecordingRetentionPeriodTests: XCTestCase {
 
     func testThePeriodCanBeSetWhileNothingIsDeletedYet() throws {
         let settings = try makeSettings(on: false)
-        let row = try RecordingRetentionRows(settings: settings).inspect()
+        let row = try RecordingRetentionRows(settings: settings) { _ in 0 }.inspect()
         XCTAssertFalse(try row.find(viewWithAccessibilityIdentifier: A11yID.recordingRetentionDaysField).isDisabled())
         let stepper = try row.find(viewWithAccessibilityIdentifier: A11yID.recordingRetentionDaysStepper)
         XCTAssertFalse(stepper.isDisabled())
@@ -153,7 +153,7 @@ final class RecordingRetentionPeriodTests: XCTestCase {
     /// Taking "-30" for 0, as the setting does, would delete everything.
     func testWhatIsNoPeriodIsPutBack() throws {
         let settings = try makeSettings(on: true)
-        let draft = RecordingRetentionPeriodDraft(settings: settings)
+        let draft = RecordingRetentionPeriodDraft(settings: settings) { _ in 0 }
         for end in [draft.submit, draft.leave] {
             for typed in ["", "-30", "3651", "1.5", "a month"] {
                 draft.text = typed
@@ -175,7 +175,7 @@ final class RecordingRetentionPeriodTests: XCTestCase {
 
     func testARefusalIsSaidUnderTheRowUntilTheNextEdit() throws {
         let settings = try makeSettings(on: true)
-        let draft = RecordingRetentionPeriodDraft(settings: settings)
+        let draft = RecordingRetentionPeriodDraft(settings: settings) { _ in 0 }
         let note = {
             try? RecordingRetentionRows(settings: settings, draft: draft).inspect()
                 .find(viewWithAccessibilityIdentifier: A11yID.recordingRetentionRefusal).find(ViewType.Text.self).string()
@@ -258,7 +258,7 @@ final class RecordingRetentionPeriodTests: XCTestCase {
     }
 
     private func show(_ settings: AppSettings) -> Shown {
-        let draft = RecordingRetentionPeriodDraft(settings: settings)
+        let draft = RecordingRetentionPeriodDraft(settings: settings) { _ in 0 }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.identifier = NSUserInterfaceItemIdentifier(Notification.settingsWindowID)

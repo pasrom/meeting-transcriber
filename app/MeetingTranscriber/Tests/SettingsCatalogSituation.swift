@@ -68,6 +68,7 @@ struct SettingsCatalogSituation {
             loginItem: LoginItemController(registrar: InertLoginItem()),
             recognitionStatsLog: RecognitionStatsLog(),
             stageTimingLog: StageTimingLog(),
+            recordingsDeleted: { _ in nil },
             legacyWhisperModels: leftoverModels,
             compressExistingRecordings: CompressExistingRecordingsState(
                 compaction: fixture.makeCompaction(), countCompressible: { 0 }, compress: {},

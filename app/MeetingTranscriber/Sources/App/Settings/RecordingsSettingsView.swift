@@ -20,6 +20,10 @@ struct RecordingsSettingsView: View {
     var combinedRecordingExport: CombinedRecordingExport?
     var combinedRecordingExportPanels: any CombinedRecordingExportPanels = SystemCombinedRecordingExportPanels()
 
+    /// See `SettingsView.recordingsDeleted`. Not handed in, it is unknown, and
+    /// the pane asks all the same.
+    var recordingsDeleted: RecordingRetentionPeriodDraft.Count = { _ in nil }
+
     var body: some View {
         Form {
             RecordOnlyHint(settings: settings, tab: .recordings)
@@ -62,7 +66,7 @@ struct RecordingsSettingsView: View {
 
     private var recordingRetentionSection: some View {
         Section(.recordingRetention) {
-            RecordingRetentionRows(settings: settings)
+            RecordingRetentionRows(settings: settings, recordingsDeleted: recordingsDeleted)
             RecordingStorageLimitRows(settings: settings)
         }
     }

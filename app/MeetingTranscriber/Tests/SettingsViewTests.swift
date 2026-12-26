@@ -40,7 +40,7 @@ final class SettingsViewTests: XCTestCase {
             updateChecker: updateChecker,
             recognitionStatsLog: RecognitionStatsLog(),
             stageTimingLog: StageTimingLog(),
-        )
+        ) { _ in nil }
     }
 
     private func makeGeneral(

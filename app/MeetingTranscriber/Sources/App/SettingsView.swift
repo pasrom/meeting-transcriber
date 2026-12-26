@@ -27,6 +27,9 @@ struct SettingsView: View {
     /// Same actor instance the pipeline writes to, so the Diagnostics tab
     /// and the pipeline don't race two writers on `stage_timing.jsonl`.
     var stageTimingLog: StageTimingLog
+    /// Asked before a change deletes recordings. Required: without it the
+    /// question could name no number, and nothing else would show that.
+    let recordingsDeleted: RecordingRetentionPeriodDraft.Count
     /// Factory for the voice-enrollment diarizer. nil → enroll button hidden.
     var enrollmentDiarizerFactory: (() -> any DiarizationProvider)?
     /// True when a meeting is currently waiting on a naming dialog. We gate
@@ -147,7 +150,7 @@ struct SettingsView: View {
         case .recordings:
             RecordingsSettingsView(
                 settings: settings, keptRecordingCodec: keptRecordingCodec, compressExisting: compressExistingRecordings,
-                combinedRecordingExport: combinedRecordingExport,
+                combinedRecordingExport: combinedRecordingExport, recordingsDeleted: recordingsDeleted,
             )
 
         case .meetingNotes:
