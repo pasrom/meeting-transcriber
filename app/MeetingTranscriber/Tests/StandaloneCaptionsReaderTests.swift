@@ -120,6 +120,71 @@ final class StandaloneCaptionsReaderTests: XCTestCase {
         XCTAssertEqual(fixture.stage.sessions.count, 1, "the hide did not restart it")
     }
 
+    /// Paused, no capture is left whose stop would release the caption model.
+    func testTurningOffWhilePausedReleasesTheModel() async {
+        let settings = fixture.makeSettings()
+        settings.liveTranscriptFileEnabled = false
+        let coordinator = fixture.makeCoordinator(captionRecordings: false)
+        let (controller, _) = fixture.make(settings: settings, coordinator: coordinator)
+        controller.setEnabled(true)
+        await controller.settled()
+        await waitFor({ coordinator.warmup == .ready }, timeout: .seconds(5))
+        settings.liveCaptionsOverlayEnabled = false
+        await waitFor({ controller.isPaused }, timeout: .seconds(5))
+        await controller.settled()
+        XCTAssertEqual(coordinator.warmup, .ready, "kept while the toggle is on")
+
+        controller.setEnabled(false)
+        await controller.settled()
+
+        XCTAssertEqual(coordinator.warmup, .idle, "nothing captions any more, so the model goes")
+    }
+
+    /// Clearing the chosen app while they are paused turns them off the same way.
+    func testClearingTheSourceAppWhilePausedReleasesTheModel() async {
+        let settings = fixture.makeSettings()
+        settings.liveTranscriptFileEnabled = false
+        let coordinator = fixture.makeCoordinator(captionRecordings: false)
+        let (controller, _) = fixture.make(settings: settings, coordinator: coordinator)
+        controller.setEnabled(true)
+        await controller.settled()
+        settings.liveCaptionsOverlayEnabled = false
+        await waitFor({ controller.isPaused }, timeout: .seconds(5))
+        await controller.settled()
+        XCTAssertNotEqual(coordinator.warmup, .idle, "kept while the toggle is on")
+
+        settings.standaloneCaptionsAppBundleID = nil
+        await waitFor({ !controller.isEnabled }, timeout: .seconds(5))
+        await controller.settled()
+
+        XCTAssertEqual(coordinator.warmup, .idle, "nothing captions any more, so the model goes")
+    }
+
+    /// A recording that is starting takes the capture over before the app counts it as
+    /// running, and turning captions off then must not drop the model under it. Paused first: a capture that
+    /// stops here has a flush, which runs the idle work on its own.
+    func testTurningOffWhileARecordingHoldsTheCaptureKeepsTheModelUntilItEnds() async {
+        let settings = fixture.makeSettings()
+        settings.liveTranscriptFileEnabled = false
+        let coordinator = fixture.makeCoordinator(captionRecordings: false)
+        let (controller, _) = fixture.make(settings: settings, coordinator: coordinator)
+        controller.setEnabled(true)
+        await controller.settled()
+        await waitFor({ coordinator.warmup == .ready }, timeout: .seconds(5))
+        settings.liveCaptionsOverlayEnabled = false
+        await waitFor({ controller.isPaused && !controller.isFlushing }, timeout: .seconds(5))
+        await controller.settled()
+        await controller.yieldToRecording(1)
+
+        controller.setEnabled(false)
+        await controller.settled()
+        XCTAssertEqual(coordinator.warmup, .ready, "the recording may still be captioned with it")
+
+        controller.recordingEnded(1)
+        await controller.settled()
+        XCTAssertEqual(coordinator.warmup, .idle)
+    }
+
     /// A recording supplies the audio then, so the menu says they wait for it instead.
     func testOnDuringARecordingIsWaitingNotPaused() async {
         let (controller, settings) = fixture.make()

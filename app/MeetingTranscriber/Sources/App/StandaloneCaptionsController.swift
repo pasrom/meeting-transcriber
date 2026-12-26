@@ -311,6 +311,11 @@ final class StandaloneCaptionsController {
         needsRestart = false
         if wantsCapture, session == nil {
             await startCapture()
+        } else if !isEnabled, session == nil, yieldedTo == nil {
+            // With no capture open (paused, or its source gone) no stop's flush releases
+            // the model. Not while yielded: a recording still starting may use it. A flush
+            // in flight keeps it too: the idle work counts that as recording (`isRecording`).
+            coordinator.applyIdleWork()
         }
     }
 

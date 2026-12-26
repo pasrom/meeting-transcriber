@@ -1,3 +1,4 @@
+import AppKit
 @testable import Audio
 import AudioTapLib
 @testable import Core
@@ -493,5 +494,54 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
         try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
             .filter { $0.lastPathComponent.hasSuffix("_live.jsonl") }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+}
+
+/// Captions going off while their transcript is open.
+extension StandaloneCaptionsHandoffGapTests {
+    /// Turning captions off releases the model, but not before the stopped capture's
+    /// flush wrote the tail and the `end` line, which nothing waits for while a file is open.
+    func testTurningOffWithATranscriptOpenStillEndsIt() async throws {
+        try await assertTheTranscriptIsEnded { $0.setEnabled(false) }
+    }
+
+    func testTheCapturedAppQuittingWithATranscriptOpenStillEndsIt() async throws {
+        // Any running app stands in for the captured one; only the notification is posted.
+        let app = try XCTUnwrap(NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier != nil })
+        let bundleID = try XCTUnwrap(app.bundleIdentifier)
+        fixture.stage.runningPIDs[bundleID] = [42]
+        let settings = fixture.makeSettings(appBundleID: bundleID)
+        try await assertTheTranscriptIsEnded(settings: settings) { [fixture] _ in
+            fixture?.workspaceCenter.post(
+                name: NSWorkspace.didTerminateApplicationNotification, object: nil,
+                userInfo: [NSWorkspace.applicationUserInfoKey: app],
+            )
+        }
+    }
+
+    func testAQuitWithATranscriptOpenStillEndsIt() async throws {
+        try await assertTheTranscriptIsEnded { $0.stopForQuit() }
+    }
+
+    private func assertTheTranscriptIsEnded(
+        settings: AppSettings? = nil, after turnOff: (StandaloneCaptionsController) -> Void,
+    ) async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("handoff-gap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let coordinator = await makeCoordinator(captionRecordings: false, transcriptFile: directory)
+        let (controller, standalone) = try await startBackloggedCaptions(coordinator: coordinator, settings: settings)
+        let open = try XCTUnwrap(Self.transcripts(in: directory).first { !Self.isEnded($0) })
+
+        turnOff(controller)
+        await waitFor(!controller.isCapturing)
+        XCTAssertFalse(controller.isCapturing)
+        await standalone.release()
+        await waitFor({ coordinator.warmup == .idle && Self.isEnded(open) }, timeout: .seconds(5))
+
+        let flushes = await standalone.flushCount
+        XCTAssertEqual(flushes, 1, "the caption tail is flushed")
+        XCTAssertTrue(Self.isEnded(open), "the transcript gets its end")
+        XCTAssertEqual(coordinator.warmup, .idle, "and then the model goes")
     }
 }
