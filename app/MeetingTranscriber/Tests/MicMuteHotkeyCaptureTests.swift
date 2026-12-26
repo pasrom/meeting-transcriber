@@ -59,6 +59,18 @@ final class MicMuteHotkeyCaptureTests: XCTestCase {
         XCTAssertEqual(removed, 1)
     }
 
+    /// Names typed in the speaker naming window went to the shortcut.
+    func testAnotherWindowTakingTheKeyboardEndsIt() throws {
+        let capture = makeCapture()
+        let window = try showWaiting(capture, makeIsolatedSettings())
+        window.resignKey()
+        XCTAssertTrue(capture.isCapturing, "another window")
+        window.identifier = NSUserInterfaceItemIdentifier(Notification.settingsWindowID)
+        window.resignKey()
+        XCTAssertFalse(capture.isCapturing)
+        XCTAssertEqual(removed, 1)
+    }
+
     func testLeavingThePaneEndsIt() throws {
         let capture = makeCapture()
         let window = try showWaiting(capture, makeIsolatedSettings())

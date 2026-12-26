@@ -63,6 +63,10 @@ struct MicMuteHotkeyRow: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
             if notification.isFromSettingsWindow { capture.stop() }
         }
+        // What is typed in another window of the app is not meant for this one.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { notification in
+            if notification.isFromSettingsWindow { capture.stop() }
+        }
     }
 
     private func startCapturing() {
