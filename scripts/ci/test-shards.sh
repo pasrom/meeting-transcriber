@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Runs an SPM package's XCTest suite as a few long-lived processes instead of
 # one process per test, and refuses to pass unless every planned test ran.
-# Used by the `test` job of .github/workflows/ci.yml; tested by
-# scripts/tests/test_test_shards.sh.
+# Used by the `test` job of .github/workflows/ci.yml and, with --sanitize, by
+# .github/actions/sanitizer-tests; tested by scripts/tests/test_test_shards.sh.
 #
 # Usage (from the package folder, after `swift build --build-tests`, with
-# `--enable-code-coverage` when --coverage is wanted):
-#   test-shards.sh run  [--shards N] [--skip REGEX]... [--weights FILE] [--out DIR] [--coverage]
-#   test-shards.sh plan [--shards N] [--skip REGEX]... [--weights FILE]
+# `--enable-code-coverage` when --coverage is wanted, or the same `--sanitize`):
+#   test-shards.sh run  [--shards N] [--skip REGEX]... [--weights FILE] [--out DIR] [--coverage] [--sanitize KIND]
+#   test-shards.sh plan [--shards N] [--skip REGEX]... [--weights FILE] [--sanitize KIND]
 #   test-shards.sh weights LOG...
 #
 #   --shards N      how many processes to run at once (default: hw.ncpu).
@@ -17,14 +17,20 @@
 #                   balances on. A class missing from the file weighs 10 ms per
 #                   test, which is why `weights` lists only the classes that
 #                   take 0.5 s or more. Default: scripts/ci/test-shard-weights.tsv
-#                   next to this script when it exists; regenerate it from the
-#                   logs of a one-process run (`run --shards 1`, then
-#                   `weights <out>/shard-1.log`).
+#                   next to this script when it exists, or under --sanitize
+#                   test-shard-weights-KIND.tsv, because a sanitizer slows the
+#                   classes that compute far more than those that wait.
+#                   Regenerate it from the logs of a one-process run (`run
+#                   --shards 1`, then `weights <out>/shard-1.log`). The two
+#                   sanitizer files come from 6-shard runs on a busy M3 Max;
+#                   the shard logs a sanitizer leg uploads are the better source.
 #   --out DIR       where the shard logs and profiles go (default:
 #                   <bin-path>/test-shards).
 #   --coverage      merge the shards' profiles into <bin-path>/codecov/default.profdata,
 #                   where scripts/export-lcov.sh expects `swift test
 #                   --enable-code-coverage` to have left one, then delete them.
+#   --sanitize KIND thread or address: load that sanitizer's runtime into every
+#                   shard and fail the run on any report in a shard's log.
 #
 # Except on a hosted CI runner, `run` needs CFFIXED_USER_HOME set to a scratch folder, which it
 # creates when missing, and refuses the account's own home. The tests resolve
@@ -62,6 +68,28 @@
 #   - A shard with nothing to run is an error, not a free pass: it means
 #     --shards exceeds the class count and the plan is not what was asked for.
 #
+# Under --sanitize a report also has to be found and named, and the two
+# sanitizers differ in how they end a process (checked with a planted race and a
+# planted heap overflow):
+#   - ThreadSanitizer prints its report and goes on. XCTest calls that test
+#     passed, and only the exit status of the whole process is non-zero.
+#   - AddressSanitizer aborts at the first report, so the rest of that shard's
+#     tests do not run and are listed as never run.
+# So the logs are searched for reports: each one is printed with the test that
+# was running, and fails the run whatever the exit status was. The test is
+# where the report appeared; a thread left behind by an earlier test can report
+# under a later one, so read the stacks. A bundle built without the sanitizer
+# is refused, and a sanitized one aborts when its runtime is not loaded first,
+# so no shard can run uninstrumented and look clean.
+#
+# What a sanitizer sees differs from one process per test, in both directions.
+# Not seen in a shard: a race on the first use of process-wide state when an
+# earlier test of that shard has already used it. Seen only in a shard: a race
+# between a thread that outlives its test and a later test. Little rests on
+# the first kind as long as the compiler refuses unprotected process-wide state;
+# what it does not check is `nonisolated(unsafe)` variables, `@unchecked
+# Sendable` singletons and the dependencies.
+#
 # Isolation changes with this, on purpose: tests of one shard share a process,
 # so a test that leaks process-global state can reach a later class in the same
 # shard. The partition is deterministic (same list, same weights, same shards,
@@ -77,7 +105,7 @@ set -uo pipefail
 export LC_ALL=C
 
 self_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-default_weights="$self_dir/test-shard-weights.tsv"
+default_weights="$self_dir/test-shard-weights"
 tab=$(printf '\t')
 
 usage() {
@@ -180,6 +208,7 @@ skips=()
 weights=""
 out=""
 coverage=0
+sanitizer=""
 
 parse_options() {
     while [ $# -gt 0 ]; do
@@ -189,6 +218,13 @@ parse_options() {
             --weights) [ $# -ge 2 ] || usage; weights=$2; shift 2 ;;
             --out) [ $# -ge 2 ] || usage; out=$2; shift 2 ;;
             --coverage) coverage=1; shift ;;
+            --sanitize)
+                [ $# -ge 2 ] || usage
+                case "$2" in
+                    thread | address) sanitizer=$2 ;;
+                    *) fail "--sanitize must be thread or address, got '$2'" ;;
+                esac
+                shift 2 ;;
             *) usage ;;
         esac
     done
@@ -196,8 +232,9 @@ parse_options() {
     case "$shards" in
         '' | *[!0-9]* | 0) fail "--shards must be a positive integer, got '$shards'" ;;
     esac
-    if [ -z "$weights" ] && [ -f "$default_weights" ]; then
-        weights=$default_weights
+    local own_weights="$default_weights${sanitizer:+-$sanitizer}.tsv"
+    if [ -z "$weights" ] && [ -f "$own_weights" ]; then
+        weights=$own_weights
     fi
     if [ -n "$weights" ] && [ ! -f "$weights" ]; then
         fail "weights file not found: $weights"
@@ -210,7 +247,7 @@ list_tests() {
     local all="$1" planned="$2"
     # Listing loads the instrumented bundle, which on exit writes a profile
     # into the working directory unless told where else; it is not wanted.
-    LLVM_PROFILE_FILE="$all.profraw" swift test list --skip-build > "$all" || fail "swift test list failed"
+    LLVM_PROFILE_FILE="$all.profraw" swift test list --skip-build ${sanitizer:+"--sanitize=$sanitizer"} > "$all" || fail "swift test list failed"
     rm -f "$all.profraw"
     grep -q . "$all" || fail "swift test list found no tests; is the test bundle built?"
     if [ ${#skips[@]} -gt 0 ]; then
@@ -223,6 +260,41 @@ list_tests() {
         sort -u "$all" > "$planned"
     fi
     grep -q . "$planned" || fail "every test is skipped; nothing to run"
+}
+
+# The sanitizer reports in the logs given, each up to its SUMMARY line and
+# behind the test that was running when it was printed.
+sanitizer_reports() {
+    awk '
+        match($0, /Test Case .-\[[A-Za-z0-9_.]+ [A-Za-z0-9_]+\]. started\./) {
+            test = substr($0, RSTART + 13, RLENGTH - 24)
+        }
+        /(WARNING|ERROR): [A-Za-z]+Sanitizer/ {
+            printf "sanitizer report during %s:\n", (test == "" ? "no test" : test)
+            inside = 1
+        }
+        inside { print }
+        /^SUMMARY: [A-Za-z]+Sanitizer/ { inside = 0 }
+    ' "$@"
+}
+
+# The runtime of --sanitize, after checking that bundle $1 was built with it.
+# It has to be inserted when xctest starts: loaded with the bundle it comes too
+# late to intercept anything, and aborts. `swift test` does the same.
+sanitizer_runtime() {
+    local bundle="$1" resources binary runtime_name
+    case "$sanitizer" in
+        thread) runtime_name=libclang_rt.tsan_osx_dynamic.dylib ;;
+        address) runtime_name=libclang_rt.asan_osx_dynamic.dylib ;;
+    esac
+    binary="$bundle/Contents/MacOS/$(basename "$bundle" .xctest)"
+    # Not `otool | grep -q`: under pipefail grep's early exit can fail the pipe.
+    case "$(xcrun otool -L "$binary")" in
+        *"$runtime_name"*) ;;
+        *) fail "$bundle was not built with --sanitize=$sanitizer; run swift build --build-tests --sanitize=$sanitizer first" ;;
+    esac
+    resources=$(xcrun clang -print-resource-dir) || fail "xcrun clang -print-resource-dir failed"
+    echo "$resources/lib/darwin/$runtime_name"
 }
 
 cmd_plan() {
@@ -279,6 +351,12 @@ cmd_run() {
     [ "$(printf '%s\n' "$bundle" | nlines)" -eq 1 ] || fail "more than one .xctest bundle in $bin"
     xctest=$(xcrun --find xctest) || fail "xcrun cannot find xctest"
     [ -n "$out" ] || out="$bin/test-shards"
+    local runner=("$xctest") runtime
+    if [ -n "$sanitizer" ]; then
+        runtime=$(sanitizer_runtime "$bundle") || exit 1
+        # Through env, so that this script's own tools do not load it.
+        runner=(env "DYLD_INSERT_LIBRARIES=$runtime" "$xctest")
+    fi
     # Only what an earlier run left: --out may name a folder the caller uses
     # for other things too. An instrumented bundle writes a profile per
     # process whether or not --coverage asked for one.
@@ -303,14 +381,14 @@ cmd_run() {
         [ -n "$spec" ] || fail "shard $i has nothing to run: --shards $shards exceeds the class count"
         echo "  shard $i: $(awk -F'\t' -v s="$i" '$1 == s { n++; w += $4 } END { printf "%d classes, %.1f s planned", n, w }' "$out/plan.tsv")"
         LLVM_PROFILE_FILE="$out/shard-$i-%p.profraw" \
-            "$xctest" -XCTest "$spec" "$bundle" > "$out/shard-$i.log" 2>&1 &
+            "${runner[@]}" -XCTest "$spec" "$bundle" > "$out/shard-$i.log" 2>&1 &
         pids[i]=$!
     done
 
     # One `wait` per pid: a bare `wait` would answer with the last status only.
     # Each shard is reported as its wait returns; the plan check below needs
     # every log and comes after.
-    local rc status=0 summary
+    local rc status=0 summary reports
     for i in $(seq 1 "$shards"); do
         wait "${pids[i]}"
         rc=$?
@@ -319,6 +397,14 @@ cmd_run() {
         # Unanchored like test_lines: a failed test's line can sit behind a
         # fragment of the test's own output.
         grep -E "Test Case '.*' failed \(|error:|Fatal error|fatal error" "$out/shard-$i.log" | head -n 50
+        if [ -n "$sanitizer" ]; then
+            reports=$(sanitizer_reports "$out/shard-$i.log")
+            if [ -n "$reports" ]; then
+                status=1
+                err "shard $i: sanitizer reports: $(grep -c '^sanitizer report during ' <<< "$reports")"
+                printf '%s\n' "$reports" | head -n 1000
+            fi
+        fi
         if [ "$rc" -ne 0 ] || [ -z "$summary" ]; then
             status=1
             # The end of the log holds the summary, or the crash.
