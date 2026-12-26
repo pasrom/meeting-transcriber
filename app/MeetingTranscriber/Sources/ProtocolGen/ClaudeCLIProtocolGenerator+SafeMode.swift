@@ -13,13 +13,15 @@
     /// showed up in a meeting's protocol. Measured with CLI 2.1.285: an
     /// ordinary run fired the user's hooks and could quote their global
     /// `CLAUDE.md`; with `CLAUDE_CODE_SAFE_MODE=1` it fired none and did not
-    /// see that file. MCP servers were already off before this, through
-    /// `--strict-mcp-config` in `noToolsArguments`.
+    /// see that file. MCP servers stay off through the tool restriction in
+    /// `noToolsArguments` or `safeModeArguments`.
     ///
-    /// The variable rather than `--safe-mode`, which sets it: an
-    /// environment variable a CLI does not know is ignored, while an unknown
-    /// option fails the run, so the variable needs neither a `--help` probe
-    /// nor a fallback. Safe mode keeps the user's own routing: measured with
+    /// The environment variable is always set: a CLI that does not know it
+    /// ignores it, while an unknown option fails the run. When the CLI's
+    /// `--help` lists `--safe-mode`, that flag is passed as well, together
+    /// with `--disallowedTools "mcp__*"`, because the variable alone does
+    /// not keep MCP servers off a CLI that refuses `--strict-mcp-config`.
+    /// Safe mode keeps the user's own routing: measured with
     /// CLI 2.1.328 and the protocol run's tool and model arguments, with no
     /// key in the environment, a run with the variable set skipped a
     /// `SessionStart` hook from `settings.json` but still sent its requests

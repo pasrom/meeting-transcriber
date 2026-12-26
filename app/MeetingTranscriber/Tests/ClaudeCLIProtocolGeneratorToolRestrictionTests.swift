@@ -92,7 +92,18 @@
             XCTAssertTrue(rejected("error: unknown option '--tools'"))
             XCTAssertTrue(rejected("error: unknown option '--strict-mcp-config'"))
             XCTAssertFalse(rejected("error: unknown option '--disallowedTools'"))
+            // The helper above passes the default legacy `noToolsArguments`,
+            // which do not include `--safe-mode`, so this refusal is ignored.
+            XCTAssertFalse(rejected("error: unknown option '--safe-mode'"))
             XCTAssertFalse(rejected("error: rate limited\nargv: --tools --strict-mcp-config"))
+            XCTAssertTrue(ClaudeCLIProtocolGenerator.rejectedToolRestriction(
+                stderr: "error: unknown option '--safe-mode'", message: "",
+                arguments: ClaudeCLIProtocolGenerator.safeModeArguments,
+            ))
+            XCTAssertTrue(ClaudeCLIProtocolGenerator.rejectedToolRestriction(
+                stderr: "error: unknown option '--disallowedTools'", message: "",
+                arguments: ClaudeCLIProtocolGenerator.safeModeArguments,
+            ))
             XCTAssertFalse(ClaudeCLIProtocolGenerator.rejectedToolRestriction(
                 stderr: "error: unknown option '--tools'", message: "", arguments: ["-p"],
             ))
