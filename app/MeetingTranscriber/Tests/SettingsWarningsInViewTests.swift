@@ -76,4 +76,14 @@ final class SettingsWarningsInViewTests: XCTestCase {
             XCTAssertEqual(text, isOn ? warning : nil)
         }
     }
+
+    // MARK: - Microphone mute
+
+    func testAudioSaysThatMicrophoneOnlyRecordingsStartUnmuted() throws {
+        let settings = try makeIsolatedSettings()
+        XCTAssertEqual(
+            note(A11yID.micOnlyStartsUnmutedNote, in: AudioSettingsView(settings: settings)),
+            "Microphone-only recordings always start unmuted.",
+        )
+    }
 }

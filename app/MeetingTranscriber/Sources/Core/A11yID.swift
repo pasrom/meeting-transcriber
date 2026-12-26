@@ -27,6 +27,7 @@ package enum A11yID {
     package static let noMicToggle = "noMicToggle"
     package static let microphonePicker = "microphonePicker"
     package static let startRecordingsMicMutedToggle = "startRecordingsMicMutedToggle"
+    package static let micOnlyStartsUnmutedNote = "micOnlyStartsUnmutedNote"
     package static let boostQuietBuiltInMicToggle = "boostQuietBuiltInMicToggle"
     package static let micMuteHotkeyButton = "micMuteHotkeyButton"
     package static let micMuteHotkeyConflict = "micMuteHotkeyConflict"
