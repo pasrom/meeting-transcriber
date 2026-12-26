@@ -26,11 +26,12 @@ final class ControlCommandTests: XCTestCase {
     }
 
     /// The control routes block until the start settles, so this bound has to
-    /// sit ABOVE the server's own 20 s join. Below it the client gives up first
+    /// sit ABOVE the server's own: up to 8 s for a microphone check that has not
+    /// run yet (`/v1/record`) and the 20 s join. Below it the client gives up first
     /// and reports a failure for a start that then succeeds — the exact thing
     /// the constant exists to prevent, and a one-character edit away.
     func testControlTimeoutOutlivesTheServersJoinBound() {
-        XCTAssertGreaterThan(RPCClient.controlTimeoutSeconds, 20)
+        XCTAssertGreaterThan(RPCClient.controlTimeoutSeconds, 8 + 20)
         XCTAssertGreaterThan(RPCClient.controlTimeoutSeconds, RPCClient.requestTimeoutSeconds)
     }
 }

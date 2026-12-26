@@ -1,8 +1,8 @@
 // The microphone permission probe under a deadline (issue #778).
 //
-// `probeMicrophone` brings an `AVAudioEngine` up on the input through
-// `-[AVAudioEngine inputNode]`, the call that can loop inside AVFAudio and
-// never return (issue #588). It runs at launch, on app activation unless the
+// `probeMicrophone` opens the default input through `MicInputProbe`, the way a
+// recording opens its microphone, and any CoreAudio call in there can wait for
+// good on a stuck audio server. It runs at launch, on app activation unless the
 // last answered probe said `.healthy` and an input device exists, on the first
 // `/v1/record` and before a manual recording while the startup check has not
 // reported. A device that is present but delivers nothing is therefore only
@@ -18,27 +18,66 @@ import os
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "PermissionHealthCheck")
 
+/// An opened default input, as far as the probe needs it.
+struct ProbedInput: Sendable {
+    /// Whether the device is not what it was opened as at the moment. Its audio
+    /// is held back meanwhile, so none arriving says nothing about the grant.
+    let isHoldingAudioBack: @Sendable () -> Bool
+    /// Gives the input back; can take about two seconds.
+    let close: @Sendable () -> Void
+
+    typealias Open = @Sendable (_ onAudio: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws -> Self
+
+    /// The system default input. Throws a `MicInputProbe.Failure`.
+    static let openDefault: Open = { onAudio in
+        let input = try MicInputProbe.open(onAudio: onAudio)
+        return Self(isHoldingAudioBack: { input.isHoldingAudioBack }, close: { input.close() })
+    }
+}
+
+/// How long one microphone check may take, in seconds.
+struct MicProbeLimits {
+    /// For opening the input once.
+    var start = PermissionHealthCheck.probeStartDeadline
+    /// For the first audio of an opened input.
+    var audio = PermissionHealthCheck.probeTimeout
+    /// For everything together, however often the input is opened.
+    var total = PermissionHealthCheck.probeTotalDeadline
+    /// How often a device that keeps changing is opened.
+    var openings = 3
+    /// How long a changed device may take to go back before it is reopened.
+    var settle: TimeInterval = 0.25
+}
+
 /// What the live microphone probe learned, as far as it got.
 enum MicProbeOutcome: Equatable, Sendable {
-    /// The engine came up, or refused to, and the tap was watched for
-    /// `PermissionHealthCheck.probeTimeout`: this many buffers arrived. Zero
-    /// means the microphone delivered nothing, the evidence `.broken` rests on.
+    /// The input refused to open, or was watched until audio came or
+    /// `PermissionHealthCheck.probeTimeout` was over: this many buffers arrived.
+    /// Zero means the microphone delivered nothing, the evidence `.broken`
+    /// rests on.
     case answered(bufferCount: Int)
-    /// Bringing the engine up did not return within
-    /// `PermissionHealthCheck.probeStartDeadline`. Says nothing about the
-    /// grant: the call that did not return wedges on a stale default-device
-    /// aggregate, not on a permission.
+    /// The probe learned nothing about the grant: opening the input did not
+    /// return in time (a stuck audio server), the device kept changing, it
+    /// delivers samples the app does not read, or the probe was cancelled.
     case didNotAnswer
 }
 
 extension PermissionHealthCheck {
-    /// How long the probe waits for its engine to come up. The recording's
-    /// first microphone start waits this long on the same call; a probe that
+    /// How long the probe waits for its input to open. The recording's first
+    /// microphone start waits this long on the same calls; a probe that
     /// waited longer than the start it is meant to clear would only delay the
     /// same answer.
     static let probeStartDeadline = TimeInterval(MicStartLimits.firstStartDeadlineSeconds)
 
-    /// The lane every probe brings its engine up on. Its queue is serial on
+    /// How long the whole probe may take, however often it opens the input: one
+    /// slow opening and a full wait for audio. Closing an input is not in it,
+    /// since nobody waits for that. `POST /v1/record` waits for a check that has
+    /// not run yet and then up to 20 s for the start
+    /// (`WatchingController.defaultStartJoinTimeout`), and `mt-cli` gives up after
+    /// 30 s, so there is room for 2 s more at most.
+    static let probeTotalDeadline = probeStartDeadline + probeTimeout
+
+    /// The lane every probe opens its input on. Its queue is serial on
     /// purpose: a bring-up that wedges keeps the queue, so the probes after it
     /// report at their deadline without entering the same call, and the process
     /// loses one thread to the wedge instead of one per app activation. On the
@@ -88,7 +127,7 @@ extension PermissionHealthCheck {
     /// lane is wedged and this returns nil at once without enqueuing: queued
     /// behind the wedge, the bring-up could only make its caller wait the full
     /// deadline for an answer already known, and every such block would open
-    /// and tear down an engine when the wedged call finally returned.
+    /// and close the input when the wedged call finally returned.
     static func awaitBringUp<Built: Sendable>(
         deadline: TimeInterval,
         on lane: BringUpLane = probeLane,
@@ -101,7 +140,7 @@ extension PermissionHealthCheck {
             lane.queue.async {
                 let built = bringUp()
                 if !slot.resume(with: built) {
-                    // The discard tears an engine down on this queue, on the
+                    // The discard closes an input on this queue, on the
                     // device that just wedged; the lane stays wedged until
                     // that is over, so no probe is let onto the queue behind it.
                     discardLate(built)
@@ -119,36 +158,24 @@ extension PermissionHealthCheck {
 
     /// What a bring-up hands back across the deadline.
     private enum ProbeBringUp: Sendable {
-        /// The engine runs with a tap that counts buffers.
-        case running(ProbeEngine)
-        /// The engine could not be brought up; the reason is logged.
-        case failed
+        /// The input is open and its audio is being counted.
+        case running(ProbedInput)
+        case failed(MicInputProbe.Failure)
     }
 
-    /// Unchecked: one side touches an engine, the probe that got it back in
-    /// time or the bring-up that returned late and discards it, never both.
-    private struct ProbeEngine: @unchecked Sendable {
-        let engine: AVAudioEngine
-        let inputNode: AVAudioInputNode
-        let format: AVAudioFormat
-        let counter: BufferCounter
-
-        func teardown() {
-            engine.stop()
-            inputNode.removeTap(onBus: 0)
-        }
-    }
-
-    /// Thread-safe mic probe stats (tap callback runs on audio thread).
+    /// Thread-safe mic probe stats (audio arrives on a thread of the input's).
     private final class BufferCounter: @unchecked Sendable {
         private let lock = NSLock()
         private var count = 0
         private var maxPeak: Float = 0
+        private var format = "none"
+
         func record(buffer: AVAudioPCMBuffer) {
             let peak = PermissionHealthCheck.peakAmplitude(of: buffer)
             lock.lock()
             count += 1
             if peak > maxPeak { maxPeak = peak }
+            format = "\(buffer.format.sampleRate) Hz, \(buffer.format.channelCount) ch"
             lock.unlock()
         }
 
@@ -156,39 +183,101 @@ extension PermissionHealthCheck {
             lock.lock(); defer { lock.unlock() }
             return (count, maxPeak)
         }
+
+        var formatDescription: String {
+            lock.lock(); defer { lock.unlock() }
+            return format
+        }
     }
 
-    static func probeMicrophone() async -> MicProbeOutcome {
-        if probeLane.isWedged {
+    /// What one opening of the input came to.
+    private enum ProbeOpening {
+        case ended(MicProbeOutcome)
+        /// The device is not what it was opened as; opened again it may answer.
+        case deviceChanged
+    }
+
+    /// Whether audio arrives from the default input. Only for an authorized
+    /// microphone (`checkMicrophoneLive` sees to it): opening one nobody was
+    /// asked about raises the permission prompt, and one that was refused
+    /// delivers silence, which counts as audio here.
+    ///
+    /// A device that changes is opened again, a few times: its audio is thrown
+    /// away until then, and without an answer every activation would probe
+    /// again and interrupt a headset's playback each time.
+    ///
+    /// `open` is the seam for tests that have no device.
+    static func probeMicrophone(
+        on lane: BringUpLane = probeLane,
+        limits: MicProbeLimits = MicProbeLimits(),
+        open: @escaping ProbedInput.Open = ProbedInput.openDefault,
+    ) async -> MicProbeOutcome {
+        if lane.isWedged {
             // One line at info, not the error below: this is the wedge already
             // reported, seen again on the next activation.
             logger.info("Microphone probe: refused, an earlier bring-up still has not returned")
             debugLog("probeMicrophone: refused, lane wedged by an earlier bring-up")
             return .didNotAnswer
         }
-        guard let bringUp = await awaitBringUp(
-            deadline: probeStartDeadline,
-            bringUp: { bringUpProbeEngine() },
-            discardLate: { late in
-                guard case let .running(probe) = late else { return }
-                logger.info("Microphone probe: discarding an engine that came up after the deadline")
-                probe.teardown()
-            },
-        ) else {
-            logger.error(
-                "Microphone probe: the engine did not come up within \(probeStartDeadline, privacy: .public)s; the probe says nothing about the grant",
-            )
-            debugLog("probeMicrophone: engine bring-up did not return within \(probeStartDeadline)s")
-            return .didNotAnswer
+        let end = ContinuousClock.now + .seconds(limits.total)
+        for _ in 0 ..< limits.openings where secondsLeft(until: end) > 0 {
+            if case let .ended(outcome) = await probeOnce(on: lane, limits: limits, end: end, open: open) { return outcome }
         }
-        guard case let .running(probe) = bringUp else { return .answered(bufferCount: 0) }
+        // Ordinary with a headset that is connecting, so no error.
+        logger.info("Microphone probe: the input device kept changing; the probe says nothing about the grant")
+        debugLog("probeMicrophone: the device kept changing")
+        return .didNotAnswer
+    }
 
-        let (stats, elapsedMs) = await waitForProbeSignal(
-            deadline: Date().addingTimeInterval(probeTimeout),
-            pollInterval: Self.probePollInterval,
-            snapshot: probe.counter.snapshot,
+    /// Opens the input, waits for its audio and has it closed.
+    private static func probeOnce(
+        on lane: BringUpLane, limits: MicProbeLimits, end: ContinuousClock.Instant, open: @escaping ProbedInput.Open,
+    ) async -> ProbeOpening {
+        let counter = BufferCounter()
+        let input: ProbedInput
+        switch await openInput(on: lane, deadline: min(limits.start, secondsLeft(until: end)), counter: counter, open: open) {
+        case let .running(opened): input = opened
+
+        case .failed(.deviceChanging): return .deviceChanged
+
+        case .failed(.unsupportedSampleFormat): return .ended(.didNotAnswer)
+
+        case .failed(.notOpened): return .ended(.answered(bufferCount: 0))
+
+        case nil: return .ended(.didNotAnswer)
+        }
+        // Up to two seconds, for a thread of the input's to end: not on the
+        // cooperative pool, and nobody's answer waits for it.
+        defer { DispatchQueue.global(qos: .userInitiated).async { input.close() } }
+
+        let audio = min(limits.audio, secondsLeft(until: end))
+        // Remembered, because the device can go back between two looks at it.
+        let seenChanged = OSAllocatedUnfairLock(initialState: false)
+        let isChanged: @Sendable () -> Bool = {
+            let isHoldingBack = input.isHoldingAudioBack()
+            return seenChanged.withLock { seen in
+                seen = seen || isHoldingBack
+                return seen
+            }
+        }
+        let (_, elapsedMs) = await waitForProbeSignal(
+            deadline: Date().addingTimeInterval(audio),
+            pollInterval: probePollInterval,
+            snapshot: counter.snapshot,
+            isOver: isChanged,
         )
-        probe.teardown()
+        let deviceChanged = isChanged()
+        if deviceChanged {
+            // Left open a moment longer: a device that goes back to what it was
+            // delivers at once, and closed right away, a headset on its way into
+            // the call profile could turn around and change once more.
+            _ = await waitForProbeSignal(
+                deadline: Date().addingTimeInterval(min(limits.settle, secondsLeft(until: end))),
+                pollInterval: probePollInterval,
+                snapshot: counter.snapshot,
+            )
+        }
+        let stats = counter.snapshot()
 
         // Diagnostic-only (issue #446): buffers flowing but below the noise floor means a
         // likely muted/virtual input — healthy, not broken, but a useful breadcrumb.
@@ -197,61 +286,51 @@ extension PermissionHealthCheck {
         debugLog(
             "probeMicrophone: buffers=\(stats.count) peak=\(stats.maxPeak) " +
                 "silentDespiteBuffers=\(silentDespiteBuffers) elapsed=\(elapsedMs)ms " +
-                "sampleRate=\(probe.format.sampleRate) channels=\(probe.format.channelCount)",
+                "deviceChanged=\(deviceChanged) format=\(counter.formatDescription)",
         )
-        return .answered(bufferCount: stats.count)
+        if micProbeSucceeds(bufferCount: stats.count) { return .ended(.answered(bufferCount: stats.count)) }
+        if Task.isCancelled { return .ended(.didNotAnswer) }
+        if deviceChanged { return .deviceChanged }
+        // Broken takes a full wait, not what an earlier opening left of it.
+        return .ended(audio < limits.audio ? .didNotAnswer : .answered(bufferCount: 0))
     }
 
-    /// The part of the probe that can wedge: a fresh engine, its input node's
-    /// format, a tap, and the start that opens the input. Runs on `probeLane`.
-    private static func bringUpProbeEngine() -> ProbeBringUp {
-        // No input device available (e.g. Mac Mini server without mic hardware) —
-        // accessing AVAudioEngine.inputNode would throw an uncatchable NSException.
-        guard AVCaptureDevice.default(for: .audio) != nil else {
-            debugLog("probeMicrophone: no input device available")
-            return .failed
-        }
-
-        let engine = AVAudioEngine()
-        let inputNode = engine.inputNode
-        // inputFormat reflects what the hardware actually delivers; outputFormat can report
-        // a degenerate (sampleRate=0) format when nothing is attached downstream, which
-        // would false-fail the guard below.
-        let format = inputNode.inputFormat(forBus: 0)
-
-        guard format.sampleRate > 0, format.channelCount > 0 else {
-            debugLog(
-                "probeMicrophone: invalid format sampleRate=\(format.sampleRate) " +
-                    "channels=\(format.channelCount)",
+    /// Nil when the input did not open within `deadline`.
+    private static func openInput(
+        on lane: BringUpLane, deadline: TimeInterval, counter: BufferCounter, open: @escaping ProbedInput.Open,
+    ) async -> ProbeBringUp? {
+        let bringUp = await awaitBringUp(
+            deadline: deadline,
+            on: lane,
+            bringUp: { () -> ProbeBringUp in
+                do {
+                    return try .running(open { counter.record(buffer: $0) })
+                } catch {
+                    debugLog("probeMicrophone: the input did not open: \(error)")
+                    return .failed(error as? MicInputProbe.Failure ?? .notOpened(error))
+                }
+            },
+            discardLate: { late in
+                guard case let .running(input) = late else { return }
+                logger.info("Microphone probe: discarding an input that opened after the deadline")
+                input.close()
+            },
+        )
+        if bringUp == nil {
+            logger.error(
+                "Microphone probe: the input did not open within \(deadline, privacy: .public)s; the probe says nothing about the grant",
             )
-            return .failed
+            debugLog("probeMicrophone: opening the input did not return within \(deadline)s")
         }
+        return bringUp
+    }
 
-        let counter = BufferCounter()
-        do {
-            // safeInstallTap: a device change mid-probe could make installTap
-            // raise an uncatchable NSException (issue #379); treat that as a
-            // failed probe rather than an abort.
-            try inputNode.safeInstallTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-                if buffer.frameLength > 0 { counter.record(buffer: buffer) }
-            }
-        } catch {
-            debugLog("probeMicrophone: installTap failed: \(error.localizedDescription)")
-            return .failed
-        }
-
-        do {
-            try engine.start()
-        } catch {
-            inputNode.removeTap(onBus: 0)
-            debugLog("probeMicrophone: engine.start() threw: \(error.localizedDescription)")
-            return .failed
-        }
-        return .running(ProbeEngine(engine: engine, inputNode: inputNode, format: format, counter: counter))
+    private static func secondsLeft(until end: ContinuousClock.Instant) -> TimeInterval {
+        max(0, (end - .now) / .seconds(1))
     }
 }
 
-/// Where probes bring their engines up: one serial queue, and the count of
+/// Where probes open their inputs: one serial queue, and the count of
 /// bring-ups on it that overran their deadline and whose late return has not
 /// been discarded yet.
 final class BringUpLane: Sendable {

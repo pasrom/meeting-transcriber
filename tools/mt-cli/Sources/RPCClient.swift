@@ -55,10 +55,11 @@ struct RPCClient {
     /// `POST /v1/watch` and `POST /v1/record` both block until the start
     /// settles — mic gate, engine sync, queue rebuild, loop construction — so
     /// the "rest of the API is fast" premise behind `requestTimeoutSeconds`
-    /// does not hold for either. Set above the server's own 20 s join bound so
-    /// the server always answers first: a client-side timeout would report
-    /// failure for a start that then succeeds anyway, since the work continues
-    /// after the caller disconnects.
+    /// does not hold for either. Set above the server's own bounds, 20 s for the
+    /// start and before it up to 8 s for a microphone check that has not run
+    /// yet (`/v1/record`), so the server always answers first: a client-side
+    /// timeout would report failure for a start that then succeeds anyway, since
+    /// the work continues after the caller disconnects.
     static let controlTimeoutSeconds: TimeInterval = 30
 
     /// `GET /log` walks the app's unified-log entries since the cutoff, which

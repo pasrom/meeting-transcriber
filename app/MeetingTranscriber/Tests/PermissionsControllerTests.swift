@@ -10,7 +10,7 @@ import XCTest
 /// `AppState`, so they don't pay the AppState init cost (pipeline queue,
 /// channel-health monitors, live-transcription prewarm, and — in non-AppStore
 /// builds — the persistent-log-streamer subprocess). The injected `probe` seam
-/// also lets the debounce logic be tested without the real ~500 ms `runLive()`
+/// also lets the debounce logic be tested without the real `runLive()`
 /// TCC probe, which was impossible while the call was hard-wired into AppState.
 @MainActor
 final class PermissionsControllerTests: XCTestCase {
@@ -154,7 +154,7 @@ final class PermissionsControllerTests: XCTestCase {
     func testCheckDuringARunningCheckJoinsItInsteadOfProbingAgain() async {
         // The debounce only knows about checks that have finished (`lastCheckAt`
         // is written after the probe returns), so a check arriving while one is
-        // out used to open a second engine on the same microphone.
+        // out used to open the same microphone a second time.
         let gate = MainActorGate()
         let counter = ProbeCounter()
         let controller = PermissionsController(notifier: RecordingNotifier(), probe: gatedProbe(gate, counter))

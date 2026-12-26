@@ -54,6 +54,8 @@ final class MicInputSession: MicEngineSessionProviding, @unchecked Sendable {
         var procID: AudioDeviceIOProcID?
         var stopObserving: (@Sendable () -> Void)?
         var stoppedAbnormally = false
+        /// The worker is suspended: the device is not what it was opened as.
+        var isHeldBack = false
     }
 
     let followsSystemDefaultInput = true
@@ -264,13 +266,28 @@ final class MicInputSession: MicEngineSessionProviding, @unchecked Sendable {
         guard let device else { return }
         let unchanged = hal.isAlive(device) && hal.configuration(device) == atStart
         let moved = shared.withLockUnchecked { opened -> Bool in
-            guard let opened else { return false }
-            let moved = opened.stoppedAbnormally || !unchanged
-            opened.worker.setSuspended(moved)
+            guard let current = opened else { return false }
+            let moved = current.stoppedAbnormally || !unchanged
+            current.worker.setSuspended(moved)
+            opened?.isHeldBack = moved
             return moved
         }
         guard moved else { return }
         postChange()
+    }
+
+    /// Whether the device's audio is thrown away at the moment because it is not
+    /// what it was opened as. From any thread, without the main queue, where
+    /// `onConfigurationChange` arrives and which can be busy for seconds.
+    var isHoldingAudioBack: Bool {
+        shared.withLockUnchecked { $0?.isHeldBack ?? false }
+    }
+
+    /// Whether the default input is still the device the format was read from,
+    /// as it was then; also after a failed `start`. Asks the HAL.
+    func defaultInputIsAsRead() -> Bool {
+        guard let atStart, hal.defaultInputDevice() == atStart.deviceID else { return false }
+        return hal.isAlive(atStart.deviceID) && hal.configuration(atStart.deviceID) == atStart
     }
 
     /// Judge again for a reading that found the device as it was opened. A

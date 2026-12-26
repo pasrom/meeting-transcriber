@@ -429,6 +429,28 @@ final class PermissionHealthCheckTests: XCTestCase {
         XCTAssertEqual(result.elapsedMs, 0)
     }
 
+    /// A cancelled task's sleep returns at once, so the loop would spin
+    /// through what is left of the wait.
+    func testACancelledWaitEndsInsteadOfSpinning() async {
+        let clock = VirtualClock(start: Date(timeIntervalSince1970: 0))
+        let polls = AtomicCursor()
+        let wait = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            _ = await PermissionHealthCheck.waitForProbeSignal(
+                deadline: clock.start.addingTimeInterval(1.0),
+                pollInterval: 0.02,
+                snapshot: { (0, 0) },
+                now: clock.now,
+                sleep: { _ in
+                    _ = polls.next()
+                    clock.advance(by: 0.02)
+                },
+            )
+        }
+        await wait.value
+        XCTAssertLessThanOrEqual(polls.next(), 1)
+    }
+
     // swiftlint:enable trailing_closure
 
     // MARK: - Buffer test helpers
