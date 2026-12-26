@@ -26,13 +26,17 @@ struct SettingsCatalogSituation {
 
     /// Whether `need` holds here. Read from the state and not from the views,
     /// so that a view's own condition is checked and not repeated.
-    func meets(_ need: SettingRequirement) -> Bool {
+    func meets(_ need: SettingRequirement) -> Bool { // swiftlint:disable:this cyclomatic_complexity
         switch need {
         case .microphone: !settings.noMic
         case .voiceActivityDetection: settings.vadEnabled
         case let .engine(engine): settings.transcriptionEngine == engine
         case .customWhisperKitModel: settings.whisperKitCustomModelEnabled
         case .customVocabulary: settings.customVocabularyEnabled
+        case .vocabularyEngine: settings.transcriptionEngine != .cohere
+        case .captionOverlay: settings.liveCaptionsOverlayEnabled
+        case .recordingRetention: settings.recordingRetentionEnabled
+        case .recordingStorageLimit: settings.recordingStorageLimitEnabled
         case .leftoverWhisperKitModels: leftoverModels != nil
         case .diarization: settings.diarize
         case let .diarizer(mode): settings.diarizerMode == mode
@@ -102,6 +106,9 @@ struct SettingsCatalogSituation {
             settings.protocolProvider = .openAICompatible
             settings.openAIAPIKeyPlacement = .customHeader
             settings.checkForUpdates = true
+            settings.liveCaptionsOverlayEnabled = true
+            settings.recordingRetentionEnabled = true
+            settings.recordingStorageLimitEnabled = true
         }
         offlineAndWhisperKit.leftoverModels = try await leftoverModels(testCase)
         #if !APPSTORE
@@ -137,12 +144,16 @@ struct SettingsCatalogSituation {
             settings.protocolProvider = .none
             settings.openAIAPIKeyPlacement = .customHeader
             settings.checkForUpdates = false
+            settings.liveCaptionsOverlayEnabled = false
+            settings.recordingRetentionEnabled = false
+            settings.recordingStorageLimitEnabled = false
         }
         // As after switching the export off in an open window: still connected.
         off.notion.isNotionConnected = true
         off.alsoDrawn = try [SettingsCatalogPane(.integrations, NotionExportSettingsView(settings: off.settings, model: off.notion))]
         let cohere = try Self("Cohere", testCase) { settings in
             settings.transcriptionEngine = .cohere
+            settings.customVocabularyEnabled = true
             settings.protocolProvider = .none
         }
         #if APPSTORE

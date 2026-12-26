@@ -52,14 +52,30 @@ package extension SettingID {
 
         case .noMicrophone: .init(A11yID.noMicToggle, "No microphone (app audio only)", .microphone)
 
-        case .microphone: .init(A11yID.microphonePicker, "Microphone", .microphone)
+        case .microphone: .init(A11yID.microphonePicker, "Microphone", .microphone, enabledBy: [.microphone])
 
-        case .startRecordingsMicMuted: .init(A11yID.startRecordingsMicMutedToggle, "Start recordings with the microphone muted", .microphone)
+        case .startRecordingsMicMuted: .init(
+                A11yID.startRecordingsMicMutedToggle,
+                "Start recordings with the microphone muted",
+                .microphone,
+                enabledBy: [.microphone],
+            )
 
-        case .micMuteHotkey: .init(A11yID.micMuteHotkeyButton, "Microphone mute shortcut", .microphone, parts: [A11yID.micMuteHotkeyClearButton])
+        case .micMuteHotkey: .init(
+                A11yID.micMuteHotkeyButton,
+                "Microphone mute shortcut",
+                .microphone,
+                enabledBy: [.microphone],
+                parts: [A11yID.micMuteHotkeyClearButton],
+            )
 
         case .boostQuietBuiltInMic:
-            .init(A11yID.boostQuietBuiltInMicToggle, "Boost the built-in microphone when another app uses voice processing", .microphone)
+            .init(
+                A11yID.boostQuietBuiltInMicToggle,
+                "Boost the built-in microphone when another app uses voice processing",
+                .microphone,
+                enabledBy: [.microphone],
+            )
 
         case .voiceActivityDetection: .init(A11yID.vadToggle, "Voice activity detection (VAD)", .voiceActivityDetection)
 
@@ -119,12 +135,12 @@ package extension SettingID {
 
         case .unloadModelsWhenIdle: .init(A11yID.unloadModelsWhenIdleToggle, "Unload models when idle", .modelStorage)
 
-        case .customVocabulary: .init(A11yID.customVocabularyToggle, "Use custom vocabulary", .vocabulary)
+        case .customVocabulary: .init(A11yID.customVocabularyToggle, "Use custom vocabulary", .vocabulary, enabledBy: [.vocabularyEngine])
 
         case .customVocabularyFile:
             .init(
                 A11yID.customVocabularyPathField, "Custom vocabulary file", .vocabulary,
-                needs: [.customVocabulary],
+                needs: [.customVocabulary], enabledBy: [.vocabularyEngine],
                 parts: [A11yID.customVocabularyChooseButton],
             )
 
@@ -146,26 +162,27 @@ package extension SettingID {
 
         case .standaloneCaptionsSource: .init(A11yID.standaloneCaptionsSourcePicker, "Listen to", .liveCaptionsSource)
 
-        case .standaloneCaptionsMicrophone: .init(A11yID.standaloneCaptionsMicToggle, "Include microphone", .liveCaptionsSource)
+        case .standaloneCaptionsMicrophone: .init(A11yID.standaloneCaptionsMicToggle, "Include microphone", .liveCaptionsSource, enabledBy: [.microphone])
 
         case .captionOverlay: .init(A11yID.liveCaptionsOverlayToggle, "Show caption overlay", .captionOverlay)
 
-        case .captionSize: .init(A11yID.liveCaptionsSizePicker, "Caption size", .captionOverlay, fold: .captionStyle)
+        case .captionSize: .init(A11yID.liveCaptionsSizePicker, "Caption size", .captionOverlay, enabledBy: [.captionOverlay], fold: .captionStyle)
 
-        case .captionColors: .init(A11yID.liveCaptionsThemePicker, "Colors", .captionOverlay, fold: .captionStyle)
+        case .captionColors: .init(A11yID.liveCaptionsThemePicker, "Colors", .captionOverlay, enabledBy: [.captionOverlay], fold: .captionStyle)
 
-        case .captionFont: .init(A11yID.liveCaptionsFontPicker, "Font", .captionOverlay, fold: .captionStyle)
+        case .captionFont: .init(A11yID.liveCaptionsFontPicker, "Font", .captionOverlay, enabledBy: [.captionOverlay], fold: .captionStyle)
 
-        case .captionOpacity: .init(A11yID.liveCaptionsOpacitySlider, "Background opacity", .captionOverlay, fold: .captionStyle)
+        case .captionOpacity: .init(A11yID.liveCaptionsOpacitySlider, "Background opacity", .captionOverlay, enabledBy: [.captionOverlay], fold: .captionStyle)
 
         case .captionSpeakerNames: .init(
                 A11yID.liveCaptionsSpeakerNamesToggle,
                 "Show speaker names",
                 .captionOverlay,
+                enabledBy: [.captionOverlay],
                 fold: .captionStyle,
             )
 
-        case .captionEngine: .init(A11yID.liveCaptionsEngineToggle, "Show caption engine", .captionOverlay, fold: .captionStyle)
+        case .captionEngine: .init(A11yID.liveCaptionsEngineToggle, "Show caption engine", .captionOverlay, enabledBy: [.captionOverlay], fold: .captionStyle)
 
         case .saveCaptions: .init(A11yID.liveTranscriptFileToggle, "Save captions to a file", .saveCaptions)
 
@@ -303,11 +320,11 @@ package extension SettingID {
 
         case .recordingRetention: .init(A11yID.recordingRetentionToggle, "Delete old recordings", .recordingRetention)
 
-        case .recordingRetentionDays: .init(A11yID.recordingRetentionDaysStepper, "Delete after", .recordingRetention)
+        case .recordingRetentionDays: .init(A11yID.recordingRetentionDaysStepper, "Delete after", .recordingRetention, enabledBy: [.recordingRetention])
 
         case .recordingStorageLimit: .init(A11yID.recordingStorageLimitToggle, "Limit recording storage", .recordingRetention)
 
-        case .recordingStorageLimitSize: .init(A11yID.recordingStorageLimitStepper, "Storage limit", .recordingRetention)
+        case .recordingStorageLimitSize: .init(A11yID.recordingStorageLimitStepper, "Storage limit", .recordingRetention, enabledBy: [.recordingStorageLimit])
 
         case .notesLanguage: .init(A11yID.notesLanguagePicker, "Notes language", .meetingNotes)
 

@@ -30,7 +30,11 @@ package extension SettingID {
 
         case .watchCustomApps: ["custom app", "other app", "own app"]
 
-        case .watchBrowserMeetings: ["browser web meetings", "Google Meet", "Chrome", "Safari"]
+        #if APPSTORE
+            case .watchBrowserMeetings: ["browser web meetings", "Google Meet", "Chrome"]
+        #else
+            case .watchBrowserMeetings: ["browser web meetings", "Google Meet", "Chrome", "Safari"]
+        #endif
 
         case .consentDeniedApps: ["never record", "block", "exclude", "ignore", "deny list"]
 
@@ -46,9 +50,9 @@ package extension SettingID {
 
         case .micMuteHotkey: ["mute mic shortcut", "hotkey", "keyboard", "unmute"]
 
-        case .boostQuietBuiltInMic: ["quiet", "volume", "gain", "level"]
+        case .boostQuietBuiltInMic: ["quiet", "volume", "gain", "level", "FaceTime", "browser"]
 
-        case .voiceActivityDetection: ["silence", "speech"]
+        case .voiceActivityDetection: ["silence", "speech", "pauses", "cut off"]
 
         case .voiceActivityThreshold: ["VAD", "sensitivity", "silence"]
 
