@@ -153,7 +153,7 @@ extension WatchLoop {
     /// every app's confirmation count.
     private func holdBackWaitingApps() {
         let now = nowProvider()
-        let canAsk = pendingConsentApp == nil
+        let canAsk = pendingQuestion == nil
         let canAskAboutNewCall = canAsk || isBrowserQuestionOpen
         let waiting = consentCalls.values.filter { !(canAsk && $0.isDueAgain(at: now)) }.map(\.meeting.pattern)
         detector.holdBack { [denyListStore] app in
@@ -162,14 +162,8 @@ extension WatchLoop {
         }
     }
 
-    /// The native app the open question is about, nil when there is none or it
-    /// is about a browser meeting.
-    package var appAskedAboutACall: AppMeetingPattern? {
-        consentCalls.values.first { $0.answer == .pending }?.meeting.pattern
-    }
-
     private var isBrowserQuestionOpen: Bool {
-        pendingConsentApp != nil && appAskedAboutACall == nil
+        pendingQuestion.map { $0.call == nil } ?? false
     }
 
     /// Whether the open question makes way for one about `meeting`. A browser
@@ -185,7 +179,7 @@ extension WatchLoop {
     /// asked about again once the slot is free. False, and nothing changed, when
     /// it has just been answered.
     func withdrawBrowserQuestion() -> Bool {
-        guard let app = pendingConsentApp, notifier.resolveBrowserConsent(granted: false) else { return false }
+        guard let app = pendingQuestion?.app, notifier.resolveBrowserConsent(granted: false) else { return false }
 
         // In the same main-actor stretch, so the task drops that answer.
         consentTask?.cancel()
@@ -214,7 +208,7 @@ extension WatchLoop {
         // Cancelled first, so the task drops the answer the next line gives it.
         consentTask?.cancel()
         _ = notifier.resolveBrowserConsent(granted: false)
-        pendingConsentApp = nil
+        pendingQuestion = nil
         consentTask = nil
         return true
     }

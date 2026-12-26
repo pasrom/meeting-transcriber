@@ -16,7 +16,7 @@ final class AskBeforeRecordingBrowserTests: XCTestCase {
         loop.start()
         await waitUntil(rig.prompt.count == 1)
         XCTAssertEqual(loop.pendingConsentApp, "Google Chrome")
-        XCTAssertNil(loop.appAskedAboutACall)
+        XCTAssertNil(loop.pendingQuestion?.call)
         return loop
     }
 
@@ -37,6 +37,32 @@ final class AskBeforeRecordingBrowserTests: XCTestCase {
         await waitUntil(rig.prompt.count == 3)
         XCTAssertEqual(rig.prompt.bodies.last, "A meeting is active in Google Chrome.", "no quiet period: nobody said no")
         XCTAssertEqual(rig.recorded, [])
+    }
+
+    /// The menu was opened on the browser question, and the call takes its place
+    /// before the click.
+    func testAnAnswerFromTheMenuDoesNotReachTheQuestionThatTookThePlace() async throws {
+        for granted in [true, false] {
+            let rig = AskFirstRig()
+            let loop = try await loopAskingAboutTheBrowser(rig, askingFirst: ["WhatsApp"])
+            defer { loop.stop() }
+            let shown = try XCTUnwrap(loop.pendingQuestion?.id)
+            rig.microphone = [AskFirstRig.whatsAppID]
+            await waitUntil(rig.prompt.count == 2)
+            let open = try XCTUnwrap(loop.pendingQuestion)
+
+            XCTAssertFalse(loop.answerParkedConsent(granted: granted, to: shown))
+            await rig.waitForPolls(5)
+            XCTAssertTrue(rig.prompt.isOpen)
+            XCTAssertEqual(loop.pendingQuestion, open)
+            XCTAssertEqual(loop.consentCalls["WhatsApp"]?.answer, .pending)
+            XCTAssertEqual(loop.consentPolicy.decision(app: "Google Chrome", now: rig.now), .ask, "nor is the browser refused")
+            XCTAssertEqual(rig.recorded, [])
+
+            XCTAssertTrue(loop.answerParkedConsent(granted: true, to: open.id))
+            await waitUntil(rig.recorded == ["WhatsApp"])
+            XCTAssertEqual(rig.recorded, ["WhatsApp"])
+        }
     }
 
     /// Asked again and again, a call nobody answers about would keep the

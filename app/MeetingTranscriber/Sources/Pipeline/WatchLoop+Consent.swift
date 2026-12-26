@@ -19,6 +19,11 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "WatchLo
 /// even join, so a stale link was enough to freeze native detection for a
 /// minute.
 extension WatchLoop {
+    /// The app the open question is about.
+    package var pendingConsentApp: String? {
+        pendingQuestion?.app
+    }
+
     /// Whether `meeting` may be recorded without the user being asked.
     func recordsWithoutAsking(_ meeting: DetectedMeeting) -> Bool {
         // A call that was asked about keeps to that, even if the app's switch
@@ -39,7 +44,7 @@ extension WatchLoop {
         // One question at a time. The WebRTC assertion re-detects the same call
         // every poll, so without this the loop would post a fresh prompt every
         // few seconds while the first one is still on screen.
-        guard pendingConsentApp == nil || takesBrowserQuestionsPlace(meeting) else { return true }
+        guard pendingQuestion == nil || takesBrowserQuestionsPlace(meeting) else { return true }
 
         let app = meeting.pattern.appName
         // An asked call is asked about again only after nobody answered.
@@ -55,10 +60,10 @@ extension WatchLoop {
         }
 
         // Not taken back: its answer is already on the way, and lands first.
-        if pendingConsentApp != nil, !withdrawBrowserQuestion() { return true }
+        if pendingQuestion != nil, !withdrawBrowserQuestion() { return true }
         // A call gone since the poll that found it: the next one would be taken for it.
         if !isBrowser, !followCall(of: meeting) { return true }
-        pendingConsentApp = app
+        pendingQuestion = ConsentQuestion(app: app, call: isBrowser ? nil : meeting.pattern)
         logger.info("\(isBrowser ? "Browser meeting" : "Call", privacy: .public) in \(app, privacy: .public) detected, asking for consent")
         // `app` is already the concrete browser: a browser meeting is carried
         // under the process that held the assertion, so the debounce above and
@@ -89,14 +94,19 @@ extension WatchLoop {
         return approvedConsentMeeting
     }
 
-    /// Answer the parked prompt from the menu-bar items that mirror it.
+    /// Answer the parked prompt from the menu-bar items that mirror it. They
+    /// name the question they showed: it can have been answered or replaced
+    /// since, and a yes to one question is no answer to the next.
     /// Routed through the notifier like an answer to the notification itself,
     /// so `finishConsent` runs (and logs) the same way either way; a "no" here
-    /// is a decline with its full cooldown, not an expiry. Returns whether a
-    /// prompt was waiting.
+    /// is a decline with its full cooldown, not an expiry. Returns whether that
+    /// question was still waiting.
     @discardableResult
-    package func answerParkedConsent(granted: Bool) -> Bool {
-        guard pendingConsentApp != nil else { return false }
+    package func answerParkedConsent(granted: Bool, to question: ConsentQuestion.ID) -> Bool {
+        guard pendingQuestion?.id == question else {
+            logger.info("Answer from the menu dropped: its question is no longer open")
+            return false
+        }
         return notifier.resolveBrowserConsent(granted: granted)
     }
 
@@ -106,7 +116,7 @@ extension WatchLoop {
     /// a native call is only taken back: a decline would start the browser's
     /// quiet period, and the next session has to ask about the call again.
     func declineParkedConsent() {
-        guard !withdrawCallQuestion(), pendingConsentApp != nil else { return }
+        guard !withdrawCallQuestion(), pendingQuestion != nil else { return }
         _ = notifier.resolveBrowserConsent(granted: false)
         // Cleared regardless of whether anything was waiting: a notifier with
         // no coordinator behind it never resolves, and a prompt stuck

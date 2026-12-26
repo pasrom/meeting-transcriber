@@ -44,8 +44,8 @@ struct MenuBarView: View {
     /// Mirrors the notification in the menu so a prompt hidden by Focus, screen
     /// sharing or a notification style of None can still be answered (issue #814).
     var pendingConsent: PendingConsentMenuItem?
-    /// Answers the open prompt: true records, false declines.
-    var onAnswerPendingConsent: (Bool) -> Void = { _ in }
+    /// Answers the prompt shown, by its question: true records, false declines.
+    var onAnswerPendingConsent: (ConsentQuestion.ID, Bool) -> Void = { _, _ in }
     /// Set while a disk is too short for much more of the running recording.
     var lowDiskSpaceLine: String?
     /// When the running recording stops by itself, set only shortly before.
@@ -217,13 +217,13 @@ struct MenuBarView: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
             Button {
-                onAnswerPendingConsent(true)
+                onAnswerPendingConsent(pendingConsent.question, true)
             } label: {
                 Label(pendingConsent.recordTitle, systemImage: "record.circle.fill")
             }
             .accessibilityIdentifier(A11yID.menuRecordPendingConsent)
             Button {
-                onAnswerPendingConsent(false)
+                onAnswerPendingConsent(pendingConsent.question, false)
             } label: {
                 Label("Don't Record", systemImage: "xmark.circle")
             }

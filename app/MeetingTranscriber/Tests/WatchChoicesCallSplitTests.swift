@@ -225,12 +225,12 @@ final class WatchChoicesCallSplitTests: XCTestCase {
         loop.onStateChange = { _, _, cause in causes.append(cause) }
         loop.start()
         defer { loop.stop() }
-        await waitFor(prompt.isOpen, timeout: .seconds(10))
-        XCTAssertTrue(loop.answerParkedConsent(granted: true))
-        await waitFor(loop.activeRecorder != nil, timeout: .seconds(10))
+        await waitUntil(prompt.isOpen)
+        XCTAssertTrue(try loop.answerParkedConsent(granted: true, to: XCTUnwrap(loop.pendingQuestion?.id)))
+        await waitUntil(loop.activeRecorder != nil)
 
         call = "second"
-        await waitFor(prompt.isOpen || recordings > 1, timeout: .seconds(10))
+        await waitUntil(prompt.isOpen || recordings > 1)
 
         XCTAssertTrue(prompt.isOpen)
         XCTAssertEqual(recordings, 1)

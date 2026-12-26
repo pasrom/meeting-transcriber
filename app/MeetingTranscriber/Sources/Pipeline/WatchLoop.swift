@@ -113,12 +113,12 @@ package class WatchLoop {
     package var callsLeftAlone: [CallLeftAlone] = [] // see WatchLoop+CallsLeftAlone.swift
     let denyListStore: any ConsentDenyListStoring
 
-    /// The app whose consent prompt is currently parked, nil when no question
+    /// The question whose consent prompt is currently parked, nil when none
     /// is open. The answer is awaited in `consentTask` rather than inline, so
     /// this is what keeps a second prompt from going out on every poll while
     /// the first one waits. Internal (not `private(set)`) because
     /// `WatchLoop+Consent.swift` owns the transitions.
-    package internal(set) var pendingConsentApp: String?
+    package internal(set) var pendingQuestion: ConsentQuestion?
 
     /// A browser meeting the user approved, waiting for the loop to pick it up.
     /// Recordings start in the loop and nowhere else, so an answer arriving
@@ -136,7 +136,7 @@ package class WatchLoop {
     /// Forget the open question. Not a decline: `WatchLoop+Consent` decides
     /// what an answer (or the lack of one) means.
     func clearConsentState() {
-        pendingConsentApp = nil
+        pendingQuestion = nil
         approvedConsentMeeting = nil
         consentTask = nil
     }
