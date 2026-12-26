@@ -13,8 +13,8 @@ import XCTest
 final class MeetingNotesFailureNotificationTests: XCTestCase {
     // MARK: - Setting
 
-    func testOnByDefault() {
-        XCTAssertTrue(freshSettings().notifyOnMeetingNotesFailure)
+    func testOnByDefault() throws {
+        XCTAssertTrue(try makeIsolatedSettings().notifyOnMeetingNotesFailure)
     }
 
     func testTheChoicePersists() throws {
@@ -29,7 +29,7 @@ final class MeetingNotesFailureNotificationTests: XCTestCase {
     }
 
     func testTheToggleWritesBackToSettings() throws {
-        let settings = freshSettings()
+        let settings = try makeIsolatedSettings()
         let toggle = try MeetingNotesSettingsView(settings: settings).inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.notifyOnMeetingNotesFailureToggle)
         try toggle.find(ViewType.Toggle.self).tap()
@@ -138,13 +138,5 @@ final class MeetingNotesFailureNotificationTests: XCTestCase {
 
     private func makeJob() -> PipelineJob {
         PipelineJob(meetingTitle: "Sprint Review", appName: "Teams", mixPath: nil, appPath: nil, micPath: nil, micDelay: 0)
-    }
-
-    private func freshSettings() -> AppSettings {
-        let name = "notes-failure-\(UUID().uuidString)"
-        let defaults = DefaultsSuite.open(name)!
-        // swiftlint:disable:previous force_unwrapping
-        addTeardownBlock { DefaultsSuite.remove(name) }
-        return AppSettings(defaults: defaults)
     }
 }

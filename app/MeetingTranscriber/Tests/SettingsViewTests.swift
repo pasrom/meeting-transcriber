@@ -9,35 +9,22 @@ import XCTest
 @MainActor
 final class SettingsViewTests: XCTestCase {
     // swiftlint:disable:next implicitly_unwrapped_optional
-    private var defaults: UserDefaults!
-    // swiftlint:disable:next implicitly_unwrapped_optional
-    private var testSuiteName: String!
+    private var isolatedSettings: AppSettings!
 
-    /// Per-test isolated UserDefaults suite — same pattern as AppSettingsTests.
-    /// Avoids `swift test --parallel` plist races AND prevents test pollution
-    /// from leaking into the dev app's `.standard` plist when a test process
-    /// is killed before tearDown runs.
     override func setUp() async throws {
         try await super.setUp()
-        testSuiteName = "SettingsViewTests-\(getpid())-\(UUID().uuidString)"
-        guard let suite = DefaultsSuite.open(testSuiteName) else {
-            XCTFail("Could not create test UserDefaults suite")
-            return
-        }
-        defaults = suite
+        isolatedSettings = try makeIsolatedSettings()
     }
 
     override func tearDown() async throws {
-        if let testSuiteName { DefaultsSuite.remove(testSuiteName) }
-        defaults = nil
-        testSuiteName = nil
+        isolatedSettings = nil
         try await super.tearDown()
     }
 
     // MARK: - Helpers
 
     private func makeSettings() -> AppSettings {
-        AppSettings(defaults: defaults)
+        isolatedSettings
     }
 
     private func makeSettingsView(

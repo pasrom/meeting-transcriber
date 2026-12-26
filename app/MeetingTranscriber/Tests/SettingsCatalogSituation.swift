@@ -73,24 +73,13 @@ struct SettingsCatalogSituation {
 
     private init(_ name: String, _ testCase: XCTestCase, configure: (AppSettings) -> Void) throws {
         self.name = name
-        settings = try Self.makeSettings(testCase)
+        settings = try testCase.makeIsolatedSettings()
         fixture = try RetentionQueueFixture(tmpDir: testCase.makeTempDirectory(prefix: "settings-catalog"))
         configure(settings)
         #if !APPSTORE
             hooks = Self.hooksModel(settings)
         #endif
         notion = NotionExportSettingsModel(settings: settings) { _ in StubNotionSettingsClient() }
-    }
-
-    /// Settings over a defaults suite and a Keychain account of their own.
-    static func makeSettings(_ testCase: XCTestCase) throws -> AppSettings {
-        let suite = "SettingsCatalogSituation-\(getpid())-\(UUID().uuidString)"
-        let account = "settingsCatalog.\(UUID().uuidString)"
-        testCase.addTeardownBlock {
-            DefaultsSuite.remove(suite)
-            KeychainHelper.delete(key: account)
-        }
-        return try AppSettings(defaults: XCTUnwrap(DefaultsSuite.open(suite)), notionAPIKeyAccount: account)
     }
 
     static func all(_ testCase: XCTestCase) async throws -> [Self] { // swiftlint:disable:this function_body_length

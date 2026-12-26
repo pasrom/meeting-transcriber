@@ -10,7 +10,7 @@ import XCTest
 @MainActor
 final class OpenAIConnectionSectionTests: XCTestCase {
     func testOpenAIEndpointFieldWritesBackToSettings() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
         XCTAssertNotEqual(settings.openAIEndpoint, "http://gpu-box:8080/v1", "precondition: the input must differ from the stored value")
 
@@ -23,7 +23,7 @@ final class OpenAIConnectionSectionTests: XCTestCase {
     }
 
     func testOpenAIModelFieldWritesBackToSettings() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
         XCTAssertNotEqual(settings.openAIModel, "qwen3-32b", "precondition: the input must differ from the stored value")
 
@@ -45,7 +45,7 @@ final class OpenAIConnectionSectionTests: XCTestCase {
     }
 
     func testAdvancedButtonOpensAndClosesTheGroup() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
         let advanced = OpenAIAdvancedDisclosure()
         let section = connectionSection(settings, advanced: advanced)
@@ -61,7 +61,7 @@ final class OpenAIConnectionSectionTests: XCTestCase {
     }
 
     func testFixingAnInvalidHeaderNameKeepsAdvancedOpen() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
         settings.openAIAPIKeyPlacement = .customHeader
         settings.openAIAPIKeyHeaderName = ""
@@ -76,7 +76,7 @@ final class OpenAIConnectionSectionTests: XCTestCase {
     }
 
     func testSwitchingAwayFromAnInvalidCustomHeaderKeepsAdvancedOpen() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
         settings.openAIAPIKeyPlacement = .customHeader
         settings.openAIAPIKeyHeaderName = "Host"
@@ -91,7 +91,7 @@ final class OpenAIConnectionSectionTests: XCTestCase {
     }
 
     func testClickingAdvancedWhileTheHeaderNameIsInvalidKeepsItOpenOnceFixed() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
         settings.openAIAPIKeyPlacement = .customHeader
         settings.openAIAPIKeyHeaderName = "Content-Type"
@@ -109,7 +109,7 @@ final class OpenAIConnectionSectionTests: XCTestCase {
     /// ViewInspector does not lay out. The window is short enough that the
     /// opened rows land below the fold.
     func testOpeningAdvancedScrollsItsRowsIntoView() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
         let advanced = OpenAIAdvancedDisclosure()
         let window = NSWindow(
@@ -136,17 +136,6 @@ final class OpenAIConnectionSectionTests: XCTestCase {
 
         XCTAssertNotEqual(clip.bounds.origin.y, before, "opening Advanced should scroll its last row into view")
         XCTAssertFalse(advanced.scrollPending, "a handled scroll does not run again")
-    }
-
-    // MARK: - Helpers
-
-    private func makeIsolatedDefaults() -> UserDefaults {
-        let suite = "OpenAIConnectionSectionTests-\(getpid())-\(UUID().uuidString)"
-        addTeardownBlock { DefaultsSuite.remove(suite) }
-        guard let defaults = DefaultsSuite.open(suite) else {
-            fatalError("Could not create test UserDefaults suite")
-        }
-        return defaults
     }
 }
 

@@ -12,15 +12,29 @@ import XCTest
 /// against the real app paths, as it does in `AppStateTests`.
 @MainActor
 extension XCTestCase {
-    /// Settings over a per-test defaults suite, removed again at teardown.
+    /// Settings over a defaults suite and Keychain accounts of this test's own,
+    /// removed again at teardown. The Keychain has no scratch home: a key saved
+    /// under a default account replaces the user's, and leaves an entry the app
+    /// may only read once macOS has asked.
     func makeIsolatedSettings() throws -> AppSettings {
         let suite = "\(type(of: self))-\(getpid())-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(DefaultsSuite.open(suite))
-        addTeardownBlock { DefaultsSuite.remove(suite) }
-        return try AppSettings(
+        let settings = try AppSettings(
             defaults: defaults,
+            apiKeyAccount: "\(suite)-openAI",
+            claudeAPIKeyAccount: "\(suite)-claude",
+            notionAPIKeyAccount: "\(suite)-notion",
             defaultOutputDir: makeTempDirectory(prefix: "isolated_output"),
         )
+        addTeardownBlock { @MainActor in
+            // Each connection has an account of its own, derived from the first.
+            let connections = settings.openAIConnections.map(settings.openAIKeyAccount)
+            for account in connections + ["openAI", "claude", "notion"].map({ "\(suite)-\($0)" }) {
+                KeychainHelper.delete(key: account)
+            }
+            DefaultsSuite.remove(suite)
+        }
+        return settings
     }
 
     /// A pipeline environment of temp folders with no staging recovery,
