@@ -53,11 +53,11 @@
             XCTAssertEqual(settings.claudeAPIKey, "")
 
             settings.claudeAPIKey = "sk-ant-test-key"
-            XCTAssertEqual(KeychainHelper.read(key: claudeAPIKeyAccount), "sk-ant-test-key")
+            XCTAssertEqual(KeychainHelper.read(key: claudeAPIKeyAccount).value, "sk-ant-test-key")
             XCTAssertEqual(settings.claudeAPIKey, "sk-ant-test-key")
 
             settings.claudeAPIKey = ""
-            XCTAssertNil(KeychainHelper.read(key: claudeAPIKeyAccount))
+            XCTAssertEqual(KeychainHelper.read(key: claudeAPIKeyAccount), .missing)
             XCTAssertEqual(settings.claudeAPIKey, "")
         }
 

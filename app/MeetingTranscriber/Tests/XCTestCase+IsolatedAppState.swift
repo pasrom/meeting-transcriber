@@ -12,11 +12,11 @@ import XCTest
 /// against the real app paths, as it does in `AppStateTests`.
 @MainActor
 extension XCTestCase {
-    /// Settings over a defaults suite and Keychain accounts of this test's own,
-    /// removed again at teardown. The Keychain has no scratch home: a key saved
-    /// under a default account replaces the user's, and leaves an entry the app
-    /// may only read once macOS has asked.
-    func makeIsolatedSettings() throws -> AppSettings {
+    /// Settings over a defaults suite of this test's own, removed again at
+    /// teardown, and a Keychain in memory. The real one has no scratch home: a
+    /// key saved under a default account replaces the user's, and leaves an entry
+    /// the app may only read once macOS has asked.
+    func makeIsolatedSettings(keychain: StandInKeychain = StandInKeychain()) throws -> AppSettings {
         let suite = "\(type(of: self))-\(getpid())-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(DefaultsSuite.open(suite))
         let settings = try AppSettings(
@@ -24,16 +24,10 @@ extension XCTestCase {
             apiKeyAccount: "\(suite)-openAI",
             claudeAPIKeyAccount: "\(suite)-claude",
             notionAPIKeyAccount: "\(suite)-notion",
+            keychain: keychain.access,
             defaultOutputDir: makeTempDirectory(prefix: "isolated_output"),
         )
-        addTeardownBlock { @MainActor in
-            // Each connection has an account of its own, derived from the first.
-            let connections = settings.openAIConnections.map(settings.openAIKeyAccount)
-            for account in connections + ["openAI", "claude", "notion"].map({ "\(suite)-\($0)" }) {
-                KeychainHelper.delete(key: account)
-            }
-            DefaultsSuite.remove(suite)
-        }
+        addTeardownBlock { @MainActor in DefaultsSuite.remove(suite) }
         return settings
     }
 

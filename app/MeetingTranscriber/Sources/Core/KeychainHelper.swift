@@ -2,6 +2,33 @@ import Foundation
 import os.log
 import Security
 
+/// What came of reading an entry. A read that failed (the user denied it, the
+/// keychain stayed locked) is no answer to whether there is an entry.
+package enum KeychainReading: Equatable, Sendable {
+    case found(String)
+    case missing
+    case failed
+
+    package var value: String? {
+        if case let .found(value) = self { value } else { nil }
+    }
+}
+
+/// The Keychain as `AppSettings` uses it, by account name. Every call blocks its
+/// thread, for as long as a question by macOS stays unanswered.
+package struct KeychainAccess: Sendable {
+    let read: @Sendable (String) -> KeychainReading
+    let exists: @Sendable (String) -> Bool
+    /// Saves the value, or deletes the entry when it is empty. False when that failed.
+    let write: @Sendable (_ account: String, _ value: String) -> Bool
+
+    package static let live = Self(
+        read: { KeychainHelper.read(key: $0) },
+        exists: { KeychainHelper.exists(key: $0) },
+        write: { $1.isEmpty ? KeychainHelper.delete(key: $0) : KeychainHelper.save(key: $0, value: $1) },
+    )
+}
+
 /// macOS Keychain-based secret storage using Security.framework.
 enum KeychainHelper {
     private static let service = AppPaths.logSubsystem
@@ -15,9 +42,10 @@ enum KeychainHelper {
         ]
     }
 
-    /// Store or update a value in the Keychain.
-    static func save(key: String, value: String) {
-        guard let data = value.data(using: .utf8) else { return }
+    /// Store or update a value in the Keychain. Returns whether it is stored.
+    @discardableResult
+    static func save(key: String, value: String) -> Bool {
+        guard let data = value.data(using: .utf8) else { return false }
         var query = baseQuery(for: key)
         query[kSecValueData as String] = data
 
@@ -28,26 +56,35 @@ enum KeychainHelper {
             if updateStatus != errSecSuccess {
                 logger.error("Failed to update \(key): \(updateStatus)")
             }
-        } else if addStatus != errSecSuccess {
+            return updateStatus == errSecSuccess
+        }
+        if addStatus != errSecSuccess {
             logger.error("Failed to save \(key): \(addStatus)")
         }
+        return addStatus == errSecSuccess
     }
 
-    /// Read a value from the Keychain. Returns `nil` if not found.
-    static func read(key: String) -> String? {
+    /// Read a value from the Keychain.
+    static func read(key: String) -> KeychainReading {
         var query = baseQuery(for: key)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
 
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        if status == errSecItemNotFound { return .missing }
+        guard status == errSecSuccess, let data = result as? Data, let value = String(data: data, encoding: .utf8) else {
+            logger.error("Failed to read \(key): \(status)")
+            return .failed
+        }
+        return .found(value)
     }
 
-    /// Delete a value from the Keychain.
-    static func delete(key: String) {
-        SecItemDelete(baseQuery(for: key) as CFDictionary)
+    /// Delete a value from the Keychain. Returns whether it is gone.
+    @discardableResult
+    static func delete(key: String) -> Bool {
+        let status = SecItemDelete(baseQuery(for: key) as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 
     /// Check whether a value exists in the Keychain.

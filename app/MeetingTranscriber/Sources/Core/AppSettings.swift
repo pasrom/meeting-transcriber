@@ -221,6 +221,9 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     /// Keychain account backing `notionAPIKey`, same injection reasoning as above.
     @ObservationIgnored private let notionAPIKeyAccount: String
 
+    /// Where the keys of these accounts are kept: the Keychain, or a stand-in in tests.
+    @ObservationIgnored let keychain: KeychainAccess
+
     /// Defaults read in more than one place.
     enum Defaults {
         static let pollInterval = 3.0
@@ -1010,13 +1013,9 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
 
     /// API key of the selected connection.
     package var openAIAPIKey: String {
-        get { KeychainHelper.read(key: activeOpenAIKeyAccount) ?? "" }
+        get { keychain.read(activeOpenAIKeyAccount).value ?? "" }
         set {
-            if newValue.isEmpty {
-                KeychainHelper.delete(key: activeOpenAIKeyAccount)
-            } else {
-                KeychainHelper.save(key: activeOpenAIKeyAccount, value: newValue)
-            }
+            _ = keychain.write(activeOpenAIKeyAccount, newValue)
         }
     }
 
@@ -1049,13 +1048,9 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         /// in Settings → Meeting Notes → AI Provider. Empty means use the CLI's own
         /// `claude login` session; this is never populated automatically.
         package var claudeAPIKey: String {
-            get { KeychainHelper.read(key: claudeAPIKeyAccount) ?? "" }
+            get { keychain.read(claudeAPIKeyAccount).value ?? "" }
             set {
-                if newValue.isEmpty {
-                    KeychainHelper.delete(key: claudeAPIKeyAccount)
-                } else {
-                    KeychainHelper.save(key: claudeAPIKeyAccount, value: newValue)
-                }
+                _ = keychain.write(claudeAPIKeyAccount, newValue)
             }
         }
     #endif
@@ -1081,15 +1076,11 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     package var notionAPIKey: String {
         get {
             access(keyPath: \.notionAPIKey)
-            return KeychainHelper.read(key: notionAPIKeyAccount) ?? ""
+            return keychain.read(notionAPIKeyAccount).value ?? ""
         }
         set {
             withMutation(keyPath: \.notionAPIKey) {
-                if newValue.isEmpty {
-                    KeychainHelper.delete(key: notionAPIKeyAccount)
-                } else {
-                    KeychainHelper.save(key: notionAPIKeyAccount, value: newValue)
-                }
+                _ = keychain.write(notionAPIKeyAccount, newValue)
             }
         }
     }
@@ -1098,7 +1089,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     /// about another program's entry only when its contents are read.
     package var hasNotionAPIKey: Bool {
         access(keyPath: \.notionAPIKey)
-        return KeychainHelper.exists(key: notionAPIKeyAccount)
+        return keychain.exists(notionAPIKeyAccount)
     }
 
     // MARK: - Output Directory
@@ -1157,6 +1148,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         apiKeyAccount: String = "openAIAPIKey",
         claudeAPIKeyAccount: String = "claudeAPIKey",
         notionAPIKeyAccount: String = "notionAPIKey",
+        keychain: KeychainAccess = .live,
         defaultOutputDir: URL = AppPaths.downloadsProtocolsDir,
     ) {
         self.speechSupport = speechSupport
@@ -1164,6 +1156,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         self.apiKeyAccount = apiKeyAccount
         self.claudeAPIKeyAccount = claudeAPIKeyAccount
         self.notionAPIKeyAccount = notionAPIKeyAccount
+        self.keychain = keychain
         self.defaultOutputDir = defaultOutputDir
 
         watchTeams = defaults.bool(forKey: "watchTeams", default: true)
