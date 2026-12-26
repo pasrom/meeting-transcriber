@@ -149,15 +149,15 @@ final class MicProbeInputTests: XCTestCase {
         XCTAssertEqual(MicStartLimits.firstBufferDeadline, 3)
     }
 
-    /// `POST /v1/record` runs this check and then waits for the start, and
-    /// `mt-cli` gives up after 30 s (`RPCClient.controlTimeoutSeconds`, whose own
-    /// test names these numbers). A client that gives up first reports a failure
-    /// for a start that then succeeds.
+    /// `POST /v1/record` runs this check and then waits for the start. A client
+    /// that gives up first reports a failure for a start that then succeeds, so
+    /// `mt-cli` waits longer than the 28 s here: its own test holds
+    /// `RPCClient.controlTimeoutSeconds` above the same number, because neither
+    /// package can see the other's constants. Change both together.
     func testTheCheckAndTheStartFitIntoTheClientsPatience() {
         let limits = MicProbeLimits()
-        XCTAssertEqual(limits.total, 8)
         XCTAssertGreaterThanOrEqual(limits.total, limits.start + limits.audio, "a slow opening leaves a full wait for audio")
-        XCTAssertLessThan(limits.total + WatchingController.defaultStartJoinTimeout / .seconds(1), 30)
+        XCTAssertLessThanOrEqual(limits.total + WatchingController.defaultStartJoinTimeout / .seconds(1), 28)
     }
 
     // MARK: - Prompts

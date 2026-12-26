@@ -73,8 +73,8 @@ extension PermissionHealthCheck {
     /// slow opening and a full wait for audio. Closing an input is not in it,
     /// since nobody waits for that. `POST /v1/record` waits for a check that has
     /// not run yet and then up to 20 s for the start
-    /// (`WatchingController.defaultStartJoinTimeout`), and `mt-cli` gives up after
-    /// 30 s, so there is room for 2 s more at most.
+    /// (`WatchingController.defaultStartJoinTimeout`), 28 s together. `mt-cli`
+    /// gives up after 30 s, and a test on each side holds its part to the 28.
     static let probeTotalDeadline = probeStartDeadline + probeTimeout
 
     /// The lane every probe opens its input on. Its queue is serial on
