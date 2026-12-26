@@ -13,6 +13,9 @@ enum MeetingEndReason: Equatable {
     case maxDurationReached
     /// The app moved on to a different call, which is already live.
     case replacedByNewCall
+    /// Nothing was recorded: the call was over, or no longer covered by a yes,
+    /// once the recorder was ready.
+    case neverStarted
 }
 
 /// Why `WatchLoop.onStateChange` fired.
@@ -36,10 +39,13 @@ extension WatchLoop {
         return (detector.isMeetingActive(meeting), calls)
     }
 
+    /// `callIDsSeen` are the calls known to be this meeting's before the first
+    /// poll: a call that took its place while the recorder started is then told
+    /// apart from it.
     @discardableResult
-    func waitForMeetingEnd(_ meeting: DetectedMeeting) async throws -> MeetingEndReason {
+    func waitForMeetingEnd(_ meeting: DetectedMeeting, callIDsSeen: Set<String> = []) async throws -> MeetingEndReason {
         var graceStart: Date?
-        var callIDsSeen: Set<String> = []
+        var callIDsSeen = callIDsSeen
         let startTime = nowProvider()
         let config = WatchLoopEndConfig(
             maxDuration: maxDuration,
@@ -48,8 +54,6 @@ extension WatchLoop {
 
         while !Task.isCancelled {
             followCallsLeftAlone()
-            // A question asked about another app follows its own call meanwhile.
-            followConsentCalls()
             let (meetingActive, currentCalls) = presence(of: meeting)
             let decision = WatchLoopEndPolicy.step(
                 config: config,
