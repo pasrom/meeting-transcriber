@@ -106,6 +106,7 @@ struct MeetingTranscriberApp: App {
     // Launch at Login. Here rather than on `AppState` because only the Settings
     // scene uses it; building it reads nothing from the system.
     @State private var loginItem = LoginItemController()
+    @State private var settingsNavigator = SettingsNavigator()
     // Keeps the progress updater alive for the app's lifetime; it is seeded in
     // `init` and observes menu tracking on its own, so nothing reads it back and
     // the analyzer cannot see that use.
@@ -317,6 +318,7 @@ struct MeetingTranscriberApp: App {
         Window("Settings", id: "settings") {
             SettingsView(
                 settings: appState.settings,
+                navigator: settingsNavigator,
                 whisperKitEngine: appState.engines.whisperKit,
                 parakeetEngine: appState.engines.parakeetEngine,
                 cohereEngine: appState.engines.cohereEngine,

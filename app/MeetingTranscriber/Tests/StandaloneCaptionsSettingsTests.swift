@@ -215,7 +215,7 @@ final class StandaloneCaptionsSettingsTests: XCTestCase {
     func testCaptionsHaveTheirOwnTab() throws {
         let settings = makeSettings()
         let window = SettingsView(
-            settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
+            settings: settings, navigator: SettingsNavigator(), whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
             cohereEngine: CohereEngine(), recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
         )
         let transcription = TranscriptionSettingsView(

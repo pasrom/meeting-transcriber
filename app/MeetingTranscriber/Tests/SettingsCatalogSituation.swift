@@ -55,6 +55,7 @@ struct SettingsCatalogSituation {
         get throws {
             var window = SettingsView(
                 settings: settings,
+                navigator: SettingsNavigator(),
                 whisperKitEngine: WhisperKitEngine(),
                 parakeetEngine: ParakeetEngine(),
                 cohereEngine: CohereEngine(),
@@ -117,7 +118,7 @@ struct SettingsCatalogSituation {
         offlineAndWhisperKit.alsoDrawn = try lateRows(offlineAndWhisperKit.settings, testCase)
 
         // A second provider, header and engine; the rest as before.
-        var bearer = try Self("OpenAI-compatible with a bearer key, stock model", testCase) { settings in
+        let bearer = try Self("OpenAI-compatible with a bearer key, stock model", testCase) { settings in
             settings.transcriptionEngine = .whisperKit
             settings.whisperKitCustomModelEnabled = false
             settings.diarize = true
@@ -130,7 +131,6 @@ struct SettingsCatalogSituation {
             settings.notionExportEnabled = true
             settings.notionAPIKey = "test-key"
         }
-        bearer.alsoDrawn = try [advancedConnectionRows(bearer.settings)]
 
         var off = try Self("everything off", testCase) { settings in
             settings.noMic = true

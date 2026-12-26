@@ -12,7 +12,7 @@ import XCTest
 final class SettingsSidebarTests: XCTestCase {
     private func makeView(_ settings: AppSettings) -> SettingsView {
         SettingsView(
-            settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
+            settings: settings, navigator: SettingsNavigator(), whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
             cohereEngine: CohereEngine(), recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
         )
     }

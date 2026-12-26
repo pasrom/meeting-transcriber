@@ -33,6 +33,7 @@ final class SettingsViewTests: XCTestCase {
     ) -> SettingsView {
         SettingsView(
             settings: settings ?? makeSettings(),
+            navigator: SettingsNavigator(),
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
             cohereEngine: CohereEngine(),
@@ -296,33 +297,6 @@ final class SettingsViewTests: XCTestCase {
     }
 
     // MARK: - Experimental Diarization Tuning
-
-    func testExperimentalDisclosureLabelExists() throws {
-        let settings = makeSettings()
-        settings.diarize = true
-        settings.diarizerMode = .offline
-        let body = try makeSpeakers(settings: settings).inspect()
-        XCTAssertNoThrow(try body.find(text: "Experimental: Diarization Tuning"))
-    }
-
-    // The disclosure starts collapsed — verified via the underlying
-    // DisclosureGroup `isExpanded` binding that ViewInspector exposes.
-    func testExperimentalDisclosureCollapsedByDefault() throws {
-        let settings = makeSettings()
-        settings.diarize = true
-        settings.diarizerMode = .offline
-        let body = try makeSpeakers(settings: settings).inspect()
-        let disclosure = try body.find(ViewType.DisclosureGroup.self)
-        XCTAssertFalse(try disclosure.isExpanded())
-    }
-
-    func testExperimentalDisclosureHiddenForSortformer() throws {
-        let settings = makeSettings()
-        settings.diarize = true
-        settings.diarizerMode = .sortformer
-        let body = try makeSpeakers(settings: settings).inspect()
-        XCTAssertThrowsError(try body.find(text: "Experimental: Diarization Tuning"))
-    }
 
     /// The minimum segment duration defaults to 0, so the rendered row's
     /// slider must reach 0 and write it to the setting, and its help must say

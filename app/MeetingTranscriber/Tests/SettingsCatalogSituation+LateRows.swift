@@ -8,25 +8,15 @@
 import XCTest
 
 /// Rows a freshly built pane does not have, since they wait for an answer from
-/// Notion, a file in the templates folder, an update or an opened group.
+/// Notion, a file in the templates folder or an update.
 extension SettingsCatalogSituation {
     /// Everything of the kind that goes with `settings`, which must have Notion
     /// connected and the OpenAI-compatible provider selected.
     static func lateRows(_ settings: AppSettings, _ testCase: XCTestCase) throws -> [SettingsCatalogPane] {
         try notionRows(testCase) + updateRows(settings) + [
-            advancedConnectionRows(settings),
             templateRows(testCase),
             SettingsCatalogPane(.meetings, MeetingsSettingsView(settings: settings, notificationVisibility: .unread)),
         ]
-    }
-
-    /// Connection Settings with its Advanced rows open.
-    static func advancedConnectionRows(_ settings: AppSettings) throws -> SettingsCatalogPane {
-        try SettingsCatalogPane(.meetingNotes, OpenAIConnectionSection(
-            settings: settings,
-            apiKeyDrafts: ProtocolAPIKeyDrafts(settings: settings),
-            advanced: OpenAIAdvancedDisclosure(isOpen: true),
-        ))
     }
 
     /// The Notion rows for each choice in the database menu. Over settings

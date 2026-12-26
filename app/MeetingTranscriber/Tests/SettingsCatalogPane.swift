@@ -30,11 +30,13 @@ struct SettingsCatalogPane {
         controls(ViewType.Toggle.self) + controls(ViewType.Picker.self) + controls(ViewType.Slider.self)
             + controls(ViewType.Stepper.self) + controls(ViewType.TextField.self) + controls(ViewType.SecureField.self)
             + controls(ViewType.TextEditor.self) + controls(ViewType.Menu.self)
-            // The help buttons and the record-only hint explain settings and are none.
+            // The help buttons and the record-only hint explain settings and are
+            // none, and so is the row that opens a group.
             + controls(ViewType.Button.self) { button in
                 (try? button.find(HelpBadge.self, relation: .parent)) == nil
                     && (try? button.find(PermissionRow.self, relation: .parent)) == nil
                     && (try? button.find(RecordOnlyHint.self, relation: .parent)) == nil
+                    && (try? button.accessibilityIdentifier().hasPrefix("settings-fold-")) != true
             }
     }
 
