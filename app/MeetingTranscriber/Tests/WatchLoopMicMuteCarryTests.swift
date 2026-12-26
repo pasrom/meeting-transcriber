@@ -121,6 +121,7 @@ final class WatchLoopMicMuteCarryTests: XCTestCase {
                 // An answer to a prompt arrives in a task of its own.
                 guard loop.pendingConsentApp == nil else { return await Task.yield() }
                 if !muted, loop.canMuteMic {
+                    XCTAssertEqual(run.recorders.count, 1, "precondition: the first recording is the one muted")
                     loop.toggleMicMute()
                     muted = true
                 }
