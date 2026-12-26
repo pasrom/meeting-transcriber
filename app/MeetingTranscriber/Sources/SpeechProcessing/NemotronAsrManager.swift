@@ -35,7 +35,7 @@ private final class PartialCollector: Sendable {
 /// shared model set + an explicit locale (e.g. `de-DE`). The shared models are
 /// loaded once by the controller (`preloadShared`) and shared across channels.
 package actor NemotronAsrManager: NemotronStreamingAsrManaging {
-    enum LanguageError: LocalizedError {
+    enum LanguageError: LogSafeError {
         case missingPrompt(String)
 
         /// Shown in Settings → Captions when no other caption model stands in.

@@ -69,7 +69,7 @@ import Core
                 throw error
             } catch {
                 logger.error(
-                    "claude_cli_not_found bin=\(claudeBin, privacy: .public) resolvedPath=\(process.executableURL?.path ?? "", privacy: .public) error=\(error.localizedDescription, privacy: .public)",
+                    "claude_cli_not_found bin=\(AppPaths.abbreviatingHome(in: claudeBin), privacy: .public) resolvedPath=\(AppPaths.abbreviatingHome(in: process.executableURL?.path ?? ""), privacy: .public) error=\(error.logText, privacy: .public)",
                 )
                 throw ProtocolError.cliNotFound(claudeBin)
             }
@@ -99,10 +99,10 @@ import Core
             var prompt = prompt
             let data = prompt.withUTF8 { DispatchData(bytes: UnsafeRawBufferPointer($0)) }
             logger.info("claude_cli_subprocess_start prompt_bytes=\(data.count, privacy: .public)")
-            channel.write(offset: 0, data: data, queue: .global()) { done, _, error in
+            channel.write(offset: 0, data: data, queue: .global()) { done, _, code in
                 guard done else { return }
-                if error != 0 {
-                    logger.debug("claude_cli_stdin_write_failed errno=\(error, privacy: .public)")
+                if code != 0 {
+                    logger.debug("claude_cli_stdin_write_failed errno=\(code, privacy: .public)")
                 }
                 channel.close()
             }

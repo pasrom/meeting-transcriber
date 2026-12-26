@@ -260,7 +260,7 @@ final class AppState {
                 persistentLogStreamer = try PersistentDiagnosticLog.startForToday(in: directory)
             } catch {
                 Logger(subsystem: AppPaths.logSubsystem, category: "AppState")
-                    .error("persistent_log_streamer_failed_to_start error=\(error.localizedDescription, privacy: .public)")
+                    .error("persistent_log_streamer_failed_to_start error=\(error.logText, privacy: .public)")
                 persistentLogStreamer = nil
             }
         }

@@ -27,7 +27,8 @@ struct MicInputDevice: Equatable, Sendable {
     let inputVolume: Float?
 }
 
-/// The `[debug] Mic input device:` line.
+/// The `[debug] Mic input device:` line after the name, which its owner may have chosen and
+/// which the logging site therefore adds as a private value.
 ///
 /// Composed here rather than interpolated at the logging site so the effect is
 /// assertable: a test can prove that the device the session reported is the
@@ -41,6 +42,5 @@ func micInputDeviceLogLine(
     device: MicInputDevice?, hardwareRate: Double, hardwareChannels: UInt32,
 ) -> String {
     let rate = String(format: "%f", hardwareRate)
-    return "[debug] Mic input device: name=\(device?.name ?? "?") uid=\(device?.uid ?? "?")"
-        + " hwRate=\(rate) hwChannels=\(hardwareChannels)"
+    return "uid=\(device?.uid ?? "?") hwRate=\(rate) hwChannels=\(hardwareChannels)"
 }

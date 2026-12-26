@@ -378,7 +378,7 @@ final class LiveTranscriptionController {
             return true
         } catch {
             logger.warning(
-                "Nemotron streaming model load failed, falling back: \(error.localizedDescription, privacy: .public)",
+                "Nemotron streaming model load failed, falling back: \(error.logText, privacy: .public): \(error.localizedDescription, privacy: .private)",
             )
             streamingLoadFailure = error.localizedDescription
             micPipeline = nil
@@ -396,7 +396,7 @@ final class LiveTranscriptionController {
             // produces captions, just without per-utterance speaker names.
             // `LiveSpeakerMatcher.match(audio:)` returns `.unknown` on cold-load
             // errors → channel default fallback at the caption call site.
-            logger.warning("speaker matcher prewarm failed: \(error.localizedDescription, privacy: .public)")
+            logger.warning("speaker matcher prewarm failed: \(error.logText, privacy: .public)")
         }
     }
 

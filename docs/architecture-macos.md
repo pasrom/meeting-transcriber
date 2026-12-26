@@ -620,6 +620,7 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/TrackOutageLog.swift` | Reports each stretch in which a track could not be written once, at its start and its end |
 | `tools/audiotap/Sources/AppAudioCapture+TapError.swift` | Tap-creation error mapping (line-cap split from `AppAudioCapture`) |
 | `tools/audiotap/Sources/AppAudioCapture+Levels.swift` | The level, signal-age and noise-floor getters the channel-health poll reads (line-cap split from `AppAudioCapture`) |
+| `tools/audiotap/Sources/Error+LogText.swift` | What a public log line may say about an error: the text of the package's own, domain and code of any other |
 | `tools/audiotap/Sources/CExceptionCatcher/` | Obj-C module catching AVFoundation `NSException` from `installTapOnBus` |
 | `tools/audiotap/Sources/DebugTapFault.swift` | Fault-injection config for mic device-change E2E to verify NSException recovery |
 | `tools/audiotap/Sources/MicCaptureHandler+Timeline.swift` | Timeline tracking for `MicCaptureHandler` across device-change restarts |
@@ -693,6 +694,7 @@ belongs lower, or the part that needs it belongs higher.
 | `DiagnosticExporter.swift` | Reads log entries and writes shareable `.log` file (Settings → Diagnostics → Export Diagnostics) |
 | `PersistentDiagnosticLog.swift` | Persistent `log stream` subprocess with sliding-window restart policy for long-term log retention |
 | `DiagnosticsLogging.swift` | Seam for where a component writes the diagnostics lines a field report is triaged from, so a test can assert a line was written at its claimed call site |
+| `Error+LogText.swift` | `error.logText`, what a public log line may say about an error, and `LogSafeError`, the promise that lets a type show its own text there |
 | `String+LogRedaction.swift` | String extensions: `.pseudonymized` (SHA-256 4-hex prefix) and `.redactedName` for log privacy |
 | `FileManager+OwnerOnly.swift` | `FileManager` extension: owner-only file permission constant (`rw-------`) as single source of truth |
 | `UserDefaults+Bool.swift` | Reads a stored flag tolerantly (`defaults write`'s untyped "1"/"yes"/"true" strings count), unlike a plain `object(forKey:) as? Bool` cast (issue #814) |

@@ -402,7 +402,7 @@ package enum ProtocolGenerator {
     }
 }
 
-package enum ProtocolError: LocalizedError {
+package enum ProtocolError {
     #if !APPSTORE
         case cliNotFound(String)
         case cliFailed(Int, String)
@@ -434,5 +434,15 @@ package enum ProtocolError: LocalizedError {
 
         case .protocolTruncated: "Meeting notes were cut off before finishing (model hit its output/context limit). Raise the limit or shorten the transcript."
         }
+    }
+}
+
+extension ProtocolError: LogSafeError {
+    /// The messages come from the CLI or the server, never from the generated text, but
+    /// the CLI's name the paths it runs with. A server may echo the request, so its body
+    /// is private, on `openai_http_error`.
+    package var safeLogText: String {
+        if case let .httpError(status, _) = self { return "HTTP \(status)" }
+        return AppPaths.abbreviatingHome(in: localizedDescription)
     }
 }

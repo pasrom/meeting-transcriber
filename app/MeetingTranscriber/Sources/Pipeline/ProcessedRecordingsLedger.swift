@@ -53,7 +53,7 @@ package struct ProcessedRecordingsLedger {
         do {
             try save(Array(paths))
         } catch {
-            logger.error("Failed to write processed recordings: \(error.localizedDescription, privacy: .public)")
+            logger.error("Failed to write processed recordings: \(error.logText, privacy: .public)")
         }
     }
 
@@ -90,7 +90,7 @@ package struct ProcessedRecordingsLedger {
             try save(paths)
             logger.info("Migration: seeded \(paths.count) existing recordings as processed")
         } catch {
-            logger.error("Migration failed: \(error.localizedDescription, privacy: .public)")
+            logger.error("Migration failed: \(error.logText, privacy: .public)")
         }
     }
 

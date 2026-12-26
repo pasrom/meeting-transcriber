@@ -83,7 +83,7 @@ package final class LiveAudioResampler {
             feed.next(inStatus)
         }
         if let error {
-            logger.warning("Resample error: \(error.localizedDescription, privacy: .public)")
+            logger.warning("Resample error: \(error.logText, privacy: .public)")
             return nil
         }
         guard status != .error, outputBuffer.frameLength > 0 else { return nil }

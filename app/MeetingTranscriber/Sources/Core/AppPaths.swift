@@ -24,7 +24,7 @@ package enum AppPaths {
     /// leak the account name. Anchored on the path separator (`home + "/"`) so a
     /// longer sibling like `/Users/speakerphone` is never mangled; a bare home
     /// path collapses to `~`.
-    package nonisolated static func abbreviatingHome(in value: String, home: String) -> String {
+    package nonisolated static func abbreviatingHome(in value: String, home: String = NSHomeDirectory()) -> String {
         guard !home.isEmpty else { return value }
         let abbreviated = value.replacingOccurrences(of: home + "/", with: "~/")
         return abbreviated == home ? "~" : abbreviated
@@ -110,7 +110,7 @@ package enum AppPaths {
             } catch CocoaError.fileReadNoSuchFile {
                 // Source doesn't exist — skip
             } catch {
-                logger.error("Failed to migrate \(name): \(error.localizedDescription, privacy: .public)")
+                logger.error("Failed to migrate \(name): \(error.logText, privacy: .public)")
             }
         }
     }

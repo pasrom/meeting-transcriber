@@ -239,7 +239,10 @@ package actor LiveSpeakerMatcher: LiveSpeakerMatching {
         do {
             try await prepare()
         } catch {
-            logger.warning("model load failed, falling back to channel default: \(error.localizedDescription, privacy: .public)")
+            logger
+                .warning(
+                    "model load failed, falling back to channel default: \(error.logText, privacy: .public): \(error.localizedDescription, privacy: .private)",
+                )
             return .unknown
         }
         guard let models = loadedModels else { return .unknown }
@@ -257,7 +260,7 @@ package actor LiveSpeakerMatcher: LiveSpeakerMatching {
             }
             embedding = first
         } catch {
-            logger.warning("embedding extraction failed: \(error.localizedDescription, privacy: .public)")
+            logger.warning("embedding extraction failed: \(error.logText, privacy: .public)")
             return .unknown
         }
 
@@ -322,7 +325,7 @@ package actor LiveSpeakerMatcher: LiveSpeakerMatching {
 }
 
 /// Only logged: captions run on without speaker names.
-enum LiveSpeakerMatcherError: LocalizedError {
+enum LiveSpeakerMatcherError: LogSafeError {
     case modelLoadFailed
     case modelShapeUnavailable
 

@@ -627,7 +627,7 @@ final class LiveTranscriptionCoordinator {
                 self.captionsUseEngine = controller.usesTranscriptionEngine
                 // A CoreML load error can carry a model path under the home directory.
                 self.warmup = controller.prepareFailure
-                    .map { .failed(AppPaths.abbreviatingHome(in: $0, home: NSHomeDirectory())) } ?? .ready
+                    .map { .failed(AppPaths.abbreviatingHome(in: $0)) } ?? .ready
                 logger.notice(
                     "Live caption warm-up \(self.warmup.name, privacy: .public) after \(seconds, format: .fixed(precision: 1), privacy: .public) s",
                 )

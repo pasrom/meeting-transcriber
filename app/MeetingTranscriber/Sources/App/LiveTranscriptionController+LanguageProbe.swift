@@ -187,7 +187,7 @@ extension LiveTranscriptionController {
                 return EouManagers(mic: mic, app: app)
             } catch {
                 logger.warning(
-                    "EOU streaming model load failed, auto-detect captions re-transcribe until the controller is rebuilt: \(error.localizedDescription, privacy: .public)",
+                    "EOU streaming model load failed, auto-detect captions re-transcribe until the controller is rebuilt: \(error.logText, privacy: .public): \(error.localizedDescription, privacy: .private)",
                 )
                 return nil
             }

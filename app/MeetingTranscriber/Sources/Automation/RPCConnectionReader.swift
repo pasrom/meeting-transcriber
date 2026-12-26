@@ -294,7 +294,7 @@ import Core
         private func received(_ data: Data?, isComplete: Bool, error: NWError?) async {
             guard !finished else { return }
             if let error {
-                logger.warning("RPC connection error: \(error.localizedDescription, privacy: .public)")
+                logger.warning("RPC connection error: \(error.logText, privacy: .public)")
                 finish()
                 return
             }
@@ -423,7 +423,7 @@ import Core
             do {
                 if !piece.isEmpty { try sink.write(piece) }
             } catch {
-                logger.error("RPC upload write failed: \(error.localizedDescription, privacy: .public)")
+                logger.error("RPC upload write failed: \(error.logText, privacy: .public)")
                 discardUpload()
                 refuse(.internalServerError(), outstanding: remaining - piece.count, peerClosed: peerClosed, drainLimit: limits.uploadByteLimit)
                 return
@@ -446,7 +446,7 @@ import Core
             do {
                 file = try sink.finish()
             } catch {
-                logger.error("RPC upload not stored: \(error.localizedDescription, privacy: .public)")
+                logger.error("RPC upload not stored: \(error.logText, privacy: .public)")
                 send(.internalServerError())
                 return
             }

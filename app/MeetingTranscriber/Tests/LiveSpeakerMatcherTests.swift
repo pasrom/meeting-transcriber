@@ -194,10 +194,10 @@ final class LiveSpeakerMatcherTests: XCTestCase {
     }
 
     /// A failed load costs the captions only their speaker names, so its reason
-    /// goes to the log, through `localizedDescription` like any other error's.
+    /// goes to the log, which prints the text because the type promises it (`LogSafeError`).
     func testLoadErrorsSayWhatHappened() {
         let messages = [LiveSpeakerMatcherError.modelLoadFailed, .modelShapeUnavailable]
-            .map { ($0 as any Error).localizedDescription }
+            .map { ($0 as any Error).logText }
         XCTAssertEqual(messages, [
             "Speaker model for live captions could not be loaded",
             "Speaker model for live captions has an unexpected output format",

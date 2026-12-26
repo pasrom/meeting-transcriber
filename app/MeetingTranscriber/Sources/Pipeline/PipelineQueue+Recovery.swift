@@ -115,7 +115,7 @@ extension PipelineQueue {
             }
             loaded = decoded
         } catch {
-            logger.error("Failed to load pipeline snapshot: \(error.localizedDescription, privacy: .public)")
+            logger.error("Failed to load pipeline snapshot: \(error.logText, privacy: .public)")
             return
         }
 

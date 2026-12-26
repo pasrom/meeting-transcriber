@@ -173,7 +173,7 @@ package final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
             }
 
             logger.warning(
-                "Diarization failed with speakers min=\(speakers.min ?? 0) max=\(speakers.max ?? 0), retrying with auto-detect: \(error.localizedDescription, privacy: .public)",
+                "Diarization failed with speakers min=\(speakers.min ?? 0) max=\(speakers.max ?? 0), retrying with auto-detect: \(error.logText, privacy: .public)",
             )
 
             try await offlineProcessor.prepare(speakers: .auto)

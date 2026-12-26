@@ -162,7 +162,7 @@ actor LiveCaptionEchoCanceller: LiveCaptionPipeline {
             processor = try factory()
         } catch {
             passingThrough = true
-            logger.notice("Live caption echo cancellation unavailable: \(String(describing: error), privacy: .public)")
+            logger.notice("Live caption echo cancellation unavailable: \(error.logText, privacy: .public)")
             return
         }
         guard let processor else {
@@ -211,7 +211,7 @@ actor LiveCaptionEchoCanceller: LiveCaptionPipeline {
                 output = try Array(processor.process(mic: padded, reference: app.samples).prefix(count))
                 processedSamples += count
             } catch {
-                fail(String(describing: error))
+                fail(error.logText)
             }
             let hopBusy = clock() - began
             processingSeconds += hopBusy

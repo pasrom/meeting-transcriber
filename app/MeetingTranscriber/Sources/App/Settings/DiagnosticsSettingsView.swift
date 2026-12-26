@@ -103,12 +103,12 @@ struct DiagnosticsSettingsView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([outURL])
                     let exportedFile = outURL.lastPathComponent
                     logger.info(
-                        "diagnostics_exported entries=\(count, privacy: .public) file=\(exportedFile, privacy: .public)",
+                        "diagnostics_exported entries=\(count, privacy: .public) file=\(exportedFile, privacy: .private)",
                     )
 
                 case let .failure(error):
                     logger.error(
-                        "diagnostics_export_failed error=\(error.localizedDescription, privacy: .public)",
+                        "diagnostics_export_failed error=\(error.logText, privacy: .public)",
                     )
                 }
             }

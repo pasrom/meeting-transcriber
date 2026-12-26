@@ -72,7 +72,7 @@ final class StreamingMonoResampler {
             feed.next(inStatus)
         }
         if let error {
-            logger.warning("App resample error: \(error.localizedDescription, privacy: .public)")
+            logger.warning("App resample error: \(error.logText, privacy: .public)")
             return []
         }
         guard status != .error, outputBuffer.frameLength > 0,

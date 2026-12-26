@@ -426,15 +426,16 @@ final class StandaloneCaptionsController {
             startHealthMonitor(for: session, includeMic: includeMic)
             logger.notice("Standalone live captions started (mic: \(includeMic, privacy: .public))")
         } catch {
-            failStart("Live captions could not start: \(error.localizedDescription)", remedy: .retry)
+            let failed = "Live captions could not start"
+            failStart("\(failed): \(error.localizedDescription)", remedy: .retry, logged: "\(failed): \(error.logText)")
         }
     }
 
     /// A start that failed after preparing the captions: no capture will flush
     /// them, so the transcript goes and the model may unload.
-    private func failStart(_ message: String, remedy: Failure.Remedy) {
+    private func failStart(_ message: String, remedy: Failure.Remedy, logged: String? = nil) {
         coordinator.discardTranscriptFile()
-        fail(message, remedy: remedy)
+        fail(message, remedy: remedy, logged: logged)
         coordinator.applyIdleWork()
     }
 
@@ -499,8 +500,9 @@ final class StandaloneCaptionsController {
         if let failure, messages.contains(failure) { lastFailure = nil }
     }
 
-    func fail(_ message: String, remedy: Failure.Remedy) {
-        logger.error("Standalone live captions: \(message, privacy: .public)")
+    /// `logged` stands in for a message that quotes an error's own text.
+    func fail(_ message: String, remedy: Failure.Remedy, logged: String? = nil) {
+        logger.error("Standalone live captions: \(logged ?? message, privacy: .public)")
         lastFailure = Failure(message: message, remedy: remedy)
         isEnabled = false
         coordinator.standaloneRequested = false

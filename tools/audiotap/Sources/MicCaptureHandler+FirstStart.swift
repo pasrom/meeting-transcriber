@@ -57,7 +57,7 @@ extension MicCaptureHandler {
         } catch {
             guard Self.isPinThatDidNotOpen(error, on: engine.session) else { throw error }
             logger.warning(
-                "Mic: the selected device did not open (\(error.localizedDescription, privacy: .public)), falling back to system default",
+                "Mic: the selected device did not open (\(error.logText, privacy: .public)), falling back to system default",
             )
             engine.session.teardown()
             try ensureAttemptIsCurrent(generation)

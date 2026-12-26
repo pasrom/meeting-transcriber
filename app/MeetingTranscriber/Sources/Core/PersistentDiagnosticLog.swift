@@ -199,7 +199,7 @@ package enum PersistentDiagnosticLog {
                     read: { await stdout.chunks.reduce(into: Data()) { $0.append($1) } },
                 )
             } catch {
-                logger.error("reap_orphans_ps_failed error=\(error.localizedDescription, privacy: .public)")
+                logger.error("reap_orphans_ps_failed error=\(error.logText, privacy: .public)")
                 return []
             }
             // A table stopped at the limit, or cut by a pipe held open after the
@@ -461,7 +461,7 @@ package enum PersistentDiagnosticLog {
                             try self.launchProcess()
                         } catch {
                             logger.error(
-                                "persistent_log_streamer_relaunch_failed error=\(error.localizedDescription, privacy: .public)",
+                                "persistent_log_streamer_relaunch_failed error=\(error.logText, privacy: .public)",
                             )
                             self._isRunning = false
                         }

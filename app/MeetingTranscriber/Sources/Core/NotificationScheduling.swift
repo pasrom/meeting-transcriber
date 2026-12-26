@@ -43,8 +43,7 @@ package final class SystemNotificationScheduler: NotificationScheduling, Sendabl
     /// overload discards it, so a rejected post looked exactly like a
     /// successful one from inside the app — and the consent prompt is the one
     /// notification where that difference decides whether a meeting is
-    /// recorded. `.public` on the message: `localizedDescription`, never
-    /// `String(describing:)`, which can carry a home-directory path.
+    /// recorded.
     package func add(_ request: UNNotificationRequest) {
         // The identifier is lifted out because `UNNotificationRequest` is not
         // Sendable and the completion is a `@Sendable` closure.
@@ -54,7 +53,7 @@ package final class SystemNotificationScheduler: NotificationScheduling, Sendabl
             self.logger.error(
                 """
                 notification_post_failed id=\(id, privacy: .public) \
-                error=\(error.localizedDescription, privacy: .public)
+                error=\(error.logText, privacy: .public)
                 """,
             )
         }
@@ -90,7 +89,7 @@ package final class SystemNotificationScheduler: NotificationScheduling, Sendabl
     package func requestAuthorization() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
             if let error {
-                self.logger.error("Notification permission error: \(error.localizedDescription, privacy: .public)")
+                self.logger.error("Notification permission error: \(error.logText, privacy: .public)")
             }
             if !granted {
                 self.logger.warning("Notification permission denied")

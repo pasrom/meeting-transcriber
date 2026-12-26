@@ -14,6 +14,7 @@
 //
 // They are not meant to compose. When a consumer lands it has to say which one
 // runs, not let microphone audio pass through both.
+import Core
 import Foundation
 
 /// Errors surfaced by an `EchoCancelling` implementation.
@@ -35,7 +36,7 @@ package enum EchoCancellationError: Error {
 /// What the pipeline's `echo_cancel failed` log line shows. The library's own
 /// messages stay out: nothing promises they carry no path, and the line is
 /// logged public. Track shapes, return codes and frame positions are safe.
-extension EchoCancellationError: LocalizedError {
+extension EchoCancellationError: LogSafeError {
     package var errorDescription: String? {
         switch self {
         case .modelLoadFailed:

@@ -70,6 +70,7 @@ enum LargeModelComputeUnits {
         if units == .cpuAndGPU {
             // Once per load. The bundle's name is WhisperKit's, never the user's.
             logger.info(
+                // swiftlint:disable:next public_file_or_error_text
                 "\(bundle.lastPathComponent, privacy: .public) (\(bytes / 1_000_000) MB) runs on the GPU: macOS \(host.macOSMajor) on \(host.chip, privacy: .public) would run it on the CPU",
             )
         }

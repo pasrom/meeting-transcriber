@@ -77,7 +77,7 @@ final class LiveTranscriptFile {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: ownerOnly)
         } catch {
-            logger.error("live transcript folder not created: \(error.localizedDescription, privacy: .public)")
+            logger.error("live transcript folder not created: \(error.logText, privacy: .public)")
             return false
         }
         restrictToOwner(directory, ownerOnly)
@@ -94,7 +94,7 @@ final class LiveTranscriptFile {
         do {
             try FileManager.default.setAttributes(ownerOnly, ofItemAtPath: directory.path)
         } catch {
-            logger.notice("live transcript folder kept its mode: \(error.localizedDescription, privacy: .public)")
+            logger.notice("live transcript folder kept its mode: \(error.logText, privacy: .public)")
         }
     }
 
@@ -165,7 +165,7 @@ final class LiveTranscriptFile {
             }
         } catch {
             isOpen = false
-            logger.error("live transcript write failed, file off for this recording: \(error.localizedDescription, privacy: .public)")
+            logger.error("live transcript write failed, file off for this recording: \(error.logText, privacy: .public)")
         }
     }
 }

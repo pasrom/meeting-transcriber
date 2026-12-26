@@ -318,7 +318,7 @@ final class MicEngineSession: MicEngineSessionProviding {
         do {
             try engine.inputNode.safeInstallTap(onBus: 0, bufferSize: 4096, format: format, block: block)
         } catch {
-            logger.error("Mic: installTap failed (\(error.localizedDescription, privacy: .public)) — restart will retry")
+            logger.error("Mic: installTap failed (\(error.logText, privacy: .public)) — restart will retry")
             throw error
         }
         // inputNode accessed and a tap attached: teardown must remove it even if
