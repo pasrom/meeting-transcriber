@@ -293,7 +293,7 @@
             let settings = try XCTUnwrap(settings)
             func hasSection(_ model: HooksSettingsModel?) throws -> Bool {
                 let view = SettingsView(
-                    settings: settings, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
+                    settings: settings, navigator: SettingsNavigator(), whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
                     cohereEngine: CohereEngine(), recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
                 ).hooks(model)
                 return try !view.detailView(for: .integrations).inspect()

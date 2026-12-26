@@ -31,11 +31,6 @@ struct SpeakersSettingsView: View {
     /// the SwiftUI race where the first present snapshots a still-nil matcher
     /// and shows an empty window (worked only on the second tap).
     @State private var knownVoicesSheet: KnownVoicesSheetItem?
-    // Read only through `$experimentalTuningExpanded` below. Built with Xcode 27,
-    // `swiftlint analyze` no longer sees a reference made through the projected
-    // value and reports the property as unused.
-    // swiftlint:disable:next unused_declaration
-    @State private var experimentalTuningExpanded = false
 
     var body: some View {
         Form {
@@ -91,7 +86,7 @@ struct SpeakersSettingsView: View {
                 caption(Self.purpose(of: settings.diarizerMode))
                 if settings.diarizerMode == .offline {
                     speakerRangeMenus
-                    experimentalTuningDisclosure
+                    SettingsFoldRows(fold: .diarizationTuning, settings: settings) { tuningRows }
                 }
             }
         }
@@ -179,49 +174,22 @@ struct SpeakersSettingsView: View {
 
     // MARK: - Experimental Tuning
 
-    private var experimentalTuningDisclosure: some View {
-        DisclosureGroup(isExpanded: $experimentalTuningExpanded) {
-            tuningDisclosureBody
-        } label: {
-            tuningDisclosureLabel
+    @ViewBuilder private var tuningRows: some View {
+        tuningWarningBanner
+        TuningSliderRow(knob: .clusterThreshold, value: $settings.clusterThreshold)
+        TuningSliderRow(knob: .warmStartFa, value: $settings.warmStartFa)
+        TuningSliderRow(knob: .warmStartFb, value: $settings.warmStartFb)
+        TuningSliderRow(knob: .minSegmentDuration, value: $settings.minSegmentDurationSeconds)
+        HelpfulToggle(
+            .excludeOverlap,
+            help: "When enabled, frames with multiple active speakers are masked out during embedding extraction.",
+            isOn: $settings.excludeOverlap,
+        )
+        Button("Reset to defaults") {
+            settings.resetDiarizerTuning()
         }
-    }
-
-    private var tuningDisclosureLabel: some View {
-        HStack(spacing: 4) {
-            // Not on the group: its controls would report it.
-            Text("Experimental: Diarization Tuning")
-                .accessibilityIdentifier(A11yID.experimentalTuningDisclosure)
-            if !settings.diarizerTuningIsAllDefaults {
-                Circle()
-                    .fill(Color.orange)
-                    .frame(width: 6, height: 6)
-                    .accessibilityLabel("Non-default tuning active")
-            }
-        }
-    }
-
-    private var tuningDisclosureBody: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            tuningWarningBanner
-            TuningSliderRow(knob: .clusterThreshold, value: $settings.clusterThreshold)
-            TuningSliderRow(knob: .warmStartFa, value: $settings.warmStartFa)
-            TuningSliderRow(knob: .warmStartFb, value: $settings.warmStartFb)
-            TuningSliderRow(knob: .minSegmentDuration, value: $settings.minSegmentDurationSeconds)
-            HStack {
-                SettingToggle(.excludeOverlap, isOn: $settings.excludeOverlap)
-                HelpBadge(
-                    text: "When enabled, frames with multiple active speakers are masked out during embedding extraction.",
-                )
-                Spacer()
-            }
-            Button("Reset to defaults") {
-                settings.resetDiarizerTuning()
-            }
-            .disabled(settings.diarizerTuningIsAllDefaults)
-            .accessibilityIdentifier(A11yID.diarizerTuningResetButton)
-        }
-        .padding(.top, 4)
+        .disabled(settings.diarizerTuningIsAllDefaults)
+        .accessibilityIdentifier(A11yID.diarizerTuningResetButton)
     }
 
     private var tuningWarningBanner: some View {

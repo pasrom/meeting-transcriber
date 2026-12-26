@@ -93,6 +93,7 @@ final class MeetingsSettingsBrowserWarningTests: XCTestCase {
     func test_settingsView_forwardsAuthorizationToTheMeetingsTab() throws {
         let view = try SettingsView(
             settings: makeSettings(browserMeetings: true),
+            navigator: SettingsNavigator(),
             whisperKitEngine: WhisperKitEngine(),
             parakeetEngine: ParakeetEngine(),
             cohereEngine: CohereEngine(),

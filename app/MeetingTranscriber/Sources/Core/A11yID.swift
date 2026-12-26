@@ -174,7 +174,6 @@ package enum A11yID {
     package static let openAIConnectionPicker = "openAIConnectionPicker"
     package static let openAIConnectionRenameButton = "openAIConnectionRenameButton"
     package static let openAIRefreshModelsButton = "openAIRefreshModelsButton"
-    package static let openAIAdvancedToggle = "openAIAdvancedToggle"
     package static let openAIConnectionAddButton = "openAIConnectionAddButton"
     package static let openAIConnectionDeleteButton = "openAIConnectionDeleteButton"
     package static let claudeAPIKeyField = "claudeAPIKeyField"
@@ -274,7 +273,6 @@ package enum A11yID {
     package static let silentChannelIndicatorToggle = "silentChannelIndicatorToggle"
     package static let silenceWarningDelaySlider = "silenceWarningDelaySlider"
     package static let silentTrackWatchdogToggle = "silentTrackWatchdogToggle"
-    package static let experimentalTuningDisclosure = "experimentalTuningDisclosure"
     package static let clusterThresholdSlider = "clusterThresholdSlider"
     package static let warmStartFaSlider = "warmStartFaSlider"
     package static let warmStartFbSlider = "warmStartFbSlider"
@@ -326,6 +324,12 @@ package enum A11yID {
     /// tabs through these first, since the window opens on the pane it was left on.
     package static func settingsTab(_ tab: SettingsTab) -> String {
         "settings-tab-\(tab.rawValue)"
+    }
+
+    /// The row that opens a group of rare settings (`settings-fold-<rawValue>`).
+    /// Their controls are absent from the accessibility tree while it is closed.
+    package static func settingsFold(_ fold: SettingsFold) -> String {
+        "settings-fold-\(fold.rawValue)"
     }
 
     /// A tab row the `/ui/press` allowlist admits. A named constant rather

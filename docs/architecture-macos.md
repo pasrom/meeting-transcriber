@@ -196,7 +196,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/ModelStorageSection.swift` | Transcription settings' Model Storage section: unloading idle models, and moving WhisperKit model variants an earlier build left in `Documents` to the Trash |
 | `Settings/VoiceActivityDetectionSection.swift` | VAD toggle and threshold, in Transcription |
 | `Settings/LegacyWhisperModelsState.swift` | Lists the leftover WhisperKit variants in `Documents` and moves the ones the user picked to the Trash (backs the rows of `ModelStorageSection`) |
-| `Settings/SpeakersSettingsView.swift` | Diarization with Experimental: Diarization Tuning · Speaker Naming (open the naming window automatically, how long unnamed meetings wait) · Speaker Identity (your name) · Known Voices |
+| `Settings/SpeakersSettingsView.swift` | Diarization with the group Diarization Tuning (Experimental) · Speaker Naming (open the naming window automatically, how long unnamed meetings wait) · Speaker Identity (your name) · Known Voices |
 | `Settings/RecordingsSettingsView.swift` | Recording storage (FLAC toggle, Keep combined recording, Export Combined Recording) · recording retention · older recordings (Compress Existing Recordings) |
 | `Settings/MeetingNotesSettingsView.swift` | AI Provider (provider, Claude CLI binary and key, connection picker, model) · Connection Settings · Meeting Notes (notes language, output toggles) · Meeting Notes Templates section |
 | `Settings/IntegrationsSettingsView.swift` | Notion Database Export · Hooks (`HooksSettingsSection`, `#if !APPSTORE`) · Automation (Local Automation API, `#if !APPSTORE`) |
@@ -209,7 +209,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/RecordingStorageLimitRows.swift` | The storage-limit toggle, stepper and status line (usage, what cannot be deleted yet, pending deletion) under recording retention |
 | `Settings/CompressExistingRecordingsRows.swift` | "Compress Existing Recordings" under recording storage: the button, its confirmation, progress with Cancel and the last run's summary, over the compactor's explicit run (`CompressExistingRecordingsState`, one per `PipelineController`) |
 | `Settings/RecordingsSettingsView+ExportCombinedRecording.swift` | "Export Combined Recording" under recording storage: the button, status and Cancel over `CombinedRecordingExport` (one per `PipelineController`), and the system open and save panels behind `CombinedRecordingExportPanels` |
-| `Settings/OpenAIConnectionSection.swift` | Connection Settings section: selected connection's endpoint and API key, collapsed Advanced group (key placement, sampling overrides) and its `OpenAIAdvancedDisclosure` state |
+| `Settings/OpenAIConnectionSection.swift` | Connection Settings section: selected connection's endpoint and API key, and the group Authentication and Sampling (key placement, sampling overrides) |
 | `Settings/OpenAIConnectionControls.swift` | Saved OpenAI-compatible connection picker with Add/Delete/Rename buttons |
 | `Settings/OpenAIConnectionPrompts.swift` | State of the Add and Rename (name prompt) and Delete confirmation dialogs |
 | `Settings/PermissionsSection.swift` | Permissions rows in General (Screen Recording, Microphone, Accessibility) over `PermissionsStatus` |
@@ -217,6 +217,9 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/DiagnosticExportStatus.swift` | What Settings → Diagnostics reports after Export Diagnostics, including the "found nothing recent" case |
 | `Settings/AboutSettingsView.swift` | Version · bundle identifier · build date · project link · Updates |
 | `Settings/SettingToggle.swift` | `SettingToggle`, `SettingPicker`, `SettingButton` and `Text(.x)`: Settings controls that take name and identifier from the catalog |
+| `Settings/SettingsFoldRows.swift` | The one group of rare settings (`SettingsFold`): the row that opens it and says what was changed in it, and its rows while it is open |
+| `Settings/SettingsNavigator.swift` | Which groups are open, for the session; held by the app and put into the environment by `SettingsView` |
+| `Settings/PaneScrolling.swift` | Scrolls a pane to a row through AppKit, since `ScrollViewReader` leaves a grouped form where it is |
 | `Settings/SettingsSectionHeader.swift` | A Settings section's title with its optional "?" badge, and the `Section(.x)` initializer every pane uses |
 | `Settings/HelpBadge.swift` / `Settings/SettingsHelp.swift` | Reusable "?" help-popover badge + its shared copy, used across Settings sections |
 | `Settings/View+RowDisabled.swift` | `rowDisabled(_:)`: disables a settings row and dims it with its label |
@@ -918,7 +921,7 @@ Three modes selected via `AppSettings.diarizerMode`:
 
 Flow: `FluidDiarizer.run(audioPath, speakers)` → selected diarizer → `DiarizationResult` with segments, speaking times, and speaker embeddings.
 
-**Experimental tuning:** Five `OfflineDiarizerConfig` parameters are exposed in `AppSettings` and editable in Settings → Speakers → Experimental: Diarization Tuning: `clusterThreshold` (0.6), `warmStartFa` (0.1), `warmStartFb` (0.8), `minSegmentDurationSeconds` (0, FluidAudio's is 1.0), `excludeOverlap` (true). All others default to FluidAudio community values; see `docs/architecture/diarization.md`.
+**Experimental tuning:** Five `OfflineDiarizerConfig` parameters are exposed in `AppSettings` and editable in Settings → Speakers → Diarization Tuning (Experimental): `clusterThreshold` (0.6), `warmStartFa` (0.1), `warmStartFb` (0.8), `minSegmentDurationSeconds` (0, FluidAudio's is 1.0), `excludeOverlap` (true). All others default to FluidAudio community values; see `docs/architecture/diarization.md`.
 
 ### Speaker Matching
 
@@ -1152,9 +1155,9 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 | **Meetings** | Apps to Watch · Browser Meetings · Never Record These Apps · Detection | `settings` | `addAppRefusals` |
 | **Audio** | Microphone (device, start muted, microphone mute shortcut, boost) · Echo · Silent Tracks | `settings` | `audioDevices` |
 | **Transcription** | Engine + per-engine options + status · Vocabulary · VAD · Model Storage (idle-model retention, leftover WhisperKit models in `Documents`) | `settings`, three engines | — |
-| **Speakers** | Diarization with Experimental: Diarization Tuning · Speaker Naming · Speaker Identity · Known Voices | `settings`, `enrollmentDiarizerFactory` | `knownVoicesSheet` |
+| **Speakers** | Diarization with the group Diarization Tuning (Experimental) · Speaker Naming · Speaker Identity · Known Voices | `settings`, `enrollmentDiarizerFactory` | `knownVoicesSheet` |
 | **Recordings** | Recording Storage (FLAC toggle, Keep combined recording, Export Combined Recording) · Recording Retention · Older Recordings (Compress Existing Recordings) | `settings` | combined-recording export and compaction state are handed in |
-| **Meeting Notes** | AI Provider · Connection Settings (endpoint, key, Advanced) · Meeting Notes (language, output toggles) · Meeting Notes Templates | `settings`, `templateStore` | `claudeBinaries` (#if !APPSTORE), connection-test state, `availableModels`; the templates section keeps its state in `ProtocolTemplatesModel` |
+| **Meeting Notes** | AI Provider · Connection Settings (endpoint, key, Authentication and Sampling) · Meeting Notes (language, output toggles) · Meeting Notes Templates | `settings`, `templateStore` | `claudeBinaries` (#if !APPSTORE), connection-test state, `availableModels`; the templates section keeps its state in `ProtocolTemplatesModel` |
 | **Integrations** | Notion Database Export · Hooks and Automation (both `#if !APPSTORE`) | `settings`, `hooksModel?` (#if !APPSTORE) | connection state in `NotionExportSettingsModel`, a picked program in `HooksSettingsModel` |
 | **Diagnostics** | Logging · Recognition Stats · Processing Stats · Tools (ffmpeg) | `settings`, `recognitionStatsLog`, `stageTimingLog` | export status |
 | **About** | Build identity · Updates | `settings`, `updateChecker?` | — |
@@ -1166,7 +1169,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 - `vadEnabled` hides the VAD threshold slider
 - `transcriptionEngine` switches between the WhisperKit / Parakeet / Cohere option panels
 - `unloadModelsWhenIdle` (default on) skips the launch ASR load (a missing model is still downloaded at launch) and releases in-memory ASR and batch VAD models at a safe pipeline drain; the toggle sits in Model Storage. Turning it off restores launch preload and retains models across drains and engine switches. With the setting on, unloaded status reads "Loads when needed" while `/state` continues to report `"unloaded"`.
-- `protocolProvider` switches the AI Provider section between Claude CLI / OpenAI-compatible / None; OpenAI-compatible shows the saved-connection controls (`OpenAIConnectionControls`, see `docs/architecture/pipeline.md`) and the model row there, and adds a Connection Settings section with the selected connection's endpoint, key and a collapsed Advanced group (key placement, sampling overrides; an invalid header name keeps it open, and editing a row inside it or clicking Advanced while the name is invalid latches it open, so fixing the name never closes it under the cursor). The explanations for these sections are `HelpBadge` popovers on the section headers (`SettingsHelp`), not footers, except the note that a Claude CLI API key is billed separately from the subscription, which stays in view under the key. None also hides the prompt row
+- `protocolProvider` switches the AI Provider section between Claude CLI / OpenAI-compatible / None; OpenAI-compatible shows the saved-connection controls (`OpenAIConnectionControls`, see `docs/architecture/pipeline.md`) and the model row there, and adds a Connection Settings section with the selected connection's endpoint, key and the group Authentication and Sampling (key placement, sampling overrides), which an invalid header name keeps open. The explanations for these sections are `HelpBadge` popovers on the section headers (`SettingsHelp`), not footers, except the note that a Claude CLI API key is billed separately from the subscription, which stays in view under the key. None also hides the prompt row
 - `#if APPSTORE` removes the Claude CLI provider option entirely
 - `updateChecker == nil` hides the entire Updates section in About
 

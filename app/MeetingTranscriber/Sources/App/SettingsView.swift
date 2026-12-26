@@ -6,6 +6,8 @@ import UserNotifications
 
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    /// Not defaulted: a fresh one with every update would close the groups again.
+    let navigator: SettingsNavigator
     var whisperKitEngine: WhisperKitEngine
     var parakeetEngine: ParakeetEngine
     /// Not defaulted: a fresh engine here would show "Loads when needed" for
@@ -60,6 +62,7 @@ struct SettingsView: View {
 
     var body: some View {
         splitView
+            .environment(navigator)
     }
 
     private var splitView: some View {

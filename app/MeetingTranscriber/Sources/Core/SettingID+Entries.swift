@@ -390,7 +390,6 @@ package extension SettingID {
             .init(
                 A11yID.openAIAPIKeyPlacementPicker, "Authentication", .connectionSettings,
                 needs: [.provider(.openAICompatible)],
-                parts: [A11yID.openAIAdvancedToggle],
                 fold: .connectionOptions,
             )
 
