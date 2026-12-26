@@ -7,7 +7,7 @@ Contributions are welcome, written by hand or with an AI assistant. This page is
 - macOS 14.2+ to run the app (the audio tap needs it)
 - Xcode 26+ to build it. Every package manifest declares `swift-tools-version: 6.2`, which arrived with Swift 6.2 in Xcode 26; an older Xcode fails on the manifest before it compiles anything.
 - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code), only if you want meeting notes from it; an OpenAI-compatible API works too, and everything up to the transcript needs neither
-- SwiftLint and SwiftFormat for `./scripts/lint.sh` (`brew install swiftlint swiftformat`). SwiftFormat has to be 0.62.0 or newer; the format config disables rules older versions do not recognise and will reject outright. CI pins exact versions, listed in `scripts/tool-versions.sh`, and `lint.sh` warns when your local ones differ.
+- SwiftLint and SwiftFormat for `./scripts/lint.sh` (`brew install swiftlint swiftformat`). SwiftFormat has to be 0.64.0 or newer; the format config disables rules older versions do not recognise and will reject outright. CI pins exact versions, listed in `scripts/tool-versions.sh`, and `lint.sh` warns when your local ones differ.
 
 ## Setup
 
