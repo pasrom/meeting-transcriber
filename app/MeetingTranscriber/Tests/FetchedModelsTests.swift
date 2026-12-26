@@ -21,11 +21,17 @@ final class FetchedModelsTests: XCTestCase {
             guard let url = request.url,
                   let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data(#"{"data":[{"id":"model-a"},{"id":"model-b"}]}"#.utf8))
+            client?.urlProtocol(self, didLoad: Self.list(url))
             client?.urlProtocolDidFinishLoading(self)
         }
 
         override func stopLoading() {}
+
+        /// The models are the first part of the path, separated by commas.
+        private static func list(_ url: URL) -> Data {
+            let models = url.pathComponents[1].split(separator: ",").map { #"{"id":"\#($0)"}"# }
+            return Data(#"{"data":[\#(models.joined(separator: ","))]}"#.utf8)
+        }
     }
 
     override func setUp() async throws {
@@ -47,10 +53,21 @@ final class FetchedModelsTests: XCTestCase {
         ]
         for (saved, model) in expected {
             let settings = try makeIsolatedSettings()
-            settings.openAIEndpoint = "http://\(ModelServer.host)/v1"
+            settings.openAIEndpoint = "http://\(ModelServer.host)/model-a,model-b/v1"
             settings.openAIModel = saved
             await MeetingNotesSettingsView(settings: settings).fetchModels()
             XCTAssertEqual(settings.openAIModel, model, "saved: \"\(saved)\"")
+        }
+    }
+
+    /// Ollama lists every model with its tag and takes a name without one for
+    /// ":latest", so the default is there although the list does not have it.
+    func testANameWithoutATagIsListedAsLatest() async throws {
+        for (tag, model) in [("latest", AppSettings.defaultOpenAIModel), ("70b", "\(AppSettings.defaultOpenAIModel):70b")] {
+            let settings = try makeIsolatedSettings()
+            settings.openAIEndpoint = "http://\(ModelServer.host)/model-a,\(AppSettings.defaultOpenAIModel):\(tag)/v1"
+            await MeetingNotesSettingsView(settings: settings).fetchModels()
+            XCTAssertEqual(settings.openAIModel, model, tag)
         }
     }
 }

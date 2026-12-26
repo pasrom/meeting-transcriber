@@ -266,7 +266,7 @@ struct MeetingNotesSettingsView: View {
                 // Opening the pane is enough to get here, and a list can leave
                 // out a model that works, so one that was chosen stays.
                 let saved = settings.openAIModel.trimmingCharacters(in: .whitespaces)
-                if !models.contains(saved), saved.isEmpty || saved == AppSettings.defaultOpenAIModel {
+                if !Self.lists(models, saved), saved.isEmpty || saved == AppSettings.defaultOpenAIModel {
                     settings.openAIModel = first
                 }
                 connectionTestResult = .success("Connected (\(models.count) models)")
@@ -290,6 +290,11 @@ private extension MeetingNotesSettingsView {
         if settings.protocolProvider != .none {
             ProtocolTemplatesSettingsView(model: templates.model)
         }
+    }
+
+    /// Ollama lists a model with its tag and takes a name without one for ":latest".
+    static func lists(_ models: [String], _ name: String) -> Bool {
+        models.contains(name) || models.contains(name + ":latest")
     }
 
     var languagePickerOptions: [String] {
