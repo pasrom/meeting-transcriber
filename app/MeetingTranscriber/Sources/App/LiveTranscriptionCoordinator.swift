@@ -331,8 +331,8 @@ final class LiveTranscriptionCoordinator {
     }
 
     /// Returns `controller`'s sinks before its reset, which runs once the flush in
-    /// flight ended. Until then the feeds accept nothing, so the recording's first
-    /// captions are lost, but none of its audio.
+    /// flight ended, unless the recording is over by then. Until then the feeds accept
+    /// nothing, so the recording's first captions are lost, but none of its audio.
     private func deferReset(of controller: LiveTranscriptionController) -> LiveCaptionSinks {
         // A call split from a captioned recording ends that one's pause here.
         endRecordingPause()
@@ -340,8 +340,16 @@ final class LiveTranscriptionCoordinator {
         deferredRecording = generation
         logger.notice("Recording starts while live captions finish decoding; its captions follow")
         deferredResets.enqueue { [weak self] in
+            // Waited for here, not in the reset: that opens the transcript file, and the
+            // recording can end during the wait.
+            await controller.pendingFlush?.value
+            let isCurrent = { self?.deferredRecording == generation && self?.controller === controller }
+            guard isCurrent() else { return }
             await controller.prepareForNextRecording()
-            guard let self, self.deferredRecording == generation, self.controller === controller else { return }
+            guard let self, isCurrent() else {
+                controller.discardTranscriptFile()
+                return
+            }
             self.deferredRecording = nil
             self.isRecordingActive = true
             self.applyPause()
@@ -498,7 +506,7 @@ final class LiveTranscriptionCoordinator {
     /// current engine), re-arm the observer, and let the idle work rebuild it: after a recording's stop, or once
     /// the queued deferred resets drained. Either way the change takes effect on the next recording. An
     /// `attachSinks` in flight binds it because a manual start builds its recorder before the state says so;
-    /// a queued reset binds it because it would open the recording's transcript on a dropped controller.
+    /// a queued reset binds it because the recording waiting for it would lose its captions.
     private func handleSettingsChange() {
         guard !deferIfControllerIsBound() else {
             needsRewarmWhenIdle = true
@@ -511,7 +519,7 @@ final class LiveTranscriptionCoordinator {
     }
 
     /// Whether the controller may not be dropped now: a recording, an `attachSinks` in flight or a queued
-    /// deferred reset binds it, and a reset run on a dropped controller opens a transcript nothing discards.
+    /// deferred reset binds it, and a reset whose controller is gone leaves its recording without captions.
     /// A recording's stop runs the idle work again; for queued resets this schedules it for once they drained.
     private func deferIfControllerIsBound() -> Bool {
         if isRecording() || attachInFlight { return true }

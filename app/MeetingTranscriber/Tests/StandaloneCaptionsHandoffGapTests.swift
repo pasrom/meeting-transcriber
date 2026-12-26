@@ -123,8 +123,8 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
         XCTAssertFalse(samples.contains(0.1), "the standalone backlog stays out of the recording's captions")
     }
 
-    /// Stopped before the backlog was decoded: its flush runs after the reset, so
-    /// nothing is left bound to a recording that ended, and the capture comes back.
+    /// Stopped before the backlog was decoded: its reset no longer runs, so nothing
+    /// is bound to a recording that ended, and the capture comes back.
     func testARecordingStoppedBeforeTheBacklogIsDecodedHandsTheCaptureBack() async throws {
         let settings = fixture.makeSettings()
         let coordinator = await makeCoordinator(settings: settings)
@@ -132,26 +132,54 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
         let recorder = DualSourceRecorder()
         await attachWithoutWaiting(recorder, coordinator: coordinator, backlog: standalone)
         let sessionsBefore = fixture.stage.sessions.count
+        let pipelinesBefore = pipelines.app.count
 
         let stop = Task { await coordinator.flush() }
         await standalone.release()
         await stop.value
         await controller.settled()
 
-        let recording = try XCTUnwrap(pipelines.app.dropLast().last)
-        let recordingFlushes = await recording.flushCount
-        XCTAssertEqual(recordingFlushes, 1, "the recording's stop flushes the captions its reset bound")
+        XCTAssertEqual(pipelines.app.count, pipelinesBefore + 1, "only the capture that comes back builds one")
+        let standaloneFlushes = await standalone.flushCount
+        XCTAssertEqual(standaloneFlushes, 1, "the standalone tail is still flushed, once")
         XCTAssertFalse(coordinator.recordingHasCaptions)
         XCTAssertFalse(coordinator.captionsPaused)
         XCTAssertEqual(fixture.stage.sessions.count, sessionsBefore + 1)
         XCTAssertTrue(controller.isCapturing, "back once the recording's captions ended")
 
-        // The reset that ran after the stop left no recording behind: hiding the bar
-        // now is no recording's pause.
+        // The stop left no recording behind: hiding the bar now is no recording's pause.
         settings.liveCaptionsOverlayEnabled = false
         await controller.settled()
         await waitFor(!controller.isCapturing)
         XCTAssertFalse(coordinator.captionsPaused, "no recording is paused once it ended")
+    }
+
+    /// A recording that ended before its deferred reset got to run has no captions to
+    /// write, so the reset opens no transcript for it.
+    func testARecordingStoppedBeforeTheBacklogIsDecodedLeavesNoTranscript() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("handoff-gap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let coordinator = await makeCoordinator(transcriptFile: directory)
+        let (controller, standalone) = try await startBackloggedCaptions(coordinator: coordinator)
+        await attachWithoutWaiting(DualSourceRecorder(), coordinator: coordinator, backlog: standalone)
+        // Off, so no capture that comes back opens a file of its own.
+        controller.setEnabled(false)
+        let filesBefore = try Self.transcripts(in: directory)
+        XCTAssertTrue(coordinator.recordingCaptionsRunning)
+
+        let stop = Task { await coordinator.flush() }
+        await waitFor(!coordinator.recordingCaptionsRunning)
+        await standalone.release()
+        await stop.value
+        await coordinator.waitForCaptionBacklog()
+        await controller.settled()
+
+        XCTAssertEqual(try Self.transcripts(in: directory), filesBefore, "no file for the recording that is over")
+        XCTAssertFalse(coordinator.hasOpenTranscriptFile)
+        let open = try XCTUnwrap(filesBefore.last)
+        await waitFor({ Self.isEnded(open) }, timeout: .seconds(5))
+        XCTAssertTrue(Self.isEnded(open), "the standalone transcript still gets its end")
     }
 
     /// A failed start during the gap, with captions turned off meanwhile: once the
@@ -179,9 +207,8 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
     }
 
     /// Idle work that runs while the failed recording's deferred reset still waits
-    /// for the backlog must not drop the controller under it: the reset would then
-    /// open the recording's transcript on a dropped controller, after which the
-    /// discard queued behind it no longer finds it, and the file stays.
+    /// for the backlog must not drop the controller under it: a reset without its
+    /// controller does nothing, and a recording that did start would lose its captions.
     func testIdleWorkDuringTheGapWaitsForTheDeferredResetBeforeDroppingTheModel() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("handoff-gap-\(UUID().uuidString)")
@@ -288,8 +315,8 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
     }
 
     /// A settings change in that window waits for the deferred reset like one during a
-    /// recording: rebuilding the controller under it would leave the failed
-    /// recording's transcript behind, as dropping it from the idle work did.
+    /// recording: rebuilding the controller under it would cost a recording that
+    /// did start its captions, as dropping it from the idle work would.
     func testASettingsChangeDuringTheGapWaitsForTheDeferredResetBeforeRebuilding() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("handoff-gap-\(UUID().uuidString)")
@@ -421,8 +448,9 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
 
         let pipelinesBeforeRelease = pipelines.app.count
         await standalone.release()
-        await waitFor({ self.pipelines.app.count >= pipelinesBeforeRelease + 2 }, timeout: .seconds(5))
-        XCTAssertEqual(pipelines.app.count, pipelinesBeforeRelease + 2, "recordings 1 and 2 each build an app pipeline")
+        await waitFor({ self.pipelines.app.count > pipelinesBeforeRelease }, timeout: .seconds(5))
+        await coordinator.waitForCaptionBacklog()
+        XCTAssertEqual(pipelines.app.count, pipelinesBeforeRelease + 1, "only recording 2 builds an app pipeline")
         let recording = try XCTUnwrap(pipelines.app.last)
         XCTAssertNotIdentical(recording, standalone)
         await waitFor {
