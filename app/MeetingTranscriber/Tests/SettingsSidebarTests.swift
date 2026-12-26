@@ -111,8 +111,16 @@ final class SettingsSidebarTests: XCTestCase {
                 settings.hooks = hooks
                 XCTAssertEqual(
                     try recordOnlyHint(.integrations, settings),
-                    "Record-only mode is on. New recordings get no meeting notes to export. "
-                        + "Notes of imported files are still exported." + expected, name,
+                    "Record-only mode is on. New recordings get no meeting notes to export." + expected, name,
+                )
+            }
+            // Nothing makes notes then, not even of an imported file.
+            settings.protocolProvider = .none
+            for (hooks, expected) in [([notesEvent], ""), ([recordingEvent, notesEvent], recording)] {
+                settings.hooks = [.init(path: "/a", isEnabled: true, events: Set(hooks))]
+                XCTAssertEqual(
+                    try recordOnlyHint(.integrations, settings),
+                    "Record-only mode is on. New recordings get no meeting notes to export." + expected,
                 )
             }
             XCTAssertFalse(try recordOnlyHint(.meetingNotes, settings).contains("Hooks"))
@@ -138,8 +146,7 @@ final class SettingsSidebarTests: XCTestCase {
             let settings = try makeIsolatedSettings()
             settings.recordOnly = true
             XCTAssertEqual(
-                try recordOnlyHint(.integrations, settings),
-                "Record-only mode is on. New recordings get no meeting notes to export. Notes of imported files are still exported.",
+                try recordOnlyHint(.integrations, settings), "Record-only mode is on. New recordings get no meeting notes to export.",
             )
         }
     #endif
@@ -147,6 +154,22 @@ final class SettingsSidebarTests: XCTestCase {
     private func recordOnlyHint(_ tab: SettingsTab, _ settings: AppSettings) throws -> String {
         try AnyView(makeView(settings).detailView(for: tab)).inspect()
             .find(RecordOnlyHint.self).find(ViewType.Label.self).title().text().string()
+    }
+
+    /// It says so only while there are notes to export and an export to take them.
+    func testIntegrationsSaysThatNotesOfImportedFilesAreExported() throws {
+        let settings = try makeIsolatedSettings()
+        settings.recordOnly = true
+        for (exports, provider, isSaid) in [
+            (true, ProtocolProvider.openAICompatible, true), (false, .openAICompatible, false), (true, .none, false),
+        ] {
+            settings.notionExportEnabled = exports
+            settings.protocolProvider = provider
+            XCTAssertEqual(
+                try recordOnlyHint(.integrations, settings).contains(" Notes of imported files are still exported."), isSaid,
+                "export: \(exports), provider: \(provider)",
+            )
+        }
     }
 
     func testCaptionsPromiseNoTranscriptInRecordOnlyMode() throws {
