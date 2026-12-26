@@ -273,4 +273,71 @@ final class PipelineControllerRetentionTests: XCTestCase {
 
         XCTAssertTrue(exists(mix))
     }
+
+    // MARK: - What Settings asks before
+
+    private func allDue(_ days: Int = 0) -> RecordingRetentionSettings {
+        RecordingRetentionSettings(enabled: true, days: days)
+    }
+
+    /// The number in the question and what the pass then does, for every kind
+    /// of entry, before and after a queue is built.
+    func testTheCountIsWhatAPassDeletes() async throws {
+        for isBuilt in [false, true] {
+            settings.recordingRetentionEnabled = false
+            let controller = try makeController()
+            if isBuilt { controller.rebuild() }
+            let registry = controller.recordingRetention.registry
+            var mixes: [URL] = []
+            for (stem, recordedAt) in [("due1", Date(timeIntervalSince1970: 0)), ("due2", Date(timeIntervalSince1970: 0)), ("recent", Date())] {
+                try mixes.append(registerDueRecording(in: controller, stem: "\(isBuilt)_\(stem)", recordedAt: recordedAt))
+            }
+            let withoutNotes = try registerDueRecording(in: controller, stem: "\(isBuilt)_nonotes", recordedAt: Date(timeIntervalSince1970: 0))
+            try FileManager.default.removeItem(at: settings.effectiveOutputDir.appendingPathComponent("protocols/\(isBuilt)_nonotes.md"))
+            let unfinished = settings.effectiveOutputDir.appendingPathComponent("recordings/\(isBuilt)_unfinished_mix.wav")
+            try Data("RIFF".utf8).write(to: unfinished)
+            registry.register(jobID: UUID(), paths: [unfinished], root: settings.effectiveOutputDir, recordedAt: Date(timeIntervalSince1970: 0))
+            mixes += [withoutNotes, unfinished]
+
+            XCTAssertEqual(controller.recordingsDeleted(by: allDue(30)), 2, "built: \(isBuilt)")
+            XCTAssertEqual(mixes.count { exists($0) }, 5, "counting deletes nothing")
+            settings.recordingRetentionDays = 30
+            settings.recordingRetentionEnabled = true
+            await waitFor({ mixes.count { self.exists($0) } <= 3 }, timeout: .seconds(5))
+            await controller.sweepRetainedRecordings()
+            XCTAssertEqual(mixes.map(exists), [false, false, true, true, true], "built: \(isBuilt)")
+        }
+    }
+
+    /// Each of these goes with a later pass, and nobody would ask again.
+    func testACountThatCannotBeToldIsNoZero() throws {
+        let controller = try makeController()
+        XCTAssertEqual(controller.recordingsDeleted(by: allDue()), 0, "nothing listed")
+        let mix = try registerDueRecording(in: controller)
+        XCTAssertEqual(controller.recordingsDeleted(by: allDue()), 1)
+        let snapshot = logDir.appendingPathComponent(PipelineSnapshot.snapshotFilename)
+        try Data("not json".utf8).write(to: snapshot)
+        XCTAssertNil(controller.recordingsDeleted(by: allDue()), "the snapshot cannot be read")
+        try FileManager.default.removeItem(at: snapshot)
+
+        controller.recordingRetention.heldPaths = { [RecordingRetentionPolicy.pathKey(mix)] }
+        XCTAssertNil(controller.recordingsDeleted(by: allDue()), "a job holds it")
+        XCTAssertEqual(controller.recordingsDeleted(by: allDue(36500)), 0, "held, and not due either")
+        controller.recordingRetention.heldPaths = { [] }
+
+        let output = settings.effectiveOutputDir
+        try FileManager.default.moveItem(at: output, to: tmpDir.appendingPathComponent("Unplugged"))
+        XCTAssertNil(controller.recordingsDeleted(by: allDue()), "the folder is not there")
+    }
+
+    func testRecordingsUnderAnEarlierFolderAreNotCounted() throws {
+        let controller = try makeController(securityScope: SecurityScopeAccess(start: { _ in true }, stop: { _ in }))
+        _ = try registerDueRecording(in: controller)
+        let chosen = tmpDir.appendingPathComponent("Chosen", isDirectory: true)
+        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
+        settings.setCustomOutputDir(chosen)
+        XCTAssertEqual(controller.recordingsDeleted(by: allDue()), 0)
+        _ = try registerDueRecording(in: controller, stem: "20260103_0900_now_aa11bb22")
+        XCTAssertEqual(controller.recordingsDeleted(by: allDue()), 1)
+    }
 }

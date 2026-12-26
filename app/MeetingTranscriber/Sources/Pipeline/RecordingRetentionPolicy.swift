@@ -234,9 +234,7 @@ enum RecordingRetentionPolicy {
         guard !isInUse(entry, excludedPaths: environment.excludedPaths) else { return .keep(.inUse) }
         // Under a live scope on one output folder, an entry recorded under
         // another is out of reach: its folder's grant is not held.
-        if let scopedRoot = environment.scopedRoot, pathKey(scopedRoot) != pathKey(entry.root) {
-            return .keep(.rootUnreachable)
-        }
+        guard !isUnderAnotherRoot(entry, than: environment.scopedRoot) else { return .keep(.rootUnreachable) }
         // Checked before the files, because a missing root makes every file
         // look missing, and dropping the entry then would leave the files on
         // the drive for good once it is mounted again.
@@ -292,6 +290,12 @@ enum RecordingRetentionPolicy {
     static func isDue(_ entry: RetainedRecording, now: Date, settings: RecordingRetentionSettings) -> Bool {
         guard settings.enabled, entry.eligibleAt != nil else { return false }
         return now >= entry.recordedAt.addingTimeInterval(TimeInterval(max(0, settings.days)) * 86400)
+    }
+
+    /// Whether `entry` was recorded under another output folder than the one a
+    /// live security scope is held on.
+    static func isUnderAnotherRoot(_ entry: RetainedRecording, than scopedRoot: URL?) -> Bool {
+        scopedRoot.map { pathKey($0) != pathKey(entry.root) } ?? false
     }
 
     /// Whether any track of `entry` is held by a job that is not finished.

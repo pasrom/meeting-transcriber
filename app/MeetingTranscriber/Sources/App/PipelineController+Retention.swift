@@ -99,13 +99,21 @@ extension PipelineController {
     private func withoutBuiltQueue(
         _ what: String, readingSnapshot: Bool, _ body: @MainActor (PlaceholderReach) async -> Void,
     ) async -> Bool {
+        guard let reach = openPlaceholderReach(what, readingSnapshot: readingSnapshot) else { return false }
+        defer { reach.close() }
+        await body(reach)
+        return true
+    }
+
+    /// See `withoutBuiltQueue`. The caller closes it.
+    private func openPlaceholderReach(_ what: String, readingSnapshot: Bool) -> PlaceholderReach? {
         var held: Set<String> = []
         if readingSnapshot {
             do {
                 held = try PipelineQueue.heldTrackKeys(of: PipelineSnapshotStore.latestJobs(in: queue.logDir) ?? [])
             } catch {
                 logger.warning("\(what, privacy: .public) skipped: the queue snapshot could not be read")
-                return false
+                return nil
             }
         }
         // Not `resolve()`: that reports an unreachable folder, which is news
@@ -113,13 +121,11 @@ extension PipelineController {
         let root = outputDirectory.current
         let scope = queueSecurityScope
         let scoped = scope.start(root) ? root : nil
-        defer { scoped.map(scope.stop) }
         let placeholder = queue
-        await body(PlaceholderReach(
+        return PlaceholderReach(
             excludedPaths: { [weak placeholder, held] in held.union(placeholder?.retentionExcludedPaths ?? []) },
             root: root, scopeRoot: scoped, securityScope: scope,
-        ))
-        return true
+        )
     }
 
     /// See `withoutBuiltQueue`.
@@ -128,6 +134,22 @@ extension PipelineController {
         let root: URL
         let scopeRoot: URL?
         let securityScope: SecurityScopeAccess
+
+        func close() {
+            scopeRoot.map(securityScope.stop)
+        }
+    }
+
+    /// How many recordings the next pass would delete if `proposed` were the
+    /// settings, for the question Settings asks before. Nil when it is unknown.
+    func recordingsDeleted(by proposed: RecordingRetentionSettings) -> Int? {
+        guard !recordingRetention.registry.entries.isEmpty else { return 0 }
+        guard queue.recordingRetention == nil else { return queue.recordingsDeleted(by: proposed) }
+        guard let reach = openPlaceholderReach("Retention count", readingSnapshot: true) else { return nil }
+        defer { reach.close() }
+        return recordingRetention.recordingsDeleted(by: proposed, in: .init(
+            excludedPaths: reach.excludedPaths, scopeRoot: reach.scopeRoot, securityScope: reach.securityScope,
+        ))
     }
 
     func startRecordingRetention() {
