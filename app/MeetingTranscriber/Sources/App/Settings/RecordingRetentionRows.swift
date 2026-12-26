@@ -50,7 +50,7 @@ struct RecordingRetentionRows: View {
         .settingRow(.recordingRetentionDays)
         // Closing the window only hides it, which the field does not notice.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
-            if notification.closesSettingsWindow { draft.commit(to: settings) }
+            if notification.isFromSettingsWindow { draft.commit(to: settings) }
         }
 
         // In view rather than in the help: it is what deletes recordings.

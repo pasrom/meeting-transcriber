@@ -36,7 +36,7 @@ final class WhisperKitCustomModelDrafts {
     /// would stay in the field while the settings kept the old one. Every window
     /// of the app posts this notification, hence the check for the Settings window.
     func settingsWindowWillClose(_ notification: Notification, settings: AppSettings) {
-        guard notification.closesSettingsWindow else { return }
+        guard notification.isFromSettingsWindow else { return }
         commitPending(to: settings)
     }
 
