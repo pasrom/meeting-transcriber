@@ -232,6 +232,7 @@ package enum A11yID {
 
     package static let hookNotionNote = "hookNotionNote"
     package static let recordingRetentionToggle = "recordingRetentionToggle"
+    package static let recordingRetentionDaysField = "recordingRetentionDaysField"
     package static let recordingRetentionDaysStepper = "recordingRetentionDaysStepper"
     package static let recordingStorageLimitToggle = "recordingStorageLimitToggle"
     package static let recordingStorageLimitStepper = "recordingStorageLimitStepper"

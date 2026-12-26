@@ -16,7 +16,6 @@ package extension SettingRequirement {
         case .customVocabulary: Self.needs(.customVocabulary, "on")
         case .vocabularyEngine: Self.otherEngine
         case .captionOverlay: Self.needs(.captionOverlay, "on")
-        case .recordingRetention: Self.needs(.recordingRetention, "on")
         case .recordingStorageLimit: Self.needs(.recordingStorageLimit, "on")
         case .leftoverWhisperKitModels, .deniedApps: nil
         case .diarization: Self.needs(.diarization, "on")
@@ -65,7 +64,6 @@ package struct SettingConditions {
         case .customVocabulary: settings.customVocabularyEnabled
         case .vocabularyEngine: settings.transcriptionEngine.supportsCustomVocabulary
         case .captionOverlay: settings.liveCaptionsOverlayEnabled
-        case .recordingRetention: settings.recordingRetentionEnabled
         case .recordingStorageLimit: settings.recordingStorageLimitEnabled
         case .leftoverWhisperKitModels: hasLeftoverWhisperKitModels
         case .diarization: settings.diarize

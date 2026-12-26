@@ -13,7 +13,6 @@ package enum SettingRequirement: Hashable {
     /// The engine reads the custom vocabulary file.
     case vocabularyEngine
     case captionOverlay
-    case recordingRetention
     case recordingStorageLimit
     /// An earlier build left WhisperKit models in `Documents`.
     case leftoverWhisperKitModels

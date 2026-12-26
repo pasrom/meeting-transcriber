@@ -54,12 +54,12 @@ final class ResultsSettingsViewTests: XCTestCase {
         )
     }
 
-    // MARK: - OutputSettingsLogic.retentionDaysLabel
+    // MARK: - OutputSettingsLogic.retentionDaysUnit
 
     func testRetentionDaysLabelSpellsOutZeroAndSingular() {
-        XCTAssertEqual(OutputSettingsLogic.retentionDaysLabel(0), "0 days (right away)")
-        XCTAssertEqual(OutputSettingsLogic.retentionDaysLabel(1), "1 day")
-        XCTAssertEqual(OutputSettingsLogic.retentionDaysLabel(30), "30 days")
+        XCTAssertEqual(OutputSettingsLogic.retentionDaysUnit(0), "days (right away)")
+        XCTAssertEqual(OutputSettingsLogic.retentionDaysUnit(1), "day")
+        XCTAssertEqual(OutputSettingsLogic.retentionDaysUnit(30), "days")
     }
 
     // MARK: - OutputSettingsLogic.mergePickerOptions

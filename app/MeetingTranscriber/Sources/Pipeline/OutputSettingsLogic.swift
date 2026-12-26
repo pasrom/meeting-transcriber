@@ -34,13 +34,13 @@ package enum OutputSettingsLogic {
         status.unavailableReason.map { "FLAC cannot be written on this Mac (\($0)), so recordings stay WAV." }
     }
 
-    /// The retention period as the Settings row shows it. Zero is spelled out,
-    /// since "0 days" alone reads like "never".
-    package static func retentionDaysLabel(_ days: Int) -> String {
+    /// What follows the number of the retention period in Settings. Zero is
+    /// spelled out, since "0 days" alone reads like "never".
+    package static func retentionDaysUnit(_ days: Int) -> String {
         switch days {
-        case ...0: "0 days (right away)"
-        case 1: "1 day"
-        default: "\(days) days"
+        case ...0: "days (right away)"
+        case 1: "day"
+        default: "days"
         }
     }
 }
