@@ -27,7 +27,7 @@ final class NotificationManagerConsentVisibilityTests: XCTestCase {
                     try? await Task.sleep(for: .milliseconds(5))
                 }
             }
-            _ = await manager.askToRecord(title: "Browser Meeting", body: "Record this?")
+            _ = await manager.askToRecord(title: "Browser Meeting", body: "Record this?", offersNever: true)
 
             let entries = manager.recentNotifications
             let consent = entries.first { $0.title == "Browser Meeting" }
@@ -46,7 +46,7 @@ final class NotificationManagerConsentVisibilityTests: XCTestCase {
             let manager = NotificationManager(scheduler: scheduler, canDeliver: canDeliver)
             manager.setUp()
 
-            let answer = await manager.askToRecord(title: "Browser Meeting", body: "Record this?")
+            let answer = await manager.askToRecord(title: "Browser Meeting", body: "Record this?", offersNever: true)
 
             XCTAssertEqual(answer, .declined, "must never record without a visible prompt")
             XCTAssertTrue(scheduler.added.isEmpty)

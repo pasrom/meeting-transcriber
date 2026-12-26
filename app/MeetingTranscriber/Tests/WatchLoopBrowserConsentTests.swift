@@ -36,6 +36,7 @@ final class WatchLoopBrowserConsentTests: XCTestCase {
         /// The body of the most recent prompt, so a test can assert which app
         /// the user was actually asked about.
         private(set) var lastBody = ""
+        private(set) var lastOfferedNever = false
         let answer: ConsentAnswer
         init(answer: ConsentAnswer) {
             self.answer = answer
@@ -45,9 +46,10 @@ final class WatchLoopBrowserConsentTests: XCTestCase {
 
         // swiftlint:disable async_without_await
         @MainActor
-        func askToRecord(title _: String, body: String) async -> ConsentAnswer {
+        func askToRecord(title _: String, body: String, offersNever: Bool) async -> ConsentAnswer {
             calls += 1
             lastBody = body
+            lastOfferedNever = offersNever
             return answer
         }
         // swiftlint:enable async_without_await
@@ -88,7 +90,7 @@ final class WatchLoopBrowserConsentTests: XCTestCase {
         func notify(title _: String, body _: String, urgency _: NotificationUrgency) {}
 
         @MainActor
-        func askToRecord(title _: String, body _: String) async -> ConsentAnswer {
+        func askToRecord(title _: String, body _: String, offersNever _: Bool) async -> ConsentAnswer {
             calls += 1
             return await withCheckedContinuation { continuation in
                 self.continuation = continuation
@@ -250,11 +252,12 @@ final class WatchLoopBrowserConsentTests: XCTestCase {
         let brave = try browserMeeting(process: "Brave Browser")
         let (loop, _) = makeLoop(detector: FixedDetector(brave), spy: spy)
         loop.start()
-        await waitFor(spy.calls >= 1)
+        await waitUntil(spy.calls >= 1)
         XCTAssertTrue(
             spy.lastBody.contains("Brave Browser"),
             "consent prompt must name the concrete browser, got: \(spy.lastBody)",
         )
+        XCTAssertTrue(spy.lastOfferedNever, "a browser prompt keeps Never for this app")
         XCTAssertFalse(
             spy.lastBody.contains("Google Chrome"),
             "a Brave call must not be mislabeled as Google Chrome in the prompt",

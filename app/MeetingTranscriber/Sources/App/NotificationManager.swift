@@ -24,9 +24,11 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, App
     // MARK: - Browser meeting consent prompt (issue #503)
 
     /// Notification category + action identifiers for the "record this browser
-    /// meeting?" prompt, which a native app set to ask first uses too. The category is registered in `setUp()`; the action
+    /// meeting?" prompt. The category is registered in `setUp()`; the action
     /// identifier the user taps maps to an answer via `consentAnswer(for:)`.
     static let consentCategoryID = "BROWSER_MEETING_CONSENT"
+    /// The same question about a native call, with the same actions but Never.
+    static let callConsentCategoryID = "NATIVE_CALL_CONSENT"
     static let recordActionID = "BROWSER_MEETING_RECORD"
     static let ignoreActionID = "BROWSER_MEETING_IGNORE"
     static let neverActionID = "BROWSER_MEETING_NEVER"
@@ -101,7 +103,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, App
         }
         isSetUp = true
         scheduler.setDelegate(self)
-        scheduler.setCategories([Self.makeConsentCategory(), Self.makeKeepRecordingCategory()])
+        scheduler.setCategories([
+            Self.makeConsentCategory(offersNever: true), Self.makeConsentCategory(offersNever: false),
+            Self.makeKeepRecordingCategory(),
+        ])
         // An offer left by a quit or a crash: its recording is over.
         scheduler.removeDelivered(withIdentifiers: [Self.keepRecordingNotificationID])
         scheduler.requestAuthorization()
@@ -209,8 +214,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, App
 
     // MARK: - Consent prompt (issue #503)
 
-    /// The "record this browser meeting?" category with Record / Ignore actions.
-    static func makeConsentCategory() -> UNNotificationCategory {
+    /// The categories of the two consent prompts: Record and Ignore, and for a
+    /// browser meeting also Never.
+    static func makeConsentCategory(offersNever: Bool) -> UNNotificationCategory {
         // No `.foreground` on either action: the delegate callback fires
         // whether or not the app is activated, so the flag adds nothing except
         // yanking the user out of the meeting they just agreed to record. It
@@ -222,10 +228,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, App
         // Never is what makes process-open detection tolerable: any app holding
         // a WebRTC assertion can reach this prompt, so the user needs a way to
         // retire one permanently rather than declining it every ten minutes.
+        // A native app is retired with its switch under Apps to Watch. Never
+        // would leave that switch on for an app that is no longer detected.
         let never = UNNotificationAction(identifier: neverActionID, title: "Never for this app", options: [])
         return UNNotificationCategory(
-            identifier: consentCategoryID,
-            actions: [record, ignore, never],
+            identifier: offersNever ? consentCategoryID : callConsentCategoryID,
+            actions: offersNever ? [record, ignore, never] : [record, ignore],
             intentIdentifiers: [],
             options: [],
         )
@@ -255,12 +263,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, App
         }
     }
 
-    /// Post an actionable "record this browser meeting?" prompt and await the
-    /// user's choice (issue #503). Returns `.declined` when notifications can't
+    /// Post an actionable "record this?" prompt and await the user's choice
+    /// (issue #503). Returns `.declined` when notifications can't
     /// be delivered (no bundle / not set up) so we never record without a
     /// visible prompt, `.expired` when nobody answered in time.
     @MainActor
-    func askToRecord(title: String, body: String) async -> ConsentAnswer {
+    func askToRecord(title: String, body: String, offersNever: Bool) async -> ConsentAnswer {
         let deliverable = deliverableOrLogDrop()
 
         #if !APPSTORE
@@ -276,7 +284,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, App
         guard deliverable else { return .declined }
         let id = UUID().uuidString
         let answer = await consentCoordinator.awaitDecision(id: id) { [self] in
-            postQuestion(id: id, title: title, body: body, categoryID: Self.consentCategoryID)
+            postQuestion(
+                id: id, title: title, body: body,
+                categoryID: offersNever ? Self.consentCategoryID : Self.callConsentCategoryID,
+            )
         }
         // However it resolved — tapped, expired, or answered over RPC — the
         // question is settled, so the prompt must not stay in Notification

@@ -39,7 +39,10 @@ final class NotificationManagerSchedulingTests: XCTestCase {
         XCTAssertTrue(fake.authRequested)
         XCTAssertEqual(
             Set(fake.categories.map(\.identifier)),
-            [NotificationManager.consentCategoryID, NotificationManager.keepRecordingCategoryID],
+            [
+                NotificationManager.consentCategoryID, NotificationManager.callConsentCategoryID,
+                NotificationManager.keepRecordingCategoryID,
+            ],
         )
     }
 
@@ -96,10 +99,22 @@ final class NotificationManagerSchedulingTests: XCTestCase {
         return fake.added.first
     }
 
+    func testAQuestionAboutANativeCallUsesTheCategoryWithoutNever() async throws {
+        let (manager, fake) = makeManager()
+        manager.setUp()
+        let task = Task { await manager.askToRecord(title: "Record this call?", body: "x", offersNever: false) }
+
+        let posted = await firstPostedRequest(from: fake)
+        let category = try XCTUnwrap(fake.categories.first { $0.identifier == posted?.content.categoryIdentifier })
+        XCTAssertEqual(category.actions.map(\.title), ["Record", "Ignore"])
+        _ = manager.resolveBrowserConsent(granted: false)
+        _ = await task.value
+    }
+
     func testAskToRecordPostsConsentNotificationAndRecordActionGrants() async {
         let (manager, fake) = makeManager()
         manager.setUp()
-        let task = Task { await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.") }
+        let task = Task { await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.", offersNever: true) }
 
         guard let posted = await firstPostedRequest(from: fake) else {
             XCTFail("no consent notification posted")
@@ -124,7 +139,7 @@ final class NotificationManagerSchedulingTests: XCTestCase {
     func testAskToRecordIgnoreActionDeclines() async {
         let (manager, fake) = makeManager()
         manager.setUp()
-        let task = Task { await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.") }
+        let task = Task { await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.", offersNever: true) }
 
         guard let posted = await firstPostedRequest(from: fake) else {
             XCTFail("no consent notification posted")
@@ -142,7 +157,7 @@ final class NotificationManagerSchedulingTests: XCTestCase {
     func testAskToRecordBodyClickLeavesThePromptParked() async {
         let (manager, fake) = makeManager()
         manager.setUp()
-        let task = Task { await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.") }
+        let task = Task { await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.", offersNever: true) }
 
         guard let posted = await firstPostedRequest(from: fake) else {
             XCTFail("no consent notification posted")
@@ -166,7 +181,7 @@ final class NotificationManagerSchedulingTests: XCTestCase {
     func testResolvedConsentPromptIsWithdrawn() async {
         let (manager, fake) = makeManager()
         manager.setUp()
-        let task = Task { await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.") }
+        let task = Task { await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.", offersNever: true) }
 
         guard let posted = await firstPostedRequest(from: fake) else {
             XCTFail("no consent notification posted")

@@ -113,7 +113,7 @@ final class NotificationManagerTests: XCTestCase {
     }
 
     func testConsentCategoryHasRecordIgnoreAndNeverActions() {
-        let category = NotificationManager.makeConsentCategory()
+        let category = NotificationManager.makeConsentCategory(offersNever: true)
         XCTAssertEqual(category.identifier, NotificationManager.consentCategoryID)
         XCTAssertEqual(
             category.actions.map(\.identifier),
@@ -139,7 +139,7 @@ final class NotificationManagerTests: XCTestCase {
     /// because LaunchServices activates whichever copy it considers canonical
     /// rather than the running one.
     func testConsentActionsDoNotActivateTheApp() {
-        let category = NotificationManager.makeConsentCategory()
+        let category = NotificationManager.makeConsentCategory(offersNever: true)
         for action in category.actions {
             XCTAssertFalse(
                 action.options.contains(.foreground),
@@ -152,7 +152,7 @@ final class NotificationManagerTests: XCTestCase {
         // No app bundle / setUp never ran → we can't show a prompt, so default
         // to "don't record" rather than recording without asking.
         let manager = NotificationManager()
-        let answer = await manager.askToRecord(title: "Browser meeting", body: "Record?")
+        let answer = await manager.askToRecord(title: "Browser meeting", body: "Record?", offersNever: true)
         XCTAssertEqual(answer, .declined)
     }
 
@@ -160,7 +160,7 @@ final class NotificationManagerTests: XCTestCase {
         // The AppNotifying default (a notifier with no real prompt, e.g.
         // SilentNotifier) denies consent, so a browser meeting never records
         // without a visible prompt.
-        let answer = await SilentNotifier().askToRecord(title: "Browser meeting", body: "Record?")
+        let answer = await SilentNotifier().askToRecord(title: "Browser meeting", body: "Record?", offersNever: true)
         XCTAssertEqual(answer, .declined)
     }
 }

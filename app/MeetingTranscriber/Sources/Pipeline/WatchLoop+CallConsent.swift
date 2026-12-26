@@ -76,18 +76,13 @@ extension WatchLoop {
         holdBackWaitingApps()
     }
 
-    /// A per-call question answered with "no", "never", or not at all.
+    /// A per-call question answered with "no" or not at all. "Never" is not
+    /// offered for a native call, so one that arrives anyway is a "no".
     func keepUnrecorded(_ app: String, answer: ConsentAnswer) {
-        switch answer {
-        case .never:
-            denyListStore.deny(app)
-            consentCalls[app] = nil
-
-        case .expired:
+        if case .expired = answer {
             let askAgainAt = nowProvider().addingTimeInterval(consentPolicy.expiryCooldown)
             consentCalls[app]?.answer = .unanswered(askAgainAt: askAgainAt)
-
-        default:
+        } else {
             consentCalls[app]?.answer = .refused
         }
         logger.info("""

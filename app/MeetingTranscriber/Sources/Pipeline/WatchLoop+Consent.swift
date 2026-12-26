@@ -71,6 +71,7 @@ extension WatchLoop {
             let answer = await notifier.askToRecord(
                 title: isBrowser ? "Record browser meeting?" : "Record this call?",
                 body: isBrowser ? "A meeting is active in \(browserName)." : "A call is active in \(app).",
+                offersNever: isBrowser,
             )
             // Cancelled: the call ended and the question was taken back.
             guard !Task.isCancelled else { return }

@@ -13,11 +13,13 @@ package protocol AppNotifying {
     /// exists to prevent. `notify(title:body:)` lives in the extension below.
     func notify(title: String, body: String, urgency: NotificationUrgency)
 
-    /// Ask the user whether to record a just-detected browser meeting (issue
-    /// #503); true = record. `@MainActor` — the real prompt is UI. Defaults to
-    /// false so a notifier without a prompt never records silently.
+    /// Ask the user whether to record a just-detected meeting: one in a
+    /// browser (issue #503), or a call in an app set to ask first.
+    /// `offersNever` adds "Never for this app", which only a browser prompt
+    /// has. `@MainActor` because the real prompt is UI. Defaults to declined so a
+    /// notifier without a prompt never records silently.
     @MainActor
-    func askToRecord(title: String, body: String) async -> ConsentAnswer
+    func askToRecord(title: String, body: String, offersNever: Bool) async -> ConsentAnswer
 
     /// Resolve a parked `askToRecord` prompt programmatically (the debug-RPC
     /// consent hook, issue #503); returns whether one was waiting. Lives on the
@@ -79,7 +81,7 @@ package extension AppNotifying {
     /// Deny by default — only `NotificationManager` shows a real prompt, and
     /// "we could not ask" must never record.
     @MainActor
-    func askToRecord(title _: String, body _: String) async -> ConsentAnswer {
+    func askToRecord(title _: String, body _: String, offersNever _: Bool) async -> ConsentAnswer {
         .declined
     }
 

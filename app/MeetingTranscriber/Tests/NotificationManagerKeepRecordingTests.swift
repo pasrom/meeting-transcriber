@@ -103,8 +103,8 @@ final class NotificationManagerKeepRecordingTests: XCTestCase {
 
     func testAConsentPromptIsStillAnsweredThroughTheSharedEntry() async throws {
         let manager = makeManager()
-        let task = Task { await manager.askToRecord(title: "Record?", body: "B") }
-        await waitFor(!scheduler.added.isEmpty, timeout: .seconds(5))
+        let task = Task { await manager.askToRecord(title: "Record?", body: "B", offersNever: true) }
+        await waitUntil(!scheduler.added.isEmpty)
         try respond(manager, to: XCTUnwrap(scheduler.added.first), NotificationManager.recordActionID)
         let answer = await task.value
         XCTAssertEqual(answer, .granted)
