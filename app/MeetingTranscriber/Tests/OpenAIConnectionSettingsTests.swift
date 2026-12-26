@@ -1,6 +1,5 @@
 @testable import Core
 @testable import MeetingTranscriber
-@testable import SpeechProcessing
 import ViewInspector
 import XCTest
 
@@ -8,40 +7,21 @@ import XCTest
 /// switching logic itself is pinned in `AppSettingsOpenAIConnectionsTests`.
 @MainActor
 final class OpenAIConnectionSettingsTests: XCTestCase {
-    // swiftlint:disable implicitly_unwrapped_optional
-    private var defaults: UserDefaults!
-    private var suiteName: String!
-    private var apiKeyAccount: String!
-    private var claudeAPIKeyAccount: String!
+    // swiftlint:disable:next implicitly_unwrapped_optional
     private var settings: AppSettings!
-    // swiftlint:enable implicitly_unwrapped_optional
 
     override func setUp() async throws {
         try await super.setUp()
-        let unique = "\(getpid())-\(UUID().uuidString)"
-        suiteName = "OpenAIConnectionSettingsTests-\(unique)"
-        apiKeyAccount = "OpenAIConnectionSettingsTests-openAIAPIKey-\(unique)"
-        claudeAPIKeyAccount = "\(suiteName ?? "")-claude"
-        defaults = try XCTUnwrap(DefaultsSuite.open(suiteName))
-        settings = AppSettings(
-            defaults: defaults, apiKeyAccount: apiKeyAccount, claudeAPIKeyAccount: claudeAPIKeyAccount,
-        )
+        settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
     }
 
     override func tearDown() async throws {
-        for connection in settings.openAIConnections {
-            KeychainHelper.delete(key: settings.openAIKeyAccount(for: connection))
-        }
-        KeychainHelper.delete(key: apiKeyAccount)
-        KeychainHelper.delete(key: claudeAPIKeyAccount)
         settings = nil
-        DefaultsSuite.remove(suiteName)
-        defaults = nil
         try await super.tearDown()
     }
 
-    func testPickerSelectsTheConnectionAndShowsItsKey() throws {
+    func testPickerSelectsTheConnectionAndShowsItsKey() async throws {
         settings.openAIAPIKey = "sk-work"
         let work = settings.activeOpenAIConnectionID
         settings.addOpenAIConnection()
@@ -55,15 +35,17 @@ final class OpenAIConnectionSettingsTests: XCTestCase {
             .select(value: work)
 
         XCTAssertEqual(settings.activeOpenAIConnectionID, work)
-        XCTAssertEqual(drafts.openAI, "sk-work")
+        await drafts.openAI.reading?.value
+        XCTAssertEqual(drafts.openAI.text, "sk-work")
     }
 
-    func testSwitchingHandsATypedKeyToTheConnectionBeingLeft() throws {
+    func testSwitchingHandsATypedKeyToTheConnectionBeingLeft() async throws {
         let work = settings.activeOpenAIConnectionID
         settings.addOpenAIConnection()
         let local = settings.activeOpenAIConnectionID
         let drafts = ProtocolAPIKeyDrafts(settings: settings)
-        drafts.openAI = "sk-typed-not-committed"
+        await drafts.openAI.reading?.value
+        drafts.openAI.text = "sk-typed-not-committed"
         let view = MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts)
 
         try view.inspect()

@@ -16,7 +16,9 @@ final class KeyFieldPromptTests: XCTestCase {
         addTeardownBlock { @MainActor in window.close() }
         let fields = { window.contentView?.descendants(of: NSSecureTextField.self) ?? [] }
         pump { !fields().isEmpty }
-        return fields().map { $0.placeholderAttributedString?.string ?? $0.placeholderString ?? "" }
+        let texts = { fields().map { $0.placeholderAttributedString?.string ?? $0.placeholderString ?? "" } }
+        pump { !texts().contains { $0.hasPrefix("Reading") } }
+        return texts()
     }
 
     func testTheKeyOfEachProviderCanBeLeftOut() throws {

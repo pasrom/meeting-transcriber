@@ -1,7 +1,6 @@
 import AppKit
 @testable import Core
 @testable import MeetingTranscriber
-@testable import SpeechProcessing
 import ViewInspector
 import XCTest
 
@@ -12,34 +11,6 @@ import XCTest
 /// the drafts object and that each field is wired to its own key.
 @MainActor
 final class ProtocolAPIKeyDraftsTests: XCTestCase {
-    // swiftlint:disable implicitly_unwrapped_optional
-    private var defaults: UserDefaults!
-    private var suiteName: String!
-    private var apiKeyAccount: String!
-    private var claudeAPIKeyAccount: String!
-    // swiftlint:enable implicitly_unwrapped_optional
-
-    override func setUp() async throws {
-        try await super.setUp()
-        let unique = "\(getpid())-\(UUID().uuidString)"
-        suiteName = "ProtocolAPIKeyDraftsTests-\(unique)"
-        apiKeyAccount = "ProtocolAPIKeyDraftsTests-openAIAPIKey-\(unique)"
-        claudeAPIKeyAccount = "ProtocolAPIKeyDraftsTests-claudeAPIKey-\(unique)"
-        defaults = try XCTUnwrap(DefaultsSuite.open(suiteName))
-    }
-
-    override func tearDown() async throws {
-        KeychainHelper.delete(key: apiKeyAccount)
-        KeychainHelper.delete(key: claudeAPIKeyAccount)
-        DefaultsSuite.remove(suiteName)
-        defaults = nil
-        try await super.tearDown()
-    }
-
-    private func makeSettings() -> AppSettings {
-        AppSettings(defaults: defaults, apiKeyAccount: apiKeyAccount, claudeAPIKeyAccount: claudeAPIKeyAccount)
-    }
-
     private func closeNotification(ofWindow id: String) -> Notification {
         let window = NSWindow()
         window.identifier = NSUserInterfaceItemIdentifier(id)
@@ -48,49 +19,53 @@ final class ProtocolAPIKeyDraftsTests: XCTestCase {
 
     // MARK: - Drafts
 
-    func testDraftsStartFromTheStoredKeys() {
-        let settings = makeSettings()
+    func testDraftsStartFromTheStoredKeys() async throws {
+        let settings = try makeIsolatedSettings()
         settings.openAIAPIKey = "sk-stored"
 
         let drafts = ProtocolAPIKeyDrafts(settings: settings)
+        await drafts.openAI.reading?.value
 
-        XCTAssertEqual(drafts.openAI, "sk-stored")
-        XCTAssertEqual(drafts.savedOpenAI, "sk-stored")
+        XCTAssertEqual(drafts.openAI.text, "sk-stored")
+        XCTAssertEqual(drafts.openAI.saved, "sk-stored")
     }
 
     /// Closing the Settings window only hides it, so neither a focus change nor
     /// `onDisappear` reaches the field, and a key typed but never confirmed would
     /// stay in the field while the Keychain kept the old one.
-    func testClosingTheSettingsWindowCommitsAnEditedKey() {
-        let settings = makeSettings()
+    func testClosingTheSettingsWindowCommitsAnEditedKey() async throws {
+        let settings = try makeIsolatedSettings()
         let drafts = ProtocolAPIKeyDrafts(settings: settings)
-        drafts.openAI = "sk-typed"
+        await drafts.openAI.reading?.value
+        drafts.openAI.text = "sk-typed"
 
-        drafts.settingsWindowWillClose(closeNotification(ofWindow: "settings"), settings: settings)
+        drafts.settingsWindowWillClose(closeNotification(ofWindow: "settings"))
 
         XCTAssertEqual(settings.openAIAPIKey, "sk-typed")
-        XCTAssertEqual(drafts.savedOpenAI, "sk-typed")
+        XCTAssertEqual(drafts.openAI.saved, "sk-typed")
     }
 
-    func testClosingAnotherWindowCommitsNothing() {
-        let settings = makeSettings()
+    func testClosingAnotherWindowCommitsNothing() async throws {
+        let settings = try makeIsolatedSettings()
         let drafts = ProtocolAPIKeyDrafts(settings: settings)
-        drafts.openAI = "sk-typed"
+        await drafts.openAI.reading?.value
+        drafts.openAI.text = "sk-typed"
 
-        drafts.settingsWindowWillClose(closeNotification(ofWindow: "speaker-naming"), settings: settings)
+        drafts.settingsWindowWillClose(closeNotification(ofWindow: "speaker-naming"))
 
         XCTAssertEqual(settings.openAIAPIKey, "")
     }
 
     /// An unchanged draft must not be written: clearing an empty draft would be
     /// a Keychain delete, and a write re-runs the settings observers.
-    func testCommitPendingLeavesAnUnchangedKeyAlone() {
-        let settings = makeSettings()
+    func testCommitPendingLeavesAnUnchangedKeyAlone() async throws {
+        let settings = try makeIsolatedSettings()
         settings.openAIAPIKey = "sk-stored"
         let drafts = ProtocolAPIKeyDrafts(settings: settings)
+        await drafts.openAI.reading?.value
         settings.openAIAPIKey = "sk-changed-elsewhere"
 
-        drafts.commitPending(to: settings)
+        drafts.commitPending()
 
         XCTAssertEqual(settings.openAIAPIKey, "sk-changed-elsewhere")
     }
@@ -105,32 +80,34 @@ final class ProtocolAPIKeyDraftsTests: XCTestCase {
             .find(ViewType.SecureField.self)
     }
 
-    func testOpenAIKeyFieldKeepsTypingInTheDraftAndCommitsOnSubmit() throws {
-        let settings = makeSettings()
+    func testOpenAIKeyFieldKeepsTypingInTheDraftAndCommitsOnSubmit() async throws {
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
         let drafts = ProtocolAPIKeyDrafts(settings: settings)
+        await drafts.openAI.reading?.value
         let view = MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts)
         let field = try secureField(A11yID.openAIAPIKeyField, in: view)
 
         try field.setInput("sk-half")
         XCTAssertEqual(settings.openAIAPIKey, "", "a keystroke must not reach the Keychain")
-        XCTAssertEqual(drafts.openAI, "sk-half")
+        XCTAssertEqual(drafts.openAI.text, "sk-half")
 
         try field.callOnSubmit()
         XCTAssertEqual(settings.openAIAPIKey, "sk-half")
     }
 
     #if !APPSTORE
-        func testClaudeKeyFieldKeepsTypingInTheDraftAndCommitsOnSubmit() throws {
-            let settings = makeSettings()
+        func testClaudeKeyFieldKeepsTypingInTheDraftAndCommitsOnSubmit() async throws {
+            let settings = try makeIsolatedSettings()
             settings.protocolProvider = .claudeCLI
             let drafts = ProtocolAPIKeyDrafts(settings: settings)
+            await drafts.claude.reading?.value
             let view = MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts)
             let field = try secureField(A11yID.claudeAPIKeyField, in: view)
 
             try field.setInput("sk-ant-half")
             XCTAssertEqual(settings.claudeAPIKey, "", "a keystroke must not reach the Keychain")
-            XCTAssertEqual(drafts.claude, "sk-ant-half")
+            XCTAssertEqual(drafts.claude.text, "sk-ant-half")
 
             try field.callOnSubmit()
             XCTAssertEqual(settings.claudeAPIKey, "sk-ant-half")

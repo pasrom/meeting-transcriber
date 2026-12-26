@@ -2,13 +2,12 @@ import AppKit
 @testable import Core
 @testable import MeetingTranscriber
 @testable import ProtocolGen
-@testable import SpeechProcessing
 import XCTest
 
 @MainActor
 final class NotionExportSettingsModelTests: XCTestCase {
-    func testRefreshSuggestsAnExactTitleWithoutSavingDestinationAndChecksSchemaOnce() async {
-        let (settings, client, model) = makeModel()
+    func testRefreshSuggestsAnExactTitleWithoutSavingDestinationAndChecksSchemaOnce() async throws {
+        let (settings, client, model) = try await makeModel()
         client.databases = [
             NotionDatabaseItem(id: "cccccccccccccccccccccccccccccccc", title: "Meeting Transcriber old backup"),
             NotionDatabaseItem(id: StubNotionSettingsClient.databaseID, title: "Meeting Transcriber"),
@@ -25,8 +24,8 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertEqual(settings.notionDatabaseID, StubNotionSettingsClient.databaseID)
     }
 
-    func testRefreshDoesNotSuggestADatabaseBySubstring() async {
-        let (settings, client, model) = makeModel()
+    func testRefreshDoesNotSuggestADatabaseBySubstring() async throws {
+        let (settings, client, model) = try await makeModel()
         client.databases = [NotionDatabaseItem(id: StubNotionSettingsClient.databaseID, title: "Meeting Transcriber old backup")]
         await model.refresh()
         XCTAssertEqual(model.selectedDatabaseTag, NotionExportSettingsModel.createDatabaseTag)
@@ -34,8 +33,8 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertTrue(client.schemaRequests.isEmpty)
     }
 
-    func testSilentTransientRefreshKeepsConnectionAndSavedConfiguration() async {
-        let (settings, client, model) = makeModel(databaseID: StubNotionSettingsClient.databaseID)
+    func testSilentTransientRefreshKeepsConnectionAndSavedConfiguration() async throws {
+        let (settings, client, model) = try await makeModel(databaseID: StubNotionSettingsClient.databaseID)
         await model.refresh()
         client.connectionError = URLError(.timedOut)
 
@@ -50,8 +49,8 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertTrue(message.contains("unchanged"))
     }
 
-    func testAuthenticationFailureDisconnectsWithoutErasingDestination() async {
-        let (settings, client, model) = makeModel(databaseID: StubNotionSettingsClient.databaseID)
+    func testAuthenticationFailureDisconnectsWithoutErasingDestination() async throws {
+        let (settings, client, model) = try await makeModel(databaseID: StubNotionSettingsClient.databaseID)
         client.connectionError = NotionClientError.httpError(statusCode: 401, message: "Unauthorized")
         await model.refresh(silent: true)
         XCTAssertFalse(model.isNotionConnected)
@@ -59,16 +58,16 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertFalse(model.testingNotion)
     }
 
-    func testRealAPI404ShowsTheSharingHint() async {
-        let (_, client, model) = makeModel()
+    func testRealAPI404ShowsTheSharingHint() async throws {
+        let (_, client, model) = try await makeModel()
         client.schemaError = NotionClientError.httpError(statusCode: 404, code: "object_not_found", message: "Not found")
         await model.checkDatabaseSchema(id: StubNotionSettingsClient.databaseID)
         XCTAssertEqual(model.schemaCheckError?.contains("not found or not shared"), true)
         XCTAssertFalse(model.checkingSchema)
     }
 
-    func testTrashedDatabaseIsRemovedWithoutErasingSavedDestination() async {
-        let (settings, client, model) = makeModel(databaseID: StubNotionSettingsClient.databaseID)
+    func testTrashedDatabaseIsRemovedWithoutErasingSavedDestination() async throws {
+        let (settings, client, model) = try await makeModel(databaseID: StubNotionSettingsClient.databaseID)
         model.availableDatabases = [NotionDatabaseItem(id: StubNotionSettingsClient.databaseID, title: "Trashed")]
         model.selectedDatabaseTag = StubNotionSettingsClient.databaseID
         client.schemaError = NotionClientError.databaseInTrash
@@ -80,24 +79,25 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.schemaCheckError?.contains("trash"), true)
     }
 
-    func testNoTokenNoticeFollowsTheCommittedKeyNotTheTypedDraft() {
-        let (settings, _, _) = makeModel(databaseID: StubNotionSettingsClient.databaseID)
+    func testNoTokenNoticeFollowsTheCommittedKeyNotTheTypedDraft() async throws {
+        let (settings, _, _) = try await makeModel(databaseID: StubNotionSettingsClient.databaseID)
         settings.notionAPIKey = ""
         let unsaved = NotionExportSettingsModel(settings: settings) { _ in StubNotionSettingsClient() }
+        await unsaved.apiKey.reading?.value
         XCTAssertEqual(unsaved.configurationNotice, "No API token. Meetings are not exported until you add one.")
 
-        unsaved.apiKeyDraft = "ntn_typed"
+        unsaved.apiKey.text = "ntn_typed"
         XCTAssertNotNil(unsaved.configurationNotice, "typed but not committed: the export still has no usable key")
 
         unsaved.commitAPIKey()
         XCTAssertNil(unsaved.configurationNotice)
 
-        unsaved.apiKeyDraft = ""
+        unsaved.apiKey.text = ""
         XCTAssertNil(unsaved.configurationNotice, "erased but not committed: the saved key still exports")
     }
 
-    func testCreationRejectsInvalidParentAndReportsFailureWithoutChangingDestination() async {
-        let (settings, client, model) = makeModel()
+    func testCreationRejectsInvalidParentAndReportsFailureWithoutChangingDestination() async throws {
+        let (settings, client, model) = try await makeModel()
         model.manualParentPageInput = "invalid"
         await model.createDatabase()
         XCTAssertTrue(client.createdParents.isEmpty)
@@ -110,8 +110,8 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertFalse(model.isCreatingDatabase)
     }
 
-    func testFailedSchemaUpgradeKeepsTheExportableSchema() async {
-        let (_, client, model) = makeModel()
+    func testFailedSchemaUpgradeKeepsTheExportableSchema() async throws {
+        let (_, client, model) = try await makeModel()
         await model.checkDatabaseSchema(id: StubNotionSettingsClient.databaseID)
         client.upgradeError = URLError(.timedOut)
         await model.upgradeDatabaseSchema()
@@ -120,11 +120,11 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertFalse(model.upgradingSchema)
     }
 
-    func testClosingSettingsCommitsTokenButClosingAnotherWindowDoesNot() {
-        let (settings, _, model) = makeModel()
+    func testClosingSettingsCommitsTokenButClosingAnotherWindowDoesNot() async throws {
+        let (settings, _, model) = try await makeModel()
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: true)
         window.identifier = NSUserInterfaceItemIdentifier("speaker-naming")
-        model.apiKeyDraft = "pending-token"
+        model.apiKey.text = "pending-token"
         model.settingsWindowWillClose(Notification(name: NSWindow.willCloseNotification, object: window))
         XCTAssertEqual(settings.notionAPIKey, "test-key")
         window.identifier = NSUserInterfaceItemIdentifier("settings")
@@ -132,8 +132,8 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertEqual(settings.notionAPIKey, "pending-token")
     }
 
-    func testChangingTokenWhileCreatingDatabaseDiscardsOldWorkspaceResult() async {
-        let (settings, client, model) = makeModel()
+    func testChangingTokenWhileCreatingDatabaseDiscardsOldWorkspaceResult() async throws {
+        let (settings, client, model) = try await makeModel()
         client.suspendCreation = true
         model.manualParentPageInput = StubNotionSettingsClient.parentID
         let creation = Task { await model.createDatabase() }
@@ -141,7 +141,7 @@ final class NotionExportSettingsModelTests: XCTestCase {
             await Task.yield()
         }
 
-        model.apiKeyDraft = "other-workspace-token"
+        model.apiKey.text = "other-workspace-token"
         model.commitAPIKey()
         client.createContinuation?.resume(returning: StubNotionSettingsClient.databaseID)
         await creation.value
@@ -152,8 +152,8 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertFalse(model.isCreatingDatabase)
     }
 
-    func testMalformedCustomDatabaseInputShowsValidationAndEmptyInputDoesNot() async {
-        let (_, client, model) = makeModel()
+    func testMalformedCustomDatabaseInputShowsValidationAndEmptyInputDoesNot() async throws {
+        let (_, client, model) = try await makeModel()
         await model.checkDatabaseSchema(id: "not-a-database")
         XCTAssertEqual(model.schemaCheckError?.contains("valid Notion database"), true)
         XCTAssertTrue(client.schemaRequests.isEmpty)
@@ -161,8 +161,8 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertNil(model.schemaCheckError)
     }
 
-    func testHalfTypedCustomIDIsNotWrittenToSettings() {
-        let (settings, _, model) = makeModel(databaseID: StubNotionSettingsClient.databaseID)
+    func testHalfTypedCustomIDIsNotWrittenToSettings() async throws {
+        let (settings, _, model) = try await makeModel(databaseID: StubNotionSettingsClient.databaseID)
         model.setManualDatabaseInput("abc")
         XCTAssertEqual(settings.notionDatabaseID, StubNotionSettingsClient.databaseID)
         model.setManualDatabaseInput(StubNotionSettingsClient.parentID)
@@ -171,16 +171,16 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertEqual(settings.notionDatabaseID, "")
     }
 
-    func testRefreshDoesNotPreselectAParentPage() async {
-        let (_, client, model) = makeModel()
+    func testRefreshDoesNotPreselectAParentPage() async throws {
+        let (_, client, model) = try await makeModel()
         client.pages = [NotionPageItem(id: StubNotionSettingsClient.parentID, title: "Team")]
         await model.refresh(silent: true)
         XCTAssertEqual(model.selectedParentPageID, "")
         XCTAssertFalse(model.isParentPageAvailable)
     }
 
-    func testActivationRefreshIsThrottledAndNeedsAnEnabledConnection() async {
-        let (settings, client, model) = makeModel()
+    func testActivationRefreshIsThrottledAndNeedsAnEnabledConnection() async throws {
+        let (settings, client, model) = try await makeModel()
         await model.refreshAfterActivation()
         XCTAssertEqual(client.databaseRequests, 0, "not connected yet")
 
@@ -195,19 +195,16 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertEqual(client.databaseRequests, 1)
     }
 
-    private func makeModel(databaseID: String = "") -> (AppSettings, StubNotionSettingsClient, NotionExportSettingsModel) {
-        let suite = "NotionExportSettingsModelTests-\(UUID().uuidString)"
-        let keyAccount = "notionKey.\(UUID().uuidString)"
-        addTeardownBlock {
-            DefaultsSuite.remove(suite)
-            KeychainHelper.delete(key: keyAccount)
-        }
-        guard let defaults = DefaultsSuite.open(suite) else { fatalError("Cannot create test defaults") }
-        let settings = AppSettings(defaults: defaults, notionAPIKeyAccount: keyAccount)
+    private func makeModel(
+        databaseID: String = "",
+    ) async throws -> (AppSettings, StubNotionSettingsClient, NotionExportSettingsModel) {
+        let settings = try makeIsolatedSettings()
         settings.notionExportEnabled = true
         settings.notionAPIKey = "test-key"
         settings.notionDatabaseID = databaseID
         let client = StubNotionSettingsClient()
-        return (settings, client, NotionExportSettingsModel(settings: settings) { _ in client })
+        let model = NotionExportSettingsModel(settings: settings) { _ in client }
+        await model.apiKey.reading?.value
+        return (settings, client, model)
     }
 }

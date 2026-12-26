@@ -191,6 +191,7 @@ package enum A11yID {
     package static let notionSkipLocalMarkdownToggle = "notionSkipLocalMarkdownToggle"
     package static let notionSpeakerTagsToggle = "notionSpeakerTagsToggle"
     package static let notionConfirmDatabaseButton = "notionConfirmDatabaseButton"
+    package static let apiKeyNotice = "apiKeyNotice"
     package static let notionAPIKeyField = "notionAPIKeyField"
     package static let notionDatabasePicker = "notionDatabasePicker"
     package static let notionDatabaseIDField = "notionDatabaseIDField"

@@ -214,6 +214,7 @@ final class AppSettingsOpenAIConnectionsTests: XCTestCase {
         let removed = try XCTUnwrap(settings.activeOpenAIConnection)
 
         settings.deleteActiveOpenAIConnection()
+        settings.finishSavingAPIKeysBeforeQuit()
 
         XCTAssertEqual(settings.openAIConnections.map(\.name), ["Default"])
         XCTAssertEqual(settings.openAIEndpoint, "https://work.example/v1")

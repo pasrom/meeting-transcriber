@@ -78,7 +78,11 @@ struct SettingsCatalogSituation {
         #if !APPSTORE
             window = window.hooks(hooks)
         #endif
+        // Drawn over its own model besides: the window's has not read the token
+        // yet when it is looked at.
+        let notionRows = NotionExportSettingsView(settings: settings, model: notion).environment(navigator)
         return try SettingsTab.allCases.map { try SettingsCatalogPane($0, window.detailView(for: $0).environment(navigator)) }
+            + [SettingsCatalogPane(.integrations, notionRows)]
     }
 
     private init(_ name: String, _ testCase: XCTestCase, configure: (AppSettings) -> Void) throws {
@@ -120,6 +124,7 @@ struct SettingsCatalogSituation {
         #if !APPSTORE
             await offlineAndWhisperKit.addFailedHook(testCase)
         #endif
+        await offlineAndWhisperKit.notion.start()
         offlineAndWhisperKit.alsoDrawn = try lateRows(offlineAndWhisperKit.settings, testCase)
 
         // A second provider, header and engine; the rest as before.
@@ -137,7 +142,7 @@ struct SettingsCatalogSituation {
             settings.notionAPIKey = "test-key"
         }
 
-        var off = try Self("everything off", testCase) { settings in
+        let off = try Self("everything off", testCase) { settings in
             settings.noMic = true
             settings.vadEnabled = false
             settings.transcriptionEngine = .parakeet
@@ -155,7 +160,6 @@ struct SettingsCatalogSituation {
         }
         // As after switching the export off in an open window: still connected.
         off.notion.isNotionConnected = true
-        off.alsoDrawn = try [SettingsCatalogPane(.integrations, NotionExportSettingsView(settings: off.settings, model: off.notion))]
         let cohere = try Self("Cohere", testCase) { settings in
             settings.transcriptionEngine = .cohere
             settings.customVocabularyEnabled = true

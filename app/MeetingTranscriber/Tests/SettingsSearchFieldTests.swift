@@ -91,6 +91,7 @@ final class SettingsSearchFieldTests: XCTestCase {
         navigator.shownNotionConnection = .notConnected
         XCTAssertFalse(navigator.isNotionConnected(settings))
         navigator.shownNotionConnection = nil
+        pump { navigator.isNotionConnected(settings) }
         XCTAssertTrue(navigator.isNotionConnected(settings))
     }
 
@@ -121,6 +122,7 @@ final class SettingsSearchFieldTests: XCTestCase {
         XCTAssertFalse(navigator.isNotionConnected(settings))
         XCTAssertEqual(asked, 1)
         navigator.shownNotionConnection = nil
+        pump { navigator.isNotionConnected(settings) }
         XCTAssertTrue(navigator.isNotionConnected(settings))
         XCTAssertEqual(asked, 2)
     }
