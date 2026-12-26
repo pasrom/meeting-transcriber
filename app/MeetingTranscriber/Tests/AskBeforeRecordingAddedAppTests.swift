@@ -100,6 +100,18 @@ final class AskBeforeRecordingAddedAppTests: XCTestCase {
         XCTAssertEqual(settings.askBeforeRecordingApps, ["WhatsApp"])
     }
 
+    func testAnEntryStaysWhileAnotherAddedAppSharesIt() throws {
+        let settings = try makeIsolatedSettings()
+        settings.watchCustomApps = Array(CallAudioProcess.faceTimeMicOwners.prefix(2))
+        settings.askBeforeRecordingApps = ["FaceTime"]
+        XCTAssertEqual(settings.watchCustomApps.count, 2)
+
+        settings.unwatchAddedApp(CallAudioProcess.faceTimeMicOwners[0])
+        XCTAssertEqual(settings.askBeforeRecordingApps, ["FaceTime"])
+        settings.unwatchAddedApp(CallAudioProcess.faceTimeMicOwners[1])
+        XCTAssertEqual(settings.askBeforeRecordingApps, [])
+    }
+
     func testAnEntryCoversTheSameAppKnownByNameButNoOtherAddedApp() throws {
         let settings = try makeIsolatedSettings()
         settings.askBeforeRecordingApps = [Self.finderID]
