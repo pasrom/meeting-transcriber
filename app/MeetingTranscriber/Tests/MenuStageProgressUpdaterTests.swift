@@ -207,11 +207,6 @@ final class MenuStageProgressUpdaterTests: XCTestCase {
     /// whole reason the updater exists, so the ticks must keep landing while
     /// only that mode is serviced.
     func testTimerKeepsTickingWhileTheMainLoopRunsInEventTrackingMode() async throws {
-        // AppKit is what makes event-tracking mode one of the main loop's common
-        // modes, so without an application this test would measure a loop the
-        // running app never has (alone it failed, after another test touched it
-        // it passed).
-        _ = NSApplication.shared
         let dir = try makeTempDirectory(prefix: "menu_progress_tracking_mode_test")
         let queue = PipelineQueue(logDir: dir)
         let job = PipelineJob(
@@ -230,41 +225,9 @@ final class MenuStageProgressUpdaterTests: XCTestCase {
         await waitForTitleChange(progress, from: JobState.diarizing.label)
         let settled = progress.title
 
-        let afterSpin = await Self.titleAfterSpinningMainLoopInEventTrackingMode(of: progress, whileEqualTo: settled)
+        let ticked = await spinMainLoopInEventTrackingMode { progress.title != settled }
 
-        XCTAssertNotEqual(afterSpin, settled, "No tick landed while only event-tracking mode ran")
-    }
-
-    /// Spins the main loop in event-tracking mode from a run-loop callback, the
-    /// way AppKit enters menu tracking. Not from the test's own main-actor job:
-    /// a nested loop inside an actor job holds the actor, so the updater's
-    /// `Task { @MainActor }` hops could never run. And not from a libdispatch
-    /// main-queue block either: libdispatch does not drain the main queue again
-    /// from inside one of its own blocks, so the same hops would starve.
-    /// The title is read before the callback returns: once the loop is back in
-    /// default mode an overdue default-mode timer would fire at once and make a
-    /// timer that stood still during tracking look as if it had ticked.
-    /// It leaves as soon as the title moves, and waits up to `seconds` for it
-    /// to do so, so a loaded runner gets time and a timer that never fires costs
-    /// the full wait only when the test is about to fail.
-    private static func titleAfterSpinningMainLoopInEventTrackingMode(
-        of item: NSMenuItem, whileEqualTo settled: String, upTo seconds: TimeInterval = 6,
-    ) async -> String {
-        let box = MenuItemBox(item: item)
-        return await withCheckedContinuation { continuation in
-            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) {
-                // `run` returns after one handled source, or at once when the
-                // mode has none, so it is driven until the deadline.
-                let deadline = Date(timeIntervalSinceNow: seconds)
-                while Date() < deadline, MainActor.assumeIsolated({ box.item.title }) == settled {
-                    if !RunLoop.main.run(mode: .eventTracking, before: deadline) {
-                        Thread.sleep(forTimeInterval: 0.01)
-                    }
-                }
-                continuation.resume(returning: MainActor.assumeIsolated { box.item.title })
-            }
-            CFRunLoopWakeUp(CFRunLoopGetMain())
-        }
+        XCTAssertTrue(ticked, "No tick landed while only event-tracking mode ran")
     }
 
     func testEqualTitlesEachRowShowsItsOwnJobsStage() throws {
@@ -483,11 +446,6 @@ final class MenuStageProgressUpdaterTests: XCTestCase {
     private func letUpdaterHandlePostedNotifications() async {
         await Task { @MainActor in }.value
     }
-}
-
-/// Carries a menu item into a main-queue block; it is only touched on the main thread.
-private struct MenuItemBox: @unchecked Sendable {
-    let item: NSMenuItem
 }
 
 /// Written from the `@Sendable` observation callback, read by the test.
