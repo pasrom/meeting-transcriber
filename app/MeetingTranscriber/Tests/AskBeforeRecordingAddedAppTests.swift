@@ -17,8 +17,7 @@ final class AskBeforeRecordingAddedAppTests: XCTestCase {
 
     private func toggle(of app: String, in settings: AppSettings) throws -> InspectableView<ViewType.Toggle> {
         let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
-        let section = try view.inspect().find(AskBeforeRecordingSection.self).actualView()
-        let row = try XCTUnwrap(section.askableApps.firstIndex { $0.appName == app }, "\(app) has no row")
+        let row = try XCTUnwrap(settings.askFirstRows.firstIndex { $0.first?.appName == app }, "\(app) has no row")
         return try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.askBeforeRecordingToggle(row))
             .find(ViewType.Toggle.self)
@@ -53,6 +52,52 @@ final class AskBeforeRecordingAddedAppTests: XCTestCase {
 
         XCTAssertTrue(ConsentDenyListStore(settings: settings).asksFirst(.whatsApp))
         XCTAssertTrue(try toggle(of: "WhatsApp", in: settings).isOn())
+    }
+
+    /// Teams by its built-in switch and an added app of that name share a row.
+    /// The name is only the added one's file name of today.
+    func testARowOfTwoAppsKeepsAskingAboutTheAddedOneOnceItIsRenamed() throws {
+        let settings = try makeIsolatedSettings()
+        func added(named name: String) -> AppMeetingPattern {
+            AppMeetingPattern(appName: name, ownerNames: [], meetingPatterns: [], identity: "com.example.teams")
+        }
+        let rows = AppSettings.askFirstRows(of: [.teams, .slack, added(named: "Microsoft Teams")])
+        XCTAssertEqual(rows.map { $0.map(\.identity) }, [["Microsoft Teams", "com.example.teams"], ["Slack"]])
+
+        let row = try XCTUnwrap(rows.first)
+        settings.setAsksFirst(true, for: row)
+        XCTAssertTrue(settings.asksFirst(row))
+        XCTAssertTrue(ConsentDenyListStore(settings: settings).asksFirst(added(named: "Teams Classic")))
+
+        settings.askBeforeRecordingApps = ["com.example.teams"]
+        XCTAssertFalse(settings.asksFirst([.slack, added(named: "Microsoft Teams")]), "on only when both ask")
+        settings.setAsksFirst(false, for: row)
+        XCTAssertEqual(settings.askBeforeRecordingApps, [])
+    }
+
+    func testAnAppAddedNextToOneOfItsNameThatAsksGetsItsOwnEntry() throws {
+        let settings = try makeIsolatedSettings()
+        settings.askBeforeRecordingApps = ["Finder"]
+        let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
+
+        view.addWatchedApps(at: [URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")])
+        XCTAssertEqual(settings.askBeforeRecordingApps, ["Finder", Self.finderID])
+    }
+
+    func testRemovingAnAddedAppRemovesItsEntry() throws {
+        let settings = try makeIsolatedSettings()
+        settings.watchCustomApps = [Self.finderID, AskFirstRig.whatsAppID]
+        settings.watchWhatsApp = true
+        settings.askBeforeRecordingApps = [Self.finderID, "WhatsApp"]
+        func remove(_ index: Int) throws {
+            try MeetingsSettingsView(settings: settings, notificationVisibility: nil).inspect()
+                .find(viewWithAccessibilityIdentifier: A11yID.watchCustomAppRemove(index)).button().tap()
+        }
+
+        try remove(1)
+        XCTAssertEqual(settings.askBeforeRecordingApps, [Self.finderID, "WhatsApp"], "the built-in is still watched")
+        try remove(0)
+        XCTAssertEqual(settings.askBeforeRecordingApps, ["WhatsApp"])
     }
 
     func testAnEntryCoversTheSameAppKnownByNameButNoOtherAddedApp() throws {
