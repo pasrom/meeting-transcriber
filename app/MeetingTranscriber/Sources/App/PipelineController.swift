@@ -453,9 +453,7 @@ final class PipelineController {
 
         case .openAICompatible:
             OpenAIProtocolGenerator(
-                endpoint: URL(string: settings.openAIEndpoint)
-                    // swiftlint:disable:next force_unwrapping
-                    ?? URL(string: AppSettings.defaultOpenAIEndpoint)!,
+                endpoint: settings.usedOpenAIEndpoint,
                 model: settings.openAIModel,
                 language: settings.protocolLanguage,
                 apiKey: settings.openAIAPIKey.isEmpty ? nil : settings.openAIAPIKey,

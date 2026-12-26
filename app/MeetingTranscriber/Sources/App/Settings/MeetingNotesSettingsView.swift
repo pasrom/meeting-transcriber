@@ -96,6 +96,7 @@ struct MeetingNotesSettingsView: View {
                     Text(provider.label).tag(provider)
                 }
             }
+            TranscriptDestinationNote(settings: settings)
 
             providerConfigView
         }
