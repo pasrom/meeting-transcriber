@@ -9,7 +9,7 @@
 #                       [--out DIR] [--keep]
 #                       [--lane gui|live|permissions|device-change|crash-recovery|
 #                               settings-persist|import-formats|watch-switches|
-#                               menu-icon|naming-return|firefox]
+#                               menu-icon|naming-return|firefox|ask-first]
 #                       [--deny SERVICE[,SERVICE...]]
 #                       [--firefox-dmg PATH]
 #                       [--models-out DIR] [-- LANE_ARGS...]
@@ -35,13 +35,16 @@
 #            settings changed in the Settings window, read back after a quit
 #            from the menu and a relaunch
 #            Every scenario lane gets the app's guest path as APP_PATH;
-#            these three use it to relaunch the app.
+#            these three and ask-first use it to relaunch the app.
 #            import-formats: scripts/e2e-import-formats-scenario.sh, audio
 #            and video fixtures made in the guest, each imported through the
 #            open panel and driven to its end, and a corrupt file to its error
 #            watch-switches: scripts/e2e-watch-switches-scenario.sh, the
 #            choice of every app under Apps to Watch, an added one included,
 #            and the browser switch, followed on /state
+#            ask-first: scripts/e2e-ask-first-scenario.sh, what each of those
+#            choices does with a simulated Teams call, the question answered
+#            with yes, with no and not at all; about ten minutes
 #            menu-icon: scripts/e2e-menu-icon-scenario.sh, the menu bar icon
 #            captured with the app's menu closed and open during a recording
 #            naming-return: scripts/e2e-naming-return-scenario.sh, plain
@@ -254,8 +257,9 @@ if [ -n "$MODELS_OUT" ]; then
         [ -d "$d" ] && mkdir -p "$0/$(dirname "$d")" && rsync -a --delete "$d/" "$0/$d/"; done
         du -sh "$0"/*' "$GUEST_SHARES/models-out"
 fi
-if [ "$LANE" = menu-icon ]; then
-    # The screenshots the scenario left for a person to look at.
+if [ "$LANE" = menu-icon ] || [ "$LANE" = ask-first ]; then
+    # What the scenario left for a person to look at: screenshots, or the
+    # app's state, log and files after a failed check.
     mkdir -p "$OUT/evidence"
     G /bin/bash -c 'tar -C /tmp/mt-e2e-evidence -cf - . | base64' 2>/dev/null \
         | base64 -d | tar -C "$OUT/evidence" -xf - 2>/dev/null || log "no evidence folder came out of the VM"

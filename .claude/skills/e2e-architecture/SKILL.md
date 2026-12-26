@@ -91,9 +91,8 @@ commands for a local run are in `CLAUDE.md`, Key Commands.
   lane).
 - The other VM lanes (`permissions`, `device-change`, `crash-recovery`,
   `settings-persist`, `import-formats`, `watch-switches`, `menu-icon`,
-  `naming-return`) have no
-  workflow step: run them by hand with `scripts/vm/run-gui-e2e.sh --lane <name>` on
-  the Mac mini.
+  `naming-return`, `ask-first`) have no workflow step: run them by hand with
+  `scripts/vm/run-gui-e2e.sh --lane <name>` on the Mac mini.
 
 - The `firefox` lane has a workflow of its own, `e2e-firefox.yml`: nightly and
   on `run-e2e`, non-gating like `e2e-browser.yml`. Its header says how the
