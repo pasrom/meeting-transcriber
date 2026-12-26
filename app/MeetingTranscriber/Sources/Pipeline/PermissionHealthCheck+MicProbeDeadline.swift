@@ -191,13 +191,6 @@ extension PermissionHealthCheck {
         }
     }
 
-    /// What one opening of the input came to.
-    private enum ProbeOpening {
-        case ended(MicProbeOutcome)
-        /// The device is not what it was opened as; opened again it may answer.
-        case deviceChanged
-    }
-
     /// Whether audio arrives from the default input. Only for an authorized
     /// microphone (`checkMicrophoneLive` sees to it): opening one nobody was
     /// asked about raises the permission prompt, and one that was refused
@@ -205,7 +198,9 @@ extension PermissionHealthCheck {
     ///
     /// A device that changes is opened again, a few times: its audio is thrown
     /// away until then, and without an answer every activation would probe
-    /// again and interrupt a headset's playback each time.
+    /// again and interrupt a headset's playback each time. The changed input is
+    /// closed only once the next one is open, or has failed to: with none open
+    /// in between, a headset could leave its call profile and change once more.
     ///
     /// `open` is the seam for tests that have no device.
     static func probeMicrophone(
@@ -221,6 +216,8 @@ extension PermissionHealthCheck {
             return .didNotAnswer
         }
         let end = ContinuousClock.now + .seconds(limits.total)
+        var current: ProbedInput?
+        defer { closeInBackground(current) }
         for opening in 0 ..< limits.openings {
             // Reopened only with time for a full opening. One cut short would
             // look like a stuck audio server when it is merely slow, and the
@@ -230,7 +227,21 @@ extension PermissionHealthCheck {
                 debugLog("probeMicrophone: the device changed, no time left for opening \(opening + 1)")
                 return .didNotAnswer
             }
-            if case let .ended(outcome) = await probeOnce(on: lane, limits: limits, end: end, open: open) { return outcome }
+            let counter = BufferCounter()
+            let opened = await openInput(on: lane, deadline: limits.start, counter: counter, open: open)
+            closeInBackground(current)
+            current = nil
+            switch opened {
+            case let .running(input):
+                current = input
+                if let outcome = await listen(to: input, counter: counter, limits: limits, end: end) { return outcome }
+
+            case .failed(.deviceChanging): continue
+
+            case .failed(.unsupportedSampleFormat), nil: return .didNotAnswer
+
+            case .failed(.notOpened): return .answered(bufferCount: 0)
+            }
         }
         // Ordinary with a headset that is connecting, so no error.
         logger.info("Microphone probe: the input device kept changing; the probe says nothing about the grant")
@@ -238,27 +249,18 @@ extension PermissionHealthCheck {
         return .didNotAnswer
     }
 
-    /// Opens the input, waits for its audio and has it closed.
-    private static func probeOnce(
-        on lane: BringUpLane, limits: MicProbeLimits, end: ContinuousClock.Instant, open: @escaping ProbedInput.Open,
-    ) async -> ProbeOpening {
-        let counter = BufferCounter()
-        let input: ProbedInput
-        switch await openInput(on: lane, deadline: limits.start, counter: counter, open: open) {
-        case let .running(opened): input = opened
+    /// Up to two seconds, for a thread of the input's to end: not on the
+    /// cooperative pool, and nobody's answer waits for it.
+    private static func closeInBackground(_ input: ProbedInput?) {
+        guard let input else { return }
+        DispatchQueue.global(qos: .userInitiated).async { input.close() }
+    }
 
-        case .failed(.deviceChanging): return .deviceChanged
-
-        case .failed(.unsupportedSampleFormat): return .ended(.didNotAnswer)
-
-        case .failed(.notOpened): return .ended(.answered(bufferCount: 0))
-
-        case nil: return .ended(.didNotAnswer)
-        }
-        // Up to two seconds, for a thread of the input's to end: not on the
-        // cooperative pool, and nobody's answer waits for it.
-        defer { DispatchQueue.global(qos: .userInitiated).async { input.close() } }
-
+    /// Waits for the audio of an opened input. Nil when the device is not what
+    /// it was opened as; opened again it may answer.
+    private static func listen(
+        to input: ProbedInput, counter: BufferCounter, limits: MicProbeLimits, end: ContinuousClock.Instant,
+    ) async -> MicProbeOutcome? {
         let audio = min(limits.audio, secondsLeft(until: end))
         // Remembered, because the device can go back between two looks at it.
         let seenChanged = OSAllocatedUnfairLock(initialState: false)
@@ -297,11 +299,11 @@ extension PermissionHealthCheck {
                 "silentDespiteBuffers=\(silentDespiteBuffers) elapsed=\(elapsedMs)ms " +
                 "deviceChanged=\(deviceChanged) format=\(counter.formatDescription)",
         )
-        if micProbeSucceeds(bufferCount: stats.count) { return .ended(.answered(bufferCount: stats.count)) }
-        if Task.isCancelled { return .ended(.didNotAnswer) }
-        if deviceChanged { return .deviceChanged }
+        if micProbeSucceeds(bufferCount: stats.count) { return .answered(bufferCount: stats.count) }
+        if Task.isCancelled { return .didNotAnswer }
+        if deviceChanged { return nil }
         // Broken takes a full wait, not what an earlier opening left of it.
-        return .ended(audio < limits.audio ? .didNotAnswer : .answered(bufferCount: 0))
+        return audio < limits.audio ? .didNotAnswer : .answered(bufferCount: 0)
     }
 
     /// Nil when the input did not open within `deadline`.

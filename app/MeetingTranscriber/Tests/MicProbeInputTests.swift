@@ -68,6 +68,26 @@ final class MicProbeInputTests: XCTestCase {
         await assertEachClosedOnce(microphone, openings: 2)
     }
 
+    /// The old input keeps a headset in its call profile until the new one is
+    /// open. Closed first, the headset could turn back and change once more.
+    func testTheChangedInputIsClosedOnlyOnceTheNextOneIsOpen() async throws {
+        let microphone = try ScriptedMicrophone(.changes, .delivers)
+        let outcome = await PermissionHealthCheck.probeMicrophone(
+            on: BringUpLane(label: "test.mic-probe.input-order"), limits: MicProbeLimits(settle: 0.05),
+        ) { onAudio in
+            // Time for a close that does not wait for this opening to show.
+            if !microphone.closes.isEmpty { Thread.sleep(forTimeInterval: 0.3) }
+            return try microphone.open(onAudio)
+        }
+        XCTAssertEqual(outcome, .answered(bufferCount: 1))
+        await assertEachClosedOnce(microphone, openings: 2)
+
+        let events = microphone.events
+        let reopened = try XCTUnwrap(events.firstIndex(of: .opened(1)))
+        let closed = try XCTUnwrap(events.firstIndex(of: .closed(0)))
+        XCTAssertLessThan(reopened, closed, "\(events)")
+    }
+
     func testADeviceCaughtInTheMiddleOfAChangeIsOpenedAgain() async throws {
         let microphone = try ScriptedMicrophone(.fails(.deviceChanging), .delivers)
         let outcome = await probe(microphone)
@@ -234,7 +254,8 @@ final class MicProbeInputTests: XCTestCase {
 }
 
 /// A default input without a device: each opening behaves as scripted, the last
-/// one's behaviour repeats, and closes are counted per opening.
+/// one's behaviour repeats, closes are counted per opening, and `events` has
+/// the order of both.
 ///
 /// Unchecked: the buffer is written once in `init` and only read afterwards.
 private final class ScriptedMicrophone: @unchecked Sendable {
@@ -243,10 +264,15 @@ private final class ScriptedMicrophone: @unchecked Sendable {
         case fails(MicInputProbe.Failure)
     }
 
+    enum Event: Equatable {
+        case opened(Int), closed(Int)
+    }
+
     private let script: [Opening]
     private let silence: AVAudioPCMBuffer
     private let whileClosing: @Sendable () -> Void
     private let counted = OSAllocatedUnfairLock<[Int]>(initialState: [])
+    private let ordered = OSAllocatedUnfairLock<[Event]>(initialState: [])
 
     init(_ script: Opening..., whileClosing: @escaping @Sendable () -> Void = {}) throws {
         self.script = script
@@ -259,6 +285,10 @@ private final class ScriptedMicrophone: @unchecked Sendable {
     /// How often each opening was closed, in order.
     var closes: [Int] {
         counted.withLock { $0 }
+    }
+
+    var events: [Event] {
+        ordered.withLock { $0 }
     }
 
     func open(_ onAudio: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws -> ProbedInput {
@@ -294,8 +324,10 @@ private final class ScriptedMicrophone: @unchecked Sendable {
                 return true
             }
         }
+        ordered.withLock { $0.append(.opened(index)) }
         return ProbedInput(isHoldingAudioBack: isHoldingAudioBack) { [self] in
             whileClosing()
+            ordered.withLock { $0.append(.closed(index)) }
             counted.withLock { $0[index] += 1 }
         }
     }
