@@ -35,7 +35,6 @@ struct SettingsCatalogSituation {
         case .customVocabulary: settings.customVocabularyEnabled
         case .vocabularyEngine: settings.transcriptionEngine != .cohere
         case .captionOverlay: settings.liveCaptionsOverlayEnabled
-        case .recordingRetention: settings.recordingRetentionEnabled
         case .recordingStorageLimit: settings.recordingStorageLimitEnabled
         case .leftoverWhisperKitModels: leftoverModels != nil
         case .diarization: settings.diarize

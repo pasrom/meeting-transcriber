@@ -320,7 +320,10 @@ package extension SettingID {
 
         case .recordingRetention: .init(A11yID.recordingRetentionToggle, "Delete old recordings", .recordingRetention)
 
-        case .recordingRetentionDays: .init(A11yID.recordingRetentionDaysStepper, "Delete after", .recordingRetention, enabledBy: [.recordingRetention])
+        case .recordingRetentionDays: .init(
+                A11yID.recordingRetentionDaysField, "Delete after", .recordingRetention,
+                parts: [A11yID.recordingRetentionDaysStepper],
+            )
 
         case .recordingStorageLimit: .init(A11yID.recordingStorageLimitToggle, "Limit recording storage", .recordingRetention)
 

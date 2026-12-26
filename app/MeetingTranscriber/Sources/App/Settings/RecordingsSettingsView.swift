@@ -62,23 +62,7 @@ struct RecordingsSettingsView: View {
 
     private var recordingRetentionSection: some View {
         Section(.recordingRetention) {
-            HelpfulToggle(.recordingRetention, help: SettingsHelp.recordingRetention, isOn: $settings.recordingRetentionEnabled)
-
-            HStack {
-                Text(.recordingRetentionDays)
-                Spacer()
-                Text(OutputSettingsLogic.retentionDaysLabel(settings.recordingRetentionDays))
-                    .foregroundStyle(.secondary)
-                Stepper("", value: $settings.recordingRetentionDays, in: 0 ... 3650)
-                    .labelsHidden()
-                    .accessibilityIdentifier(A11yID.recordingRetentionDaysStepper)
-            }
-            .settingRow(.recordingRetentionDays)
-            .rowDisabled(!settings.recordingRetentionEnabled)
-
-            // In view rather than in the help: it is what deletes recordings.
-            caption("Switching this on, or shortening the period, deletes the recordings already past it.")
-
+            RecordingRetentionRows(settings: settings)
             RecordingStorageLimitRows(settings: settings)
         }
     }
