@@ -106,6 +106,13 @@ final class AskBeforeRecordingSettingsTests: XCTestCase {
         XCTAssertFalse(apps.contains("Browser Meetings"), "browser meetings always ask")
     }
 
+    /// With every switch off, the pane has to say what that means.
+    func testThePaneSaysThatWatchedAppsRecordWithoutAsking() throws {
+        let view = try MeetingsSettingsView(settings: makeIsolatedSettings(), notificationVisibility: nil)
+        let texts = try XCTUnwrap(SettingsCatalogPane(.meetings, view).texts[.askBeforeRecording])
+        XCTAssertTrue(texts.contains("Watched apps are recorded without asking, except those switched on here."))
+    }
+
     func testTheSectionIsGoneWhenNoNativeAppIsWatched() throws {
         let settings = try makeIsolatedSettings()
         settings.watchBrowserMeetings = true
