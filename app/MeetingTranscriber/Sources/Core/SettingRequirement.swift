@@ -1,7 +1,7 @@
 import Foundation
 
-/// What must hold for a setting's row to be shown at all. A row that is shown
-/// but disabled has no requirement: it can be seen, so nothing needs saying.
+/// What must hold for a setting's row to be shown, or for a shown row to be
+/// enabled (`SettingsEntry.needs`, `SettingsEntry.enabledBy`).
 package enum SettingRequirement: Hashable {
     /// "No microphone" is off.
     case microphone
@@ -10,6 +10,11 @@ package enum SettingRequirement: Hashable {
     /// WhisperKit's model picker is on "Custom model…".
     case customWhisperKitModel
     case customVocabulary
+    /// The engine reads the custom vocabulary file.
+    case vocabularyEngine
+    case captionOverlay
+    case recordingRetention
+    case recordingStorageLimit
     /// An earlier build left WhisperKit models in `Documents`.
     case leftoverWhisperKitModels
     case diarization

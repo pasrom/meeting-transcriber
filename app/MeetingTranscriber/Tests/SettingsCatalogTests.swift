@@ -45,16 +45,44 @@ final class SettingsCatalogTests: XCTestCase {
         }
     }
 
+    /// The search says what a disabled row waits for, so it has to know.
+    func testEveryShownSettingIsEnabledExactlyWhileTheCatalogSaysSo() async throws {
+        // Buttons with nothing to do here: no old model ticked, no recording to compress.
+        let waitForWork: Set<SettingID> = [.leftoverWhisperKitModels, .compressExistingRecordings]
+        for situation in try await SettingsCatalogSituation.all(self) {
+            let disabled = try Set(situation.panes.flatMap(\.disabledIdentifiers))
+            for setting in SettingID.allCases where setting.entry.needs.allSatisfy(situation.meets) && !waitForWork.contains(setting) {
+                XCTAssertEqual(
+                    !disabled.contains(setting.id), setting.entry.enabledBy.allSatisfy(situation.meets),
+                    "\(situation.name): \(setting) is enabled by \(setting.entry.enabledBy)",
+                )
+            }
+        }
+    }
+
     /// Without this a condition the situations never leave alone would pass the
     /// test above unchecked: each setting must be shown somewhere, and each of
     /// its needs must somewhere be the only one that fails.
     func testTheSituationsDecideEveryNeed() async throws {
         let situations = try await SettingsCatalogSituation.all(self)
         for setting in SettingID.allCases {
-            let failing = situations.map { situation in setting.entry.needs.filter { !situation.meets($0) } }
-            XCTAssertTrue(failing.contains([]), "no situation shows \(setting)")
-            for need in setting.entry.needs {
+            let failing = situations.map { situation in setting.entry.requirements.filter { !situation.meets($0) } }
+            XCTAssertTrue(failing.contains([]), "no situation shows and enables \(setting)")
+            for need in setting.entry.requirements {
                 XCTAssertTrue(failing.contains([need]), "no situation where \(setting) lacks only \(need)")
+            }
+        }
+    }
+
+    /// The search has to know without building a pane what the panes go by.
+    func testTheSearchAnswersEveryNeedAsThePanesDo() async throws {
+        let needs = Set(SettingID.allCases.flatMap(\.entry.requirements))
+        for situation in try await SettingsCatalogSituation.all(self) {
+            let conditions = SettingConditions(
+                settings: situation.settings, hasLeftoverWhisperKitModels: situation.leftoverModels != nil,
+            ) { situation.notion.isNotionConnected }
+            for need in needs {
+                XCTAssertEqual(conditions.meets(need), situation.meets(need), "\(situation.name): \(need)")
             }
         }
     }
@@ -172,7 +200,7 @@ final class SettingsCatalogTests: XCTestCase {
     #if APPSTORE
         func testNoSearchWordNamesWhatThisBuildLacks() {
             let words = Set(SettingID.allCases.flatMap(\.searchWords))
-            for missing in ["Claude", "Homebrew"] {
+            for missing in ["Claude", "Homebrew", "Safari"] {
                 XCTAssertFalse(words.contains { $0.localizedCaseInsensitiveContains(missing) }, missing)
             }
         }

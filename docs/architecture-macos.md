@@ -180,7 +180,8 @@ belongs lower, or the part that needs it belongs higher.
 | `AudioImportTypes.swift` | File types offered by the batch-import and voice-enrollment `NSOpenPanel`s — single source of truth so the ffmpeg-gated vs. natively-decoded format lists stay pinned and testable |
 | `A11yID.swift` | Shared accessibility-identifier namespace — one constant per control, referenced by the view modifier, ViewInspector tests, and the `/ui/press` allowlist |
 | `SettingID.swift`, `SettingID+Entries.swift`, `SettingID+SearchWords.swift` | The settings catalog (Core): one case per setting with its identifier, name, section, conditions and search words. The Settings rows and the texts that send a user to a setting read from it |
-| `SettingsTab.swift`, `SettingsSection.swift`, `SettingRequirement.swift` | The catalog's vocabulary (Core): the tabs, the sections and which tab each is on, and what can hide a row |
+| `SettingsTab.swift`, `SettingsSection.swift`, `SettingRequirement.swift` | The catalog's vocabulary (Core): the tabs, the sections and which tab each is on, and what can hide or disable a row |
+| `SettingsSearch.swift`, `SettingID+StandaloneName.swift`, `SettingRequirement+Remedy.swift` | Search over the catalog (Core): which settings a query finds, in which order, under which name, and which setting to lead to while a found one is not shown or disabled |
 | `SettingsFold.swift`, `AppSettings+Folds.swift` | The groups of rare settings (Core), and what a closed one says was changed in it |
 | `SettingsView.swift` | Settings window — `NavigationSplitView` shell (sidebar of tabs) hosting eleven topic-grouped sub-views in `Sources/App/Settings/` |
 | `Settings/GeneralSettingsView.swift` | Startup (Launch at login, Start watching when the app opens = `AppSettings.autoWatch`) · Mode (Record-only) · Output Folder (`OutputFolderSection`) |

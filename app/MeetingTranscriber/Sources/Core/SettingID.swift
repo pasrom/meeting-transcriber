@@ -168,17 +168,27 @@ package struct SettingsEntry {
     package let section: SettingsSection
     /// What hides the row while it does not hold.
     package let needs: [SettingRequirement]
+    /// What disables the shown row while it does not hold.
+    package let enabledBy: [SettingRequirement]
     /// Identifiers of the further controls of the same setting: its Choose, Clear
     /// or Reset button, or the controls of each row of a list, given for row 0.
     package let parts: [String]
     /// The group its row is in, closed until opened; nil for a row that always shows.
     package let fold: SettingsFold?
 
+    /// Everything that must hold before the setting can be changed, in the
+    /// order to bring it about: what disables a row disables the switch that
+    /// shows it as well.
+    package var requirements: [SettingRequirement] {
+        enabledBy + needs
+    }
+
     init(
         _ id: String,
         _ name: String,
         _ section: SettingsSection,
         needs: [SettingRequirement] = [],
+        enabledBy: [SettingRequirement] = [],
         parts: [String] = [],
         fold: SettingsFold? = nil,
     ) {
@@ -186,6 +196,7 @@ package struct SettingsEntry {
         self.name = name
         self.section = section
         self.needs = needs
+        self.enabledBy = enabledBy
         self.parts = parts
         self.fold = fold
     }
