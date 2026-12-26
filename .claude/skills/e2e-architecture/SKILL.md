@@ -40,7 +40,7 @@ pre-merge, on same-repo branches only (fork PRs never run on the Mac mini):
 `e2e-browser.yml` and `e2e-channel-fault.yml`; `run-quality` makes
 `quality-and-safety.yml` run its full set (TSan, ASan and WER/DER), of which a
 same-repo PR otherwise gets ASan, and TSan when it touches concurrency primitives, a manifest of the
-sanitized packages or that workflow; `run-e2e-vm` gates `e2e-vm.yml`, and only its `labeled` event
+sanitized packages, that workflow or the shard runner; `run-e2e-vm` gates `e2e-vm.yml`, and only its `labeled` event
 triggers, so it runs once per label and a later push never re-runs it; `run-e2e-bt`
 gates `e2e-bt-headset.yml` the same way (`labeled` only). Apply with
 `gh pr edit <n> --add-label run-e2e`. Each lane's
@@ -54,9 +54,9 @@ another PR would run them unlabelled.
 
 Without a label, a maintainer can run only the sanitizers on a branch with
 `gh workflow run quality-and-safety.yml --ref <branch> -f run-sanitizer=true -f run-quality=false`.
-The full set also runs nightly and on every push to `main`. Locally the two sanitizer
-runs take about 7.5 minutes (thread) and 4.5 minutes (address) on an M-series Mac; the commands
-are in `CLAUDE.md`, Key Commands.
+The full set also runs nightly and on every push to `main`. Both sanitizer legs run the tests in
+shards; how a report is caught there is in the header of `scripts/ci/test-shards.sh`, and the
+commands for a local run are in `CLAUDE.md`, Key Commands.
 
 ## Fixture-based xctest E2E (`e2e.yml`)
 

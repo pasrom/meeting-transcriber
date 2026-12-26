@@ -13,46 +13,70 @@ description: >
   the run (see the legs' cancel step).
 
 inputs:
-  sanitizer-flag:
-    description: "The swift test flag: --sanitize=address or --sanitize=thread."
+  sanitizer:
+    description: "thread or address, as swift build's --sanitize takes it."
     required: true
   user-home:
     description: >
       The runner's own test home from ./.github/actions/runner-home, passed
-      to the app's test step as CFFIXED_USER_HOME.
+      to the test steps as CFFIXED_USER_HOME.
     required: true
 
 runs:
   using: "composite"
   steps:
+    # A few long-lived processes over whole classes, not `swift test
+    # --parallel`: under a sanitizer starting a process per test method costs
+    # more than the tests do, and it grows with every test added. The header of
+    # scripts/ci/test-shards.sh says how a report turns the run red and what
+    # the two ways see differently. Eight, because more would not help: the
+    # slowest class of either package already fills a shard. The build is a
+    # command of its own because the runner uses the bundle it finds.
     - name: Swift tests
       shell: bash
       env:
-        SANITIZER_FLAG: ${{ inputs.sanitizer-flag }}
+        SANITIZER: ${{ inputs.sanitizer }}
         CFFIXED_USER_HOME: ${{ inputs.user-home }}
       run: |
-        cd "$GITHUB_WORKSPACE/app/MeetingTranscriber" || exit 1
-        swift test --parallel --skip ModelPreloadTests "$SANITIZER_FLAG"
+        cd "$GITHUB_WORKSPACE/app/MeetingTranscriber"
+        swift build --build-tests "--sanitize=$SANITIZER"
+        ../../scripts/ci/test-shards.sh run --shards 8 --sanitize "$SANITIZER" --skip ModelPreloadTests \
+          --out "$RUNNER_TEMP/test-shards-$SANITIZER/app"
     # AudioTapLib is a separate SPM package, so the app's test run never
-    # compiles its test target and the sanitizers never saw it. That is the
-    # wrong way round: it holds the capture-restart machinery, which is the
+    # compiles its test target. It holds the capture-restart machinery, the
     # most lock- and queue-dense code in the repo (an unfair lock behind every
     # arbiter decision, a serial restart queue, a real-time IOProc block and a
     # render-thread tap block), and it is the code the ASan job comment names
     # as the reason ASan is run at all.
     #
-    # Worth being honest about the cost, because it is not the build. The
-    # package compiles quickly next to the app, but its wedge tests wait out
-    # real `RestartArbiter.attemptTimeout` deadlines (5 s, a static let, not
-    # injectable), and within a class XCTest runs serially. Budget roughly
-    # 1.5 to 2.5 min per sanitizer leg, which still sits well inside the
-    # jobs' timeout. What that buys: those same tests drive real queues and
+    # Most of its time is spent waiting out real `RestartArbiter.attemptTimeout`
+    # deadlines (5 s, a static let, not injectable), not computing, and the
+    # longest class sets the floor. Those same tests drive real queues and
     # semaphores, so TSan gets genuine interleavings rather than a
     # single-threaded walk.
     - name: Swift tests (AudioTapLib)
       shell: bash
       env:
-        SANITIZER_FLAG: ${{ inputs.sanitizer-flag }}
+        SANITIZER: ${{ inputs.sanitizer }}
+        CFFIXED_USER_HOME: ${{ inputs.user-home }}
       run: |
-        cd "$GITHUB_WORKSPACE/tools/audiotap" || exit 1
-        swift test --parallel "$SANITIZER_FLAG"
+        cd "$GITHUB_WORKSPACE/tools/audiotap"
+        swift build --build-tests "--sanitize=$SANITIZER"
+        ../../scripts/ci/test-shards.sh run --shards 8 --sanitize "$SANITIZER" \
+          --out "$RUNNER_TEMP/test-shards-$SANITIZER/audiotap"
+    # On a red run they hold what the step does not print; on a green one they
+    # are what `test-shards.sh weights` regenerates the weights from, since a
+    # plan is only balanced for the machine the weights were measured on.
+    # Best-effort: a failed upload is no sanitizer verdict, and a failure of
+    # this action counts as one.
+    - name: Keep the shard logs
+      if: always()
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: test-shard-logs-${{ inputs.sanitizer }}-sanitizer
+        path: |
+          ${{ runner.temp }}/test-shards-${{ inputs.sanitizer }}/*/shard-*.log
+          ${{ runner.temp }}/test-shards-${{ inputs.sanitizer }}/*/plan.tsv
+        if-no-files-found: ignore
+        retention-days: 14
