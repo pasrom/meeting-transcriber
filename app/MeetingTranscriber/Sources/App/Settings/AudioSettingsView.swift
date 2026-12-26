@@ -36,7 +36,12 @@ struct AudioSettingsView: View {
         .onAppear { refreshAudioDevices() }
 
         SettingToggle(.startRecordingsMicMuted, isOn: $settings.startRecordingsMicMuted)
-            .help("Your voice stays out of app recordings until you unmute. Microphone-only recordings always start unmuted.")
+            .help("Your voice stays out of app recordings until you unmute.")
+        // In view rather than in the tooltip: whoever relies on the switch has to know.
+        Text("Microphone-only recordings always start unmuted.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier(A11yID.micOnlyStartsUnmutedNote)
 
         MicMuteHotkeyRow(hotkey: $settings.micMuteHotkey, capture: shortcutCapture)
 
