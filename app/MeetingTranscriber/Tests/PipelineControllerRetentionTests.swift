@@ -340,4 +340,36 @@ final class PipelineControllerRetentionTests: XCTestCase {
         _ = try registerDueRecording(in: controller, stem: "20260103_0900_now_aa11bb22")
         XCTAssertEqual(controller.recordingsDeleted(by: allDue()), 1)
     }
+
+    /// Neither the delay after a change nor a pass that starts meanwhile, as at
+    /// launch, on the hour or after a job, may act on a change that waits for
+    /// its answer.
+    func testNothingIsDeletedWhileTheQuestionIsOpen() async throws {
+        for isOn in [false, true] {
+            settings.recordingRetentionEnabled = isOn
+            settings.recordingRetentionDays = 36500
+            let controller = try makeController()
+            controller.rebuild()
+            let mix = try registerDueRecording(in: controller, stem: "20260101_0900_\(isOn)_ab12cd34")
+            let draft = RecordingRetentionPeriodDraft(settings: settings, settleDelay: .milliseconds(50)) { controller.recordingsDeleted(by: $0) }
+            if isOn {
+                draft.step(to: 7, in: settings)
+                await waitFor({ draft.question != nil }, timeout: .seconds(5))
+            } else {
+                draft.text = "7"
+                draft.switchDeletion(on: true, in: settings)
+            }
+            let question = try XCTUnwrap(draft.question)
+            XCTAssertEqual(question, .init(days: 7, count: 1))
+
+            try await Task.sleep(for: PipelineController.retentionSettleDelay + .milliseconds(500))
+            controller.recordingRetention.settle()
+            await controller.sweepRetainedRecordings()
+            XCTAssertTrue(exists(mix), "on before: \(isOn)")
+
+            draft.confirm(question, in: settings)
+            await waitFor({ !self.exists(mix) }, timeout: .seconds(5))
+            XCTAssertFalse(exists(mix), "the answer was yes")
+        }
+    }
 }
