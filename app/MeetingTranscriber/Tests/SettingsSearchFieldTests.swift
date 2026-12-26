@@ -178,19 +178,22 @@ final class SettingsSearchFieldTests: XCTestCase {
         let window = makeWindow(settings, navigator)
         let field = try XCTUnwrap(window.contentView?.descendants(of: NSSearchField.self).first)
 
+        // Every change of focus, so that one that comes back is seen as well.
+        var focusChanges = 0
+        let watch = window.observe(\.firstResponder) { _, _ in focusChanges += 1 }
+        defer { watch.invalidate() }
         try pressCommandF(in: window)
         pump { field.currentEditor() != nil }
         let editor = try XCTUnwrap(field.currentEditor() as? NSTextView, "Command-F does not reach the field")
+        XCTAssertGreaterThan(focusChanges, 0, "precondition: the watch sees the focus move")
+        focusChanges = 0
 
         editor.insertText("threshold", replacementRange: editor.selectedRange())
         let hits = SettingsSearch.groups(for: "threshold", meets: SettingConditions(
             settings: settings, hasLeftoverWhisperKitModels: false,
         ) { false }.meets).flatMap(\.hits)
         XCTAssertGreaterThan(hits.count, 1)
-        // Every change of focus, so that one that comes back is seen as well.
-        var focusChanges = 0
-        let watch = window.observe(\.firstResponder) { _, _ in focusChanges += 1 }
-        defer { watch.invalidate() }
+        XCTAssertNotEqual(hits[0].destination.tab, hits[1].destination.tab, "precondition: each opens a pane")
         editor.doCommand(by: #selector(NSResponder.moveDown))
         editor.doCommand(by: #selector(NSResponder.insertNewline))
         XCTAssertEqual(navigator.marked, hits[1].destination)
@@ -206,6 +209,46 @@ final class SettingsSearchFieldTests: XCTestCase {
         editor.doCommand(by: #selector(NSResponder.cancelOperation))
         pump { field.stringValue.isEmpty }
         XCTAssertEqual(field.stringValue, "")
+    }
+
+    /// With the mouse, too, the next result stays one key away.
+    func testAClickOnAResultLeavesTheCursorInTheField() throws {
+        let navigator = SettingsNavigator { _ in }
+        let window = try makeWindow(makeIsolatedSettings(), navigator)
+        let field = try searchField(in: window)
+        let editor = try edit(field)
+        editor.insertText("threshold", replacementRange: editor.selectedRange())
+        pump { (2 ..< SettingsTab.allCases.count).contains(sidebarList(in: window)?.numberOfRows ?? 0) }
+        let list = try XCTUnwrap(sidebarList(in: window))
+        window.layoutIfNeeded()
+
+        // The first row is the heading of the pane.
+        let row = list.convert(list.rect(ofRow: 1), to: nil)
+        try click(NSPoint(x: row.midX, y: row.midY), in: window)
+        pump { navigator.marked != nil }
+        let opened = try XCTUnwrap(navigator.marked, "the click opens nothing")
+        waitForRow(of: opened, in: window)
+        XCTAssertIdentical(window.firstResponder, editor)
+
+        editor.doCommand(by: #selector(NSResponder.moveDown))
+        editor.doCommand(by: #selector(NSResponder.insertNewline))
+        XCTAssertNotEqual(navigator.marked, opened, "the arrows go on from the result that was clicked")
+    }
+
+    func testCommandFShowsAHiddenSidebarAndReachesTheField() throws {
+        let window = try makeWindow(makeIsolatedSettings(), SettingsNavigator { _ in })
+        let field = try searchField(in: window)
+        let split = try XCTUnwrap(window.contentView?.descendants(of: NSSplitView.self).first)
+        let controller = try XCTUnwrap(split.delegate as? NSSplitViewController)
+        controller.toggleSidebar(nil)
+        pump { field.isHiddenOrHasHiddenAncestor }
+        XCTAssertTrue(field.isHiddenOrHasHiddenAncestor, "precondition: the sidebar is hidden")
+
+        try pressCommandF(in: window)
+        pump { field.currentEditor() != nil && !field.isHiddenOrHasHiddenAncestor }
+        waitForTwoPasses()
+        XCTAssertFalse(field.isHiddenOrHasHiddenAncestor)
+        XCTAssertNotNil(field.currentEditor())
     }
 
     /// With something typed, and with the focus elsewhere.
@@ -347,8 +390,7 @@ final class SettingsSearchFieldTests: XCTestCase {
         XCTAssertTrue(window?.firstResponder is NSTableView, "the window has not settled its focus", line: line)
     }
 
-    /// Until the pane that was opened has its row, and what that put off to the
-    /// next pass has run.
+    /// Until the pane that was opened has its row, and what that put off has run.
     private func waitForRow(of setting: SettingID, in window: NSWindow, line: UInt = #line) {
         let isShown = {
             window.contentView?.descendants(of: SettingRowAnchor.self)
@@ -356,9 +398,32 @@ final class SettingsSearchFieldTests: XCTestCase {
         }
         pump(until: isShown)
         XCTAssertTrue(isShown(), "\(setting) is not shown", line: line)
-        var isNextPass = false
-        DispatchQueue.main.async { isNextPass = true }
-        pump { isNextPass }
+        waitForTwoPasses()
+    }
+
+    /// A request for the focus takes two: the view hears of it on the next pass,
+    /// and moves the focus on the one after.
+    private func waitForTwoPasses() {
+        for _ in 0 ..< 2 {
+            var isNextPass = false
+            DispatchQueue.main.async { isNextPass = true }
+            pump { isNextPass }
+        }
+    }
+
+    /// Through the event queue, where a control that tracks the mouse looks for
+    /// the button to come up.
+    private func click(_ point: NSPoint, in window: NSWindow) throws {
+        let app = NSApplication.shared
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            try app.postEvent(XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1,
+            )), atStart: false)
+        }
+        while let event = app.nextEvent(matching: [.leftMouseDown, .leftMouseUp], until: nil, inMode: .default, dequeue: true) {
+            event.window?.sendEvent(event)
+        }
     }
 
     private func searchField(in window: NSWindow) throws -> NSSearchField {
