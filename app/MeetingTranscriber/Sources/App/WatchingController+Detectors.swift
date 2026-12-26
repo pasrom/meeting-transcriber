@@ -19,20 +19,38 @@ extension WatchingController {
     /// so the toggle wiring stays assertable: a test can configure one
     /// strategy's injectable providers without reaching into the composite.
     static func defaultDetectors(settings: AppSettings) -> [any MeetingDetecting] {
-        let assertions = PowerAssertionDetector(
-            patterns: PowerAssertionDetector.patterns(watching: settings.watchApps),
-        )
-        let mic = MicInputDetector(patterns: MicInputDetector.patterns(
-            watching: settings.watchApps,
-            customBundleIDs: settings.watchCustomApps,
-        ))
-        // Read through the settings each poll rather than captured once, so a
-        // Settings "Remove" takes effect without restarting the watch loop.
+        // All of these read the settings on each poll rather than once here, so
+        // a change in Settings takes effect without restarting the watch loop.
+        let assertions = PowerAssertionDetector { [settings] in
+            PowerAssertionDetector.patterns(watching: settings.watchApps)
+        }
+        let mic = MicInputDetector(patterns: micPatterns(settings: settings))
         let isDenied: (String) -> Bool = { [settings] app in
             settings.consentDeniedApps.contains(app)
         }
         assertions.isIdentityDenied = isDenied
         mic.isIdentityDenied = isDenied
         return [assertions, mic]
+    }
+
+    /// The microphone patterns for the current choice, built again only when
+    /// the choice changes: an added app is filed under the display name macOS
+    /// gives for it, and that name must not change between two polls because
+    /// the app is being updated just then.
+    static func micPatterns(
+        settings: AppSettings,
+        build: @escaping ([String], [String]) -> [MicInputDetector.MicPattern] = { apps, added in
+            MicInputDetector.patterns(watching: apps, customBundleIDs: added)
+        },
+    ) -> () -> [MicInputDetector.MicPattern] {
+        var last: (apps: [String], added: [String], patterns: [MicInputDetector.MicPattern])?
+        return { [settings] in
+            let apps = settings.watchApps
+            let added = settings.watchCustomApps
+            if let last, last.apps == apps, last.added == added { return last.patterns }
+            let patterns = build(apps, added)
+            last = (apps, added, patterns)
+            return patterns
+        }
     }
 }

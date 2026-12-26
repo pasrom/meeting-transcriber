@@ -193,7 +193,7 @@ final class WatchingController {
         self.joinClock = joinClock
         self.makeRecorder = makeRecorder
         // Tests inject a deterministic detector; production defaults to one
-        // filtered by the "Apps to Watch" toggles, re-read at each watch start.
+        // filtered by the "Apps to Watch" toggles, which it reads on every poll.
         self.makeDetector = makeDetector ?? { [settings] in
             Self.defaultDetector(settings: settings)
         }
