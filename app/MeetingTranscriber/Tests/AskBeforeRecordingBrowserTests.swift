@@ -10,7 +10,7 @@ final class AskBeforeRecordingBrowserTests: XCTestCase {
     /// A loop whose question about the browser meeting is on screen.
     private func loopAskingAboutTheBrowser(_ rig: AskFirstRig, askingFirst: [String]) async throws -> WatchLoop {
         let loop = try makeAskFirstLoop(
-            rig, watching: [\.watchBrowserMeetings, \.watchWhatsApp, \.watchFaceTime], askingFirst: askingFirst,
+            rig, watching: [\.watchBrowserMeetings, \.watchTeams, \.watchWhatsApp, \.watchFaceTime], askingFirst: askingFirst,
         )
         rig.assertions = AskFirstRig.browserCall
         loop.start()
@@ -86,6 +86,18 @@ final class AskBeforeRecordingBrowserTests: XCTestCase {
         XCTAssertEqual(rig.recorded, ["FaceTime"], "nor does the waiting call hold up another app")
     }
 
+    func testACallThatHasJustGoneLeavesTheBrowserQuestionUp() async throws {
+        let rig = AskFirstRig()
+        let loop = try await loopAskingAboutTheBrowser(rig, askingFirst: ["Microsoft Teams"])
+        defer { loop.stop() }
+        let shown = loop.pendingQuestion
+
+        let gone = DetectedMeeting(pattern: .teams, windowTitle: "Call", ownerName: "MSTeams", windowPID: 700)
+        XCTAssertTrue(loop.requestConsentIfNeeded(for: gone))
+        XCTAssertEqual(loop.pendingQuestion, shown)
+        XCTAssertTrue(rig.prompt.isOpen)
+    }
+
     func testABrowserMeetingOfTheSameNameSettlesNothingAboutTheCall() throws {
         let rig = AskFirstRig()
         rig.microphone = [AskFirstRig.whatsAppID]
@@ -120,5 +132,24 @@ final class AskBeforeRecordingBrowserTests: XCTestCase {
 
         await waitUntil(rig.recorded == ["Google Chrome"])
         XCTAssertEqual(rig.recorded, ["Google Chrome"])
+    }
+
+    /// The call was followed for a question that was not asked. Left so, it
+    /// would wait for an answer to nothing and never be asked about.
+    func testACallHeldBackByAnAnswerOnItsWayIsAskedAboutNext() async throws {
+        let rig = AskFirstRig()
+        let loop = try await loopAskingAboutTheBrowser(rig, askingFirst: ["WhatsApp"])
+        defer { loop.stop() }
+
+        rig.microphone = [AskFirstRig.whatsAppID]
+        rig.prompt.answer(.declined)
+        let call = DetectedMeeting(pattern: .whatsApp, windowTitle: "Call", ownerName: "WhatsApp", windowPID: 100)
+        XCTAssertTrue(loop.requestConsentIfNeeded(for: call))
+        XCTAssertNil(loop.consentCalls["WhatsApp"])
+        XCTAssertEqual(loop.pendingConsentApp, "Google Chrome", "the answer has not landed yet")
+
+        await waitUntil(rig.prompt.count == 2)
+        XCTAssertEqual(rig.prompt.bodies.last, "A call is active in WhatsApp.")
+        XCTAssertEqual(rig.recorded, [])
     }
 }
