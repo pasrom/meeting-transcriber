@@ -64,4 +64,16 @@ final class SettingsWarningsInViewTests: XCTestCase {
             )
         }
     #endif
+
+    // MARK: - Notion
+
+    func testNotionExportSaysWhatExportingAgainOverwrites() throws {
+        let settings = try makeIsolatedSettings()
+        for isOn in [false, true] {
+            settings.notionExportEnabled = isOn
+            let text = note(A11yID.notionOverwriteNote, in: Form { NotionExportSettingsView(settings: settings) })
+            let warning = "Exporting a meeting again, as after naming speakers, overwrites changes to its title, date, tags and text in Notion."
+            XCTAssertEqual(text, isOn ? warning : nil)
+        }
+    }
 }

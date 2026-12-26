@@ -33,6 +33,11 @@ struct NotionExportSettingsView: View {
                         .foregroundStyle(.orange)
                         .accessibilityIdentifier(A11yID.notionConfigurationNotice)
                 }
+                // In view rather than only in the help: it is work that is lost.
+                Text("Exporting a meeting again, as after naming speakers, overwrites changes to its title, date, tags and text in Notion.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(A11yID.notionOverwriteNote)
                 notionConfigView
             }
         }
