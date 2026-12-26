@@ -43,18 +43,11 @@ struct DiagnosticsSettingsView: View {
     }
 
     private var loggingSection: some View {
-        // swiftlint:disable:next closure_body_length
-        Section(.logging) {
+        Section(.logging, help: SettingsHelp.logging) {
             SettingToggle(.verboseDiagnostics, isOn: $settings.verboseDiagnostics)
-            Text(
-                "Logs detailed diagnostics across recording, transcription,"
-                    + " diarization, and meeting notes generation. Used to debug"
-                    + " issues. Off by default — toggle on, reproduce the"
-                    + " problem, then click \"Export Diagnostics…\" below to"
-                    + " attach a redacted log file to a bug report.",
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            Text("Off by default. For a bug report, turn it on, reproduce the problem and export the diagnostics.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
             HStack {
                 SettingButton(.exportDiagnostics) { exportDiagnostics() }
@@ -72,14 +65,6 @@ struct DiagnosticsSettingsView: View {
                 SettingButton(.diagnosticLogsFolder) {
                     NSWorkspace.shared.activateFileViewerSelecting([PersistentDiagnosticLog.logDirectory])
                 }
-                Text(
-                    "Persistent logs are kept for 30 days at"
-                        + " ~/Library/Logs/MeetingTranscriber/. Useful when"
-                        + " you need to attach logs from a session that"
-                        + " happened earlier today (or yesterday).",
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
             #endif
         }
     }
