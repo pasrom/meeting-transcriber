@@ -40,6 +40,9 @@
 //   pick   --title T                press an item of the open menu bar extra menu
 //                                   (title or identifier; "Parent>Child" for submenus)
 //   cancel-menu                     close the open menu bar extra menu
+//   wait-menu [--gone]              until a menu of the app is on screen, or none is
+//   status-frame                    print frame=x,y,width,height of the status item,
+//                                   as `screencapture -R` takes it
 //   key    --key K [--mods cmd,shift,option,ctrl] [--front] [--global]
 //                                   post a real key event to the app's pid
 //                                   (--global: through the HID tap, see deliver)
@@ -310,6 +313,17 @@ func statusItem() -> AXUIElement? {
 func requireStatusItem() -> AXUIElement {
     guard let item = statusItem() else { fail(5, "the app exposes no menu bar extra") }
     return item
+}
+
+/// Whether a menu of the app is on screen, from the window list: the menu's
+/// items are in the AX tree while it is closed too. Owner and layer are
+/// readable without the Screen Recording grant.
+func menuIsOnScreen() -> Bool {
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    return windows.contains {
+        ($0[kCGWindowOwnerPID as String] as? pid_t) == pid
+            && ($0[kCGWindowLayer as String] as? Int) == Int(CGWindowLevelForKey(.popUpMenuWindow))
+    }
 }
 
 /// Items of the menu open under `parent` (empty while it is closed).
@@ -642,6 +656,17 @@ case "cancel-menu":
         _ = AXUIElementPerformAction(first, kAXCancelAction as CFString)
     }
     print("closed=\(awaitCondition(timeout: 2) { openMenuItems(under: item).isEmpty })")
+
+case "wait-menu":
+    let gone = flag("--gone")
+    let timeout = waitTimeout()
+    let ok = awaitCondition(timeout: timeout) { menuIsOnScreen() != gone }
+    finishWait(ok, "a menu to \(gone ? "close" : "open")", timeout: timeout) { "on screen: \(menuIsOnScreen())" }
+
+case "status-frame":
+    let f = frame(requireStatusItem())
+    guard f.width > 0, f.height > 0 else { fail(8, "the menu bar extra has no frame") }
+    print("frame=\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height))")
 
 case "key":
     guard let name = argument("--key"), let code = keyCodes[name.lowercased()] else { usage() }
