@@ -107,6 +107,27 @@ final class MicProbeInputTests: XCTestCase {
         await assertEachClosedOnce(microphone, openings: 1)
     }
 
+    /// An opening that got only what the total had left would look like a stuck
+    /// audio server when it is merely slow, and lock out the next probe.
+    func testTheInputIsNotOpenedAgainWithoutTimeForAFullOpening() async throws {
+        let slow = DispatchSemaphore(value: 0)
+        defer { slow.signal() }
+        let microphone = try ScriptedMicrophone(.changes)
+        let openings = OSAllocatedUnfairLock(initialState: 0)
+        let lane = BringUpLane(label: "test.mic-probe.input-total")
+        let outcome = await PermissionHealthCheck.probeMicrophone(
+            on: lane, limits: MicProbeLimits(start: 5, total: 0.4, settle: 0.05),
+        ) { onAudio in
+            if openings.withLock({ $0 += 1; return $0 }) > 1 { slow.wait() }
+            return try microphone.open(onAudio)
+        }
+
+        XCTAssertEqual(outcome, .didNotAnswer)
+        XCTAssertFalse(lane.isWedged, "the next probe would be refused")
+        XCTAssertEqual(openings.withLock { $0 }, 1)
+        await assertEachClosedOnce(microphone, openings: 1)
+    }
+
     func testTheAnswerDoesNotWaitForTheClose() async throws {
         let parked = DispatchSemaphore(value: 0)
         let microphone = try ScriptedMicrophone(.delivers) { parked.wait() }
