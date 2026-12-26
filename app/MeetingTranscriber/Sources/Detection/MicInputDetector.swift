@@ -206,7 +206,7 @@ package class MicInputDetector: MeetingDetecting {
         return url.deletingPathExtension().lastPathComponent
     }
 
-    private let patterns: [MicPattern]
+    private var patterns: WatchedPatterns<MicPattern>
     private let confirmationCount: Int
     private var consecutiveHits: [String: Int] = [:]
     private var cooldownUntil: [String: Date] = [:]
@@ -239,8 +239,6 @@ package class MicInputDetector: MeetingDetecting {
     /// every other app's confirmation count each time the gate skipped it.
     package var isIdentityDenied: (String) -> Bool = { _ in false }
 
-    private let matchers: [String: MeetingTitleMatcher]
-
     struct AudioProcessSnapshot {
         let bundleID: String
         let pid: pid_t
@@ -252,15 +250,17 @@ package class MicInputDetector: MeetingDetecting {
         let bundleID: String
     }
 
-    package init(
+    /// `patterns` is asked on every poll, see `WatchedPatterns`.
+    package init(patterns: @escaping () -> [MicPattern], confirmationCount: Int = 2) {
+        self.patterns = WatchedPatterns(patterns)
+        self.confirmationCount = confirmationCount
+    }
+
+    package convenience init(
         patterns: [MicPattern] = MicInputDetector.defaultPatterns,
         confirmationCount: Int = 2,
     ) {
-        self.patterns = patterns
-        self.confirmationCount = confirmationCount
-        matchers = patterns.reduce(into: [:]) { dict, pattern in
-            dict[pattern.meetingPattern.appName] = MeetingTitleMatcher(pattern: pattern.meetingPattern)
-        }
+        self.init(patterns: { patterns }, confirmationCount: confirmationCount)
     }
 
     package func checkOnce() -> DetectedMeeting? {
@@ -268,14 +268,20 @@ package class MicInputDetector: MeetingDetecting {
         // this detector with an empty pattern set. Skip the whole round then: no Core Audio
         // enumeration every poll, and no diagnostic naming every mic-using
         // bundle on machines that never opted into this channel.
-        guard !patterns.isEmpty else { return nil }
+        let watched = patterns.current()
+        guard !watched.isEmpty else {
+            // The last app may just have been turned off. Its sightings would
+            // otherwise wait here and count once it is turned on again.
+            consecutiveHits.removeAll()
+            return nil
+        }
 
         let processes = processProvider()
         var hitsThisRound: Set<String> = []
         var firstMatch: [String: (pid: pid_t, pattern: AppMeetingPattern)] = [:]
 
         for process in processes where process.isRunningInput {
-            guard let claim = claim(process) else {
+            guard let claim = claim(process, among: watched) else {
                 logUnmatchedRunningInput(bundleID: process.bundleID)
                 continue
             }
@@ -311,9 +317,10 @@ package class MicInputDetector: MeetingDetecting {
                     < (rhs.value.pattern.requiresRecordingConsent ? 1 : 0, rhs.key)
             }
         guard let (appName, match) = pick else { return nil }
+        patterns.remember(watched, for: match.pattern)
         return DetectedMeeting(
             pattern: match.pattern,
-            selection: matchers[appName]?.selectWindowTitle(from: windowListProvider()),
+            selection: MeetingTitleMatcher(pattern: match.pattern).selectWindowTitle(from: windowListProvider()),
             placeholderAppName: appName,
             ownerName: appName,
             windowPID: match.pid,
@@ -321,16 +328,19 @@ package class MicInputDetector: MeetingDetecting {
     }
 
     package func isMeetingActive(_ meeting: DetectedMeeting) -> Bool {
-        processProvider().contains { process in
-            process.isRunningInput && claim(process)?.pattern.meetingPattern.appName == meeting.pattern.appName
+        let patterns = patterns.judging(meeting)
+        return processProvider().contains { process in
+            process.isRunningInput && claim(process, among: patterns)?.pattern.meetingPattern.appName == meeting.pattern.appName
         }
     }
 
     /// The pattern that takes `process` and the PID the recorder should tap
-    /// for it, or nil when no watched pattern does. First match in pattern
+    /// for it, or nil when none of `patterns` does. First match in pattern
     /// order wins. The responsible app is resolved at most once, and only
     /// when a pattern needs it.
-    private func claim(_ process: AudioProcessSnapshot) -> (pattern: MicPattern, tapRoot: pid_t)? {
+    private func claim(
+        _ process: AudioProcessSnapshot, among patterns: [MicPattern],
+    ) -> (pattern: MicPattern, tapRoot: pid_t)? {
         var owner: ResponsibleApp?
         var ownerResolved = false
         for pattern in patterns where pattern.matches(bundleID: process.bundleID) {

@@ -189,7 +189,7 @@ package class PowerAssertionDetector: MeetingDetecting {
         }
     }
 
-    private let patterns: [AssertionPattern]
+    private var patterns: WatchedPatterns<AssertionPattern>
     private let confirmationCount: Int
     private var consecutiveHits: [String: Int] = [:]
     private var cooldownUntil: [String: Date] = [:]
@@ -222,36 +222,21 @@ package class PowerAssertionDetector: MeetingDetecting {
     /// meeting if it never confirms.
     package var isIdentityDenied: (String) -> Bool = { _ in false }
 
-    /// Compiled title matcher per watched app, so the window-title lookup
-    /// classifies titles the same way `MeetingDetector` does (idle-tab titles
-    /// skipped, meeting-pattern titles preferred).
-    private let matchers: [String: MeetingTitleMatcher]
+    /// `patterns` is asked on every poll, see `WatchedPatterns`.
+    package init(patterns: @escaping () -> [AssertionPattern], confirmationCount: Int = 2) {
+        self.patterns = WatchedPatterns(patterns)
+        self.confirmationCount = confirmationCount
+    }
 
-    package init(
+    package convenience init(
         patterns: [AssertionPattern] = PowerAssertionDetector.defaultPatterns,
         confirmationCount: Int = 2,
     ) {
-        self.patterns = patterns
-        self.confirmationCount = confirmationCount
-        matchers = patterns.reduce(into: [:]) { dict, pattern in
-            // `.perProcess` patterns build their matcher per hit from the
-            // concrete process, so there is nothing to precompile and nothing
-            // for the drift guard below to complain about.
-            guard pattern.identity == .shared else { return }
-            guard let meetingPattern = AppMeetingPattern.forAppName(pattern.appName) else {
-                // Drift guard: a watched assertion app with no matching
-                // AppMeetingPattern would silently title every meeting with the
-                // placeholder. Surface it (a consistency test also pins this).
-                logger.error(
-                    "No AppMeetingPattern for watched app \(pattern.appName, privacy: .public); its meeting titles fall back to the placeholder",
-                )
-                return
-            }
-            dict[pattern.appName] = MeetingTitleMatcher(pattern: meetingPattern)
-        }
+        self.init(patterns: { patterns }, confirmationCount: confirmationCount)
     }
 
     package func checkOnce() -> DetectedMeeting? {
+        let watched = patterns.current()
         let assertions = assertionProvider()
         var hitsThisRound: Set<String> = []
         // Every identity whose assertion matched, including the ones skipped
@@ -269,7 +254,7 @@ package class PowerAssertionDetector: MeetingDetecting {
                 }
                 let assertType = assertion["AssertType"] as? String ?? ""
 
-                for pattern in patterns {
+                for pattern in watched {
                     // Every piece of per-app state below is filed under the
                     // identity key, not the pattern name, so two browsers
                     // sharing the browser pattern never share a slot.
@@ -301,7 +286,7 @@ package class PowerAssertionDetector: MeetingDetecting {
             }
         }
 
-        logUnmatchedWatchedAssertions(assertions, matched: matchedThisRound)
+        logUnmatchedWatchedAssertions(assertions, patterns: watched, matched: matchedThisRound)
 
         // Reset counters for identities with no hit this round. Before the
         // pick, not after: returning a meeting used to skip this, and the
@@ -324,6 +309,7 @@ package class PowerAssertionDetector: MeetingDetecting {
             return Candidate(key: key, match: match, identity: identity)
         }
         if let pick = confirmed.min(by: { Self.startRank($0) < Self.startRank($1) }) {
+            patterns.remember(watched, for: pick.identity)
             return DetectedMeeting(
                 pattern: pick.identity,
                 selection: lookupWindowTitle(for: pick.identity, pattern: pick.match.pattern),
@@ -357,7 +343,7 @@ package class PowerAssertionDetector: MeetingDetecting {
 
         case .perProcess:
             if category == nil {
-                // The drift guard in `init` only inspects `.shared` patterns, so
+                // The drift guard in `lookupWindowTitle` only inspects `.shared` patterns, so
                 // a per-process pattern whose category `appName` does not resolve
                 // (a typo, or a rename applied on one side only) would otherwise
                 // fall to the initializer's `false` default and auto-record with
@@ -393,10 +379,12 @@ package class PowerAssertionDetector: MeetingDetecting {
     }
 
     package func isMeetingActive(_ meeting: DetectedMeeting) -> Bool {
-        assertionProvider().values.joined().contains { matchingPattern(of: $0, for: meeting) != nil }
+        let patterns = patterns.judging(meeting)
+        return assertionProvider().values.joined().contains { matchingPattern(of: $0, for: meeting, among: patterns) != nil }
     }
 
     package func activeCalls(_ meeting: DetectedMeeting) -> ActiveCalls {
+        let patterns = patterns.judging(meeting)
         let identifiesCall = patterns.contains { pattern in
             pattern.assertionIdentifiesCall
                 && pattern.identifies(meetingAppName: meeting.pattern.appName, processName: meeting.ownerName)
@@ -404,7 +392,7 @@ package class PowerAssertionDetector: MeetingDetecting {
         guard identifiesCall else { return .unidentified }
         var ids: Set<String> = []
         for assertion in assertionProvider().values.joined() {
-            guard let pattern = matchingPattern(of: assertion, for: meeting) else { continue }
+            guard let pattern = matchingPattern(of: assertion, for: meeting, among: patterns) else { continue }
             // An assertion without an ID, or from a pattern whose IDs do not
             // track calls, cannot be told apart from the next call's.
             guard pattern.assertionIdentifiesCall, let id = assertion["AssertionId"] as? Int else {
@@ -416,7 +404,9 @@ package class PowerAssertionDetector: MeetingDetecting {
     }
 
     /// The pattern through which `assertion` keeps `meeting` alive, if any.
-    private func matchingPattern(of assertion: [String: Any], for meeting: DetectedMeeting) -> AssertionPattern? {
+    private func matchingPattern(
+        of assertion: [String: Any], for meeting: DetectedMeeting, among patterns: [AssertionPattern],
+    ) -> AssertionPattern? {
         guard let processName = assertion["Process Name"] as? String,
               let assertName = assertion["AssertName"] as? String else {
             return nil
@@ -455,22 +445,26 @@ package class PowerAssertionDetector: MeetingDetecting {
     /// window carries the other person's name), skips idle-tab titles (Teams'
     /// Calendar tab etc.), and returns nil when nothing usable is found so the
     /// caller can substitute a placeholder instead of the raw assertion name.
-    /// `.shared` patterns use the matcher compiled at init. `.perProcess` hits
-    /// build one from the synthesised identity, whose `ownerNames` is exactly
-    /// the one process that asserted, so only that browser's own windows can
-    /// supply the title. A shared owner list would let any fork in the family
-    /// contribute, which is how an unrelated tab title reached the protocol
-    /// filename and the model prompt. Building it costs nothing: the
-    /// synthesised pattern carries no regexes to compile.
+    /// The matcher classifies titles the same way `MeetingDetector` does. For a
+    /// `.perProcess` hit it is built from the synthesised identity, whose
+    /// `ownerNames` is exactly the one process that asserted, so only that
+    /// browser's own windows can supply the title. A shared owner list would let
+    /// any fork in the family contribute, which is how an unrelated tab title
+    /// reached the protocol filename and the model prompt.
     private func lookupWindowTitle(
         for meetingPattern: AppMeetingPattern,
         pattern: AssertionPattern,
     ) -> MeetingTitle? {
-        let matcher = switch pattern.identity {
-        case .shared: matchers[pattern.appName]
-        case .perProcess: MeetingTitleMatcher(pattern: meetingPattern)
+        if pattern.identity == .shared, AppMeetingPattern.forAppName(pattern.appName) == nil {
+            // Drift guard: a watched assertion app with no matching
+            // AppMeetingPattern would silently title every meeting with the
+            // placeholder. Surface it (a consistency test also pins this).
+            logger.error(
+                "No AppMeetingPattern for watched app \(pattern.appName, privacy: .public); its meeting titles fall back to the placeholder",
+            )
+            return nil
         }
-        return matcher?.selectWindowTitle(from: windowListProvider())
+        return MeetingTitleMatcher(pattern: meetingPattern).selectWindowTitle(from: windowListProvider())
     }
 
     // MARK: - Private
@@ -542,7 +536,9 @@ package class PowerAssertionDetector: MeetingDetecting {
         """)
     }
 
-    private func logUnmatchedWatchedAssertions(_ assertions: [Int32: [[String: Any]]], matched: Set<String>) {
+    private func logUnmatchedWatchedAssertions(
+        _ assertions: [Int32: [[String: Any]]], patterns: [AssertionPattern], matched: Set<String>,
+    ) {
         lastUnmatchedKeys = Self.unmatchedWatchedAssertionKeys(
             assertions: assertions, patterns: patterns, hits: matched,
         )

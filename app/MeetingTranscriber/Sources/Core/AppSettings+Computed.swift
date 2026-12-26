@@ -54,7 +54,7 @@ package extension AppSettings {
     /// The meeting apps the user opted to watch. Drives auto-detection: the
     /// `WatchingController` default detector keeps only the assertion patterns
     /// whose app is listed here (`PowerAssertionDetector.patterns(watching:)`),
-    /// read at each watch start. Freshness: FROZEN per watch session.
+    /// read on every poll, so a change applies while watching runs.
     var watchApps: [String] {
         var apps: [String] = []
         if watchTeams { apps.append("Microsoft Teams") }

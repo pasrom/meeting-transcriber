@@ -408,7 +408,7 @@ package class WatchLoop {
             // meeting was recording, which blocks this loop for its duration —
             // by now the approved call can be long over.
             if let approved = takeApprovedConsentMeeting(), detector.isMeetingActive(approved) {
-                if await runMeeting(approved) { return }
+                if await runMeeting(approved, approved: true) { return }
             } else if let meeting = detector.checkOnce() {
                 // Browser meetings (issue #503) ask before recording; native
                 // meetings skip this (flag false). See WatchLoop+Consent.swift.
@@ -428,8 +428,14 @@ package class WatchLoop {
     }
 
     /// Record one meeting to completion and return to watching. True means the
-    /// loop was cancelled mid-recording and must exit.
-    private func runMeeting(_ meeting: DetectedMeeting) async -> Bool {
+    /// loop was cancelled mid-recording and must exit. `approved` says that the
+    /// user said yes to this meeting; without it one that asks is not recorded,
+    /// whichever way it got here.
+    private func runMeeting(_ meeting: DetectedMeeting, approved: Bool = false) async -> Bool {
+        guard approved || !meeting.pattern.requiresRecordingConsent else {
+            logger.error("Not recording \(meeting.pattern.appName, privacy: .public): it asks first and nobody has said yes")
+            return false
+        }
         var endReason = MeetingEndReason.ended
         do {
             endReason = try await handleMeeting(meeting)
@@ -450,7 +456,10 @@ package class WatchLoop {
         // confirms the new call at once instead of `confirmationCount` polls
         // later, which would cut its first seconds.
         if endReason == .replacedByNewCall {
-            if !Task.isCancelled, let next = detector.checkOnce() {
+            let next = Task.isCancelled ? nil : detector.checkOnce()
+            // Only the same app's next call goes on here. With its app turned
+            // off meanwhile, the poll can report another app's.
+            if let next, next.pattern == meeting.pattern, !next.pattern.requiresRecordingConsent {
                 // Leave `.recording` first, as every other recording start
                 // does, so `onStateChange` fires for the next call. Both
                 // transitions run in one main-actor stretch, so no UI
@@ -459,7 +468,9 @@ package class WatchLoop {
                 returnToWatching(cause: .callSplit)
                 return await runMeeting(next)
             }
-            detector.reset()
+            // Any other call goes through the next poll, which asks where it has
+            // to, and keeps its count until then.
+            if next == nil { detector.reset() }
         } else {
             detector.reset(appName: meeting.pattern.appName)
         }
