@@ -259,6 +259,42 @@ package final class RecordingRetention {
         await task.value
     }
 
+    /// How many recordings a pass would delete now if `proposed` were the
+    /// settings, by the decisions the pass itself takes. A leftover sidecar
+    /// without its tracks is no recording. Nil when it cannot be told: a
+    /// recording that is due but held by a job, or whose folder cannot be read,
+    /// goes with a later pass, nobody asked again.
+    package func recordingsDeleted(by proposed: RecordingRetentionSettings, in context: SweepContext) -> Int? {
+        let instant = now()
+        var count = 0
+        for (entry, decision) in decisions(by: proposed, at: instant, in: environment(context)) {
+            switch decision {
+            case let .delete(urls):
+                if !urls.allSatisfy(RecordingRetentionPolicy.isRecordingSidecar) { count += 1 }
+
+            case .keep(.inUse), .keep(.rootUnreachable):
+                // Out of reach for good while another output folder is chosen.
+                guard !RecordingRetentionPolicy.isUnderAnotherRoot(entry, than: context.scopeRoot) else { continue }
+                if RecordingRetentionPolicy.isDue(entry, now: instant, settings: proposed) { return nil }
+
+            case .keep, .drop: continue
+            }
+        }
+        return count
+    }
+
+    private func environment(_ context: SweepContext) -> RecordingRetentionPolicy.Environment {
+        .live(excludedPaths: inUse(context), scopedRoot: context.scopeRoot)
+    }
+
+    private func decisions(
+        by settings: RecordingRetentionSettings, at instant: Date, in environment: RecordingRetentionPolicy.Environment,
+    ) -> [(entry: RetainedRecording, decision: RecordingRetentionDecision)] {
+        registry.entries.map { entry in
+            (entry, RecordingRetentionPolicy.decide(entry, now: instant, settings: settings, environment: environment))
+        }
+    }
+
     private func sweepOnce(_ context: SweepContext) async {
         await sweepByAge(context)
         await sweepBySize(context)
@@ -272,9 +308,7 @@ package final class RecordingRetention {
             return
         }
         let current = effectiveSettings
-        let environment = RecordingRetentionPolicy.Environment.live(
-            excludedPaths: inUse(context), scopedRoot: context.scopeRoot,
-        )
+        let environment = environment(context)
         let instant = now()
         var due: [(jobID: UUID, urls: [URL])] = []
         var dropped: [RetainedRecording] = []
@@ -282,10 +316,7 @@ package final class RecordingRetention {
         // Reported on every way out below, with what the deletes achieved.
         var summary = RecordingRetentionPassSummary()
         defer { report(summary) }
-        for entry in registry.entries {
-            let decision = RecordingRetentionPolicy.decide(
-                entry, now: instant, settings: current, environment: environment,
-            )
+        for (entry, decision) in decisions(by: current, at: instant, in: environment) {
             summary.count(decision)
             switch decision {
             case let .delete(urls):

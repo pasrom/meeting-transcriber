@@ -40,6 +40,12 @@ package extension PipelineQueue {
         await recordingRetention?.sweep(retentionSweepContext)
     }
 
+    /// How many recordings that pass would delete under `proposed`; see
+    /// `RecordingRetention.recordingsDeleted`.
+    func recordingsDeleted(by proposed: RecordingRetentionSettings) -> Int? {
+        recordingRetention?.recordingsDeleted(by: proposed, in: retentionSweepContext)
+    }
+
     /// Run a compaction pass with this queue's output folder, its scope and
     /// its unfinished jobs. Returns once the run (or the one it joined) is done.
     func compactRecordings(_ requests: [RecordingCompactionPlan.Request] = RecordingCompactionPlan.automaticRequests) async {
