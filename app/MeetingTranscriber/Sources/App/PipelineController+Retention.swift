@@ -58,7 +58,7 @@ extension PipelineController {
         return (
             "Recording storage limit reached",
             "Recordings use \(format(totalBytes)) of the \(format(limitBytes)) limit. In \(hours) hours, the "
-                + "oldest recordings whose meeting notes are saved will be deleted until they fit.",
+                + "oldest fully processed recordings will be deleted until they fit.",
         )
     }
 

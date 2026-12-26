@@ -46,7 +46,7 @@ struct RecordingStorageLimitRows: View {
             : "are deleted from \(date(warning.deletesFrom)), oldest first, until they fit."
         return [
             usage + ".",
-            "Over the limit since \(date(warning.since)). Recordings whose notes were saved by then " + deletion,
+            "Over the limit since \(date(warning.since)). Recordings fully processed by then " + deletion,
         ]
     }
 }
