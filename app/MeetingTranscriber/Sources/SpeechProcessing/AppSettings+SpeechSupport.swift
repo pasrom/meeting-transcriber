@@ -18,6 +18,7 @@ package extension AppSettings {
         apiKeyAccount: String = "openAIAPIKey",
         claudeAPIKeyAccount: String = "claudeAPIKey",
         notionAPIKeyAccount: String = "notionAPIKey",
+        keychain: KeychainAccess = .live,
         defaultOutputDir: URL = AppPaths.downloadsProtocolsDir,
     ) {
         self.init(
@@ -26,6 +27,7 @@ package extension AppSettings {
             apiKeyAccount: apiKeyAccount,
             claudeAPIKeyAccount: claudeAPIKeyAccount,
             notionAPIKeyAccount: notionAPIKeyAccount,
+            keychain: keychain,
             defaultOutputDir: defaultOutputDir,
         )
     }

@@ -189,7 +189,7 @@ final class AppSettingsOpenAIConnectionsTests: XCTestCase {
         XCTAssertFalse(only.usesOriginalKeychainItem)
         XCTAssertEqual(settings.activeOpenAIConnectionID, only.id)
         XCTAssertEqual(settings.openAIAPIKey, "")
-        XCTAssertEqual(KeychainHelper.read(key: apiKeyAccount), "sk-work")
+        XCTAssertEqual(KeychainHelper.read(key: apiKeyAccount).value, "sk-work")
         XCTAssertEqual(defaults.data(forKey: "openAIConnectionsUnreadable"), unreadable)
     }
 
@@ -218,7 +218,7 @@ final class AppSettingsOpenAIConnectionsTests: XCTestCase {
         XCTAssertEqual(settings.openAIConnections.map(\.name), ["Default"])
         XCTAssertEqual(settings.openAIEndpoint, "https://work.example/v1")
         XCTAssertEqual(settings.openAIAPIKey, "sk-work")
-        XCTAssertNil(KeychainHelper.read(key: settings.openAIKeyAccount(for: removed)))
+        XCTAssertEqual(KeychainHelper.read(key: settings.openAIKeyAccount(for: removed)), .missing)
     }
 
     func testDeletingTheFirstConnectionSelectsTheNextOne() {

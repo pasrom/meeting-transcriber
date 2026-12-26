@@ -23,7 +23,7 @@ final class KeychainHelperTests: XCTestCase {
 
     func testSaveAddsNewItem() {
         KeychainHelper.save(key: testKey, value: "secret123")
-        XCTAssertEqual(KeychainHelper.read(key: testKey), "secret123")
+        XCTAssertEqual(KeychainHelper.read(key: testKey).value, "secret123")
     }
 
     // MARK: - Save: update path (item already exists)
@@ -31,13 +31,13 @@ final class KeychainHelperTests: XCTestCase {
     func testSaveUpdatesExistingItem() {
         KeychainHelper.save(key: testKey, value: "original")
         KeychainHelper.save(key: testKey, value: "updated")
-        XCTAssertEqual(KeychainHelper.read(key: testKey), "updated")
+        XCTAssertEqual(KeychainHelper.read(key: testKey).value, "updated")
     }
 
     // MARK: - Read non-existent key
 
     func testReadNonExistentReturnsNil() {
-        XCTAssertNil(KeychainHelper.read(key: "KEYCHAIN_NONEXISTENT_\(UUID().uuidString)"))
+        XCTAssertEqual(KeychainHelper.read(key: "KEYCHAIN_NONEXISTENT_\(UUID().uuidString)"), .missing)
     }
 
     // MARK: - Exists
@@ -57,7 +57,7 @@ final class KeychainHelperTests: XCTestCase {
         // Should be a no-op, not crash, and must leave every other item alone.
         KeychainHelper.save(key: testKey, value: "kept")
         KeychainHelper.delete(key: "KEYCHAIN_NONEXISTENT_\(UUID().uuidString)")
-        XCTAssertEqual(KeychainHelper.read(key: testKey), "kept")
+        XCTAssertEqual(KeychainHelper.read(key: testKey).value, "kept")
     }
 
     func testDoubleDeleteDoesNotCrash() {
@@ -74,7 +74,7 @@ final class KeychainHelperTests: XCTestCase {
         XCTAssertTrue(KeychainHelper.exists(key: testKey))
 
         KeychainHelper.delete(key: testKey)
-        XCTAssertNil(KeychainHelper.read(key: testKey))
+        XCTAssertEqual(KeychainHelper.read(key: testKey), .missing)
         XCTAssertFalse(KeychainHelper.exists(key: testKey))
     }
 }

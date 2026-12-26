@@ -370,11 +370,11 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.openAIAPIKey, "")
 
         settings.openAIAPIKey = "sk-test-key"
-        XCTAssertEqual(KeychainHelper.read(key: apiKeyAccount), "sk-test-key")
+        XCTAssertEqual(KeychainHelper.read(key: apiKeyAccount).value, "sk-test-key")
         XCTAssertEqual(settings.openAIAPIKey, "sk-test-key")
 
         settings.openAIAPIKey = ""
-        XCTAssertNil(KeychainHelper.read(key: apiKeyAccount))
+        XCTAssertEqual(KeychainHelper.read(key: apiKeyAccount), .missing)
         XCTAssertEqual(settings.openAIAPIKey, "")
     }
 
