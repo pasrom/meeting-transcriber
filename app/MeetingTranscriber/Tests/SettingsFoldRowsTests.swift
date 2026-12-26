@@ -101,26 +101,43 @@ final class SettingsFoldRowsTests: XCTestCase {
     }
 
     /// The window is short enough that the opened rows land below its edge.
-    func testOpeningScrollsTheNewRowsIntoViewAndKeepsTheRowItself() throws {
+    func testOpeningScrollsTheNewRowsIntoView() throws {
+        let (visible, rows) = try openConnectionOptions(paneHeight: 240)
+        XCTAssertTrue(rows.allSatisfy(visible.contains), "the first and the last of the new rows: \(rows) in \(visible)")
+    }
+
+    /// Too short for all of them: the row that was clicked stays, the last ones wait.
+    func testOpeningMoreRowsThanFitKeepsTheRowThatOpenedThem() throws {
+        let (visible, rows) = try openConnectionOptions(paneHeight: 80)
+        // In window coordinates, where y grows upwards.
+        XCTAssertGreaterThan(rows[0].maxY - rows[1].minY, visible.height, "precondition: more rows than fit")
+        XCTAssertGreaterThan(visible.maxY - rows[0].maxY, rows[0].height / 2, "no room for the row that opened them")
+    }
+
+    /// What the pane shows after the group was opened, and the first and the last
+    /// of its rows, in window coordinates.
+    private func openConnectionOptions(paneHeight: CGFloat) throws -> (visible: NSRect, rows: [NSRect]) {
         let navigator = SettingsNavigator()
         let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
-        let window = makeWindow(Form { connectionSection(settings) }.formStyle(.grouped).environment(navigator), height: 240)
+        let window = makeWindow(Form { connectionSection(settings) }.formStyle(.grouped).environment(navigator), height: paneHeight)
         let content = try XCTUnwrap(window.contentView)
         pump { content.descendants(of: NSScrollView.self).first?.documentView != nil }
         let scrollView = try XCTUnwrap(content.descendants(of: NSScrollView.self).first, "the grouped Form hosts no NSScrollView")
         pump(timeout: 0.3) { false }
         let height = try XCTUnwrap(scrollView.documentView).frame.height
-        let before = scrollView.contentView.bounds.minY
 
         navigator.toggle(.connectionOptions)
         pump { navigator.foldToScrollTo == nil }
         pump(timeout: 0.6) { false }
 
-        let document = try XCTUnwrap(scrollView.documentView)
-        XCTAssertGreaterThan(document.frame.height, height, "precondition: rows were added")
-        XCTAssertNotEqual(scrollView.contentView.bounds.minY, before)
+        XCTAssertGreaterThan(try XCTUnwrap(scrollView.documentView).frame.height, height, "precondition: rows were added")
         XCTAssertNil(navigator.foldToScrollTo, "a handled scroll does not run again")
+        let rows = try [SettingID.openAIAuthentication, .openAITopP].map { setting in
+            let row = try XCTUnwrap(content.descendants(of: SettingRowAnchor.self).first { $0.setting == setting })
+            return row.convert(row.bounds, to: nil)
+        }
+        return (scrollView.contentView.convert(scrollView.contentView.bounds, to: nil), rows)
     }
 
     private func makeWindow(_ view: some View, height: CGFloat) -> NSWindow {
