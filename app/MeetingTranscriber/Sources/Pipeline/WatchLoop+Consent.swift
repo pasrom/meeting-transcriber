@@ -59,10 +59,13 @@ extension WatchLoop {
             return true
         }
 
-        // Not taken back: its answer is already on the way, and lands first.
-        if pendingQuestion != nil, !withdrawBrowserQuestion() { return true }
         // A call gone since the poll that found it: the next one would be taken for it.
         if !isBrowser, !followCall(of: meeting) { return true }
+        if pendingQuestion != nil, !withdrawBrowserQuestion() {
+            // Not taken back: its answer is already on the way, and lands first.
+            consentCalls[consentKey(of: meeting.pattern)] = nil
+            return true
+        }
         pendingQuestion = ConsentQuestion(app: app, call: isBrowser ? nil : meeting.pattern)
         logger.info("\(isBrowser ? "Browser meeting" : "Call", privacy: .public) in \(app, privacy: .public) detected, asking for consent")
         // `app` is already the concrete browser: a browser meeting is carried
