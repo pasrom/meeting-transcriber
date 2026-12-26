@@ -188,7 +188,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/MeetingsSettingsView.swift` | Apps to Watch (Teams/Zoom/Webex/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord, added apps) · Browser Meetings · Detection (how often to check and how long to wait before ending, in a group) |
 | `Settings/AudioSettingsView.swift` | Microphone (device, start muted, microphone mute shortcut, boost) · Echo · Silent Tracks |
 | `Settings/LiveTranscriptFileSettings.swift` | Captions settings rows for the live transcript file: the toggle, its hover help and the folder button |
-| `Settings/MicMuteHotkeyRow.swift` | Settings row that captures the shortcut toggling mic mute during a recording. The wait for it takes every key the app gets, so it ends with the row, when "No microphone" disables it and when the Settings window closes |
+| `Settings/MicMuteHotkeyRow.swift` | Settings row that captures the shortcut toggling mic mute during a recording. The wait for it takes every key the app gets, so it ends with the row, when "No microphone" disables it and when the Settings window closes or another window takes the keyboard |
 | `Settings/TranscriptionSettingsView.swift` | ASR engine picker · engine-specific options · model status · Vocabulary section |
 | `Settings/TranscriptionSettingsView+Text.swift` | The pane's vocabulary help texts |
 | `Settings/CohereSettingsRows.swift` | Cohere's variant picker with its measured hint, the Beta note, the 14-language picker and the warning for a stored language Cohere does not support |
