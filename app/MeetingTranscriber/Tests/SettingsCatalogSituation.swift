@@ -169,7 +169,7 @@ struct SettingsCatalogSituation {
         #endif
     }
 
-    private static func leftoverModels(_ testCase: XCTestCase) async throws -> LegacyWhisperModelsState {
+    static func leftoverModels(_ testCase: XCTestCase) async throws -> LegacyWhisperModelsState {
         let base = try testCase.makeTempDirectory(prefix: "settings-catalog-models")
         let variant = "openai_whisper-small"
         let scope = LegacyWhisperModelInventory.Scope(

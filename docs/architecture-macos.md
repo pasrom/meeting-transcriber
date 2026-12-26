@@ -217,6 +217,9 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/DiagnosticExportStatus.swift` | What Settings → Diagnostics reports after Export Diagnostics, including the "found nothing recent" case |
 | `Settings/AboutSettingsView.swift` | Version · bundle identifier · build date · project link · Updates |
 | `Settings/SettingToggle.swift` | `SettingToggle`, `SettingPicker`, `SettingButton` and `Text(.x)`: Settings controls that take name and identifier from the catalog |
+| `Settings/SettingsSidebar.swift` | The sidebar: the search field, and below it the panes or the settings found |
+| `Settings/SettingsSearchField.swift`, `Settings/SettingsSearchState.swift` | The system's search field with the keys of a result list, and what is typed and highlighted in it |
+| `Settings/FocusesPaneList.swift` | Gives the sidebar's list the keyboard when the window opens |
 | `Settings/SettingsFoldRows.swift` | The one group of rare settings (`SettingsFold`): the row that opens it and says what was changed in it, and its rows while it is open |
 | `Settings/SettingsNavigator.swift` | Which groups are open, for the session, and `reveal`, which leads to a setting: its pane, its group opened, its row in view and lit up; held by the app and put into the environment by `SettingsView` |
 | `Settings/SettingRowMark.swift` | The mark behind every setting's row that lights up and scrolls to it when it is revealed; a row built by hand takes it with `.settingRow(.x)` |
@@ -1162,6 +1165,8 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 | **Integrations** | Notion Database Export · Hooks and Automation (both `#if !APPSTORE`) | `settings`, `hooksModel?` (#if !APPSTORE) | connection state in `NotionExportSettingsModel`, a picked program in `HooksSettingsModel` |
 | **Diagnostics** | Logging · Recognition Stats · Processing Stats · Tools (ffmpeg) | `settings`, `recognitionStatsLog`, `stageTimingLog` | export status |
 | **About** | Build identity · Updates | `settings`, `updateChecker?` | — |
+
+**Search:** the field above the sidebar (Command-F) searches the catalog by name, search words and place (`SettingsSearch`). Arrows move through the results, Return or a click reveals the setting, Escape clears, and so does closing the window. A result has a name that stands without its section (`SettingID.standaloneName`). The window opens with the focus in the list of panes, not in the field. A setting whose row is not there or disabled is listed last with what it needs, and leads to the setting that changes that; one that nothing in Settings would bring is not listed. No pane is built for a search, so the conditions are answered by `SettingConditions`, and a test holds them against the drawn panes. The field is an `NSSearchField` and not `.searchable`, for the reasons measured in its header.
 
 **Groups of rare settings:** what few people change, or only read, is behind a row that opens it (`SettingsFoldRows`), closed until somebody opens it in this session: Timing (Meetings), Automatic Repair (Audio), Sensitivity and Spelling Corrections (Transcription), Appearance with its preview (Captions), Number of Speakers and Diarization Tuning (Speakers), Convert to FLAC (Recordings), Authentication and Sampling (Meeting Notes), both statistics (Diagnostics) and Build Details (About). `SettingsEntry.fold` puts a setting in its group. The closed row shows which settings in it differ from their default (`AppSettings.foldSummary`), so a new setting in a group needs its line in `changedValue(of:)`. A group opens by itself for an invalid header name, for spelling rules with a mistake or a missing file, and while older recordings are being compressed. The statistics read their log only while open.
 
