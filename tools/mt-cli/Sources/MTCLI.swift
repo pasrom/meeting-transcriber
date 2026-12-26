@@ -153,7 +153,8 @@ struct CloseSettings: AsyncParsableCommand {
 struct ConfirmBrowserConsent: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "confirm-browser-consent",
-        abstract: "Answer a parked browser-meeting consent prompt (issue #503). "
+        abstract: "Answer a parked recording question, about a browser meeting (issue #503) "
+            + "or a call in an app set to ask before recording. "
             + "Prints the server's {\"resolved\":bool} JSON; resolved:false means "
             + "no prompt was waiting yet, so poll until true.",
     )
