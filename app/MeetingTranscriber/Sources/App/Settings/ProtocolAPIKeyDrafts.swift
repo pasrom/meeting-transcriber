@@ -69,7 +69,7 @@ final class ProtocolAPIKeyDrafts: ObservableObject {
     /// Closing the Settings window only hides it, so neither a focus change nor
     /// `onDisappear` reaches the fields.
     func settingsWindowWillClose(_ notification: Notification, settings: AppSettings) {
-        guard notification.closesSettingsWindow else { return }
+        guard notification.isFromSettingsWindow else { return }
         commitPending(to: settings)
     }
 }

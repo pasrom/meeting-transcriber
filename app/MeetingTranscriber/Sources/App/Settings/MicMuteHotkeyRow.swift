@@ -61,7 +61,7 @@ struct MicMuteHotkeyRow: View {
             if !isEnabled { capture.stop() }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
-            if notification.closesSettingsWindow { capture.stop() }
+            if notification.isFromSettingsWindow { capture.stop() }
         }
     }
 

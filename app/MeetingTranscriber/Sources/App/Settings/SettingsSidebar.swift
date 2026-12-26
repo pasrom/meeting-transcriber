@@ -36,7 +36,7 @@ struct SettingsSidebar: View {
         }
         .background(FocusesPaneList(request: search.paneListRequest))
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
-            if notification.closesSettingsWindow { search.close() }
+            if notification.isFromSettingsWindow { search.close() }
         }
         // Once the typing pauses, not for every letter.
         .task(id: search.query) {
