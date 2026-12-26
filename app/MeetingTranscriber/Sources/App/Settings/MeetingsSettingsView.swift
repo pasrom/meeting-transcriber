@@ -94,7 +94,7 @@ struct MeetingsSettingsView: View {
                 Text(MicInputDetector.appDisplayName(bundleID: bundleID))
                 Spacer()
                 Button("Remove") {
-                    settings.watchCustomApps.removeAll { $0 == bundleID }
+                    settings.unwatchAddedApp(bundleID)
                 }
                 .accessibilityIdentifier(A11yID.watchCustomAppRemove(index))
             }
@@ -132,7 +132,7 @@ struct MeetingsSettingsView: View {
                     refusals.append(refusal)
                 }
             } else if !settings.watchCustomApps.contains(bundleID) {
-                settings.watchCustomApps.append(bundleID)
+                settings.watchAddedApp(bundleID)
             }
         }
         return refusals

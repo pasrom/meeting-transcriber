@@ -83,7 +83,7 @@ final class AskBeforeRecordingSettingsTests: XCTestCase {
     }
 
     private func toggle(_ app: String, in view: MeetingsSettingsView) throws -> InspectableView<ViewType.Toggle> {
-        let row = try XCTUnwrap(section(of: view).askableApps.firstIndex { $0.appName == app }, "\(app) has no row")
+        let row = try XCTUnwrap(section(of: view).settings.askFirstRows.firstIndex { $0.first?.appName == app }, "\(app) has no row")
         return try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.askBeforeRecordingToggle(row))
             .find(ViewType.Toggle.self)
@@ -100,7 +100,7 @@ final class AskBeforeRecordingSettingsTests: XCTestCase {
         try toggle("WhatsApp", in: view).tap()
         XCTAssertEqual(settings.askBeforeRecordingApps, [])
 
-        let apps = try section(of: view).askableApps.map(\.appName)
+        let apps = try section(of: view).settings.askFirstRows.compactMap(\.first?.appName)
         XCTAssertTrue(apps.contains("Microsoft Teams"))
         XCTAssertFalse(apps.contains("FaceTime"), "not watched")
         XCTAssertFalse(apps.contains("Browser Meetings"), "browser meetings always ask")
