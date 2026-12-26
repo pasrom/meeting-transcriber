@@ -30,6 +30,12 @@ final class SettingsSearchTests: XCTestCase {
         }
     #endif
 
+    func testCommonPhrasesLeadToTheirSetting() {
+        for query in ["recording folder", "automatic recording", "auto record"] {
+            XCTAssertEqual(hits(query).first?.setting, query == "recording folder" ? .outputFolder : .autoWatch, query)
+        }
+    }
+
     /// In a list of results the section is a line of small print, so two of the
     /// same name are a guess, and so is one that goes on from the row above.
     func testEveryResultHasANameOfItsOwn() {
