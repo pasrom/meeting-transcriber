@@ -465,11 +465,11 @@ final class AppState {
         watching.watchLoop?.isManualRecording == true
     }
 
-    /// The app whose consent prompt is open, for the menu-bar item that
-    /// mirrors it. Hoisted for the same type-check-budget reason as
-    /// `isManualRecording`.
-    var pendingConsentApp: String? {
-        watching.watchLoop?.pendingConsentApp
+    /// The open consent prompt, for the menu-bar item that mirrors it. Hoisted
+    /// for the same type-check-budget reason as `isManualRecording`.
+    var pendingConsent: PendingConsentMenuItem? {
+        guard let loop = watching.watchLoop, let app = loop.pendingConsentApp else { return nil }
+        return PendingConsentMenuItem(app: app, call: loop.appAskedAboutACall)
     }
 
     /// Answer the open consent prompt from the menu bar.

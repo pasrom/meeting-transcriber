@@ -8,11 +8,6 @@ struct AskBeforeRecordingSection: View {
     /// See `MeetingsSettingsView.notificationVisibility`.
     let notificationVisibility: NotificationVisibility?
 
-    /// As Apps to Watch calls it, where that is not the app's name.
-    static func title(of app: AppMeetingPattern) -> String {
-        app == .faceTime ? SettingID.watchFaceTime.name : app.appName
-    }
-
     var body: some View {
         if settings.watchesNativeApps {
             Section(.askBeforeRecording) {
@@ -26,7 +21,7 @@ struct AskBeforeRecordingSection: View {
                 }
                 .settingRow(.askBeforeRecordingApps)
                 ForEach(Array(settings.askFirstRows.enumerated()), id: \.element.first?.identity) { index, row in
-                    Toggle(row.first.map(Self.title(of:)) ?? "", isOn: Binding(
+                    Toggle(row.first?.nameInSettings ?? "", isOn: Binding(
                         get: { settings.asksFirst(row) }, set: { settings.setAsksFirst($0, for: row) },
                     ))
                     .accessibilityIdentifier(A11yID.askBeforeRecordingToggle(index))

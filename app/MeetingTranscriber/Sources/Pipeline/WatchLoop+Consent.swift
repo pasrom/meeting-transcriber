@@ -59,7 +59,7 @@ extension WatchLoop {
         // A call gone since the poll that found it: the next one would be taken for it.
         if !isBrowser, !followCall(of: meeting) { return true }
         pendingConsentApp = app
-        logger.info("Meeting in \(app, privacy: .public) detected, asking for consent")
+        logger.info("\(isBrowser ? "Browser meeting" : "Call", privacy: .public) in \(app, privacy: .public) detected, asking for consent")
         // `app` is already the concrete browser: a browser meeting is carried
         // under the process that held the assertion, so the debounce above and
         // the name below refer to the same one browser. `ownerName` is kept as
@@ -71,7 +71,7 @@ extension WatchLoop {
             guard let self else { return }
             let answer = await notifier.askToRecord(
                 title: isBrowser ? "Record browser meeting?" : "Record this call?",
-                body: isBrowser ? "A meeting is active in \(browserName)." : "A call is active in \(app).",
+                body: isBrowser ? "A meeting is active in \(browserName)." : "A call is active in \(meeting.pattern.nameInSettings).",
                 offersNever: isBrowser,
             )
             // Cancelled: the call ended and the question was taken back.

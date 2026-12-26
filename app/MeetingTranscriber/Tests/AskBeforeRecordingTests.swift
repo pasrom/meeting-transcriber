@@ -231,6 +231,8 @@ final class AskBeforeRecordingTests: XCTestCase {
         defer { loop.stop() }
 
         await waitUntil(rig.prompt.count == 1)
+        XCTAssertEqual(rig.prompt.bodies, ["A call is active in FaceTime and Phone."], "named as in Settings")
+        XCTAssertEqual(loop.appAskedAboutACall, .faceTime, "the menu bar words the question for a call")
         rig.microphone = [AskFirstRig.faceTimeID, AskFirstRig.whatsAppID]
 
         await waitUntil(rig.recorded == ["WhatsApp"])

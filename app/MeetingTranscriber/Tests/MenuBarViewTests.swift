@@ -161,13 +161,22 @@ final class MenuBarViewTests: XCTestCase {
     func testPendingConsentItemAnswersThePrompt() throws {
         var answers: [Bool] = []
         var sut = try makeView(status: makeStatus(state: .watching), isWatching: true)
-        sut.pendingConsentApp = "Google Chrome"
+        sut.pendingConsent = PendingConsentMenuItem(app: "Google Chrome")
         sut.onAnswerPendingConsent = { answers.append($0) }
         let body = try sut.inspect()
         XCTAssertNoThrow(try body.find(text: "Meeting detected in Google Chrome"))
+        XCTAssertNoThrow(try body.find(text: "Record This Meeting"))
         try body.find(viewWithAccessibilityIdentifier: A11yID.menuRecordPendingConsent).button().tap()
         try body.find(viewWithAccessibilityIdentifier: A11yID.menuDeclinePendingConsent).button().tap()
         XCTAssertEqual(answers, [true, false])
+    }
+
+    func testPendingConsentItemAsksAboutACallAsTheNotificationDoes() throws {
+        var sut = try makeView(status: makeStatus(state: .watching), isWatching: true)
+        sut.pendingConsent = PendingConsentMenuItem(app: "FaceTime", call: .faceTime)
+        let body = try sut.inspect()
+        XCTAssertNoThrow(try body.find(text: "Call detected in FaceTime and Phone"))
+        XCTAssertNoThrow(try body.find(text: "Record This Call"))
     }
 
     func testPendingConsentItemHiddenWithoutAPrompt() throws {

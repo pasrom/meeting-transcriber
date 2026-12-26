@@ -113,8 +113,8 @@ final class AskBeforeRecordingAddedAppTests: XCTestCase {
     }
 
     func testTheRowIsNamedAsUnderAppsToWatch() {
-        XCTAssertEqual(AskBeforeRecordingSection.title(of: .faceTime), "FaceTime and Phone")
-        XCTAssertEqual(AskBeforeRecordingSection.title(of: .slack), "Slack")
+        XCTAssertEqual(AppMeetingPattern.faceTime.nameInSettings, "FaceTime and Phone")
+        XCTAssertEqual(AppMeetingPattern.slack.nameInSettings, "Slack")
     }
 
     // MARK: - Detection and the question

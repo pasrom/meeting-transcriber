@@ -153,7 +153,7 @@ struct MeetingTranscriberApp: App {
             onProcessFiles: processAudioFiles,
             onDismissJob: { id in appState.pipelineQueue.removeJob(id: id) },
             onQuit: quit,
-            pendingConsentApp: appState.pendingConsentApp,
+            pendingConsent: appState.pendingConsent,
             onAnswerPendingConsent: appState.answerPendingConsent,
             lowDiskSpaceLine: appState.lowDiskSpaceLine,
             recordingStopsAt: appState.recordingStopsAt,

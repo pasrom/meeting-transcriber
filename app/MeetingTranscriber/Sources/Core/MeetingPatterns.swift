@@ -41,6 +41,11 @@ package struct AppMeetingPattern: Equatable {
         self.identity = identity ?? appName
     }
 
+    /// The app as Apps to Watch calls it, for anything the user reads.
+    package var nameInSettings: String {
+        identity == Self.faceTime.identity ? SettingID.watchFaceTime.name : appName
+    }
+
     /// Whether both stand for one app. Two added apps are one only by bundle
     /// ID; an added app and one known by name also count as one when they share
     /// the name, as Teams added by hand and Teams found by its power assertion do.
@@ -167,7 +172,7 @@ package extension AppMeetingPattern {
         meetingPatterns: [],
     )
 
-    static let faceTime = AppMeetingPattern(
+    internal static let faceTime = AppMeetingPattern(
         appName: "FaceTime",
         ownerNames: ["FaceTime"],
         meetingPatterns: [],
