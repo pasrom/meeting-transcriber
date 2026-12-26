@@ -49,6 +49,7 @@ struct MeetingTranscriberApp: App {
     // scene uses it; building it reads nothing from the system.
     @State private var loginItem = LoginItemController()
     @State private var settingsNavigator = SettingsNavigator()
+    @State private var iconAnimator = MenuBarIconAnimator()
     // Keeps the progress updater alive for the app's lifetime; it is seeded in
     // `init` and observes menu tracking on its own, so nothing reads it back and
     // the analyzer cannot see that use.
@@ -180,6 +181,7 @@ struct MeetingTranscriberApp: App {
                 micSilentOverlay: appState.micSilentOverlay,
                 appSilentOverlay: appState.appSilentOverlay,
                 micMutedOverlay: appState.isMicMuted,
+                animator: iconAnimator,
             )
         }
         .onReceive(NotificationCenter.default.publisher(for: .autoWatchStart)) { _ in
