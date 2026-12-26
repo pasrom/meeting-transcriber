@@ -29,7 +29,9 @@ final class SettingsNavigator {
     init(
         markDuration: Duration = .seconds(2),
         announce: @escaping (String) -> Void = { AccessibilityNotification.Announcement($0).post() },
+        hasNotionKey: @escaping (AppSettings) -> Bool = \.hasNotionAPIKey,
     ) {
+        self.hasNotionKey = hasNotionKey
         self.markDuration = markDuration
         self.announce = announce
     }
@@ -46,6 +48,38 @@ final class SettingsNavigator {
             try? await Task.sleep(for: markDuration)
             if !Task.isCancelled { self?.marked = nil }
         }
+    }
+
+    /// What the Notion settings show while they are on screen, nil otherwise.
+    /// Only they save the key, and they set this when they go, so whether there
+    /// is one is asked again after that and not before.
+    var shownNotionConnection: NotionConnection? {
+        didSet { storedNotionKey = nil }
+    }
+
+    /// The search asks with every key pressed, and the Keychain is slow.
+    @ObservationIgnored private var storedNotionKey: NotionKey?
+    private let hasNotionKey: (AppSettings) -> Bool
+
+    private enum NotionKey {
+        case present, missing
+    }
+
+    enum NotionConnection {
+        case connected, notConnected
+    }
+
+    /// Whether the rows that need a connection to Notion are there, or would be
+    /// once Integrations is opened.
+    func isNotionConnected(_ settings: AppSettings) -> Bool {
+        shownNotionConnection.map { $0 == .connected }
+            ?? NotionExportSettingsModel.startsConnected(settings, hasKey: hasStoredNotionKey(settings))
+    }
+
+    private func hasStoredNotionKey(_ settings: AppSettings) -> Bool {
+        let key = storedNotionKey ?? (hasNotionKey(settings) ? .present : .missing)
+        storedNotionKey = key
+        return key == .present
     }
 
     func isOpen(_ fold: SettingsFold) -> Bool {

@@ -60,19 +60,21 @@ struct SettingsView: View {
         }
     #endif
 
+    @State private var search = SettingsSearchState()
+    @State private var columnVisibility = NavigationSplitViewVisibility.automatic
+
     var body: some View {
         splitView
             .environment(navigator)
+            .background(searchShortcut)
     }
 
     private var splitView: some View {
-        NavigationSplitView {
-            List(selection: $settings.settingsPane) {
-                rows(of: nil)
-                ForEach(SettingsGroup.allCases) { group in
-                    Section(group.title) { rows(of: group) }
-                }
-            }
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            SettingsSidebar(
+                settings: settings, search: search, navigator: navigator,
+                hasLeftoverWhisperKitModels: legacyWhisperModels?.models.isEmpty == false,
+            )
             .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
         } detail: {
             detailView(for: settings.settingsPane)
@@ -88,12 +90,15 @@ struct SettingsView: View {
         )
     }
 
-    private func rows(of group: SettingsGroup?) -> some View {
-        ForEach(SettingsTab.allCases.filter { $0.group == group }) { tab in
-            Label(tab.label, systemImage: tab.systemImage)
-                .tag(tab)
-                .accessibilityIdentifier(A11yID.settingsTab(tab))
+    /// Shows the sidebar first when it was hidden.
+    private var searchShortcut: some View {
+        Button("Search Settings") {
+            columnVisibility = .all
+            search.focus()
         }
+        .keyboardShortcut("f")
+        .opacity(0)
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder

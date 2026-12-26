@@ -332,6 +332,12 @@ package enum A11yID {
         "settings-fold-\(fold.rawValue)"
     }
 
+    /// The search field above the sidebar, and one setting it found.
+    package static let settingsSearchField = "settingsSearchField"
+    package static func settingsSearchResult(_ setting: SettingID) -> String {
+        "settings-search-\(setting.id)"
+    }
+
     /// A tab row the `/ui/press` allowlist admits. A named constant rather
     /// than a literal at the allowlist, so the identifier has a single home.
     package static let settingsTabGeneral = settingsTab(.general)

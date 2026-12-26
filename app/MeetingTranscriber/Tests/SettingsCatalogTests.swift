@@ -78,13 +78,40 @@ final class SettingsCatalogTests: XCTestCase {
     func testTheSearchAnswersEveryNeedAsThePanesDo() async throws {
         let needs = Set(SettingID.allCases.flatMap(\.entry.requirements))
         for situation in try await SettingsCatalogSituation.all(self) {
-            let conditions = SettingConditions(
-                settings: situation.settings, hasLeftoverWhisperKitModels: situation.leftoverModels != nil,
-            ) { situation.notion.isNotionConnected }
+            let conditions = searchConditions(situation)
             for need in needs {
                 XCTAssertEqual(conditions.meets(need), situation.meets(need), "\(situation.name): \(need)")
             }
         }
+    }
+
+    /// Whatever the settings are, a name typed into the search finds its setting,
+    /// and the result leads to a row that is in the window and can be used. Not
+    /// found is only what nothing in Settings would bring.
+    func testEverySettingIsFoundByItsNameAndLeadsToARowThatIsThere() async throws {
+        for situation in try await SettingsCatalogSituation.all(self) {
+            let conditions = searchConditions(situation)
+            let shown = try Set(situation.panes.flatMap(\.identifiers))
+            for setting in SettingID.allCases {
+                let unmet = setting.entry.requirements.filter { !situation.meets($0) }
+                let hits = SettingsSearch.groups(for: setting.name, meets: conditions.meets).flatMap(\.hits)
+                guard let hit = hits.first(where: { $0.setting == setting }) else {
+                    XCTAssertTrue(unmet.contains { $0.remedy == nil }, "\(situation.name): \(setting) is not found")
+                    continue
+                }
+                XCTAssertTrue(shown.contains(hit.destination.id), "\(situation.name): \(setting) leads nowhere")
+                XCTAssertTrue(
+                    hit.destination.entry.requirements.allSatisfy(situation.meets),
+                    "\(situation.name): \(setting) leads to a disabled row",
+                )
+            }
+        }
+    }
+
+    private func searchConditions(_ situation: SettingsCatalogSituation) -> SettingConditions {
+        SettingConditions(
+            settings: situation.settings, hasLeftoverWhisperKitModels: situation.leftoverModels != nil,
+        ) { situation.notion.isNotionConnected }
     }
 
     func testEveryShownSettingIsNamedInItsSection() async throws {

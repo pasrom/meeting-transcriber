@@ -13,6 +13,9 @@ struct NotionExportSettingsView: View {
     @StateObject private var model: NotionExportSettingsModel
     @FocusState private var apiKeyFocused: Bool
 
+    @Environment(SettingsNavigator.self)
+    private var navigator: SettingsNavigator?
+
     // swiftlint:disable:next unneeded_escaping
     init(settings: AppSettings, model: @autoclosure @escaping () -> NotionExportSettingsModel? = nil) {
         self.settings = settings
@@ -36,7 +39,13 @@ struct NotionExportSettingsView: View {
         .task {
             if model.isNotionConnected { await model.refresh(silent: true) }
         }
-        .onDisappear { model.commitAPIKey() }
+        .onChange(of: model.isNotionConnected, initial: true) { _, isConnected in
+            navigator?.shownNotionConnection = isConnected ? .connected : .notConnected
+        }
+        .onDisappear {
+            model.commitAPIKey()
+            navigator?.shownNotionConnection = nil
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
             model.settingsWindowWillClose(notification)
         }

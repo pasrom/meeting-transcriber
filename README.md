@@ -266,7 +266,7 @@ You can also batch-process existing audio and video files via the menu (⌘P) �
 
 ## Configuration
 
-Open Settings via the menu bar item or ⌘,.
+Open Settings via the menu bar item or ⌘,. The search field above the sidebar (⌘F) finds a setting by its name or by what it is about, also one in a closed group.
 
 <img src="docs/settings-overview.png" width="600" alt="Settings window">
 

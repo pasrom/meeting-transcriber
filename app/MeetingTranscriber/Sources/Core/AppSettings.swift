@@ -1093,6 +1093,13 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         }
     }
 
+    /// Whether there is a Notion key, without reading it: macOS asks the user
+    /// about another program's entry only when its contents are read.
+    package var hasNotionAPIKey: Bool {
+        access(keyPath: \.notionAPIKey)
+        return KeychainHelper.exists(key: notionAPIKeyAccount)
+    }
+
     // MARK: - Output Directory
 
     /// Security-scoped output-dir bookmark. Stored so `@Observable` can track it.

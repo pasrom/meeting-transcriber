@@ -59,8 +59,14 @@ final class NotionExportSettingsModel: ObservableObject {
         if !settings.notionDatabaseID.isEmpty {
             manualDatabaseIDInput = settings.notionDatabaseID
             selectedDatabaseTag = Self.customDatabaseTag
-            isNotionConnected = settings.notionExportEnabled && !key.isEmpty
+            isNotionConnected = Self.startsConnected(settings, hasKey: !key.isEmpty)
         }
+    }
+
+    /// Before the first request answers, a complete setup counts as connected.
+    /// The key is asked for last, since that takes the Keychain.
+    static func startsConnected(_ settings: AppSettings, hasKey: @autoclosure () -> Bool) -> Bool {
+        !settings.notionDatabaseID.isEmpty && settings.notionExportEnabled && hasKey()
     }
 
     var hasAPIKey: Bool {
