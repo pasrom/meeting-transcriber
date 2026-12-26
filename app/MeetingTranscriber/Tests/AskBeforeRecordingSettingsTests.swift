@@ -43,11 +43,11 @@ final class AskBeforeRecordingSettingsTests: XCTestCase {
             ]
         }
 
-        detector.holdBack(["FaceTime"])
+        detector.holdBack { $0.appName == "FaceTime" }
         XCTAssertNil(detector.checkOnce(), "first poll: nothing is confirmed yet")
         XCTAssertEqual(detector.checkOnce()?.pattern.appName, "WhatsApp")
 
-        detector.holdBack([])
+        detector.holdBack { _ in false }
         XCTAssertEqual(detector.checkOnce()?.pattern.appName, "FaceTime", "counted all along")
     }
 
@@ -61,7 +61,7 @@ final class AskBeforeRecordingSettingsTests: XCTestCase {
         let meeting = try XCTUnwrap(detector.checkOnce())
         XCTAssertEqual(meeting.pattern.appName, "Microsoft Teams")
 
-        detector.holdBack(["Microsoft Teams"])
+        detector.holdBack { $0.appName == "Microsoft Teams" }
         XCTAssertNil(detector.checkOnce())
         XCTAssertTrue(detector.isMeetingActive(meeting), "held back is not gone")
     }
@@ -83,7 +83,7 @@ final class AskBeforeRecordingSettingsTests: XCTestCase {
     }
 
     private func toggle(_ app: String, in view: MeetingsSettingsView) throws -> InspectableView<ViewType.Toggle> {
-        let row = try XCTUnwrap(section(of: view).askableApps.firstIndex(of: app), "\(app) has no row")
+        let row = try XCTUnwrap(section(of: view).askableApps.firstIndex { $0.appName == app }, "\(app) has no row")
         return try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.askBeforeRecordingToggle(row))
             .find(ViewType.Toggle.self)
@@ -100,7 +100,7 @@ final class AskBeforeRecordingSettingsTests: XCTestCase {
         try toggle("WhatsApp", in: view).tap()
         XCTAssertEqual(settings.askBeforeRecordingApps, [])
 
-        let apps = try section(of: view).askableApps
+        let apps = try section(of: view).askableApps.map(\.appName)
         XCTAssertTrue(apps.contains("Microsoft Teams"))
         XCTAssertFalse(apps.contains("FaceTime"), "not watched")
         XCTAssertFalse(apps.contains("Browser Meetings"), "browser meetings always ask")

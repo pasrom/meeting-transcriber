@@ -75,11 +75,11 @@ package protocol MeetingDetecting {
     /// Reset confirmation counters and start cooldown for the given app.
     func reset(appName: String?)
 
-    /// Leave these apps out of `checkOnce()`'s result, so its one meeting per
-    /// poll goes to a call the loop can act on. Replaces the previous set and
-    /// resets nothing: their polls still count, and `isMeetingActive` still
-    /// answers for them.
-    func holdBack(_ apps: Set<String>)
+    /// Leave the apps this is true for out of `checkOnce()`'s result, so its one
+    /// meeting per poll goes to a call the loop can act on. Replaces the previous
+    /// condition and resets nothing: their polls still count, and
+    /// `isMeetingActive` still answers for them.
+    func holdBack(where isHeldBack: @escaping (AppMeetingPattern) -> Bool)
 }
 
 package extension MeetingDetecting {
@@ -87,7 +87,10 @@ package extension MeetingDetecting {
         .unidentified
     }
 
-    func holdBack(_: Set<String>) {}
+    // Spelled as the requirement is; without `@escaping` the analyzer does not
+    // see that this implements it and calls it unused.
+    // swiftlint:disable:next unneeded_escaping
+    func holdBack(where _: @escaping (AppMeetingPattern) -> Bool) {}
 
     func reset() {
         reset(appName: nil)

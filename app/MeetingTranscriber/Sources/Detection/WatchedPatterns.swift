@@ -8,8 +8,9 @@ import Core
 struct WatchedPatterns<Pattern> {
     /// Asked once per poll.
     let current: () -> [Pattern]
-    /// The last find per app name. Never cleared: it is only about a meeting
-    /// with the very same pattern, and a new find replaces it.
+    /// The last find per `AppMeetingPattern.identity`, since two added apps can
+    /// share a name. Never cleared: it is only about a meeting with the very
+    /// same pattern, and a new find replaces it.
     private var foundWith: [String: (meeting: AppMeetingPattern, patterns: [Pattern])] = [:]
 
     init(_ current: @escaping () -> [Pattern]) {
@@ -17,13 +18,13 @@ struct WatchedPatterns<Pattern> {
     }
 
     mutating func remember(_ patterns: [Pattern], for meeting: AppMeetingPattern) {
-        foundWith[meeting.appName] = (meeting, patterns)
+        foundWith[meeting.identity] = (meeting, patterns)
     }
 
     /// The current choice for a meeting this detector did not find itself,
     /// also when it goes by the name of one it did find.
     func judging(_ meeting: DetectedMeeting) -> [Pattern] {
-        guard let found = foundWith[meeting.pattern.appName], found.meeting == meeting.pattern else { return current() }
+        guard let found = foundWith[meeting.pattern.identity], found.meeting == meeting.pattern else { return current() }
         return found.patterns
     }
 }

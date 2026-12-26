@@ -21,12 +21,11 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "WatchLo
 extension WatchLoop {
     /// Whether `meeting` may be recorded without the user being asked.
     func recordsWithoutAsking(_ meeting: DetectedMeeting) -> Bool {
-        let app = meeting.pattern.appName
         // A call that was asked about keeps to that, even if the app's switch
         // is turned off while it goes on.
-        return !meeting.pattern.requiresRecordingConsent
-            && consentCalls[app] == nil
-            && !denyListStore.appsAskingFirst.contains(app)
+        !meeting.pattern.requiresRecordingConsent
+            && consentCall(in: meeting.pattern) == nil
+            && !denyListStore.asksFirst(meeting.pattern)
     }
 
     /// Whether this meeting has to wait for the user instead of recording now.
@@ -44,7 +43,7 @@ extension WatchLoop {
 
         let app = meeting.pattern.appName
         // An asked call is asked about again only after nobody answered.
-        guard consentCalls[app]?.isDueAgain(at: nowProvider()) ?? true else { return true }
+        guard consentCall(in: meeting.pattern)?.isDueAgain(at: nowProvider()) ?? true else { return true }
         let isBrowser = meeting.pattern.requiresRecordingConsent
         // The cooldowns are the browser's; a native answer lasts as long as its call.
         let decision = isBrowser
@@ -123,7 +122,7 @@ extension WatchLoop {
             // The cooldowns below are the browser's. A native call's answer
             // lasts as long as the call.
             if !meeting.pattern.requiresRecordingConsent {
-                keepUnrecorded(app, answer: answer)
+                keepUnrecorded(meeting, answer: answer)
                 return
             }
             // A refusal and a prompt nobody saw are different facts, and the
@@ -169,7 +168,7 @@ extension WatchLoop {
         // A native call silent at this moment may only have dropped out: the
         // yes waits for it as long as the call is followed.
         guard meeting.pattern.requiresRecordingConsent else {
-            consentCalls[app]?.answer = .granted
+            consentCalls[consentKey(of: meeting.pattern)]?.answer = .granted
             return
         }
         // The call itself may also have ended while the question sat there.

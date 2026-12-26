@@ -40,7 +40,7 @@ extension WatchLoop {
     /// Whether `meeting` continues the call that ended muted. Only the loop's
     /// very next recording can: the caller clears the carry once it started.
     func continuesMutedCall(_ meeting: DetectedMeeting) -> Bool {
-        mutedCallToContinue?.meeting.pattern.appName == meeting.pattern.appName
+        mutedCallToContinue?.meeting.pattern.isSameApp(as: meeting.pattern) == true
     }
 
     /// Forget the muted call once it is gone between two recordings: none of
