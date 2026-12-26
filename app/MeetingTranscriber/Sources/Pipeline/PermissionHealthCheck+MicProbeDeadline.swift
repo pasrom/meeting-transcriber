@@ -43,7 +43,8 @@ struct MicProbeLimits {
     var audio = PermissionHealthCheck.probeTimeout
     /// For everything together, however often the input is opened.
     var total = PermissionHealthCheck.probeTotalDeadline
-    /// How often a device that keeps changing is opened.
+    /// How often a device that keeps changing is opened, as long as `total`
+    /// leaves time for a whole `start`.
     var openings = 3
     /// How long a changed device may take to go back before it is reopened.
     var settle: TimeInterval = 0.25
@@ -220,7 +221,15 @@ extension PermissionHealthCheck {
             return .didNotAnswer
         }
         let end = ContinuousClock.now + .seconds(limits.total)
-        for _ in 0 ..< limits.openings where secondsLeft(until: end) > 0 {
+        for opening in 0 ..< limits.openings {
+            // Reopened only with time for a full opening. One cut short would
+            // look like a stuck audio server when it is merely slow, and the
+            // lane would refuse the next probe because of it.
+            if opening > 0, secondsLeft(until: end) < limits.start {
+                logger.info("Microphone probe: the input device changed and no time was left to open it again; the probe says nothing about the grant")
+                debugLog("probeMicrophone: the device changed, no time left for opening \(opening + 1)")
+                return .didNotAnswer
+            }
             if case let .ended(outcome) = await probeOnce(on: lane, limits: limits, end: end, open: open) { return outcome }
         }
         // Ordinary with a headset that is connecting, so no error.
@@ -235,7 +244,7 @@ extension PermissionHealthCheck {
     ) async -> ProbeOpening {
         let counter = BufferCounter()
         let input: ProbedInput
-        switch await openInput(on: lane, deadline: min(limits.start, secondsLeft(until: end)), counter: counter, open: open) {
+        switch await openInput(on: lane, deadline: limits.start, counter: counter, open: open) {
         case let .running(opened): input = opened
 
         case .failed(.deviceChanging): return .deviceChanged
