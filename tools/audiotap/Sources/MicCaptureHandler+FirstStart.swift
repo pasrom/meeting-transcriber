@@ -192,9 +192,11 @@ final class MicStartSeams: @unchecked Sendable {
     var resolveDeviceID: @Sendable (String) -> AudioDeviceID = { deviceIDForUID($0) }
 }
 
-/// The first start's deadline as user-facing copy may name it, which the app
-/// cannot read from the internal `RestartArbiter`.
+/// The recorder's limits for a microphone that is starting, for the app's copy
+/// and its permission check, which cannot read the internal types behind them.
 public enum MicStartLimits {
     /// Seconds the main thread waits for the microphone's first start.
     public static let firstStartDeadlineSeconds = Int(RestartArbiter.attemptTimeout)
+    /// Seconds a fresh input may go without its first buffer.
+    public static let firstBufferDeadline = MicCaptureProgressPolicy.firstBufferDeadline
 }

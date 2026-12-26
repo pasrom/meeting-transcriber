@@ -7,10 +7,10 @@ import XCTest
 
 /// The microphone permission probe under a deadline (issue #778): the
 /// verdict a probe that did not answer leads to, and the lane that bounds
-/// the engine bring-up. The bring-up itself needs a microphone and is not
-/// run here; the lane is exercised with a block that parks on a semaphore,
-/// which is what a wedged `-[AVAudioEngine inputNode]` looks like from the
-/// outside.
+/// the opening of the input. No microphone is opened here (what the probe makes
+/// of an input is in `MicProbeInputTests`); the lane is exercised with a block
+/// that parks on a semaphore, which is what a Core Audio call waiting on a
+/// stuck audio server looks like from the outside.
 @MainActor
 final class MicProbeDeadlineTests: XCTestCase {
     // MARK: - Verdict (pure)
@@ -123,7 +123,7 @@ final class MicProbeDeadlineTests: XCTestCase {
     }
 
     /// An unplugged only microphone must not stay healthy: the probe then
-    /// fails without opening an engine, as before the skip existed.
+    /// fails without opening anything, as before the skip existed.
     func testCheckMicrophoneLiveProbesAHealthyMicrophoneWithNoInputDevice() async {
         let lastAnswered = OSAllocatedUnfairLock<PermissionStatus?>(initialState: .healthy)
         let r = await checkMicrophone(lastAnswered: lastAnswered, hasInputDevice: false, probeBuffers: 0)
@@ -236,7 +236,7 @@ final class MicProbeDeadlineTests: XCTestCase {
     func testABringUpBehindAnOverrunOneIsRefusedAtOnceUntilTheOverrunReturns() async {
         // Once a bring-up has outlived its own deadline and still not returned,
         // the lane is wedged: a probe arriving now would only queue another
-        // engine behind the wedge and make its caller wait the full deadline
+        // input behind the wedge and make its caller wait the full deadline
         // for an answer that is already known. It is refused at once instead,
         // and nothing is enqueued, so the late return has nothing extra to
         // tear down. The lane reopens when the overrun call returns.
@@ -286,7 +286,7 @@ final class MicProbeDeadlineTests: XCTestCase {
     }
 
     func testTheLaneStaysWedgedUntilTheLateReturnIsDiscarded() async {
-        // The discard tears the late engine down on the lane's queue, on the
+        // The discard tears the late input down on the lane's queue, on the
         // device that just wedged; a probe must not be let onto the queue
         // behind that teardown just because the bring-up itself returned.
         let gate = DispatchSemaphore(value: 0)
@@ -305,7 +305,7 @@ final class MicProbeDeadlineTests: XCTestCase {
 
         gate.signal()
         await waitFor(entered.values == [1], timeout: regressionCeiling)
-        XCTAssertTrue(lane.isWedged, "the late engine is still being torn down on the lane")
+        XCTAssertTrue(lane.isWedged, "the late input is still being torn down on the lane")
 
         discarding.signal()
         await waitFor(discarded.values == [1], timeout: regressionCeiling)

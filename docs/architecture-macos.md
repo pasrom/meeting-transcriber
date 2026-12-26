@@ -568,6 +568,7 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/MicInputFormat.swift` | The `AVAudioFormat` a device's input streams are handed on as |
 | `tools/audiotap/Sources/MicInputHAL.swift`, `MicInputHAL+System.swift` | Every CoreAudio call the session makes, as closures a test can script, and the real ones |
 | `tools/audiotap/Sources/MicInputListeners.swift` | Property listeners whose late notifications reach nobody |
+| `tools/audiotap/Sources/MicInputProbe.swift` | The default input opened only to learn whether audio arrives, for the app's permission check |
 | `tools/audiotap/Sources/MicInputSource.swift` | Which session the recorder uses; a fault-injection build can switch back to the engine |
 | `tools/audiotap/Sources/MicEngineSession.swift` | The protocol `MicCaptureHandler` drives its input through, and the former `AVAudioEngine` input behind it, kept for comparison in fault-injection builds |
 | `tools/audiotap/Sources/MicConfigurationChangePolicy.swift` | Whether a configuration change on a pinned microphone engine has to restart it (issues #706, #724) |
@@ -634,7 +635,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Permissions.swift` | Mic/accessibility permissions, project root detection |
 | `PermissionRow.swift` | Permission status row UI component (icon, detail, help popover) |
 | `PermissionHealthCheck.swift` | TCC verdict + live probe → `PermissionStatus`; drives exclamation badge overlay |
-| `PermissionHealthCheck+MicProbeDeadline.swift` | Bounds the microphone permission probe (issue #778): it brings up an `AVAudioEngine`, the same call that can loop inside AVFAudio and never return (issue #588) |
+| `PermissionHealthCheck+MicProbeDeadline.swift` | The microphone permission probe: opens the default input through `MicInputProbe`, waits for audio, and bounds the opening, which can wait for good on a stuck audio server (issue #778) |
 | `NotificationVisibility.swift` | What the notification centre will actually *do* with a posted notification (alert style, Time Sensitive, scheduled delivery) — authorisation alone can read `.authorized` while the prompt never shows |
 | `ParticipantReader.swift` | Teams participant extraction via Accessibility API |
 | `DebugRPCServer.swift` | Embedded HTTP RPC server core (routing, auth) for shell-driven inspection. `#if !APPSTORE`, opt-in via Settings → Integrations → Local Automation API or `MEETINGTRANSCRIBER_DEBUG_RPC=1`. Bearer-token + Origin reject; binds 127.0.0.1 only. Endpoint handlers split into companion files below (line-cap) |

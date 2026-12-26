@@ -272,12 +272,14 @@ package enum PermissionHealthCheck {
         }
     }
 
-    /// The mic probe succeeds iff the tap delivered at least one audio buffer within the
+    /// The mic probe succeeds iff the input delivered at least one audio buffer within the
     /// timeout. Silence is NOT failure: a granted, working mic that is muted, virtual, or
     /// in a quiet room delivers all-zero buffers but is perfectly fine. Genuine breakage
-    /// (no input device, `installTap`/`engine.start` throwing) yields zero buffers and is
-    /// caught upstream. Previously the verdict also required a sample above the noise floor,
-    /// which false-flagged silent-but-working mics as `.broken` (issue #446).
+    /// (no input device, one that does not open or never delivers) yields zero buffers.
+    /// Silence is no sign of a grant either: macOS hands zeros to an app without one, which
+    /// is why `checkMicrophone` asks for the system's verdict first. Previously the verdict
+    /// also required a sample above the noise floor, which false-flagged silent-but-working
+    /// mics as `.broken` (issue #446).
     static func micProbeSucceeds(bufferCount: Int) -> Bool {
         bufferCount > 0
     }
@@ -314,8 +316,11 @@ package enum PermissionHealthCheck {
         return 1.0
     }
 
-    /// Maximum time to wait for the mic probe to observe the first audio buffer.
-    static let probeTimeout: TimeInterval = 0.5
+    /// Maximum time to wait for the first audio buffer of an opened input: as long as a
+    /// recording gives a fresh input before it opens it anew. Not less, because opening a
+    /// Bluetooth headset returns before the headset has switched into its call profile, and
+    /// its audio follows only then. A microphone that works ends the wait earlier.
+    static let probeTimeout = MicStartLimits.firstBufferDeadline
     /// Poll interval while waiting for the first buffer to arrive.
     static let probePollInterval: TimeInterval = 0.02
 
@@ -325,11 +330,15 @@ package enum PermissionHealthCheck {
     /// muted/virtual/quiet mic that delivers silent buffers is healthy (issue #446). `maxPeak`
     /// is still returned for diagnostic logging but no longer gates the verdict.
     ///
+    /// Also ends once `isOver` says that no buffer can come, and in a cancelled task, whose
+    /// sleeps return at once: the loop would spin through what is left of the wait.
+    ///
     /// `now` and `sleep` are injected so unit tests can drive the loop with a virtual clock.
     static func waitForProbeSignal(
         deadline: Date,
         pollInterval: TimeInterval,
         snapshot: @Sendable () -> (count: Int, maxPeak: Float),
+        isOver: @Sendable () -> Bool = { false },
         now: @Sendable () -> Date = { Date() },
         sleep: @Sendable (TimeInterval) async -> Void = { duration in
             try? await Task.sleep(for: .seconds(duration))
@@ -337,7 +346,7 @@ package enum PermissionHealthCheck {
     ) async -> (stats: (count: Int, maxPeak: Float), elapsedMs: Int) {
         let startedAt = now()
         while now() < deadline {
-            if micProbeSucceeds(bufferCount: snapshot().count) { break }
+            if micProbeSucceeds(bufferCount: snapshot().count) || isOver() || Task.isCancelled { break }
             await sleep(pollInterval)
         }
         let elapsedMs = Int(now().timeIntervalSince(startedAt) * 1000)
@@ -357,7 +366,7 @@ package enum PermissionHealthCheck {
             debugLog("checkMicrophoneLive: authStatus=\(status.rawValue) probe=skipped → \(r)")
             return r
         }
-        // With no input device the probe fails without opening an engine, so a
+        // With no input device the probe fails without opening anything, so a
         // healthy verdict does not outlive an unplugged microphone.
         if !probeIfAuthorized, lastAnswered.withLock({ $0 }) == .healthy, hasInputDevice() {
             debugLog("checkMicrophoneLive: authStatus=authorized probe=skipped(alreadyHealthy) → healthy")
