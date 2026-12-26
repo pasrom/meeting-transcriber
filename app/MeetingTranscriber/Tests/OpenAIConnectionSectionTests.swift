@@ -9,6 +9,10 @@ import XCTest
 /// so a wrong binding fails.
 @MainActor
 final class OpenAIConnectionSectionTests: XCTestCase {
+    func testTheHelpNamesTheGroupAsItIsCalled() {
+        XCTAssertTrue(SettingsHelp.openAIConnection.contains("\n\(SettingsFold.connectionOptions.title):\n"))
+    }
+
     func testOpenAIEndpointFieldWritesBackToSettings() throws {
         let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
