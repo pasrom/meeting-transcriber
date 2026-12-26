@@ -92,6 +92,16 @@ final class AskFirstRig {
         heldStop = nil
     }
 
+    /// A browser holding a WebRTC connection open.
+    static let browserCall: [Int32: [[String: Any]]] = [
+        800: [[
+            "Process Name": "Google Chrome",
+            "AssertName": "WebRTC has active PeerConnections",
+            "AssertType": "NoIdleSleepAssertion",
+            "AssertionId": 90,
+        ]],
+    ]
+
     /// A native Teams call, identified by its assertion ID.
     static func teamsCall(id: Int) -> [Int32: [[String: Any]]] {
         [700: [[
