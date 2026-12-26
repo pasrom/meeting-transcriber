@@ -286,6 +286,8 @@ final class AskBeforeRecordingStartTests: XCTestCase {
 
         try await loop.startManualRecording(pid: getpid(), appName: "WhatsApp", title: "")
         XCTAssertFalse(rig.prompt.isOpen)
+        await rig.waitUntilIdle()
+        XCTAssertTrue(loop.consentCalls.isEmpty, "taken back, which is no answer about the call")
         XCTAssertEqual(rig.recorders.count, 1)
         await loop.stopManualRecording()
         XCTAssertEqual(rig.recorders.count, 1, "nothing else records behind it")
