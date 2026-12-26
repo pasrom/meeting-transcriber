@@ -15,13 +15,18 @@ final class NotesFrontmatterSettingTests: XCTestCase {
     private var suiteName: String!
     // swiftlint:disable:next implicitly_unwrapped_optional
     private var apiKeyAccount: String!
+    // swiftlint:disable:next implicitly_unwrapped_optional
+    private var claudeAPIKeyAccount: String!
 
     override func setUp() async throws {
         try await super.setUp()
         suiteName = "NotesFrontmatterSettingTests-\(getpid())-\(UUID().uuidString)"
         apiKeyAccount = "NotesFrontmatterSettingTests-openAIAPIKey-\(getpid())-\(UUID().uuidString)"
+        claudeAPIKeyAccount = "\(suiteName ?? "")-claude"
         defaults = DefaultsSuite.open(suiteName)
-        settings = AppSettings(defaults: defaults, apiKeyAccount: apiKeyAccount)
+        settings = AppSettings(
+            defaults: defaults, apiKeyAccount: apiKeyAccount, claudeAPIKeyAccount: claudeAPIKeyAccount,
+        )
     }
 
     override func tearDown() async throws {
@@ -30,7 +35,9 @@ final class NotesFrontmatterSettingTests: XCTestCase {
         defaults = nil
         suiteName = nil
         KeychainHelper.delete(key: apiKeyAccount)
+        KeychainHelper.delete(key: claudeAPIKeyAccount)
         apiKeyAccount = nil
+        claudeAPIKeyAccount = nil
         try await super.tearDown()
     }
 

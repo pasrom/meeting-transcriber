@@ -32,7 +32,7 @@ extension SettingsCatalogSituation {
     /// The Notion rows for each choice in the database menu. Over settings
     /// without a database, since a suggested one is confirmed only then.
     private static func notionRows(_ testCase: XCTestCase) throws -> [SettingsCatalogPane] {
-        let settings = try makeSettings(testCase)
+        let settings = try testCase.makeIsolatedSettings()
         settings.notionExportEnabled = true
         settings.notionAPIKey = "test-key"
 

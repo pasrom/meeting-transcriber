@@ -108,13 +108,13 @@ final class ResultsSettingsViewTests: XCTestCase {
     // MARK: - Render
 
     func testViewRendersWithDefaultSettings() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         let view = RecordingsSettingsView(settings: settings)
         XCTAssertNoThrow(try view.inspect())
     }
 
     func testOpenAIProviderExplainsConnectionsAndTheirSettingsInHelp() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
         let body = try MeetingNotesSettingsView(settings: settings).inspect()
         let helpTexts = try body.findAll(HelpBadge.self).map { try $0.actualView().text }
@@ -125,7 +125,7 @@ final class ResultsSettingsViewTests: XCTestCase {
     }
 
     func testAdvancedIsCollapsedForAValidHeaderName() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
         settings.openAIAPIKeyPlacement = .customHeader
         settings.openAIAPIKeyHeaderName = "x-api-key"
@@ -137,7 +137,7 @@ final class ResultsSettingsViewTests: XCTestCase {
     }
 
     func testAnInvalidHeaderNameKeepsAdvancedOpen() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
         settings.openAIAPIKeyPlacement = .customHeader
         settings.openAIAPIKeyHeaderName = "Content-Type"
@@ -149,7 +149,7 @@ final class ResultsSettingsViewTests: XCTestCase {
     // MARK: - Recording storage
 
     func testCompressToggleWritesTheSetting() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         let body = try RecordingsSettingsView(settings: settings, keptRecordingCodec: .available).inspect()
 
         let toggle = try body.find(viewWithAccessibilityIdentifier: A11yID.compressKeptRecordingsToggle)
@@ -160,7 +160,7 @@ final class ResultsSettingsViewTests: XCTestCase {
     }
 
     func testCompressToggleIsDisabledWithAReasonWithoutFLAC() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         let body = try RecordingsSettingsView(settings: settings, keptRecordingCodec: .unavailable(reason: "notNativeFLAC")).inspect()
 
         XCTAssertTrue(try body.find(viewWithAccessibilityIdentifier: A11yID.compressKeptRecordingsToggle).isDisabled())
@@ -171,7 +171,7 @@ final class ResultsSettingsViewTests: XCTestCase {
     /// Switched on before FLAC went away (an OS update): it can still be
     /// switched off.
     func testCompressToggleOnWithoutFLACCanBeSwitchedOff() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         settings.compressKeptRecordings = true
         let body = try RecordingsSettingsView(settings: settings, keptRecordingCodec: .unavailable(reason: "notNativeFLAC")).inspect()
 
@@ -182,7 +182,7 @@ final class ResultsSettingsViewTests: XCTestCase {
     }
 
     func testKeepCombinedToggleWritesTheSetting() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         let body = try RecordingsSettingsView(settings: settings, keptRecordingCodec: .available).inspect()
 
         try body.find(viewWithAccessibilityIdentifier: A11yID.keepCombinedRecordingToggle).find(ViewType.Toggle.self).tap()
@@ -191,7 +191,7 @@ final class ResultsSettingsViewTests: XCTestCase {
     }
 
     func testTheProbeStillRunningLeavesTheToggleUsable() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         let body = try RecordingsSettingsView(settings: settings).inspect()
 
         XCTAssertFalse(try body.find(viewWithAccessibilityIdentifier: A11yID.compressKeptRecordingsToggle).isDisabled())
@@ -200,7 +200,7 @@ final class ResultsSettingsViewTests: XCTestCase {
 
     /// The file-name toggle says which line of the notes names the files.
     func testUseAITitleForFilenamesToggleExplainsTheHeadingRule() throws {
-        let body = try MeetingNotesSettingsView(settings: AppSettings(defaults: makeIsolatedDefaults())).inspect()
+        let body = try MeetingNotesSettingsView(settings: makeIsolatedSettings()).inspect()
 
         XCTAssertEqual(try body.helpText(of: .aiTitleForFilenames), SettingsHelp.aiTitleForFilenames)
     }
@@ -210,7 +210,7 @@ final class ResultsSettingsViewTests: XCTestCase {
     /// written between the init and the first draw is already listed. That
     /// SwiftUI then keeps it is `StateObject`'s promise, not tested here.
     func testTheTemplatesModelIsNotMadeInTheViewsInit() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         let store = try ProtocolTemplateStore(directory: makeTempDirectory(prefix: "output-templates"))
         let view = MeetingNotesSettingsView(settings: settings, templateStore: store)
         try "Board template".write(to: store.fileURL(named: "Board"), atomically: true, encoding: .utf8)
@@ -220,7 +220,7 @@ final class ResultsSettingsViewTests: XCTestCase {
 
     /// Without a provider no notes are made, so there is no template to pick.
     func testNoneProviderHidesTheTemplatesSection() throws {
-        let settings = AppSettings(defaults: makeIsolatedDefaults())
+        let settings = try makeIsolatedSettings()
         let store = try ProtocolTemplateStore(directory: makeTempDirectory(prefix: "output-templates"))
         settings.protocolProvider = .none
         let hidden = try MeetingNotesSettingsView(settings: settings, templateStore: store).inspect()
@@ -235,7 +235,7 @@ final class ResultsSettingsViewTests: XCTestCase {
 
     #if !APPSTORE
         func testClaudeCLIProviderExplainsItselfInHelpAndKeepsTheBillingNoteInView() throws {
-            let settings = AppSettings(defaults: makeIsolatedDefaults())
+            let settings = try makeIsolatedSettings()
             settings.protocolProvider = .claudeCLI
             let body = try MeetingNotesSettingsView(settings: settings).inspect()
             XCTAssertNoThrow(try body.find(HelpBadge.self) { try $0.actualView().text == SettingsHelp.claudeCLIProvider })
@@ -243,7 +243,7 @@ final class ResultsSettingsViewTests: XCTestCase {
         }
 
         func testClaudeCLIProviderHidesConnectionSettings() throws {
-            let settings = AppSettings(defaults: makeIsolatedDefaults())
+            let settings = try makeIsolatedSettings()
             settings.protocolProvider = .claudeCLI
             let body = try MeetingNotesSettingsView(settings: settings).inspect()
             // The binary picker renders, so the missing section is not a failed lookup.
@@ -251,15 +251,4 @@ final class ResultsSettingsViewTests: XCTestCase {
             XCTAssertThrowsError(try body.find(section: .connectionSettings))
         }
     #endif
-
-    // MARK: - Helpers
-
-    private func makeIsolatedDefaults() -> UserDefaults {
-        let suite = "ResultsSettingsViewTests-\(getpid())-\(UUID().uuidString)"
-        addTeardownBlock { DefaultsSuite.remove(suite) }
-        guard let defaults = DefaultsSuite.open(suite) else {
-            fatalError("Could not create test UserDefaults suite")
-        }
-        return defaults
-    }
 }

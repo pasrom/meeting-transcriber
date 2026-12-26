@@ -13,31 +13,20 @@ import XCTest
 @MainActor
 final class SettingsInteractionTests: XCTestCase {
     // swiftlint:disable:next implicitly_unwrapped_optional
-    private var defaults: UserDefaults!
-    // swiftlint:disable:next implicitly_unwrapped_optional
-    private var suiteName: String!
+    private var isolatedSettings: AppSettings!
 
     override func setUp() async throws {
         try await super.setUp()
-        // Isolated per-test suite (pid+uuid) so a killed test never leaks into the
-        // dev app's `.standard` plist — mirrors SettingsViewTests.
-        suiteName = "SettingsInteractionTests-\(getpid())-\(UUID().uuidString)"
-        guard let suite = DefaultsSuite.open(suiteName) else {
-            XCTFail("could not create test UserDefaults suite")
-            return
-        }
-        defaults = suite
+        isolatedSettings = try makeIsolatedSettings()
     }
 
     override func tearDown() async throws {
-        if let suiteName { DefaultsSuite.remove(suiteName) }
-        defaults = nil
-        suiteName = nil
+        isolatedSettings = nil
         try await super.tearDown()
     }
 
     private func makeSettings() -> AppSettings {
-        AppSettings(defaults: defaults)
+        isolatedSettings
     }
 
     // MARK: - Picker write-back

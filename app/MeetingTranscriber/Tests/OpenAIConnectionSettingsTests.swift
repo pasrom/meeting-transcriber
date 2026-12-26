@@ -12,6 +12,7 @@ final class OpenAIConnectionSettingsTests: XCTestCase {
     private var defaults: UserDefaults!
     private var suiteName: String!
     private var apiKeyAccount: String!
+    private var claudeAPIKeyAccount: String!
     private var settings: AppSettings!
     // swiftlint:enable implicitly_unwrapped_optional
 
@@ -20,8 +21,11 @@ final class OpenAIConnectionSettingsTests: XCTestCase {
         let unique = "\(getpid())-\(UUID().uuidString)"
         suiteName = "OpenAIConnectionSettingsTests-\(unique)"
         apiKeyAccount = "OpenAIConnectionSettingsTests-openAIAPIKey-\(unique)"
+        claudeAPIKeyAccount = "\(suiteName ?? "")-claude"
         defaults = try XCTUnwrap(DefaultsSuite.open(suiteName))
-        settings = AppSettings(defaults: defaults, apiKeyAccount: apiKeyAccount)
+        settings = AppSettings(
+            defaults: defaults, apiKeyAccount: apiKeyAccount, claudeAPIKeyAccount: claudeAPIKeyAccount,
+        )
         settings.protocolProvider = .openAICompatible
     }
 
@@ -30,6 +34,7 @@ final class OpenAIConnectionSettingsTests: XCTestCase {
             KeychainHelper.delete(key: settings.openAIKeyAccount(for: connection))
         }
         KeychainHelper.delete(key: apiKeyAccount)
+        KeychainHelper.delete(key: claudeAPIKeyAccount)
         settings = nil
         DefaultsSuite.remove(suiteName)
         defaults = nil
