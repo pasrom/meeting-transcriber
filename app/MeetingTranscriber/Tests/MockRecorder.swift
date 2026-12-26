@@ -144,7 +144,12 @@ class MockRecorder: RecordingProvider {
         if !startCalled { contextsBeforeStart += 1 }
     }
 
-    func start(source: RecordingSource, micDeviceUID: String?, debugLogging: Bool) {
+    /// Run by `start` before anything else, for a test that needs something to
+    /// happen during the start, or the start to fail.
+    var onStart: (() throws -> Void)?
+
+    func start(source: RecordingSource, micDeviceUID: String?, debugLogging: Bool) throws {
+        try onStart?()
         capturedDebugLogging = debugLogging
         startCalled = true
         capturedSource = source
