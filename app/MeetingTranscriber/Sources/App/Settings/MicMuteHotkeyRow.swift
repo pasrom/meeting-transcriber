@@ -6,14 +6,23 @@ import SwiftUI
 struct MicMuteHotkeyRow: View {
     @Binding var hotkey: GlobalHotkey?
     /// Read at each capture, so a shortcut turned off in System Settings meanwhile is allowed.
-    var systemShortcuts: () -> [SystemShortcut] = GlobalHotkey.enabledSystemShortcuts
-    @State private var isCapturing = false
-    @State private var monitor: Any?
-    /// Why the last typed combination was refused; the previous shortcut stays.
-    @State private var conflict: String?
+    let systemShortcuts: () -> [SystemShortcut]
+    @State private var capture: MicMuteHotkeyCapture
+    @Environment(\.isEnabled)
+    private var isEnabled
+
+    init(
+        hotkey: Binding<GlobalHotkey?>,
+        capture: MicMuteHotkeyCapture? = nil,
+        systemShortcuts: @escaping () -> [SystemShortcut] = GlobalHotkey.enabledSystemShortcuts,
+    ) {
+        _hotkey = hotkey
+        self.systemShortcuts = systemShortcuts
+        _capture = State(initialValue: capture ?? MicMuteHotkeyCapture())
+    }
 
     private var buttonTitle: String {
-        if isCapturing { return "Type Shortcut…" }
+        if capture.isCapturing { return "Type Shortcut…" }
         return hotkey?.displayName ?? "Set Shortcut"
     }
 
@@ -22,21 +31,21 @@ struct MicMuteHotkeyRow: View {
             LabeledContent(SettingID.micMuteHotkey.name) {
                 HStack {
                     Button(buttonTitle) {
-                        isCapturing ? stopCapturing() : startCapturing()
+                        capture.isCapturing ? capture.stop() : startCapturing()
                     }
                     .accessibilityIdentifier(A11yID.micMuteHotkeyButton)
 
-                    if hotkey != nil, !isCapturing {
+                    if hotkey != nil, !capture.isCapturing {
                         Button("Clear") {
                             hotkey = nil
-                            conflict = nil
+                            capture.conflict = nil
                         }
                         .accessibilityIdentifier(A11yID.micMuteHotkeyClearButton)
                     }
                 }
             }
             .settingRow(.micMuteHotkey)
-            if let conflict {
+            if let conflict = capture.conflict {
                 Label(conflict, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
@@ -47,13 +56,17 @@ struct MicMuteHotkeyRow: View {
             "Works from any app while a recording runs. Needs two of ⌘, ⌃ and ⌥, one with a function key, or F13 to F20 alone; "
                 + "common app and macOS shortcuts are refused. Applies from the next recording.",
         )
-        .onDisappear { stopCapturing() }
+        .onDisappear { capture.stop() }
+        .onChange(of: isEnabled) { _, isEnabled in
+            if !isEnabled { capture.stop() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
+            if notification.closesSettingsWindow { capture.stop() }
+        }
     }
 
     private func startCapturing() {
-        isCapturing = true
-        conflict = nil
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        capture.start { event in
             switch Self.capture(
                 keyCode: event.keyCode,
                 modifiers: event.modifierFlags,
@@ -63,10 +76,10 @@ struct MicMuteHotkeyRow: View {
             ) {
             case .keepListening: return nil
             case .cancel: break
-            case let .refuse(reason): conflict = reason
+            case let .refuse(reason): capture.conflict = reason
             case let .accept(captured): hotkey = captured
             }
-            stopCapturing()
+            capture.stop()
             return nil
         }
     }
@@ -92,10 +105,41 @@ struct MicMuteHotkeyRow: View {
         if let reason = captured.conflict(with: systemShortcuts()) { return .refuse(reason) }
         return .accept(captured)
     }
+}
 
-    private func stopCapturing() {
-        isCapturing = false
-        if let monitor { NSEvent.removeMonitor(monitor) }
+/// The wait for a shortcut. An object, so that a test can start one and see it
+/// end, and what installs the monitor can be replaced: the real one takes every
+/// key the app gets until it is removed.
+@MainActor
+@Observable
+final class MicMuteHotkeyCapture {
+    typealias Handler = (NSEvent) -> NSEvent?
+
+    private(set) var isCapturing = false
+    /// Why the last typed combination was refused; the previous shortcut stays.
+    var conflict: String?
+    @ObservationIgnored private var monitor: Any?
+    private let install: (@escaping Handler) -> Any?
+    private let remove: (Any) -> Void
+
+    init(
+        install: @escaping (@escaping Handler) -> Any? = { NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: $0) },
+        remove: @escaping (Any) -> Void = NSEvent.removeMonitor,
+    ) {
+        self.install = install
+        self.remove = remove
+    }
+
+    func start(_ handler: @escaping Handler) {
+        stop()
+        isCapturing = true
+        conflict = nil
+        monitor = install(handler)
+    }
+
+    func stop() {
+        if isCapturing { isCapturing = false }
+        if let monitor { remove(monitor) }
         monitor = nil
     }
 }

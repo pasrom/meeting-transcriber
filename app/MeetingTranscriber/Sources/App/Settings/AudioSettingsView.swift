@@ -4,6 +4,8 @@ import SwiftUI
 
 struct AudioSettingsView: View {
     @Bindable var settings: AppSettings
+    /// Handed in by a test; the row makes its own.
+    var shortcutCapture: MicMuteHotkeyCapture?
     @State private var audioDevices: [(id: String, name: String)] = []
 
     var body: some View {
@@ -36,7 +38,7 @@ struct AudioSettingsView: View {
         SettingToggle(.startRecordingsMicMuted, isOn: $settings.startRecordingsMicMuted)
             .help("Your voice stays out of app recordings until you unmute. Microphone-only recordings always start unmuted.")
 
-        MicMuteHotkeyRow(hotkey: $settings.micMuteHotkey)
+        MicMuteHotkeyRow(hotkey: $settings.micMuteHotkey, capture: shortcutCapture)
 
         HelpfulToggle(
             .boostQuietBuiltInMic,
