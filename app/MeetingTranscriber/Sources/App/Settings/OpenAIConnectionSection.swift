@@ -24,7 +24,10 @@ struct OpenAIConnectionSection: View {
             HStack {
                 Text(.openAIAPIKey)
                 Spacer()
-                DraftTextField("", value: apiKeyDrafts.savedOpenAI, draft: $apiKeyDrafts.openAI, secure: true) { key in
+                DraftTextField(
+                    "", value: apiKeyDrafts.savedOpenAI, draft: $apiKeyDrafts.openAI,
+                    prompt: MeetingNotesSettingsView.keyPrompt, secure: true,
+                ) { key in
                     apiKeyDrafts.commitOpenAI(key, to: settings)
                 }
                 .frame(width: MeetingNotesSettingsView.fieldWidth)
