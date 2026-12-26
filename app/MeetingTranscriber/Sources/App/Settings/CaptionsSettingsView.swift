@@ -55,7 +55,7 @@ struct CaptionsSettingsView: View {
     static let overlayHelp = "Captions run only while this bar is shown or they are saved to a file. "
         + "Hold \u{2325} (Option) to drag the bar; its position is remembered."
 
-    static let followsTranscriptionNote = "Captions use the engine and language set in \(SettingID.transcriptionEngine.tab.label)."
+    static let followsTranscriptionNote = "Captioning depends on the engine and spoken language chosen in \(SettingID.transcriptionEngine.tab.label)."
     static let captionsFileNote = "Lets other apps read the captions as they appear."
     static let fullTranscriptNote = "Recordings get their full transcript either way."
 
