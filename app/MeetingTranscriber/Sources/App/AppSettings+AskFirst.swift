@@ -52,12 +52,14 @@ extension AppSettings {
         }
     }
 
-    /// Stop watching an added app, and forget its choice with it, unless the
-    /// built-in app it belongs to is watched too and shares it.
+    /// Stop watching an added app, and forget its choice with it, unless another
+    /// watched app shares it: the built-in it belongs to, or a second added one
+    /// of the same built-in.
     func unwatchAddedApp(_ bundleID: String) {
         watchCustomApps.removeAll { $0 == bundleID }
         let identity = MicInputDetector.meetingPattern(ofAddedApp: bundleID).identity
-        if !watchApps.contains(identity) { askBeforeRecordingApps.removeAll { $0 == identity } }
+        let isShared = askFirstRows.joined().contains { $0.identity == identity }
+        if !isShared { askBeforeRecordingApps.removeAll { $0 == identity } }
     }
 
     private func asksFirst(_ app: AppMeetingPattern) -> Bool {
