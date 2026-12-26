@@ -155,8 +155,8 @@ enum SettingsHelp {
         the database.
 
         Speaker names are only added to Tags when "Include speaker names \
-        as tags" is enabled. Re-exporting after speaker naming replaces \
-        the exported page content, including text edited in Notion. \
+        as tags" is enabled. Exporting again, as after speaker naming, replaces \
+        the page's title, date, tags and text, including what was edited in Notion. \
         Sub-pages, databases, images and embeds added under the page are kept.
         """
 
