@@ -316,7 +316,7 @@ belongs lower, or the part that needs it belongs higher.
 | `ConsentPromptCoordinator.swift` | Coordinates an async yes/no recording-consent prompt: register pending decision by id, resolve once via answer or timeout |
 | `WatchLoop+Consent.swift` | Browser-meeting consent gate, split out of `WatchLoop`; only patterns with `requiresRecordingConsent` reach it |
 | `WatchLoop+MicMute.swift` | Sets the active recording's mic mute for `/v1/mic-mute` and toggles it for the menu bar and hotkey. Handles mute carry-over between recordings |
-| `WatchLoop+Quit.swift` | What an empty stop means while quitting, the part of a quit `WatchLoop` answers for without its private state |
+| `WatchLoop+Quit.swift` | The part of a quit `WatchLoop` answers for: whether there is work to wait for, finishing it, and what an empty stop means meanwhile |
 | `UnfinishedWork.swift` | Tasks a quit waits for (a watch task finishing its recording, a manual stop), shared by the loops of one `WatchingController` |
 | `WatchLoop+Enqueue.swift` | Where a stopped recording goes (pipeline queue or record-only folder), with the mix and the record-only move off the main actor |
 | `TerminationFlush.swift` | What AppKit waits for between a quit request and process exit, so a quit can't land before the pending pipeline-snapshot write reaches disk |

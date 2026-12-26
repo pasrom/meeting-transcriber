@@ -233,33 +233,10 @@ package class WatchLoop {
         logger.info("Watch mode stopped")
     }
 
-    /// Whether a quit has to wait for this loop: it is watching (and so may be
-    /// recording, or about to), a manual recording is running, or a recording
-    /// that stopped is still being mixed and enqueued, also after `stop()`
-    /// (and also one of another loop that shares `unfinishedWork`).
-    package var hasWorkBeforeQuit: Bool {
-        activeRecorder != nil || !unfinishedWork.isEmpty
-    }
-
     /// Set by `finishForQuit`: a manual start still waiting for its recorder
     /// gives up instead of recording into the exit, and a stop that recorded
     /// nothing is not reported as a failure.
     package var finishingForQuit = false
-
-    /// Stop for a quit, returning once whatever was recording has been
-    /// enqueued (or written record-only). `stop()` is not enough: it drops a
-    /// manual recording unstopped, and the watch task finalizes an auto one
-    /// after `stop()` has returned. Every stop does its file work off the main
-    /// actor, so the quit's budget (a main-actor timer) can fire while the mix
-    /// runs (see `TerminationFlush.recordingBudget` for what it does not
-    /// bound). A mix the exit cuts off is re-mixed by the next launch's crash
-    /// recovery.
-    package func finishForQuit() async {
-        finishingForQuit = true
-        await stopManualRecording()
-        stop()
-        await unfinishedWork.waitForAll()
-    }
 
     // MARK: - Manual Recording
 
