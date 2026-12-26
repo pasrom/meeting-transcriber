@@ -32,7 +32,7 @@ struct AskBeforeRecordingSection: View {
                     Text(.askBeforeRecordingApps)
                         // Not on the section: every switch in it would report it.
                         .accessibilityIdentifier(A11yID.askBeforeRecordingApps)
-                    Text("A call in a switched-on app is recorded only once you say so, in the notification or the menu bar.")
+                    Text("Watched apps are recorded without asking, except those switched on here.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
