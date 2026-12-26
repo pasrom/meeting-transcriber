@@ -158,10 +158,11 @@ private struct SettingsSearchResultRow: View {
 }
 
 private extension SettingsSearchHit {
-    /// Where the row is, or what it takes to use it. Nil when the name says it.
+    /// Where the row is, or what it takes to use it. Nil when the name says it,
+    /// or the pane, which is the heading of the results and spoken with each.
     var detail: String? {
         let detail = remedy?.text ?? setting.entry.fold?.title ?? setting.entry.section.title
-        return detail == setting.standaloneName ? nil : detail
+        return [setting.standaloneName, setting.tab.label].contains(detail) ? nil : detail
     }
 
     var spoken: String {

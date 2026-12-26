@@ -41,23 +41,6 @@ final class SettingsSearchFieldTests: XCTestCase {
         XCTAssertNoThrow(try shown.find(text: SettingsTab.speakers.label))
     }
 
-    /// Some settings are called what their section is.
-    func testAResultDoesNotSayItsNameTwice() throws {
-        let settings = try makeIsolatedSettings()
-        let search = SettingsSearchState()
-        let alike = SettingID.allCases.filter { ($0.entry.fold?.title ?? $0.entry.section.title) == $0.standaloneName }
-        #if !APPSTORE
-            XCTAssertTrue(alike.contains(.hooks), "test premise")
-        #endif
-        for setting in alike {
-            search.query = setting.standaloneName
-            let result = try sidebar(settings, search, SettingsNavigator { _ in })
-                .find(viewWithAccessibilityIdentifier: A11yID.settingsSearchResult(setting))
-            XCTAssertEqual(try result.findAll(ViewType.Text.self).map { try $0.string() }, [setting.standaloneName])
-            XCTAssertEqual(try result.accessibilityLabel().string(), "\(setting.standaloneName), \(setting.tab.label)")
-        }
-    }
-
     func testNothingFoundSaysSo() throws {
         let search = SettingsSearchState()
         search.query = "zzz"

@@ -6,7 +6,7 @@ package extension SettingID {
         switch self {
         case .launchAtLogin: ["autostart", "login item", "open at startup"]
 
-        case .autoWatch: ["automatic", "detection", "autostart"]
+        case .autoWatch: ["automatic recording", "auto record", "detection", "autostart"]
 
         case .recordOnly: ["no transcription", "audio only"]
 
@@ -148,7 +148,7 @@ package extension SettingID {
 
         case .processingStats: ["duration", "speed", "window", "days"]
 
-        case .outputFolder: ["output folder", "location", "directory"]
+        case .outputFolder: ["output folder", "recording folder", "location", "directory"]
 
         case .notionExport: ["integration", "sync"]
 
