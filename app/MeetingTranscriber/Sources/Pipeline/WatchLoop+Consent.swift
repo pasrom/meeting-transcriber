@@ -39,7 +39,7 @@ extension WatchLoop {
         // One question at a time. The WebRTC assertion re-detects the same call
         // every poll, so without this the loop would post a fresh prompt every
         // few seconds while the first one is still on screen.
-        guard pendingConsentApp == nil else { return true }
+        guard pendingConsentApp == nil || takesBrowserQuestionsPlace(meeting) else { return true }
 
         let app = meeting.pattern.appName
         // An asked call is asked about again only after nobody answered.
@@ -54,6 +54,8 @@ extension WatchLoop {
             return true
         }
 
+        // Not taken back: its answer is already on the way, and lands first.
+        if pendingConsentApp != nil, !withdrawBrowserQuestion() { return true }
         // A call gone since the poll that found it: the next one would be taken for it.
         if !isBrowser, !followCall(of: meeting) { return true }
         pendingConsentApp = app

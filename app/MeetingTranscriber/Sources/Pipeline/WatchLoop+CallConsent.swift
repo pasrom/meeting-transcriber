@@ -145,17 +145,44 @@ extension WatchLoop {
 
     /// A detector returns one meeting per poll, so apps the loop cannot act on
     /// right now are left out of it: those with a call already asked about, and,
-    /// while a question is open, every app that asks first. Held back rather
+    /// while a question about a native call is open, every app that asks first. Held back rather
     /// than skipped on return, because a skip resets the detector, which drops
     /// every app's confirmation count.
     private func holdBackWaitingApps() {
         let now = nowProvider()
         let canAsk = pendingConsentApp == nil
+        let canAskAboutNewCall = canAsk || isBrowserQuestionOpen
         let waiting = consentCalls.values.filter { !(canAsk && $0.isDueAgain(at: now)) }.map(\.meeting.pattern)
         detector.holdBack { [denyListStore] app in
             waiting.contains { $0.isSameApp(as: app) }
-                || (!canAsk && !app.requiresRecordingConsent && denyListStore.asksFirst(app))
+                || (!canAskAboutNewCall && !app.requiresRecordingConsent && denyListStore.asksFirst(app))
         }
+    }
+
+    private var isBrowserQuestionOpen: Bool {
+        pendingConsentApp != nil && !consentCalls.values.contains { $0.answer == .pending }
+    }
+
+    /// Whether the open question makes way for one about `meeting`. A browser
+    /// question stays open for minutes and is asked again and again, on any page
+    /// that holds a connection; a call could begin and end behind it unasked.
+    /// Only a call not asked about yet: asking again waits its turn, or a call
+    /// nobody answers about would keep the browser's question off the screen.
+    func takesBrowserQuestionsPlace(_ meeting: DetectedMeeting) -> Bool {
+        isBrowserQuestionOpen && !meeting.pattern.requiresRecordingConsent && consentCall(in: meeting.pattern) == nil
+    }
+
+    /// Take the open browser question back, with no cooldown: the meeting is
+    /// asked about again once the slot is free. False, and nothing changed, when
+    /// it has just been answered.
+    func withdrawBrowserQuestion() -> Bool {
+        guard let app = pendingConsentApp, notifier.resolveBrowserConsent(granted: false) else { return false }
+
+        // In the same main-actor stretch, so the task drops that answer.
+        consentTask?.cancel()
+        clearConsentState()
+        logger.info("Question about the meeting in \(app, privacy: .public) makes way for a call")
+        return true
     }
 
     private func forgetEndedCall(_ app: String) {
