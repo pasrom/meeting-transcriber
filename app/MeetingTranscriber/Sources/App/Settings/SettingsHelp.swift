@@ -115,16 +115,17 @@ enum SettingsHelp {
         skipped, or the naming wait set under \(SettingID.staleNamingTimeout.tab.label) runs out.
 
         Only audio this app recorded and moved into the output folder is affected: imported files, record-only \
-        recordings and recordings processed by earlier versions are never deleted.
+        recordings and recordings processed before version 0.10 are never deleted.
         """
 
     static let recordingStorageLimit =
         """
-        The recordings deleted are those whose notes were saved before the notification. One whose notes are saved \
-        later, also after a retry, is only deleted after a notification of its own.
+        The recordings deleted are those fully processed before the notification: their meeting notes were saved, or \
+        their transcript when no AI provider is set. One fully processed later, also after a retry, is only deleted \
+        after a notification of its own.
 
-        The rules of Delete old recordings decide which recordings can go: meeting notes saved, and only audio this \
-        app recorded. Recordings that cannot go yet still count toward the limit.
+        The rules of Delete old recordings decide which recordings can go, so only audio this app recorded. \
+        Recordings that cannot go yet still count toward the limit.
         """
 
     static let notionExport =

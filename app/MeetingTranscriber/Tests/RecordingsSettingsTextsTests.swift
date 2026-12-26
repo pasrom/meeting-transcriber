@@ -35,6 +35,33 @@ final class RecordingsSettingsTextsTests: XCTestCase {
         ])
     }
 
+    /// With no AI provider the saved transcript is enough, so none of them may
+    /// promise that a recording without meeting notes stays.
+    func testWhatIsDeletedDoesNotDependOnNotesAlone() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let status = RecordingStorageStatus(
+            totalBytes: 2_000_000_000, keptBytes: 0, warning: .init(since: start, limitBytes: 1_000_000_000, root: nil),
+        )
+        for now in [start, start.addingTimeInterval(7 * 86400)] {
+            let line = RecordingStorageLimitRows.statusLines(status, now: now)[1]
+            XCTAssertTrue(line.contains("Recordings fully processed by then are"), line)
+        }
+        let body = PipelineController.storageLimitNotification(totalBytes: 2_000_000_000, limitBytes: 1_000_000_000).body
+        XCTAssertEqual(
+            body, "Recordings use 2 GB of the 1 GB limit. In 24 hours, the oldest fully processed recordings will be deleted until they fit.",
+        )
+        for help in [SettingsHelp.recordingRetention, SettingsHelp.recordingStorageLimit] {
+            XCTAssertTrue(help.contains("transcript when no AI provider is set"), help)
+        }
+    }
+
+    /// The list of what may be deleted has been kept since version 0.10, also
+    /// while the setting was off.
+    func testTheHelpNamesTheVersionTheListBeganWith() {
+        XCTAssertTrue(SettingsHelp.recordingRetention.contains("processed before version 0.10 are never deleted"))
+        XCTAssertFalse(SettingsHelp.recordingRetention.contains("earlier versions"))
+    }
+
     /// Two lines of the pane at its narrowest; what needs more goes into the help.
     func testNoTextInViewIsLongerThanTwoLines() throws {
         for text in try makePane().texts.values.joined() {
