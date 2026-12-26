@@ -137,4 +137,71 @@ final class AskBeforeRecordingStartTests: XCTestCase {
         XCTAssertEqual(rig.prompt.count, 2)
         XCTAssertEqual(rig.recorded, [])
     }
+
+    // MARK: - The call drops out for a moment
+
+    func testAYesGivenDuringAShortDropoutRecordsOnceTheCallIsBack() async throws {
+        let rig = AskFirstRig()
+        rig.microphone = [AskFirstRig.whatsAppID]
+        let loop = try await askedLoop(rig, about: \.watchWhatsApp, named: "WhatsApp")
+        defer { loop.stop() }
+
+        rig.microphone = []
+        await rig.waitForPolls(2)
+        rig.prompt.answer(.granted)
+        await rig.waitForPolls(3)
+        XCTAssertEqual(rig.recorded, [], "nothing to record while the call is gone")
+
+        rig.now += AskFirstRig.grace / 3
+        rig.microphone = [AskFirstRig.whatsAppID]
+        await waitUntil(rig.recorded == ["WhatsApp"])
+        XCTAssertEqual(rig.recorded, ["WhatsApp"])
+        XCTAssertEqual(rig.prompt.count, 1)
+    }
+
+    func testAYesOutlivesADropoutThatFallsOnTheLoopsNextPoll() async throws {
+        // The yes waits for a Teams recording to end, and WhatsApp is silent at
+        // just that moment.
+        let rig = AskFirstRig()
+        let loop = try makeAskFirstLoop(rig, watching: [\.watchTeams, \.watchWhatsApp], askingFirst: ["WhatsApp"])
+        rig.microphone = [AskFirstRig.whatsAppID]
+        loop.start()
+        defer { loop.stop() }
+
+        await waitUntil(rig.prompt.count == 1)
+        rig.assertions = AskFirstRig.teamsCall(id: 1)
+        await waitUntil(rig.recorded == ["Microsoft Teams"])
+        rig.prompt.answer(.granted)
+        await rig.waitForPolls(3)
+        await rig.endCall {
+            rig.assertions = [:]
+        } beforeTheLastPolls: {
+            rig.microphone = []
+        }
+        await waitUntil(loop.state == .watching)
+        await rig.waitForPolls(3)
+
+        rig.microphone = [AskFirstRig.whatsAppID]
+        await waitUntil(rig.recorded.count == 2)
+        XCTAssertEqual(rig.recorded, ["Microsoft Teams", "WhatsApp"])
+        XCTAssertEqual(rig.prompt.count, 1)
+    }
+
+    func testAYesGivenDuringADropoutEndsWithTheGracePeriod() async throws {
+        let rig = AskFirstRig()
+        rig.microphone = [AskFirstRig.whatsAppID]
+        let loop = try await askedLoop(rig, about: \.watchWhatsApp, named: "WhatsApp")
+        defer { loop.stop() }
+
+        rig.microphone = []
+        await rig.waitForPolls(2)
+        rig.prompt.answer(.granted)
+        rig.now += AskFirstRig.grace + 1
+        await rig.waitForPolls(3)
+        rig.microphone = [AskFirstRig.whatsAppID]
+
+        await waitUntil(rig.prompt.count == 2)
+        XCTAssertEqual(rig.prompt.count, 2)
+        XCTAssertEqual(rig.recorded, [])
+    }
 }

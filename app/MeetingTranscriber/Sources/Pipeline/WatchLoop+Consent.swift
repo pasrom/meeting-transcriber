@@ -160,17 +160,18 @@ extension WatchLoop {
             logger.info("Consent granted for \(app, privacy: .public) after watching stopped — ignoring")
             return
         }
+        // A native call silent at this moment may only have dropped out: the
+        // yes waits for it as long as the call is followed.
+        guard meeting.pattern.requiresRecordingConsent else {
+            consentCalls[app]?.answer = .granted
+            return
+        }
         // The call itself may also have ended while the question sat there.
         guard detector.isMeetingActive(meeting) else {
-            consentCalls[app] = nil
             detector.reset(appName: app)
             return
         }
-        if meeting.pattern.requiresRecordingConsent {
-            approvedConsentMeeting = meeting
-        } else {
-            consentCalls[app]?.answer = .granted
-        }
+        approvedConsentMeeting = meeting
     }
 
     /// How long the gate stays quiet after a non-granted answer, for the log.
