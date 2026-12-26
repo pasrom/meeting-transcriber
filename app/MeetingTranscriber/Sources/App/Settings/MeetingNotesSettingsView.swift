@@ -19,6 +19,8 @@ struct MeetingNotesSettingsView: View {
     /// folder this view was handed.
     @StateObject private var templates: ProtocolTemplatesModelHolder
     static let fieldWidth: CGFloat = 260
+    /// An empty field has no border until it is clicked, and this is what shows it.
+    static let keyPrompt = Text("Enter key (optional)")
     /// The API key fields type into these, not into the Keychain.
     @StateObject private var apiKeyDrafts: ProtocolAPIKeyDrafts
 
@@ -113,7 +115,9 @@ struct MeetingNotesSettingsView: View {
                 HStack {
                     Text(.claudeAPIKey)
                     Spacer()
-                    DraftTextField("", value: apiKeyDrafts.savedClaude, draft: $apiKeyDrafts.claude, secure: true) { key in
+                    DraftTextField(
+                        "", value: apiKeyDrafts.savedClaude, draft: $apiKeyDrafts.claude, prompt: Self.keyPrompt, secure: true,
+                    ) { key in
                         apiKeyDrafts.commitClaude(key, to: settings)
                     }
                     .frame(width: Self.fieldWidth)
