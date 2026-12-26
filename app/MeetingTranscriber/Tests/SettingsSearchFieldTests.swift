@@ -187,15 +187,21 @@ final class SettingsSearchFieldTests: XCTestCase {
             settings: settings, hasLeftoverWhisperKitModels: false,
         ) { false }.meets).flatMap(\.hits)
         XCTAssertGreaterThan(hits.count, 1)
+        // Every change of focus, so that one that comes back is seen as well.
+        var focusChanges = 0
+        let watch = window.observe(\.firstResponder) { _, _ in focusChanges += 1 }
+        defer { watch.invalidate() }
         editor.doCommand(by: #selector(NSResponder.moveDown))
         editor.doCommand(by: #selector(NSResponder.insertNewline))
         XCTAssertEqual(navigator.marked, hits[1].destination)
         XCTAssertEqual(settings.settingsPane, hits[1].destination.tab)
+        waitForRow(of: hits[1].destination, in: window)
         editor.doCommand(by: #selector(NSResponder.moveUp))
         editor.doCommand(by: #selector(NSResponder.insertNewline))
         XCTAssertEqual(navigator.marked, hits[0].destination)
-        pump(timeout: 0.3) { false }
-        XCTAssertNotNil(field.currentEditor(), "opening a result takes the focus from the field")
+        waitForRow(of: hits[0].destination, in: window)
+        XCTAssertEqual(focusChanges, 0, "opening a result takes the focus from the field")
+        XCTAssertNotNil(field.currentEditor())
 
         editor.doCommand(by: #selector(NSResponder.cancelOperation))
         pump { field.stringValue.isEmpty }
@@ -376,7 +382,30 @@ final class SettingsSearchFieldTests: XCTestCase {
     private func makeWindow(_ settings: AppSettings, _ navigator: SettingsNavigator) -> NSWindow {
         let window = host(settingsView(settings, navigator))
         pump { window.contentView?.descendants(of: NSSearchField.self).isEmpty == false }
+        waitForThePaneList(in: window)
         return window
+    }
+
+    /// An opening window gives the list the keyboard a pass later, from the field
+    /// that AppKit had put it in. The app gets there before the first key press;
+    /// a test that types without the event loop would lose the focus to it.
+    private func waitForThePaneList(in window: NSWindow?, line: UInt = #line) {
+        pump { window?.firstResponder is NSTableView }
+        XCTAssertTrue(window?.firstResponder is NSTableView, "the window has not settled its focus", line: line)
+    }
+
+    /// Until the pane that was opened has its row, and what that put off to the
+    /// next pass has run.
+    private func waitForRow(of setting: SettingID, in window: NSWindow, line: UInt = #line) {
+        let isShown = {
+            window.contentView?.descendants(of: SettingRowAnchor.self)
+                .contains { $0.setting == setting && $0.enclosingScrollView != nil && !$0.bounds.isEmpty } == true
+        }
+        pump(until: isShown)
+        XCTAssertTrue(isShown(), "\(setting) is not shown", line: line)
+        var isNextPass = false
+        DispatchQueue.main.async { isNextPass = true }
+        pump { isNextPass }
     }
 
     private func searchField(in window: NSWindow) throws -> NSSearchField {
@@ -386,7 +415,7 @@ final class SettingsSearchFieldTests: XCTestCase {
 
     /// Puts the cursor in the field, once the window has settled its own focus.
     private func edit(_ field: NSSearchField) throws -> NSTextView {
-        pump(timeout: 0.3) { false }
+        waitForThePaneList(in: field.window)
         field.selectText(nil)
         return try XCTUnwrap(field.currentEditor() as? NSTextView)
     }
