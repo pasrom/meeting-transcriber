@@ -169,6 +169,12 @@ struct SettingsCatalogSituation {
     }
 
     static func leftoverModels(_ testCase: XCTestCase) async throws -> LegacyWhisperModelsState {
+        let state = try modelsNotLookedForYet(testCase)
+        await state.refresh()
+        return state
+    }
+
+    static func modelsNotLookedForYet(_ testCase: XCTestCase) throws -> LegacyWhisperModelsState {
         let base = try testCase.makeTempDirectory(prefix: "settings-catalog-models")
         let variant = "openai_whisper-small"
         let scope = LegacyWhisperModelInventory.Scope(
@@ -182,9 +188,7 @@ struct SettingsCatalogSituation {
             .appendingPathComponent(variant)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data(count: 7).write(to: folder.appendingPathComponent("config.json"))
-        let state = LegacyWhisperModelsState(scope: { scope }, trash: { _ in })
-        await state.refresh()
-        return state
+        return LegacyWhisperModelsState(scope: { scope }, trash: { _ in })
     }
 }
 
