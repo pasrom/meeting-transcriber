@@ -264,6 +264,9 @@ package class MicInputDetector: MeetingDetecting {
     private var loggedDenied: Set<String> = []
     private var isHeldBack: (AppMeetingPattern) -> Bool = { _ in false }
 
+    /// The clock of the cooldown after a reset. Override in tests.
+    var nowProvider: () -> Date = { Date() }
+
     /// Injectable process snapshot for tests. Production reads Core Audio.
     var processProvider: () -> [AudioProcessSnapshot] = MicInputDetector.systemAudioProcesses
 
@@ -339,7 +342,7 @@ package class MicInputDetector: MeetingDetecting {
                 logDeniedOnce(appName)
                 continue
             }
-            if let until = cooldownUntil[appName], Date() < until { continue }
+            if let until = cooldownUntil[appName], nowProvider() < until { continue }
             let key = meetingPattern.identity
             guard !hitsThisRound.contains(key) else { continue }
             hitsThisRound.insert(key)
@@ -436,7 +439,7 @@ package class MicInputDetector: MeetingDetecting {
     package func reset(appName: String? = nil) {
         consecutiveHits.removeAll()
         if let appName {
-            cooldownUntil[appName] = Date().addingTimeInterval(cooldownDuration)
+            cooldownUntil[appName] = nowProvider().addingTimeInterval(cooldownDuration)
         }
     }
 

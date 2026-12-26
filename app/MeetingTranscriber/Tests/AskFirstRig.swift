@@ -52,6 +52,8 @@ final class AskFirstRig {
     static let faceTimeID = "com.apple.avconferenced"
     static let slackID = "com.tinyspeck.slackmacgap"
     static let grace: TimeInterval = 15
+    /// Just over the time a detector leaves an app alone after its recording.
+    static let cooldown: TimeInterval = 6
 
     /// Bundle IDs of the processes capturing the microphone.
     var microphone: Set<String> = []
@@ -146,6 +148,7 @@ extension XCTestCase {
         let assertions = try XCTUnwrap(detectors.lazy.compactMap { $0 as? PowerAssertionDetector }.first)
         assertions.assertionProvider = { rig.assertions }
         assertions.windowListProvider = { [] }
+        assertions.nowProvider = { rig.now }
         let microphone = try XCTUnwrap(detectors.lazy.compactMap { $0 as? MicInputDetector }.first)
         microphone.processProvider = {
             rig.microphone.sorted().enumerated().map { index, bundleID in
@@ -153,6 +156,7 @@ extension XCTestCase {
             }
         }
         microphone.windowListProvider = { [] }
+        microphone.nowProvider = { rig.now }
         microphone.mainAppPIDProvider = { _ in nil }
 
         let outputDir = try makeTempDirectory(prefix: "ask_first_audio")

@@ -132,7 +132,9 @@ final class AskBeforeRecordingStartTests: XCTestCase {
         }
         rig.prompt.answer(.granted)
 
-        // The detector's cooldown after an error is 5 s of real time.
+        await waitUntil(rig.onStart == nil)
+        await rig.waitForPolls(3)
+        rig.now += AskFirstRig.cooldown
         await waitUntil(rig.prompt.count == 2)
         XCTAssertEqual(rig.prompt.count, 2)
         XCTAssertEqual(rig.recorded, [])

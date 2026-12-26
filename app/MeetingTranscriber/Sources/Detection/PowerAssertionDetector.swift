@@ -208,6 +208,9 @@ package class PowerAssertionDetector: MeetingDetecting {
     /// Override in tests to inject mock data.
     var windowListProvider: () -> [[String: Any]] = MeetingDetector.systemWindowList
 
+    /// The clock of the cooldown after a reset. Override in tests.
+    var nowProvider: () -> Date = { Date() }
+
     /// Identities the user answered "Never for this app" about, so they never
     /// reach confirmation. Wired from the persisted deny list.
     ///
@@ -280,7 +283,7 @@ package class PowerAssertionDetector: MeetingDetecting {
                     }
 
                     // Skip apps in cooldown
-                    if let until = cooldownUntil[key], Date() < until {
+                    if let until = cooldownUntil[key], nowProvider() < until {
                         continue
                     }
 
@@ -432,7 +435,7 @@ package class PowerAssertionDetector: MeetingDetecting {
     package func reset(appName: String? = nil) {
         consecutiveHits.removeAll()
         if let appName {
-            cooldownUntil[appName] = Date().addingTimeInterval(cooldownDuration)
+            cooldownUntil[appName] = nowProvider().addingTimeInterval(cooldownDuration)
         }
     }
 
