@@ -67,6 +67,23 @@ struct SettingsCatalogPane {
         try? view.header().find(SettingsSectionHeader.self).actualView().section
     }
 
+    /// The fields and steppers without a name, neither of their own nor from
+    /// `accessibilityLabel`, by identifier.
+    var unlabelledFields: [String] {
+        unlabelled(ViewType.TextField.self) { try $0.labelView().text().string() }
+            + unlabelled(ViewType.SecureField.self) { try $0.labelView().text().string() }
+            + unlabelled(ViewType.Stepper.self) { try $0.labelView().text().string() }
+    }
+
+    private func unlabelled<T: BaseViewType>(_ type: T.Type, title: (InspectableView<T>) throws -> String) -> [String] {
+        root.findAll(type).filter { control in
+            let draft = try? control.find(DraftTextField.self, relation: .parent)
+            let names = [try? title(control), try? control.accessibilityLabel().string(), try? draft?.accessibilityLabel().string()]
+            return names.allSatisfy { $0?.isEmpty != false }
+        }
+        .map { (try? $0.accessibilityIdentifier()) ?? Self.identifier(ofTheWrapperOf: $0) ?? "\(type)" }
+    }
+
     private func controls<T: BaseViewType>(
         _ type: T.Type, where isControl: (InspectableView<T>) -> Bool = { _ in true },
     ) -> [Control] {

@@ -209,6 +209,16 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(parts.subtracting(drawn), onlyDuringARun)
     }
 
+    /// The name beside a field or stepper is a text of its own, so without a
+    /// label VoiceOver says "text field" and "stepper" and not of what.
+    func testEveryFieldAndStepperHasALabelForVoiceOver() async throws {
+        for situation in try await SettingsCatalogSituation.all(self) {
+            for pane in try situation.panes {
+                XCTAssertEqual(pane.unlabelledFields, [], "\(situation.name): \(pane.tab)")
+            }
+        }
+    }
+
     func testNoIdentifierBelongsToTwoSettings() {
         let all = SettingID.allCases.flatMap { [$0.id] + $0.entry.parts }
         let repeated = Dictionary(grouping: all) { $0 }.filter { $1.count > 1 }.keys

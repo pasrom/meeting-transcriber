@@ -15,6 +15,7 @@ struct RecordingStorageLimitRows: View {
                 .foregroundStyle(.secondary)
             Stepper("", value: $settings.recordingStorageLimitGB, in: 1 ... 10000)
                 .labelsHidden()
+                .accessibilityLabel(.recordingStorageLimitSize)
                 .accessibilityIdentifier(A11yID.recordingStorageLimitStepper)
         }
         .settingRow(.recordingStorageLimitSize)

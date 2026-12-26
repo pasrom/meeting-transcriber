@@ -61,3 +61,11 @@ extension Text {
         self.init(verbatim: setting.name)
     }
 }
+
+extension View {
+    /// For a field or stepper whose name is a text beside it: VoiceOver reads
+    /// that as an element of its own and the control without a name.
+    func accessibilityLabel(_ setting: SettingID) -> some View {
+        accessibilityLabel(Text(setting))
+    }
+}
