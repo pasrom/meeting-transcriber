@@ -58,8 +58,8 @@ final class WatchLoopMicMuteCarryTests: XCTestCase {
 
     private struct Run {
         var recorders: [MockRecorder] = []
-        /// Every reading of `WatchLoop.isMicMuted`, the menu-bar strike, while
-        /// the second recording runs.
+        /// `WatchLoop.isMicMuted`, the menu-bar strike, at every poll of the
+        /// second recording.
         var mirrorDuringSecondRecording: Set<Bool> = []
     }
 
@@ -72,6 +72,10 @@ final class WatchLoopMicMuteCarryTests: XCTestCase {
     /// no call IDs. With `failSecondStart` the recording after the first one
     /// cannot start; it is not in `recorders`, so the retry is the second.
     /// With `loseFirstRecording` the first recording's stop finds no audio.
+    ///
+    /// The user's part and the readings happen on the loop's own task, before
+    /// each step of the clock. A task beside it could be left waiting while the
+    /// loop runs through a whole recording: the clock waits only for a prompt.
     private func run(
         _ timeline: [(from: TimeInterval, live: [ScriptedCallDetector.Live])],
         for duration: TimeInterval,
@@ -89,11 +93,15 @@ final class WatchLoopMicMuteCarryTests: XCTestCase {
         let start = clock.now
         var run = Run()
         var secondStartFailed = false
+        var muted = !muteFirstRecording
+        var loop: WatchLoop?
+        defer { loop = nil }
+        let finished = expectation(description: "the timeline ran for its duration")
         let detector = ScriptedCallDetector(identifiesCalls: identifiesCalls) {
             if !afterFirstStop.isEmpty, run.recorders.first?.stopCalled == true { return afterFirstStop }
             return timeline.last { $0.from <= clock.now.timeIntervalSince(start) }?.live ?? []
         }
-        let loop = WatchLoop(
+        loop = WatchLoop(
             detector: detector,
             recorderFactory: {
                 if failSecondStart, run.recorders.count == 1, !secondStartFailed {
@@ -107,26 +115,31 @@ final class WatchLoopMicMuteCarryTests: XCTestCase {
                 return recorder
             },
             pollInterval: 0.05, endGracePeriod: grace, maxDuration: maxDuration,
-            notifier: notifier, nowProvider: { clock.now }, sleepProvider: { await clock.sleep(for: $0) },
+            notifier: notifier, nowProvider: { clock.now },
+            sleepProvider: { interval in
+                guard let loop, clock.now.timeIntervalSince(start) < duration else { return }
+                // An answer to a prompt arrives in a task of its own.
+                guard loop.pendingConsentApp == nil else { return await Task.yield() }
+                if !muted, loop.canMuteMic {
+                    loop.toggleMicMute()
+                    muted = true
+                }
+                if run.recorders.count == 2, loop.canMuteMic {
+                    run.mirrorDuringSecondRecording.insert(loop.isMicMuted)
+                }
+                await clock.sleep(for: interval)
+                if clock.now.timeIntervalSince(start) >= duration {
+                    loop.stop()
+                    finished.fulfill()
+                }
+            },
         )
 
-        var muted = !muteFirstRecording
-        loop.mutedCallToContinue = leftOver.map { WatchLoop.MutedCall(meeting: $0, calls: .unidentified) }
-        loop.start()
-        // Wall-clock bail-out: a watch task that exits or parks outside
-        // clock.sleep would otherwise leave this loop spinning forever.
-        let deadline = Date().addingTimeInterval(10)
-        while clock.now.timeIntervalSince(start) < duration, Date() < deadline {
-            if !muted, loop.canMuteMic {
-                loop.toggleMicMute()
-                muted = true
-            }
-            if run.recorders.count == 2, loop.canMuteMic {
-                run.mirrorDuringSecondRecording.insert(loop.isMicMuted)
-            }
-            await Task.yield()
-        }
-        loop.stop()
+        loop?.mutedCallToContinue = leftOver.map { WatchLoop.MutedCall(meeting: $0, calls: .unidentified) }
+        loop?.start()
+        // Bounds only a loop that exits or parks outside the clock.
+        await fulfillment(of: [finished], timeout: 10)
+        loop?.stop()
         XCTAssertTrue(muted, "precondition: the first recording was muted")
         XCTAssertEqual(secondStartFailed, failSecondStart, "precondition: the second start failed")
         return run
