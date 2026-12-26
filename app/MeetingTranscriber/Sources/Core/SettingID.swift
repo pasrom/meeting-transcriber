@@ -171,6 +171,8 @@ package struct SettingsEntry {
     /// Identifiers of the further controls of the same setting: its Choose, Clear
     /// or Reset button, or the controls of each row of a list, given for row 0.
     package let parts: [String]
+    /// The group its row is in, closed until opened; nil for a row that always shows.
+    package let fold: SettingsFold?
 
     init(
         _ id: String,
@@ -178,12 +180,14 @@ package struct SettingsEntry {
         _ section: SettingsSection,
         needs: [SettingRequirement] = [],
         parts: [String] = [],
+        fold: SettingsFold? = nil,
     ) {
         self.id = id
         self.name = name
         self.section = section
         self.needs = needs
         self.parts = parts
+        self.fold = fold
     }
 }
 
