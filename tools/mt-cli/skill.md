@@ -53,7 +53,7 @@ The app writes a 64-hex bearer token to
 | `POST /ui/press`    | `mt-cli ui-press`   | Press a control by identifier (allowlisted windows); assert via `state` |
 | `POST /ui/type`     | (curl)              | Type text into an allowlisted plain text field; assert via `state`. Plain text only; what gets 400 is listed in `docs/architecture/debug-rpc.md` |
 | `POST /action/openSettings` / `closeSettings` | `mt-cli open-settings` / `close-settings` | Show or hide the Settings window |
-| `POST /action/confirmBrowserConsent` | `mt-cli confirm-browser-consent` | Answer a parked browser-meeting consent prompt |
+| `POST /action/confirmBrowserConsent` | `mt-cli confirm-browser-consent` | Answer a parked recording question: a browser meeting, or a call in an app set to ask before recording |
 | `POST /action/skipNaming` | (curl)         | Skip every pending speaker-naming job |
 | `POST /action/enqueueFile` / `enqueueFiles` | (curl) | Enqueue recorded file(s) into the pipeline |
 | `POST /action/seedSpeaker` / `renameSpeaker` / `deleteSpeaker` / `mergeSpeakers` | `mt-cli seed-speaker` / `rename-speaker` / `delete-speaker` / `merge-speakers` | Edit the speaker database |
