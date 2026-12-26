@@ -59,6 +59,26 @@ final class AskBeforeRecordingBrowserTests: XCTestCase {
         XCTAssertEqual(rig.recorded, ["FaceTime"], "nor does the waiting call hold up another app")
     }
 
+    func testABrowserMeetingOfTheSameNameSettlesNothingAboutTheCall() throws {
+        let rig = AskFirstRig()
+        rig.microphone = [AskFirstRig.whatsAppID]
+        let loop = try makeAskFirstLoop(rig, watching: [\.watchWhatsApp], askingFirst: ["WhatsApp"])
+        let call = DetectedMeeting(pattern: .whatsApp, windowTitle: "Call", ownerName: "WhatsApp", windowPID: 100)
+        let page = DetectedMeeting(
+            pattern: AppMeetingPattern(
+                appName: "WhatsApp", ownerNames: [], meetingPatterns: [], requiresRecordingConsent: true,
+            ),
+            windowTitle: "Page", ownerName: "WhatsApp", windowPID: 101,
+        )
+        loop.followCall(of: call)
+        loop.keepUnrecorded(call, answer: .declined)
+        XCTAssertTrue(loop.requestConsentIfNeeded(for: page))
+        XCTAssertNil(loop.pendingConsentApp, "while the no stands, the page is not asked about either")
+
+        _ = loop.takeStartedCall(page)
+        XCTAssertEqual(loop.consentCalls["WhatsApp"]?.answer, .refused)
+    }
+
     /// The yes was given a moment before the poll that finds the call.
     func testAnAnswerToTheBrowserQuestionOnItsWayIsNotLost() async throws {
         let rig = AskFirstRig()

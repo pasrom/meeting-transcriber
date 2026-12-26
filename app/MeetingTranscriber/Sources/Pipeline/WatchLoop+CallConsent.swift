@@ -124,9 +124,12 @@ extension WatchLoop {
     }
 
     /// The recorder runs, so the question about this call is settled. Returns
-    /// the call IDs seen since it was asked.
+    /// the call IDs seen since it was asked. A browser meeting settles nothing
+    /// about a native call, not even one whose app has the browser's name.
     func takeStartedCall(_ meeting: DetectedMeeting) -> Set<String> {
-        consentCalls.removeValue(forKey: consentKey(of: meeting.pattern))?.callIDsSeen ?? []
+        guard !meeting.pattern.requiresRecordingConsent else { return [] }
+
+        return consentCalls.removeValue(forKey: consentKey(of: meeting.pattern))?.callIDsSeen ?? []
     }
 
     /// Keeps following the asked calls while the loop handles a meeting and does
