@@ -25,7 +25,8 @@ extension XCTestCase {
     ///   opens the real input device. Its answer then depends on the host's
     ///   grants, and under `swift test --parallel` several forked processes
     ///   probe the HAL at once and it intermittently comes back denied. A test
-    ///   about a refusal passes the health that causes it.
+    ///   about a refusal passes the health that causes it. Nil only together
+    ///   with `permissions` over a probe of the test's own.
     /// - Parameter makeRecorder: defaults to a `MockRecorder` carrying a mix
     ///   path, so a stop through it takes the success path. Nothing built here
     ///   touches real audio hardware, because `DualSourceRecorder` writes into
@@ -55,7 +56,7 @@ extension XCTestCase {
         requestAccessibility: @escaping () -> Void = {},
         watchTeams: Bool = true,
         noMic: Bool = false,
-        permissionHealth: HealthCheckResult = .allHealthy,
+        permissionHealth: HealthCheckResult? = .allHealthy,
         permissions: PermissionsController? = nil,
         startJoinTimeout: Duration = WatchingController.defaultStartJoinTimeout,
         joinClock: any Clock<Duration> = ContinuousClock(),
@@ -109,7 +110,7 @@ extension XCTestCase {
             indicatorEnabled: { false },
         )
         let permissions = permissions ?? PermissionsController(notifier: notifier)
-        permissions.handle(permissionHealth)
+        if let permissionHealth { permissions.handle(permissionHealth) }
         let liveTranscription = liveTranscription ?? LiveTranscriptionCoordinator(
             captions: LiveCaptionsState(),
             liveEnabled: { false },

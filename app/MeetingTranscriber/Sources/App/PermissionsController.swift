@@ -48,7 +48,7 @@ final class PermissionsController {
     /// finished, so every app activation started another one that wedged the
     /// same way. The probe is bounded now, so a joiner waits at most that bound
     /// (`PermissionHealthCheck.probeTotalDeadline`).
-    private let checkFlight = SingleFlight<Void>()
+    private let checkFlight = SingleFlight<HealthCheckResult>()
 
     init(
         notifier: any AppNotifying,
@@ -106,7 +106,16 @@ final class PermissionsController {
            Date().timeIntervalSince(last) < minimumInterval {
             return
         }
-        await checkFlight.run { [self] in await runCheck(probeHealthyMicrophone: !skipHealthyMicProbe) }
+        _ = await runOrJoinCheck(probeHealthyMicrophone: !skipHealthyMicProbe)
+    }
+
+    /// The health a manual start is judged by: the stored result, or before
+    /// there is one that of the launch check, which is joined if it is still
+    /// out. A second check would open the microphone once more and hold the
+    /// recording up for as long again, which costs its first words.
+    func healthForStart() async -> HealthCheckResult {
+        if let health { return health }
+        return await runOrJoinCheck(probeHealthyMicrophone: true)
     }
 
     /// What macOS answered a start that asked for the microphone just now, which
@@ -127,12 +136,17 @@ final class PermissionsController {
         return !granted
     }
 
-    private func runCheck(probeHealthyMicrophone: Bool) async {
+    private func runOrJoinCheck(probeHealthyMicrophone: Bool) async -> HealthCheckResult {
+        await checkFlight.run { [self] in await runCheck(probeHealthyMicrophone: probeHealthyMicrophone) }
+    }
+
+    private func runCheck(probeHealthyMicrophone: Bool) async -> HealthCheckResult {
         let result = await probe(probeHealthyMicrophone)
         // Cheap query, no HAL churn, so it rides along with the debounced TCC
         // probe rather than needing its own schedule.
         notificationVisibility = await notifier.notificationVisibility()
         lastCheckAt = Date()
         handle(result)
+        return result
     }
 }
