@@ -227,40 +227,46 @@ struct MeetingNotesSettingsView: View {
         testingConnection = false
     }
 
-    func testConnection() {
+    private func testConnection() {
+        Task { await fetchModels() }
+    }
+
+    /// Fetches the server's list of models, which also tests the connection.
+    func fetchModels() async {
         testingConnection = true
         didAttemptConnectionTest = true
         connectionTestResult = nil
         let connectionID = settings.activeOpenAIConnectionID
-        Task {
-            let apiKey = settings.openAIAPIKey.isEmpty ? nil : settings.openAIAPIKey
-            let result = await OpenAIProtocolGenerator.testConnection(
-                endpoint: settings.openAIEndpoint,
-                model: settings.openAIModel,
-                apiKey: apiKey,
-                apiKeyPlacement: settings.openAIAPIKeyPlacement,
-                apiKeyHeaderName: settings.openAIAPIKeyHeaderName,
-            )
-            // Another connection was selected meanwhile: its model must not be
-            // replaced by this one's list.
-            guard settings.activeOpenAIConnectionID == connectionID else { return }
-            testingConnection = false
-            switch result {
-            case let .success(models):
-                availableModels = models
-                if !models.isEmpty {
-                    if !models.contains(settings.openAIModel) {
-                        settings.openAIModel = models[0]
-                    }
-                    connectionTestResult = .success("Connected (\(models.count) models)")
-                } else {
-                    connectionTestResult = .success("Connected")
+        let apiKey = settings.openAIAPIKey.isEmpty ? nil : settings.openAIAPIKey
+        let result = await OpenAIProtocolGenerator.testConnection(
+            endpoint: settings.openAIEndpoint,
+            model: settings.openAIModel,
+            apiKey: apiKey,
+            apiKeyPlacement: settings.openAIAPIKeyPlacement,
+            apiKeyHeaderName: settings.openAIAPIKeyHeaderName,
+        )
+        // Another connection was selected meanwhile: its model must not be
+        // replaced by this one's list.
+        guard settings.activeOpenAIConnectionID == connectionID else { return }
+        testingConnection = false
+        switch result {
+        case let .success(models):
+            availableModels = models
+            if let first = models.first {
+                // Opening the pane is enough to get here, and a list can leave
+                // out a model that works, so one that was chosen stays.
+                let saved = settings.openAIModel.trimmingCharacters(in: .whitespaces)
+                if !models.contains(saved), saved.isEmpty || saved == AppSettings.defaultOpenAIModel {
+                    settings.openAIModel = first
                 }
-
-            case let .failure(error):
-                availableModels = []
-                connectionTestResult = .failure(error.localizedDescription)
+                connectionTestResult = .success("Connected (\(models.count) models)")
+            } else {
+                connectionTestResult = .success("Connected")
             }
+
+        case let .failure(error):
+            availableModels = []
+            connectionTestResult = .failure(error.localizedDescription)
         }
     }
 }

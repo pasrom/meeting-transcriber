@@ -960,6 +960,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     /// form (`.../v1`) and a full chat-completions URL are accepted on read
     /// (see `OpenAIProtocolGenerator.apiBaseURL`); the base form is canonical.
     package static let defaultOpenAIEndpoint = "http://localhost:11434/v1"
+    package static let defaultOpenAIModel = "llama3.1"
 
     package var openAIEndpoint: String {
         didSet { defaults.set(openAIEndpoint, forKey: "openAIEndpoint") }
@@ -1297,7 +1298,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
 
         openAIEndpoint = defaults.object(forKey: "openAIEndpoint") as? String
             ?? Self.defaultOpenAIEndpoint
-        openAIModel = defaults.object(forKey: "openAIModel") as? String ?? "llama3.1"
+        openAIModel = defaults.object(forKey: "openAIModel") as? String ?? Self.defaultOpenAIModel
         openAITemperature = Self.loadSamplingOverride(defaults, .temperature)
         openAITopP = Self.loadSamplingOverride(defaults, .topP)
         openAIAPIKeyPlacement = defaults.string(forKey: "openAIAPIKeyPlacement")

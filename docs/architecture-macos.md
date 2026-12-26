@@ -1183,7 +1183,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 - `updateChecker == nil` hides the entire Updates section in About
 
 **Cross-cutting concerns owned by sub-views:**
-- `MeetingNotesSettingsView` owns OpenAI-endpoint connection testing (`testConnection()`) and custom-prompt I/O (`openCustomPrompt`, `importCustomPrompt`, reset confirmation)
+- `MeetingNotesSettingsView` owns OpenAI-endpoint connection testing (`fetchModels()`; the list replaces a model only when none is set or it is still `AppSettings.defaultOpenAIModel`) and custom-prompt I/O (`openCustomPrompt`, `importCustomPrompt`, reset confirmation)
 - `GeneralSettingsView` owns permission live-probing (`PermissionsStatus.current()`, on appearing and when the app comes back to the front)
 - `AboutSettingsView` owns version and build and update-check controls
 
