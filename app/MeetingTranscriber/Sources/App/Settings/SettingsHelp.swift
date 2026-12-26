@@ -205,6 +205,20 @@ enum SettingsHelp {
             """
     #endif
 
+    static let logging: String = {
+        let text = """
+        Verbose diagnostic logging writes down details of recording, transcription, speaker detection and meeting \
+        notes generation.
+
+        Export Diagnostics saves the last 30 minutes of the log as a redacted file, to attach to a bug report.
+        """
+        #if APPSTORE
+            return text
+        #else
+            return text + "\n\nFor something longer ago, the logs of the last 30 days are in ~/Library/Logs/MeetingTranscriber/."
+        #endif
+    }()
+
     static let customVocabulary =
         "Helps transcription recognize the names and terms listed in your vocabulary file."
 
