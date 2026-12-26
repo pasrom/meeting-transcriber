@@ -110,6 +110,7 @@ struct SpeakersSettingsView: View {
                 TextField("", text: $settings.micName, prompt: Text(verbatim: "Me"))
                     .frame(width: 160)
                     .multilineTextAlignment(.trailing)
+                    .accessibilityLabel(.micName)
                     .accessibilityIdentifier(A11yID.micNameField)
             }
             .settingRow(.micName)

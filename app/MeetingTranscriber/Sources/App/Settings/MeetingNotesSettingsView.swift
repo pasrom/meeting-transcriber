@@ -117,6 +117,7 @@ struct MeetingNotesSettingsView: View {
                         apiKeyDrafts.commitClaude(key, to: settings)
                     }
                     .frame(width: Self.fieldWidth)
+                    .accessibilityLabel(.claudeAPIKey)
                     .accessibilityIdentifier(A11yID.claudeAPIKeyField)
                 }
                 .settingRow(.claudeAPIKey)
@@ -163,10 +164,7 @@ struct MeetingNotesSettingsView: View {
             } else {
                 modelLabel
                 Spacer()
-                TextField("", text: $settings.openAIModel)
-                    .frame(width: Self.fieldWidth)
-                    .multilineTextAlignment(.trailing)
-                    .accessibilityIdentifier(A11yID.openAIModelField)
+                modelField
             }
 
             let fetchTitle = availableModels.isEmpty ? "Fetch Models" : "Refresh Models"
@@ -189,6 +187,14 @@ struct MeetingNotesSettingsView: View {
                 testConnection()
             }
         }
+    }
+
+    private var modelField: some View {
+        TextField("", text: $settings.openAIModel)
+            .frame(width: Self.fieldWidth)
+            .multilineTextAlignment(.trailing)
+            .accessibilityLabel(.openAIModel)
+            .accessibilityIdentifier(A11yID.openAIModelField)
     }
 
     private var modelLabel: some View {

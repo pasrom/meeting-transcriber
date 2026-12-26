@@ -29,7 +29,6 @@ struct MeetingsSettingsView: View {
     }
 
     var body: some View {
-        // swiftlint:disable:next closure_body_length
         Form {
             Section(.appsToWatch) {
                 SettingToggle(.watchTeams, isOn: $settings.watchTeams)
@@ -56,37 +55,32 @@ struct MeetingsSettingsView: View {
 
             Section(.detection) {
                 SettingsFoldRows(fold: .meetingTiming, settings: settings) {
-                    HStack {
-                        Text(.pollInterval)
-                        Spacer()
-                        TextField("", value: $settings.pollInterval, format: .number)
-                            .frame(width: 60)
-                            .multilineTextAlignment(.trailing)
-                            .accessibilityIdentifier(A11yID.pollIntervalField)
-                        Stepper("", value: $settings.pollInterval, in: 1 ... 30, step: 0.5)
-                            .labelsHidden()
-                            .accessibilityIdentifier(A11yID.pollIntervalStepper)
-                        Text("seconds").foregroundStyle(.secondary)
-                    }
-                    .settingRow(.pollInterval)
-
-                    HStack {
-                        Text(.gracePeriod)
-                        Spacer()
-                        TextField("", value: $settings.endGrace, format: .number)
-                            .frame(width: 60)
-                            .multilineTextAlignment(.trailing)
-                            .accessibilityIdentifier(A11yID.gracePeriodField)
-                        Stepper("", value: $settings.endGrace, in: 1 ... 120, step: 1)
-                            .labelsHidden()
-                            .accessibilityIdentifier(A11yID.gracePeriodStepper)
-                        Text("seconds").foregroundStyle(.secondary)
-                    }
-                    .settingRow(.gracePeriod)
+                    secondsRow(.pollInterval, $settings.pollInterval, in: 1 ... 30, step: 0.5, stepperID: A11yID.pollIntervalStepper)
+                    secondsRow(.gracePeriod, $settings.endGrace, in: 1 ... 120, step: 1, stepperID: A11yID.gracePeriodStepper)
                 }
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func secondsRow(
+        _ setting: SettingID, _ seconds: Binding<Double>, in range: ClosedRange<Double>, step: Double, stepperID: String,
+    ) -> some View {
+        HStack {
+            Text(setting)
+            Spacer()
+            TextField("", value: seconds, format: .number)
+                .frame(width: 60)
+                .multilineTextAlignment(.trailing)
+                .accessibilityLabel(setting)
+                .accessibilityIdentifier(setting.id)
+            Stepper("", value: seconds, in: range, step: step)
+                .labelsHidden()
+                .accessibilityLabel(setting)
+                .accessibilityIdentifier(stepperID)
+            Text("seconds").foregroundStyle(.secondary)
+        }
+        .settingRow(setting)
     }
 
     @ViewBuilder private var customApps: some View {

@@ -38,9 +38,11 @@ struct RecordingRetentionRows: View {
             }
             .frame(width: 60)
             .multilineTextAlignment(.trailing)
+            .accessibilityLabel(.recordingRetentionDays)
             .accessibilityIdentifier(A11yID.recordingRetentionDaysField)
             Stepper("", value: $settings.recordingRetentionDays, in: RecordingRetentionPeriodDraft.allowedDays)
                 .labelsHidden()
+                .accessibilityLabel(.recordingRetentionDays)
                 .accessibilityIdentifier(A11yID.recordingRetentionDaysStepper)
             Text(OutputSettingsLogic.retentionDaysUnit(settings.recordingRetentionDays))
                 .foregroundStyle(.secondary)
