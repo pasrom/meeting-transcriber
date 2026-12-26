@@ -311,6 +311,7 @@ final class AskBeforeRecordingTests: XCTestCase {
         await waitUntil(rig.prompt.count == 2)
         XCTAssertEqual(rig.prompt.count, 2)
         XCTAssertEqual(rig.recorded, ["Microsoft Teams"], "the second call waits for its own answer")
+        XCTAssertFalse(rig.resets.contains(nil), "its count stands, so it is asked about on the next poll")
     }
 
     func testAYesForACallThatEndedDoesNotRecordTheNextOne() async throws {
