@@ -20,13 +20,16 @@
 
         /// Which of the events still come while record-only mode is on, for the
         /// hooks that would be started. The files of a recording are the result
-        /// there; notes are made of what is imported, not of a new recording.
-        static func inRecordOnlyMode(_ hooks: [HookConfiguration]) -> [String] {
-            let sentences: [(HookPayload.Event, String)] = [
-                (.recordingFinished, "Hooks for finished recordings are still started."),
-                (.notesFinished, "Hooks for meeting notes are started for imported files, not for new recordings."),
+        /// there; notes are made of what is imported, not of a new recording,
+        /// and with no provider (`makesNotes`) of neither.
+        static func inRecordOnlyMode(_ hooks: [HookConfiguration], makesNotes: Bool) -> [String] {
+            let sentences: [(event: HookPayload.Event, comes: Bool, text: String)] = [
+                (.recordingFinished, true, "Hooks for finished recordings are still started."),
+                (.notesFinished, makesNotes, "Hooks for meeting notes are started for imported files, not for new recordings."),
             ]
-            return sentences.filter { event, _ in hooks.contains { $0.accepts(event.rawValue) } }.map(\.1)
+            return sentences.filter { sentence in
+                sentence.comes && hooks.contains { $0.accepts(sentence.event.rawValue) }
+            }.map(\.text)
         }
 
         /// The line under a hook. Nil when there is nothing to say.

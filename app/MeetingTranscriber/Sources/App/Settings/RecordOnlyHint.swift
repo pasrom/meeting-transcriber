@@ -16,7 +16,7 @@ struct RecordOnlyHint: View {
         if settings.recordOnly, let effect = Self.effect(on: tab) {
             Section {
                 HStack {
-                    Label("Record-only mode is on. \(effect)\(hooks)", systemImage: "info.circle")
+                    Label("Record-only mode is on. \(effect)\(importedNotes)\(hooks)", systemImage: "info.circle")
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Show in \(SettingID.recordOnly.tab.label)") {
@@ -33,12 +33,22 @@ struct RecordOnlyHint: View {
         }
     }
 
+    /// With no provider an imported file gets no notes either.
+    private var makesNotes: Bool {
+        settings.protocolProvider != .none
+    }
+
+    private var importedNotes: String {
+        tab == .integrations && makesNotes && settings.notionExportEnabled ? " Notes of imported files are still exported." : ""
+    }
+
     #if APPSTORE
         private let hooks = ""
     #else
         /// Hooks are on this pane too, but go by their events.
         private var hooks: String {
-            tab == .integrations ? HookStatusText.inRecordOnlyMode(settings.hooks).map { " " + $0 }.joined() : ""
+            guard tab == .integrations else { return "" }
+            return HookStatusText.inRecordOnlyMode(settings.hooks, makesNotes: makesNotes).map { " " + $0 }.joined()
         }
     #endif
 
@@ -64,7 +74,7 @@ struct RecordOnlyHint: View {
             "New recordings get no meeting notes. These settings apply to imported files."
 
         case .integrations:
-            "New recordings get no meeting notes to export. Notes of imported files are still exported."
+            "New recordings get no meeting notes to export."
 
         case .general, .meetings, .diagnostics, .about:
             nil
