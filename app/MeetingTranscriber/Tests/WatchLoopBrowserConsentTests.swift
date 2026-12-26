@@ -392,14 +392,15 @@ final class WatchLoopBrowserConsentTests: XCTestCase {
     func testGrantingFromTheMenuBarStartsTheParkedRecording() async throws {
         let spy = ParkingConsentSpy()
         let (loop, recorder) = try makeLoop(detector: SwappableDetector(browserMeeting()), spy: spy)
-        XCTAssertFalse(loop.answerParkedConsent(granted: true), "nothing to answer before a prompt parks")
+        XCTAssertFalse(loop.answerParkedConsent(granted: true, to: UUID()), "nothing to answer before a prompt parks")
         loop.start()
 
-        await waitFor(spy.isParked)
+        await waitUntil(spy.isParked)
         XCTAssertEqual(loop.pendingConsentApp, "Google Chrome")
 
-        XCTAssertTrue(loop.answerParkedConsent(granted: true))
-        await waitFor(recorder.startCalled, timeout: .seconds(3))
+        let question = try XCTUnwrap(loop.pendingQuestion?.id)
+        XCTAssertTrue(loop.answerParkedConsent(granted: true, to: question))
+        await waitUntil(recorder.startCalled)
         XCTAssertTrue(recorder.startCalled, "a menu-bar grant must record")
         XCTAssertEqual(spy.resolutions, [true])
         XCTAssertNil(loop.pendingConsentApp, "the answered prompt must no longer show in the menu")
@@ -413,9 +414,10 @@ final class WatchLoopBrowserConsentTests: XCTestCase {
         let (loop, recorder) = try makeLoop(detector: SwappableDetector(browserMeeting()), spy: spy)
         loop.start()
 
-        await waitFor(spy.isParked)
-        XCTAssertTrue(loop.answerParkedConsent(granted: false))
-        await waitFor(loop.pendingConsentApp == nil)
+        await waitUntil(spy.isParked)
+        let question = try XCTUnwrap(loop.pendingQuestion?.id)
+        XCTAssertTrue(loop.answerParkedConsent(granted: false, to: question))
+        await waitUntil(loop.pendingConsentApp == nil)
         XCTAssertEqual(spy.resolutions, [false])
         XCTAssertFalse(recorder.startCalled, "a menu-bar decline must not record")
         guard case let .suppressed(until) = loop.consentPolicy.decision(app: "Google Chrome", now: Date()) else {

@@ -468,13 +468,12 @@ final class AppState {
     /// The open consent prompt, for the menu-bar item that mirrors it. Hoisted
     /// for the same type-check-budget reason as `isManualRecording`.
     var pendingConsent: PendingConsentMenuItem? {
-        guard let loop = watching.watchLoop, let app = loop.pendingConsentApp else { return nil }
-        return PendingConsentMenuItem(app: app, call: loop.appAskedAboutACall)
+        watching.watchLoop?.pendingQuestion.map(PendingConsentMenuItem.init)
     }
 
-    /// Answer the open consent prompt from the menu bar.
-    func answerPendingConsent(granted: Bool) {
-        watching.watchLoop?.answerParkedConsent(granted: granted)
+    /// Answer the consent prompt the menu bar showed, if it is still open.
+    func answerPendingConsent(_ question: ConsentQuestion.ID, granted: Bool) {
+        watching.watchLoop?.answerParkedConsent(granted: granted, to: question)
     }
 
     /// What the menu says while a disk is too short for the running recording.

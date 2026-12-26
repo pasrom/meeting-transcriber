@@ -160,9 +160,13 @@ final class MenuBarViewTests: XCTestCase {
 
     func testPendingConsentItemAnswersThePrompt() throws {
         var answers: [Bool] = []
+        let question = ConsentQuestion(app: "Google Chrome")
         var sut = try makeView(status: makeStatus(state: .watching), isWatching: true)
-        sut.pendingConsent = PendingConsentMenuItem(app: "Google Chrome")
-        sut.onAnswerPendingConsent = { answers.append($0) }
+        sut.pendingConsent = PendingConsentMenuItem(question)
+        sut.onAnswerPendingConsent = { shown, granted in
+            XCTAssertEqual(shown, question.id)
+            answers.append(granted)
+        }
         let body = try sut.inspect()
         XCTAssertNoThrow(try body.find(text: "Meeting detected in Google Chrome"))
         XCTAssertNoThrow(try body.find(text: "Record This Meeting"))
@@ -173,7 +177,7 @@ final class MenuBarViewTests: XCTestCase {
 
     func testPendingConsentItemAsksAboutACallAsTheNotificationDoes() throws {
         var sut = try makeView(status: makeStatus(state: .watching), isWatching: true)
-        sut.pendingConsent = PendingConsentMenuItem(app: "FaceTime", call: .faceTime)
+        sut.pendingConsent = PendingConsentMenuItem(ConsentQuestion(app: "FaceTime", call: .faceTime))
         let body = try sut.inspect()
         XCTAssertNoThrow(try body.find(text: "Call detected in FaceTime and Phone"))
         XCTAssertNoThrow(try body.find(text: "Record This Call"))

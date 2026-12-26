@@ -265,16 +265,16 @@ final class WatchChoicesWhileWatchingTests: XCTestCase {
         loop.permissionChecker = { .allHealthy }
         loop.start()
         defer { loop.stop() }
-        await waitFor(prompt.isOpen, timeout: .seconds(10))
+        await waitUntil(prompt.isOpen)
         XCTAssertTrue(prompt.isOpen)
 
         rig.settings.watchBrowserMeetings = false
         let turnedOff = clock.now
-        await waitFor(clock.now.timeIntervalSince(turnedOff) > 0.5, timeout: .seconds(10))
+        await waitUntil(clock.now.timeIntervalSince(turnedOff) > 0.5)
         XCTAssertFalse(recorder.startCalled, "nothing may be recorded before the answer")
-        XCTAssertTrue(loop.answerParkedConsent(granted: true))
+        XCTAssertTrue(try loop.answerParkedConsent(granted: true, to: XCTUnwrap(loop.pendingQuestion?.id)))
 
-        await waitFor(recorder.startCalled, timeout: .seconds(10))
+        await waitUntil(recorder.startCalled)
         XCTAssertTrue(recorder.startCalled)
     }
 

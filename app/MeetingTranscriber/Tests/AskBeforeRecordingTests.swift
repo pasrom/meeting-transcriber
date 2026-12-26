@@ -26,7 +26,7 @@ final class AskBeforeRecordingTests: XCTestCase {
         XCTAssertEqual(rig.prompt.bodies.first?.contains("WhatsApp"), true)
         XCTAssertEqual(loop.pendingConsentApp, "WhatsApp", "the menu bar mirrors the question")
 
-        loop.answerParkedConsent(granted: true)
+        try loop.answerParkedConsent(granted: true, to: XCTUnwrap(loop.pendingQuestion?.id))
         await waitUntil(rig.recorded == ["WhatsApp"])
         XCTAssertEqual(rig.recorded, ["WhatsApp"])
     }
@@ -232,7 +232,7 @@ final class AskBeforeRecordingTests: XCTestCase {
 
         await waitUntil(rig.prompt.count == 1)
         XCTAssertEqual(rig.prompt.bodies, ["A call is active in FaceTime and Phone."], "named as in Settings")
-        XCTAssertEqual(loop.appAskedAboutACall, .faceTime, "the menu bar words the question for a call")
+        XCTAssertEqual(loop.pendingQuestion?.call, .faceTime, "the menu bar words the question for a call")
         rig.microphone = [AskFirstRig.faceTimeID, AskFirstRig.whatsAppID]
 
         await waitUntil(rig.recorded == ["WhatsApp"])
@@ -394,6 +394,26 @@ final class AskBeforeRecordingTests: XCTestCase {
         XCTAssertEqual(rig.recorded, ["Microsoft Teams"])
     }
 
+    /// Two calls of one app, one question after the other: the menu still shows
+    /// the first when the second is asked.
+    func testAnAnswerFromTheMenuDoesNotReachTheNextCallOfTheSameApp() async throws {
+        let rig = AskFirstRig()
+        rig.assertions = AskFirstRig.teamsCall(id: 1)
+        let loop = try makeAskFirstLoop(rig, watching: [\.watchTeams], askingFirst: ["Microsoft Teams"])
+        loop.start()
+        defer { loop.stop() }
+
+        await waitUntil(rig.prompt.count == 1)
+        let shown = try XCTUnwrap(loop.pendingQuestion?.id)
+        rig.assertions = AskFirstRig.teamsCall(id: 2)
+        await waitUntil(rig.prompt.count == 2)
+
+        XCTAssertFalse(loop.answerParkedConsent(granted: true, to: shown))
+        await rig.waitForPolls(5)
+        XCTAssertTrue(rig.prompt.isOpen)
+        XCTAssertEqual(rig.recorded, [])
+    }
+
     // MARK: - Production wiring
 
     func testTheLoopTheControllerBuildsAsksAboutAnAppSetToAsk() async throws {
@@ -415,6 +435,33 @@ final class AskBeforeRecordingTests: XCTestCase {
         XCTAssertEqual(prompt.count, 1)
         XCTAssertEqual(controller.watchLoop?.pendingConsentApp, "WhatsApp")
         XCTAssertNotEqual(controller.watchLoop?.state, .recording)
+    }
+
+    /// The menu-bar item as the app wires it, from the loop's question back to it.
+    func testTheMenuAnswersTheQuestionItShows() async throws {
+        let rig = AskFirstRig()
+        let state = try AppState(
+            pipelineEnvironment: makeIsolatedPipelineEnvironment(), settings: makeIsolatedSettings(), notifier: rig.prompt,
+        )
+        let loop = try makeAskFirstLoop(rig, watching: [\.watchWhatsApp], askingFirst: ["WhatsApp"])
+        state.watching.watchLoop = loop
+        defer { loop.stop() }
+        func ask(about app: AppMeetingPattern) async throws -> ConsentQuestion.ID {
+            let count = rig.prompt.count
+            let meeting = DetectedMeeting(pattern: app, windowTitle: "Call", ownerName: app.appName, windowPID: 100)
+            XCTAssertTrue(loop.requestConsentIfNeeded(for: meeting))
+            await waitUntil(rig.prompt.count == count + 1)
+            return try XCTUnwrap(state.pendingConsent?.question)
+        }
+
+        let browser = AppMeetingPattern(appName: "Google Chrome", ownerNames: [], meetingPatterns: [], requiresRecordingConsent: true)
+        let shown = try await ask(about: browser)
+        let open = try await ask(about: .whatsApp)
+        state.answerPendingConsent(shown, granted: true)
+        XCTAssertTrue(rig.prompt.isOpen)
+        XCTAssertEqual(state.pendingConsent?.question, open)
+        state.answerPendingConsent(open, granted: true)
+        XCTAssertFalse(rig.prompt.isOpen)
     }
 }
 
