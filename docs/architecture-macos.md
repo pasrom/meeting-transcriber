@@ -173,6 +173,8 @@ belongs lower, or the part that needs it belongs higher.
 | `PreviousExitNotice.swift` | Wording of the launch-time notification for a run that ended without a quit: the window in which nothing was watching for meetings |
 | `MenuBarView.swift` | Menu bar dropdown (state, actions, meeting info) |
 | `MenuStageProgressUpdater.swift` | Updates the active job's elapsed-time progress on the existing native menu item in place, instead of rebuilding SwiftUI menu content |
+| `AnimatedMenuBarIcon.swift` | The status item's icon view; the one view that re-evaluates per animation frame |
+| `MenuBarIconAnimator.swift` | Advances the icon's animation frame from a sleeping main-actor task, also while a menu is open |
 | `QueueHeader.swift` | Heading and icon above the menu's job list, chosen from what the jobs are doing (working, waiting on the user, all finished, or a failure among them) |
 | `ProtocolOpener.swift` | Opens local protocols with the default handler and prefers an already-running Notion desktop app for Notion pages, falling back to the default handler |
 | `MenuBarIcon.swift` | Renders the animated waveform icon + badge overlays (permission, record-only, channel-silent) |
@@ -724,7 +726,9 @@ PipelineQueue: waiting → transcribing → [diarizing] → generatingProtocol �
 
 ### Menu Bar Icon Animations
 
-`BadgeKind.compute(watchLoopActive:watchLoopState:transcriberState:activeJobState:updateAvailable:permissionProblem:consentPending:standaloneCaptions:)` is the pure function that maps the combined `WatchLoop` + pipeline state into one of `BadgeKind.inactive | .recording | .transcribing | .diarizing | .processing | .userAction | .done | .error | .updateAvailable | .captioning`. `MenuBarIcon.image(badge:permissionOverlay:recordOnlyOverlay:)` then renders the matching animation frame.
+`BadgeKind.compute(watchLoopActive:watchLoopState:transcriberState:activeJobState:updateAvailable:permissionProblem:consentPending:standaloneCaptions:)` is the pure function that maps the combined `WatchLoop` + pipeline state into one of `BadgeKind.inactive | .recording | .transcribing | .diarizing | .processing | .userAction | .done | .error | .updateAvailable | .captioning`. `MenuBarIcon.image(badge:animationFrame:permissionOverlay:recordOnlyOverlay:micSilentOverlay:appSilentOverlay:micMutedOverlay:)` then renders the matching animation frame.
+
+`MenuBarIconAnimator` advances the frame every 0.4 s while the badge is animated, also with the app's menu open; for a static badge it schedules nothing. The app owns it and `AnimatedMenuBarIcon` runs it in a `.task(id: badge)`. Of several runs at once (a label rebuilt or shown twice) one advances the frame and another takes over when it ends. It is a main-actor task that sleeps, not a timer, and has to stay one: menu tracking runs the main loop in event-tracking mode, where a `.default` timer stands still, and a `.common` timer calls its main-actor closure straight from the run loop, which is where the app crashed with the menu open (issue #451). Measured on macOS 27.3, in a program without any menu: after an Objective-C exception had unwound through a Swift job and been swallowed, such a closure faulted in the executor check with the signature of #451, a timer block with `MainActor.assumeIsolated` trapped, and ticks inside a task did not fault. Without that exception the closure ticked in event-tracking mode without a fault. The cause in #451 is not known: the probe's fault came outside event-tracking mode, so it does not explain why the `.default` mode helped, and the other candidate is a bug in the runtime itself, as suspected in the report swiftlang/swift#89197. That SwiftUI redraws the status item's label while its menu is open was seen on macOS 27.3; older versions were not tried.
 
 | State | GIF | Triggered by | Code path |
 |-------|-----|--------------|-----------|

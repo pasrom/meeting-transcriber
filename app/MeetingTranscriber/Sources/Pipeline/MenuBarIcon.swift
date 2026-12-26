@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 
 /// Badge overlay kind for the menu bar icon.
 ///
@@ -26,7 +25,7 @@ package enum BadgeKind: String, CaseIterable, Codable {
     case captioning
 
     /// Whether this badge kind uses animation.
-    var isAnimated: Bool {
+    package var isAnimated: Bool {
         switch self {
         case .recording, .transcribing, .diarizing, .processing: true
 
@@ -54,31 +53,9 @@ package enum MenuBarIcon {
     /// Number of distinct animation frames. Pure constant.
     nonisolated static let frameCount = 6
 
-    /// Run-loop mode for the menu-bar animation timer (`AnimatedMenuBarIcon`).
-    ///
-    /// `.default`, not `.common`: `.common` includes `.eventTracking`, so the
-    /// timer would fire while the status-bar menu is tracked and deliver its
-    /// `@MainActor` tick from inside that nested run loop — which crashes in the
-    /// Swift concurrency executor check (`swift_task_isCurrentExecutor` →
-    /// EXC_BAD_ACCESS). Trade-off: the badge animation pauses while a menu is
-    /// open (cosmetic, sub-second) and resumes when tracking ends.
-    nonisolated static let animationRunLoopMode: RunLoop.Mode = .default
-
-    /// The ticks that drive `AnimatedMenuBarIcon`'s frame: the 0.4 s timer
-    /// for an animated badge, nothing for a static one. A static badge ignores
-    /// ticks anyway (`nextFrame`), so subscribing to the timer for it would only
-    /// wake the main run loop 2.5 times a second while the app idles in the
-    /// menu bar, which is its normal state.
-    package static func animationTicks(for badge: BadgeKind) -> AnyPublisher<Date, Never> {
-        guard badge.isAnimated else { return Empty().eraseToAnyPublisher() }
-        return Timer.publish(every: 0.4, on: .main, in: animationRunLoopMode)
-            .autoconnect()
-            .eraseToAnyPublisher()
-    }
-
     /// Returns the next animation frame for `badge`, or `current` if `badge`
-    /// is non-animated. A static badge gets no ticks (`animationTicks`); this
-    /// keeps the frame still should one arrive anyway. Pure math —
+    /// is non-animated. A static badge gets no ticks (`MenuBarIconAnimator`);
+    /// this keeps the frame still should one arrive anyway. Pure math —
     /// `nonisolated` so it can be called from any context (tests, off-main).
     package nonisolated static func nextFrame(_ current: Int, badge: BadgeKind) -> Int {
         guard badge.isAnimated else { return current }
