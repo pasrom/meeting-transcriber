@@ -22,12 +22,7 @@ struct RecordingRetentionRows: View {
     var body: some View {
         HelpfulToggle(.recordingRetention, help: SettingsHelp.recordingRetention, isOn: Binding(
             get: { settings.recordingRetentionEnabled },
-            // A click on a switch leaves the focus in the field, and the period
-            // in view has to be the one that deletes.
-            set: { isOn in
-                draft.commit(to: settings)
-                settings.recordingRetentionEnabled = isOn
-            },
+            set: { draft.switchDeletion(on: $0, in: settings) },
         ))
 
         HStack {
@@ -53,6 +48,13 @@ struct RecordingRetentionRows: View {
             if notification.isFromSettingsWindow { draft.commit(to: settings) }
         }
 
+        if let refusal = draft.refusal {
+            Label(refusal.text(days: settings.recordingRetentionDays), systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .accessibilityIdentifier(A11yID.recordingRetentionRefusal)
+        }
+
         // In view rather than in the help: it is what deletes recordings.
         Text("Switching this on, or shortening the period, deletes the recordings already past it.")
             .font(.caption)
@@ -67,9 +69,26 @@ struct RecordingRetentionRows: View {
 @MainActor
 @Observable
 final class RecordingRetentionPeriodDraft {
-    static let allowedDays = 0 ... 3650
+    nonisolated static let allowedDays = 0 ... 3650
 
-    var text: String
+    var text: String {
+        didSet { if text != oldValue { refusal = nil } }
+    }
+
+    /// Why the last thing typed was not taken, until the next edit.
+    private(set) var refusal: Refusal?
+
+    enum Refusal {
+        case noPeriod, notSwitchedOn
+
+        func text(days: Int) -> String {
+            let needed = "Enter a whole number of days from \(allowedDays.lowerBound) to \(allowedDays.upperBound)"
+            return switch self {
+            case .noPeriod: "Not changed. \(needed)."
+            case .notSwitchedOn: "Not switched on. \(needed), or switch it on again to use \(days)."
+            }
+        }
+    }
 
     init(settings: AppSettings) {
         text = String(settings.recordingRetentionDays)
@@ -78,10 +97,42 @@ final class RecordingRetentionPeriodDraft {
     /// Anything but a period puts the one that holds back into the field. "-30"
     /// too: the setting would take it for 0, which deletes everything.
     func commit(to settings: AppSettings) {
-        let typed = Int(text.trimmingCharacters(in: .whitespaces))
-        if let typed, Self.allowedDays.contains(typed), typed != settings.recordingRetentionDays {
-            settings.recordingRetentionDays = typed
+        // A note about the last attempt stays until something new is typed.
+        guard text != String(settings.recordingRetentionDays) else { return }
+        if let typed {
+            take(typed, settings)
+        } else {
+            putBack(settings, .noPeriod)
         }
+    }
+
+    /// The period in view has to be the one that deletes, so what was typed is
+    /// taken first. When it was no period, the old one is back in the field and
+    /// nobody asked to delete by that, so the switch stays off once. That holds
+    /// too when the click took the focus first and the field was put back by that.
+    func switchDeletion(on isOn: Bool, in settings: AppSettings) {
+        if isOn {
+            guard refusal != .noPeriod, let typed else {
+                putBack(settings, .notSwitchedOn)
+                return
+            }
+            take(typed, settings)
+        }
+        settings.recordingRetentionEnabled = isOn
+    }
+
+    private var typed: Int? {
+        Int(text.trimmingCharacters(in: .whitespaces)).flatMap { Self.allowedDays.contains($0) ? $0 : nil }
+    }
+
+    private func take(_ days: Int, _ settings: AppSettings) {
+        if days != settings.recordingRetentionDays { settings.recordingRetentionDays = days }
+        text = String(days)
+        refusal = nil
+    }
+
+    private func putBack(_ settings: AppSettings, _ reason: Refusal) {
         text = String(settings.recordingRetentionDays)
+        refusal = reason
     }
 }

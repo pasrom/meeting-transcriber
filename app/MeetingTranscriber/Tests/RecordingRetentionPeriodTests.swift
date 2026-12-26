@@ -31,26 +31,59 @@ final class RecordingRetentionPeriodTests: XCTestCase {
     /// The first digit of 90 is a period too.
     func testTypingActsOnlyOnceItIsConfirmed() throws {
         let settings = try makeSettings(on: true)
-        let draft = RecordingRetentionPeriodDraft(settings: settings)
-        let field = try RecordingRetentionRows(settings: settings, draft: draft).inspect().find(ViewType.TextField.self)
-        for typed in ["9", "90"] {
-            try field.setInput(typed)
+        let shown = show(settings)
+        for typed in ["7", "70"] {
+            try shown.type(typed)
             XCTAssertEqual(settings.recordingRetentionDays, 30, typed)
         }
-        try field.callOnSubmit()
+        try shown.pressReturn()
+        XCTAssertEqual(settings.recordingRetentionDays, 70)
+        XCTAssertNil(shown.draft.refusal)
+    }
+
+    // MARK: - Switching on
+
+    /// The period in view has to be the one that deletes.
+    func testSwitchingOnTakesWhatIsInTheField() throws {
+        let settings = try makeSettings(on: false)
+        let shown = show(settings)
+        try shown.type("90")
+        try shown.clickSwitch()
+        XCTAssertTrue(settings.recordingRetentionEnabled)
         XCTAssertEqual(settings.recordingRetentionDays, 90)
     }
 
-    /// A click on a switch does not take the focus from the field, so the period
-    /// in view would otherwise not be the one that deletes.
-    func testSwitchingOnTakesWhatIsInTheField() throws {
+    /// Putting the old period back and switching on would delete by a period
+    /// nobody asked for.
+    func testSwitchingOnWithWhatIsNoPeriodStaysOff() throws {
+        for typed in ["5000", "90 days", "1.000", "", "-30"] {
+            let settings = try makeSettings(on: false)
+            let shown = show(settings)
+            try shown.type(typed)
+            try shown.clickSwitch()
+            XCTAssertFalse(settings.recordingRetentionEnabled, typed)
+            XCTAssertEqual(settings.recordingRetentionDays, 30, typed)
+            XCTAssertEqual(try shown.field.stringValue, "30", typed)
+            XCTAssertEqual(try shown.toggle.state, .off, "the switch in view: \(typed)")
+            XCTAssertEqual(shown.draft.refusal, .notSwitchedOn, typed)
+
+            try shown.clickSwitch()
+            XCTAssertTrue(settings.recordingRetentionEnabled, "with 30 in view and the reason read")
+            XCTAssertNil(shown.draft.refusal)
+        }
+    }
+
+    /// The click may take the focus from the field first, which puts the old
+    /// period back before the switch is asked.
+    func testSwitchingOnStaysOffAlsoWhenTheFieldWasLeftFirst() throws {
         let settings = try makeSettings(on: false)
-        let draft = RecordingRetentionPeriodDraft(settings: settings)
-        let rows = try RecordingRetentionRows(settings: settings, draft: draft).inspect()
-        try rows.find(ViewType.TextField.self).setInput("90")
-        try rows.find(viewWithAccessibilityIdentifier: A11yID.recordingRetentionToggle).find(ViewType.Toggle.self).tap()
-        XCTAssertTrue(settings.recordingRetentionEnabled)
-        XCTAssertEqual(settings.recordingRetentionDays, 90)
+        let shown = show(settings)
+        try shown.type("5000")
+        shown.leaveField()
+        XCTAssertEqual(shown.draft.refusal, .noPeriod)
+        try shown.clickSwitch()
+        XCTAssertFalse(settings.recordingRetentionEnabled)
+        XCTAssertEqual(shown.draft.refusal, .notSwitchedOn)
     }
 
     /// Taking "-30" for 0, as the setting does, would delete everything.
@@ -62,11 +95,13 @@ final class RecordingRetentionPeriodTests: XCTestCase {
             draft.commit(to: settings)
             XCTAssertEqual(settings.recordingRetentionDays, 30, typed)
             XCTAssertEqual(draft.text, "30", typed)
+            XCTAssertEqual(draft.refusal, .noPeriod, typed)
         }
         for (typed, days) in [(" 7 ", 7), ("0", 0), ("3650", 3650)] {
             draft.text = typed
             draft.commit(to: settings)
             XCTAssertEqual(settings.recordingRetentionDays, days, typed)
+            XCTAssertNil(draft.refusal)
         }
     }
 
@@ -86,5 +121,93 @@ final class RecordingRetentionPeriodTests: XCTestCase {
         window.identifier = NSUserInterfaceItemIdentifier(Notification.settingsWindowID)
         NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
         XCTAssertEqual(settings.recordingRetentionDays, 90)
+    }
+
+    // MARK: - Saying why
+
+    func testARefusalIsSaidUnderTheRowUntilTheNextEdit() throws {
+        let settings = try makeSettings(on: true)
+        let draft = RecordingRetentionPeriodDraft(settings: settings)
+        let note = {
+            try? RecordingRetentionRows(settings: settings, draft: draft).inspect()
+                .find(viewWithAccessibilityIdentifier: A11yID.recordingRetentionRefusal).find(ViewType.Text.self).string()
+        }
+        XCTAssertNil(note())
+        draft.text = "x"
+        XCTAssertNil(note())
+        draft.commit(to: settings)
+        XCTAssertEqual(note(), "Not changed. Enter a whole number of days from 0 to 3650.")
+        settings.recordingRetentionEnabled = false
+        draft.text = "x"
+        draft.switchDeletion(on: true, in: settings)
+        XCTAssertEqual(note(), "Not switched on. Enter a whole number of days from 0 to 3650, or switch it on again to use 30.")
+    }
+
+    // MARK: - In a window
+
+    /// The rows in a window that says it is the Settings window, driven through
+    /// the real field and switch.
+    private struct Shown {
+        let window: NSWindow
+        let draft: RecordingRetentionPeriodDraft
+
+        private func control<T: NSView>(_ type: T.Type, where matches: (T) -> Bool = { _ in true }) throws -> T {
+            try XCTUnwrap(window.contentView?.descendants(of: type).first(where: matches))
+        }
+
+        @MainActor var field: NSTextField {
+            get throws { try control(NSTextField.self) { $0.isEditable } }
+        }
+
+        @MainActor var toggle: NSSwitch {
+            get throws { try control(NSSwitch.self) }
+        }
+
+        @MainActor
+        func type(_ text: String) throws {
+            let field = try field
+            if field.currentEditor() == nil { window.makeFirstResponder(field) }
+            settle()
+            let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+            settle()
+        }
+
+        @MainActor
+        func pressReturn() throws {
+            try XCTUnwrap(field.currentEditor()).doCommand(by: #selector(NSResponder.insertNewline))
+            settle()
+        }
+
+        @MainActor
+        func clickSwitch() throws {
+            try toggle.performClick(nil)
+            settle()
+        }
+
+        @MainActor
+        func leaveField() {
+            window.makeFirstResponder(nil)
+            settle()
+        }
+
+        @MainActor
+        private func settle() {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.15))
+        }
+    }
+
+    private func show(_ settings: AppSettings) -> Shown {
+        let draft = RecordingRetentionPeriodDraft(settings: settings)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.identifier = NSUserInterfaceItemIdentifier(Notification.settingsWindowID)
+        window.contentView = NSHostingView(rootView: Form { RecordingRetentionRows(settings: settings, draft: draft) }.formStyle(.grouped))
+        window.orderFront(nil)
+        addTeardownBlock { @MainActor in window.close() }
+        let shown = Shown(window: window, draft: draft)
+        pump { window.contentView?.descendants(of: NSSwitch.self).isEmpty == false }
+        pump(timeout: 0.2) { false }
+        return shown
     }
 }
