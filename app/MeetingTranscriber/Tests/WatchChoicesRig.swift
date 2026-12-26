@@ -33,7 +33,7 @@ final class OpenPrompt: AppNotifying {
     func notify(title _: String, body _: String, urgency _: NotificationUrgency) {}
 
     @MainActor
-    func askToRecord(title _: String, body _: String) async -> ConsentAnswer {
+    func askToRecord(title _: String, body _: String, offersNever _: Bool) async -> ConsentAnswer {
         await withCheckedContinuation { continuation = $0 }
     }
 

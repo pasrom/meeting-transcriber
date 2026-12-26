@@ -293,7 +293,7 @@ final class WatchLoopMicMuteCarryTests: XCTestCase {
         func notify(title _: String, body _: String, urgency _: NotificationUrgency) {}
 
         // swiftlint:disable:next async_without_await
-        func askToRecord(title _: String, body _: String) async -> ConsentAnswer {
+        func askToRecord(title _: String, body _: String, offersNever _: Bool) async -> ConsentAnswer {
             .granted
         }
     }

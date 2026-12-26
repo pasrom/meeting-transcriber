@@ -159,7 +159,7 @@ final class AskBeforeRecordingTests: XCTestCase {
         XCTAssertNil(loop.pendingConsentApp, "and it is not asked about again")
     }
 
-    func testNeverStopsAskingAboutAndRecordingTheApp() async throws {
+    func testNeverIsNotOfferedAndCountsAsANoAboutThisCall() async throws {
         let rig = AskFirstRig()
         let loop = try makeAskFirstLoop(rig, watching: [\.watchWhatsApp], askingFirst: ["WhatsApp"])
         rig.microphone = [AskFirstRig.whatsAppID]
@@ -167,12 +167,16 @@ final class AskBeforeRecordingTests: XCTestCase {
         defer { loop.stop() }
 
         await waitUntil(rig.prompt.count == 1)
+        XCTAssertEqual(rig.prompt.offeredNever, [false], "the switch under Apps to Watch is the never")
         rig.prompt.answer(.never)
+        await rig.waitForPolls(10)
+        XCTAssertEqual(rig.prompt.count, 1)
+        XCTAssertEqual(rig.settings?.consentDeniedApps, [])
+
         await rig.endCalls()
         rig.microphone = [AskFirstRig.whatsAppID]
-        await rig.waitForPolls(10)
-
-        XCTAssertEqual(rig.prompt.count, 1)
+        await waitUntil(rig.prompt.count == 2)
+        XCTAssertEqual(rig.prompt.count, 2, "the next call is asked about")
         XCTAssertEqual(rig.recorded, [])
     }
 

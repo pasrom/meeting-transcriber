@@ -7,6 +7,7 @@ import XCTest
 /// Parks every question, like the real notification, until it is answered.
 final class AskFirstPrompt: AppNotifying {
     private(set) var bodies: [String] = []
+    private(set) var offeredNever: [Bool] = []
     private var continuation: CheckedContinuation<ConsentAnswer, Never>?
 
     var count: Int {
@@ -20,8 +21,9 @@ final class AskFirstPrompt: AppNotifying {
     func notify(title _: String, body _: String, urgency _: NotificationUrgency) {}
 
     @MainActor
-    func askToRecord(title _: String, body: String) async -> ConsentAnswer {
+    func askToRecord(title _: String, body: String, offersNever: Bool) async -> ConsentAnswer {
         bodies.append(body)
+        offeredNever.append(offersNever)
         return await withCheckedContinuation { continuation = $0 }
     }
 

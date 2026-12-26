@@ -58,7 +58,7 @@ final class NotificationManagerLoggingTests: XCTestCase {
     func testADroppedConsentPromptIsLogged() async {
         let (manager, _, log) = makeManager()
 
-        let answer = await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.")
+        let answer = await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.", offersNever: true)
 
         XCTAssertEqual(answer, .declined, "precondition: an undeliverable prompt declines")
         XCTAssertEqual(log.lines(.warning, startingWith: "notification_dropped"), ["notification_dropped reason=not_set_up"])
@@ -67,9 +67,9 @@ final class NotificationManagerLoggingTests: XCTestCase {
     func testAPostedConsentPromptIsLoggedUnderItsId() async throws {
         let (manager, scheduler, log) = makeManager()
         manager.setUp()
-        let task = Task { await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.") }
+        let task = Task { await manager.askToRecord(title: "Record browser meeting?", body: "A meeting is active.", offersNever: true) }
 
-        await waitFor(!scheduler.added.isEmpty)
+        await waitUntil(!scheduler.added.isEmpty)
         let request = try XCTUnwrap(scheduler.added.first)
         manager.resolveConsent(responseIdentifier: request.identifier, actionIdentifier: NotificationManager.ignoreActionID)
         _ = await task.value
