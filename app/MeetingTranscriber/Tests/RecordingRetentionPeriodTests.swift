@@ -86,41 +86,89 @@ final class RecordingRetentionPeriodTests: XCTestCase {
         XCTAssertEqual(shown.draft.refusal, .notSwitchedOn)
     }
 
+    // MARK: - Leaving the field
+
+    private enum Leaving: CaseIterable {
+        case focus, pane, windowClosing, windowLosingTheKeyboard
+    }
+
+    private func leave(_ shown: Shown, by way: Leaving) {
+        switch way {
+        case .focus: shown.leaveField()
+
+        case .pane: shown.window.contentView = NSView()
+
+        case .windowClosing: shown.post(NSWindow.willCloseNotification)
+
+        // Also what the window posts when another app comes to the front.
+        case .windowLosingTheKeyboard: shown.window.resignKey()
+        }
+        pump(timeout: 0.2) { false }
+    }
+
+    /// It deletes, so it takes more than turning to something else.
+    func testAShorterPeriodCountsOnlyOnReturnWhileDeletionIsOn() throws {
+        for typed in ["7", "0"] {
+            for way in Leaving.allCases {
+                let settings = try makeSettings(on: true)
+                let shown = show(settings)
+                try shown.type(typed)
+                leave(shown, by: way)
+                XCTAssertEqual(settings.recordingRetentionDays, 30, "\(typed), \(way)")
+                XCTAssertEqual(shown.draft.text, "30", "\(typed), \(way)")
+                XCTAssertEqual(shown.draft.refusal, .shorterWithoutReturn, "\(typed), \(way)")
+            }
+            let settings = try makeSettings(on: true)
+            let shown = show(settings)
+            try shown.type(typed)
+            try shown.pressReturn()
+            XCTAssertEqual(settings.recordingRetentionDays, Int(typed))
+        }
+    }
+
+    func testALongerPeriodOrOneThatDeletesNothingYetIsTakenOnLeaving() throws {
+        for (isOn, typed) in [(true, "90"), (false, "90"), (false, "7")] {
+            for way in Leaving.allCases {
+                let settings = try makeSettings(on: isOn)
+                let shown = show(settings)
+                try shown.type(typed)
+                leave(shown, by: way)
+                XCTAssertEqual(settings.recordingRetentionDays, Int(typed), "on: \(isOn), \(way)")
+                XCTAssertNil(shown.draft.refusal)
+            }
+        }
+    }
+
+    func testAnotherWindowDoesNotEndTheEditing() throws {
+        let settings = try makeSettings(on: false)
+        let shown = show(settings)
+        try shown.type("90")
+        shown.window.identifier = nil
+        shown.post(NSWindow.willCloseNotification)
+        shown.window.resignKey()
+        XCTAssertEqual(settings.recordingRetentionDays, 30)
+        XCTAssertEqual(shown.draft.text, "90")
+    }
+
     /// Taking "-30" for 0, as the setting does, would delete everything.
     func testWhatIsNoPeriodIsPutBack() throws {
         let settings = try makeSettings(on: true)
         let draft = RecordingRetentionPeriodDraft(settings: settings)
-        for typed in ["", "-30", "3651", "1.5", "a month"] {
-            draft.text = typed
-            draft.commit(to: settings)
-            XCTAssertEqual(settings.recordingRetentionDays, 30, typed)
-            XCTAssertEqual(draft.text, "30", typed)
-            XCTAssertEqual(draft.refusal, .noPeriod, typed)
+        for end in [draft.submit, draft.leave] {
+            for typed in ["", "-30", "3651", "1.5", "a month"] {
+                draft.text = typed
+                end(settings)
+                XCTAssertEqual(settings.recordingRetentionDays, 30, typed)
+                XCTAssertEqual(draft.text, "30", typed)
+                XCTAssertEqual(draft.refusal, .noPeriod, typed)
+            }
         }
         for (typed, days) in [(" 7 ", 7), ("0", 0), ("3650", 3650)] {
             draft.text = typed
-            draft.commit(to: settings)
+            draft.submit(to: settings)
             XCTAssertEqual(settings.recordingRetentionDays, days, typed)
             XCTAssertNil(draft.refusal)
         }
-    }
-
-    /// Closing the window only hides it, which the field does not notice.
-    func testClosingTheWindowKeepsWhatWasTyped() throws {
-        let settings = try makeSettings(on: false)
-        let draft = RecordingRetentionPeriodDraft(settings: settings)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Form { RecordingRetentionRows(settings: settings, draft: draft) }.formStyle(.grouped))
-        addTeardownBlock { @MainActor in window.close() }
-        pump { draft.text == "30" }
-        pump(timeout: 0.2) { false }
-        draft.text = "90"
-        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
-        XCTAssertEqual(settings.recordingRetentionDays, 30, "another window")
-        window.identifier = NSUserInterfaceItemIdentifier(Notification.settingsWindowID)
-        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
-        XCTAssertEqual(settings.recordingRetentionDays, 90)
     }
 
     // MARK: - Saying why
@@ -133,14 +181,21 @@ final class RecordingRetentionPeriodTests: XCTestCase {
                 .find(viewWithAccessibilityIdentifier: A11yID.recordingRetentionRefusal).find(ViewType.Text.self).string()
         }
         XCTAssertNil(note())
+        draft.text = "7"
+        draft.leave(to: settings)
+        XCTAssertEqual(note(), "Not changed. Press Return to use a shorter period.")
         draft.text = "x"
         XCTAssertNil(note())
-        draft.commit(to: settings)
+        draft.submit(to: settings)
         XCTAssertEqual(note(), "Not changed. Enter a whole number of days from 0 to 3650.")
         settings.recordingRetentionEnabled = false
         draft.text = "x"
         draft.switchDeletion(on: true, in: settings)
         XCTAssertEqual(note(), "Not switched on. Enter a whole number of days from 0 to 3650, or switch it on again to use 30.")
+    }
+
+    func testTheHelpSaysWhatZeroDaysMeans() {
+        XCTAssertTrue(SettingsHelp.recordingRetention.contains("With 0 days, a recording is deleted right after it was processed"))
     }
 
     // MARK: - In a window
@@ -189,6 +244,11 @@ final class RecordingRetentionPeriodTests: XCTestCase {
         func leaveField() {
             window.makeFirstResponder(nil)
             settle()
+        }
+
+        @MainActor
+        func post(_ name: Notification.Name) {
+            NotificationCenter.default.post(name: name, object: window)
         }
 
         @MainActor

@@ -110,7 +110,9 @@ enum SettingsHelp {
 
     static let recordingRetention =
         """
-        Counted from the recording date. A recording is deleted only after its meeting notes were saved, or its \
+        Counted from the recording date. With 0 days, a recording is deleted right after it was processed.
+
+        A recording is deleted only after its meeting notes were saved, or its \
         transcript when no AI provider is set. A recording waiting for speaker names is kept until they are given or \
         skipped, or the naming wait set under \(SettingID.staleNamingTimeout.tab.label) runs out.
 
