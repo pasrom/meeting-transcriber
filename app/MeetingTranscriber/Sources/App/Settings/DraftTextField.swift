@@ -22,7 +22,9 @@ import SwiftUI
 /// for a value that needs the deliberate key.
 ///
 /// `secure` makes it a `SecureField`, for a secret such as an API key, where a
-/// keystroke written through would be a Keychain write.
+/// keystroke written through would be a Keychain write. There the owner
+/// brings `draft` up to date itself when `value` changes (`APIKeyDraft`): a saved
+/// key is read in the background and must not replace one being pasted.
 struct DraftTextField: View {
     let title: String
     let prompt: Text?
@@ -69,8 +71,12 @@ struct DraftTextField: View {
     private func committing(_ field: some View) -> some View {
         field
             .focused($isFocused)
-            .onAppear { draft = value }
-            .onChange(of: value) { _, newValue in draft = newValue }
+            .onAppear {
+                if !secure { draft = value }
+            }
+            .onChange(of: value) { _, newValue in
+                if !secure { draft = newValue }
+            }
             .onChange(of: isFocused) { _, focused in
                 if !focused { handOver(to: leave) }
             }

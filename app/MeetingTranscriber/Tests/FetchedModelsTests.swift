@@ -1,13 +1,18 @@
 @testable import Core
 @testable import MeetingTranscriber
+import os
+import ViewInspector
 import XCTest
 
-/// What the list of models a server returns does to the model that is set.
+/// What the list of models a server returns does to the model that is set, and
+/// which key it is asked for with.
 @MainActor
 final class FetchedModelsTests: XCTestCase {
     /// Answers for one made-up host only, since it is registered for the shared session.
     private final class ModelServer: URLProtocol {
         static let host = "models.invalid"
+        /// The Authorization header of each request, "" without one.
+        static let keys = OSAllocatedUnfairLock(initialState: [String]())
 
         override static func canInit(with request: URLRequest) -> Bool {
             request.url?.host() == host
@@ -18,6 +23,8 @@ final class FetchedModelsTests: XCTestCase {
         }
 
         override func startLoading() {
+            let key = request.value(forHTTPHeaderField: "Authorization") ?? ""
+            Self.keys.withLock { $0.append(key) }
             guard let url = request.url,
                   let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -36,6 +43,7 @@ final class FetchedModelsTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
+        ModelServer.keys.withLock { $0 = [] }
         URLProtocol.registerClass(ModelServer.self)
     }
 
@@ -69,5 +77,65 @@ final class FetchedModelsTests: XCTestCase {
             await MeetingNotesSettingsView(settings: settings).fetchModels()
             XCTAssertEqual(settings.openAIModel, model, tag)
         }
+    }
+
+    // MARK: - The key
+
+    private let keychain = StandInKeychain()
+
+    /// The pane after macOS refused the saved key, with the list it fetches as it opens.
+    private func paneWithARefusedKey() async throws -> (MeetingNotesSettingsView, APIKeyDraft, account: String) {
+        let settings = try makeIsolatedSettings(keychain: keychain)
+        settings.protocolProvider = .openAICompatible
+        settings.openAIEndpoint = "http://\(ModelServer.host)/model-a/v1"
+        let account = settings.storedOpenAIKey.account
+        keychain[account] = "sk-saved"
+        keychain.refuse(reads: true)
+        let drafts = ProtocolAPIKeyDrafts(settings: settings)
+        let view = MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts)
+        await drafts.openAI.reading?.value
+        await view.fetchModels()
+        XCTAssertEqual(ModelServer.keys.withLock(\.self), [], "asked without the key")
+        XCTAssertEqual(keychain.count(.read, account), 1, "macOS asks once more about a key just refused")
+        keychain.refuse()
+        return (view, drafts.openAI, account)
+    }
+
+    /// An entry of another program stays one macOS asks about, also after the key
+    /// in it was replaced here.
+    func testAKeyJustEnteredIsNotReadBackForTheList() async throws {
+        let (view, key, account) = try await paneWithARefusedKey()
+        key.text = "sk-new"
+        key.commit()
+        await waitFor(self.keychain[account] == "sk-new", timeout: .seconds(5))
+        keychain.ask(about: account)
+        addTeardownBlock { [keychain] in keychain.answer(about: account) }
+        let fetch = Task { await view.fetchModels() }
+        await waitFor(!ModelServer.keys.withLock(\.isEmpty), timeout: .seconds(5))
+        XCTAssertEqual(ModelServer.keys.withLock(\.self), ["Bearer sk-new"])
+        XCTAssertEqual(keychain.count(.read, account), 1)
+        keychain.answer(about: account)
+        await fetch.value
+    }
+
+    /// The only way back to a refused key without leaving the pane.
+    func testRefreshAsksAgainForARefusedKey() async throws {
+        let (view, key, account) = try await paneWithARefusedKey()
+        try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.openAIRefreshModelsButton).button().tap()
+        await waitFor(!ModelServer.keys.withLock(\.isEmpty), timeout: .seconds(5))
+        XCTAssertEqual(ModelServer.keys.withLock(\.self), ["Bearer sk-saved"])
+        await waitFor(key.text == "sk-saved", timeout: .seconds(5))
+        XCTAssertEqual(key.text, "sk-saved", "the field has it too")
+        XCTAssertNil(key.notice)
+        XCTAssertEqual(keychain.count(.read, account), 2)
+    }
+
+    func testRefreshUsesAKeyStillBeingTyped() async throws {
+        let (view, key, account) = try await paneWithARefusedKey()
+        key.text = "sk-typed"
+        try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.openAIRefreshModelsButton).button().tap()
+        await waitFor(!ModelServer.keys.withLock(\.isEmpty), timeout: .seconds(5))
+        XCTAssertEqual(ModelServer.keys.withLock(\.self), ["Bearer sk-typed"])
+        XCTAssertEqual(keychain.count(.read, account), 1, "macOS asks about the key being replaced")
     }
 }

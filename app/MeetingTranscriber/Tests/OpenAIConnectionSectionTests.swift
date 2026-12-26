@@ -43,5 +43,5 @@ final class OpenAIConnectionSectionTests: XCTestCase {
 /// The connection section without a navigator, so with its group open.
 @MainActor
 func connectionSection(_ settings: AppSettings) -> OpenAIConnectionSection {
-    OpenAIConnectionSection(settings: settings, apiKeyDrafts: ProtocolAPIKeyDrafts(settings: settings))
+    OpenAIConnectionSection(settings: settings, openAIKey: APIKeyDraft(settings.storedOpenAIKey))
 }

@@ -58,7 +58,7 @@ package extension AppSettings {
         let removed = openAIConnections[index]
         selectOpenAIConnection(openAIConnections[index == 0 ? 1 : index - 1].id)
         openAIConnections.removeAll { $0.id == removed.id }
-        _ = keychain.write(openAIKeyAccount(for: removed), "")
+        storedKey(openAIKeyAccount(for: removed)).save("")
     }
 
     private func storeLiveValuesInActiveConnection() {

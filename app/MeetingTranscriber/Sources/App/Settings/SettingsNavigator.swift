@@ -29,7 +29,7 @@ final class SettingsNavigator {
     init(
         markDuration: Duration = .seconds(2),
         announce: @escaping (String) -> Void = { AccessibilityNotification.Announcement($0).post() },
-        hasNotionKey: @escaping (AppSettings) -> Bool = \.hasNotionAPIKey,
+        hasNotionKey: @escaping @MainActor (StoredAPIKey) async -> Bool = { await $0.exists() },
     ) {
         self.hasNotionKey = hasNotionKey
         self.markDuration = markDuration
@@ -54,7 +54,11 @@ final class SettingsNavigator {
     /// Only they save the key, and they set this when they go, so whether there
     /// is one is asked again after that and not before.
     var shownNotionConnection: NotionConnection? {
-        didSet { storedNotionKey = nil }
+        didSet {
+            storedNotionKey = nil
+            notionKeyCheck?.cancel()
+            notionKeyCheck = nil
+        }
     }
 
     /// Whether a finished set of notes would reach Notion, as far as the settings
@@ -62,9 +66,11 @@ final class SettingsNavigator {
     /// there is a token takes the Keychain.
     var canExportToNotion = false
 
-    /// The search asks with every key pressed, and the Keychain is slow.
-    @ObservationIgnored private var storedNotionKey: NotionKey?
-    private let hasNotionKey: (AppSettings) -> Bool
+    /// The search asks with every key pressed, and the Keychain is slow. It is
+    /// asked in the background, and the search runs again with the answer.
+    private var storedNotionKey: NotionKey?
+    @ObservationIgnored private var notionKeyCheck: Task<Void, Never>?
+    private let hasNotionKey: @MainActor (StoredAPIKey) async -> Bool
 
     private enum NotionKey {
         case present, missing
@@ -82,9 +88,14 @@ final class SettingsNavigator {
     }
 
     private func hasStoredNotionKey(_ settings: AppSettings) -> Bool {
-        let key = storedNotionKey ?? (hasNotionKey(settings) ? .present : .missing)
-        storedNotionKey = key
-        return key == .present
+        if let storedNotionKey { return storedNotionKey == .present }
+        if notionKeyCheck == nil {
+            notionKeyCheck = Task { [weak self, hasNotionKey, storedKey = settings.storedNotionKey] in
+                let key: NotionKey = await hasNotionKey(storedKey) ? .present : .missing
+                if !Task.isCancelled { self?.storedNotionKey = key }
+            }
+        }
+        return false
     }
 
     func isOpen(_ fold: SettingsFold) -> Bool {

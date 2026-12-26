@@ -222,7 +222,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     @ObservationIgnored private let notionAPIKeyAccount: String
 
     /// Where the keys of these accounts are kept: the Keychain, or a stand-in in tests.
-    @ObservationIgnored let keychain: KeychainAccess
+    @ObservationIgnored private let apiKeys: APIKeyStore
 
     /// Defaults read in more than one place.
     enum Defaults {
@@ -1011,12 +1011,31 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(openAIAPIKeyHeaderName, forKey: "openAIAPIKeyHeaderName") }
     }
 
-    /// API key of the selected connection.
+    /// API key of the selected connection. Waits for the Keychain, both ways;
+    /// `storedOpenAIKey` does not. The same goes for the two keys below.
     package var openAIAPIKey: String {
-        get { keychain.read(activeOpenAIKeyAccount).value ?? "" }
-        set {
-            _ = keychain.write(activeOpenAIKeyAccount, newValue)
-        }
+        get { storedOpenAIKey.blockingValue }
+        set { save(newValue, to: storedOpenAIKey) }
+    }
+
+    package var storedOpenAIKey: StoredAPIKey {
+        storedKey(activeOpenAIKeyAccount)
+    }
+
+    func storedKey(_ account: String) -> StoredAPIKey {
+        StoredAPIKey(account: account, store: apiKeys)
+    }
+
+    private func save(_ value: String, to key: StoredAPIKey) {
+        key.save(value)
+        apiKeys.finishSaves()
+    }
+
+    /// Waits until the keys handed over so far are in the Keychain. For a quit,
+    /// which would lose them, but which a question by macOS must not hold up for
+    /// good. `reserve` is what this call leaves of the seconds a quit has for it.
+    package func finishSavingAPIKeysBeforeQuit(reserve: TimeInterval = 0) {
+        apiKeys.finishSavesBeforeQuit(reserve: reserve)
     }
 
     /// Saved OpenAI-compatible connections; never empty. The selected one's
@@ -1048,10 +1067,12 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         /// in Settings → Meeting Notes → AI Provider. Empty means use the CLI's own
         /// `claude login` session; this is never populated automatically.
         package var claudeAPIKey: String {
-            get { keychain.read(claudeAPIKeyAccount).value ?? "" }
-            set {
-                _ = keychain.write(claudeAPIKeyAccount, newValue)
-            }
+            get { storedClaudeKey.blockingValue }
+            set { save(newValue, to: storedClaudeKey) }
+        }
+
+        package var storedClaudeKey: StoredAPIKey {
+            storedKey(claudeAPIKeyAccount)
         }
     #endif
 
@@ -1074,22 +1095,12 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     }
 
     package var notionAPIKey: String {
-        get {
-            access(keyPath: \.notionAPIKey)
-            return keychain.read(notionAPIKeyAccount).value ?? ""
-        }
-        set {
-            withMutation(keyPath: \.notionAPIKey) {
-                _ = keychain.write(notionAPIKeyAccount, newValue)
-            }
-        }
+        get { storedNotionKey.blockingValue }
+        set { save(newValue, to: storedNotionKey) }
     }
 
-    /// Whether there is a Notion key, without reading it: macOS asks the user
-    /// about another program's entry only when its contents are read.
-    package var hasNotionAPIKey: Bool {
-        access(keyPath: \.notionAPIKey)
-        return keychain.exists(notionAPIKeyAccount)
+    package var storedNotionKey: StoredAPIKey {
+        storedKey(notionAPIKeyAccount)
     }
 
     // MARK: - Output Directory
@@ -1156,7 +1167,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         self.apiKeyAccount = apiKeyAccount
         self.claudeAPIKeyAccount = claudeAPIKeyAccount
         self.notionAPIKeyAccount = notionAPIKeyAccount
-        self.keychain = keychain
+        apiKeys = APIKeyStore(keychain: keychain)
         self.defaultOutputDir = defaultOutputDir
 
         watchTeams = defaults.bool(forKey: "watchTeams", default: true)

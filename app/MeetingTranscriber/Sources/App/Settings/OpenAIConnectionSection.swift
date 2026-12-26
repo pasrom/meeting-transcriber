@@ -7,7 +7,7 @@ import SwiftUI
 /// group closed until opened.
 struct OpenAIConnectionSection: View {
     @Bindable var settings: AppSettings
-    @ObservedObject var apiKeyDrafts: ProtocolAPIKeyDrafts
+    let openAIKey: APIKeyDraft
 
     var body: some View {
         Section(.connectionSettings, help: SettingsHelp.openAIConnection) {
@@ -21,20 +21,7 @@ struct OpenAIConnectionSection: View {
             }
             .settingRow(.openAIEndpoint)
 
-            HStack {
-                Text(.openAIAPIKey)
-                Spacer()
-                DraftTextField(
-                    "", value: apiKeyDrafts.savedOpenAI, draft: $apiKeyDrafts.openAI,
-                    prompt: MeetingNotesSettingsView.keyPrompt, secure: true,
-                ) { key in
-                    apiKeyDrafts.commitOpenAI(key, to: settings)
-                }
-                .frame(width: MeetingNotesSettingsView.fieldWidth)
-                .accessibilityLabel(.openAIAPIKey)
-                .accessibilityIdentifier(A11yID.openAIAPIKeyField)
-            }
-            .settingRow(.openAIAPIKey)
+            APIKeyRow(setting: .openAIAPIKey, identifier: A11yID.openAIAPIKeyField, key: openAIKey)
 
             SettingsFoldRows(fold: .connectionOptions, settings: settings, needsAttention: headerNameInvalid) {
                 optionRows

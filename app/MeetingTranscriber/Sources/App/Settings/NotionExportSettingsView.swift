@@ -41,9 +41,7 @@ struct NotionExportSettingsView: View {
                 notionConfigView
             }
         }
-        .task {
-            if model.isNotionConnected { await model.refresh(silent: true) }
-        }
+        .task { await model.start() }
         .onChange(of: model.isNotionConnected, initial: true) { _, isConnected in
             navigator?.shownNotionConnection = isConnected ? .connected : .notConnected
         }
@@ -58,10 +56,12 @@ struct NotionExportSettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
             model.settingsWindowWillClose(notification)
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            model.commitAPIKey()
+            settings.finishSavingAPIKeysBeforeQuit()
+        }
         .onChange(of: settings.notionExportEnabled) { _, isEnabled in
-            if isEnabled && model.hasAPIKey && model.availableDatabases.isEmpty {
-                Task { await model.refresh(silent: true) }
-            }
+            if isEnabled { Task { await model.refreshAfterEnabling() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.refreshAfterActivation() }
@@ -73,9 +73,10 @@ private extension NotionExportSettingsView {
     // MARK: - Notion Export Views & Logic
 
     @ViewBuilder private var notionConfigView: some View {
-        SecureField(SettingID.notionAPIToken.name, text: $model.apiKeyDraft, prompt: Text("ntn_... or secret_..."))
+        SecureField(SettingID.notionAPIToken.name, text: Bindable(model.apiKey).text, prompt: apiKeyPrompt)
             .textFieldStyle(.roundedBorder)
             .multilineTextAlignment(.leading)
+            .accessibilityHint(model.apiKey.notice ?? "")
             .accessibilityIdentifier(A11yID.notionAPIKeyField)
             .settingRow(.notionAPIToken)
             .focused($apiKeyFocused)
@@ -84,6 +85,7 @@ private extension NotionExportSettingsView {
                 if !focused { model.commitAPIKey() }
             }
             .onDisappear { model.commitAPIKey() }
+        APIKeyNotice(key: model.apiKey)
 
         HStack {
             Button {
@@ -153,6 +155,10 @@ private extension NotionExportSettingsView {
         Text("Adds confirmed speaker names to the database’s Tags column.")
             .font(.caption)
             .foregroundStyle(.secondary)
+    }
+
+    private var apiKeyPrompt: Text {
+        model.apiKey.state == .reading ? APIKeyNotice.readingPrompt : Text("ntn_... or secret_...")
     }
 
     private var notionDatabaseSelectionRow: some View {

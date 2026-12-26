@@ -12,6 +12,7 @@ final class StandInKeychain: Sendable {
         var refusesReads = false
         var refusesWrites = false
         var calls: [Call] = []
+        var waiting = 0
     }
 
     struct Call: Equatable {
@@ -73,6 +74,11 @@ final class StandInKeychain: Sendable {
         state.withLock(\.calls)
     }
 
+    /// How many calls wait for an answer now.
+    var waiting: Int {
+        state.withLock(\.waiting)
+    }
+
     func count(_ kind: Call.Kind, _ account: String) -> Int {
         calls.count { $0.kind == kind && $0.account == account }
     }
@@ -81,7 +87,11 @@ final class StandInKeychain: Sendable {
     /// gives up after a while and stays on record in `calls`.
     private func enter(_ kind: Call.Kind, _ account: String) {
         let call = Call(kind: kind, account: account, onMainThread: Thread.isMainThread)
-        state.withLock { $0.calls.append(call) }
+        state.withLock { state in
+            state.calls.append(call)
+            state.waiting += 1
+        }
+        defer { state.withLock { $0.waiting -= 1 } }
         let deadline = Date().addingTimeInterval(call.onMainThread ? 1 : 60)
         changed.lock()
         while state.withLock({ $0.held.contains(account) }), changed.wait(until: deadline) {}

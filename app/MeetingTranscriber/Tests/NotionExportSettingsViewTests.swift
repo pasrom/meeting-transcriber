@@ -1,21 +1,20 @@
 @testable import Core
 @testable import MeetingTranscriber
 @testable import ProtocolGen
-@testable import SpeechProcessing
 import SwiftUI
 import ViewInspector
 import XCTest
 
 @MainActor
 final class NotionExportSettingsViewTests: XCTestCase {
-    func testExportToggleWritesItsSetting() throws {
-        let (settings, _, _, view) = makeView()
+    func testExportToggleWritesItsSetting() async throws {
+        let (settings, _, _, view) = try await makeView()
         try toggle(A11yID.notionExportToggle, in: view).tap()
         XCTAssertFalse(settings.notionExportEnabled)
     }
 
-    func testNoticeShowsWhileNoDatabaseIsSelectedAndClearsOnceOneIs() throws {
-        let (settings, _, model, view) = makeView()
+    func testNoticeShowsWhileNoDatabaseIsSelectedAndClearsOnceOneIs() async throws {
+        let (settings, _, model, view) = try await makeView()
         XCTAssertNotNil(model.configurationNotice)
         XCTAssertNoThrow(try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.notionConfigurationNotice))
         settings.notionDatabaseID = "database-1"
@@ -25,8 +24,8 @@ final class NotionExportSettingsViewTests: XCTestCase {
         XCTAssertNil(model.configurationNotice)
     }
 
-    func testReCreatingTheViewDoesNotBuildAModel() {
-        let (settings, _, model, _) = makeView()
+    func testReCreatingTheViewDoesNotBuildAModel() async throws {
+        let (settings, _, model, _) = try await makeView()
         var built = 0
         func counted() -> NotionExportSettingsModel {
             built += 1
@@ -36,35 +35,35 @@ final class NotionExportSettingsViewTests: XCTestCase {
         XCTAssertEqual(built, 0)
     }
 
-    func testSkipLocalToggleIsOffByDefaultAndWritesItsSettingWithoutAConnection() throws {
-        let (settings, _, _, view) = makeView(connected: false)
+    func testSkipLocalToggleIsOffByDefaultAndWritesItsSettingWithoutAConnection() async throws {
+        let (settings, _, _, view) = try await makeView(connected: false)
         XCTAssertFalse(settings.notionSkipLocalMarkdownOnSuccess)
         try toggle(A11yID.notionSkipLocalMarkdownToggle, in: view).tap()
         XCTAssertTrue(settings.notionSkipLocalMarkdownOnSuccess)
     }
 
-    func testSpeakerTagsToggleIsOptInAndWritesItsSetting() throws {
-        let (settings, _, _, view) = makeView()
+    func testSpeakerTagsToggleIsOptInAndWritesItsSetting() async throws {
+        let (settings, _, _, view) = try await makeView()
         XCTAssertFalse(settings.notionSpeakerTagsEnabled)
         try toggle(A11yID.notionSpeakerTagsToggle, in: view).tap()
         XCTAssertTrue(settings.notionSpeakerTagsEnabled)
     }
 
-    func testAPIKeyFieldKeepsTypingInDraftAndCommitsOnSubmit() throws {
-        let (settings, _, model, view) = makeView()
+    func testAPIKeyFieldKeepsTypingInDraftAndCommitsOnSubmit() async throws {
+        let (settings, _, model, view) = try await makeView()
         let field = try view.inspect().find(ViewType.SecureField.self) { field in
             try field.accessibilityIdentifier() == A11yID.notionAPIKeyField
         }
         try field.setInput("new-token")
         XCTAssertEqual(settings.notionAPIKey, "test-key")
-        XCTAssertEqual(model.apiKeyDraft, "new-token")
+        XCTAssertEqual(model.apiKey.text, "new-token")
         try field.callOnSubmit()
         XCTAssertEqual(settings.notionAPIKey, "new-token")
         XCTAssertFalse(model.isNotionConnected)
     }
 
-    func testAPIKeyFieldCommitsOnFocusLossAndDisappearance() throws {
-        let (settings, _, _, view) = makeView()
+    func testAPIKeyFieldCommitsOnFocusLossAndDisappearance() async throws {
+        let (settings, _, _, view) = try await makeView()
         let field = try view.inspect().find(ViewType.SecureField.self) { field in
             try field.accessibilityIdentifier() == A11yID.notionAPIKeyField
         }
@@ -77,8 +76,8 @@ final class NotionExportSettingsViewTests: XCTestCase {
     }
 
     func testTestConnectionCommitsPendingTokenAndUsesInjectedClient() async throws {
-        let (settings, client, model, view) = makeView(connected: false)
-        model.apiKeyDraft = "pasted-token"
+        let (settings, client, model, view) = try await makeView(connected: false)
+        model.apiKey.text = "pasted-token"
         try button(A11yID.notionTestConnectionButton, in: view).tap()
         XCTAssertEqual(settings.notionAPIKey, "pasted-token")
         await waitUntil { client.databaseRequests == 1 && !model.testingNotion }
@@ -87,14 +86,14 @@ final class NotionExportSettingsViewTests: XCTestCase {
     }
 
     func testRefreshButtonUsesInjectedClient() async throws {
-        let (_, client, model, view) = makeView()
+        let (_, client, model, view) = try await makeView()
         try button(A11yID.notionRefreshButton, in: view).tap()
         await waitUntil { client.databaseRequests == 1 && !model.testingNotion }
         XCTAssertEqual(client.pageRequests, 1)
     }
 
     func testDatabasePickerSavesExplicitChoiceAndChecksItOnce() async throws {
-        let (settings, client, model, view) = makeView()
+        let (settings, client, model, view) = try await makeView()
         model.availableDatabases = [NotionDatabaseItem(id: StubNotionSettingsClient.databaseID, title: "Team notes")]
         let picker = try view.inspect().find(ViewType.Picker.self) { picker in
             try picker.accessibilityIdentifier() == A11yID.notionDatabasePicker
@@ -105,8 +104,8 @@ final class NotionExportSettingsViewTests: XCTestCase {
         XCTAssertEqual(client.schemaRequests, [StubNotionSettingsClient.databaseID])
     }
 
-    func testSuggestedDatabaseRequiresConfirmationButton() throws {
-        let (settings, _, model, view) = makeView()
+    func testSuggestedDatabaseRequiresConfirmationButton() async throws {
+        let (settings, _, model, view) = try await makeView()
         model.selectedDatabaseTag = StubNotionSettingsClient.databaseID
         model.availableDatabases = [NotionDatabaseItem(id: StubNotionSettingsClient.databaseID, title: "Meeting Transcriber")]
         XCTAssertEqual(settings.notionDatabaseID, "")
@@ -115,7 +114,7 @@ final class NotionExportSettingsViewTests: XCTestCase {
     }
 
     func testManualDatabaseFieldWritesCanonicalIDAndChecksSchema() async throws {
-        let (settings, client, model, view) = makeView()
+        let (settings, client, model, view) = try await makeView()
         model.selectedDatabaseTag = NotionExportSettingsModel.customDatabaseTag
         let field = try view.inspect().find(ViewType.TextField.self) { field in
             try field.accessibilityIdentifier() == A11yID.notionDatabaseIDField
@@ -127,7 +126,7 @@ final class NotionExportSettingsViewTests: XCTestCase {
     }
 
     func testParentPickerSelectsWhereCreateButtonWrites() async throws {
-        let (_, client, model, view) = makeView()
+        let (_, client, model, view) = try await makeView()
         model.availablePages = [NotionPageItem(id: StubNotionSettingsClient.parentID, title: "Team")]
         let picker = try view.inspect().find(ViewType.Picker.self) { picker in
             try picker.accessibilityIdentifier() == A11yID.notionParentPagePicker
@@ -140,7 +139,7 @@ final class NotionExportSettingsViewTests: XCTestCase {
     }
 
     func testManualParentFieldSelectsWhereCreateButtonWrites() async throws {
-        let (settings, client, model, view) = makeView()
+        let (settings, client, model, view) = try await makeView()
         let field = try view.inspect().find(ViewType.TextField.self) { field in
             try field.accessibilityIdentifier() == A11yID.notionParentPageField
         }
@@ -153,7 +152,7 @@ final class NotionExportSettingsViewTests: XCTestCase {
     }
 
     func testUpgradeButtonRequestsMissingOptionalColumns() async throws {
-        let (_, client, model, view) = makeView()
+        let (_, client, model, view) = try await makeView()
         model.selectedDatabaseTag = StubNotionSettingsClient.databaseID
         model.databaseSchemaStatus = client.schema
         try button(A11yID.notionUpgradeSchemaButton, in: view).tap()
@@ -181,8 +180,8 @@ final class NotionExportSettingsViewTests: XCTestCase {
     }
 
     /// What the hint about record-only mode goes by, on the same pane.
-    func testThePaneSaysWhetherAnExportCouldTakeNotes() {
-        let (settings, _, model, view) = makeView()
+    func testThePaneSaysWhetherAnExportCouldTakeNotes() async throws {
+        let (settings, _, model, view) = try await makeView()
         let navigator = SettingsNavigator()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -201,29 +200,25 @@ final class NotionExportSettingsViewTests: XCTestCase {
         expect(false, "switched off")
         settings.notionExportEnabled = true
         expect(true, "switched on")
-        model.apiKeyDraft = ""
+        model.apiKey.text = ""
         model.commitAPIKey()
         expect(false, "no token")
-        model.apiKeyDraft = "test-key"
+        model.apiKey.text = "test-key"
         model.commitAPIKey()
         expect(true, "token again")
         window.contentView = NSView()
         expect(false, "not on screen")
     }
 
-    private func makeView(connected: Bool = true) -> (AppSettings, StubNotionSettingsClient, NotionExportSettingsModel, NotionExportSettingsView) {
-        let suite = "NotionExportSettingsViewTests-\(UUID().uuidString)"
-        let keyAccount = "notionKey.\(UUID().uuidString)"
-        addTeardownBlock {
-            DefaultsSuite.remove(suite)
-            KeychainHelper.delete(key: keyAccount)
-        }
-        guard let defaults = DefaultsSuite.open(suite) else { fatalError("Cannot create test defaults") }
-        let settings = AppSettings(defaults: defaults, notionAPIKeyAccount: keyAccount)
+    private func makeView(
+        connected: Bool = true,
+    ) async throws -> (AppSettings, StubNotionSettingsClient, NotionExportSettingsModel, NotionExportSettingsView) {
+        let settings = try makeIsolatedSettings()
         settings.notionExportEnabled = true
         settings.notionAPIKey = "test-key"
         let client = StubNotionSettingsClient()
         let model = NotionExportSettingsModel(settings: settings) { _ in client }
+        await model.apiKey.reading?.value
         model.isNotionConnected = connected
         return (settings, client, model, NotionExportSettingsView(settings: settings, model: model))
     }

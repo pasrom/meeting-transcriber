@@ -26,7 +26,7 @@ final class NotionExportSettingsModel: ObservableObject {
     static let manualParentTag = "__manual__"
 
     let settings: AppSettings
-    var apiKeyDraft: String
+    let apiKey: APIKeyDraft
     var testingNotion = false
     var isNotionConnected = false
     var availableDatabases: [NotionDatabaseItem] = []
@@ -45,22 +45,28 @@ final class NotionExportSettingsModel: ObservableObject {
     private var schemaCheckToken = UUID()
     private var connectedBotName = "Meeting Transcriber"
     private var lastConnectionRefresh: Date?
-    /// Observed, unlike the client factory: the notice below follows it, and a
-    /// commit that changes nothing else must still redraw the notice.
-    private var committedAPIKey: String
+    @ObservationIgnored private var isStarted = false
     @ObservationIgnored private let clientFactory: (String) -> any NotionSettingsClient
 
     init(settings: AppSettings, clientFactory: @escaping (String) -> any NotionSettingsClient = { NotionClient(apiKey: $0) }) {
         self.settings = settings
         self.clientFactory = clientFactory
-        let key = settings.notionAPIKey
-        apiKeyDraft = key
-        committedAPIKey = key
+        apiKey = APIKeyDraft(settings.storedNotionKey)
         if !settings.notionDatabaseID.isEmpty {
             manualDatabaseIDInput = settings.notionDatabaseID
             selectedDatabaseTag = Self.customDatabaseTag
-            isNotionConnected = Self.startsConnected(settings, hasKey: !key.isEmpty)
         }
+    }
+
+    /// Once the saved key is there, asks Notion about a complete setup. Not over
+    /// a key being typed, which the request would commit half finished.
+    func start() async {
+        if !isStarted {
+            isStarted = true
+            await apiKey.reading?.value
+            if Self.startsConnected(settings, hasKey: hasCommittedAPIKey) { isNotionConnected = true }
+        }
+        if isNotionConnected, !apiKey.isEdited { await refresh(silent: true) }
     }
 
     /// Before the first request answers, a complete setup counts as connected.
@@ -70,12 +76,12 @@ final class NotionExportSettingsModel: ObservableObject {
     }
 
     var hasAPIKey: Bool {
-        !apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !apiKey.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// What an export would use: the key in the settings, not the text being typed.
     private var hasCommittedAPIKey: Bool {
-        !committedAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !apiKey.saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Export is on but a finished meeting would not reach Notion. The key is
@@ -83,14 +89,15 @@ final class NotionExportSettingsModel: ObservableObject {
     /// committed (Return, focus loss) changes nothing about what exports.
     var configurationNotice: String? {
         guard settings.notionExportEnabled else { return nil }
-        if !hasCommittedAPIKey { return "No API token. Meetings are not exported until you add one." }
+        // While it is not known whether there is one, the field says why.
+        if !hasCommittedAPIKey, apiKey.state == .known { return "No API token. Meetings are not exported until you add one." }
         if settings.notionDatabaseID.isEmpty { return "No database selected. Meetings are not exported until you choose one." }
         return nil
     }
 
     /// Whether an export would be tried: what is left is up to Notion.
     var canExport: Bool {
-        settings.notionExportEnabled && configurationNotice == nil
+        settings.notionExportEnabled && hasCommittedAPIKey && configurationNotice == nil
     }
 
     var needsDatabaseConfirmation: Bool {
@@ -110,9 +117,7 @@ final class NotionExportSettingsModel: ObservableObject {
     }
 
     func commitAPIKey() {
-        guard apiKeyDraft != committedAPIKey else { return }
-        settings.notionAPIKey = apiKeyDraft
-        committedAPIKey = apiKeyDraft
+        guard apiKey.commit() else { return }
         isNotionConnected = false
         notionStatusResult = nil
         resetSchemaState()
@@ -156,8 +161,14 @@ final class NotionExportSettingsModel: ObservableObject {
         resetSchemaState()
     }
 
+    func refreshAfterEnabling() async {
+        await apiKey.reading?.value
+        guard hasAPIKey, !apiKey.isEdited, availableDatabases.isEmpty else { return }
+        await refresh(silent: true)
+    }
+
     func refreshAfterActivation() async {
-        guard settings.notionExportEnabled, isNotionConnected, !testingNotion, hasAPIKey else { return }
+        guard settings.notionExportEnabled, isNotionConnected, !testingNotion, hasAPIKey, !apiKey.isEdited else { return }
         if let lastConnectionRefresh, Date().timeIntervalSince(lastConnectionRefresh) < 30 { return }
         await refresh(silent: true)
     }
@@ -168,14 +179,14 @@ final class NotionExportSettingsModel: ObservableObject {
         testingNotion = true
         defer { testingNotion = false }
         if !silent { notionStatusResult = nil }
-        let key = committedAPIKey
+        let key = apiKey.saved
         let client = clientFactory(key.trimmingCharacters(in: .whitespacesAndNewlines))
         do {
             async let databases = client.listDatabases()
             async let pages = client.listPages()
             let (fetchedDatabases, fetchedPages) = try await (databases, pages)
             let bot = try? await client.getBotInfo()
-            guard key == committedAPIKey else { return }
+            guard key == apiKey.saved else { return }
             availableDatabases = deduplicateDatabases(fetchedDatabases)
             availablePages = fetchedPages
             connectedBotName = bot?.name ?? "Meeting Transcriber"
@@ -195,7 +206,7 @@ final class NotionExportSettingsModel: ObservableObject {
             // refresh checks the selected database exactly once.
             await checkDatabaseSchema(id: databaseInput)
         } catch {
-            guard key == committedAPIKey else { return }
+            guard key == apiKey.saved else { return }
             let status = (error as? NotionClientError)?.httpStatusCode
             if status == 401 || status == 403 { isNotionConnected = false }
             notionStatusResult = .failure(
@@ -246,7 +257,7 @@ final class NotionExportSettingsModel: ObservableObject {
         upgradingSchema = false
         schemaCheckError = nil
         databaseSchemaStatus = nil
-        let client = clientFactory(committedAPIKey.trimmingCharacters(in: .whitespacesAndNewlines))
+        let client = clientFactory(apiKey.saved.trimmingCharacters(in: .whitespacesAndNewlines))
         do {
             let status = try await client.checkDatabaseCompatibility(id: cleanID)
             guard schemaCheckToken == token else { return }
@@ -283,7 +294,7 @@ final class NotionExportSettingsModel: ObservableObject {
         guard let status = databaseSchemaStatus, hasAPIKey, !upgradingSchema else { return }
         upgradingSchema = true
         let token = schemaCheckToken
-        let client = clientFactory(committedAPIKey.trimmingCharacters(in: .whitespacesAndNewlines))
+        let client = clientFactory(apiKey.saved.trimmingCharacters(in: .whitespacesAndNewlines))
         do {
             let updated = try await client.upgradeDatabaseSchema(id: status.databaseID, missingColumns: status.missingColumns)
             guard schemaCheckToken == token else { return }
@@ -306,17 +317,17 @@ final class NotionExportSettingsModel: ObservableObject {
         isCreatingDatabase = true
         defer { isCreatingDatabase = false }
         createDatabaseError = nil
-        let key = committedAPIKey
+        let key = apiKey.saved
         let client = clientFactory(key.trimmingCharacters(in: .whitespacesAndNewlines))
         do {
             let createdID = try await client.createDatabase(parentPageID: parentID, title: "Meeting Transcriber")
-            guard key == committedAPIKey else { return }
+            guard key == apiKey.saved else { return }
             settings.notionDatabaseID = createdID
             availableDatabases = deduplicateDatabases([NotionDatabaseItem(id: createdID, title: "Meeting Transcriber")] + availableDatabases)
             selectedDatabaseTag = createdID
             await checkDatabaseSchema(id: createdID)
         } catch {
-            guard key == committedAPIKey else { return }
+            guard key == apiKey.saved else { return }
             let mayExist = error is URLError ? " It may have been created anyway, so check Notion before trying again." : ""
             createDatabaseError = "Failed to create database: \(error.localizedDescription)\(mayExist)"
         }

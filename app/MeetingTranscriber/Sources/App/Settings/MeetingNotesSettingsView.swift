@@ -19,8 +19,6 @@ struct MeetingNotesSettingsView: View {
     /// folder this view was handed.
     @StateObject private var templates: ProtocolTemplatesModelHolder
     static let fieldWidth: CGFloat = 260
-    /// An empty field has no border until it is clicked, and this is what shows it.
-    static let keyPrompt = Text("Enter key (optional)")
     /// The API key fields type into these, not into the Keychain.
     @StateObject private var apiKeyDrafts: ProtocolAPIKeyDrafts
 
@@ -44,7 +42,7 @@ struct MeetingNotesSettingsView: View {
             providerSection
 
             if settings.protocolProvider == .openAICompatible {
-                OpenAIConnectionSection(settings: settings, apiKeyDrafts: apiKeyDrafts)
+                OpenAIConnectionSection(settings: settings, openAIKey: apiKeyDrafts.openAI)
             }
 
             meetingNotesSections
@@ -58,10 +56,11 @@ struct MeetingNotesSettingsView: View {
         // A hidden Settings window and a quit reach neither a focus change nor
         // `onDisappear`, so an edited key is handed over here as well.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
-            apiKeyDrafts.settingsWindowWillClose(notification, settings: settings)
+            apiKeyDrafts.settingsWindowWillClose(notification)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            apiKeyDrafts.commitPending(to: settings)
+            apiKeyDrafts.commitPending()
+            settings.finishSavingAPIKeysBeforeQuit()
         }
     }
 
@@ -113,19 +112,7 @@ struct MeetingNotesSettingsView: View {
                     }
                 }
 
-                HStack {
-                    Text(.claudeAPIKey)
-                    Spacer()
-                    DraftTextField(
-                        "", value: apiKeyDrafts.savedClaude, draft: $apiKeyDrafts.claude, prompt: Self.keyPrompt, secure: true,
-                    ) { key in
-                        apiKeyDrafts.commitClaude(key, to: settings)
-                    }
-                    .frame(width: Self.fieldWidth)
-                    .accessibilityLabel(.claudeAPIKey)
-                    .accessibilityIdentifier(A11yID.claudeAPIKeyField)
-                }
-                .settingRow(.claudeAPIKey)
+                APIKeyRow(setting: .claudeAPIKey, identifier: A11yID.claudeAPIKeyField, key: apiKeyDrafts.claude)
 
                 // In view rather than in the help popover: it is what saves a surprise bill.
                 Text("A key set here is billed separately from your subscription.")
@@ -174,6 +161,8 @@ struct MeetingNotesSettingsView: View {
 
             let fetchTitle = availableModels.isEmpty ? "Fetch Models" : "Refresh Models"
             Button {
+                apiKeyDrafts.openAI.commit()
+                apiKeyDrafts.openAI.retryRefusedRead()
                 testConnection()
             } label: {
                 Image(systemName: "arrow.clockwise")
@@ -230,9 +219,9 @@ struct MeetingNotesSettingsView: View {
     /// A typed key is handed to the connection being left before the change,
     /// and the key field then shows the selected connection's key.
     private func switchConnection(_ change: () -> Void) {
-        apiKeyDrafts.commitPending(to: settings)
+        apiKeyDrafts.commitPending()
         change()
-        apiKeyDrafts.reloadOpenAI(from: settings)
+        apiKeyDrafts.openAI.show(settings.storedOpenAIKey)
         availableModels = []
         connectionTestResult = nil
         testingConnection = false
@@ -248,11 +237,19 @@ struct MeetingNotesSettingsView: View {
         didAttemptConnectionTest = true
         connectionTestResult = nil
         let connectionID = settings.activeOpenAIConnectionID
-        let apiKey = settings.openAIAPIKey.isEmpty ? nil : settings.openAIAPIKey
+        let key = await apiKeyDrafts.openAI.savedKey()
+        guard settings.activeOpenAIConnectionID == connectionID else { return }
+        // Asked without its key, the server would only answer that it wants one.
+        guard key != .failed else {
+            testingConnection = false
+            availableModels = []
+            connectionTestResult = .failure("The saved key could not be read.")
+            return
+        }
         let result = await OpenAIProtocolGenerator.testConnection(
             endpoint: settings.openAIEndpoint,
             model: settings.openAIModel,
-            apiKey: apiKey,
+            apiKey: key.value,
             apiKeyPlacement: settings.openAIAPIKeyPlacement,
             apiKeyHeaderName: settings.openAIAPIKeyHeaderName,
         )
