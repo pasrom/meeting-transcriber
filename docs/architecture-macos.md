@@ -1173,7 +1173,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 
 **Conditional rendering rules:**
 - `EchoRemoval` is the one echo choice (Off, Transcript, Microphone Audio) over the stored `echoCancellationEnabled` and `echoDedupEnabled`; see `docs/architecture/echo.md`
-- `noMic` disables the microphone rows (Audio) and hides the Speaker Identity section (Speakers)
+- `noMic` disables the microphone rows (Audio). Speaker Identity (Speakers) stays: the microphone track of an imported pair takes your name too
 - `diarize` hides the diarizer-mode picker and the Minimum speakers and Maximum speakers menus; a mode other than Offline hides the two menus too (the stored range is kept)
 - `vadEnabled` hides the VAD threshold slider
 - `transcriptionEngine` switches between the WhisperKit / Parakeet / Cohere option panels
