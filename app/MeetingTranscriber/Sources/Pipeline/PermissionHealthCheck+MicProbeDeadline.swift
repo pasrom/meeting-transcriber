@@ -4,8 +4,8 @@
 // recording opens its microphone, and any CoreAudio call in there can wait for
 // good on a stuck audio server. It runs at launch, on app activation unless the
 // last answered probe said `.healthy` and an input device exists, on the first
-// `/v1/record` and before a manual recording while the startup check has not
-// reported. A device that is present but delivers nothing is therefore only
+// `/v1/record` and before a manual recording if the startup check has neither
+// reported nor is still out. A device that is present but delivers nothing is therefore only
 // noticed at the next launch or recording. Unbounded, a wedge in the probe
 // parked the awaiting check for good. The recording's own first start is
 // bounded for the same wedge (`MicCaptureHandler+FirstStart`); this bounds the

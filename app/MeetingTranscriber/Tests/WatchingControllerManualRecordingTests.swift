@@ -107,6 +107,33 @@ final class WatchingControllerManualRecordingTests: XCTestCase {
         XCTAssertTrue(controller.isManualRecording)
     }
 
+    /// A check of its own would open the microphone a second time and hold the
+    /// recording up for another full check, which costs its first words.
+    func testAStartWhileTheLaunchCheckIsOutTakesThatChecksResult() async throws {
+        let gate = MainActorGate()
+        var probes = 0
+        let permissions = PermissionsController(notifier: RecordingNotifier()) { _ in
+            probes += 1
+            await gate.wait()
+            return HealthCheckResult(screenRecording: .healthy, microphone: .broken)
+        }
+        let controller = makeWatchingController(
+            logDir: tmpDir,
+            ensureMicAccess: { gate.open(); return true },
+            permissionHealth: nil,
+            permissions: permissions,
+        )
+        let launchCheck = Task { await permissions.check() }
+        await waitFor(gate.hasWaiter, timeout: regressionCeiling)
+
+        let start = try XCTUnwrap(controller.beginManualRecording(.microphone))
+        let outcome = await start.value
+        await launchCheck.value
+
+        XCTAssertEqual(outcome, .permissionRefused, "the check's verdict decides")
+        XCTAssertEqual(probes, 1)
+    }
+
     // MARK: - What the user is told
 
     /// A start reports itself. These two live here rather than at the

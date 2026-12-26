@@ -559,10 +559,9 @@ final class WatchingController {
         // for manual recordings too.
         attachStateChangeHandler(to: loop, notifyOnRecording: false)
 
-        // Use cached health check result instead of live probe
-        if let health = permissions.health {
-            loop.permissionChecker = { health }
-        }
+        // The stored result, or the launch check that is still out, instead of
+        // a second one that would hold the recording up for as long again.
+        loop.permissionChecker = { [permissions] in await permissions.healthForStart() }
 
         do {
             switch request {
