@@ -12,7 +12,7 @@
 # it changes settings and does not put them back.
 #
 # The changes, each from its default (AppSettings init) to another value:
-#   Meetings       Microsoft Teams switch        /state detection.watchTeams
+#   Meetings       Microsoft Teams picker        /state detection.watchTeams
 #   Audio          Microphone picker             recording.micDeviceUID (BlackHole 2ch)
 #                  Red menu bar icon switch      recording.perChannelIndicatorEnabled
 #   Transcription  Spoken language (WhisperKit)  transcription.whisperLanguage
@@ -67,7 +67,7 @@ S=.settings
 # kind: switch (AXCheckBox, value 0/1), popup (AXPopUpButton, menu item title),
 # text (AXTextField, typed). The languages are Italian, which neither a new account
 # of the English golden image starts with nor one that has the German default.
-CHANGES="meetings;watchTeamsToggle;switch;$S.detection.watchTeams;false;0
+CHANGES="meetings;watchTeamsToggle;popup;$S.detection.watchTeams;false;Off
 audio;microphonePicker;popup;$S.recording.micDeviceUID | startswith(\"BlackHole\");true;BlackHole 2ch
 audio;silentChannelIndicatorToggle;switch;$S.recording.perChannelIndicatorEnabled;false;0
 transcription;whisperKitLanguagePicker;popup;$S.transcription.whisperLanguage;it;Italiano
@@ -92,18 +92,6 @@ open_tab() {
 }
 # changed_from BEFORE WANT PATH: /state at PATH reads WANT and WANT is not BEFORE.
 changed_from() { [ "$2" != "$1" ] && [ "$(jstate "$3")" = "$2" ]; }
-# Opens a picker's menu and waits for ITEM in it. A press that lands while the
-# tab is still being laid out can open nothing (seen once on the pane of the notes settings),
-# so the press is repeated, up to three times, until the item is there.
-open_menu_for() {
-    local item="$1" try
-    for try in 1 2 3; do
-        gd press "${LOC[@]}" >/dev/null
-        gd wait-element --title "$item" --role AXMenuItem --window settings --timeout 3 >/dev/null && return 0
-        echo "  no menu item '$item' after press $try"
-    done
-    return 1
-}
 
 preflight
 step "open Settings"

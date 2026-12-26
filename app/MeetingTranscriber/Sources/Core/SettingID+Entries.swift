@@ -25,13 +25,17 @@ package extension SettingID {
 
         case .watchDiscord: .init(A11yID.watchDiscordToggle, "Discord", .appsToWatch)
 
-        case .watchCustomApps: .init(A11yID.watchCustomAppAddButton, "Add App\u{2026}", .appsToWatch, parts: [A11yID.watchCustomAppRemove(0)])
+        case .watchCustomApps: .init(
+                A11yID.watchCustomAppAddButton,
+                "Add App\u{2026}",
+                .appsToWatch,
+                parts: [A11yID.watchCustomAppChoice(0), A11yID.watchCustomAppRemove(0)],
+            )
 
         case .askBeforeRecordingApps:
             .init(
-                A11yID.askBeforeRecordingApps, "Apps that ask first", .askBeforeRecording,
-                needs: [.watchedNativeApp],
-                parts: [A11yID.askBeforeRecordingToggle(0), A11yID.askBeforeRecordingNotificationSettingsButton],
+                A11yID.askBeforeRecordingApps, "Ask first or record automatically", .appsToWatch,
+                parts: [A11yID.askBeforeRecordingNotificationSettingsButton],
             )
 
         case .watchBrowserMeetings:

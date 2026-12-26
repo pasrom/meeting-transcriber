@@ -18,8 +18,6 @@ package enum SettingRequirement: Hashable {
     case leftoverWhisperKitModels
     case diarization
     case diarizer(DiarizerMode)
-    /// Some app under Apps to Watch is on; browser meetings always ask.
-    case watchedNativeApp
     /// Some app was answered "Never for this app".
     case deniedApps
     case notionExport

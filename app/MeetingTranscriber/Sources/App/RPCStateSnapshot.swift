@@ -344,9 +344,11 @@ import Core
                 let watchSlack: Bool
                 let watchDiscord: Bool
                 let watchBrowserMeetings: Bool
-                /// Bundle IDs added under Apps to Watch with "Add App…", in
-                /// the order Settings lists them.
+                /// Bundle IDs added under Apps to Watch with "Add App…" and
+                /// watched, in the order they were turned on.
                 let watchCustomApps: [String]
+                /// Those added and set to Off.
+                let watchCustomAppsOff: [String]
                 /// Apps whose calls are asked about before they are recorded.
                 let askBeforeRecordingApps: [String]
                 let autoWatch: Bool
@@ -357,7 +359,7 @@ import Core
                     watchWeChat: false, watchTencentMeeting: false, watchFaceTime: false,
                     watchWhatsApp: false, watchSlack: false, watchDiscord: false,
                     watchBrowserMeetings: false,
-                    watchCustomApps: [], askBeforeRecordingApps: [], autoWatch: false, pollIntervalSeconds: 0,
+                    watchCustomApps: [], watchCustomAppsOff: [], askBeforeRecordingApps: [], autoWatch: false, pollIntervalSeconds: 0,
                 )
             }
 

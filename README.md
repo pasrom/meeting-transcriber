@@ -97,7 +97,7 @@ flowchart TD
 
 ## Features
 
-- **Automatic meeting detection** — Recognizes Teams, Zoom, and Webex meetings via the power assertions they hold during a call (no window titles, so no Screen Recording needed), opt-in browser meeting detection (Google Meet, Whereby, web Zoom/Teams in any Chromium browser or in Firefox, or in Safari with the Homebrew build; in Firefox, a page that releases the microphone while muted ends the recording) gated behind a recording-consent prompt, and opt-in mic-input detection for call apps without a reliable meeting signal (WeChat, Tencent Meeting, FaceTime and Phone, WhatsApp, Slack Huddles, Discord; Discord's app audio is not yet verified in a live recording) — per app, off by default. Native apps start recording without a prompt, unlike the browser path; each one can be set to ask first instead (Settings → Meetings → Ask Before Recording)
+- **Automatic meeting detection** — Recognizes Teams, Zoom, and Webex meetings via the power assertions they hold during a call (no window titles, so no Screen Recording needed), opt-in browser meeting detection (Google Meet, Whereby, web Zoom/Teams in any Chromium browser or in Firefox, or in Safari with the Homebrew build; in Firefox, a page that releases the microphone while muted ends the recording) gated behind a recording-consent prompt, and opt-in mic-input detection for call apps without a reliable meeting signal (WeChat, Tencent Meeting, FaceTime and Phone, WhatsApp, Slack Huddles, Discord; Discord's app audio is not yet verified in a live recording) — per app, off by default. Native apps start recording without a prompt, unlike the browser path; each one can be set to ask first instead (Settings → Meetings → Apps to Watch)
 - **Dual audio recording** — App audio ([CATapDescription](https://developer.apple.com/documentation/coreaudio/catap)) + microphone simultaneously
 - **On-device transcription** — Two engines, selectable in Settings:
   - [WhisperKit](https://github.com/argmaxinc/WhisperKit) — 99+ languages, ~1 GB model; besides the stock models, a custom WhisperKit model can be loaded from another Hugging Face repository or a local folder (see [Custom WhisperKit models](#custom-whisperkit-models))
@@ -333,7 +333,7 @@ With the built-in template, decisions and tasks end with the time of the transcr
 | Problem | Solution |
 |---------|----------|
 | `claude not found` | Install Claude Code CLI, run `claude --version` — or switch to OpenAI-compatible provider in Settings |
-| No meeting detected | Check the app is enabled under Settings → Meetings → Apps to Watch (Settings → General up to version 0.11). Screen Recording is not required for detection; it only sharpens the meeting title |
+| No meeting detected | Check the app is not set to Off under Settings → Meetings → Apps to Watch (Settings → General up to version 0.11). Screen Recording is not required for detection; it only sharpens the meeting title |
 | No app audio | Requires macOS 14.2+ for CATapDescription audio capture |
 | Empty transcription | Check that the file contains an audio track — the app converts to 16 kHz mono automatically |
 | Models not loading | Models download on first run (WhisperKit ~1 GB, Parakeet ~480 MB, Parakeet Ultra ~630 MB); check internet connectivity |

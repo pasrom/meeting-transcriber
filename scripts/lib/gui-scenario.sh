@@ -98,6 +98,25 @@ await_pred() {
 
 rpc_healthy() { [ "$(rpc GET /healthz)" = "ok" ]; }
 
+# Opens the menu of the picker LOC locates (an array of locator arguments the
+# scenario sets) and waits for ITEM in it. A press that lands while the tab is
+# still being laid out can open nothing (seen once on the pane of the notes
+# settings), so the press is repeated, up to three times, until the item is there.
+open_menu_for() {
+    local item="$1" try
+    for try in 1 2 3; do
+        gd press "${LOC[@]}" >/dev/null
+        gd wait-element --title "$item" --role AXMenuItem --window settings --timeout 3 >/dev/null && return 0
+        echo "  no menu item '$item' after press $try"
+    done
+    return 1
+}
+# choose_in_menu ITEM: picks ITEM in that menu and waits until the picker shows it.
+choose_in_menu() {
+    open_menu_for "$1" && gd press --title "$1" --role AXMenuItem --window settings >/dev/null \
+        && gd wait-value "${LOC[@]}" --value "$1" --timeout 5 >/dev/null
+}
+
 # A mark is now twice: whole epoch seconds, so a read asks the route for no
 # more than the seconds since the mark (it walks the store for all of them),
 # and the time as GET /log dates its entries (UTC, milliseconds), so a step

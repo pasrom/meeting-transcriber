@@ -99,22 +99,21 @@ final class SettingsViewTests: XCTestCase {
         XCTAssertNoThrow(try body.find(text: "Webex"))
     }
 
-    func testAppsToWatchTogglesBindToSettings() throws {
-        // Each toggle flips its OWN setting (the UI end of the watchApps wiring).
+    /// Each row sets its OWN switch, and that switch is what detection reads.
+    func testEachBuiltInAppsRowSetsItsOwnSwitch() throws {
         let settings = makeSettings()
         let view = makeMeetings(settings: settings)
-        let cases: [(label: String, get: () -> Bool)] = [
-            ("Microsoft Teams", { settings.watchTeams }),
-            ("Zoom", { settings.watchZoom }),
-            ("Webex", { settings.watchWebex }),
-        ]
-        for (label, get) in cases {
-            XCTAssertTrue(get(), "precondition: \(label) defaults on")
-            let toggle = try view.inspect().find(ViewType.Toggle.self) { toggle in
-                try toggle.labelView().text().string() == label
+        for builtIn in BuiltInCallApp.all {
+            for other in BuiltInCallApp.all { settings[keyPath: other.isWatched] = false }
+            let picker = try view.inspect().find(ViewType.Picker.self) { picker in
+                try picker.labelView().text().string() == builtIn.setting.name
             }
-            try toggle.tap()
-            XCTAssertFalse(get(), "tapping the \(label) toggle must turn its own setting off")
+            XCTAssertEqual(try picker.accessibilityIdentifier(), builtIn.setting.id)
+            XCTAssertEqual(try picker.selectedValue(WatchChoice.self), WatchChoice.off)
+
+            try picker.select(value: WatchChoice.automatic)
+            XCTAssertTrue(settings[keyPath: builtIn.isWatched])
+            XCTAssertEqual(settings.watchApps, [builtIn.app.appName])
         }
     }
 

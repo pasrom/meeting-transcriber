@@ -54,12 +54,6 @@ package enum A11yID {
     package static let askBeforeRecordingWarning = "askBeforeRecordingWarning"
     package static let askBeforeRecordingNotificationSettingsButton = "askBeforeRecordingNotificationSettingsButton"
 
-    /// Per watched app, addressed by ROW INDEX like `consentDeniedAppRemove`:
-    /// an added app's name is the user's input, and identifiers are published.
-    package static func askBeforeRecordingToggle(_ index: Int) -> String {
-        "askBeforeRecordingToggle.\(index)"
-    }
-
     /// Per-row Remove button in the never-record list, addressed by ROW INDEX,
     /// never by app name. `GET /ui/tree` publishes identifiers unredacted
     /// precisely because they are app-set and never user input; interpolating
@@ -68,6 +62,14 @@ package enum A11yID {
     /// endpoint deliberately does not sanitise.
     package static func consentDeniedAppRemove(_ index: Int) -> String {
         "consentDeniedAppRemove.\(index)"
+    }
+
+    /// The choice of an added app, and its Remove button: by ROW INDEX for the
+    /// reason above. The built-in apps' choices keep the names they had as
+    /// switches (`watchTeamsToggle`), since scripts outside this repository may
+    /// use them.
+    package static func watchCustomAppChoice(_ index: Int) -> String {
+        "watchCustomAppChoice.\(index)"
     }
 
     package static func watchCustomAppRemove(_ index: Int) -> String {

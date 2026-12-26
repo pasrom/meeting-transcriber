@@ -228,8 +228,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, App
         // Never is what makes process-open detection tolerable: any app holding
         // a WebRTC assertion can reach this prompt, so the user needs a way to
         // retire one permanently rather than declining it every ten minutes.
-        // A native app is retired with its switch under Apps to Watch. Never
-        // would leave that switch on for an app that is no longer detected.
+        // A native app is retired by turning it off under Apps to Watch. Never
+        // would leave its choice standing for an app that is no longer detected.
         let never = UNNotificationAction(identifier: neverActionID, title: "Never for this app", options: [])
         return UNNotificationCategory(
             identifier: offersNever ? consentCategoryID : callConsentCategoryID,

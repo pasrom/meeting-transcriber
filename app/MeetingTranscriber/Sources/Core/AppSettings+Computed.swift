@@ -69,9 +69,4 @@ package extension AppSettings {
         if watchDiscord { apps.append(AppMeetingPattern.discord.appName) }
         return apps
     }
-
-    /// Whether any app under Apps to Watch is on, built in or added.
-    var watchesNativeApps: Bool {
-        !watchCustomApps.isEmpty || watchApps.contains { $0 != AppMeetingPattern.browserMeetings.appName }
-    }
 }
