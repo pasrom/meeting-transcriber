@@ -32,7 +32,10 @@ final class SettingsSearchTests: XCTestCase {
 
     func testCommonPhrasesLeadToTheirSetting() {
         for query in ["recording folder", "automatic recording", "auto record"] {
-            XCTAssertEqual(hits(query).first?.setting, query == "recording folder" ? .outputFolder : .autoWatch, query)
+            XCTAssertEqual(hits(query).first?.setting, query == "recording folder" ? .outputFolder : .askBeforeRecordingApps, query)
+        }
+        for query in ["automatic recording", "auto record"] {
+            XCTAssertTrue(hits(query).contains { $0.setting == .autoWatch }, query)
         }
     }
 

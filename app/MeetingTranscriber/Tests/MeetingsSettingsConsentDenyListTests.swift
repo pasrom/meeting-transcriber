@@ -103,10 +103,10 @@ final class MeetingsSettingsConsentDenyListTests: XCTestCase {
 
     func testTheListHasASectionOfItsOwn() throws {
         let shown = try SettingsCatalogPane(.meetings, view(browserMeetings: true, denied: ["Fjordfox"]))
-        XCTAssertEqual(shown.sections, [.appsToWatch, .askBeforeRecording, .browserMeetings, .neverRecordedApps, .detection])
+        XCTAssertEqual(shown.sections, [.appsToWatch, .browserMeetings, .neverRecordedApps, .detection])
         XCTAssertEqual(shown.texts[.neverRecordedApps]?.contains("Fjordfox"), true)
         let empty = try SettingsCatalogPane(.meetings, view(browserMeetings: true, denied: []))
-        XCTAssertEqual(empty.sections, [.appsToWatch, .askBeforeRecording, .browserMeetings, .detection])
+        XCTAssertEqual(empty.sections, [.appsToWatch, .browserMeetings, .detection])
     }
 
     func testBrowserMeetingsSayThatTheAppAsksFirst() throws {

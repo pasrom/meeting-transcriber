@@ -30,20 +30,7 @@ struct MeetingsSettingsView: View {
 
     var body: some View {
         Form {
-            Section(.appsToWatch) {
-                SettingToggle(.watchTeams, isOn: $settings.watchTeams)
-                SettingToggle(.watchZoom, isOn: $settings.watchZoom)
-                SettingToggle(.watchWebex, isOn: $settings.watchWebex)
-                SettingToggle(.watchWeChat, isOn: $settings.watchWeChat)
-                SettingToggle(.watchTencentMeeting, isOn: $settings.watchTencentMeeting)
-                SettingToggle(.watchFaceTime, isOn: $settings.watchFaceTime)
-                SettingToggle(.watchWhatsApp, isOn: $settings.watchWhatsApp)
-                SettingToggle(.watchSlack, isOn: $settings.watchSlack)
-                SettingToggle(.watchDiscord, isOn: $settings.watchDiscord)
-                customApps
-            }
-
-            AskBeforeRecordingSection(settings: settings, notificationVisibility: notificationVisibility)
+            AppsToWatchSection(settings: settings, notificationVisibility: notificationVisibility) { addAppRow }
 
             Section(.browserMeetings) {
                 SettingToggle(.watchBrowserMeetings, isOn: $settings.watchBrowserMeetings)
@@ -85,23 +72,10 @@ struct MeetingsSettingsView: View {
         .settingRow(setting)
     }
 
-    @ViewBuilder private var customApps: some View {
-        ForEach(Array(settings.watchCustomApps.enumerated()), id: \.element) { index, bundleID in
-            HStack {
-                Image(nsImage: Self.appIcon(bundleID: bundleID))
-                    .resizable()
-                    .frame(width: 16, height: 16)
-                Text(MicInputDetector.appDisplayName(bundleID: bundleID))
-                Spacer()
-                Button("Remove") {
-                    settings.unwatchAddedApp(bundleID)
-                }
-                .accessibilityIdentifier(A11yID.watchCustomAppRemove(index))
-            }
-        }
+    private var addAppRow: some View {
         VStack(alignment: .leading, spacing: 4) {
             SettingButton(.watchCustomApps, action: addCustomApps)
-            Text("Recording starts when an added app keeps the microphone busy for a few seconds.")
+            Text("A call in an added app is noticed when the app keeps the microphone busy for a few seconds.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ForEach(addAppRefusals, id: \.self) { refusal in
@@ -167,7 +141,7 @@ struct MeetingsSettingsView: View {
         let builtInName = MicInputDetector.defaultPatterns.first { $0.matches(bundleID: bundleID) }?.appName
             ?? PowerAssertionDetector.defaultPatterns.first { executable.map($0.processNames.contains) ?? false }?.appName
         if let builtInName {
-            return "\(builtInName) has its own toggle above."
+            return "\(builtInName) has its own row above."
         }
         guard isBrowser(info: info) else { return nil }
         return "\(name) is a browser and can't be watched as an app. Turn on \"\(SettingID.watchBrowserMeetings.name)\" below instead."
@@ -183,13 +157,6 @@ struct MeetingsSettingsView: View {
         let opensHTML = contentTypes.contains { ["public.html", "public.xhtml"].contains($0) }
             || extensions.contains { ["html", "htm", "xhtml", "shtml"].contains($0.lowercased()) }
         return opensWeb && opensHTML
-    }
-
-    private static func appIcon(bundleID: String) -> NSImage {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
-            return NSWorkspace.shared.icon(for: .application)
-        }
-        return NSWorkspace.shared.icon(forFile: url.path)
     }
 
     /// Warns when browser watching is on but the consent prompt cannot reach the

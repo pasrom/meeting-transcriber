@@ -5,7 +5,7 @@ import UserNotifications
 import ViewInspector
 import XCTest
 
-/// The setting, the detectors' hold-back and the Meetings pane's rows behind "Ask
+/// The setting, the detectors' hold-back and the rows of Apps to Watch behind "Ask
 /// before recording". `AskBeforeRecordingTests` covers the watch loop that uses
 /// them.
 @MainActor
@@ -78,51 +78,87 @@ final class AskBeforeRecordingSettingsTests: XCTestCase {
         )
     }
 
-    private func section(of view: MeetingsSettingsView) throws -> AskBeforeRecordingSection {
-        try view.inspect().find(AskBeforeRecordingSection.self).actualView()
+    private func picker(_ setting: SettingID, _ settings: AppSettings) throws -> InspectableView<ViewType.Picker> {
+        try MeetingsSettingsView(settings: settings, notificationVisibility: nil).inspect()
+            .find(viewWithAccessibilityIdentifier: setting.id)
+            .find(ViewType.Picker.self)
     }
 
-    private func toggle(_ app: String, in view: MeetingsSettingsView) throws -> InspectableView<ViewType.Toggle> {
-        let row = try XCTUnwrap(section(of: view).settings.askFirstRows.firstIndex { $0.first?.appName == app }, "\(app) has no row")
-        return try view.inspect()
-            .find(viewWithAccessibilityIdentifier: A11yID.askBeforeRecordingToggle(row))
-            .find(ViewType.Toggle.self)
-    }
-
-    func testEachWatchedNativeAppHasASwitchThatSetsIt() throws {
+    /// What is stored from before there was a choice reads as what it did.
+    func testAChoiceShowsWhatIsStored() throws {
         let settings = try makeIsolatedSettings()
-        settings.watchWhatsApp = true
-        settings.watchBrowserMeetings = true
-        let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
+        XCTAssertEqual(try picker(.watchTeams, settings).selectedValue(WatchChoice.self), WatchChoice.automatic, "watched by default")
+        XCTAssertEqual(try picker(.watchWhatsApp, settings).selectedValue(WatchChoice.self), WatchChoice.off)
 
-        try toggle("WhatsApp", in: view).tap()
+        settings.askBeforeRecordingApps = ["Microsoft Teams", "WhatsApp"]
+        XCTAssertEqual(try picker(.watchTeams, settings).selectedValue(WatchChoice.self), WatchChoice.askFirst)
+        XCTAssertEqual(try picker(.watchWhatsApp, settings).selectedValue(WatchChoice.self), WatchChoice.off, "an entry alone watches nothing")
+        XCTAssertEqual(try picker(.watchZoom, settings).selectedValue(WatchChoice.self), WatchChoice.automatic)
+    }
+
+    func testAChoiceIsStoredAsTheSwitchAndTheEntry() throws {
+        let settings = try makeIsolatedSettings()
+        func choose(_ choice: WatchChoice) throws {
+            try picker(.watchWhatsApp, settings).select(value: choice)
+            XCTAssertEqual(try picker(.watchWhatsApp, settings).selectedValue(WatchChoice.self), choice)
+        }
+
+        try choose(.askFirst)
+        XCTAssertTrue(settings.watchWhatsApp)
         XCTAssertEqual(settings.askBeforeRecordingApps, ["WhatsApp"])
-        try toggle("WhatsApp", in: view).tap()
+
+        try choose(.automatic)
+        XCTAssertTrue(settings.watchWhatsApp)
         XCTAssertEqual(settings.askBeforeRecordingApps, [])
 
-        let apps = try section(of: view).settings.askFirstRows.compactMap(\.first?.appName)
-        XCTAssertTrue(apps.contains("Microsoft Teams"))
-        XCTAssertFalse(apps.contains("FaceTime"), "not watched")
-        XCTAssertFalse(apps.contains("Browser Meetings"), "browser meetings always ask")
+        try choose(.off)
+        XCTAssertFalse(settings.watchWhatsApp)
+        XCTAssertEqual(settings.askBeforeRecordingApps, [])
+        XCTAssertTrue(settings.watchTeams, "the other rows keep theirs")
     }
 
-    /// With every switch off, the pane has to say what that means.
-    func testThePaneSaysThatWatchedAppsRecordWithoutAsking() throws {
-        let view = try MeetingsSettingsView(settings: makeIsolatedSettings(), notificationVisibility: nil)
-        let texts = try XCTUnwrap(SettingsCatalogPane(.meetings, view).texts[.askBeforeRecording])
-        XCTAssertTrue(texts.contains("Watched apps are recorded without asking, except those switched on here."))
+    /// An older version, or a script, turns the app on without naming a choice.
+    func testAnAppTurnedOffStillAsksWhenSomethingElseTurnsItOn() throws {
+        let settings = try makeIsolatedSettings()
+        try picker(.watchWhatsApp, settings).select(value: WatchChoice.askFirst)
+        try picker(.watchWhatsApp, settings).select(value: WatchChoice.off)
+        settings.watchWhatsApp = true
+        XCTAssertEqual(try picker(.watchWhatsApp, settings).selectedValue(WatchChoice.self), WatchChoice.askFirst)
     }
 
-    func testTheSectionIsGoneWhenNoNativeAppIsWatched() throws {
+    /// Read by a watch loop at any moment, the app must not be on and without
+    /// its question yet.
+    func testAnAppIsSetToAskBeforeItIsWatched() throws {
+        // Safe: the observer runs inside the assignment, on this thread.
+        nonisolated(unsafe) let settings = try makeIsolatedSettings()
+        nonisolated(unsafe) var entriesWhenWatched: [String] = []
+        withObservationTracking { _ = settings.watchWhatsApp } onChange: {
+            entriesWhenWatched = settings.askBeforeRecordingApps
+        }
+        try picker(.watchWhatsApp, settings).select(value: WatchChoice.askFirst)
+        XCTAssertEqual(entriesWhenWatched, ["WhatsApp"])
+    }
+
+    func testBrowserMeetingsOfferNoChoiceSinceTheyAlwaysAsk() throws {
         let settings = try makeIsolatedSettings()
         settings.watchBrowserMeetings = true
-        let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
-        XCTAssertTrue(try SettingsCatalogPane(.meetings, view).sections.contains(.askBeforeRecording))
+        XCTAssertFalse(settings.watchedAppRows.flatMap(\.apps).contains(where: \.requiresRecordingConsent))
+        let row = try MeetingsSettingsView(settings: settings, notificationVisibility: nil).inspect()
+            .find(viewWithAccessibilityIdentifier: A11yID.watchBrowserToggle)
+        XCTAssertNoThrow(try row.find(ViewType.Toggle.self))
+    }
 
-        settings.watchTeams = false
-        settings.watchZoom = false
-        settings.watchWebex = false
-        XCTAssertFalse(try SettingsCatalogPane(.meetings, view).sections.contains(.askBeforeRecording))
+    func testThePaneSaysWhatHappensWithoutAnAnswer() throws {
+        let view = try MeetingsSettingsView(settings: makeIsolatedSettings(), notificationVisibility: nil)
+        let texts = try XCTUnwrap(SettingsCatalogPane(.meetings, view).texts[.appsToWatch])
+        XCTAssertTrue(texts.contains("\"Ask first\" sends a notification when a call starts. Without an answer, nothing is recorded."))
+    }
+
+    func testTheSearchLeadsToTheChoice() {
+        for query in ["ask before recording", "Ask first", "record automatically", "automatic recording", "confirm", "private call"] {
+            let hits = SettingsSearch.groups(for: query) { _ in true }.flatMap(\.hits)
+            XCTAssertTrue(hits.contains { $0.setting == .askBeforeRecordingApps }, query)
+        }
     }
 
     private func askFirstWarningShown(askingFirst: [String], authorization: UNAuthorizationStatus) throws -> Bool {

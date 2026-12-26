@@ -86,15 +86,15 @@ final class WatchSlackTests: XCTestCase {
         XCTAssertFalse(patterns[0].usesBuiltInMeetingPattern)
     }
 
-    func testAddingSlackAsACustomAppPointsAtTheToggle() {
+    func testAddingSlackAsACustomAppPointsAtItsRow() {
         XCTAssertEqual(
             MeetingsSettingsView.watchRefusal(name: "Slack", bundleID: slackBundleID, info: [:]),
-            "Slack has its own toggle above.",
+            "Slack has its own row above.",
         )
         XCTAssertEqual(
             MeetingsSettingsView.watchRefusal(name: "Slack Helper", bundleID: "\(slackBundleID).helper", info: [:]),
-            "Slack has its own toggle above.",
-            "a helper the toggle's pattern matches is refused by the same rule the detector dedups with",
+            "Slack has its own row above.",
+            "a helper the built-in's pattern matches is refused by the same rule the detector dedups with",
         )
     }
 
@@ -114,14 +114,14 @@ final class WatchSlackTests: XCTestCase {
         XCTAssertTrue(AppSettings(defaults: defaults).watchSlack)
     }
 
-    func testSlackToggleWritesBackToSettings() throws {
+    func testSlacksRowWritesBackToSettings() throws {
         let settings = try makeSettings()
         let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
 
         try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.watchSlackToggle)
-            .find(ViewType.Toggle.self)
-            .tap()
+            .find(ViewType.Picker.self)
+            .select(value: WatchChoice.automatic)
 
         XCTAssertTrue(settings.watchSlack)
     }

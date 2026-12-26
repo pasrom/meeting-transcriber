@@ -44,6 +44,7 @@ import Core
                 watchDiscord: watchDiscord,
                 watchBrowserMeetings: watchBrowserMeetings,
                 watchCustomApps: watchCustomApps,
+                watchCustomAppsOff: watchCustomAppsOff,
                 askBeforeRecordingApps: askBeforeRecordingApps,
                 autoWatch: autoWatch,
                 pollIntervalSeconds: pollInterval,

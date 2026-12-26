@@ -29,9 +29,10 @@ final class MeetingsSettingsCustomAppsTests: XCTestCase {
     func testRemoveWritesBackAndLeavesTheOtherEntries() throws {
         let settings = try makeSettings(customApps: ["com.apple.finder", "com.example.callapp"])
         let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
+        let finder = try XCTUnwrap(settings.addedCallApps.firstIndex { $0.name == "Finder" })
 
         try view.inspect()
-            .find(viewWithAccessibilityIdentifier: A11yID.watchCustomAppRemove(0))
+            .find(viewWithAccessibilityIdentifier: A11yID.watchCustomAppRemove(finder))
             .button()
             .tap()
 
@@ -88,14 +89,14 @@ final class MeetingsSettingsCustomAppsTests: XCTestCase {
         ))
     }
 
-    func testWatchRefusalPointsAppsWithABuiltInToggleAtThatToggle() {
+    func testWatchRefusalPointsBuiltInAppsAtTheirRow() {
         XCTAssertEqual(
             MeetingsSettingsView.watchRefusal(name: "WhatsApp", bundleID: "net.whatsapp.WhatsApp", info: [:]),
-            "WhatsApp has its own toggle above.",
+            "WhatsApp has its own row above.",
         )
         XCTAssertEqual(
             MeetingsSettingsView.watchRefusal(name: "zoom.us", bundleID: "us.zoom.xos", info: ["CFBundleExecutable": "zoom.us"]),
-            "Zoom has its own toggle above.",
+            "Zoom has its own row above.",
         )
         XCTAssertNil(MeetingsSettingsView.watchRefusal(
             name: "Call App",

@@ -304,6 +304,13 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(watchCustomApps, forKey: "watchCustomApps") }
     }
 
+    /// Added apps set to Off: still listed in Settings, not watched. Kept apart
+    /// from `watchCustomApps`, so that whatever reads that list, an older version
+    /// included, never records one of them.
+    package var watchCustomAppsOff: [String] {
+        didSet { defaults.set(watchCustomAppsOff, forKey: "watchCustomAppsOff") }
+    }
+
     /// Auto-start watching on app launch.
     package var autoWatch: Bool {
         didSet { defaults.set(autoWatch, forKey: "autoWatch") }
@@ -1193,6 +1200,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         watchSlack = defaults.bool(forKey: "watchSlack", default: false)
         watchDiscord = defaults.bool(forKey: "watchDiscord", default: false)
         watchCustomApps = defaults.stringArray(forKey: "watchCustomApps") ?? []
+        watchCustomAppsOff = defaults.stringArray(forKey: "watchCustomAppsOff") ?? []
         autoWatch = defaults.bool(forKey: "autoWatch", default: false)
 
         pollInterval = defaults.object(forKey: "pollInterval") as? Double ?? Defaults.pollInterval

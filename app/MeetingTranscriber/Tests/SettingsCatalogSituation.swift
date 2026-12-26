@@ -39,7 +39,6 @@ struct SettingsCatalogSituation {
         case .leftoverWhisperKitModels: leftoverModels != nil
         case .diarization: settings.diarize
         case let .diarizer(mode): settings.diarizerMode == mode
-        case .watchedNativeApp: nativeAppSwitches.contains(true) || !settings.watchCustomApps.isEmpty
         case .deniedApps: !settings.consentDeniedApps.isEmpty
         case .notionExport: settings.notionExportEnabled
         case .notionConnection: notion.isNotionConnected
@@ -50,13 +49,6 @@ struct SettingsCatalogSituation {
             case .updateChecks: settings.checkForUpdates
         #endif
         }
-    }
-
-    private var nativeAppSwitches: [Bool] {
-        [
-            settings.watchTeams, settings.watchZoom, settings.watchWebex, settings.watchWeChat, settings.watchTencentMeeting,
-            settings.watchFaceTime, settings.watchWhatsApp, settings.watchSlack, settings.watchDiscord,
-        ]
     }
 
     /// Everything there is to see: every pane with its groups open, and the
@@ -155,10 +147,6 @@ struct SettingsCatalogSituation {
         }
 
         let off = try Self("everything off", testCase) { settings in
-            settings.watchTeams = false
-            settings.watchZoom = false
-            settings.watchWebex = false
-            settings.watchBrowserMeetings = true
             settings.noMic = true
             settings.vadEnabled = false
             settings.transcriptionEngine = .parakeet

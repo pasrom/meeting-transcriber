@@ -7,7 +7,7 @@ import XCTest
 
 @MainActor
 final class WatchDiscordTests: XCTestCase {
-    func testDiscordToggleOptsIntoMicDetectionAndTapsTheMainApp() throws {
+    func testDiscordsRowOptsIntoMicDetectionAndTapsTheMainApp() throws {
         let settings = try makeIsolatedSettings()
         let view = MeetingsSettingsView(settings: settings, notificationVisibility: nil)
         XCTAssertFalse(settings.watchDiscord)
@@ -15,8 +15,8 @@ final class WatchDiscordTests: XCTestCase {
 
         try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.watchDiscordToggle)
-            .find(ViewType.Toggle.self)
-            .tap()
+            .find(ViewType.Picker.self)
+            .select(value: WatchChoice.automatic)
 
         XCTAssertTrue(settings.watchDiscord)
         let detector = MicInputDetector(patterns: MicInputDetector.patterns(watching: settings.watchApps), confirmationCount: 1)

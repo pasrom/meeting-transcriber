@@ -167,7 +167,7 @@ final class AskBeforeRecordingTests: XCTestCase {
         defer { loop.stop() }
 
         await waitUntil(rig.prompt.count == 1)
-        XCTAssertEqual(rig.prompt.offeredNever, [false], "the switch under Apps to Watch is the never")
+        XCTAssertEqual(rig.prompt.offeredNever, [false], "Off under Apps to Watch is the never")
         rig.prompt.answer(.never)
         await rig.waitForPolls(10)
         XCTAssertEqual(rig.prompt.count, 1)

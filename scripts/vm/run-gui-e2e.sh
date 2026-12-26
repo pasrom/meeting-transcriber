@@ -39,8 +39,9 @@
 #            import-formats: scripts/e2e-import-formats-scenario.sh, audio
 #            and video fixtures made in the guest, each imported through the
 #            open panel and driven to its end, and a corrupt file to its error
-#            watch-switches: scripts/e2e-watch-switches-scenario.sh, every
-#            Apps to Watch switch and an added app, followed on /state
+#            watch-switches: scripts/e2e-watch-switches-scenario.sh, the
+#            choice of every app under Apps to Watch, an added one included,
+#            and the browser switch, followed on /state
 #            menu-icon: scripts/e2e-menu-icon-scenario.sh, the menu bar icon
 #            captured with the app's menu closed and open during a recording
 #            naming-return: scripts/e2e-naming-return-scenario.sh, plain
