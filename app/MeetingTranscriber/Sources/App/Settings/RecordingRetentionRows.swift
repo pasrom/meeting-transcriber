@@ -28,9 +28,11 @@ struct RecordingRetentionRows: View {
         HStack {
             Text(.recordingRetentionDays)
             Spacer()
-            DraftTextField("", value: String(settings.recordingRetentionDays), draft: $draft.text) { _ in
-                draft.commit(to: settings)
-            }
+            DraftTextField(
+                "", value: String(settings.recordingRetentionDays), draft: $draft.text,
+                leave: { _ in draft.leave(to: settings) },
+                commit: { _ in draft.submit(to: settings) },
+            )
             .frame(width: 60)
             .multilineTextAlignment(.trailing)
             .accessibilityLabel(.recordingRetentionDays)
@@ -43,9 +45,14 @@ struct RecordingRetentionRows: View {
                 .foregroundStyle(.secondary)
         }
         .settingRow(.recordingRetentionDays)
-        // Closing the window only hides it, which the field does not notice.
+        // Neither takes the focus from the field: closing only hides the window,
+        // and it stays the window's first responder while another window or app
+        // has the keyboard.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
-            if notification.isFromSettingsWindow { draft.commit(to: settings) }
+            if notification.isFromSettingsWindow { draft.leave(to: settings) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { notification in
+            if notification.isFromSettingsWindow { draft.leave(to: settings) }
         }
 
         if let refusal = draft.refusal {
@@ -79,13 +86,14 @@ final class RecordingRetentionPeriodDraft {
     private(set) var refusal: Refusal?
 
     enum Refusal {
-        case noPeriod, notSwitchedOn
+        case noPeriod, notSwitchedOn, shorterWithoutReturn
 
         func text(days: Int) -> String {
             let needed = "Enter a whole number of days from \(allowedDays.lowerBound) to \(allowedDays.upperBound)"
             return switch self {
             case .noPeriod: "Not changed. \(needed)."
             case .notSwitchedOn: "Not switched on. \(needed), or switch it on again to use \(days)."
+            case .shorterWithoutReturn: "Not changed. Press Return to use a shorter period."
             }
         }
     }
@@ -94,15 +102,31 @@ final class RecordingRetentionPeriodDraft {
         text = String(settings.recordingRetentionDays)
     }
 
+    /// On Return.
+    func submit(to settings: AppSettings) {
+        end(in: settings, deliberately: true)
+    }
+
+    /// When the field is left without it, also with its pane or window. While
+    /// deletion is on, a shorter period deletes, and that takes Return.
+    func leave(to settings: AppSettings) {
+        end(in: settings, deliberately: false)
+    }
+
     /// Anything but a period puts the one that holds back into the field. "-30"
     /// too: the setting would take it for 0, which deletes everything.
-    func commit(to settings: AppSettings) {
+    private func end(in settings: AppSettings, deliberately: Bool) {
+        let days = settings.recordingRetentionDays
         // A note about the last attempt stays until something new is typed.
-        guard text != String(settings.recordingRetentionDays) else { return }
-        if let typed {
-            take(typed, settings)
-        } else {
+        guard text != String(days) else { return }
+        guard let typed else {
             putBack(settings, .noPeriod)
+            return
+        }
+        if typed < days, settings.recordingRetentionEnabled, !deliberately {
+            putBack(settings, .shorterWithoutReturn)
+        } else {
+            take(typed, settings)
         }
     }
 

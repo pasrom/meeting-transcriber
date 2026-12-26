@@ -18,6 +18,9 @@ import SwiftUI
 /// Clear button): the owner's value wins over an edit in progress, because the
 /// alternative is a field that shows one path while the setting holds another.
 ///
+/// `leave` takes the place of `commit` when the field is left without Return,
+/// for a value that needs the deliberate key.
+///
 /// `secure` makes it a `SecureField`, for a secret such as an API key, where a
 /// keystroke written through would be a Keychain write.
 struct DraftTextField: View {
@@ -26,6 +29,7 @@ struct DraftTextField: View {
     let value: String
     @Binding var draft: String
     let secure: Bool
+    let leave: (String) -> Void
     let commit: (String) -> Void
     @FocusState private var isFocused: Bool
 
@@ -35,6 +39,7 @@ struct DraftTextField: View {
         draft: Binding<String>,
         prompt: Text? = nil,
         secure: Bool = false,
+        leave: ((String) -> Void)? = nil,
         commit: @escaping (String) -> Void,
     ) {
         self.title = title
@@ -42,6 +47,7 @@ struct DraftTextField: View {
         self.value = value
         _draft = draft
         self.secure = secure
+        self.leave = leave ?? commit
         self.commit = commit
     }
 
@@ -66,18 +72,18 @@ struct DraftTextField: View {
             .onAppear { draft = value }
             .onChange(of: value) { _, newValue in draft = newValue }
             .onChange(of: isFocused) { _, focused in
-                if !focused { commitIfEdited() }
+                if !focused { handOver(to: leave) }
             }
-            .onSubmit { commitIfEdited() }
+            .onSubmit { handOver(to: commit) }
             // Clicking a button or switching the Settings tab need not take focus
             // from the field, so without this an edit would leave with the field.
-            .onDisappear { commitIfEdited() }
+            .onDisappear { handOver(to: leave) }
     }
 
     /// An unchanged value is not handed over: every write re-runs the settings
     /// observers, and a field that was merely tabbed through has nothing to say.
-    private func commitIfEdited() {
+    private func handOver(to owner: (String) -> Void) {
         guard draft != value else { return }
-        commit(draft)
+        owner(draft)
     }
 }
