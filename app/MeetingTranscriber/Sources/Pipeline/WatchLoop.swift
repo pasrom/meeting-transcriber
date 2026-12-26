@@ -214,6 +214,8 @@ package class WatchLoop {
         guard watchTask == nil else { return }
 
         mutedCallToContinue = nil
+        // Nor does an answer carry over from an earlier session.
+        approvedConsentMeeting = nil
         consentCalls = [:]
         returnToWatching()
         logger.info("Watch mode started (poll: \(self.pollInterval)s, grace: \(self.endGracePeriod)s)")

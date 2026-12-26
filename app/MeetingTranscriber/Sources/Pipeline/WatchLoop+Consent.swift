@@ -45,16 +45,19 @@ extension WatchLoop {
         let app = meeting.pattern.appName
         // An asked call is asked about again only after nobody answered.
         guard consentCalls[app]?.isDueAgain(at: nowProvider()) ?? true else { return true }
-        guard case .ask = consentPolicy.decision(
-            app: app, now: nowProvider(), isDenied: denyListStore.isDenied(app),
-        ) else {
+        let isBrowser = meeting.pattern.requiresRecordingConsent
+        // The cooldowns are the browser's; a native answer lasts as long as its call.
+        let decision = isBrowser
+            ? consentPolicy.decision(app: app, now: nowProvider(), isDenied: denyListStore.isDenied(app))
+            : denyListStore.isDenied(app) ? .denied : .ask
+        guard case .ask = decision else {
             detector.reset(appName: app) // re-detect after the debounce
             return true
         }
 
+        // A call gone since the poll that found it: the next one would be taken for it.
+        if !isBrowser, !followCall(of: meeting) { return true }
         pendingConsentApp = app
-        let isBrowser = meeting.pattern.requiresRecordingConsent
-        if !isBrowser { followCall(of: meeting) }
         logger.info("Meeting in \(app, privacy: .public) detected, asking for consent")
         // `app` is already the concrete browser: a browser meeting is carried
         // under the process that held the assertion, so the debounce above and
@@ -97,9 +100,11 @@ extension WatchLoop {
 
     /// Answer a parked prompt as a decline, for `stop()`. Routed through the
     /// notifier so the real prompt's parked continuation completes; without it
-    /// the question would linger for the rest of its timeout.
+    /// the question would linger for the rest of its timeout. A question about
+    /// a native call is only taken back: a decline would start the browser's
+    /// quiet period, and the next session has to ask about the call again.
     func declineParkedConsent() {
-        guard pendingConsentApp != nil else { return }
+        guard !withdrawCallQuestion(), pendingConsentApp != nil else { return }
         _ = notifier.resolveBrowserConsent(granted: false)
         // Cleared regardless of whether anything was waiting: a notifier with
         // no coordinator behind it never resolves, and a prompt stuck
@@ -116,7 +121,7 @@ extension WatchLoop {
         guard answer.isGranted else {
             // The cooldowns below are the browser's. A native call's answer
             // lasts as long as the call.
-            if consentCalls[app] != nil {
+            if !meeting.pattern.requiresRecordingConsent {
                 keepUnrecorded(app, answer: answer)
                 return
             }

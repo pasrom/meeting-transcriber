@@ -34,11 +34,19 @@ extension WatchLoop {
         }
     }
 
-    /// Start following the call a question is about to be asked about.
-    func followCall(of meeting: DetectedMeeting) {
+    /// Start following the call a question is about to be asked about. False,
+    /// and nothing followed, when a detector that knows the calls sees none
+    /// and nothing else keeps the meeting active.
+    @discardableResult
+    func followCall(of meeting: DetectedMeeting) -> Bool {
+        let (active, calls) = presence(of: meeting)
         var ids: Set<String> = []
-        if case let .ids(current) = detector.activeCalls(meeting) { ids = current }
+        if case let .ids(current) = calls {
+            guard active else { return false }
+            ids = current
+        }
         consentCalls[meeting.pattern.appName] = ConsentCall(meeting: meeting, callIDsSeen: ids)
+        return true
     }
 
     /// Forget the calls that ended, and take back what was asked or answered
@@ -142,14 +150,27 @@ extension WatchLoop {
     }
 
     private func forgetEndedCall(_ app: String) {
-        let answer = consentCalls.removeValue(forKey: app)?.answer
-        if answer == .pending, pendingConsentApp == app {
-            logger.info("Call in \(app, privacy: .public) ended, withdrawing the question")
-            // Cancelled first, so the task drops the answer the next line gives it.
-            consentTask?.cancel()
-            _ = notifier.resolveBrowserConsent(granted: false)
-            pendingConsentApp = nil
-            consentTask = nil
+        guard consentCalls[app]?.answer == .pending else {
+            consentCalls[app] = nil
+            return
         }
+        logger.info("Call in \(app, privacy: .public) ended, withdrawing the question")
+        withdrawCallQuestion()
+    }
+
+    /// Take the open question about a native call back, which is no answer
+    /// about the call: it leaves no "no" and no quiet period behind. False when
+    /// no such question is open.
+    @discardableResult
+    func withdrawCallQuestion() -> Bool {
+        guard let app = consentCalls.first(where: { $0.value.answer == .pending })?.key else { return false }
+
+        consentCalls[app] = nil
+        // Cancelled first, so the task drops the answer the next line gives it.
+        consentTask?.cancel()
+        _ = notifier.resolveBrowserConsent(granted: false)
+        pendingConsentApp = nil
+        consentTask = nil
+        return true
     }
 }
