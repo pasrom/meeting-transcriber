@@ -68,6 +68,9 @@ final class AskFirstRig {
     /// Run while a recorder starts, before `start` returns.
     var onStart: (() throws -> Void)?
 
+    /// The resets the loop asked the detectors for; nil is every app at once.
+    var resets: [String?] = []
+
     /// Keeps the next recorder from being handed over, as standalone
     /// captions that still close their capture would.
     var holdFactory = false
@@ -125,6 +128,27 @@ final class AskFirstRig {
     }
 }
 
+/// Finds nothing; notes the resets.
+private final class ResetProbe: MeetingDetecting {
+    private let onReset: (String?) -> Void
+
+    init(onReset: @escaping (String?) -> Void) {
+        self.onReset = onReset
+    }
+
+    func checkOnce() -> DetectedMeeting? {
+        nil
+    }
+
+    func isMeetingActive(_: DetectedMeeting) -> Bool {
+        false
+    }
+
+    func reset(appName: String?) {
+        onReset(appName)
+    }
+}
+
 @MainActor
 extension XCTestCase {
     /// The loop over the stored setting, `WatchingController.defaultDetectors`
@@ -162,7 +186,7 @@ extension XCTestCase {
         let outputDir = try makeTempDirectory(prefix: "ask_first_audio")
         var built: WatchLoop?
         let loop = WatchLoop(
-            detector: CompositeMeetingDetector(detectors),
+            detector: CompositeMeetingDetector(detectors + [ResetProbe { rig.resets.append($0) }]),
             recorderFactory: {
                 if rig.holdFactory { await withCheckedContinuation { rig.heldFactory = $0 } }
                 let recorder = MockRecorder()
