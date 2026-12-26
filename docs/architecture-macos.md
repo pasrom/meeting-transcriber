@@ -222,7 +222,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/SettingsSearchField.swift`, `Settings/SettingsSearchState.swift` | The system's search field with the keys of a result list, and what is typed and highlighted in it |
 | `Settings/FocusesPaneList.swift` | Gives the sidebar's list the keyboard when the window opens |
 | `Settings/SettingsFoldRows.swift` | The one group of rare settings (`SettingsFold`): the row that opens it and says what was changed in it, and its rows while it is open |
-| `Settings/SettingsNavigator.swift` | Which groups are open, for the session, and `reveal`, which leads to a setting: its pane, its group opened, its row in view and lit up; held by the app and put into the environment by `SettingsView` |
+| `Settings/SettingsNavigator.swift` | Which groups are open, for the session, and `reveal`, which leads to a setting: its pane, its group opened, its row in view and lit up. Also what the Notion settings tell the rest of the window while they are on screen; held by the app and put into the environment by `SettingsView` |
 | `Settings/SettingRowMark.swift` | The mark behind every setting's row that lights up and scrolls to it when it is revealed; a row built by hand takes it with `.settingRow(.x)` |
 | `Settings/PaneScrolling.swift` | Scrolls a pane to a row through AppKit, since `ScrollViewReader` leaves a grouped form where it is |
 | `Settings/SettingsSectionHeader.swift` | A Settings section's title with its optional "?" badge, and the `Section(.x)` initializer every pane uses |

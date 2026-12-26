@@ -88,6 +88,11 @@ final class NotionExportSettingsModel: ObservableObject {
         return nil
     }
 
+    /// Whether an export would be tried: what is left is up to Notion.
+    var canExport: Bool {
+        settings.notionExportEnabled && configurationNotice == nil
+    }
+
     var needsDatabaseConfirmation: Bool {
         settings.notionDatabaseID.isEmpty && selectedDatabaseTag != Self.createDatabaseTag && selectedDatabaseTag != Self.customDatabaseTag
     }

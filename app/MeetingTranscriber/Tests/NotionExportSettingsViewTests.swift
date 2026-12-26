@@ -2,6 +2,7 @@
 @testable import MeetingTranscriber
 @testable import ProtocolGen
 @testable import SpeechProcessing
+import SwiftUI
 import ViewInspector
 import XCTest
 
@@ -177,6 +178,37 @@ final class NotionExportSettingsViewTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertTrue(condition(), "Settings action did not finish")
+    }
+
+    /// What the hint about record-only mode goes by, on the same pane.
+    func testThePaneSaysWhetherAnExportCouldTakeNotes() {
+        let (settings, _, model, view) = makeView()
+        let navigator = SettingsNavigator()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Form { view }.formStyle(.grouped).environment(navigator))
+        addTeardownBlock { @MainActor in window.close() }
+        func expect(_ expected: Bool, _ why: String) {
+            pump(timeout: 3) { navigator.canExportToNotion == expected }
+            pump(timeout: 0.1) { false }
+            XCTAssertEqual(navigator.canExportToNotion, expected, why)
+        }
+        pump(timeout: 0.3) { false }
+        expect(false, "no database")
+        settings.notionDatabaseID = "database-1"
+        expect(true, "token and database")
+        settings.notionExportEnabled = false
+        expect(false, "switched off")
+        settings.notionExportEnabled = true
+        expect(true, "switched on")
+        model.apiKeyDraft = ""
+        model.commitAPIKey()
+        expect(false, "no token")
+        model.apiKeyDraft = "test-key"
+        model.commitAPIKey()
+        expect(true, "token again")
+        window.contentView = NSView()
+        expect(false, "not on screen")
     }
 
     private func makeView(connected: Bool = true) -> (AppSettings, StubNotionSettingsClient, NotionExportSettingsModel, NotionExportSettingsView) {
