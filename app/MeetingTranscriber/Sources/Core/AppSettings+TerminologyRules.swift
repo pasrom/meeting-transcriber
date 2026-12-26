@@ -18,6 +18,14 @@ package enum TerminologyRulesStatus: Equatable {
         case .fileUnavailable: "Spelling rules file cannot be read. No rules are applied."
         }
     }
+
+    /// Whether `message` reports something to fix.
+    package var needsAttention: Bool {
+        switch self {
+        case let .rules(diagnostics): diagnostics.isTooLarge || diagnostics.ignoredLineCount > 0
+        case .fileUnavailable: true
+        }
+    }
 }
 
 /// Outcome of one read of the rules file.

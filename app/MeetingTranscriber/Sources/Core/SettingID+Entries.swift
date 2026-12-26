@@ -40,9 +40,15 @@ package extension SettingID {
                 parts: [A11yID.consentDeniedAppRemove(0)],
             )
 
-        case .pollInterval: .init(A11yID.pollIntervalField, "Check for meetings every", .detection, parts: [A11yID.pollIntervalStepper])
+        case .pollInterval: .init(A11yID.pollIntervalField, "Check for meetings every", .detection, parts: [A11yID.pollIntervalStepper], fold: .meetingTiming)
 
-        case .gracePeriod: .init(A11yID.gracePeriodField, "Wait before ending a recording", .detection, parts: [A11yID.gracePeriodStepper])
+        case .gracePeriod: .init(
+                A11yID.gracePeriodField,
+                "Wait before ending a recording",
+                .detection,
+                parts: [A11yID.gracePeriodStepper],
+                fold: .meetingTiming,
+            )
 
         case .noMicrophone: .init(A11yID.noMicToggle, "No microphone (app audio only)", .microphone)
 
@@ -57,13 +63,24 @@ package extension SettingID {
 
         case .voiceActivityDetection: .init(A11yID.vadToggle, "Voice activity detection (VAD)", .voiceActivityDetection)
 
-        case .voiceActivityThreshold: .init(A11yID.vadThresholdSlider, "Threshold", .voiceActivityDetection, needs: [.voiceActivityDetection])
+        case .voiceActivityThreshold: .init(
+                A11yID.vadThresholdSlider,
+                "Threshold",
+                .voiceActivityDetection,
+                needs: [.voiceActivityDetection],
+                fold: .speechThreshold,
+            )
 
         case .echoRemoval: .init(A11yID.echoRemovalPicker, "Remove echoed remote speech from", .echo)
 
         case .silentChannelIndicator: .init(A11yID.silentChannelIndicatorToggle, "Turn the menu bar icon red when a track goes silent", .silentCapture)
 
-        case .silentTrackWatchdog: .init(A11yID.silentTrackWatchdogToggle, "Restart app audio capture when it goes silent", .silentCapture)
+        case .silentTrackWatchdog: .init(
+                A11yID.silentTrackWatchdogToggle,
+                "Restart app audio capture when it goes silent",
+                .silentCapture,
+                fold: .captureRepair,
+            )
 
         case .silenceWarningDelay: .init(A11yID.silenceWarningDelaySlider, "Warn after", .silentCapture)
 
@@ -115,6 +132,7 @@ package extension SettingID {
             .init(
                 A11yID.terminologyRulesFilePathField, "Preferred spellings", .vocabulary,
                 parts: [A11yID.terminologyRulesFileChooseButton, A11yID.terminologyRulesEditor],
+                fold: .preferredSpellings,
             )
 
         case .leftoverWhisperKitModels:
@@ -132,17 +150,22 @@ package extension SettingID {
 
         case .captionOverlay: .init(A11yID.liveCaptionsOverlayToggle, "Show caption overlay", .captionOverlay)
 
-        case .captionSize: .init(A11yID.liveCaptionsSizePicker, "Caption size", .captionOverlay)
+        case .captionSize: .init(A11yID.liveCaptionsSizePicker, "Caption size", .captionOverlay, fold: .captionStyle)
 
-        case .captionColors: .init(A11yID.liveCaptionsThemePicker, "Colors", .captionOverlay)
+        case .captionColors: .init(A11yID.liveCaptionsThemePicker, "Colors", .captionOverlay, fold: .captionStyle)
 
-        case .captionFont: .init(A11yID.liveCaptionsFontPicker, "Font", .captionOverlay)
+        case .captionFont: .init(A11yID.liveCaptionsFontPicker, "Font", .captionOverlay, fold: .captionStyle)
 
-        case .captionOpacity: .init(A11yID.liveCaptionsOpacitySlider, "Background opacity", .captionOverlay)
+        case .captionOpacity: .init(A11yID.liveCaptionsOpacitySlider, "Background opacity", .captionOverlay, fold: .captionStyle)
 
-        case .captionSpeakerNames: .init(A11yID.liveCaptionsSpeakerNamesToggle, "Show speaker names", .captionOverlay)
+        case .captionSpeakerNames: .init(
+                A11yID.liveCaptionsSpeakerNamesToggle,
+                "Show speaker names",
+                .captionOverlay,
+                fold: .captionStyle,
+            )
 
-        case .captionEngine: .init(A11yID.liveCaptionsEngineToggle, "Show caption engine", .captionOverlay)
+        case .captionEngine: .init(A11yID.liveCaptionsEngineToggle, "Show caption engine", .captionOverlay, fold: .captionStyle)
 
         case .saveCaptions: .init(A11yID.liveTranscriptFileToggle, "Save captions to a file", .saveCaptions)
 
@@ -152,28 +175,36 @@ package extension SettingID {
 
         case .diarizer: .init(A11yID.diarizerModePicker, "Method", .diarization, needs: [.diarization])
 
-        case .minSpeakers: .init(A11yID.minSpeakersPicker, "Minimum speakers", .diarization, needs: [.diarization, .diarizer(.offline)])
+        case .minSpeakers: .init(A11yID.minSpeakersPicker, "Minimum speakers", .diarization, needs: [.diarization, .diarizer(.offline)], fold: .speakerCount)
 
-        case .maxSpeakers: .init(A11yID.maxSpeakersPicker, "Maximum speakers", .diarization, needs: [.diarization, .diarizer(.offline)])
+        case .maxSpeakers: .init(A11yID.maxSpeakersPicker, "Maximum speakers", .diarization, needs: [.diarization, .diarizer(.offline)], fold: .speakerCount)
 
         case .clusterThreshold:
             .init(
                 A11yID.clusterThresholdSlider, "Cluster threshold", .diarization,
                 needs: [.diarization, .diarizer(.offline)],
                 parts: [A11yID.diarizerTuningResetButton],
+                fold: .diarizationTuning,
             )
 
-        case .warmStartFa: .init(A11yID.warmStartFaSlider, "Warm-start Fa", .diarization, needs: [.diarization, .diarizer(.offline)])
+        case .warmStartFa: .init(A11yID.warmStartFaSlider, "Warm-start Fa", .diarization, needs: [.diarization, .diarizer(.offline)], fold: .diarizationTuning)
 
-        case .warmStartFb: .init(A11yID.warmStartFbSlider, "Warm-start Fb", .diarization, needs: [.diarization, .diarizer(.offline)])
+        case .warmStartFb: .init(A11yID.warmStartFbSlider, "Warm-start Fb", .diarization, needs: [.diarization, .diarizer(.offline)], fold: .diarizationTuning)
 
         case .minSegmentDuration:
             .init(
                 A11yID.minSegmentDurationSlider, "Min segment duration", .diarization,
                 needs: [.diarization, .diarizer(.offline)],
+                fold: .diarizationTuning,
             )
 
-        case .excludeOverlap: .init(A11yID.excludeOverlapToggle, "Exclude overlap", .diarization, needs: [.diarization, .diarizer(.offline)])
+        case .excludeOverlap: .init(
+                A11yID.excludeOverlapToggle,
+                "Exclude overlap",
+                .diarization,
+                needs: [.diarization, .diarizer(.offline)],
+                fold: .diarizationTuning,
+            )
 
         case .autoOpenSpeakerNaming:
             .init(
@@ -191,12 +222,14 @@ package extension SettingID {
             .init(
                 A11yID.recognitionStatsWindowPicker, "Period", .recognitionStats,
                 parts: [A11yID.recognitionStatsLogFolderButton, A11yID.recognitionStatsReloadButton],
+                fold: .recognitionStats,
             )
 
         case .processingStats:
             .init(
                 A11yID.processingStatsWindowPicker, "Period", .processingStats,
                 parts: [A11yID.processingStatsLogFolderButton, A11yID.processingStatsReloadButton],
+                fold: .processingStats,
             )
 
         case .outputFolder: .init(A11yID.outputFolderChooseButton, "Save files to", .outputFolder, parts: [A11yID.outputFolderResetButton])
@@ -257,6 +290,7 @@ package extension SettingID {
             .init(
                 A11yID.compressExistingRecordingsButton, "Compress Existing Recordings\u{2026}", .olderRecordings,
                 parts: [A11yID.compressExistingRecordingsCancelButton],
+                fold: .olderRecordings,
             )
 
         case .keepCombinedRecording: .init(A11yID.keepCombinedRecordingToggle, "Keep combined recording", .recordingStorage)
@@ -340,12 +374,14 @@ package extension SettingID {
                 A11yID.openAIAPIKeyPlacementPicker, "Authentication", .connectionSettings,
                 needs: [.provider(.openAICompatible)],
                 parts: [A11yID.openAIAdvancedToggle],
+                fold: .connectionOptions,
             )
 
         case .openAIHeaderName:
             .init(
                 A11yID.openAIAPIKeyHeaderNameField, "Header name", .connectionSettings,
                 needs: [.provider(.openAICompatible), .customAPIKeyHeader],
+                fold: .connectionOptions,
             )
 
         case .openAITemperature:
@@ -353,6 +389,7 @@ package extension SettingID {
                 A11yID.openAITemperatureToggle, "Override temperature", .connectionSettings,
                 needs: [.provider(.openAICompatible)],
                 parts: [A11yID.openAITemperatureValue],
+                fold: .connectionOptions,
             )
 
         case .openAITopP:
@@ -360,6 +397,7 @@ package extension SettingID {
                 A11yID.openAITopPToggle, "Override Top P", .connectionSettings,
                 needs: [.provider(.openAICompatible)],
                 parts: [A11yID.openAITopPValue],
+                fold: .connectionOptions,
             )
 
         case .screenRecordingPermission: .init(A11yID.screenRecordingPermissionRow, "Screen Recording", .permissions)

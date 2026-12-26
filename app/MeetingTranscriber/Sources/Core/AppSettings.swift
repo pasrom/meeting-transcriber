@@ -221,6 +221,14 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
     /// Keychain account backing `notionAPIKey`, same injection reasoning as above.
     @ObservationIgnored private let notionAPIKeyAccount: String
 
+    /// Defaults read in more than one place.
+    enum Defaults {
+        static let pollInterval = 3.0
+        static let endGrace = 15.0
+        static let vadThreshold: Float = 0.5
+        static let captionsSize = LiveCaptionsSize.medium
+    }
+
     // MARK: - Apps to Watch
 
     package var watchTeams: Bool {
@@ -788,10 +796,10 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
 
     /// True when all 5 tuning knobs are at their default values.
     package var diarizerTuningIsAllDefaults: Bool {
-        clusterThreshold == DiarizerTuningDefaults.clusterThreshold
-            && warmStartFa == DiarizerTuningDefaults.warmStartFa
-            && warmStartFb == DiarizerTuningDefaults.warmStartFb
-            && minSegmentDurationSeconds == DiarizerTuningDefaults.minSegmentDurationSeconds
+        clusterThreshold.isSameSetting(as: DiarizerTuningDefaults.clusterThreshold)
+            && warmStartFa.isSameSetting(as: DiarizerTuningDefaults.warmStartFa)
+            && warmStartFb.isSameSetting(as: DiarizerTuningDefaults.warmStartFb)
+            && minSegmentDurationSeconds.isSameSetting(as: DiarizerTuningDefaults.minSegmentDurationSeconds)
             && excludeOverlap == DiarizerTuningDefaults.excludeOverlap
     }
 
@@ -1164,8 +1172,8 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         watchCustomApps = defaults.stringArray(forKey: "watchCustomApps") ?? []
         autoWatch = defaults.bool(forKey: "autoWatch", default: false)
 
-        pollInterval = defaults.object(forKey: "pollInterval") as? Double ?? 3.0
-        endGrace = defaults.object(forKey: "endGrace") as? Double ?? 15.0
+        pollInterval = defaults.object(forKey: "pollInterval") as? Double ?? Defaults.pollInterval
+        endGrace = defaults.object(forKey: "endGrace") as? Double ?? Defaults.endGrace
         noMic = defaults.bool(forKey: "noMic", default: false)
         recordOnly = defaults.bool(forKey: "recordOnly", default: false)
         micDeviceUID = defaults.object(forKey: "micDeviceUID") as? String ?? ""
@@ -1182,7 +1190,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
             .flatMap { $0.isEmpty ? nil : $0 }
         standaloneCaptionsIncludeMic = defaults.bool(forKey: "standaloneCaptionsIncludeMic", default: false)
         liveCaptionsSize = defaults.string(forKey: "liveCaptionsSize")
-            .flatMap(LiveCaptionsSize.init(rawValue:)) ?? .medium
+            .flatMap(LiveCaptionsSize.init(rawValue:)) ?? Defaults.captionsSize
         liveCaptionsTheme = defaults.string(forKey: "liveCaptionsTheme")
             .flatMap(LiveCaptionsTheme.init(rawValue:)) ?? .whiteOnDark
         liveCaptionsFontDesign = defaults.string(forKey: "liveCaptionsFontDesign")
@@ -1245,7 +1253,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         staleNamingTimeout = defaults.string(forKey: "staleNamingTimeout")
             .flatMap(StaleNamingTimeout.init(rawValue:)) ?? .oneDay
         vadEnabled = defaults.bool(forKey: "vadEnabled", default: false)
-        vadThreshold = defaults.object(forKey: "vadThreshold") as? Float ?? 0.5
+        vadThreshold = defaults.object(forKey: "vadThreshold") as? Float ?? Defaults.vadThreshold
         echoCancellationEnabled = defaults.bool(forKey: "echoCancellationEnabled", default: false)
         echoDedupEnabled = defaults.bool(forKey: "echoDedupEnabled", default: false)
         diarizerMode = (defaults.string(forKey: "diarizerMode")
