@@ -95,8 +95,8 @@ extension PipelineQueue {
         let analysed = await Task.detached(priority: .utility) { () -> (result: EchoBleedDetector.Result, span: EchoSpan)? in
             let span = EchoSpan(firstAppSound: Self.firstSoundWindow(appURL), micDelay: micDelay)
             let seconds = Self.echoBleedAnalysisSeconds
-            guard let (app, appRate) = Self.loadBounded(appURL, from: span.app, maxSeconds: seconds),
-                  let (mic, micRate) = Self.loadBounded(micURL, from: span.mic, maxSeconds: seconds)
+            guard let (app, appRate, _) = Self.loadBounded(appURL, from: span.app, maxSeconds: seconds),
+                  let (mic, micRate, _) = Self.loadBounded(micURL, from: span.mic, maxSeconds: seconds)
             else {
                 logger.warning("echo_bleed skipped: a track could not be read, or the two do not overlap")
                 return nil
@@ -211,8 +211,8 @@ extension PipelineQueue {
         let span = analysis.span
         return await Task.detached(priority: .utility) { () -> [EchoSegmentVerdict] in
             let analysed = Self.echoBleedAnalysisSeconds
-            guard let (app, appRate) = Self.loadBounded(tracks.app, from: span.app, maxSeconds: analysed),
-                  let (mic, micRate) = Self.loadBounded(tracks.mic, from: span.mic, maxSeconds: analysed),
+            guard let (app, appRate, _) = Self.loadBounded(tracks.app, from: span.app, maxSeconds: analysed),
+                  let (mic, micRate, micContinues) = Self.loadBounded(tracks.mic, from: span.mic, maxSeconds: analysed),
                   appRate == micRate
             else {
                 logger.warning("echo_dedup skipped: tracks unreadable or at different rates")
@@ -220,7 +220,7 @@ extension PipelineQueue {
             }
             return EchoSegmentClassifier.classify(
                 app: app, mic: mic, sampleRate: appRate, micDelay: tracks.micDelay - (span.app - span.mic),
-                micSegments: micSegments, micStart: span.mic, windowScores: windowScores,
+                micSegments: micSegments, micStart: span.mic, micContinues: micContinues, windowScores: windowScores,
             )
         }.value
     }
@@ -254,11 +254,12 @@ extension PipelineQueue {
         return 0
     }
 
-    /// Reads at most `maxSeconds` of a mono file as Float32, from `start` on.
+    /// Reads at most `maxSeconds` of a mono file as Float32, from `start` on,
+    /// and says whether the file goes on after them.
     /// `nonisolated` so it can run off the main actor.
     nonisolated private static func loadBounded(
         _ url: URL, from start: TimeInterval, maxSeconds: Double,
-    ) -> ([Float], Int)? {
+    ) -> (samples: [Float], rate: Int, continues: Bool)? {
         guard let file = try? AVAudioFile(forReading: url) else { return nil }
         let rate = Int(file.processingFormat.sampleRate)
         let first = (start * Double(rate)).rounded()
@@ -267,6 +268,6 @@ extension PipelineQueue {
         let wanted = min(Double(file.length) - first, maxSeconds * Double(rate))
         let frames = Int(wanted)
         guard frames > 0, let samples = try? AudioMixer.readFirstChannel(of: file, count: frames) else { return nil }
-        return (samples, rate)
+        return (samples, rate, first + Double(samples.count) < Double(file.length))
     }
 }
