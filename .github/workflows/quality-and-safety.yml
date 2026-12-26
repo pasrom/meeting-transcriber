@@ -2,8 +2,8 @@ name: Quality & Safety
 
 # Background QA workflow for the expensive Swift checks:
 #   - TSan/ASan sanitizer sweeps (catch the races and memory errors the
-#     static checker cannot see; on the Mini ASan takes about 3 min, TSan
-#     about 15).
+#     static checker cannot see), both in the shards of
+#     scripts/ci/test-shards.sh.
 #   - WER/DER quality regression (downloads ~1 GB of model weights and
 #     runs real ASR, then diffs the result against the committed baseline
 #     in Tests/Fixtures/quality/quality-baseline.json; fails on regression).
@@ -17,14 +17,12 @@ name: Quality & Safety
 # applies `run-quality` (see the `self-hosted` output of `changes`).
 #
 # What a PR gets (issue #688). ASan runs on every same-repo PR not held
-# as a Dependabot PR: at about
-# three minutes for both packages it is cheaper than the required
-# GitHub-hosted test jobs, so it needs no gate. TSan runs on the
-# `run-quality` label, or when the PR's changed source lines add, remove or
-# move a concurrency primitive, or when the PR changes a package manifest
-# of either sanitized package or this workflow file (the `changes` job
-# decides). `quality-baseline` stays label-only. `sanitizer-gate` reports
-# on every run and is the check to require: it fails when a leg failed or
+# as a Dependabot PR: it is cheap enough to need no gate (see test-asan).
+# TSan runs on the `run-quality` label, or when the PR's changed source lines
+# add, remove or move a concurrency primitive, or when the PR changes a
+# package manifest of either sanitized package, this workflow file or the
+# shard runner (the `changes` job decides). `quality-baseline` stays
+# label-only. `sanitizer-gate` reports on every run and is the check to require: it fails when a leg failed or
 # was cancelled, or when `changes` did not succeed, and its summary says
 # which legs ran and which were not asked, so a green gate reads as what it
 # is. Applying `run-quality` runs the same job set a push to main runs.
@@ -172,7 +170,8 @@ jobs:
   # 2026-08-27T18:32, the push run and the nightly both cancelled by the
   # failing leg, and no keyword can see a version number. So TSan also runs
   # when the PR touches the manifest or lock file of either sanitized
-  # package, or this workflow file. The workflow is on the list because a
+  # package, this workflow file, or the shard runner and its TSan weights,
+  # which hold paths no ASan leg takes. The workflow is on the list because a
   # change to the TSan job can be exercised before merge only by running
   # it: proving the keyword arm actually started the legs took a throwaway
   # commit with a keyword line. Left out on purpose, so as not to pad the
@@ -366,13 +365,15 @@ jobs:
             app/MeetingTranscriber/Package.resolved \
             tools/audiotap/Package.swift \
             tools/audiotap/Package.resolved \
-            .github/workflows/quality-and-safety.yml)
+            .github/workflows/quality-and-safety.yml \
+            scripts/ci/test-shards.sh \
+            scripts/ci/test-shard-weights-thread.tsv)
           reason=""
           if [ -n "$keyword_files" ]; then
             reason="concurrency primitives on changed lines in $(printf '%s' "$keyword_files" | paste -sd ' ' -)"
           fi
           if [ -n "$manifest_files" ]; then
-            reason="${reason:+$reason; }package manifest or sanitizer workflow changed: $(printf '%s' "$manifest_files" | paste -sd ' ' -)"
+            reason="${reason:+$reason; }package manifest, sanitizer workflow or shard runner changed: $(printf '%s' "$manifest_files" | paste -sd ' ' -)"
           fi
           if [ -n "$reason" ]; then
             echo "tsan-relevant=true" >> "$GITHUB_OUTPUT"
@@ -381,7 +382,7 @@ jobs:
           else
             echo "tsan-relevant=false" >> "$GITHUB_OUTPUT"
             echo "tsan-reason=" >> "$GITHUB_OUTPUT"
-            echo "No concurrency primitives on the changed source lines and no manifest or workflow change; TSan waits for the run-quality label. ASan runs regardless."
+            echo "No concurrency primitives on the changed source lines and no manifest, workflow or shard runner change; TSan waits for the run-quality label. ASan runs regardless."
           fi
 
   # The two sanitizer legs are separate jobs, not a matrix: a job-level
@@ -401,8 +402,9 @@ jobs:
   # on exactly the skipped TSan leg most PRs have.
   #
   # Self-hosted Mini absorbs sanitizer instrumentation about four times
-  # better than macos-26 GH-hosted (TSan ~6:41 vs ~25 min when measured) and
-  # avoids the CoreML model-load assertion race that flaked
+  # better than macos-26 GH-hosted (TSan ~6:41 vs ~25 min, on the much
+  # smaller suite of the time) and avoids the CoreML model-load assertion
+  # race that flaked
   # WhisperKitEngineTests on macos-26. The legs don't need the `audio`
   # label, so either Mini runner picks up.
   test-asan:
@@ -411,9 +413,9 @@ jobs:
     # AddressSanitizer covers the pointer-heavy code paths Swift's ARC can't
     # help with: AudioTapLib's CATapDescription / IOProc, the
     # `withUnsafePointer` slabs in audio mixing, and any C-imported framework
-    # boundary. Every same-repo PR, no label and no diff arm: 3m12s for both
-    # packages when measured, cheaper than the required GitHub-hosted test
-    # jobs. Fork PRs are excluded for the reason in the trigger comment, a
+    # boundary. Every same-repo PR, no label and no diff arm: the job took
+    # about 5 min in December 2026 with one process per test, before the
+    # shards. Fork PRs are excluded for the reason in the trigger comment, a
     # Dependabot PR waits for a maintainer (`self-hosted`, see `changes`),
     # and a run that is no verdict for its commit skips (see `changes`).
     if: |
@@ -427,7 +429,7 @@ jobs:
         needs.changes.outputs.verdict == 'true'
       )
     runs-on: [self-hosted, macOS, ARM64]
-    # Generous next to the 3 min observed, but a wide budget keeps
+    # Generous next to those 5 min, but a wide budget keeps
     # a cold-cache build from being the thing that turns the gate red: the
     # pre-warm and test steps carry 20 min each and sanitizer-prep 10, 50 in
     # all; the job adds 15 min for checkout, the Xcode check and the cancel
@@ -469,11 +471,11 @@ jobs:
         uses: ./.github/actions/sanitizer-tests
         timeout-minutes: 20
         with:
-          sanitizer-flag: "--sanitize=address"
+          sanitizer: address
           user-home: ${{ steps.home.outputs.home }}
       # Cancels the run only on a sanitizer verdict, which needs a new push, so
-      # stopping the other leg frees a Mini sooner (TSan holds one ~15 min). A
-      # failure in a step before it is no sanitizer verdict, and cancelling
+      # stopping the other leg frees a Mini sooner. A failure
+      # in a step before it is no sanitizer verdict, and cancelling
       # there would throw away the other leg's verdict as well.
       - name: Cancel run on failure
         if: failure() && steps.tests.outcome == 'failure'
@@ -511,15 +513,14 @@ jobs:
         )
       )
     runs-on: [self-hosted, macOS, ARM64]
-    # ~7 min wall-clock observed for the app package alone; the AudioTapLib
-    # step adds roughly 1.5 to 2.5 min, most of it waiting out real restart
-    # deadlines rather than compiling. The test step alone took 17m48s on
-    # 2026-11-02 and 19m21s on 2026-11-14, as the suite grew; at a 20 min
-    # bound two PR runs sharing the runner already pushed one over it with
-    # no test failing. Its 30 min leave room for that growth and for
-    # cold-build variance while still surfacing runaways before they cost an
-    # hour; the job budget adds the pre-warm step's 20 min, sanitizer-prep's
-    # 10 and the same headroom (see test-asan).
+    # The test step's 30 min are a bound for a hang or a cold build, not a
+    # budget to grow into. With one process per test the step grew with every
+    # test added, from 17m48s on 2026-11-02 to about 29 min on 2026-12-26 for
+    # 7091 app and 1146 AudioTapLib tests, and was then cut off with every
+    # test passed; about 24 min of that was the app's tests. If the shards get
+    # near the bound, look at the slowest classes in their logs before raising
+    # it. The job budget adds the pre-warm step's 20 min, sanitizer-prep's 10
+    # and the same headroom (see test-asan).
     timeout-minutes: 75
     permissions:
       contents: read
@@ -543,7 +544,7 @@ jobs:
         uses: ./.github/actions/sanitizer-tests
         timeout-minutes: 30
         with:
-          sanitizer-flag: "--sanitize=thread"
+          sanitizer: thread
           user-home: ${{ steps.home.outputs.home }}
       # Scoped to the test step for the reasons in test-asan.
       - name: Cancel run on failure
@@ -675,7 +676,7 @@ jobs:
                 elif [ "$TSAN_RELEVANT" = "true" ]; then
                   tsan_why="$TSAN_REASON"
                 else
-                  tsan_why="not asked: no run-quality label, no concurrency primitive on the changed source lines, no package manifest or sanitizer workflow change"
+                  tsan_why="not asked: no run-quality label, no concurrency primitive on the changed source lines, no package manifest, sanitizer workflow or shard runner change"
                 fi
               else
                 not_run_reason="fork PR: sanitizer legs never run fork code (self-hosted runner, unlocked CI keychain)"
@@ -755,7 +756,7 @@ jobs:
           describe "TSan" "$TSAN_RESULT" "$expect_tsan" "$tsan_why" "$TSAN_TESTS"
           {
             echo
-            echo "A leg listed as not run is absent evidence, not passing evidence. ASan finds memory errors, not data races; only TSan does, and TSan is asked on the run-quality label, on concurrency primitives in the changed source lines, and on package manifest or workflow changes (issue #688)."
+            echo "A leg listed as not run is absent evidence, not passing evidence. ASan finds memory errors, not data races; only TSan does, and TSan is asked on the run-quality label, on concurrency primitives in the changed source lines, and on package manifest, workflow or shard runner changes (issue #688)."
           } | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$failed" -ne 0 ]; then
             echo "::error title=Sanitizer gate failed::A sanitizer leg failed or was cancelled, or the legs could not run; see the job summary."

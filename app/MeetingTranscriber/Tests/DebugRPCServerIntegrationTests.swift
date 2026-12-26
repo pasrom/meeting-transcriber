@@ -436,7 +436,7 @@
             XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
 
             // Closure dispatches into a Task — poll instead of a fixed sleep
-            // so a slow lane (sanitizers ~7.5 min) doesn't flake on a tight
+            // so a slow lane (a sanitizer) doesn't flake on a tight
             // 50 ms budget. Worst-case wall is still 500 ms.
             var received: String?
             for _ in 0 ..< 20 {

@@ -45,9 +45,10 @@ bash scripts/tests/test_test_shards.sh
 # Release build, which reports Sendable errors a debug build accepts; --with-appstore adds the other variant
 ./scripts/pre-push.sh
 
-# Thread and address sanitizer, after concurrency or C-bridging changes (minutes each)
-cd app/MeetingTranscriber && CFFIXED_USER_HOME="$HOME/Library/Caches/MeetingTranscriber-tests" swift test --parallel --skip ModelPreloadTests --sanitize=thread
-cd app/MeetingTranscriber && CFFIXED_USER_HOME="$HOME/Library/Caches/MeetingTranscriber-tests" swift test --parallel --skip ModelPreloadTests --sanitize=address
+# Thread and address sanitizer, after concurrency or C-bridging changes (minutes each).
+# For tools/audiotap: the same from that folder, without --skip
+cd app/MeetingTranscriber && swift build --build-tests --sanitize=thread && CFFIXED_USER_HOME="$HOME/Library/Caches/MeetingTranscriber-tests" ../../scripts/ci/test-shards.sh run --shards 8 --sanitize thread --skip ModelPreloadTests
+cd app/MeetingTranscriber && swift build --build-tests --sanitize=address && CFFIXED_USER_HOME="$HOME/Library/Caches/MeetingTranscriber-tests" ../../scripts/ci/test-shards.sh run --shards 8 --sanitize address --skip ModelPreloadTests
 
 # Accuracy of transcription and diarization on the fixtures: after changing a model, threshold or parameter there.
 # Loads the large models. CI runs the full comparison after the merge and nightly; the
