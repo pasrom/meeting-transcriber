@@ -98,7 +98,7 @@ extension WatchLoop {
             consentCalls[app]?.answer = .refused
         }
         logger.info("""
-        Consent for \(app, privacy: .public) resolved: \(String(describing: answer), privacy: .public); \
+        Consent for \(meeting.pattern.appName, privacy: .public) resolved: \(String(describing: answer), privacy: .public); \
         not recording this call
         """)
     }
@@ -162,8 +162,14 @@ extension WatchLoop {
         }
     }
 
+    /// The native app the open question is about, nil when there is none or it
+    /// is about a browser meeting.
+    package var appAskedAboutACall: AppMeetingPattern? {
+        consentCalls.values.first { $0.answer == .pending }?.meeting.pattern
+    }
+
     private var isBrowserQuestionOpen: Bool {
-        pendingConsentApp != nil && !consentCalls.values.contains { $0.answer == .pending }
+        pendingConsentApp != nil && appAskedAboutACall == nil
     }
 
     /// Whether the open question makes way for one about `meeting`. A browser
@@ -189,11 +195,11 @@ extension WatchLoop {
     }
 
     private func forgetEndedCall(_ app: String) {
-        guard consentCalls[app]?.answer == .pending else {
+        guard let call = consentCalls[app], call.answer == .pending else {
             consentCalls[app] = nil
             return
         }
-        logger.info("Call in \(app, privacy: .public) ended, withdrawing the question")
+        logger.info("Call in \(call.meeting.pattern.appName, privacy: .public) ended, withdrawing the question")
         withdrawCallQuestion()
     }
 

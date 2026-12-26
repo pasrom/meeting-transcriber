@@ -175,6 +175,7 @@ belongs lower, or the part that needs it belongs higher.
 | `LivenessMarker.swift` | Process-lifetime marker (issue #703): written at launch, touched once a minute, removed by a clean AppKit quit; the next launch reads it as `PreviousExit` to tell a crash, kill or power loss from a quit, which the per-recording marker cannot do for an idle app |
 | `PreviousExitNotice.swift` | Wording of the launch-time notification for a run that ended without a quit: the window in which nothing was watching for meetings |
 | `MenuBarView.swift` | Menu bar dropdown (state, actions, meeting info) |
+| `PendingConsentMenuItem.swift` | The words of the menu item that mirrors an open consent prompt, for a browser meeting and for a call |
 | `MenuStageProgressUpdater.swift` | Updates the active job's elapsed-time progress and the speech model download's percentage on the existing native menu items in place, instead of rebuilding SwiftUI menu content |
 | `AppState+SpeechModelMenu.swift` | Hands the selected engine to the menu's progress updater, and starts the menu's retry |
 | `SpeechModelMenuSection.swift` | The menu's rows for a speech model that is downloading, loading or failed, with a retry |

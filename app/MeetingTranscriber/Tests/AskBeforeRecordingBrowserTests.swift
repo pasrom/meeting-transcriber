@@ -16,6 +16,7 @@ final class AskBeforeRecordingBrowserTests: XCTestCase {
         loop.start()
         await waitUntil(rig.prompt.count == 1)
         XCTAssertEqual(loop.pendingConsentApp, "Google Chrome")
+        XCTAssertNil(loop.appAskedAboutACall)
         return loop
     }
 
