@@ -7,6 +7,13 @@ import Foundation
 /// the key follows because `openAIAPIKey` reads the selected connection's
 /// Keychain item.
 package extension AppSettings {
+    /// Where the notes request goes: `openAIEndpoint`, or the default one when
+    /// that is empty or no URL at all.
+    var usedOpenAIEndpoint: URL {
+        // swiftlint:disable:next force_unwrapping
+        URL(string: openAIEndpoint) ?? URL(string: Self.defaultOpenAIEndpoint)!
+    }
+
     var activeOpenAIConnection: OpenAIConnection? {
         openAIConnections.first { $0.id == activeOpenAIConnectionID }
     }
