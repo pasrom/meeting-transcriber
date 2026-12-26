@@ -100,21 +100,20 @@ struct SpeakersSettingsView: View {
 
     // MARK: - Speaker Identity Section
 
-    /// Without a microphone track there are no lines to label.
-    @ViewBuilder private var speakerIdentitySection: some View {
-        if !settings.noMic {
-            Section(.speakerIdentity) {
-                HStack {
-                    Text(.micName)
-                    Spacer()
-                    TextField("", text: $settings.micName, prompt: Text(verbatim: "Me"))
-                        .frame(width: 160)
-                        .multilineTextAlignment(.trailing)
-                        .accessibilityIdentifier(A11yID.micNameField)
-                }
-                .settingRow(.micName)
-                caption("Labels what your microphone recorded, unless the speakers on it are told apart.")
+    /// Also with "No microphone": an imported pair of tracks has a microphone
+    /// track to label all the same.
+    private var speakerIdentitySection: some View {
+        Section(.speakerIdentity) {
+            HStack {
+                Text(.micName)
+                Spacer()
+                TextField("", text: $settings.micName, prompt: Text(verbatim: "Me"))
+                    .frame(width: 160)
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityIdentifier(A11yID.micNameField)
             }
+            .settingRow(.micName)
+            caption("Labels what your microphone recorded, unless the speakers on it are told apart.")
         }
     }
 

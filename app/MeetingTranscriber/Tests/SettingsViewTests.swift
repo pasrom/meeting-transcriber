@@ -254,18 +254,14 @@ final class SettingsViewTests: XCTestCase {
         XCTAssertThrowsError(try body.find(text: "Minimum speakers"))
     }
 
-    func testMicSectionShownWhenMicEnabled() throws {
+    /// An imported pair of tracks is labelled with it as well.
+    func testYourNameIsShownWithAndWithoutAMicrophone() throws {
         let settings = makeSettings()
-        settings.noMic = false
-        let body = try makeSpeakers(settings: settings).inspect()
-        XCTAssertNoThrow(try body.find(text: "Your name"))
-    }
-
-    func testMicSectionHiddenWhenNoMic() throws {
-        let settings = makeSettings()
-        settings.noMic = true
-        let body = try makeSpeakers(settings: settings).inspect()
-        XCTAssertThrowsError(try body.find(text: "Your name"))
+        for noMic in [false, true] {
+            settings.noMic = noMic
+            let body = try makeSpeakers(settings: settings).inspect()
+            XCTAssertNoThrow(try body.find(text: "Your name"), "no microphone: \(noMic)")
+        }
     }
 
     // SpeakerMatcher.init reads + decodes speakers.json. It must run only
