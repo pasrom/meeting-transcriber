@@ -120,9 +120,10 @@ package class WatchLoop {
     /// `WatchLoop+Consent.swift` owns the transitions.
     package internal(set) var pendingConsentApp: String?
 
-    /// A meeting the user approved, waiting for the loop to pick it up.
+    /// A browser meeting the user approved, waiting for the loop to pick it up.
     /// Recordings start in the loop and nowhere else, so an answer arriving
     /// out of band parks here instead of starting one from the consent task.
+    /// A native call's yes stays with the call, in `consentCalls`.
     var approvedConsentMeeting: DetectedMeeting?
 
     /// The task awaiting the parked answer. Held so `stop()` can let go of it.
@@ -394,6 +395,8 @@ package class WatchLoop {
             // by now the approved call can be long over.
             if let approved = takeApprovedConsentMeeting(), detector.isMeetingActive(approved) {
                 if await runMeeting(approved, approved: true) { return }
+            } else if let approved = approvedCall() {
+                if await runMeeting(approved, approved: true) { return }
             } else if let meeting = detector.checkOnce() {
                 // Browser meetings (issue #503) and native apps set to ask first
                 // wait for a yes. See WatchLoop+Consent.swift.
@@ -421,6 +424,8 @@ package class WatchLoop {
             logger.error("Not recording \(meeting.pattern.appName, privacy: .public): it asks first and nobody has said yes")
             return false
         }
+        let consentFollower = followConsentCallsWhileBusy()
+        defer { consentFollower?.cancel() }
         var endReason = MeetingEndReason.ended
         do {
             endReason = try await handleMeeting(meeting)
@@ -433,6 +438,12 @@ package class WatchLoop {
                 next.detail = "Recording error: \(error.localizedDescription)"
             }
             try? await sleepProvider(10)
+        }
+
+        if endReason == .neverStarted {
+            // Its counts stand: a call that took its place is asked about at once.
+            if !Task.isCancelled { returnToWatching() }
+            return false
         }
 
         // After a split the next call is already live. Neither the cooldown
@@ -451,6 +462,7 @@ package class WatchLoop {
                 // renders the gap. Marked as a split so the handler skips
                 // what only a real stop does (see `PhaseChangeCause`).
                 returnToWatching(cause: .callSplit)
+                consentFollower?.cancel()
                 return await runMeeting(next)
             }
             // Any other call goes through the next poll, which asks where it has
@@ -492,6 +504,8 @@ package class WatchLoop {
         // A quit or a stop that came while the recorder was being built: a
         // recording started now would end at once, empty, as an error.
         try Task.checkCancellation()
+        // Nor may it start on an answer about a call that is over by now.
+        guard mayStillRecord(meeting) else { return .neverStarted }
         let appName = meeting.pattern.appName
         let meetingTitle = MeetingTitle(text: title, origin: meeting.titleOrigin)
         var context = RecordingContext(title: meetingTitle, appName: appName, trigger: .auto, recordOnly: recordOnly())
@@ -506,6 +520,7 @@ package class WatchLoop {
         mutedCallToContinue = nil
         activeRecorder = recorder
         defer { activeRecorder = nil }
+        let approvedCallIDs = takeStartedCall(meeting)
 
         if appName == "Microsoft Teams",
            let names = readParticipants(meeting.windowPID),
@@ -525,7 +540,7 @@ package class WatchLoop {
         // this task waits for it, so they still run to completion.
         var endReason = MeetingEndReason.ended
         do {
-            endReason = try await waitForMeetingEnd(meeting)
+            endReason = try await waitForMeetingEnd(meeting, callIDsSeen: approvedCallIDs)
         } catch is CancellationError {
             logger.info("Watch cancelled mid-recording — finalizing in-flight recording")
         }
@@ -539,8 +554,6 @@ package class WatchLoop {
         activeRecorder = nil
         // On a split the next call starts only once this one is enqueued, so
         // the queue keeps the order the calls happened in.
-        let consentFollower = followConsentCallsWhileBusy()
-        defer { consentFollower?.cancel() }
         try await Task { [participants = context.participants] in
             try await stopAndEnqueue(
                 recorder, title: meetingTitle, appName: appName, trigger: .auto, participants: participants,

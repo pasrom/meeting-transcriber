@@ -88,9 +88,36 @@ extension WatchLoop {
         """)
     }
 
-    /// Keeps following the asked calls while the loop is busy mixing a
-    /// recording and does not poll; nil when there is none. Without it a call
-    /// could end and the next one begin unseen, and take over its answer.
+    /// The approved call to record now, if it is live on this poll. Its yes
+    /// stays with it until the recorder runs, so a call silent just now is
+    /// recorded once it is back, as long as it is not over (see
+    /// `followConsentCalls`, which the loop runs first).
+    func approvedCall() -> DetectedMeeting? {
+        consentCalls.values.first { $0.answer == .granted && presence(of: $0.meeting).active }?.meeting
+    }
+
+    /// Asked once the recorder is ready, which can take a while: whether
+    /// `meeting` may still be recorded. An approved call has to be the one that
+    /// is live now; any other meeting must still need no answer.
+    func mayStillRecord(_ meeting: DetectedMeeting) -> Bool {
+        guard !meeting.pattern.requiresRecordingConsent else { return true }
+
+        followConsentCalls()
+        guard let call = consentCalls[meeting.pattern.appName] else { return recordsWithoutAsking(meeting) }
+
+        return call.answer == .granted && presence(of: call.meeting).active
+    }
+
+    /// The recorder runs, so the question about this call is settled. Returns
+    /// the call IDs seen since it was asked.
+    func takeStartedCall(_ meeting: DetectedMeeting) -> Set<String> {
+        consentCalls.removeValue(forKey: meeting.pattern.appName)?.callIDsSeen ?? []
+    }
+
+    /// Keeps following the asked calls while the loop handles a meeting and does
+    /// not poll: waiting for the recorder, recording, mixing, pausing after an
+    /// error. Nil when there is none. Without it a call could end and the next
+    /// one begin unseen, and take over its answer.
     func followConsentCallsWhileBusy() -> Task<Void, Never>? {
         guard !consentCalls.isEmpty else { return nil }
         return Task { [weak self] in
@@ -123,10 +150,6 @@ extension WatchLoop {
             _ = notifier.resolveBrowserConsent(granted: false)
             pendingConsentApp = nil
             consentTask = nil
-        }
-        // A yes is for the call it was asked about, never for the next one.
-        if answer == .granted, approvedConsentMeeting?.pattern.appName == app {
-            approvedConsentMeeting = nil
         }
     }
 }

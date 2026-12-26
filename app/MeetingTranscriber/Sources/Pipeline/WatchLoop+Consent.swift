@@ -76,14 +76,11 @@ extension WatchLoop {
         return true
     }
 
-    /// Take the approved meeting, if any, clearing it. The poll loop is the
-    /// only caller: recordings start there and nowhere else, so two of them
+    /// Take the approved browser meeting, if any, clearing it. The poll loop is
+    /// the only caller: recordings start there and nowhere else, so two of them
     /// cannot overlap.
     func takeApprovedConsentMeeting() -> DetectedMeeting? {
         defer { approvedConsentMeeting = nil }
-        if let approved = approvedConsentMeeting {
-            consentCalls[approved.pattern.appName] = nil
-        }
         return approvedConsentMeeting
     }
 
@@ -169,8 +166,11 @@ extension WatchLoop {
             detector.reset(appName: app)
             return
         }
-        consentCalls[app]?.answer = .granted
-        approvedConsentMeeting = meeting
+        if meeting.pattern.requiresRecordingConsent {
+            approvedConsentMeeting = meeting
+        } else {
+            consentCalls[app]?.answer = .granted
+        }
     }
 
     /// How long the gate stays quiet after a non-granted answer, for the log.
