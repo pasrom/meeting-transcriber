@@ -3,9 +3,13 @@ name: Lint tool updates
 # A pin without an update path is how the formatter ended up two minors behind
 # every machine that used it. Dependabot cannot watch these versions - they sit
 # in a shell file, not a package manifest - so this asks upstream once a week
-# and opens an issue when a pin falls behind. It never fails the run: a tool
+# and opens an issue when a pin falls behind. That never fails the run: a tool
 # release is news, not a broken build. The Firefox that e2e-firefox.yml runs is
 # pinned in a shell file too and is asked about here as well.
+#
+# The second job looks at another date nobody is reminded of: the end of the
+# certificate the releases are signed with. It does fail, when it cannot read
+# the date or cannot open the issue, since silence would read as "no date near".
 
 on:
   schedule:
@@ -32,3 +36,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/check-lint-tool-updates.sh
+
+  certificate:
+    # macOS for hdiutil and codesign.
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Look up when the certificate of the latest release ends
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/check-certificate-expiry.sh
