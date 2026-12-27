@@ -92,6 +92,13 @@ final class TranscriptionSettingsVocabularyTests: XCTestCase {
         }
     }
 
+    /// Parakeet's rescorer leaves other scripts alone, which nothing else shows.
+    func testParakeetVocabularyHelpNamesTheScriptLimitAndTheWayAroundIt() {
+        let help = TranscriptionSettingsView.vocabularyHelpText(for: .parakeet)
+        XCTAssertTrue(help.contains("Latin letters only"), help)
+        XCTAssertTrue(help.contains("use Preferred spellings below"), help)
+    }
+
     func testWhisperKitVocabularyFileRowAttachesThePriorityHelp() throws {
         let settings = AppSettings(defaults: defaults)
         settings.transcriptionEngine = .whisperKit
