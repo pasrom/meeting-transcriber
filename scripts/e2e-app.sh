@@ -2585,6 +2585,8 @@ run_one_meeting() {
 
     [ "$lj_state" = "done" ] || fail "$label: lastJob.state == \"$lj_state\", expected \"done\". Error: $(jq -r '.lastJob.error // "<none>"' <<<"$final_snapshot")"
     _assert_recording_badge_seen "$label"
+    # No lane that comes here plays anything into the microphone.
+    assert_no_unexpected_warnings "$label" "$LAST_MEETING_JOB" "$E2E_WARNING_NO_PROTOCOL" "$E2E_WARNING_SILENT_MIC"
 
     local transcript_path
     transcript_path="$(jq -r '.lastJob.transcriptPath // empty' <<<"$final_snapshot")"
@@ -2897,6 +2899,8 @@ run_flac_meeting() {
         _naming_skip "$job" || fail "$label: could not skip naming for the re-import ($job)"
     fi
     _await_job_done "$label" "the re-import of the FLAC pair" "$job" 3 fail
+    # The pair of the meeting above, silent microphone and all.
+    assert_no_unexpected_warnings "$label" "$RPC_BODY" "$E2E_WARNING_NO_PROTOCOL" "$E2E_WARNING_SILENT_MIC"
     log "$label: the FLAC pair imported again as one job and finished"
 }
 
@@ -2945,6 +2949,7 @@ run_upload() {
         || fail "$label: no inline transcript of more than 100 characters (body: $(head -c 500 <<<"$body"))"
     jq -r '.transcript' <<<"$body" >"$_UP_DIR/transcript.txt"
     assert_transcript_is_german "$label" "$_UP_DIR/transcript.txt"
+    assert_no_unexpected_warnings "$label" "$body" "$E2E_WARNING_NO_PROTOCOL"
 
     [ ! -e "$stored" ] || fail "$label: the upload is still stored after its job is done: $stored"
     local left
@@ -3116,6 +3121,8 @@ run_one_reimport() {
     echo "$final_snapshot" | jq '.lastJob'
 
     [ "$lj_state" = "done" ] || fail "$label: lastJob.state == \"$lj_state\", expected \"done\". Error: $(jq -r '.lastJob.error // "<none>"' <<<"$final_snapshot")"
+    # One file, so there is no microphone track to fail.
+    assert_no_unexpected_warnings "$label" "$(jq -c '.lastJob' <<<"$final_snapshot")" "$E2E_WARNING_NO_PROTOCOL"
 
     local transcript_path
     transcript_path="$(jq -r '.lastJob.transcriptPath // empty' <<<"$final_snapshot")"
@@ -3178,8 +3185,10 @@ run_crash_recovery() {
     log "$label: pre-crash baseline lastJob.jobID=${PRE_LAST_JOB_ID:-<none>}"
 
     # 1. Start a meeting so the app begins recording.
+    #    Looped, so that the meeting cannot end by itself before the kill: the
+    #    waits below take up to 80 s together, longer than the fixture.
     log "$label: starting meeting-simulator -> $SIMULATOR_FIXTURE"
-    _start_simulator "$label" "$SIMULATOR_FIXTURE"
+    _start_simulator "$label" "$SIMULATOR_FIXTURE" --loop --duration 180
 
     # 2. Wait until the recorder is writing the raw app temp (recording active).
     local orphan_tmp=""
@@ -3189,11 +3198,17 @@ run_crash_recovery() {
     }
     log "$label: waiting for an active recording (*_app16k_raw.tmp)"
     poll_until 40 1 _crash_tmp_appeared || fail "$label: no *_app16k_raw.tmp appeared — recording never started"
-    sleep 3   # let a little audio accumulate before the kill
 
     CRASH_STEM="$(basename "$orphan_tmp")"; CRASH_STEM="${CRASH_STEM%_app16k_raw.tmp}"
     local stem="$CRASH_STEM"
     log "$label: recording active, orphan stem=$stem"
+    # Enough audio on both tracks before the kill: WhisperKit drops a track of
+    # up to 1 s, with a warning, and the tracks do not start together. The app
+    # track gets 3 s, so that there is speech in it to transcribe.
+    poll_until 20 1 track_holds_seconds "$orphan_tmp" 3 \
+        || fail "$label: the app track did not reach 3 s within 20s of its file appearing"
+    poll_until 20 1 track_holds_seconds "$CRASH_RECORDINGS/${stem}_mic.wav" 2 \
+        || fail "$label: the microphone track did not reach 2 s within 20s; the microphone started late or delivers nothing"
 
     # 3. Simulate a crash: SIGKILL the app (no stop() → temp survives, no mix).
     #    Kill the simulator too so the relaunch sees no active meeting — the
@@ -3258,6 +3273,10 @@ run_crash_recovery() {
     got_title="$(jq -r '.lastJob.meetingTitle // ""' <<<"$STATE_BODY")"
     [ "$got_title" = "$want_title" ] \
         || fail "$label: the job that finished is titled '$got_title', not '$want_title'. Something reached a terminal state, but not the recording this lane crashed — most likely an orphan left by an earlier interrupted run, recovered at the same launch."
+    # Both tracks held at least 2 s before the kill, more than either engine needs. A
+    # warning that one held nothing usable therefore stays an error: the
+    # recovery would have lost it.
+    assert_no_unexpected_warnings "$label" "$(jq -c '.lastJob' <<<"$STATE_BODY")" "$E2E_WARNING_NO_PROTOCOL" "$E2E_WARNING_SILENT_MIC"
     log "$label: recovered recording transcribed and it is ours (lastJob done) ✅"
 }
 
@@ -3603,6 +3622,7 @@ run_naming_confirm() {
     _await_job_done "$label" "job" "$job_id" 5 fail
     local final="$RPC_BODY" transcript_path
     echo "$final" | jq '.' | sed 's/^/    /'
+    assert_no_unexpected_warnings "$label" "$final" "$E2E_WARNING_NO_PROTOCOL"
     transcript_path="$(jq -r '.transcriptPath // empty' <<<"$final")"
     [ -n "$transcript_path" ] || fail "$label: job has no transcriptPath"
     [ -f "$transcript_path" ] || fail "$label: transcript file missing: $transcript_path"
@@ -4061,6 +4081,8 @@ run_naming_switch() {
     "$driver" press --identifier "confirm-button" 2>&1 | sed 's/^/    /' \
         || fail "$label: could not press the Confirm button"
     _await_job_done "$label" "second job after Confirm" "$second" 5 fail
+    # This pair has speech on the microphone track, so that one is not allowed.
+    assert_no_unexpected_warnings "$label" "$RPC_BODY" "$E2E_WARNING_NO_PROTOCOL"
 
     # Assert the confirmed name reached the speaker DB, read over RPC
     # (`/state.speakerDB`). This is the confirm going through end to end: the
@@ -4566,6 +4588,8 @@ _ug_assert_restored_job() {
     # --not-yet 404: the job is restored from the v0.8.1 snapshot when the
     # import builds the queue, so the app may not know it on the first read.
     _ug_await_done "$label" "the interrupted v0.8.1 job" "$_UG_PENDING_ID" --not-yet 404
+    # Its seed switches the separate transcript off; the imports keep theirs.
+    assert_no_unexpected_warnings "$label" "$_UG_STATUS" "$E2E_WARNING_TRANSCRIPT_KEPT"
     transcript="$(jq -r '.transcriptPath // empty' <<<"$_UG_STATUS")"
     upgrade_path_inside "$transcript" "$OUTPUT_DIR" && [ -s "$transcript" ] \
         || _ug_fail "$label: the restored job's transcript '$transcript' is not a file under $OUTPUT_DIR"
@@ -4580,6 +4604,8 @@ _ug_assert_restored_job() {
         "$_UG_IPC_DIR/processed_recordings.json" >/dev/null \
         || _ug_fail "$label: the processed-recordings ledger does not name the moved recording $base: $(cat "$_UG_IPC_DIR/processed_recordings.json")"
     _ug_await_done "$label" "the import" "$trigger"
+    # Diarization and protocol are off in this lane, so nothing is left to warn.
+    assert_no_unexpected_warnings "$label" "$_UG_STATUS"
     _ug_assert_records "$label" 3
     _UG_RELOCATED_MIX="$relocated"
     log "$label: restored, done, transcript in the output folder, recording moved to $RECORDINGS_DIR and into the ledger, no duplicate"
@@ -4608,6 +4634,7 @@ _ug_relaunch_and_assert() {
     _ug_enqueue "$_UG_TRIGGER_FIXTURE"
     trigger="$_UG_JOB_ID"
     _ug_await_done "$label" "the second import" "$trigger"
+    assert_no_unexpected_warnings "$label" "$_UG_STATUS"
     _ug_assert_records "$label" 4
     rpc_read "/v1/jobs/$_UG_PENDING_ID" \
         || _ug_fail "$(rpc_why $? "/v1/jobs/$_UG_PENDING_ID" "$label: whether the restored job still reads as done")"
