@@ -166,7 +166,6 @@ jobs:
       # step fails it whatever ran after. The second half matters because
       # `--no-build` only checks that the bundle directory exists: after a
       # failed build every lane would test whatever bundle an earlier run left.
-      # A lane step marked continue-on-error stays non-gating as before.
       - id: build
         name: Build, deploy and sign the dev app
         env:
@@ -320,21 +319,12 @@ jobs:
       # natural reproduction of the #446 false-`.broken` bugs — Screen
       # Recording is granted but the old window-title probe reported broken,
       # and BlackHole (the default input) delivers silent buffers the old
-      # amplitude probe reported broken. `continue-on-error` while the mic
-      # assertion is validated against the runner's idle BlackHole input;
-      # flip to a hard gate once it has been green on a few nightlies. It has
-      # never been green here, and the one change that made it green had
-      # nothing to do with the probes: the script executed the binary instead
-      # of opening the bundle, and TCC then answered for an identity the grants
-      # were never made against. Fixed in the script; the hard-gate flip still
-      # wants those few green nightlies first, so this stays non-gating.
-      # `--no-build` reuses the dev bundle the build step built and
-      # signed; it shares the bundle-ID + signing cert with the granted bundle,
-      # so the runner's TCC grant applies (continue-on-error hedges a mismatch).
+      # amplitude probe reported broken.
+      # `--no-build` opens the deployed bundle, the same copy the recording
+      # lanes use, so the runner's TCC grant applies.
       - name: Run permission-health probe E2E (issue #446)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 3
-        continue-on-error: true
         run: bash scripts/e2e-permission-health.sh --no-build
 
       # Silent-recording detector e2e (PR #295): drives the real
@@ -367,14 +357,9 @@ jobs:
       # reports every quiet channel fails the first. Drives the real chain
       # (CoreAudio → DebugRMSReporter → LevelPublisher → the 10 Hz poll →
       # ChannelFaultMonitor), which every unit test mocks somewhere.
-      # `continue-on-error` until it has been green on a few nightlies: it is
-      # the first lane to depend on a named-device player, and a leftover
-      # producer in the loopback would make phase 2 impossible rather than
-      # signal a regression.
       - name: Run capture-fault E2E (issue #614)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 6
-        continue-on-error: true
         run: bash scripts/e2e-channel-fault.sh --no-build
 
       # Live-transcription overlay e2e (PR #318): asserts on the

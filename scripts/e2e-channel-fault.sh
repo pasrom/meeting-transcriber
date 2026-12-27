@@ -257,7 +257,10 @@ case "$VERIFY_STATUS" in
 esac
 
 echo "▸ Playing ${NOISE_DBFS} dBFS noise into \"$NOISE_DEVICE\"…"
-"$NOISE" --device "$NOISE_DEVICE" --dbfs "$NOISE_DBFS" &
+# With an end of its own: `cleanup` does not run when this script is killed
+# hard, and a player left behind would feed the device in every later run, so
+# phase 2 could never see digital silence again.
+"$NOISE" --device "$NOISE_DEVICE" --dbfs "$NOISE_DBFS" --seconds "$SIM_SECONDS" &
 NOISE_PID=$!
 sleep 2
 kill -0 "$NOISE_PID" 2>/dev/null \
