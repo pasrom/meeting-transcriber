@@ -31,6 +31,8 @@ struct GitHubReleaseProvider: UpdateProviding {
     static let owner = "pasrom"
     static let repo = "meeting-transcriber"
 
+    var session = URLSession.shared
+
     private struct GitHubRelease: Codable {
         let tagName: String
         let name: String?
@@ -70,7 +72,7 @@ struct GitHubReleaseProvider: UpdateProviding {
     private func fetchJSON<T: Decodable>(path: String) async throws -> T {
         // swiftlint:disable:next force_unwrapping
         let url = URL(string: "https://api.github.com/repos/\(Self.owner)/\(Self.repo)/\(path)")!
-        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url))
+        let (data, response) = try await session.data(for: URLRequest(url: url))
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw UpdateCheckerError.networkError(
                 "HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)",
@@ -119,13 +121,18 @@ final class UpdateChecker {
 
     private let provider: any UpdateProviding
     private let currentVersion: (Int, Int, Int)
+    private let clock: any Clock<Duration>
     private var checkTask: Task<Void, Never>?
     private var periodicTask: Task<Void, Never>?
 
     /// `installedCask` defaults to `nil` rather than probing the Caskroom, so a
     /// test never depends on whether the machine running it has the cask
     /// installed. The app passes `UpdateInstallRoute.installedCask()`.
-    init(provider: any UpdateProviding = GitHubReleaseProvider(), installedCask: HomebrewCask? = nil) {
+    init(
+        provider: any UpdateProviding = GitHubReleaseProvider(), installedCask: HomebrewCask? = nil,
+        clock: any Clock<Duration> = ContinuousClock(),
+    ) {
+        self.clock = clock
         self.provider = provider
         self.installedCask = installedCask
         let version =
@@ -180,13 +187,13 @@ final class UpdateChecker {
 
         periodicTask = Task {
             // Initial delay
-            try? await Task.sleep(for: .seconds(30))
+            try? await clock.sleep(for: .seconds(30))
 
             while !Task.isCancelled {
                 if settings.checkForUpdates {
                     checkNow(includePreReleases: settings.includePreReleases)
                 }
-                try? await Task.sleep(for: .seconds(86400)) // 24 hours
+                try? await clock.sleep(for: .seconds(86400)) // 24 hours
             }
         }
     }
