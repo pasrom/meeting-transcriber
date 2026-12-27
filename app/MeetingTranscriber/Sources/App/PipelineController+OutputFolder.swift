@@ -26,6 +26,22 @@ extension PipelineController {
             // then runs where the queue is.
             return Task { await self.reachOutputFolder() }
         }
+        guard let bookmark, let folder = built.outputDir, folder != settings.defaultOutputDir else { return }
+        // About this queue's folder, not the one chosen now: a job that runs
+        // finishes where it started as long as it can.
+        built.outputFolderStandIn = { [weak self] in
+            guard let self else { return nil }
+            if let found = await outputDirectory.folder(of: bookmark) {
+                return isElsewhere(.custom(found), than: folder) ? .init(folder: found, isAnotherFolder: false) : nil
+            }
+            let now = settings.customOutputDirBookmark == bookmark
+                ? settings.outputDirectoryResolution(of: bookmark, found: nil)
+                : await outputDirectory.locate()
+            // A cancel ends the wait like a folder that is away; the job then
+            // writes nothing, so there is nothing to report.
+            guard !Task.isCancelled else { return nil }
+            return .init(folder: outputDirectory.resolve(now), isAnotherFolder: true)
+        }
     }
 
     /// The moment that decides where the next output goes: has the volume of a

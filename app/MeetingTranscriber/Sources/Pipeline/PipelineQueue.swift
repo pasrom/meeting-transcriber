@@ -148,6 +148,9 @@ package class PipelineQueue {
     /// Internal (not private) because a retention pass opens its own nested
     /// scope on it, and deletes only under a folder whose scope is held.
     let scopedOutputDir: URL?
+    /// The folders of runs that could not write into `outputDir`, and whether
+    /// this queue holds the folder's security scope.
+    @ObservationIgnored var standInFolders: [URL: Bool] = [:]
     /// Where `DualSourceRecorder` writes, i.e. the audio this app produced and
     /// may therefore relocate. Injectable so a test can exercise the hand-off
     /// without writing into the real user directory; see `AudioPersistencePolicy`.
@@ -307,6 +310,9 @@ package class PipelineQueue {
     /// once. `PipelineController` looks here whether the queue still writes
     /// where the chosen output folder is, and replaces the queue if not.
     @ObservationIgnored package var beforeNextJob: () -> Task<Void, Never>? = { nil }
+    /// Asked before a run writes into `outputDir`: the folder to use instead
+    /// when that is away, nil when it is there. See `settle(_:of:)`.
+    @ObservationIgnored package var outputFolderStandIn: () async -> OutputFolderStandIn? = { nil }
 
     /// Durable drain signal: an observer may miss a busy→idle transition that
     /// fits in one actor turn. Internal setter for PipelineQueue+Stages.
@@ -771,6 +777,9 @@ package class PipelineQueue {
         if let scopedOutputDir {
             securityScope.stop(scopedOutputDir)
         }
+        for (folder, isScoped) in standInFolders where isScoped {
+            securityScope.stop(folder)
+        }
     }
 
     package var activeJobs: [PipelineJob] {
@@ -1078,8 +1087,11 @@ package class PipelineQueue {
             if recordingRetention != nil {
                 Task { [weak self] in await self?.sweepRetainedRecordings() }
             }
-            if let outputDir, recordingCompaction?.markFinished(jobID: id, root: outputDir) == true {
-                Task { [weak self] in await self?.compactRecordings() }
+            // Where its run wrote, which is not `outputDir` when that was away.
+            let standIn = jobs[index].sidecarOutputDir.flatMap { standInFolders[$0] == nil ? nil : $0 }
+            if let root = standIn ?? outputDir,
+               recordingCompaction?.markFinished(jobID: id, root: root) == true {
+                Task { [weak self] in await self?.compactRecordings(under: root) }
             }
             // A held export retries from its Markdown, and a notes retry from
             // the transcript, never from the audio sidecars, and either may be
