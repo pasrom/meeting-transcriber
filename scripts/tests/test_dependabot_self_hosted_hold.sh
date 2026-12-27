@@ -258,6 +258,7 @@ e2e-browser.yml:e2e-browser
 e2e-bt-headset.yml:e2e-bt-headset
 e2e-channel-fault.yml:e2e-channel-fault
 e2e-crash-recovery.yml:e2e-crash-recovery
+e2e-firefox.yml:firefox-vm
 e2e-vm.yml:gui-vm
 e2e.yml:e2e
 quality-and-safety.yml:test-asan

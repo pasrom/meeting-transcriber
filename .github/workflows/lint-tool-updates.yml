@@ -4,7 +4,8 @@ name: Lint tool updates
 # every machine that used it. Dependabot cannot watch these versions - they sit
 # in a shell file, not a package manifest - so this asks upstream once a week
 # and opens an issue when a pin falls behind. It never fails the run: a tool
-# release is news, not a broken build.
+# release is news, not a broken build. The Firefox that e2e-firefox.yml runs is
+# pinned in a shell file too and is asked about here as well.
 
 on:
   schedule:
