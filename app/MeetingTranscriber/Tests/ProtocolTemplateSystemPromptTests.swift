@@ -2,11 +2,8 @@
 @testable import ProtocolGen
 import XCTest
 
-/// The system prompt a provider receives for the built-in template. The four
-/// expected strings below are the prompt the code before meeting-notes
-/// templates built when no custom prompt file existed, so a job using the
-/// built-in template still sends exactly what it sent then. The one part
-/// that has changed since is the note about the speaker labels.
+/// The system prompt a provider receives for the built-in template, spelled
+/// out in full, so that nothing reaches or leaves it unnoticed.
 final class ProtocolTemplateSystemPromptTests: XCTestCase {
     private static let zurich = TimeZone(identifier: "Europe/Zurich") ?? .gmt
 
@@ -80,17 +77,21 @@ final class ProtocolTemplateSystemPromptTests: XCTestCase {
         [What was discussed]
 
         ## Decisions
-        - [Decision 1]
-        - [Decision 2]
+        - [Decision 1] [MM:SS]
+        - [Decision 2] [MM:SS]
 
         ## Tasks
         | Task | Responsible | Deadline | Priority |
         |------|-------------|----------|----------|
-        | [Description] | [Name] | [Date or open] | 🔴 high / 🟡 medium / 🟢 low |
+        | [Description] [MM:SS] | [Name] | [Date or open] | 🔴 high / 🟡 medium / 🟢 low |
 
         ## Open Questions
         - [Question 1]
         - [Question 2]
+
+        In Decisions and Tasks, end each decision and each task description with the time of the
+        transcript line it comes from, copied exactly from the start of that line, in square
+        brackets. Give no time when no line fits. Write times nowhere else.
 
         Do NOT include the full transcript in the output.
 
@@ -99,7 +100,7 @@ final class ProtocolTemplateSystemPromptTests: XCTestCase {
         """
     }
 
-    func testTheBuiltInTemplateSendsThePromptFromBeforeTemplates() {
+    func testTheBuiltInTemplateSendsExactlyThisPrompt() {
         let withStart = Self.meetingContext + Self.builtInBody(date: "2026-08-21", time: "13:28")
         let withoutStart = Self.builtInBody(date: "Unknown", time: "Unknown")
         let cases: [(name: String, diarized: Bool, start: Date?, expected: String)] = [

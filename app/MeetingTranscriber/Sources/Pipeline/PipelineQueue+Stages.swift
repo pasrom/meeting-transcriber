@@ -1263,6 +1263,8 @@ extension PipelineQueue {
             return .attempted
         }
 
+        let notes = await notesWithCheckedTimes(protocolMD, transcript: transcript, instructions: instructions, job: job)
+
         // A job cancelled or removed during the call gets no protocol file and
         // no renamed artifacts: a generator that ignores cancellation still
         // returns its text. Checked here, after the await, because the job's
@@ -1272,7 +1274,7 @@ extension PipelineQueue {
         let outputOptions = transcriptOutputOptions(forJobID: jobID)
         var basename = initialBasename
         if outputOptions.useAITitleForFilenames,
-           let titleSlug = ProtocolGenerator.extractTitle(from: protocolMD).flatMap(ProtocolGenerator.toSnakeCase) {
+           let titleSlug = ProtocolGenerator.extractTitle(from: notes).flatMap(ProtocolGenerator.toSnakeCase) {
             basename = renameJobArtifacts(
                 jobID: jobID, from: initialBasename, titleSlug: titleSlug, protocolsDir: protocolsDir,
             )
@@ -1281,11 +1283,27 @@ extension PipelineQueue {
         if notesAppearedDuringTheCall(of: job, basename: basename, protocolsDir: protocolsDir) { return .attempted }
 
         try await saveGeneratedNotes(
-            protocolMD, transcript: outputOptions.includeFullTranscriptInProtocol ? transcript : nil,
+            notes, transcript: outputOptions.includeFullTranscriptInProtocol ? transcript : nil,
             basename: basename, jobID: jobID, protocolsDir: protocolsDir, speakerNames: speakerNames,
             template: template, frontmatter: frontmatter,
         )
         return .attempted
+    }
+
+    /// The notes without the times the model made up, when the template asked
+    /// for times of the transcript. Off the main actor: a picked transcript can
+    /// be large.
+    private func notesWithCheckedTimes(
+        _ notes: String, transcript: String, instructions: ProtocolInstructions, job: PipelineJob,
+    ) async -> String {
+        let start = job.meetingStartTime
+        guard let checked = await Task.detached(operation: {
+            instructions.checkingTimes(in: notes, transcript: transcript, meetingStartTime: start)
+        }).value else { return notes }
+        logger.info(
+            "[\(job.shortID, privacy: .public)] notes_times kept=\(checked.kept, privacy: .public) removed=\(checked.removed, privacy: .public)",
+        )
+        return checked.notes
     }
 
     /// Saves the notes the model wrote and queues their Notion export when one

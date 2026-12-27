@@ -324,6 +324,8 @@ Disable both to retain only the generated meeting notes. The recording follows i
 
 **Meeting notes structure:** Summary, Participants, Topics Discussed, Decisions, Tasks (with responsible person, deadline, priority), Open Questions, and optionally the Full Transcript.
 
+With the built-in template, decisions and tasks end with the time of the transcript line they come from, such as `[12:34]`, so that you can check them. The app removes a time in square brackets that no transcript line has, since models invent some. It cannot tell whether an existing time is the right one: a small local model often names the next line, sometimes an unrelated one, and very small models give no times at all. A new template of your own starts as a copy of the built-in one and gets the same; the notes of your other templates are left as the model wrote them.
+
 ---
 
 ## Troubleshooting
