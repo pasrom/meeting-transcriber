@@ -30,22 +30,26 @@ import Core
         /// variable ignores it.
         static let disableAutoMemoryVariable = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
 
-        /// How long `--help` may take before the CLI is treated as one
-        /// without the flag.
+        /// How long `--help` may take before the run goes ahead without its
+        /// answer.
         static let helpProbeTimeoutSeconds: TimeInterval = 10
 
-        /// Binaries seen to accept the flag, keyed by resolved path and name.
-        /// A yes is remembered so that a later `--help` that times out cannot
-        /// start a meeting without the flag; a no is asked again on the next
-        /// run. A run refused the flag drops the yes.
+        /// Binaries whose `--help` listed the flag, keyed by resolved path and
+        /// name. Only a yes is remembered; a no, or no answer, is asked again
+        /// on the next run. A run refused the flag drops the yes.
         private static let binariesAcceptingNoSessionPersistence = OSAllocatedUnfairLock<Set<String>>(initialState: [])
 
-        typealias LaunchConfiguration = (resolvedBin: String, arguments: [String], environment: [String: String])
+        /// `help` is what `--help` said about the flag before the run.
+        typealias LaunchConfiguration = (
+            resolvedBin: String, arguments: [String], environment: [String: String], help: HelpAnswer,
+        )
 
-        /// Executable, arguments and environment for one run. The flag goes
-        /// in only when `--help` lists it, since a CLI older than the flag
-        /// rejects it; a help text that cannot be read counts as no, which
-        /// keeps the behaviour from before the flag existed.
+        /// Executable, arguments and environment for one run. The flag stays
+        /// out only when `--help` was read and does not list it, since a CLI
+        /// older than the flag rejects it. When the help cannot be read the
+        /// flag goes in: without it the transcript could stay in the CLI's
+        /// folder, while an old CLI refuses it and gets a second run (see
+        /// `launchWithoutRejectedFlag`).
         func launchConfiguration() async -> LaunchConfiguration {
             let resolvedBin = Self.resolveClaudePath(claudeBin)
             let environment = Self.buildEnvironment(
@@ -54,33 +58,42 @@ import Core
                 anthropicAPIKey: anthropicAPIKey,
             )
             let answer = await askNoSessionPersistence(resolvedBin: resolvedBin, environment: environment)
-            if answer != .listed, !Task.isCancelled {
+            switch answer {
+            case .listed: break
+
+            case .notListed:
                 logger.warning(
-                    "claude_cli_session_persistence_on helpRead=\(answer != .unread, privacy: .public) — the CLI keeps this run's session, transcript included",
+                    "claude_cli_session_persistence_on: the CLI does not list the option and keeps this run's session, transcript included",
                 )
+
+            case .unread:
+                if !Task.isCancelled { logger.warning("claude_cli_help_unread: running with the option to keep no session") }
             }
             let arguments = Self.buildSubprocessArgs(
-                claudeBin: claudeBin, resolvedBin: resolvedBin, noSessionPersistence: answer == .listed,
+                claudeBin: claudeBin, resolvedBin: resolvedBin, noSessionPersistence: answer != .notListed,
             )
-            return (resolvedBin, arguments, environment)
+            return (resolvedBin, arguments, environment, answer)
         }
 
         /// The launch for one more run after `failed` was refused the flag,
-        /// or nil for none. Drops the remembered yes and asks `--help` again:
-        /// only a help text that was read and does not list the flag earns a
-        /// run without it, with the same executable and environment.
+        /// or nil for none. Drops the remembered yes and asks `--help` again.
+        /// A run without the flag, with the same executable and environment,
+        /// follows when the help was read and does not list it, or when it
+        /// could be read neither before the run nor now: then the refusal is
+        /// all there is to go by, and an old CLI must still write the notes.
         func launchWithoutRejectedFlag(after failed: LaunchConfiguration) async -> LaunchConfiguration? {
             let key = Self.cacheKey(resolvedBin: failed.resolvedBin, claudeBin: claudeBin)
             _ = Self.binariesAcceptingNoSessionPersistence.withLock { $0.remove(key) }
             let answer = await askNoSessionPersistence(resolvedBin: failed.resolvedBin, environment: failed.environment)
+            let retry = answer == .notListed || (answer == .unread && failed.help == .unread)
             logger.warning(
-                "claude_cli_rejected_no_session_persistence help=\(String(describing: answer), privacy: .public) retry=\(answer == .notListed, privacy: .public)",
+                "claude_cli_rejected_no_session_persistence help=\(String(describing: answer), privacy: .public) retry=\(retry, privacy: .public)",
             )
-            guard answer == .notListed else { return nil }
+            guard retry else { return nil }
             let arguments = Self.buildSubprocessArgs(
                 claudeBin: claudeBin, resolvedBin: failed.resolvedBin, noSessionPersistence: false,
             )
-            return (failed.resolvedBin, arguments, failed.environment)
+            return (failed.resolvedBin, arguments, failed.environment, answer)
         }
 
         private static func cacheKey(resolvedBin: String, claudeBin: String) -> String {

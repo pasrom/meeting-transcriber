@@ -68,8 +68,8 @@
             XCTAssertEqual(try calls(), ["help", "run+flag", "help"])
         }
 
-        /// When asking again gets no readable answer, nothing says the CLI
-        /// lacks the flag, so there is no run without it.
+        /// A CLI that said yes before and whose help cannot be read now gets
+        /// no run without the flag: its own answer weighs more than a refusal.
         func testARetryWhoseHelpCannotBeReadKeepsTheOriginalError() async throws {
             let cli = try makeCLI(help: .lists)
             _ = try await generate(claudeBin: cli)
@@ -77,6 +77,40 @@
             _ = try makeCLI(help: .unreadable, failure: .rejectsFlag(Self.rejection))
             await assertFails(claudeBin: cli, with: Self.rejection)
             XCTAssertEqual(try calls(), ["help", "run+flag", "run+flag", "help"])
+        }
+
+        /// A help text that cannot be read says nothing about the flag, so the
+        /// run gets it. That is not remembered as a yes.
+        func testAnUnreadableHelpGetsTheFlag() async throws {
+            let cli = try makeCLI(help: .unreadable)
+
+            let result = try await generate(claudeBin: cli)
+            _ = try await generate(claudeBin: cli)
+
+            XCTAssertTrue(result.contains(Self.flag), "arguments were: \(result)")
+            XCTAssertEqual(try calls(), ["help", "run+flag", "help", "run+flag"])
+        }
+
+        /// An old CLI whose help cannot be read refuses the flag, which is all
+        /// there is to go by, so the notes come from a run without it.
+        func testAnOldCLIWithAnUnreadableHelpStillWritesTheNotes() async throws {
+            let cli = try makeCLI(help: .unreadable, failure: .rejectsFlag(Self.rejection))
+
+            let result = try await generate(claudeBin: cli)
+
+            XCTAssertFalse(result.contains(Self.flag), "arguments were: \(result)")
+            XCTAssertEqual(try calls(), ["help", "run+flag", "help", "run-flag"])
+        }
+
+        /// An option parser refuses before it reads the prompt, so the prompt,
+        /// larger than a pipe holds, has nobody reading it.
+        func testARefusalBeforeThePromptIsReadIsRetried() async throws {
+            let cli = try makeCLI(help: .unreadable, failure: .rejectsFlagUnread(Self.rejection))
+
+            let result = try await generate(claudeBin: cli, transcript: String(repeating: "Speaker 1: hello\n", count: 20000))
+
+            XCTAssertFalse(result.contains(Self.flag), "arguments were: \(result)")
+            XCTAssertEqual(try calls(), ["help", "run+flag", "help", "run-flag"])
         }
 
         /// Only a refusal of the flag earns a second run: any other failure
@@ -125,6 +159,8 @@
         private enum Failure {
             /// Fails with this message on stderr when given the flag.
             case rejectsFlag(String)
+            /// Like `rejectsFlag`, without reading the prompt first.
+            case rejectsFlagUnread(String)
             /// Like `rejectsFlag`, after writing a failed result event with
             /// a reason of its own to stdout.
             case rejectsFlagBehindResultEvent(String)
@@ -144,9 +180,9 @@
         /// `--help` probe's can pass however slow the runner is: the probe
         /// running out would turn a yes into an unread answer and change the
         /// calls these tests count.
-        private func generate(claudeBin: String) async throws -> String {
+        private func generate(claudeBin: String, transcript: String = "Speaker 1: hello") async throws -> String {
             try await ClaudeCLIProtocolGenerator(claudeBin: claudeBin, language: "German", clock: ManualClock())
-                .generate(transcript: "Speaker 1: hello", title: "Sync", diarized: false)
+                .generate(transcript: transcript, title: "Sync", diarized: false)
         }
 
         private func assertFails(
@@ -192,6 +228,7 @@
                 if [ "$arg" = '\(Self.flag)' ]; then given=+flag; fi
             done
             echo "run$given" >> '\(logPath)'
+            \(Self.refusalLines(failure))
             cat > /dev/null
             \(Self.failureLines(failure))
             printf '{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s"}}\\n' "$*"
@@ -200,6 +237,11 @@
             try body.write(toFile: cliPath, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cliPath)
             return cliPath
+        }
+
+        private static func refusalLines(_ failure: Failure?) -> String {
+            guard case let .rejectsFlagUnread(message) = failure else { return "" }
+            return "if [ $given = +flag ]; then printf '%s\\n' \"\(message)\" >&2; exit 1; fi"
         }
 
         private static func failureLines(_ failure: Failure?) -> String {
@@ -219,7 +261,7 @@
             case let .always(message):
                 "printf '%s\\n' \"\(message)\" >&2; exit 1"
 
-            case nil:
+            case .rejectsFlagUnread, nil:
                 ""
             }
         }
