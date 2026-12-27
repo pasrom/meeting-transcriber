@@ -95,6 +95,18 @@ final class MeetingNotesFailureNotificationTests: XCTestCase {
             )
         }
 
+        /// The transcript is there, so the text says so before it says what to do.
+        func testAMissingClaudeCLIGetsTheWayToFixIt() {
+            var job = makeJob()
+            job.notesFailure = MeetingNotesFailure(ProtocolError.cliNotFound("claude"))
+            let note = PipelineQueue.doneNotification(for: job, announceNotesFailure: true)
+            XCTAssertEqual(
+                note.body,
+                "\"Sprint Review\": The Claude CLI was not found. The transcript is saved. "
+                    + "Install Claude Code (the Claude CLI), or choose another Claude CLI or meeting notes provider in Settings → Meeting Notes.",
+            )
+        }
+
         func testAnotherClaudeCLIErrorGetsNoSignInHint() {
             XCTAssertEqual(MeetingNotesFailure(ProtocolError.cliFailed(1, "Rate limit reached")), .claudeFailed)
         }

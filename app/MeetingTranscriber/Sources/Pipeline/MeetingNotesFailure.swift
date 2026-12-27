@@ -130,6 +130,12 @@ enum MeetingNotesFailure: String, Codable, Equatable {
 
         case .refused: "Choose another model or provider, or change the notes template, then retry."
 
+        // Also reached when the program chosen under "Claude CLI" is gone while
+        // another one is installed, so the text names both ways out.
+        case .claudeNotFound:
+            "Install Claude Code (the Claude CLI), or choose another Claude CLI or meeting notes provider in "
+                + "\(SettingID.notesProvider.tab.location)."
+
         default: nil
         }
     }
