@@ -34,7 +34,9 @@ enum RelocatedAudioRepoint {
         // matched; today the recorder and the queue use the same staging path.
         let staging: Set<String> = [stagingDir.standardizedFileURL.path, stagingDir.resolvingSymlinksInPath().path]
         // Built once, and only for a job with a staging path that is gone.
-        lazy var stems = [job.namingSlug, job.artifactStem].compactMap(\.self)
+        // The whole title last: a version before the cut to a length may have
+        // moved the audio and quit before the snapshot named the stem.
+        lazy var stems = [job.namingSlug, job.artifactStem, job.stemWithWholeTitle].compactMap(\.self)
             .filter { $0.hasSuffix(job.shortID) }
         var changed = false
         func repoint(_ path: URL?, _ suffix: String) -> URL? {
