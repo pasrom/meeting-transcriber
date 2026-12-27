@@ -1,7 +1,7 @@
 /// Picker entries for the WhisperKit, Parakeet and Cohere language selectors.
 /// Both include a leading `("", "Auto-detect")` sentinel when the engine
 /// supports nil-language inference. The lists are kept separate because the
-/// engines support different language sets (WhisperKit 99+, Parakeet 18)
+/// engines support different language sets (WhisperKit 99, Parakeet 18)
 /// and are expected to diverge.
 
 enum PickerLanguages {

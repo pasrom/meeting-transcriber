@@ -353,7 +353,7 @@ belongs lower, or the part that needs it belongs higher.
 | `DualTrackViability.swift` | Which tracks of a dual-source recording carry enough audio to transcribe, so an empty mic/app track doesn't take the other one's job down with it |
 | `DualTrackTranscription.swift` | What a dual-source job keeps from its two transcription passes, including a track dropped after its own decode failure |
 | `TranscriptionFailureScope.swift` | Whether a transcription failure belongs to the file being transcribed or to the engine itself |
-| `WhisperKitEngine.swift` | WhisperKit transcription engine (99+ languages, ~1 GB model) |
+| `WhisperKitEngine.swift` | WhisperKit transcription engine (99 languages, ~1.6 GB default model) |
 | `WhisperKitEngine+ModelLoad.swift` | The model load's retry loop, split out of `WhisperKitEngine` (line cap) |
 | `WhisperKitEngine+Segments.swift` | Turns WhisperKit's output into transcript segments; pure, so the failure rules and hallucination filter are tested without a model |
 | `WhisperDecodingClient.swift` | Narrow decode boundary used by `WhisperKitEngine` — production forwards to WhisperKit, tests capture the exact options passed |
@@ -901,8 +901,8 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 
 | | WhisperKit | Parakeet TDT v3 / Ultra | Cohere Transcribe 2.0 (Beta) |
 |---|---|---|---|
-| **Languages** | 99+ | 25 European | 14 |
-| **Model size** | ~800 MB–1.5 GB | v3 ~480 MB, Ultra ~630 MB | Nano ~0.51 GB, full ~4.3 GB |
+| **Languages** | 99 | 25 European | 14 |
+| **Model size** | ~1.6 GB (default) | v3 ~480 MB, Ultra ~630 MB | Nano ~0.51 GB, full ~4.3 GB |
 | **Speed** | ~10–20× RTF (M4 Pro) | v3 ~110× RTF (M4 Pro) | Nano ~55×, full ~21× RTF (M3 Max, one run) |
 | **Language selection** | Manual or auto-detect | Auto-detect only | Manual (14) or auto-detect |
 | **Timestamps** | Per-segment | Per-token | Per-word (alignment heads) |
