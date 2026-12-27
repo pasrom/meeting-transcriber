@@ -17,7 +17,8 @@ enum ParakeetTokenGrouping {
 
     /// Group token-level timings into sentence-level `TimestampedSegment`s.
     ///
-    /// Ends a segment at sentence-terminating punctuation (`. ! ?`) or
+    /// Ends a segment at sentence-terminating punctuation (`! ?`, and a period
+    /// unless `SentencePeriod` finds it inside a number or an abbreviation) or
     /// after `maxTokensPerSegment` tokens once a word boundary is reached.
     /// A whitespace-only token separates two words, since the v3 vocabulary has
     /// no token such as " 1" or " Ö", but does not count toward the cap.
@@ -32,15 +33,24 @@ enum ParakeetTokenGrouping {
             guard !isBlank(token) else { continue }
             tokensInGroup += 1
 
-            let endsWithPunct = token.hasSuffix(".") || token.hasSuffix("!") || token.hasSuffix("?")
             let nextBoundary = nextTokenBoundary(after: index, in: timings)
+            let endsSentence = token.hasSuffix("!") || token.hasSuffix("?") || token.hasSuffix(".")
+                && SentencePeriod.endsSentence(
+                    group.map(\.token).joined(),
+                    before: nextWord(after: index, in: timings),
+                    isSeparated: isWordBoundary(
+                        after: token,
+                        before: nextBoundary.token,
+                        hasWhitespaceSeparator: nextBoundary.hasWhitespaceSeparator,
+                    ),
+                )
             let canSplitAtTokenCap = tokensInGroup >= maxTokensPerSegment
                 && isWordBoundary(
                     after: token,
                     before: nextBoundary.token,
                     hasWhitespaceSeparator: nextBoundary.hasWhitespaceSeparator,
                 )
-            if endsWithPunct || canSplitAtTokenCap {
+            if endsSentence || canSplitAtTokenCap {
                 if let seg = makeSegment(from: group) { segments.append(seg) }
                 group = []
                 tokensInGroup = 0
@@ -85,6 +95,17 @@ enum ParakeetTokenGrouping {
         }
 
         return (nil, hasWhitespaceSeparator)
+    }
+
+    /// The word that follows `index`, put together from its tokens.
+    private static func nextWord(after index: Int, in timings: [TokenTiming]) -> String? {
+        var word = ""
+        for timing in timings[(index + 1)...] {
+            let startsWord = timing.token.first?.isWhitespace == true
+            if startsWord, !word.isEmpty { break }
+            word += timing.token.trimmingCharacters(in: whitespace)
+        }
+        return word.isEmpty ? nil : word
     }
 
     private static func isWordBoundary(
