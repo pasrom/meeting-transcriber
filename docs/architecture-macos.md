@@ -415,6 +415,7 @@ belongs lower, or the part that needs it belongs higher.
 | `FinishedRecording.swift` | What a watch loop says about a recording it ended and saved: title, app, times, and the job or the record-only files |
 | `FinishedNotes.swift` | What a finished job reports about the notes it saved, and `CaptureWindow`, the time in which this app recorded |
 | `PipelineJob.swift` | Pipeline job model (waiting → transcribing → diarizing → generatingProtocol → done) |
+| `JobProcessingSettings.swift` | The engine, diarization switch, speaker range and VAD a job runs with, read from Settings once when its run starts |
 | `PipelineSnapshot.swift` | Pure I/O helpers for persisting `PipelineQueue` jobs to disk (atomic rename) |
 | `PipelineEventLog.swift` | Append-only JSONL log of `PipelineQueue` job state transitions |
 | `StageTimingStats.swift` | Per-stage wall-clock duration tracking, backs `ProcessingStatsView`; rows older than 90 days, the longest span shown there, leave `stage_timing.jsonl` with the first write of a launch |

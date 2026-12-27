@@ -338,7 +338,7 @@ final class EngineController {
 
         // A queue and a recording's captions can still use the previous engine.
         // Retire it only after their work (including the caption tail) finishes.
-        // Off keeps it: the queue runs on its engine until it is rebuilt.
+        // Off keeps it, like every loaded model.
         if current.unloadWhenIdle,
            pendingInactiveRelease || previous.busy || pendingDrain || anyInactiveEngineModelHeld {
             for setting in TranscriptionEngineSetting.allCases where setting != current.engine {

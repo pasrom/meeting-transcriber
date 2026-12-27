@@ -96,7 +96,24 @@ package class PipelineQueue {
     var protocolResumeDispositions: [UUID: ProtocolResumeDisposition] = [:]
 
     // Dependencies for processing
-    package let engine: (any TranscribingEngine)?
+    /// The settings the next run starts with, nil on a queue without an engine.
+    /// Read through a closure like `isEchoCancellationEnabled`: the queue
+    /// outlives a Settings change, for days while a meeting waits for names.
+    /// A run keeps what it read (`runPipeline`).
+    private let processingSettingsProvider: () -> JobProcessingSettings?
+
+    var processingSettings: JobProcessingSettings? {
+        processingSettingsProvider()
+    }
+
+    package var engine: (any TranscribingEngine)? {
+        processingSettings?.engine
+    }
+
+    /// `engineTag` of the engine the current run started with.
+    /// Internal because `runPipeline` in PipelineQueue+Stages.swift sets it.
+    var runningEngineTag: String?
+
     let diarizationFactory: (() -> any DiarizationProvider)?
     /// Optional mode-overriding factory used by `lateDiarization` when the
     /// user picks a different mode in the re-run UI. `nil` = mode override
@@ -127,7 +144,6 @@ package class PipelineQueue {
     /// may therefore relocate. Injectable so a test can exercise the hand-off
     /// without writing into the real user directory; see `AudioPersistencePolicy`.
     package let stagingDir: URL
-    let diarizeEnabled: Bool
 
     /// How long a job may wait for its names before `cleanupStalePending()`
     /// accepts the auto-names (`AppSettings.staleNamingTimeout`); nil keeps it
@@ -158,9 +174,8 @@ package class PipelineQueue {
     /// built once when watching starts, so a copied value meant turning the
     /// feature on mid-session did nothing at all until watching was restarted:
     /// the switch said yes and the next recording was processed by a queue
-    /// still holding no. Several settings further down are still copies, the
-    /// same latent problem; widening that is not this change's to make, and
-    /// `transcriptOutputOptionsProvider` below shows the shape it would take.
+    /// still holding no. `micLabel` below is still a copy: a new name reaches
+    /// the next queue only.
     private let isEchoCancellationEnabled: () -> Bool
 
     var echoCancellationEnabled: Bool {
@@ -187,8 +202,6 @@ package class PipelineQueue {
     /// always produced a canceller, the branch that reports a missing model
     /// could only be reached by removing the file from the machine.
     let echoCancellerFactory: () -> (any EchoCancelling)?
-    /// Speaker-count bounds for the app track (or the mix); the mic track auto-detects.
-    let speakerRange: SpeakerCountRange
     let micLabel: String
     /// Compatibility policy for snapshots created before a job carried its own
     /// output options.
@@ -212,7 +225,6 @@ package class PipelineQueue {
     /// Internal for the same reason as `protocolTemplateStore`.
     let defaultProtocolTemplateProvider: () -> ProtocolTemplateID
     let speakerMatcherFactory: () -> SpeakerMatcher
-    let vadConfig: VADConfig?
     /// nil disables JSONL logging. AppState injects a real instance for production;
     /// tests leave it nil unless they explicitly want to assert on the log.
     package let recognitionStatsLog: RecognitionStatsLog?
@@ -276,8 +288,8 @@ package class PipelineQueue {
 
     /// Cached batch FluidVAD — reused across queued jobs. EngineController
     /// releases it at idle when `unloadModelsWhenIdle` is enabled.
-    /// Not private: `preprocessWithVAD` in PipelineQueue+Stages.swift reads
-    /// and writes it, too.
+    /// Not private: `vad(for:)` in PipelineQueue+Stages.swift reads and writes
+    /// it, too.
     package var vad: FluidVAD?
 
     /// Internal setter (not `private(set)`) because `processNext` in
@@ -490,7 +502,7 @@ package class PipelineQueue {
         self.logDir = logDir
         self.processedLedger = ProcessedRecordingsLedger(logDir: self.logDir)
         eventLog = PipelineEventLog(logDir: self.logDir)
-        self.engine = nil
+        processingSettingsProvider = { nil }
         self.diarizationFactory = nil
         self.diarizationFactoryWithMode = nil
         self.protocolGeneratorFactory = nil
@@ -498,13 +510,11 @@ package class PipelineQueue {
         securityScope = .live
         scopedOutputDir = nil
         self.stagingDir = stagingDir
-        self.diarizeEnabled = false
         staleNamingMaxAgeProvider = staleNamingMaxAge
         isEchoDedupEnabled = { true }
         isEchoCancellationEnabled = echoCancellationEnabled
         self.echoCancellerFactory = echoCancellerFactory ?? { Self.bundledEchoCanceller() }
         isSpeakerNamingAutoOpenEnabled = autoOpenSpeakerNaming
-        self.speakerRange = .auto
         self.micLabel = "Me"
         let outputOptions = TranscriptOutputOptions(
             includeFullTranscriptInProtocol: true,
@@ -517,7 +527,6 @@ package class PipelineQueue {
         self.defaultProtocolTemplateProvider = defaultProtocolTemplateProvider
         self.speakerMatcherFactory = speakerMatcherFactory
         self.snapshotWriter = snapshotWriter
-        self.vadConfig = nil
         self.recognitionStatsLog = nil
         terminologyNormalizer = { TerminologyNormalizer() }
         self.stageTimingLog = stageTimingLog
@@ -646,7 +655,9 @@ package class PipelineQueue {
         return what + " Open Name Speakers... in the menu bar."
     }
 
-    /// Full init with all processing dependencies.
+    /// Full init with all processing dependencies. `processingSettings` wins
+    /// over `engine`, `diarizeEnabled`, `speakerRange` and `vadConfig`, which
+    /// are for a queue whose choices never change.
     package init(
         engine: any TranscribingEngine,
         diarizationFactory: @escaping () -> any DiarizationProvider,
@@ -672,6 +683,7 @@ package class PipelineQueue {
         speakerMatcherFactory: @escaping () -> SpeakerMatcher = PipelineQueue.throwawayMatcherFactory(),
         snapshotWriter: @escaping @Sendable ([PipelineJob], URL) throws -> Void = PipelineSnapshot.save,
         vadConfig: VADConfig? = nil,
+        processingSettings: (() -> JobProcessingSettings?)? = nil,
         recognitionStatsLog: RecognitionStatsLog? = nil,
         terminologyNormalizer: @escaping () -> TerminologyNormalizer = { TerminologyNormalizer() },
         stageTimingLog: StageTimingLog? = nil,
@@ -688,7 +700,10 @@ package class PipelineQueue {
         self.logDir = logDir
         self.processedLedger = ProcessedRecordingsLedger(logDir: self.logDir)
         eventLog = PipelineEventLog(logDir: self.logDir)
-        self.engine = engine
+        let fixedSettings = JobProcessingSettings(
+            engine: engine, diarizeEnabled: diarizeEnabled, speakerRange: speakerRange, vadConfig: vadConfig,
+        )
+        processingSettingsProvider = processingSettings ?? { fixedSettings }
         self.diarizationFactory = diarizationFactory
         self.diarizationFactoryWithMode = diarizationFactoryWithMode
         self.protocolGeneratorFactory = protocolGeneratorFactory
@@ -696,13 +711,11 @@ package class PipelineQueue {
         self.securityScope = securityScope
         scopedOutputDir = securityScope.start(outputDir) ? outputDir : nil
         self.stagingDir = stagingDir
-        self.diarizeEnabled = diarizeEnabled
         staleNamingMaxAgeProvider = staleNamingMaxAge
         isEchoDedupEnabled = echoDedupEnabled
         isEchoCancellationEnabled = echoCancellationEnabled
         self.echoCancellerFactory = echoCancellerFactory ?? { Self.bundledEchoCanceller() }
         isSpeakerNamingAutoOpenEnabled = autoOpenSpeakerNaming
-        self.speakerRange = speakerRange
         // "Remote" is the reserved routing tag for the app/remote track
         // (DiarizationProcess.remoteSpeakerLabel). If the user names the mic
         // speaker that too, mergeDualSourceSegments tags both tracks identically
@@ -727,7 +740,6 @@ package class PipelineQueue {
         self.defaultProtocolTemplateProvider = defaultProtocolTemplateProvider
         self.speakerMatcherFactory = speakerMatcherFactory
         self.snapshotWriter = snapshotWriter
-        self.vadConfig = vadConfig
         self.recognitionStatsLog = recognitionStatsLog
         self.terminologyNormalizer = terminologyNormalizer
         self.stageTimingLog = stageTimingLog
@@ -1331,8 +1343,13 @@ package class PipelineQueue {
 
     /// Concrete transcription-engine type name, the comparability tag stamped on
     /// logged events; also used to resolve the active config for the menu.
+    static func engineTag(of engine: any TranscribingEngine) -> String {
+        String(describing: type(of: engine))
+    }
+
+    /// The running job's engine, which Settings may have moved on from.
     private var activeEngineTag: String? {
-        engine.map { String(describing: type(of: $0)) }
+        runningEngineTag ?? engine.map(Self.engineTag)
     }
 
     /// The historical average for the config a job is running at a given stage —

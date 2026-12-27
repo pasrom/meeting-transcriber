@@ -1135,7 +1135,7 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         let (state, _) = makeState()
         state.settings.diarize = true
         let queue = try XCTUnwrap(state.pipeline.makeQueue())
-        XCTAssertTrue(queue.diarizeEnabled)
+        XCTAssertEqual(queue.processingSettings?.diarizeEnabled, true)
     }
 
     /// Off, the value other than the default: with the default this would pass
@@ -1167,7 +1167,7 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         let (state, _) = makeState()
         state.settings.speakerRange = SpeakerCountRange(min: 12, max: 16)
         let queue = try XCTUnwrap(state.pipeline.makeQueue())
-        XCTAssertEqual(queue.speakerRange, SpeakerCountRange(min: 12, max: 16))
+        XCTAssertEqual(queue.processingSettings?.speakerRange, SpeakerCountRange(min: 12, max: 16))
     }
 
     /// Values other than the one-day default: with the default this would pass

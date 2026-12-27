@@ -255,10 +255,13 @@ extension PipelineQueue {
         }
         if await resumeProtocolOnly(job) { return true }
 
-        guard let engine, let outputDir else {
+        // Read once, so every stage of this run works with the same choices.
+        guard let settings = processingSettings, let outputDir else {
             logger.warning("Processing dependencies not configured — skipping")
             return false
         }
+        runningEngineTag = Self.engineTag(of: settings.engine)
+        defer { runningEngineTag = nil }
         let ctx = Self.makeContext(for: job)
 
         do {
@@ -275,7 +278,7 @@ extension PipelineQueue {
             defer { try? FileManager.default.removeItem(at: workDir) }
 
             let transcription = try await stage(ctx.jobID) {
-                try await transcribe(ctx, engine: engine, workDir: workDir)
+                try await transcribe(ctx, settings: settings, workDir: workDir)
             }
 
             // The transcript WITHOUT its recording-level note. A dropped track
@@ -301,7 +304,7 @@ extension PipelineQueue {
 
             let diarization = try await stage(ctx.jobID) {
                 try await diarize(
-                    transcription, ctx: ctx, engine: engine,
+                    transcription, ctx: ctx, settings: settings,
                     workDir: workDir, outputDir: outputDir,
                 )
             }
@@ -613,8 +616,9 @@ extension PipelineQueue {
     /// runs VAD silence-trimming with timestamp remapping. Caches segments for
     /// diarization reuse.
     private func transcribe(
-        _ ctx: JobContext, engine: any TranscribingEngine, workDir: URL,
+        _ ctx: JobContext, settings: JobProcessingSettings, workDir: URL,
     ) async throws -> TranscriptionOutput {
+        let engine = settings.engine
         updateJobState(id: ctx.jobID, to: .transcribing)
         logger.info("[\(ctx.shortID, privacy: .public)] transcription_start title=\(ctx.title, privacy: .private)")
 
@@ -656,7 +660,8 @@ extension PipelineQueue {
             // Optional VAD preprocessing: trim silence before transcription
             var vadMap: VadSegmentMap?
             let transcriptionPath: URL
-            if vadConfig != nil, let vadResult = try await trimmedSpeech(audioPath: mix16k, workDir: workDir, ctx: ctx) {
+            if let vadConfig = settings.vadConfig,
+               let vadResult = try await trimmedSpeech(audioPath: mix16k, workDir: workDir, config: vadConfig, ctx: ctx) {
                 transcriptionPath = vadResult.trimmedPath
                 vadMap = vadResult.map
             } else {
@@ -715,15 +720,16 @@ extension PipelineQueue {
     /// refuses any other error escaping past the block.
     private func diarize(
         _ transcription: TranscriptionOutput, ctx: JobContext,
-        engine: any TranscribingEngine, workDir: URL, outputDir: URL,
+        settings: JobProcessingSettings, workDir: URL, outputDir: URL,
     ) async throws(CancellationError) -> DiarizationOutput {
+        let engine = settings.engine
         // Without diarization a two-track transcript still tells the two sides apart.
         var output = DiarizationOutput(
             transcript: transcription.transcript, speakerNames: [],
             hasSpeakers: transcription.cachedSegments?.hasSpeakerLabels ?? false,
         )
 
-        guard diarizeEnabled, let diarizationFactory else { return output }
+        guard settings.diarizeEnabled, let diarizationFactory else { return output }
         // An engine without per-utterance timestamps (one that emits a single
         // whole-recording segment) can't be diarized — assignSpeakers would
         // collapse the entire meeting onto one speaker. Skip it and tell the
@@ -754,7 +760,7 @@ extension PipelineQueue {
             let mix16k = try await ensureMixAudio(workDir: workDir, ctx: ctx)
             let run = try await runDiarization(
                 diarizeProcess: diarizeProcess, useDualTrack: transcription.isDualSource,
-                speakers: speakerRange, workDir: workDir, ctx: ctx,
+                speakers: settings.speakerRange, workDir: workDir, ctx: ctx,
             )
             // Match against the speaker DB and park the job for the (possibly
             // late) naming dialog. A speaker-count/mode re-run is no longer an
@@ -1519,10 +1525,10 @@ extension PipelineQueue {
     /// the engine the silence, so a model that is missing offline must not cost
     /// the transcript.
     private func trimmedSpeech(
-        audioPath: URL, workDir: URL, ctx: JobContext,
+        audioPath: URL, workDir: URL, config: VADConfig, ctx: JobContext,
     ) async throws -> (trimmedPath: URL, map: VadSegmentMap)? {
         do {
-            return try await preprocessWithVAD(audioPath: audioPath, workDir: workDir)
+            return try await preprocessWithVAD(audioPath: audioPath, workDir: workDir, config: config)
         } catch {
             // The error's type does not tell a cancelled job from a failure:
             // see `runPipeline`.
@@ -1533,18 +1539,19 @@ extension PipelineQueue {
         }
     }
 
+    /// The cached VAD, replaced when the threshold in Settings has changed.
+    func vad(for config: VADConfig) -> FluidVAD {
+        if let vad, vad.threshold == config.threshold { return vad }
+        let replacement = FluidVAD(threshold: config.threshold)
+        vad = replacement
+        return replacement
+    }
+
     /// Run VAD on a 16kHz audio file. Returns trimmed audio path and segment map,
     /// or nil if no speech regions are detected.
-    private func preprocessWithVAD(audioPath: URL, workDir: URL) async throws
+    private func preprocessWithVAD(audioPath: URL, workDir: URL, config: VADConfig) async throws
         -> (trimmedPath: URL, map: VadSegmentMap)? {
-        guard let vadConfig else { return nil }
-
-        let vadInstance = vad ?? {
-            let v = FluidVAD(threshold: vadConfig.threshold)
-            vad = v
-            return v
-        }()
-
+        let vadInstance = vad(for: config)
         let (samples, _) = try await AudioMixer.loadAudioAsFloat32(url: audioPath)
         let map = try await vadInstance.detectSpeech(samples: samples)
 
