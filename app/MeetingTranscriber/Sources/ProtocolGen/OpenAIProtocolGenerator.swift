@@ -392,7 +392,8 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
 
         var answer = Answer()
         for try await line in bytes.lines {
-            if let chunk = parseSSELine(line) { answer.add(chunk) }
+            answer.add(line: line)
+            if answer.errorKind != nil { break }
         }
         return answer
     }
@@ -413,6 +414,10 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         guard answer.finishReason != "length" else {
             logger.error("openai_truncated finish_reason=length model=\(model, privacy: .public)")
             throw ProtocolError.protocolTruncated
+        }
+        if let interruption = answer.interruption {
+            logger.error("openai_interrupted reason=\(interruption, privacy: .public) model=\(model, privacy: .public)")
+            throw ProtocolError.generationInterrupted
         }
 
         let result = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)

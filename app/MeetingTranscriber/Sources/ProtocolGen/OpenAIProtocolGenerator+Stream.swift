@@ -10,6 +10,9 @@ extension OpenAIProtocolGenerator {
         let content: String?
         let finishReason: String?
         let promptTokens: Int?
+        /// Set for an `error` event, which a server sends when it fails after the
+        /// 200 is out, with choices or without: what the public log may say of it.
+        let errorKind: String?
     }
 
     /// What the chunks of a stream add up to. The last value of a field counts:
@@ -18,35 +21,58 @@ extension OpenAIProtocolGenerator {
         private(set) var text = ""
         private(set) var finishReason: String?
         private(set) var promptTokens: Int?
+        private(set) var errorKind: String?
+        private(set) var sawEndMarker = false
 
-        mutating func add(_ chunk: SSEChunk) {
+        /// Why the text is only a part, for the log; nil when it is complete. A
+        /// server may leave out the finish reason, but then the marker that ends
+        /// every such stream has to be there: with neither, the stream broke off.
+        /// A reason unknown here counts as a completion, since servers have words
+        /// of their own for that ("eos", "end_turn").
+        var interruption: String? {
+            if let errorKind { return "error,\(errorKind)" }
+            guard let finishReason else { return sawEndMarker || text.isEmpty ? nil : "no_end" }
+            return ["error", "content_filter", "insufficient_system_resource"].contains(finishReason) ? finishReason : nil
+        }
+
+        mutating func add(line: String) {
+            if ssePayload(line) == "[DONE]" { sawEndMarker = true }
+            if let chunk = parseSSELine(line) { add(chunk) }
+        }
+
+        private mutating func add(_ chunk: SSEChunk) {
             text += chunk.content ?? ""
             finishReason = chunk.finishReason ?? finishReason
             promptTokens = chunk.promptTokens ?? promptTokens
+            errorKind = chunk.errorKind ?? errorKind
         }
     }
 
-    /// Parse a single SSE line into its content delta, finish reason and token
-    /// count. Returns `nil` for non-data lines (`data: [DONE]`, comments, empty,
-    /// unparseable) and for chunks carrying none of the three.
-    static func parseSSELine(_ line: String) -> SSEChunk? {
+    /// What follows `data: ` in an SSE line, nil for any other line.
+    private static func ssePayload(_ line: String) -> String? {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.hasPrefix("data: ") ? String(trimmed.dropFirst(6)) : nil
+    }
 
-        guard trimmed.hasPrefix("data: ") else { return nil }
-        let payload = String(trimmed.dropFirst(6))
-
-        if payload == "[DONE]" { return nil }
-
-        guard let data = payload.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    /// Parse a single SSE line into its content delta, finish reason and token
+    /// count, or its error. Returns `nil` for non-data lines (`data: [DONE]`,
+    /// comments, empty, unparseable) and for chunks carrying none of them.
+    /// `"error": null` is no error.
+    static func parseSSELine(_ line: String) -> SSEChunk? {
+        guard let payload = ssePayload(line),
+              let obj = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any]
         else { return nil }
 
         let first = (obj["choices"] as? [[String: Any]])?.first
         let content = (first?["delta"] as? [String: Any])?["content"] as? String
         let finishReason = first?["finish_reason"] as? String
         let promptTokens = (obj["usage"] as? [String: Any]).flatMap(promptTokens(in:))
-        if content == nil, finishReason == nil, promptTokens == nil { return nil }
-        return SSEChunk(content: content, finishReason: finishReason, promptTokens: promptTokens)
+        let failed = obj["error"].map { !($0 is NSNull) } ?? false
+        if content == nil, finishReason == nil, promptTokens == nil, !failed { return nil }
+        return SSEChunk(
+            content: content, finishReason: finishReason, promptTokens: promptTokens,
+            errorKind: failed ? errorKind(in: [payload]) : nil,
+        )
     }
 
     /// The tokens of the whole prompt, or nil when `usage` does not tell.
