@@ -4,6 +4,11 @@ import Foundation
 /// `AppAudioCapture.swift` to keep it under the 600-line lint cap.
 @available(macOS 14.2, *)
 public extension AppAudioCapture {
+    /// mach_absolute_time() of the recording's first audio callback, 0 before it.
+    var appFirstFrameTime: UInt64 {
+        firstFrameTicks.withLock { $0 }
+    }
+
     internal var carriesOnlyNoiseFloor: Bool {
         noiseFloorSensor.withLock { $0.isFloorOnly }
     }

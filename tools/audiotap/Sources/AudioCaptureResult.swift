@@ -71,16 +71,21 @@ extension AudioCaptureResult {
         app: AppReadings,
         mic: MicReadings,
     ) -> AudioCaptureResult {
-        var micDelay: TimeInterval = 0
-        if appOutputURL != nil, micOutputURL != nil, mic.recorded, app.firstFrameTicks > 0, mic.firstFrameTicks > 0 {
-            micDelay = machTicksToSeconds(mic.firstFrameTicks) - machTicksToSeconds(app.firstFrameTicks)
-        }
+        let bothRecorded = appOutputURL != nil && micOutputURL != nil && mic.recorded
+        let measured = bothRecorded ? measuredMicDelay(app: app.firstFrameTicks, mic: mic.firstFrameTicks) : nil
         return AudioCaptureResult(
             appAudioFileURL: appOutputURL,
             micAudioFileURL: mic.recorded ? micOutputURL : nil,
             actualSampleRate: app.sampleRate > 0 ? app.sampleRate : configured.sampleRate,
             actualChannels: app.channels > 0 ? app.channels : configured.channels,
-            micDelay: micDelay,
+            micDelay: measured ?? 0,
         )
+    }
+
+    /// Microphone minus app, in seconds, from the first-frame ticks of two
+    /// recorded tracks. Nil until both have one.
+    static func measuredMicDelay(app: UInt64, mic: UInt64) -> TimeInterval? {
+        guard app > 0, mic > 0 else { return nil }
+        return machTicksToSeconds(mic) - machTicksToSeconds(app)
     }
 }

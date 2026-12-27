@@ -161,7 +161,13 @@ public class MicCaptureHandler: @unchecked Sendable {
     /// instead of an under-run (issue #379 follow-up — see `+Timeline`).
     /// `internal` for that cross-file extension; survives restarts (never reset).
     var timelineAnchor = TimelineAnchor(rate: Int(speechSampleRate))
-    public private(set) var firstFrameTime: UInt64 = 0
+    /// Set by the tap block, read while it runs, so lock-backed.
+    private let firstFrameTicks = OSAllocatedUnfairLock<UInt64>(initialState: 0)
+    public private(set) var firstFrameTime: UInt64 {
+        get { firstFrameTicks.withLock { $0 } }
+        set { firstFrameTicks.withLock { $0 = newValue } }
+    }
+
     /// Mach time `start()` began at.
     var captureStartTicks: UInt64 = 0
     /// Mach time the track was anchored at if it was restarted before its

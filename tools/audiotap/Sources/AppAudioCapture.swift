@@ -108,8 +108,8 @@ public class AppAudioCapture: @unchecked Sendable {
     /// that device at the start: the listening rule, or a test that says so.
     let followsDefaultOutput: Bool
 
-    /// mach_absolute_time() of first audio callback.
-    public private(set) var appFirstFrameTime: UInt64 = 0
+    /// See `appFirstFrameTime`. Set on the IOProc, read while it runs.
+    let firstFrameTicks = OSAllocatedUnfairLock<UInt64>(initialState: 0)
     /// Actual sample rate of the aggregate device (may differ from requested).
     /// Touched by the IOProc (`writeQueue`) and the main thread (start/restart
     /// logs, restart event), so it is `OSAllocatedUnfairLock`-backed for atomic
@@ -298,7 +298,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// micDelay and produced a mix.wav at 2x duration (see #99).
     func noteBuffer(from tap: AppTapSession) {
         if tap.noteDelivered() { logFirstCallAudioBuffer(from: tap) }
-        if appFirstFrameTime == 0 { appFirstFrameTime = mach_absolute_time() }
+        firstFrameTicks.withLock { if $0 == 0 { $0 = mach_absolute_time() } }
     }
 
     /// Follow a device that renegotiated its sample rate without the default

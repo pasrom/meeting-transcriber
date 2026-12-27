@@ -537,6 +537,20 @@ public class AudioCaptureSession {
         eventLog.version
     }
 
+    /// The offset `stop()` will report, for a caller that must not lose it to
+    /// a crash. Nil until both tracks have begun, which for the app takes until
+    /// it first plays something.
+    public var measuredMicDelay: TimeInterval? {
+        guard micCaptured else { return nil }
+        return AudioCaptureResult.measuredMicDelay(app: appCapture?.appFirstFrameTime ?? 0, mic: micCapture?.firstFrameTime ?? 0)
+    }
+
+    /// Whether the microphone has a track. One kept to recover from an overdue
+    /// first start has it only if the recovery was adopted.
+    private var micCaptured: Bool {
+        micCapture.map { !micKeptForRecovery || $0.recoveredFirstStart } ?? false
+    }
+
     /// Stop all capture and return the result.
     public func stop() -> AudioCaptureResult {
         appCapture?.stop()
@@ -544,10 +558,8 @@ public class AudioCaptureSession {
         // After both channels stopped: their stops record what was still
         // under way (a stall bridge's padding), and nothing records after.
         eventLog.seal()
-        // A microphone kept to recover from an overdue first start has a track
-        // only if the recovery was adopted. A recovery that failed may have
-        // left a file nothing reads, which goes like a discarded start's.
-        let micCaptured = micCapture.map { !micKeptForRecovery || $0.recoveredFirstStart } ?? false
+        // A recovery that failed may have left a file nothing reads, which
+        // goes like a discarded start's.
         let micRecorded = config.micOutputURL != nil && micCaptured
         if micCapture != nil, !micRecorded, micFileWasAbsentBeforeStart, let micURL = config.micOutputURL {
             try? FileManager.default.removeItem(at: micURL)
