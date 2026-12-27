@@ -1,3 +1,6 @@
+#if !APPSTORE
+    import Automation
+#endif
 import Core
 import Detection
 import Foundation
@@ -21,8 +24,9 @@ extension WatchingController {
     static func defaultDetectors(settings: AppSettings) -> [any MeetingDetecting] {
         // All of these read the settings on each poll rather than once here, so
         // a change in Settings takes effect without restarting the watch loop.
+        let includesSimulator = detectsSimulator()
         let assertions = PowerAssertionDetector { [settings] in
-            PowerAssertionDetector.patterns(watching: settings.watchApps)
+            PowerAssertionDetector.patterns(watching: settings.watchApps, includingSimulator: includesSimulator)
         }
         let mic = MicInputDetector(patterns: micPatterns(settings: settings))
         let isDenied: (String) -> Bool = { [settings] app in
@@ -31,6 +35,31 @@ extension WatchingController {
         assertions.isIdentityDenied = isDenied
         mic.isIdentityDenied = isDenied
         return [assertions, mic]
+    }
+
+    /// Whether a meeting of `tools/meeting-simulator` counts. The scripts that
+    /// use it start the app with the debug server's environment variable; the
+    /// switch in Settings, which users leave on, does not count.
+    static func detectsSimulator(
+        inDebugBuild: Bool = isDebugBuild, withServerVariable: Bool = hasServerVariable,
+    ) -> Bool {
+        inDebugBuild || withServerVariable
+    }
+
+    static var isDebugBuild: Bool {
+        #if DEBUG
+            true
+        #else
+            false
+        #endif
+    }
+
+    static var hasServerVariable: Bool {
+        #if APPSTORE
+            false
+        #else
+            DebugRPCServer.enabled
+        #endif
     }
 
     /// The microphone patterns for the current choice, built again only when

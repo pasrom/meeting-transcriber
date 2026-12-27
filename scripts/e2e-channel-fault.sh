@@ -201,8 +201,6 @@ dev_defaults_record "$DEFAULTS_RECORD" "$BUNDLE_ID" \
 set_dev_default autoWatch                       true              bool
 set_dev_default asymmetricSilenceWarningSeconds "$WINDOW_SECONDS" float
 set_dev_default perChannelIndicatorEnabled      true              bool
-# Through the setting rather than the environment, because the app has to be
-# started with `open` (see below) and that carries no environment through.
 set_dev_default debugRPCEnabled                 true              bool
 
 # --- 4. Launch app with RPC enabled -----------------------------------------
@@ -217,7 +215,8 @@ set_dev_default debugRPCEnabled                 true              bool
 # this way and why its microphone works; copying the direct launch from
 # `e2e-silent-recording.sh` is what made this lane report a zeroed channel on
 # the runner for a day.
-open "$DEV_BUNDLE_DEPLOY"
+# `--env`, because a release build counts the meeting simulator only with it.
+open --env MEETINGTRANSCRIBER_DEBUG_RPC=1 "$DEV_BUNDLE_DEPLOY"
 
 echo "▸ Waiting for RPC on 127.0.0.1:9876…"
 wait_for_rpc "$MTCLI" 30 || die "RPC server did not start within 30 s"
