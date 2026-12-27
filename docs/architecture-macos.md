@@ -356,6 +356,7 @@ belongs lower, or the part that needs it belongs higher.
 | `ParakeetModelSetting.swift` | The Parakeet checkpoint setting (v3 / Ultra), kept free of FluidAudio types |
 | `ParakeetCheckpointSwitch.swift` | Holds a Parakeet checkpoint switch until running decodes end; `EngineController` holds it for whole jobs, recordings and captions |
 | `ParakeetTokenGrouping.swift` | Pure token-grouping logic extracted from `ParakeetEngine` (testable) |
+| `SentencePeriod.swift` | Whether a period ends a sentence or stands in a number, a date or an abbreviation |
 | `ParakeetRescoredTokens.swift` | Writes the CTC vocabulary replacements FluidAudio reports into the token timings, so they reach the segments `ParakeetTokenGrouping` builds |
 | `ParakeetEngineError.swift` | The error of a job whose Parakeet model did not load, with the reason |
 | `CohereEngine.swift` | Cohere Transcribe 2.0 via FluidAudio (14 languages, opt-in, Beta): download, load and release like Parakeet, `transcribeLong` with silent windows skipped |
@@ -890,7 +891,7 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 
 - **Model:** NVIDIA Parakeet TDT v3 via FluidAudio (CoreML/ANE), or Parakeet Ultra (`AppSettings.parakeetModel`, see `docs/architecture/transcription.md`)
 - **Pre-loading:** Model downloaded and loaded at app launch (when selected)
-- **Token grouping:** `groupTokensIntoSegments` groups per-token timings into sentence-level segments (split on `. ! ?` or 20 tokens)
+- **Token grouping:** `groupTokensIntoSegments` groups per-token timings into sentence-level segments (split at a sentence end or 20 tokens; a period inside a number or after an abbreviation is none)
 
 ### Cohere Engine
 
