@@ -20,6 +20,7 @@ final class PowerAssertionDetectorTitleTests: XCTestCase {
             makeAssertionDict(pid: 1438, processName: "MSTeams", assertName: "Microsoft Teams Call in progress")
         }
         detector.windowListProvider = windows
+        detector.knownProcesses.reader = PowerAssertionFixture.signed()
         return detector
     }
 
@@ -29,6 +30,7 @@ final class PowerAssertionDetectorTitleTests: XCTestCase {
             makeAssertionDict(pid: 2020, processName: "zoom.us", assertName: "Zoom Video Communication")
         }
         detector.windowListProvider = windows
+        detector.knownProcesses.reader = PowerAssertionFixture.signed(by: PowerAssertionFixture.zoom)
         return detector
     }
 

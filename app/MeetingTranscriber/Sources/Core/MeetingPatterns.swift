@@ -46,6 +46,22 @@ package struct AppMeetingPattern: Equatable {
         identity == Self.faceTime.identity ? SettingID.watchFaceTime.name : appName
     }
 
+    /// Whether the call is held by a process that goes by this app's name
+    /// without being known as the app. Such a call is always asked about.
+    package private(set) var isFromUnknownProcess = false
+
+    package func fromUnknownProcess() -> Self {
+        var copy = self
+        copy.isFromUnknownProcess = true
+        return copy
+    }
+
+    /// Whether every meeting of it is asked about, whatever the user chose for
+    /// the app.
+    package var alwaysAsks: Bool {
+        requiresRecordingConsent || isFromUnknownProcess
+    }
+
     /// Whether both stand for one app. Two added apps are one only by bundle
     /// ID; an added app and one known by name also count as one when they share
     /// the name, as Teams added by hand and Teams found by its power assertion do.

@@ -25,6 +25,7 @@ func makeAssertionDict(
 private func makeDetector(confirmationCount: Int = 1) -> PowerAssertionDetector {
     let detector = PowerAssertionDetector(confirmationCount: confirmationCount)
     detector.windowListProvider = { [] } // no real windows in unit tests
+    detector.knownProcesses.reader = PowerAssertionFixture.reader { _ in .nobody } // nor real processes
     return detector
 }
 

@@ -19,6 +19,7 @@ final class CompositeMeetingDetectorTests: XCTestCase {
 
     private func assertionDetector(active: Bool) -> PowerAssertionDetector {
         let detector = PowerAssertionDetector(confirmationCount: 1)
+        detector.knownProcesses.reader = PowerAssertionFixture.signed()
         detector.windowListProvider = { [] }
         detector.assertionProvider = {
             active
@@ -31,6 +32,13 @@ final class CompositeMeetingDetectorTests: XCTestCase {
     func testFirstHitWins() {
         let composite = CompositeMeetingDetector([assertionDetector(active: true), micDetector()])
         XCTAssertEqual(composite.checkOnce()?.pattern.appName, "Microsoft Teams")
+    }
+
+    func testACallThatRecordsWithoutAskingComesBeforeAnUnknownProcess() {
+        let assertions = assertionDetector(active: true)
+        assertions.knownProcesses.reader = PowerAssertionFixture.reader { _ in .nobody }
+        let composite = CompositeMeetingDetector([assertions, micDetector()])
+        XCTAssertEqual(composite.checkOnce()?.pattern.appName, "WeChat")
     }
 
     func testFallsThroughToLaterDetector() {

@@ -22,5 +22,6 @@ final class SimulatorDetectionTests: XCTestCase {
         }
         let meeting = try XCTUnwrap(confirm(rig.composite))
         XCTAssertEqual(meeting.pattern.appName, simulator.appName)
+        XCTAssertFalse(meeting.pattern.alwaysAsks)
     }
 }

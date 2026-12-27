@@ -58,6 +58,8 @@ final class AskFirstRig {
     /// Bundle IDs of the processes capturing the microphone.
     var microphone: Set<String> = []
     var assertions: [Int32: [[String: Any]]] = [:]
+    /// Who signed the processes that hold assertions.
+    var signers: [pid_t: ProcessSigner] = [700: .team(PowerAssertionFixture.microsoft)]
     var now = Date()
     var polls = 0
     /// The recorders that were started, in order, and the apps they record.
@@ -110,6 +112,13 @@ final class AskFirstRig {
             "AssertType": "PreventUserIdleDisplaySleep",
             "AssertionId": id,
         ]]]
+    }
+
+    func drive(_ detector: PowerAssertionDetector) {
+        detector.assertionProvider = { self.assertions }
+        detector.knownProcesses.reader = PowerAssertionFixture.reader { self.signers[$0] ?? .nobody }
+        detector.windowListProvider = { [] }
+        detector.nowProvider = { self.now }
     }
 
     /// Let the loop poll `count` more times. Fails when it does not: "nothing
@@ -187,9 +196,7 @@ extension XCTestCase {
 
         let detectors = WatchingController.defaultDetectors(settings: settings)
         let assertions = try XCTUnwrap(detectors.lazy.compactMap { $0 as? PowerAssertionDetector }.first)
-        assertions.assertionProvider = { rig.assertions }
-        assertions.windowListProvider = { [] }
-        assertions.nowProvider = { rig.now }
+        rig.drive(assertions)
         let microphone = try XCTUnwrap(detectors.lazy.compactMap { $0 as? MicInputDetector }.first)
         microphone.processProvider = {
             rig.microphone.sorted().enumerated().map { index, bundleID in

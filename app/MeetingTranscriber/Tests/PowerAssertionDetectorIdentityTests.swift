@@ -159,6 +159,9 @@ final class PowerAssertionDetectorIdentityTests: XCTestCase {
             confirmationCount: 1,
         )
         detector.windowListProvider = { [] }
+        detector.knownProcesses.reader = PowerAssertionFixture.reader { pid in
+            .team(pid == 3 ? PowerAssertionFixture.zoom : PowerAssertionFixture.microsoft)
+        }
         detector.assertionProvider = { PowerAssertionFixture.assertions((3, "zoom.us", "Zoom call")) }
         let zoom = try XCTUnwrap(detector.checkOnce())
         XCTAssertEqual(zoom.pattern.appName, "Zoom")

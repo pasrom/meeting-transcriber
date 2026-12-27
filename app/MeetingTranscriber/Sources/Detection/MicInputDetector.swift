@@ -556,7 +556,7 @@ package final class CompositeMeetingDetector: MeetingDetecting {
     /// was open. Polling all also keeps each confirmation count consecutive.
     package func checkOnce() -> DetectedMeeting? {
         let hits = detectors.compactMap { $0.checkOnce() }
-        return hits.first { !$0.pattern.requiresRecordingConsent } ?? hits.first
+        return hits.first { !$0.pattern.alwaysAsks } ?? hits.first
     }
 
     package func isMeetingActive(_ meeting: DetectedMeeting) -> Bool {
