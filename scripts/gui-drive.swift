@@ -26,6 +26,8 @@
 //                                   (--window menubar: the open menu bar extra menu)
 //   press  (--id X [--role R] | --title T [--role R] | --after L --role R) [--window W]
 //                                   AXPress the first match
+//   close  --window W               press the red close button of window W, which has
+//                                   no identifier or title of its own
 //   select-row (--id X | --title T) [--window W]
 //                                   select the outline/list row that holds an element
 //                                   with identifier X, or whose text is T
@@ -58,6 +60,12 @@
 //                                   below) exists, or until none does
 //   wait-element (--id X [--role R] | --title T [--role R]) [--window W] [--gone]
 //                                   until the element exists, or is gone
+//   wait-visible (--id X [--role R] | --title T [--role R]) [--window W]
+//                                   until the whole element is in sight: inside its
+//                                   window and not scrolled out of it. A cover by
+//                                   another window is not noticed
+//   window-room --window W          print height= of the window and room=, the height
+//                                   its screen has between the menu bar and the Dock
 //   wait-value (--id X [--role R] | --title T [--role R]) [--window W]
 //              (--value V | --enabled true|false) [--not]
 //                                   until the element's AXValue (or its enabled
@@ -415,6 +423,40 @@ func waitElement(gone: Bool) -> Never {
     }
 }
 
+/// The whole element lies in its window and in every scroll area around it. One
+/// point of slack, since AX rounds.
+func isInSight(_ e: AXUIElement) -> Bool {
+    let f = frame(e)
+    guard f.width > 0, f.height > 0 else { return false }
+    var next = attribute(e, kAXParentAttribute).flatMap(asElement)
+    while let parent = next, role(parent) != kAXApplicationRole as String {
+        let clips = role(parent) == kAXWindowRole as String || role(parent) == kAXScrollAreaRole as String
+        if clips, !frame(parent).insetBy(dx: -1, dy: -1).contains(f) { return false }
+        next = attribute(parent, kAXParentAttribute).flatMap(asElement)
+    }
+    return true
+}
+
+func waitVisible() -> Never {
+    let timeout = waitTimeout()
+    let ok = awaitCondition(timeout: timeout) { findTarget(in: selectedWindows()).map(isInSight) ?? false }
+    finishWait(ok, "element \(locatorText()) to be in sight", timeout: timeout) {
+        findTarget(in: selectedWindows()).map { "\(describe($0)) at \(frame($0))" } ?? "no such element"
+    }
+}
+
+/// The height of the visible frame of the screen that holds most of `window`.
+func screenRoom(of window: CGRect) -> CGFloat? {
+    // AX counts from the top of the first screen, AppKit from its bottom.
+    guard let top = NSScreen.screens.first?.frame.maxY else { return nil }
+    let flipped = CGRect(x: window.minX, y: top - window.maxY, width: window.width, height: window.height)
+    func shared(_ screen: NSScreen) -> CGFloat {
+        let part = screen.frame.intersection(flipped)
+        return part.isNull ? 0 : part.width * part.height
+    }
+    return NSScreen.screens.max { shared($0) < shared($1) }?.visibleFrame.height
+}
+
 /// The element's enabled state as "true"/"false", or its AXValue as text.
 func observed(_ e: AXUIElement, enabled: Bool) -> String {
     enabled ? String((attribute(e, kAXEnabledAttribute) as? Bool) ?? false) : (valueText(e) ?? "")
@@ -606,6 +648,12 @@ case "press":
     let target = requireTarget()
     press(target, what: argument("--id") ?? argument("--title") ?? argument("--after").map { "after \($0)" } ?? "?")
 
+case "close":
+    guard argument("--window") != nil else { usage() }
+    guard let button = selectedWindows().first.flatMap({ attribute($0, kAXCloseButtonAttribute) }).flatMap(asElement)
+    else { fail(5, "no such window, or it has no close button") }
+    press(button, what: "close button")
+
 case "value":
     let target = requireTarget()
     print("value=\(valueText(target) ?? "")")
@@ -743,6 +791,15 @@ case "wait-window":
 
 case "wait-element":
     waitElement(gone: flag("--gone"))
+
+case "wait-visible":
+    waitVisible()
+
+case "window-room":
+    guard argument("--window") != nil else { usage() }
+    guard let window = selectedWindows().first else { fail(5, "no such window") }
+    guard let room = screenRoom(of: frame(window)) else { fail(8, "no screen") }
+    print("height=\(Int(frame(window).height)) room=\(Int(room))")
 
 case "wait-value":
     waitValue()
