@@ -31,6 +31,9 @@ extension WatchingController {
                 dualSource.micRawArrayGainStore = self?.settings.micRawArrayGainStore
                 await self?.liveTranscription.attachSinks(to: dualSource)
             }
+            // Last, and without a wait after it: the recorder starts in this same
+            // turn, so no test can begin in between.
+            self?.willOpenDevices()
             return recorder
         }
     }

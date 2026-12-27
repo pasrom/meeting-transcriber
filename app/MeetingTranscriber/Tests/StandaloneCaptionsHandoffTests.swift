@@ -52,6 +52,17 @@ final class StandaloneCaptionsHandoffTests: XCTestCase {
         return (controller, { finishTail.finish() })
     }
 
+    /// A test recording holds the same devices until this call.
+    func testWhoeverHoldsTheDevicesIsToldBeforeTheCaptureOpens() async {
+        let (controller, _) = make()
+        var sessionsWhenTold: [Int] = []
+        controller.willOpenDevices = { sessionsWhenTold.append(self.sessions.count) }
+        controller.setEnabled(true)
+        await controller.settled()
+        XCTAssertEqual(sessionsWhenTold, [0])
+        XCTAssertEqual(sessions.count, 1)
+    }
+
     /// The coordinator calls the hooks; going through it pins that wiring too.
     func testARecordingTakesTheCaptureOverAndHandsItBack() async throws {
         let coordinator = fixture.makeCoordinator()

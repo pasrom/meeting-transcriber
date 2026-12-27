@@ -109,6 +109,9 @@ final class StandaloneCaptionsController {
     var micRawArrayNoticed = false
     var micGaveUpNoticed = false
     private let beginFinishingCaptions: @MainActor () -> Task<Void, Never>
+    /// Called right before a capture opens its devices, like the one of
+    /// `WatchingController`.
+    var willOpenDevices: () -> Void = {}
     /// How long a `/v1/captions` request waits for its change to apply.
     let applyTimeout: Duration
 
@@ -173,10 +176,6 @@ final class StandaloneCaptionsController {
     /// Not before a running capture has stopped.
     var isPaused: Bool {
         isEnabled && yieldedTo == nil && !hasReader && !isCapturing
-    }
-
-    var hasReader: Bool {
-        settings.liveCaptionsOverlayEnabled || settings.liveTranscriptFileEnabled
     }
 
     /// Whether the toggle is on while a recording supplies the audio.
@@ -413,6 +412,7 @@ final class StandaloneCaptionsController {
             micLiveSink: includeMic ? sinks.mic : nil,
             liveOnlyChannels: includeMic ? [.app, .mic] : .app,
         )
+        willOpenDevices()
         do {
             let session = try makeCaptureSession(configuration)
             try session.start()
