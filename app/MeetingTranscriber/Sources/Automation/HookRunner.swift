@@ -15,7 +15,8 @@
     /// at the limit and when the calling task is cancelled, never because the
     /// app quits: a program still running then finishes by itself.
     package struct HookRunner: Sendable {
-        /// Time asleep does not count.
+        /// For the program, and before it for copying the files. Time asleep
+        /// does not count.
         static let defaultTimeout: TimeInterval = 600
         static let errorTailBytes = 4096
         /// How often standard error is looked at, see `HookWorkspace.trimErrorOutput`.
@@ -26,6 +27,7 @@
         private let clock: any Clock<Duration>
         private let calls: DisclaimedProcess.Calls
         private let check: @Sendable (String) -> HookFileProblem?
+        private let copy: HookCopying.Copy
 
         init(
             timeout: TimeInterval = defaultTimeout,
@@ -33,12 +35,14 @@
             clock: any Clock<Duration> = SuspendingClock(),
             calls: DisclaimedProcess.Calls = .system,
             check: @escaping @Sendable (String) -> HookFileProblem? = { HookFileProblem.check($0) },
+            copy: @escaping HookCopying.Copy = { try $0.add($1, isAbandoned: $2) },
         ) {
             self.timeout = timeout
             self.temporaryFolder = temporaryFolder
             self.clock = clock
             self.calls = calls
             self.check = check
+            self.copy = copy
         }
 
         /// For the launch of the app: see `HookWorkspace.removeAbandoned`.
@@ -66,9 +70,11 @@
             }
             defer { workspace.remove() }
             do {
-                try workspace.add(copies)
+                try await HookCopying(copies, into: workspace, copy: copy).run(timeout: timeout, clock: clock)
             } catch let error as HookWorkspace.CopyError {
                 return HookRun(outcome: .notCopied(error.label))
+            } catch is HookCopying.TimeoutError {
+                return HookRun(outcome: .copyingTimedOut)
             } catch {
                 return HookRun(outcome: .stopped)
             }

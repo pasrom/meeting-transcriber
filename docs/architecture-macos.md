@@ -695,6 +695,7 @@ belongs lower, or the part that needs it belongs higher.
 | `HookFileCopy.swift` | A file a hook finds in its working folder: its path there, where it is copied from, and whether that can be done |
 | `HookFolderOwner.swift` | The process a run's working folder is there for, written on the folder, so that only abandoned ones are removed |
 | `HookWorkspace.swift` | One run's working folder with the copies of the files, a large recording as a clone, its input and its bounded standard error, both files that are already unlinked |
+| `HookCopying.swift` | Makes those copies on a thread of its own under the ten-minute limit, so that a volume that stopped answering does not hold a hook |
 | `HookFileProblem.swift` | Why a file is not started as a hook: file type, mode and owner, checked before every start |
 | `HookRun.swift` | How one start of a hook ended, with the text for the user and the log |
 | `SpeakerDBActions.swift` | Outcome and closure types of the speaker-DB `/action/*` routes (line-cap split from `DebugRPCServer.swift`) |

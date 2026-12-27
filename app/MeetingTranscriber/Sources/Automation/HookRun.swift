@@ -15,6 +15,9 @@
             /// Not started, because a file it is told about could not be copied:
             /// `HookFileCopy.label`.
             case notCopied(String)
+            /// Not started, because copying those files took longer than the
+            /// limit, as from a volume that stopped answering.
+            case copyingTimedOut
             /// The system did not start it. The error number, when there was one.
             case notStarted(Int32?)
             /// Not started, because macOS did not let the app keep its own
@@ -51,6 +54,7 @@
             case .timedOut: "still running after \(Int(HookRunner.defaultTimeout / 60)) minutes"
             case let .refused(problem): "not started: \(problem.summary)"
             case let .notCopied(file): "not started: the \(file) could not be copied"
+            case .copyingTimedOut: "not started: its files could not be copied within \(Int(HookRunner.defaultTimeout / 60)) minutes"
             case .notStarted(ENOEXEC): "not started: a script needs a first line such as #!/bin/sh"
             case let .notStarted(code?): "not started: \(String(cString: strerror(code)))"
             case .notStarted(nil): "not started"
