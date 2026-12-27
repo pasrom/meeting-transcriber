@@ -288,7 +288,8 @@ package class PipelineQueue {
     let mixTracks: MixTracks
 
     /// Moves one file out of staging or the work folder to its place in the
-    /// output folder. Injectable, so a test can fail it.
+    /// output folder. Always called off the main actor, because to another
+    /// volume it copies: a fault or a delay injected here shows that.
     package typealias MoveRecordingFile = @Sendable (_ source: URL, _ destination: URL) throws -> Void
 
     let moveRecordingFile: MoveRecordingFile
@@ -378,6 +379,10 @@ package class PipelineQueue {
     @ObservationIgnored var lastRecordingRelocation: Task<Void, Never>?
     /// The last run of `moveRecordingsLeftInStaging`. Tests await it.
     @ObservationIgnored package internal(set) var lastLeftoverMove: Task<Void, Never>?
+    /// Jobs whose recording stage 3 is moving right now. That move finishes
+    /// also when the job is removed meanwhile, so the removal starts no second
+    /// one on the same files (`relocateRecordingOfRemovedJob`).
+    @ObservationIgnored var jobsMovingTheirRecording: Set<UUID> = []
     /// Where a naming file that could not be stored is reported. A test puts a
     /// recorder here; internal because PipelineQueue+Stages.swift writes to it.
     @ObservationIgnored var diagnostics: any DiagnosticsLogging = OSLogDiagnostics(category: "PipelineQueue")

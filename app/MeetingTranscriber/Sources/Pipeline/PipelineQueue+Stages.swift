@@ -1097,37 +1097,8 @@ extension PipelineQueue {
         }
 
         let recordingsDir = outputDir.appendingPathComponent("recordings")
-        // Recorded before the transition below, so the snapshot that transition
-        // writes already names the new locations. That ordering is the whole
-        // fix: a quit during the protocol call must leave a snapshot the restore
-        // can still find the audio by.
-        let (relocated, moved) = Self.persistAudioToOutput(
-            ctx: ctx, outputDir: recordingsDir, stagingDir: stagingDir, move: moveRecordingFile,
-        )
-        recordRelocatedAudio(jobID: ctx.jobID, relocated)
-        registerRelocatedAudio(jobID: ctx.jobID, moved: moved, root: outputDir)
-        if noteWhatIsLeftInStaging(of: ctx, destination: recordingsDir) {
-            addWarning(id: ctx.jobID, Self.recordingNotMovedWarning)
-        } else {
-            // A run repeated after a quit may carry it from the run before.
-            removeWarning(id: ctx.jobID, Self.recordingNotMovedWarning)
-        }
-
-        // --- Persist 16kHz audio for re-diarization (move instead of copy to avoid double I/O) ---
-        // Replacing, because a job run a second time keeps its stem and the
-        // first run's copies are already there; a plain move fails on them.
-        // Only when this run has a copy, so a missing one never costs the old.
-        var tracks = [("mix_16k.wav", "_16k.wav")]
-        if transcription.isDualSource { tracks += [("app_16k.wav", "_app_16k.wav"), ("mic_16k.wav", "_mic_16k.wav")] }
-        for (name, suffix) in tracks {
-            let source = workDir.appendingPathComponent(name)
-            guard FileManager.default.fileExists(atPath: source.path) else { continue }
-            do {
-                try Self.moveIntoPlace(source, to: recordingsDir.appendingPathComponent("\(ctx.slug)\(suffix)"))
-            } catch {
-                noteNamingFileNotStored(suffix, error: error, ctx: ctx)
-            }
-        }
+        try await storeRecording(ctx: ctx, outputDir: outputDir)
+        try await storeNamingAudio(ctx: ctx, isDualSource: transcription.isDualSource, workDir: workDir, outputDir: outputDir)
 
         // --- Persist transcript segments for late re-assignment ---
         if let cachedSegments = transcription.cachedSegments {
@@ -1611,6 +1582,71 @@ extension PipelineQueue {
         }
     }
 
+    /// Stage 3: move the job's own recording to the output folder and put the
+    /// new paths on the job. Off the main actor: with the output folder on
+    /// another volume it copies hundreds of MB, and the menu, meeting detection
+    /// and Stop would wait for it.
+    ///
+    /// The move runs to its end also for a job removed meanwhile: that is where
+    /// the removal wants the recording.
+    private func storeRecording(ctx: JobContext, outputDir: URL) async throws {
+        let recordingsDir = outputDir.appendingPathComponent("recordings")
+        let (staging, move) = (stagingDir, moveRecordingFile)
+        jobsMovingTheirRecording.insert(ctx.jobID)
+        let (relocated, moved) = await Task.detached(priority: .userInitiated) {
+            Self.persistAudioToOutput(ctx: ctx, outputDir: recordingsDir, stagingDir: staging, move: move)
+        }.value
+        jobsMovingTheirRecording.remove(ctx.jobID)
+        // Before the job can be found gone: a later move then picks up the rest.
+        let isLeft = noteWhatIsLeftInStaging(of: ctx, destination: recordingsDir)
+        try ensureStillQueued(ctx.jobID)
+        // Recorded before the job's next transition, so the snapshot that
+        // transition writes already names the new locations. That ordering is
+        // the whole fix: a quit during the protocol call must leave a snapshot
+        // the restore can still find the audio by.
+        recordRelocatedAudio(jobID: ctx.jobID, relocated)
+        registerRelocatedAudio(jobID: ctx.jobID, moved: moved, root: outputDir)
+        if isLeft {
+            addWarning(id: ctx.jobID, Self.recordingNotMovedWarning)
+        } else {
+            // A run repeated after a quit may carry it from the run before.
+            removeWarning(id: ctx.jobID, Self.recordingNotMovedWarning)
+        }
+    }
+
+    /// Stage 3: keep the 16 kHz audio for a new diarization, moved instead of
+    /// copied to avoid double I/O, and off the main actor like the recording.
+    ///
+    /// Replacing, because a job run a second time keeps its stem and the first
+    /// run's copies are already there; a plain move fails on them. Only when
+    /// this run has a copy, so a missing one never costs the old.
+    private func storeNamingAudio(ctx: JobContext, isDualSource: Bool, workDir: URL, outputDir: URL) async throws {
+        let recordingsDir = outputDir.appendingPathComponent("recordings")
+        let move = moveRecordingFile
+        var tracks = [("mix_16k.wav", "_16k.wav")]
+        if isDualSource { tracks += [("app_16k.wav", "_app_16k.wav"), ("mic_16k.wav", "_mic_16k.wav")] }
+        let files = tracks.map { name, suffix in (source: workDir.appendingPathComponent(name), suffix: suffix) }
+        let failures = await Task.detached(priority: .userInitiated) {
+            files.compactMap { file -> (suffix: String, error: any Error)? in
+                guard FileManager.default.fileExists(atPath: file.source.path) else { return nil }
+                do {
+                    try move(file.source, recordingsDir.appendingPathComponent("\(ctx.slug)\(file.suffix)"))
+                    return nil
+                } catch {
+                    return (file.suffix, error)
+                }
+            }
+        }.value
+        guard isStillQueued(ctx.jobID) else {
+            // The removal could not see files that were still on their way.
+            naming.removeNamingData(jobID: ctx.jobID, slug: ctx.slug, in: [outputDir])
+            throw CancellationError()
+        }
+        for (suffix, error) in failures {
+            noteNamingFileNotStored(suffix, error: error, ctx: ctx)
+        }
+    }
+
     /// Hand the recording of a job that left the list (cancelled, dismissed,
     /// or finished and cleaned up) to the output folder, and nothing else
     /// of it: no transcript, sidecars, protocol or naming data.
@@ -1629,6 +1665,9 @@ extension PipelineQueue {
     /// while it worked has the job, and this one does not know its state. The
     /// claim of this queue's own run does not count, because that run is being
     /// stopped by the removal.
+    ///
+    /// Left to stage 3 while that is moving the same files for the job, so
+    /// no file is copied twice at the same time.
     ///
     /// Nothing happens for a recording that has already moved, so the cleanup
     /// of a finished job usually finds nothing to do. When stage 3 could not
@@ -1656,10 +1695,11 @@ extension PipelineQueue {
         guard !claimedElsewhere,
               !otherJobHoldsAudio(of: job, in: \.audioPaths, holderCounts: { _ in true }) else { return }
         // Not for a recording somebody else still has: whoever that is lists it
-        // on leaving. Before the move, so a quit during it or a failure leaves a
-        // recording the next launch still finds.
+        // on leaving. Before the move, stage 3's included, so a quit during it
+        // or a failure leaves a recording the next launch still finds.
         let ctx = Self.makeContext(for: job)
         noteWhatIsLeftInStaging(of: ctx, destination: destination)
+        guard !jobsMovingTheirRecording.contains(job.id) else { return }
         let output = stagingLeftovers.output(ofStem: ctx.slug)
         let claim = inFlightRuns.beginMoving(job.audioPaths)
         lastRecordingRelocation = Task { [self] in
