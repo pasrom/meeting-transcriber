@@ -43,10 +43,12 @@ struct TranscriptionSettingsView: View {
 
     /// Also the variants `LegacyWhisperModelsState` may offer to remove from the
     /// old location: the picker has offered exactly these since the app first
-    /// downloaded into `Documents`.
+    /// downloaded into `Documents`. The first two are the same model: OpenAI's
+    /// `v20240930` release is Large V3 Turbo, and the `_turbo` ending names a
+    /// Core ML build of it. "Large V3" without Turbo is not offered.
     static let whisperKitModels: [(variant: String, label: String)] = [
         ("openai_whisper-large-v3-v20240930_turbo", "Large V3 Turbo (recommended)"),
-        ("openai_whisper-large-v3-v20240930", "Large V3"),
+        ("openai_whisper-large-v3-v20240930", "Large V3 Turbo (alternative build)"),
         ("openai_whisper-large-v2", "Large V2"),
         ("openai_whisper-small", "Small"),
         ("openai_whisper-base", "Base"),
