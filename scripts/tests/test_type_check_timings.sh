@@ -116,11 +116,11 @@ table_rows() {
 
 # expect_in <haystack> <pattern> <what> -> 0 when grep finds it, else prints why
 expect_in() {
-    if printf '%s\n' "$1" | grep -q -- "$2"; then return 0; fi
+    if grep -q -- "$2" <<<"$1"; then return 0; fi
     echo; echo "  $3"; echo "$1"; return 1
 }
 expect_not_in() {
-    if ! printf '%s\n' "$1" | grep -q -- "$2"; then return 0; fi
+    if ! grep -q -- "$2" <<<"$1"; then return 0; fi
     echo; echo "  $3"; echo "$1"; return 1
 }
 
@@ -323,7 +323,7 @@ test_usage_errors_exit_2() {
     err=$(bash "$SCRIPT" report /dev/null --limit ten 2>&1 >/dev/null)
     [ "$rc" -eq 2 ] || { echo; echo "  non-numeric limit: expected exit 2, got $rc"; return 1; }
     [ -z "$out" ] || { echo; echo "  usage error wrote to stdout:"; echo "$out"; return 1; }
-    printf '%s' "$err" | grep -q '^usage:' || { echo; echo "  usage text missing from stderr:"; echo "$err"; return 1; }
+    grep -q '^usage:' <<<"$err" || { echo; echo "  usage text missing from stderr:"; echo "$err"; return 1; }
     return 0
 }
 

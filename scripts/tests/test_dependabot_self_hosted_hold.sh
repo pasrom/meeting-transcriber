@@ -124,7 +124,7 @@ fi
 # would release them whenever the output is missing.
 for leg in test-asan test-tsan; do
     arm="$(ci_job_condition_text "$qs" "$leg" | awk '/^  github.event_name == .pull_request. &&$/ { inarm = 1 } inarm')"
-    if printf '%s\n' "$arm" | grep -qxF "  needs.changes.outputs.self-hosted == 'true' &&"; then
+    if grep -qxF "  needs.changes.outputs.self-hosted == 'true' &&" <<<"$arm"; then
         ok "quality-and-safety.yml:$leg is held for an unreleased Dependabot PR"
     else
         bad "quality-and-safety.yml:$leg" "its pull_request arm does not require \`needs.changes.outputs.self-hosted == 'true'\`, so a Dependabot PR starts it on a self-hosted runner unreviewed."

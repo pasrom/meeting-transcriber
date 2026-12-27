@@ -76,15 +76,15 @@ test_merge_commit_is_reported() {
       g merge -q --no-edit main               # the mistake this check exists for
       run_check main
       [ "$CHECK_RC" -eq 1 ] || fail "expected exit 1 for a merged-in base, got $CHECK_RC" || exit 1
-      echo "$CHECK_OUT" | grep -q "Merge branch 'main' into feat" \
+      grep -q "Merge branch 'main' into feat" <<<"$CHECK_OUT" \
           || fail "the offending commit is not named in the output" || exit 1
       # The fix has to be the one that works in a fork clone, where `origin` is
       # the contributor's fork and rebasing onto it is a no-op.
-      echo "$CHECK_OUT" | grep -q "git rebase FETCH_HEAD" \
+      grep -q "git rebase FETCH_HEAD" <<<"$CHECK_OUT" \
           || fail "no fork-safe rebase command in the output" || exit 1
-      echo "$CHECK_OUT" | grep -q "Allow edits by maintainers" \
+      grep -q "Allow edits by maintainers" <<<"$CHECK_OUT" \
           || fail "CONTRIBUTING.md's escape hatch is missing from the output" || exit 1
-      echo "$CHECK_OUT" | grep -q "advisory" \
+      grep -q "advisory" <<<"$CHECK_OUT" \
           || fail "output does not say the check is advisory" || exit 1
     ) || return 1
     cd "$tmp" || return 1
@@ -139,10 +139,10 @@ test_unresolvable_base_ref_is_a_ci_error() {
     ( new_repo || exit 1
       run_check origin/does-not-exist
       [ "$CHECK_RC" -eq 2 ] || fail "expected exit 2 for an unresolvable base ref, got $CHECK_RC" || exit 1
-      echo "$CHECK_OUT" | grep -q "CI could not resolve the base ref" \
+      grep -q "CI could not resolve the base ref" <<<"$CHECK_OUT" \
           || fail "missing the distinct 'could not resolve' message" || exit 1
       # Must not read as a verdict on the branch: no rebase instructions here.
-      if echo "$CHECK_OUT" | grep -q "git rebase"; then
+      if grep -q "git rebase" <<<"$CHECK_OUT"; then
           fail "a CI fault told the contributor to rebase" || exit 1
       fi
     ) || return 1

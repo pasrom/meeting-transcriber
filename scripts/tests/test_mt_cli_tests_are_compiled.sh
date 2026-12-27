@@ -112,7 +112,7 @@ if [ -z "$body" ]; then
     bad "ci.yml has a \`$REQUIRED_JOB\` job" "no job named \`$REQUIRED_JOB\` was found, so the required check this relies on is gone or renamed"
     summary
 fi
-if printf '%s\n' "$body" | grep -q 'cd tools/mt-cli && swift test'; then
+if grep -q 'cd tools/mt-cli && swift test' <<<"$body"; then
     ok "the required $REQUIRED_JOB job runs the mt-cli tests"
 else
     bad "the required $REQUIRED_JOB job runs the mt-cli tests" "the \`$REQUIRED_JOB\` job does not run them. A job branch protection does not require is not equivalent: cancel-on-failure cannot retract a conclusion an already-finished required leg reported, so a late failure there leaves the pull request mergeable."

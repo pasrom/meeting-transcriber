@@ -46,7 +46,7 @@ fi
 push_branches="$(awk '/^on:/ { on = 1; next } on && /^[^[:space:]#]/ { on = 0 }
     on && /^  push:/ { p = 1; next } on && /^  [a-z_]+:/ { p = 0 }
     on && p && /^    branches:/ { sub(/[[:space:]]+#.*/, ""); print }' "$CI")"
-if printf '%s\n' "$push_branches" | grep -qE "[[, ][\"']?main[\"']?[], ]"; then
+if grep -qE "[[, ][\"']?main[\"']?[], ]" <<<"$push_branches"; then
     ok "ci.yml runs on a push to \`main\`"
 else
     bad "ci.yml" "no push trigger for \`main\`, so the analyzer pass, which pull requests skip, would run nowhere before a release: \`${push_branches:-none}\`"

@@ -164,11 +164,11 @@ test_other_builds_host_data_passes() {
 test_command_regex_matches_only_the_app() {
     local path='/tmp/a (copy)+[x]/M.app/Contents/MacOS/M' re
     re="$(command_regex "$path")"
-    printf '%s\n' "$path" | grep -Eq -- "$re" &&
-        printf '%s\n' "$path -psn_0_1" | grep -Eq -- "$re" &&
-        ! printf '%s\n' '/tmp/a (copy)+[x]/MXapp/Contents/MacOS/M' | grep -Eq -- "$re" &&
-        ! printf '%s\n' "$path"Helper | grep -Eq -- "$re" &&
-        ! printf '%s\n' "lldb $path" | grep -Eq -- "$re"
+    grep -Eq -- "$re" <<<"$path" &&
+        grep -Eq -- "$re" <<<"$path -psn_0_1" &&
+        ! grep -Eq -- "$re" <<<'/tmp/a (copy)+[x]/MXapp/Contents/MacOS/M' &&
+        ! grep -Eq -- "$re" <<<"$path"Helper &&
+        ! grep -Eq -- "$re" <<<"lldb $path"
 }
 
 echo "Testing scripts/appstore-bundle-check.sh"

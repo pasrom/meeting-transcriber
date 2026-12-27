@@ -60,7 +60,7 @@ test_subfloor_jitter_does_not_alert() {
     if [ "$REPORT_RC" -ne 0 ]; then
         echo; echo "  expected exit 0 (sub-floor jitter), got $REPORT_RC"; echo "$REPORT_OUT"; return 1
     fi
-    if printf '%s' "$REPORT_OUT" | grep -q "slowdown(s) detected"; then
+    if grep -q "slowdown(s) detected" <<<"$REPORT_OUT"; then
         echo; echo "  sub-floor jitter was reported as a slowdown"; echo "$REPORT_OUT"; return 1
     fi
     return 0
@@ -74,7 +74,7 @@ test_real_regression_alerts() {
     if [ "$REPORT_RC" -ne 1 ]; then
         echo; echo "  expected exit 1 (real regression), got $REPORT_RC"; echo "$REPORT_OUT"; return 1
     fi
-    if ! printf '%s' "$REPORT_OUT" | grep -q "1 slowdown(s) detected"; then
+    if ! grep -q "1 slowdown(s) detected" <<<"$REPORT_OUT"; then
         echo; echo "  real regression not reported as a slowdown"; echo "$REPORT_OUT"; return 1
     fi
     return 0
