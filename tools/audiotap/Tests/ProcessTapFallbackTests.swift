@@ -163,6 +163,12 @@ final class ProcessTapFallbackTests: XCTestCase {
         }
     }
 
+    /// What the look for a missed change of the default output compares with.
+    func testATapKnowsTheOutputItWasBuiltOn() throws {
+        let session = try XCTUnwrap(capture(on: FakeHAL(failing: .tap, with: 0)).performAttempt())
+        XCTAssertEqual(session.outputUID, "output")
+    }
+
     /// Runs the check that follows a restart: once the lookup has run and the
     /// main queue heard its result. The second lookup shows that the first
     /// one's result is on the main queue, where it goes in the same block.

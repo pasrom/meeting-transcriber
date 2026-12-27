@@ -181,6 +181,7 @@ extension AppAudioCapture {
             logger.info("App audio: tap restarted (rate: \(self.actualSampleRate) Hz)")
             // What appeared while the restart ran was not acted on.
             callAudio.check()
+            checkForMissedOutputChange()
 
         case .giveUp:
             // The coordinator also emits this for a rate-zero "success" while
@@ -224,6 +225,7 @@ extension AppAudioCapture {
         removeOutputDeviceChangeListener = register(changed)
         if removeOutputDeviceChangeListener != nil {
             logger.info("App audio: listening for default output device changes")
+            checkForMissedOutputChange(reported: false)
         } else {
             logger.warning("App audio: not listening for default output device changes")
         }
