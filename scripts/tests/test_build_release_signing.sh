@@ -57,6 +57,23 @@ test_detect_sign_hash_empty_when_no_identity() {
     return 0
 }
 
+# Read off the script, since making a DMG here would need a built app. The order
+# matters: a signature added after Apple has seen the DMG would void its ticket.
+test_the_dmg_is_signed_between_making_and_notarizing_it() {
+    local build="$REPO_ROOT/scripts/build_release.sh" created signed submitted
+    created="$(grep -n '^hdiutil create' "$build" | cut -d: -f1)"
+    # shellcheck disable=SC2016  # the pattern holds $ literally
+    signed="$(grep -nE '^\[ "\$NOTARIZE" = false \] \|\| codesign .*--timestamp "\$DMG_PATH"$' "$build" | cut -d: -f1)"
+    submitted="$(grep -nF 'notarytool submit "$DMG_PATH"' "$build" | cut -d: -f1)"
+    if [ -z "$created" ] || [ -z "$signed" ] || [ -z "$submitted" ] \
+        || [ "$created" -ge "$signed" ] || [ "$signed" -ge "$submitted" ]; then
+        echo
+        echo "  made in line '$created', signed in '$signed', submitted in '$submitted'"
+        return 1
+    fi
+}
+
 run_test test_detect_sign_hash_empty_when_no_identity
+run_test test_the_dmg_is_signed_between_making_and_notarizing_it
 
 exit "$FAILED"
