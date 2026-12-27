@@ -68,8 +68,8 @@ package struct StageTimingEvent: Codable, Equatable {
 }
 
 /// Identifies one configuration whose timings are comparable. Averages only
-/// mean something within a config: a Parakeet transcription is ~10x a WhisperKit
-/// one, and a Sortformer diarization is far slower than an offline one — so the
+/// mean something within a config: a Parakeet transcription is much faster than a
+/// WhisperKit one, and a Sortformer diarization is far slower than an offline one, so the
 /// norm must be per (stage, engine, diarizer-mode).
 package struct StageConfig: Hashable {
     package let stage: StageKind

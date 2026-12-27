@@ -351,7 +351,7 @@ belongs lower, or the part that needs it belongs higher.
 | `AppSettings+WhisperKitModel.swift` | The WhisperKit model the settings ask for: a variant and where it comes from |
 | `AppSettings+SpeechSupport.swift` | `SpeechSettingsSupport.live` (the engines' real checks) and the `AppSettings` init every caller above the settings layer uses, which passes it |
 | `WhisperKitCustomModelValidation.swift` | State of the custom WhisperKit model fields and the line Settings shows for it, held (not persisted) by `AppSettings` |
-| `ParakeetEngine.swift` | NVIDIA Parakeet TDT v3 (or its Ultra post-training) via FluidAudio (25 EU languages, ~480 MB, Ultra ~630 MB, ~10× faster) |
+| `ParakeetEngine.swift` | NVIDIA Parakeet TDT v3 (or its Ultra post-training) via FluidAudio (25 EU languages, ~480 MB, Ultra ~630 MB) |
 | `ParakeetModelSource.swift` | The FluidAudio calls that look for, download and load a Parakeet checkpoint, each handed the version, and the setting → version mapping |
 | `ParakeetModelSetting.swift` | The Parakeet checkpoint setting (v3 / Ultra), kept free of FluidAudio types |
 | `ParakeetCheckpointSwitch.swift` | Holds a Parakeet checkpoint switch until running decodes end; `EngineController` holds it for whole jobs, recordings and captions |
@@ -878,7 +878,7 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 | **Language selection** | Manual or auto-detect | Auto-detect only | Manual (14) or auto-detect |
 | **Timestamps** | Per-segment | Per-token | Per-word (alignment heads) |
 | **macOS** | 14+ | 14+ | 14+ |
-| **Hallucinations** | Can occur | Minimal | Silent windows skipped before decoding |
+| **Hallucinations** | Can occur | Not measured | Silent windows skipped before decoding |
 | **Custom vocabulary** | Decoder-prompt hint | CTC boosting | Not supported |
 
 ### WhisperKit Engine
