@@ -36,6 +36,14 @@ package enum ProtocolGenerator {
 
     static let unknownMeetingMetadata = "Unknown"
 
+    /// Asks for the `[MM:SS]` of the structure. A template that holds these words
+    /// gets the times in its notes checked (`ProtocolInstructions.checkingTimes`).
+    static let timesRule = """
+    In Decisions and Tasks, end each decision and each task description with the time of the
+    transcript line it comes from, copied exactly from the start of that line, in square
+    brackets. Give no time when no line fits. Write times nowhere else.
+    """
+
     static let protocolPrompt = """
     You are a professional meeting minute taker.
     Create a structured meeting protocol in {LANGUAGE} from the following transcript.
@@ -67,17 +75,19 @@ package enum ProtocolGenerator {
     [What was discussed]
 
     ## Decisions
-    - [Decision 1]
-    - [Decision 2]
+    - [Decision 1] [MM:SS]
+    - [Decision 2] [MM:SS]
 
     ## Tasks
     | Task | Responsible | Deadline | Priority |
     |------|-------------|----------|----------|
-    | [Description] | [Name] | [Date or open] | 🔴 high / 🟡 medium / 🟢 low |
+    | [Description] [MM:SS] | [Name] | [Date or open] | 🔴 high / 🟡 medium / 🟢 low |
 
     ## Open Questions
     - [Question 1]
     - [Question 2]
+
+    \(timesRule)
 
     Do NOT include the full transcript in the output.
 
@@ -134,9 +144,6 @@ package enum ProtocolGenerator {
     /// receive no authoritative time anchor; a date that only the name of a
     /// picked transcript gives is passed on as that. Excludes the transcript itself:
     /// callers append or attach it as they see fit.
-    ///
-    /// With the built-in template this is byte-identical to the prompt from
-    /// before templates existed.
     static func buildSystemPrompt(
         diarized: Bool,
         language: String,
