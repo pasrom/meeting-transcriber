@@ -242,15 +242,11 @@ package extension SettingID {
 
         #if !APPSTORE
             case .automationAPI: ["RPC", "Stream Deck", "hotkey", "script", "mt-cli", "HTTP"]
-        #endif
 
-        case .checkForUpdates: ["new version", "automatic"]
+            case .checkForUpdates: ["new version", "automatic"]
 
-        case .includePreReleases: ["beta", "update"]
+            case .includePreReleases: ["beta", "update"]
 
-        #if APPSTORE
-            case .checkNow: ["update", "new version", "download"]
-        #else
             case .checkNow: ["update", "new version", "download", "Homebrew"]
         #endif
         }

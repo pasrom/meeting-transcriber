@@ -28,5 +28,7 @@ package enum SettingRequirement: Hashable {
     case provider(ProtocolProvider)
     /// The OpenAI-compatible connection sends its key in a header of its own name.
     case customAPIKeyHeader
-    case updateChecks
+    #if !APPSTORE
+        case updateChecks
+    #endif
 }

@@ -258,12 +258,26 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         XCTAssertEqual(status.meeting?.pid, 42)
     }
 
+    // MARK: - Update check
+
+    /// The releases it would offer are the Homebrew variant.
+    func testOnlyTheHomebrewBuildChecksForUpdates() {
+        let (state, _) = makeState()
+        #if APPSTORE
+            XCTAssertNil(state.updateChecker)
+        #else
+            XCTAssertNotNil(state.updateChecker)
+        #endif
+    }
+
     // MARK: - currentBadge integration
 
     func testCurrentBadgeUpdateAvailableWithNoActivity() throws {
         let (state, _) = makeState()
         let url = try XCTUnwrap(URL(string: "https://example.com"))
-        state.updateChecker.availableUpdate = ReleaseInfo(
+        let checker = UpdateChecker(provider: MockUpdateProvider())
+        state.updateChecker = checker
+        checker.availableUpdate = ReleaseInfo(
             tagName: "v9.9.9",
             name: "Test Release",
             prerelease: false,

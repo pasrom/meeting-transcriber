@@ -34,7 +34,8 @@ final class AppState {
 
     // MARK: - State
 
-    var updateChecker: UpdateChecker
+    /// Nil in the App Store build; see `makeUpdateChecker`.
+    var updateChecker: UpdateChecker?
     var selectedNamingJobID: UUID?
 
     /// Pin the naming selection to the job the naming window shows. Unpinned,
@@ -128,11 +129,11 @@ final class AppState {
         return settings
     }
 
-    private static func makeUpdateChecker() -> UpdateChecker {
-        // The sandboxed App Store build is never a cask install, so it must
-        // never be offered a brew command.
+    private static func makeUpdateChecker() -> UpdateChecker? {
+        // The App Store updates what it installed, and the releases on GitHub
+        // are the other variant.
         #if APPSTORE
-            UpdateChecker()
+            nil
         #else
             UpdateChecker(installedCask: UpdateInstallRoute.installedCask())
         #endif
@@ -407,7 +408,7 @@ final class AppState {
             watchLoopState: loop?.state ?? .idle,
             transcriberState: loop?.transcriberState ?? .idle,
             activeJobState: pipeline.queue.activeJobs.first?.state,
-            updateAvailable: updateChecker.availableUpdate != nil,
+            updateAvailable: updateChecker?.availableUpdate != nil,
             permissionProblem: permissions.health?.isHealthy == false,
             consentPending: loop?.pendingConsentApp != nil,
             standaloneCaptions: standaloneCaptions.isCapturing,

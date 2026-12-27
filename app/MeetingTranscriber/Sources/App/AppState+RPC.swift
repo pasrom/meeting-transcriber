@@ -344,13 +344,13 @@
         /// type-check budget. Only the release identity + check status — no
         /// download URLs.
         private func updateStatusSnapshot() -> RPCStateSnapshot.UpdateStatus {
-            let update = updateChecker.availableUpdate
+            let update = updateChecker?.availableUpdate
             return RPCStateSnapshot.UpdateStatus(
                 available: update != nil,
                 availableVersion: update?.tagName,
                 isPrerelease: update?.prerelease ?? false,
-                isChecking: updateChecker.isChecking,
-                lastError: updateChecker.lastError,
+                isChecking: updateChecker?.isChecking ?? false,
+                lastError: updateChecker?.lastError,
             )
         }
 

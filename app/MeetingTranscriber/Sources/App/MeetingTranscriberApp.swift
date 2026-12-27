@@ -213,7 +213,7 @@ struct MeetingTranscriberApp: App {
             await appState.engines.preloadActiveModel()
         }
         .task {
-            appState.updateChecker.startPeriodicChecks(settings: appState.settings)
+            appState.updateChecker?.startPeriodicChecks(settings: appState.settings)
         }
         .task {
             await appState.permissions.check()

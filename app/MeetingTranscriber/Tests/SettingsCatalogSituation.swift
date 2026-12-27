@@ -45,7 +45,9 @@ struct SettingsCatalogSituation {
         case .meetingNotes: settings.protocolProvider != .none
         case let .provider(provider): settings.protocolProvider == provider
         case .customAPIKeyHeader: settings.openAIAPIKeyPlacement == .customHeader
-        case .updateChecks: settings.checkForUpdates
+        #if !APPSTORE // swiftlint:disable:this vertical_whitespace_between_cases
+            case .updateChecks: settings.checkForUpdates
+        #endif
         }
     }
 

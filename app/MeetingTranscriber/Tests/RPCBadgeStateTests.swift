@@ -42,7 +42,7 @@
             // Drive currentBadge to a NON-inactive value; the snapshot must follow.
             // A hardcoded `.inactive` in the builder would fail this.
             let url = try XCTUnwrap(URL(string: "https://example.com"))
-            state.updateChecker.availableUpdate = ReleaseInfo(
+            state.updateChecker?.availableUpdate = ReleaseInfo(
                 tagName: "v9.9.9",
                 name: "Test Release",
                 prerelease: false,

@@ -435,13 +435,13 @@ package extension SettingID {
 
         #if !APPSTORE
             case .automationAPI: .init(A11yID.automationAPIToggle, "Local Automation API", .automation)
+
+            case .checkForUpdates: .init(A11yID.checkForUpdatesToggle, "Check for updates", .updates)
+
+            case .includePreReleases: .init(A11yID.includePreReleasesToggle, "Include pre-releases", .updates, needs: [.updateChecks])
+
+            case .checkNow: .init(A11yID.checkNowButton, "Check Now", .updates, parts: [A11yID.updateDownload, A11yID.updateCopyBrewCommand])
         #endif
-
-        case .checkForUpdates: .init(A11yID.checkForUpdatesToggle, "Check for updates", .updates)
-
-        case .includePreReleases: .init(A11yID.includePreReleasesToggle, "Include pre-releases", .updates, needs: [.updateChecks])
-
-        case .checkNow: .init(A11yID.checkNowButton, "Check Now", .updates, parts: [A11yID.updateDownload, A11yID.updateCopyBrewCommand])
         }
     }
 }

@@ -81,8 +81,6 @@ package extension SettingID {
 
         case .openAITopP: "Override AI provider Top P"
 
-        case .checkNow: "Check for updates now"
-
         case .screenRecordingPermission: "Screen Recording permission"
 
         case .microphonePermission: "Microphone permission"
@@ -95,6 +93,8 @@ package extension SettingID {
             case .accessibilityPermission: "Accessibility permission"
 
             case .hooks: "Hooks"
+
+            case .checkNow: "Check for updates now"
         #endif
 
         default: name

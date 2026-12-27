@@ -34,15 +34,15 @@
             // Drive the update-checker; the snapshot must follow. A hardcoded
             // `.empty` in the builder would fail these.
             let url = try XCTUnwrap(URL(string: "https://example.com"))
-            state.updateChecker.availableUpdate = ReleaseInfo(
+            state.updateChecker?.availableUpdate = ReleaseInfo(
                 tagName: "v9.9.9",
                 name: "Test Release",
                 prerelease: true,
                 htmlURL: url,
                 dmgURL: nil,
             )
-            state.updateChecker.isChecking = true
-            state.updateChecker.lastError = "network down"
+            state.updateChecker?.isChecking = true
+            state.updateChecker?.lastError = "network down"
 
             let snap = state.rpcStateSnapshot().updateStatus
             XCTAssertTrue(snap.available)
