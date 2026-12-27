@@ -26,6 +26,23 @@ final class MeetingPromptMetadataTests: XCTestCase {
         XCTAssertFalse(prompt.localizedCaseInsensitiveContains("authoritative"))
     }
 
+    func testADateFromTheFileNameIsNamedAsThatAndNeverAuthoritative() {
+        let stamp = Date(timeIntervalSince1970: 1_793_455_200) // 2026-10-31 14:00 UTC
+        let prompt = ProtocolGenerator.buildSystemPrompt(
+            diarized: false,
+            language: "German",
+            meetingStartTime: nil,
+            instructions: ProtocolInstructions(template: "Date: {MEETING_DATE}; Time: {MEETING_TIME}.", fileNameDate: stamp),
+            timeZone: .gmt,
+        )
+
+        XCTAssertFalse(prompt.localizedCaseInsensitiveContains("authoritative"), prompt)
+        XCTAssertTrue(prompt.hasPrefix("Meeting metadata:\nDate in the file name: 2026-10-31\n"), prompt)
+        XCTAssertTrue(prompt.contains("may be the day the recording was imported"), prompt)
+        // The template's text can end up in the notes and their title as it stands.
+        XCTAssertTrue(prompt.hasSuffix("\n\nDate: Unknown; Time: Unknown."), prompt)
+    }
+
     // MARK: - Meeting title in the prompt
 
     func testPromptTitleKeepsOnlyTheSubjectOfAWindowTitle() {

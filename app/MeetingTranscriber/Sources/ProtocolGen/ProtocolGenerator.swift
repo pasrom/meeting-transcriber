@@ -22,6 +22,9 @@ package protocol ProtocolGenerating {
 /// handed what to ask for instead of reading a prompt file itself.
 package struct ProtocolInstructions: Equatable {
     let template: String
+    /// The date a picked transcript's name starts with, when nothing says when
+    /// the meeting was: it may be the day of the import.
+    package var fileNameDate: Date?
 }
 
 /// Shared protocol utilities: prompts, file operations, and error types.
@@ -128,7 +131,8 @@ package enum ProtocolGenerator {
     /// Build the system prompt from an optional authoritative meeting-time context,
     /// the job's template with variables replaced, and optional `diarizationNote`.
     /// Imports and recovery jobs have no reliable meeting start and therefore
-    /// receive no authoritative time anchor. Excludes the transcript itself —
+    /// receive no authoritative time anchor; a date that only the name of a
+    /// picked transcript gives is passed on as that. Excludes the transcript itself:
     /// callers append or attach it as they see fit.
     ///
     /// With the built-in template this is byte-identical to the prompt from
@@ -142,7 +146,9 @@ package enum ProtocolGenerator {
         timeZone: TimeZone = .autoupdatingCurrent,
     ) -> String {
         let metadata = meetingStartTime.map { meetingMetadata(for: $0, timeZone: timeZone) }
-        var prompt = meetingTimeContext(metadata: metadata, title: promptTitle(from: title)) + applyVariables(
+        let fileNameDate = metadata == nil ? instructions.fileNameDate.map { meetingMetadata(for: $0, timeZone: timeZone).date } : nil
+        let context = meetingTimeContext(metadata: metadata, fileNameDate: fileNameDate, title: promptTitle(from: title))
+        var prompt = context + applyVariables(
             instructions.template,
             language: language,
             metadata: metadata,
@@ -165,7 +171,7 @@ package enum ProtocolGenerator {
         )
     }
 
-    private static func meetingTimeContext(metadata: MeetingPromptMetadata?, title: String?) -> String {
+    private static func meetingTimeContext(metadata: MeetingPromptMetadata?, fileNameDate: String?, title: String?) -> String {
         let titleLines = title.map { ["Title: \"\($0)\""] } ?? []
         // The title is text someone else chose: it follows the block that calls
         // the date and time authoritative instead of standing inside it.
@@ -176,6 +182,15 @@ package enum ProtocolGenerator {
                 "The date and time above are authoritative. Interpret relative time expressions",
                 "in the transcript relative to this meeting date. Do not rely on the model's",
                 "assumed current date.",
+            ] + titleLines
+        } else if let fileNameDate {
+            [
+                "Date in the file name: \(fileNameDate)",
+                "It is not known when the meeting took place. The date above comes from the name of the",
+                "transcript file and may be the day the recording was imported. Take it for the meeting's",
+                "date only if the transcript confirms it, and never mention the file name or this remark",
+                "in the notes or their title. Keep relative time expressions as they were said instead of",
+                "turning them into dates. Do not rely on the model's assumed current date.",
             ] + titleLines
         } else {
             titleLines

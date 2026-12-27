@@ -1,3 +1,4 @@
+@testable import Audio
 @testable import Automation
 @testable import Core
 @testable import MeetingTranscriber
@@ -41,7 +42,69 @@ final class NotesFromTranscriptTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("20261030_0900_standup.md").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("20261031_1400_review.md").path))
         XCTAssertEqual(engine.transcribeCallCount, 0, "a notes-only job transcribed audio")
-        XCTAssertEqual(generator.capturedMeetingStartTime, PipelineQueue.meetingStart(fromStem: "20261031_1400_review"))
+    }
+
+    /// The stamp in the name is the time of the import when the transcript came
+    /// from one, and the name does not tell. So it reaches the model as a date
+    /// from the file name, and the Notion page, dated by the job, stays undated.
+    func testTheStampInTheNameIsNotTakenForTheMeetingStart() async throws {
+        let generator = MockProtocolGen()
+        let queue = makeQueue(generator: generator)
+
+        try queue.enqueueNotes(fromTranscripts: [transcript("20261031_1400_review")])
+        await queue.awaitProcessing()
+
+        XCTAssertEqual(queue.jobs.first?.state, .done)
+        XCTAssertNil(generator.capturedMeetingStartTime)
+        XCTAssertEqual(generator.capturedInstructions?.fileNameDate, PipelineQueue.meetingStart(fromStem: "20261031_1400_review"))
+        let job = try XCTUnwrap(queue.jobs.first)
+        XCTAssertNil(job.meetingStartTime)
+        let frontmatter = await MeetingNotesFrontmatter(job: job, speakerNames: []).block()
+        XCTAssertNil(frontmatter)
+    }
+
+    /// The app's own recording of the meeting says when it started. Every file
+    /// here is written and placed by the app: the recorder's sidecar, then the
+    /// run that saves the transcript and moves the recording to the output folder.
+    func testTheRecordingsOwnMetadataGivesTheMeetingStart() async throws {
+        let fixture = try RetentionQueueFixture(tmpDir: dir)
+        fixture.enabled = false
+        let started = Date(timeIntervalSince1970: 1_780_000_000)
+        let recorded = try fixture.makeRecordedJob()
+        try RecordingSidecar.writeRecordingSidecar(
+            for: RecordingResult(
+                mixPath: XCTUnwrap(recorded.mixPath), appPath: recorded.appPath, micPath: recorded.micPath,
+                micDelay: 0, recordingStartDate: started, recordingStopDate: started.addingTimeInterval(60),
+            ),
+            title: "Weekly Sync", appName: "Teams", trigger: .auto, participants: [],
+        )
+        let firstRun = fixture.makeQueue(protocolGen: nil)
+        firstRun.enqueue(recorded)
+        await firstRun.awaitProcessing()
+        let transcript = try XCTUnwrap(firstRun.jobs.first?.transcriptPath)
+        XCTAssertEqual(transcript.deletingLastPathComponent().lastPathComponent, "protocols", "test premise")
+
+        let generator = MockProtocolGen()
+        let queue = PipelineQueue(
+            engine: MockEngine(), diarizationFactory: { MockDiarization() }, protocolGeneratorFactory: { generator },
+            outputDir: dir, logDir: dir,
+            transcriptOutputOptionsProvider: {
+                TranscriptOutputOptions(
+                    includeFullTranscriptInProtocol: true, saveRawTranscriptSeparately: true, useAITitleForFilenames: false,
+                    addFrontmatterToNotes: true,
+                )
+            },
+            inFlightRuns: InFlightRunRegistry(),
+        )
+        XCTAssertEqual(queue.enqueueNotes(fromTranscripts: [transcript]).queued.count, 1)
+        await queue.awaitProcessing()
+
+        XCTAssertEqual(generator.capturedMeetingStartTime, started)
+        XCTAssertNil(generator.capturedInstructions?.fileNameDate)
+        let job = try XCTUnwrap(queue.jobs.first)
+        XCTAssertEqual(job.meetingStartTime, started)
+        let notes = try String(contentsOf: XCTUnwrap(job.protocolPath), encoding: .utf8)
+        XCTAssertTrue(notes.hasPrefix("---\ndate: "), notes)
     }
 
     /// The picked file is the user's, not a run's output: the settings that
@@ -120,7 +183,7 @@ final class NotesFromTranscriptTests: XCTestCase {
         XCTAssertEqual(engine.transcribeCallCount, 0)
     }
 
-    func testTheStampInTheNameIsTheMeetingStart() throws {
+    func testReadingTheStampInAName() throws {
         let start = try XCTUnwrap(PipelineQueue.meetingStart(fromStem: "20261030_0915_standup"))
         let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute], from: start)
         XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour, parts.minute], [2026, 10, 30, 9, 15])

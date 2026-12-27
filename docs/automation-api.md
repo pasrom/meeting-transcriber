@@ -504,8 +504,13 @@ before the notes were set up, or whose notes failed and whose job is gone. The
 counterpart of the menu's **Generate Meeting Notes from Transcript…**. One job
 per file, run in turn with the rest of the queue: notes only, no transcription.
 The notes are saved next to each transcript as `<name>.md`. The transcript
-itself is never moved, renamed or removed. A name that starts with the app's
-`yyyyMMdd_HHmm` stamp gives the notes their meeting date.
+itself is never moved, renamed or removed. The
+meeting's date and time come from the app's own recording when the
+metadata file is still there: `<name>_recording.json` in the `recordings`
+folder beside the `protocols` folder the transcript is in. Otherwise a `yyyyMMdd_HHmm`
+stamp at the start of the name is given to the model as a date from the file
+name, which for an imported recording is the day of the import; the notes'
+frontmatter and the Notion page then get no date.
 
 Request body:
 

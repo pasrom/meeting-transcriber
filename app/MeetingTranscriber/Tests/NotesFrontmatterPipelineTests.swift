@@ -124,19 +124,6 @@ final class NotesFrontmatterPipelineTests: XCTestCase {
         XCTAssertTrue(notes.contains("speakers:\n  - \"Speaker A\"\n  - \"Speaker B\"\n---\n"), notes)
     }
 
-    /// The stamp in the name of an import's transcript is the time of import.
-    func testNotesFromAPickedTranscriptTakeNoStartFromItsName() async {
-        var job = PipelineJob(
-            meetingTitle: "20261201_1405_sync", appName: "Transcript", mixPath: nil, appPath: nil, micPath: nil,
-            micDelay: 0, meetingStartTime: start,
-        )
-        job.notesBasename = "20261201_1405_sync"
-
-        let block = await MeetingNotesFrontmatter(job: job, speakerNames: []).block()
-
-        XCTAssertNil(block)
-    }
-
     func testTheNotesFileHasNoFrontmatterByDefault() async throws {
         let (_, job) = try await runJob(frontmatter: false, exporter: MarkdownCapturingNotionExporter())
 
