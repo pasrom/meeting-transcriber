@@ -142,7 +142,7 @@ struct VoiceEnrollmentView: View {
                 case let .rerun(url, speakers): startDiarization(url: url, speakers: speakers)
                 }
             }
-            .frame(minHeight: 320)
+            .fittingLimitedHeight()
         }
     }
 

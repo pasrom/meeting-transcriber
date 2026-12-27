@@ -52,6 +52,9 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
 
     let gracePeriod: TimeInterval
 
+    /// See `fittingLimitedHeight()`.
+    private var fitsLimitedHeight = false
+
     /// Reads the WAV a play button plays from the files and spans to try, best
     /// first. Replaced only by the tests that check which file and span a
     /// button asks for; it runs off the main thread.
@@ -202,6 +205,24 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     static let minWidth: CGFloat = 400
     static let maxWidth: CGFloat = 900
 
+    /// About one speaker row: what is left of the list in a small sheet.
+    private static let minListHeight: CGFloat = 90
+
+    private var listHeight: CGFloat {
+        min(CGFloat(speakers.count) * 120, 500)
+    }
+
+    /// For a host that may give the dialog less height than it asks for: the
+    /// speaker list then shrinks and scrolls. macOS keeps a sheet within the
+    /// window it hangs from, and with the list at its full height the title and
+    /// the buttons were cut off. The naming window has no such limit and keeps
+    /// the full height, so it grows with a meeting of more speakers.
+    func fittingLimitedHeight() -> Self {
+        var view = self
+        view.fitsLimitedHeight = true
+        return view
+    }
+
     private var speakers: [(label: String, autoName: String?, speakingTime: Double)] {
         Self.computeSpeakers(from: data)
     }
@@ -316,7 +337,10 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                     }
                 }
             }
-            .frame(height: min(CGFloat(speakers.count) * 120, 500))
+            .frame(
+                minHeight: fitsLimitedHeight ? Self.minListHeight : listHeight,
+                idealHeight: listHeight, maxHeight: listHeight,
+            )
 
             Divider()
 
