@@ -472,7 +472,7 @@ belongs lower, or the part that needs it belongs higher.
 | `PipelineController+ProductionEnvironment.swift` | How `QueueEnvironment` is wired in production, with the staging-folder recovery handed to each new queue, split out of `PipelineController` (line cap) |
 | `PipelineController+Quit.swift` | The pipeline side of a quit (see `TerminationFlush`): whether a snapshot write is still owed, and waiting for it |
 | `PipelineController+Hooks.swift` | Builds the one `HookDispatcher` of the app over the settings' list and tells it of every change (`#if !APPSTORE`) |
-| `PipelineController+Notion.swift` | Builds the first queue at launch when every saved job is done and one is held after completion (a Notion export to retry, or failed meeting notes), so its retry row appears without a user action |
+| `PipelineController+Notion.swift` | Builds the first queue at launch when no saved job would start working by itself (meetings waiting for names, failed jobs, a Notion export or meeting notes to retry), so they show without a user action |
 | `PipelineController+MeetingNotes.swift` | Generate Meeting Notes from Transcript: refuses without a notes provider, notifies about skipped files |
 | `TranscriptPanelDelegate.swift` | Enables only `.txt` files in the Generate Meeting Notes from Transcript panel |
 | `OutputDirectoryResolver.swift` | Decides a recording's output folder at the two seams that capture it (queue build, record-only write); notifies once per episode when the chosen folder cannot be reached and the default stands in |

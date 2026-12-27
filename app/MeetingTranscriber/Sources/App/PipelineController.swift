@@ -165,6 +165,12 @@ final class PipelineController {
     /// engines and its own logs) is left alone, as `ensureQueue()` leaves it.
     @ObservationIgnored private weak var builtQueue: PipelineQueue?
 
+    /// Whether the staging recovery still has to run in this process. A queue
+    /// built by the launch restore comes without it, and a meeting waiting for
+    /// names then keeps that queue in place, so the next watch start, import or
+    /// manual recording runs the recovery on the queue there is.
+    @ObservationIgnored private var stagedRecoveryIsDue = true
+
     /// Source of the currently-active engine. Set by `activate`; nil before
     /// then, which makes `makeQueue()` return nil and `rebuild()` a no-op. Only
     /// reachable at process teardown, since `rebuild`/`ensureQueue` are driven
@@ -248,6 +254,7 @@ final class PipelineController {
     func rebuild(recoversStagedRecordings: Bool = true) {
         guard canReplaceQueue else {
             logger.info("Skipping queue rebuild: a job is unfinished or awaiting speaker naming")
+            if recoversStagedRecordings { recoverStagedRecordingsIfDue() }
             return
         }
         // Adopted from, rather than re-read from the file, whenever the queue
@@ -269,7 +276,7 @@ final class PipelineController {
         } else {
             built.loadSnapshot()
         }
-        if recoversStagedRecordings { queueEnvironment.recoverStagedRecordings?(built) }
+        if recoversStagedRecordings { recoverStagedRecordings(into: built) }
         built.refreshKnownSpeakerNames()
         queue = built
         // Recorded only after an install, so a queue built for inspection and
@@ -279,12 +286,6 @@ final class PipelineController {
         builtQueue = built
         onQueueReplaced?(queue)
         Task { [weak self] in await self?.sweepRetainedRecordings() }
-    }
-
-    /// Whether the installed queue is one this controller built, as opposed to
-    /// one it was given.
-    private var queueWasBuiltHere: Bool {
-        queue === builtQueue
     }
 
     /// Whether the queue holds no unfinished work: nothing processing, and
@@ -358,8 +359,11 @@ final class PipelineController {
     /// manual-recording + file-enqueue paths call this so an already-configured
     /// queue (e.g. one a test injected) isn't replaced.
     func ensureQueue() {
-        guard queue.engine == nil else { return }
-        rebuild()
+        if queue.engine == nil {
+            rebuild()
+        } else {
+            recoverStagedRecordingsIfDue()
+        }
     }
 
     /// A `PipelineQueue` wired to the active engine, the diarization and
@@ -738,5 +742,28 @@ final class PipelineController {
         let final = jobStatus(forID: jobID)
         if let final, final.state.isTerminal { return .completed(final) }
         return .timedOut(final)
+    }
+}
+
+// Outside the class body, which is at its length limit.
+private extension PipelineController {
+    /// Whether the installed queue is one this controller built, as opposed to
+    /// one it was given.
+    var queueWasBuiltHere: Bool {
+        queue === builtQueue
+    }
+
+    func recoverStagedRecordings(into queue: PipelineQueue) {
+        stagedRecoveryIsDue = false
+        queueEnvironment.recoverStagedRecordings?(queue)
+    }
+
+    /// Must not run while something records, for the reason given in
+    /// `rebuildIfOutputFolderChanged()`. Every recording passes a watch start's
+    /// `rebuild()` or `ensureQueue()` before it begins, so the first one finds
+    /// it due and later calls, an import during a recording say, do not.
+    func recoverStagedRecordingsIfDue() {
+        guard stagedRecoveryIsDue, queueWasBuiltHere else { return }
+        recoverStagedRecordings(into: queue)
     }
 }

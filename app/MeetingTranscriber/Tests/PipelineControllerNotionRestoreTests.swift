@@ -58,7 +58,7 @@ final class PipelineControllerNotionRestoreTests: XCTestCase {
         try saveSnapshot([job])
         let controller = try makeLaunchedController()
 
-        controller.restorePendingNotionExports()
+        controller.restoreSavedJobsAtLaunch()
 
         let restored = try XCTUnwrap(controller.queue.jobs.first { $0.id == job.id })
         XCTAssertEqual(restored.notionExportStatus, .failed)
@@ -73,7 +73,7 @@ final class PipelineControllerNotionRestoreTests: XCTestCase {
         try saveSnapshot([finished, interrupted])
         let controller = try makeLaunchedController()
 
-        controller.restorePendingNotionExports()
+        controller.restoreSavedJobsAtLaunch()
 
         XCTAssertEqual(controller.queue.jobs.map(\.id), [interrupted.id])
         XCTAssertEqual(controller.queue.jobs.first?.notionExportStatus, .failed)
@@ -88,7 +88,7 @@ final class PipelineControllerNotionRestoreTests: XCTestCase {
         try saveSnapshot([job])
         let controller = try makeLaunchedController()
 
-        controller.restorePendingNotionExports()
+        controller.restoreSavedJobsAtLaunch()
 
         XCTAssertTrue(controller.queue.canRetryMeetingNotes(id: job.id))
     }
@@ -100,7 +100,7 @@ final class PipelineControllerNotionRestoreTests: XCTestCase {
         ])
         let controller = try makeLaunchedController()
 
-        controller.restorePendingNotionExports()
+        controller.restoreSavedJobsAtLaunch()
 
         XCTAssertNil(controller.queue.engine)
         XCTAssertTrue(controller.queue.jobs.isEmpty)
@@ -110,7 +110,7 @@ final class PipelineControllerNotionRestoreTests: XCTestCase {
         try saveSnapshot([makeSavedJob(state: .done)])
         let controller = try makeLaunchedController()
 
-        controller.restorePendingNotionExports()
+        controller.restoreSavedJobsAtLaunch()
 
         XCTAssertNil(controller.queue.engine)
     }

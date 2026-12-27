@@ -86,7 +86,6 @@ struct MeetingTranscriberApp: App {
         _menuProgressUpdater = State(initialValue: state.makeMenuProgressUpdater())
         AppPaths.migrateIfNeeded()
         NotificationManager.shared.setUp()
-        state.pipeline.restorePendingNotionExports()
         // The verdict was taken in `AppLauncher.main()`, before `AppState` was
         // built. It is reported here because this is the first point at which
         // the notification centre is set up (issue #703).
@@ -208,6 +207,13 @@ struct MeetingTranscriberApp: App {
         }
         .onReceive(NotificationCenter.default.publisher(for: .closeSettings)) { _ in
             closeWindow(id: "settings")
+        }
+        // Here and not in `init`: a meeting waiting for names opens its window
+        // through the `.showSpeakerNaming` receiver above.
+        .task { appState.pipeline.restoreSavedJobsAtLaunch() }
+        // The output folder can be on a drive that comes later.
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
+            appState.pipeline.restoreSavedJobsAtLaunch()
         }
         .task {
             await appState.engines.preloadActiveModel()
