@@ -2171,16 +2171,22 @@ fi
 # recording in the host's output folder, which on a developer's Mac is theirs.
 # `<integer>`: the app reads the days as `object(forKey:) as? Int`, and a bare
 # `0` arrives as a string.
-_RETENTION_LAUNCH_ARGS=()
+_LAUNCH_ARGS=()
+# The default fixture is German and its transcript is checked for German words.
+# A new account has the language of its Mac instead, so say it for this launch.
+if [ "$IS_DEFAULT_FIXTURE" = true ]; then
+    _LAUNCH_ARGS=(--args -whisperLanguage de)
+fi
 if [ "${GITHUB_ACTIONS:-}" = "true" ] \
     && ! retention_reads_as_on "$(read_dev_default_effective "$DEV_BUNDLE_ID" "$_CONTAINER_PLIST" recordingRetentionEnabled)"; then
-    _RETENTION_LAUNCH_ARGS=(--args -recordingRetentionDays "<integer>0</integer>")
+    [ ${#_LAUNCH_ARGS[@]} -gt 0 ] || _LAUNCH_ARGS=(--args)
+    _LAUNCH_ARGS+=(-recordingRetentionDays "<integer>0</integer>")
     log "CI: recording retention period 0 days for this run (switch left as the host has it)"
 fi
 # --flac turns the conversion on the same way, for this launch only.
 if [ "$FLAC" = true ]; then
-    [ ${#_RETENTION_LAUNCH_ARGS[@]} -gt 0 ] || _RETENTION_LAUNCH_ARGS=(--args)
-    _RETENTION_LAUNCH_ARGS+=(-compressKeptRecordings YES)
+    [ ${#_LAUNCH_ARGS[@]} -gt 0 ] || _LAUNCH_ARGS=(--args)
+    _LAUNCH_ARGS+=(-compressKeptRecordings YES)
     log "[flac] Store recordings as FLAC on for this launch"
 fi
 
@@ -2189,7 +2195,8 @@ if [ -n "$MIC_STALL" ]; then
     # `open --env`, not a leading `env`: only the former reaches a process
     # LaunchServices starts (see the e2e-architecture skill).
     log "[mic-stall] app home $APP_HOME, microphone fault '$MIC_STALL'"
-    open --env CFFIXED_USER_HOME="$APP_HOME" --env MEETINGTRANSCRIBER_E2E_MIC_FAULT="$MIC_STALL" "$DEV_BUNDLE_DEPLOY"
+    open --env CFFIXED_USER_HOME="$APP_HOME" --env MEETINGTRANSCRIBER_E2E_MIC_FAULT="$MIC_STALL" "$DEV_BUNDLE_DEPLOY" \
+        ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"}
 elif [ "$UPGRADE" = true ]; then
     log "[upgrade] app home $APP_HOME, network closed but for localhost"
     _ug_launch
@@ -2197,10 +2204,10 @@ elif [ "$MIC_DEVICE_CHANGE" = true ]; then
     # The fault build injects nothing unless asked, so a leftover fault bundle
     # cannot inject into a later, unrelated launch.
     open --env MEETINGTRANSCRIBER_E2E_MIC_FAULT=device-change "$DEV_BUNDLE_DEPLOY" \
-        ${_RETENTION_LAUNCH_ARGS[@]+"${_RETENTION_LAUNCH_ARGS[@]}"}
+        ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"}
 else
     # `${a[@]+...}`: bash 3.2 under `set -u` calls an empty array unbound.
-    open "$DEV_BUNDLE_DEPLOY" ${_RETENTION_LAUNCH_ARGS[@]+"${_RETENTION_LAUNCH_ARGS[@]}"}
+    open "$DEV_BUNDLE_DEPLOY" ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"}
 fi
 
 # A failed lane's diagnostics, written before on_exit changes anything (the
@@ -5583,12 +5590,13 @@ _qf_relaunch() {
     # proven gone above, so -n cannot start a second copy.
     local opened=""
     for i in 1 2 3; do
-        if open "$DEV_BUNDLE_DEPLOY"; then opened=yes; break; fi
+        if open "$DEV_BUNDLE_DEPLOY" ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"}; then opened=yes; break; fi
         log "$label: open failed (attempt $i), retrying"
         sleep 1
     done
     if [ -z "$opened" ]; then
-        open -n "$DEV_BUNDLE_DEPLOY" || fail "$label: could not relaunch $DEV_BUNDLE_DEPLOY"
+        open -n "$DEV_BUNDLE_DEPLOY" ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"} \
+            || fail "$label: could not relaunch $DEV_BUNDLE_DEPLOY"
     fi
     poll_until "$RPC_READY_TIMEOUT_S" 1 rpc_ready || fail "$label: RPC did not come back after the relaunch"
     _launched_app="$(_qf_app_pid)"

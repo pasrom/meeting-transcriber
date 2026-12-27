@@ -65,14 +65,15 @@ set +e
 S=.settings
 # tab;identifier;control kind;/state jq path;new value;what the control shows
 # kind: switch (AXCheckBox, value 0/1), popup (AXPopUpButton, menu item title),
-# text (AXTextField, typed).
+# text (AXTextField, typed). The languages are Italian, which neither a new account
+# of the English golden image starts with nor one that has the German default.
 CHANGES="meetings;watchTeamsToggle;switch;$S.detection.watchTeams;false;0
 audio;microphonePicker;popup;$S.recording.micDeviceUID | startswith(\"BlackHole\");true;BlackHole 2ch
 audio;silentChannelIndicatorToggle;switch;$S.recording.perChannelIndicatorEnabled;false;0
-transcription;whisperKitLanguagePicker;popup;$S.transcription.whisperLanguage;en;English
+transcription;whisperKitLanguagePicker;popup;$S.transcription.whisperLanguage;it;Italiano
 speakers;micNameField;text;$S.recording.micName;Speaker B;Speaker B
 speakers;staleNamingTimeoutPicker;popup;;7 days;7 days
-meetingNotes;notesLanguagePicker;popup;$S.protocolGeneration.language;English;English
+meetingNotes;notesLanguagePicker;popup;$S.protocolGeneration.language;Italian;Italian
 meetingNotes;includeFullTranscriptToggle;switch;$S.output.includeFullTranscriptInProtocol;false;0
 meetingNotes;useAITitleForFilenamesToggle;switch;$S.output.useAITitleForFilenames;true;1
 diagnostics;verboseDiagnosticsToggle;switch;$S.diagnostics.verboseDiagnostics;true;1"

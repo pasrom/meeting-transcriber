@@ -41,7 +41,9 @@ enum AppLauncher {
         // stay down, and it has to leave a marker like any other. xctest
         // never enters this function, so no test process writes a marker the
         // next real launch would read as a crash.
-        previousExit = LivenessMarker.arm()
+        // Goes through `FirstLaunch`, which has to look for traces of earlier
+        // runs before the marker leaves the first one of this run.
+        previousExit = FirstLaunch.takeOver()
         MeetingTranscriberApp.main()
     }
 }

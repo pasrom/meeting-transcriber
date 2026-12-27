@@ -271,6 +271,8 @@ Open Settings via the menu bar item or ⌘,. The search field above the sidebar 
 
 <img src="docs/settings-overview.png" width="600" alt="Settings window">
 
+A new install starts with the language of your Mac for transcripts and meeting notes, where the setting offers it. Otherwise it detects the spoken language, and writes the notes in English. An update changes neither setting.
+
 The panes are grouped: Capture (Meetings, Audio), Transcript (Transcription, Captions, Speakers), Results (Recordings, Meeting Notes, Integrations) and App (Diagnostics, About), with General above them.
 
 | Tab | What's in it |

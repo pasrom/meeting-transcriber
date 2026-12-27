@@ -90,7 +90,7 @@ What to know about the tests:
 
 ## Conventions
 
-- All code and UI text in English. Before you reword a UI text, search `Tests/`, `scripts/` and `docs/` for the old one, since some tests and GUI drivers find a control by its title. The language of the generated notes is a setting (`AppSettings.protocolLanguage`, default German).
+- All code and UI text in English. Before you reword a UI text, search `Tests/`, `scripts/` and `docs/` for the old one, since some tests and GUI drivers find a control by its title. The language of the generated notes is a setting (`AppSettings.protocolLanguage`).
 - **No user content in logs.** Transcript, notes, speaker names, meeting titles and file names are `privacy: .private`, never `.public`, since users attach exported logs to public issues. Log counts, durations and the short job id instead; where a speaker has to be told apart, use `String.pseudonymized`.
 - **Fixtures, tests, commits and PR text carry no real names and no paths from your machine.** Use Speaker A, B, C.
 - **Point only at what a reader of this public repository can open.** Plans worth sharing go to `docs/plans/`. Scratch notes go to `docs/plans/.local/` (gitignored); never mention that folder, its files, private task numbers or internal nicknames for PRs and findings in commits, PRs, issues, code comments or UI text, nor in drafts of these. Write the reasoning down instead.
@@ -106,7 +106,7 @@ Read the matching doc before changing or debugging that area. Each holds the are
 - `docs/architecture/echo.md`: echo bleed detection, transcript dedup, embedding quarantine, LocalVQE cancellation
 - `docs/architecture/pipeline.md`: `PipelineQueue` and concurrency, keeping the Mac awake, audio import and relocation, job restore, protocol generation, record-only mode, output folders
 - `docs/architecture/hooks.md`: the programs a user can have started when a recording is finished or notes are saved: before changing `HookPayload` or a sample in `docs/hooks/`, both a public contract, or how and when such a program is started
-- `docs/architecture/permissions-lifecycle.md`: permission health checks and probes, unclean-exit detection
+- `docs/architecture/permissions-lifecycle.md`: permission health checks and probes, unclean-exit detection, telling a new install from an existing one and what a new one starts with
 - `docs/architecture/build-variants.md`: before touching code under `#if APPSTORE` or `#if !APPSTORE`, entitlements, a private symbol or a `Process()` call
 - `docs/architecture/debug-rpc.md`: `DebugRPCServer`, its debug endpoints and auth (the `/v1` contract is in `docs/automation-api.md`)
 - `docs/architecture/gui-testing.md`: any UI change, new setting or GUI test, `A11yID`, `/ui/*` drivers, snapshots, Escape and typing injection

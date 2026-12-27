@@ -52,10 +52,7 @@ package enum PersistentDiagnosticLog {
     /// `~/Library/Logs/MeetingTranscriber/` — Apple convention, picked up
     /// by Console.app's "Log Reports" tab and not auto-cleaned by macOS.
     package static var logDirectory: URL {
-        let logs = FileManager.default
-            .urls(for: .libraryDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Logs", isDirectory: true)
-            .appendingPathComponent("MeetingTranscriber", isDirectory: true)
+        let logs = AppPaths.logsDir
         try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
         return logs
     }

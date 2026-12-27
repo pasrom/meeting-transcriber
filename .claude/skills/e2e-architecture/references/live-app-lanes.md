@@ -36,6 +36,10 @@ diagnostics bundle.
   mix as the same recording (`kept_file_exists`), and the lanes find kept
   tracks with `kept_track`, WAV first, since with "Store recordings as FLAC"
   on the app converts them right after `done`.
+- With the default fixture the app is launched with `-whisperLanguage de`, also
+  an argument: the fixture is German and its transcript is checked for German
+  words, while a new account (a fresh VM clone, say) starts with the language
+  of its Mac.
 - The `--flac` lane is the default meeting with that setting on for its
   launch only (`-compressKeptRecordings YES`, a launch argument, nothing
   stored). It waits on `/state.recordingStorage` for the converter to go idle
