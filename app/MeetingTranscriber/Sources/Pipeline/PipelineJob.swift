@@ -243,6 +243,11 @@ package struct PipelineJob: Identifiable, Codable {
     /// Nil for single-source jobs and whenever no verdict was possible.
     var echo: EchoDetectionDTO?
     package internal(set) var transcriptPath: URL?
+    /// Whether the lines of the saved transcript name who speaks, taken from
+    /// the segments it was rendered from. The meeting-notes prompt explains the
+    /// speaker labels when they do. Nil for a transcript the user picked and in
+    /// snapshots written before this field existed: only the text is left to ask.
+    var transcriptHasSpeakers: Bool? // swiftlint:disable:this discouraged_optional_boolean
     package internal(set) var protocolPath: URL?
     /// True once somebody outside the app was told where `protocolPath` is, so
     /// a successful Notion export must not delete it: a program that runs when
@@ -534,6 +539,7 @@ package struct PipelineJob: Identifiable, Codable {
         warnings = []
         trackViability = nil
         echo = nil
+        transcriptHasSpeakers = nil
         usedDiarizerMode = nil
         namingStartedAt = nil
         // The recorded folders deliberately survive a retry. The retry deletes

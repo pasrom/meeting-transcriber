@@ -23,9 +23,9 @@ final class ProtocolGeneratorTests: XCTestCase {
 
     func testDiarizationNoteContainsSpeakerFormats() {
         let note = ProtocolGenerator.diarizationNote
-        XCTAssertTrue(note.contains("[SPEAKER_00]"))
-        XCTAssertTrue(note.contains("[Me]"))
-        XCTAssertTrue(note.contains("[Remote]"))
+        XCTAssertTrue(note.contains("SPEAKER_0"))
+        XCTAssertTrue(note.contains("- Me:"))
+        XCTAssertTrue(note.contains("- Remote:"))
     }
 
     // MARK: - Basename (meeting-start anchored)

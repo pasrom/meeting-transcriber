@@ -82,16 +82,30 @@ package enum ProtocolGenerator {
     Transcript:
     """
 
+    /// Added when the transcript's lines name their speakers. Describes the lines
+    /// of `[TimestampedSegment].transcriptText` and the labels `DiarizationProcess`
+    /// and `SpeakerKey` write.
     static let diarizationNote = """
-    \nNote: The transcript contains speaker labels in brackets. \
-    Possible label formats:
-    - [SPEAKER_00], [SPEAKER_01] — auto-detected speakers (use Speaker 1, Speaker 2)
-    - [Me], [Roman] etc. — the local microphone user
-    - [Remote] — remote participant(s) without diarization
-    - [Name] — a recognized or named speaker
-    Use these labels to identify participants. \
-    In the Participants section, list them by name where possible. \
-    In the Topics Discussed section, attribute key statements to speakers.
+    \n
+    Note: Each line of the transcript reads "[MM:SS] Speaker: text". The label between \
+    the timestamp and the first colon says who is speaking:
+    - A name: a recognized or named speaker
+    - SPEAKER_0, SPEAKER_1, ...: speakers told apart but not named. A leading R_ means \
+    heard in the call audio, M_ heard on the local microphone: R_SPEAKER_0 and \
+    M_SPEAKER_0 are two people.
+    - Me: the person who recorded the meeting
+    - Remote: the other participants, not told apart; it can be several people
+    - UNKNOWN: a speaker that was not identified
+
+    Unless the instructions above say otherwise, name people by these labels, written \
+    as they stand in the transcript, so that a reader can find the line again. A label \
+    says only who spoke the line: do not credit a line to another speaker. It does not \
+    say who owns a task: a task can be given to someone else, or have no owner. This \
+    note changes how people are named, not what the notes contain: keep every decision, \
+    task and open question the instructions above ask for, also a task without an owner, \
+    and mark a missing owner as open.
+
+
     """
 
     /// Replaces supported protocol-prompt variables with meeting-specific values.

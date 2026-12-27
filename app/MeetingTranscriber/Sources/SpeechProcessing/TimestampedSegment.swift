@@ -73,6 +73,11 @@ package extension [TimestampedSegment] {
             .map(\.element.line)
         return TranscriptNote.prepend(note, to: lines.joined(separator: "\n"))
     }
+
+    /// Whether `transcriptText` writes a speaker into any of its lines.
+    var hasSpeakerLabels: Bool {
+        contains { !$0.suppressed && !$0.speaker.isEmpty }
+    }
 }
 
 extension TimestampedSegment {

@@ -53,6 +53,14 @@ extension PipelineQueue {
         let terminologyNormalizer: TerminologyNormalizer
     }
 
+    /// Output of the diarization stage: the transcript to save and what is
+    /// known about the speakers in it.
+    private struct DiarizationOutput {
+        let transcript: String
+        let speakerNames: [String]
+        let hasSpeakers: Bool
+    }
+
     /// Typed errors thrown by the pipeline stages.
     enum PipelineError: LogSafeError {
         case missingMixPath
@@ -685,8 +693,12 @@ extension PipelineQueue {
     private func diarize(
         _ transcription: TranscriptionOutput, ctx: JobContext,
         engine: any TranscribingEngine, workDir: URL, outputDir: URL,
-    ) async throws(CancellationError) -> (transcript: String, speakerNames: [String]) {
-        var output = (transcript: transcription.transcript, speakerNames: [String]())
+    ) async throws(CancellationError) -> DiarizationOutput {
+        // Without diarization a two-track transcript still tells the two sides apart.
+        var output = DiarizationOutput(
+            transcript: transcription.transcript, speakerNames: [],
+            hasSpeakers: transcription.cachedSegments?.hasSpeakerLabels ?? false,
+        )
 
         guard diarizeEnabled, let diarizationFactory else { return output }
         // An engine without per-utterance timestamps (one that emits a single
@@ -740,7 +752,7 @@ extension PipelineQueue {
                 from: run, autoNames: autoNames, transcription: transcription,
                 engine: engine, mix16k: mix16k,
             ) {
-                output = (transcript: labeled, speakerNames: Array(autoNames.values))
+                output = DiarizationOutput(transcript: labeled, speakerNames: Array(autoNames.values), hasSpeakers: true)
             }
             let segCount = run.combined?.segments.count ?? 0
             logger.info("[\(ctx.shortID, privacy: .public)] diarization_complete segments=\(segCount, privacy: .public)")
@@ -998,7 +1010,7 @@ extension PipelineQueue {
     /// (unless speaker naming is still pending), and transition the job to its
     /// terminal state.
     private func generateAndSaveProtocol(
-        diarization: (transcript: String, speakerNames: [String]), transcription: TranscriptionOutput,
+        diarization: DiarizationOutput, transcription: TranscriptionOutput,
         ctx: JobContext, workDir: URL, outputDir: URL,
     ) async throws {
         // --- Save Transcript & Audio ---
@@ -1012,6 +1024,7 @@ extension PipelineQueue {
 
         if let idx = jobs.firstIndex(where: { $0.id == ctx.jobID }) {
             jobs[idx].transcriptPath = txtPath
+            jobs[idx].transcriptHasSpeakers = diarization.hasSpeakers
             noteKnownFile(txtPath, in: knownFolder, of: ctx.jobID)
             jobs[idx].namingSlug = ctx.slug
             // Where the sidecars below land, so a later restore can clean them
@@ -1157,9 +1170,9 @@ extension PipelineQueue {
         try ensureStillQueued(jobID)
         let protocolMD: String
         do {
-            let diarized = transcript.range(
-                of: #"\[\w[\w\s]*\]"#, options: .regularExpression,
-            ) != nil
+            // The record from the segments. Only a picked transcript, or a job
+            // saved before the record existed, has nothing but its text.
+            let diarized = job.transcriptHasSpeakers ?? SpeakerSlotRename.everyLineNamesASpeaker(in: transcript)
             protocolMD = try await generator.generate(
                 transcript: transcript,
                 // The job's own title, never `title`: only a title the

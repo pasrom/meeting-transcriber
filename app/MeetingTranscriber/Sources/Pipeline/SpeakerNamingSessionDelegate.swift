@@ -28,6 +28,8 @@ protocol SpeakerNamingSessionDelegate: AnyObject {
     func setNamingMetadata(
         jobID: UUID, slug: String?, usedDiarizerMode: DiarizerMode?, wroteSidecarsIn: URL?,
     )
+    /// A late re-run rewrote the job's transcript with speaker labels in it.
+    func recordTranscriptHasSpeakers(jobID: UUID)
     /// Apply a speaker DB update AND refresh the queue's cached known-names in
     /// one step (issue #155): the write+refresh pairing must stay atomic.
     /// `jobID` lets the queue tell the user, once per job, about a voice the

@@ -5,7 +5,8 @@ import XCTest
 /// The system prompt a provider receives for the built-in template. The four
 /// expected strings below are the prompt the code before meeting-notes
 /// templates built when no custom prompt file existed, so a job using the
-/// built-in template still sends exactly what it sent then.
+/// built-in template still sends exactly what it sent then. The one part
+/// that has changed since is the note about the speaker labels.
 final class ProtocolTemplateSystemPromptTests: XCTestCase {
     private static let zurich = TimeZone(identifier: "Europe/Zurich") ?? .gmt
 
@@ -25,13 +26,26 @@ final class ProtocolTemplateSystemPromptTests: XCTestCase {
 
     private static let diarizationNote = """
 
-    Note: The transcript contains speaker labels in brackets. Possible label formats:
-    - [SPEAKER_00], [SPEAKER_01] — auto-detected speakers (use Speaker 1, Speaker 2)
-    - [Me], [Roman] etc. — the local microphone user
-    - [Remote] — remote participant(s) without diarization
-    - [Name] — a recognized or named speaker
-    Use these labels to identify participants. In the Participants section, list them by name where possible. \
-    In the Topics Discussed section, attribute key statements to speakers.
+
+    Note: Each line of the transcript reads "[MM:SS] Speaker: text". The label between \
+    the timestamp and the first colon says who is speaking:
+    - A name: a recognized or named speaker
+    - SPEAKER_0, SPEAKER_1, ...: speakers told apart but not named. A leading R_ means \
+    heard in the call audio, M_ heard on the local microphone: R_SPEAKER_0 and \
+    M_SPEAKER_0 are two people.
+    - Me: the person who recorded the meeting
+    - Remote: the other participants, not told apart; it can be several people
+    - UNKNOWN: a speaker that was not identified
+
+    Unless the instructions above say otherwise, name people by these labels, written \
+    as they stand in the transcript, so that a reader can find the line again. A label \
+    says only who spoke the line: do not credit a line to another speaker. It does not \
+    say who owns a task: a task can be given to someone else, or have no owner. This \
+    note changes how people are named, not what the notes contain: keep every decision, \
+    task and open question the instructions above ask for, also a task without an owner, \
+    and mark a missing owner as open.
+
+
     """
 
     private static func builtInBody(date: String, time: String) -> String {
