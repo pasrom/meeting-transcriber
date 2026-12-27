@@ -11,6 +11,7 @@ package enum FFmpegHelper {
     private static let searchPaths = [
         "/opt/homebrew/bin",
         "/usr/local/bin",
+        "/opt/local/bin", // MacPorts
         "\(NSHomeDirectory())/.local/bin",
         "/usr/bin",
     ]
@@ -26,15 +27,18 @@ package enum FFmpegHelper {
     /// Pure helper for testability — the `static let ffmpegPath` cache uses
     /// the live defaults; tests drive this directly with mock inputs.
     ///
-    /// Probe order: `FFMPEG_BINARY` env var → each `searchPaths` dir → nil.
+    /// Probe order: `FFMPEG_BINARY` env var (debug builds only: CI pins the
+    /// ffmpeg of its test runs with it) → each `searchPaths` dir → nil.
     static func detectFFmpegPath(
         environment: [String: String],
         searchPaths: [String],
         isExecutable: (String) -> Bool,
     ) -> String? {
-        if let envPath = environment["FFMPEG_BINARY"], isExecutable(envPath) {
-            return envPath
-        }
+        #if DEBUG
+            if let envPath = environment["FFMPEG_BINARY"], isExecutable(envPath) {
+                return envPath
+            }
+        #endif
         for dir in searchPaths {
             let path = "\(dir)/ffmpeg"
             if isExecutable(path) {
@@ -69,7 +73,7 @@ package enum FFmpegHelper {
 
     /// Extract audio from a file using ffmpeg, returning 16kHz mono Float32 samples.
     ///
-    /// Runs: `ffmpeg -i <input> -map 0:a:0 -ac 1 -ar 16000 -f wav <tempfile>`
+    /// Runs: `ffmpeg -nostdin -protocol_whitelist file -i <input> -map 0:a:0 -ac 1 -ar 16000 -f wav <tempfile>`
     /// Loads the temp WAV via `AudioMixer.loadAudioFileAsFloat32()`, then cleans up.
     ///
     /// A cancelled task throws `CancellationError` before ffmpeg is looked
@@ -175,7 +179,7 @@ package enum FFmpegHelper {
         guard let binary else { return nil }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
-        process.arguments = ["-hide_banner", "-i", url.path]
+        process.arguments = ["-hide_banner"] + inputArguments(url)
         let stderrPipe = Pipe()
         process.standardError = stderrPipe
         process.standardOutput = FileHandle.nullDevice
@@ -204,12 +208,18 @@ package enum FFmpegHelper {
         return count > 0 ? count : nil
     }
 
+    /// The input as every run names it. An import is one file on disk, so
+    /// ffmpeg may open files and nothing else. The option belongs to the input,
+    /// so it stands before `-i`.
+    private static func inputArguments(_ input: URL) -> [String] {
+        ["-nostdin", "-protocol_whitelist", "file", "-i", input.path]
+    }
+
     /// Build the ffmpeg argument vector for a conversion run.
     /// Caller is responsible for picking the right `sampleRate`
     /// (ASR uses `AudioConstants.targetSampleRate`).
     static func buildConversionArguments(input: URL, output: URL, sampleRate: Int) -> [String] {
-        [
-            "-i", input.path,
+        inputArguments(input) + [
             // ffmpeg would pick the track marked as default; the native tiers
             // read the first, and so does the warning about the others.
             "-map", "0:a:0",
