@@ -600,7 +600,7 @@ extension PipelineQueue {
     /// Whether a job of this queue other than `job` points at one of `job`'s
     /// audio files, as `files` names them, in a state `holderCounts` accepts.
     /// The one rule behind `audioIsHeldElsewhere` (Retry: a failed job does
-    /// not count), the move of a cancelled job's recording (every job counts,
+    /// not count), the move of a removed job's recording (every job counts,
     /// since a failed one keeps its recording for Retry) and the deletion of an
     /// upload (only a job that may still read it counts); each says which
     /// files and which holders count.

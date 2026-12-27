@@ -42,6 +42,11 @@ extension PipelineController {
             guard !Task.isCancelled else { return nil }
             return .init(folder: outputDirectory.resolve(now), isAnotherFolder: true)
         }
+        built.outputFolderIsThere = { [weak self] in
+            guard let self else { return true }
+            guard let found = await outputDirectory.folder(of: bookmark, mounting: false) else { return false }
+            return !isElsewhere(.custom(found), than: folder)
+        }
     }
 
     /// The moment that decides where the next output goes: has the volume of a

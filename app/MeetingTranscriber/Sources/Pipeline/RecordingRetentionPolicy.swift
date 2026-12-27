@@ -20,7 +20,8 @@ package struct RetainedRecording: Codable, Equatable, Sendable {
     /// user deleted.
     let root: URL
     /// What the timestamp in the file name says: the meeting start for a live
-    /// recording. The retention days count from here.
+    /// recording. The day of the move for one that was moved after its job was
+    /// gone (`registerMovedLate`). The retention days count from here.
     let recordedAt: Date
     /// When the job finished with its outputs written. Nil until then, and for
     /// a job that failed, which keeps its audio.

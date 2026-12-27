@@ -52,6 +52,29 @@ package final class InFlightRunRegistry {
     /// without a mix file map to nil and rest on the ID alone.
     private var claims: [UUID: String?] = [:]
 
+    /// The staged files a move to the output folder is working on without a run
+    /// to claim them, standardized: the recording of a removed job, and
+    /// recordings an earlier move left behind. Here rather than on a queue, so
+    /// a queue that replaces another starts no second move of the same files.
+    private(set) var movingRecordings: Set<String> = []
+
+    /// Leftovers (`StagingLeftover.stem`) that could not be moved although the
+    /// output folder was there, with its path. Kept here for the same reason,
+    /// and gone with the process, so a launch tries again.
+    var refusedLeftovers: [String: String] = [:]
+
+    /// Returns what `endMoving` takes. Not the files again: a path through a
+    /// link can standardize to another one once its file has moved.
+    func beginMoving(_ files: [URL]) -> Set<String> {
+        let keys = Set(files.map(Self.key))
+        movingRecordings.formUnion(keys)
+        return keys
+    }
+
+    func endMoving(_ keys: Set<String>) {
+        movingRecordings.subtract(keys)
+    }
+
     /// The claimed audio paths, standardized. Callers filtering a whole batch
     /// take this once on the main actor rather than asking per candidate, since
     /// the scan they filter runs off it.

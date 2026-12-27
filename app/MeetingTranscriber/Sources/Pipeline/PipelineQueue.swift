@@ -287,6 +287,15 @@ package class PipelineQueue {
     /// pair). Injectable so a test can see where it runs.
     let mixTracks: MixTracks
 
+    /// Moves one file out of staging or the work folder to its place in the
+    /// output folder. Injectable, so a test can fail it.
+    package typealias MoveRecordingFile = @Sendable (_ source: URL, _ destination: URL) throws -> Void
+
+    let moveRecordingFile: MoveRecordingFile
+
+    /// The production `moveRecordingFile`.
+    nonisolated static let liveMoveRecordingFile: MoveRecordingFile = { try moveIntoPlace($0, to: $1) }
+
     /// The production `mixTracks`.
     package nonisolated static let liveMixTracks: MixTracks = { app, mic, output, delay in
         try AudioMixer.mix(
@@ -313,6 +322,10 @@ package class PipelineQueue {
     /// Asked before a run writes into `outputDir`: the folder to use instead
     /// when that is away, nil when it is there. See `settle(_:of:)`.
     @ObservationIgnored package var outputFolderStandIn: () async -> OutputFolderStandIn? = { nil }
+    /// Asked before the recording of a removed job moves into `outputDir`. Only
+    /// looks: unlike a run, whose transcript is at stake, a click on Dismiss
+    /// may not mount a drive, which can bring up a login dialog.
+    @ObservationIgnored package var outputFolderIsThere: () async -> Bool = { true }
 
     /// Durable drain signal: an observer may miss a busy→idle transition that
     /// fits in one actor turn. Internal setter for PipelineQueue+Stages.
@@ -358,11 +371,13 @@ package class PipelineQueue {
     /// Internal (not private) because `processNext` in PipelineQueue+Stages.swift
     /// fills it.
     @ObservationIgnored var pipelineRuns: [UUID: Task<Bool, Never>] = [:]
-    /// The move of the last cancelled job's recording, which runs off the main
+    /// The move of the last removed job's recording, which runs off the main
     /// actor. Tests await it; nothing else needs to.
-    /// Internal (not private) because `relocateRecordingOfCancelledJob` in
+    /// Internal (not private) because `relocateRecordingOfRemovedJob` in
     /// PipelineQueue+Stages.swift sets it.
     @ObservationIgnored var lastRecordingRelocation: Task<Void, Never>?
+    /// The last run of `moveRecordingsLeftInStaging`. Tests await it.
+    @ObservationIgnored package internal(set) var lastLeftoverMove: Task<Void, Never>?
     /// Where a naming file that could not be stored is reported. A test puts a
     /// recorder here; internal because PipelineQueue+Stages.swift writes to it.
     @ObservationIgnored var diagnostics: any DiagnosticsLogging = OSLogDiagnostics(category: "PipelineQueue")
@@ -554,6 +569,7 @@ package class PipelineQueue {
         recordingCompaction = nil
         moveArtifact = Self.liveMoveArtifact
         mixTracks = Self.liveMixTracks
+        moveRecordingFile = Self.liveMoveRecordingFile
         self.inFlightRuns = inFlightRuns ?? .shared
         naming = SpeakerNamingSession(
             namingStore: SpeakerNamingStore(outputDir: nil),
@@ -713,6 +729,7 @@ package class PipelineQueue {
         recordingCompaction: RecordingCompaction? = nil,
         moveArtifact: @escaping (URL, URL) throws -> Void = PipelineQueue.liveMoveArtifact,
         mixTracks: @escaping MixTracks = PipelineQueue.liveMixTracks,
+        moveRecordingFile: @escaping MoveRecordingFile = PipelineQueue.liveMoveRecordingFile,
     ) {
         self.logDir = logDir
         self.processedLedger = ProcessedRecordingsLedger(logDir: self.logDir)
@@ -756,6 +773,7 @@ package class PipelineQueue {
         self.recordingCompaction = recordingCompaction
         self.moveArtifact = moveArtifact
         self.mixTracks = mixTracks
+        self.moveRecordingFile = moveRecordingFile
         self.inFlightRuns = inFlightRuns ?? .shared
         naming = SpeakerNamingSession(
             namingStore: SpeakerNamingStore(outputDir: outputDir),
@@ -958,7 +976,10 @@ package class PipelineQueue {
         saveSnapshot()
         // After the save, as in `updateJobState`: the saved list no longer
         // names the job when its upload goes.
-        if let removed { releaseSourceAudio(of: removed) }
+        if let removed {
+            releaseSourceAudio(of: removed)
+            relocateRecordingOfRemovedJob(removed)
+        }
     }
 
     /// Stop what is still running for a job that is being dropped: its
@@ -1016,14 +1037,11 @@ package class PipelineQueue {
     /// forgotten, and its own work is stopped (`cancelWork`), whatever state
     /// it is in.
     ///
-    /// The one thing of the job that is kept is its recording, moved out of
-    /// staging into the output folder (`relocateRecordingOfCancelledJob`).
-    /// The ledger mark above does not wait for that move: orphan recovery
-    /// enqueues and processes an unmarked recording, so one still in staging
-    /// while the move runs, or after it failed, has to be marked already.
+    /// That includes the one thing of the job that is kept, its recording,
+    /// moved out of staging into the output folder
+    /// (`relocateRecordingOfRemovedJob`).
     package func cancelJob(id: UUID) {
         guard let job = job(withID: id), job.state != .done, job.state != .error else { return }
-        relocateRecordingOfCancelledJob(job)
         removeJob(id: id)
     }
 

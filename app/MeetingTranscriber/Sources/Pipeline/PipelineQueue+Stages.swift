@@ -19,7 +19,7 @@ extension PipelineQueue {
     /// Process the first waiting job through the full pipeline:
     /// resample → transcribe → (diarize) → save transcript → generate protocol → save protocol.
     /// Immutable per-job inputs threaded through the pipeline stages.
-    private struct JobContext {
+    struct JobContext {
         let jobID: UUID
         let shortID: String
         let title: String
@@ -1101,9 +1101,17 @@ extension PipelineQueue {
         // writes already names the new locations. That ordering is the whole
         // fix: a quit during the protocol call must leave a snapshot the restore
         // can still find the audio by.
-        let (relocated, moved) = Self.persistAudioToOutput(ctx: ctx, outputDir: recordingsDir, stagingDir: stagingDir)
+        let (relocated, moved) = Self.persistAudioToOutput(
+            ctx: ctx, outputDir: recordingsDir, stagingDir: stagingDir, move: moveRecordingFile,
+        )
         recordRelocatedAudio(jobID: ctx.jobID, relocated)
         registerRelocatedAudio(jobID: ctx.jobID, moved: moved, root: outputDir)
+        if noteWhatIsLeftInStaging(of: ctx, destination: recordingsDir) {
+            addWarning(id: ctx.jobID, Self.recordingNotMovedWarning)
+        } else {
+            // A run repeated after a quit may carry it from the run before.
+            removeWarning(id: ctx.jobID, Self.recordingNotMovedWarning)
+        }
 
         // --- Persist 16kHz audio for re-diarization (move instead of copy to avoid double I/O) ---
         // Replacing, because a job run a second time keeps its stem and the
@@ -1590,49 +1598,84 @@ extension PipelineQueue {
 
     // MARK: - Audio File Copy
 
-    /// Hand a cancelled job's recording to the output folder, and nothing else
+    /// On a job whose recording could not leave the app's own folder in
+    /// stage 3. Fixed text: a warning is shown, saved and sent to clients.
+    static let recordingNotMovedWarning = "The recording could not be moved to the output folder. It is still in the app's own folder"
+
+    /// The files of `paths` that belong to the app and still sit in staging,
+    /// though they should be in `destination`.
+    nonisolated static func leftInStaging(_ paths: [URL], stagingDir: URL, destination: URL) -> [URL] {
+        paths.filter { path in
+            AudioPersistencePolicy.action(source: path, stagingDir: stagingDir, destinationDir: destination) == .move
+                && FileManager.default.fileExists(atPath: path.path)
+        }
+    }
+
+    /// Hand the recording of a job that left the list (cancelled, dismissed,
+    /// or finished and cleaned up) to the output folder, and nothing else
     /// of it: no transcript, sidecars, protocol or naming data.
     ///
     /// The recording is the user's data, not something derived from it. Left
     /// in the staging folder it would sit where nobody looks, hundreds of MB of
-    /// private audio per cancel, with nothing that ever cleans it up: the ledger
-    /// marks it processed at the cancel. The same ownership rule as a finished job
+    /// private audio per job, with nothing that ever cleans it up: the ledger
+    /// marks it processed. The same ownership rule as a finished job
     /// (`AudioPersistencePolicy`), so a file the user picked for import is
     /// never touched, and a recording stage 3 already moved stays where it is.
     ///
     /// Left alone while another job of this queue points at the same files,
     /// a failed one included: a failed job keeps its recording for Retry, and
-    /// a recovered orphan or a re-import can share the staged file.
+    /// a recovered orphan or a re-import can share the staged file. Left alone
+    /// too while a run claimed elsewhere still reads them: a queue replaced
+    /// while it worked has the job, and this one does not know its state. The
+    /// claim of this queue's own run does not count, because that run is being
+    /// stopped by the removal.
     ///
-    /// Best effort. The ledger does not wait for it: `cancelJob` marks the
+    /// Nothing happens for a recording that has already moved, so the cleanup
+    /// of a finished job usually finds nothing to do. When stage 3 could not
+    /// move it, this is the second attempt.
+    ///
+    /// Best effort. The ledger does not wait for it: `removeJob` marks the
     /// recording processed straight away, because orphan recovery does not
     /// merely offer an unmarked recording, it enqueues and processes it, and a
     /// cancelled meeting must not come back as a transcript and protocol. A
     /// move that fails or is cut short by a quit leaves the recording in
-    /// staging, marked, never deleted and never processed again; a half copy
-    /// never takes a recording's name (`moveIntoPlace`).
+    /// staging, marked, never deleted and never processed again, for
+    /// `moveRecordingsLeftInStaging` to move later; a half copy never takes a
+    /// recording's name (`moveIntoPlace`).
     ///
     /// Off the main actor, because Cancel is a click: with the output folder
     /// on another volume the move is a copy of hundreds of MB. The task holds
     /// the queue, and with it the output folder's security scope, until the
     /// move is done.
-    func relocateRecordingOfCancelledJob(_ job: PipelineJob) {
+    func relocateRecordingOfRemovedJob(_ job: PipelineJob) {
         guard let outputDir else { return }
         let destination = outputDir.appendingPathComponent("recordings")
-        let staged = job.audioPaths.filter { path in
-            AudioPersistencePolicy.action(source: path, stagingDir: stagingDir, destinationDir: destination) == .move
-        }
-        guard !staged.isEmpty, !otherJobHoldsAudio(of: job, in: \.audioPaths, holderCounts: { _ in true }) else {
-            return
-        }
+        let (staging, move) = (stagingDir, moveRecordingFile)
+        guard !Self.leftInStaging(job.audioPaths, stagingDir: staging, destination: destination).isEmpty else { return }
+        let claimedElsewhere = pipelineRuns[job.id] == nil && inFlightRuns.isInFlight(job)
+        guard !claimedElsewhere,
+              !otherJobHoldsAudio(of: job, in: \.audioPaths, holderCounts: { _ in true }) else { return }
+        // Not for a recording somebody else still has: whoever that is lists it
+        // on leaving. Before the move, so a quit during it or a failure leaves a
+        // recording the next launch still finds.
         let ctx = Self.makeContext(for: job)
-        let staging = stagingDir
-        lastRecordingRelocation = Task.detached(priority: .utility) { [self] in
-            withExtendedLifetime(self) {
-                _ = Self.persistAudioToOutput(ctx: ctx, outputDir: destination, stagingDir: staging)
-                if staged.contains(where: { FileManager.default.fileExists(atPath: $0.path) }) {
-                    logger.warning("[\(ctx.shortID, privacy: .public)] cancelled_recording_left_in_staging")
-                }
+        noteWhatIsLeftInStaging(of: ctx, destination: destination)
+        let output = stagingLeftovers.output(ofStem: ctx.slug)
+        let claim = inFlightRuns.beginMoving(job.audioPaths)
+        lastRecordingRelocation = Task { [self] in
+            // With the folder away it stays on the list for the chosen one:
+            // creating the folder anew would hide the recording under its drive.
+            guard await outputFolderIsThere() else {
+                inFlightRuns.endMoving(claim)
+                return
+            }
+            let moved = await Task.detached(priority: .utility) {
+                Self.persistAudioToOutput(ctx: ctx, outputDir: destination, stagingDir: staging, move: move).moved
+            }.value
+            inFlightRuns.endMoving(claim)
+            if let output { recordingRetention?.registry.registerMovedLate(moved, root: outputDir, output: output, at: Date()) }
+            if noteWhatIsLeftInStaging(of: ctx, destination: destination) {
+                logger.warning("[\(ctx.shortID, privacy: .public)] removed_recording_left_in_staging")
             }
         }
     }
@@ -1685,8 +1728,10 @@ extension PipelineQueue {
     /// the recording sidecar that moved with the mix; the retention registry
     /// records exactly these. Imports, files already in the output folder and
     /// failed moves are never in it.
-    nonisolated private static func persistAudioToOutput(
-        ctx: JobContext, outputDir: URL, stagingDir: URL,
+    ///
+    /// Internal (not private) because `PipelineQueue+StagingLeftovers.swift` calls it.
+    nonisolated static func persistAudioToOutput(
+        ctx: JobContext, outputDir: URL, stagingDir: URL, move: MoveRecordingFile,
     ) -> (paths: RelocatedAudioPaths, moved: [URL]) {
         let (mixPath, appPath, micPath) = (ctx.mixPath, ctx.appPath, ctx.micPath)
         // Each move below renames-in-place — if two of the three URLs point at
@@ -1744,9 +1789,10 @@ extension PipelineQueue {
                 return fm.fileExists(atPath: dst.path) ? dst : src
             }
             do {
-                try moveIntoPlace(src, to: dst)
+                try move(src, dst)
                 logger.info("Audio moved: \(name, privacy: .private)")
-                moved.append(dst)
+                // The mix heads the list, though it moves last.
+                moved.insert(dst, at: suffix == RecordingFileSuffix.mix ? 0 : moved.count)
                 if suffix == RecordingFileSuffix.mix { MicMuteLog.remove(besideMix: src) }
                 return dst
             } catch {
@@ -1758,10 +1804,13 @@ extension PipelineQueue {
             }
         }
 
+        // The mix goes last, and only once no track of its own is left behind:
+        // tracks in staging without their mix look like a recording a crash cut
+        // short, and its sidecar follows the mix.
+        let (app, mic) = (persist(appPath, RecordingFileSuffix.app), persist(micPath, RecordingFileSuffix.mic))
+        let tracksLeft = leftInStaging([appPath, micPath].compactMap(\.self), stagingDir: stagingDir, destination: outputDir)
         let paths = RelocatedAudioPaths(
-            mix: persist(mixPath, RecordingFileSuffix.mix),
-            app: persist(appPath, RecordingFileSuffix.app),
-            mic: persist(micPath, RecordingFileSuffix.mic),
+            mix: tracksLeft.isEmpty ? persist(mixPath, RecordingFileSuffix.mix) : mixPath, app: app, mic: mic,
         )
         // The recording sidecar follows its mix out of staging, so a re-import
         // of the relocated tracks finds it under their stem. Keyed on where the
