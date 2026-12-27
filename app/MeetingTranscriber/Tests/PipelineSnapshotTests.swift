@@ -117,4 +117,49 @@ final class PipelineSnapshotTests: XCTestCase {
         XCTAssertEqual(loaded.meetingTitle, "Sync")
         XCTAssertNil(loaded.protocolTemplate)
     }
+
+    // MARK: - Why the notes failed
+
+    /// The kinds that 0.10 and 0.11 know. They drop the whole queue over a value
+    /// they cannot decode, so nothing else may reach the disk.
+    private struct ReleasedJob: Decodable {
+        // swiftlint:disable raw_value_for_camel_cased_codable_enum
+        enum Failure: String, Decodable {
+            case claudeSignedOut, claudeNotFound, claudeFailed, timedOut, empty, truncated
+            case providerRejected, providerUnreachable, noProvider, transcriptUnreadable, other
+        }
+
+        // swiftlint:enable raw_value_for_camel_cased_codable_enum
+
+        let notesFailure: Failure?
+    }
+
+    func testAReleasedVersionReadsAQueueWithACutTranscript() throws {
+        let dir = try makeTempDirectory(prefix: "pipeline-snapshot")
+        try PipelineSnapshot.save([jobWhoseNotesFailed(.transcriptCut), jobWhoseNotesFailed(.timedOut)], to: dir)
+
+        let data = try Data(contentsOf: dir.appendingPathComponent(PipelineSnapshot.snapshotFilename))
+        XCTAssertEqual(try JSONDecoder().decode([ReleasedJob].self, from: data).map(\.notesFailure), [.truncated, .timedOut])
+        XCTAssertEqual(try PipelineSnapshot.load(from: dir)?.map(\.notesFailure), [.truncated, .timedOut])
+    }
+
+    /// What a later version may write must not cost this one the queue.
+    func testAnUnknownFailureKindReadsAsOther() throws {
+        let dir = try makeTempDirectory(prefix: "pipeline-snapshot")
+        try PipelineSnapshot.save([jobWhoseNotesFailed(.timedOut)], to: dir)
+        let file = dir.appendingPathComponent(PipelineSnapshot.snapshotFilename)
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(saved.contains(#""timedOut""#), saved)
+        try Data(saved.replacingOccurrences(of: #""timedOut""#, with: #""kindOfALaterVersion""#).utf8).write(to: file)
+
+        XCTAssertEqual(try PipelineSnapshot.load(from: dir)?.map(\.notesFailure), [.other])
+    }
+
+    private func jobWhoseNotesFailed(_ failure: MeetingNotesFailure) -> PipelineJob {
+        var job = PipelineJob(
+            meetingTitle: "Sync", appName: "Zoom", mixPath: nil, appPath: nil, micPath: nil, micDelay: 0,
+        )
+        job.notesFailure = failure
+        return job
+    }
 }

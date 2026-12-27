@@ -413,6 +413,8 @@ package enum ProtocolError {
     case connectionFailed(String)
     case generationTimedOut(Int)
     case protocolTruncated
+    /// The model did not get the whole prompt; the value is the server's count of what it read.
+    case promptCut(Int)
 
     package var errorDescription: String? {
         switch self {
@@ -433,6 +435,8 @@ package enum ProtocolError {
         case let .generationTimedOut(seconds): "Meeting notes generation timed out after \(seconds)s. The LLM endpoint is stuck or too slow — try a smaller model or shorter context."
 
         case .protocolTruncated: "Meeting notes were cut off before finishing (model hit its output/context limit). Raise the limit or shorten the transcript."
+
+        case let .promptCut(tokens): "The model's context window is too small for the transcript and the notes together (\(tokens) tokens read), so part of the transcript was lost. Give the model a larger context window (for Ollama, OLLAMA_CONTEXT_LENGTH)."
         }
     }
 }
