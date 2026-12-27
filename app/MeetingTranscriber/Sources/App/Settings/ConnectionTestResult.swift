@@ -4,4 +4,13 @@
 enum ConnectionTestResult {
     case success(String)
     case failure(String)
+
+    /// A server may answer without listing any model.
+    static func connected(modelCount: Int) -> Self {
+        switch modelCount {
+        case 0: .success("Connected")
+        case 1: .success("Connected (1 model)")
+        default: .success("Connected (\(modelCount) models)")
+        }
+    }
 }

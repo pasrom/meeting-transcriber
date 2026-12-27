@@ -24,6 +24,19 @@ final class NotionExportSettingsModelTests: XCTestCase {
         XCTAssertEqual(settings.notionDatabaseID, StubNotionSettingsClient.databaseID)
     }
 
+    func testTheConnectionResultCountsOneDatabaseInTheSingular() async throws {
+        let (_, client, model) = try await makeModel()
+        client.databases = [NotionDatabaseItem(id: StubNotionSettingsClient.databaseID, title: "Meetings")]
+
+        await model.refresh()
+
+        guard case let .success(message) = model.notionStatusResult else {
+            XCTFail("expected success")
+            return
+        }
+        XCTAssertTrue(message.contains("(1 database found)"), message)
+    }
+
     func testRefreshDoesNotSuggestADatabaseBySubstring() async throws {
         let (settings, client, model) = try await makeModel()
         client.databases = [NotionDatabaseItem(id: StubNotionSettingsClient.databaseID, title: "Meeting Transcriber old backup")]
