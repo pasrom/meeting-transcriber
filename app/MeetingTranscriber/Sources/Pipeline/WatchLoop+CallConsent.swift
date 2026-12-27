@@ -136,14 +136,30 @@ extension WatchLoop {
     /// not poll: waiting for the recorder, recording, mixing, pausing after an
     /// error. Nil when there is none. Without it a call could end and the next
     /// one begin unseen, and take over its answer.
+    ///
+    /// A task beside the watch task, so cancelling that one does not reach it:
+    /// the caller cancels it when the meeting is dealt with, and `stopAsking()`
+    /// when watching ends before that.
     func followConsentCallsWhileBusy() -> Task<Void, Never>? {
         guard !consentCalls.isEmpty else { return nil }
-        return Task { [weak self] in
-            while !Task.isCancelled, let self {
-                followConsentCalls()
-                try? await sleepProvider(pollInterval)
+        let follower = Task { [weak self] in
+            while !Task.isCancelled, let interval = self?.pollInterval, let sleep = self?.sleepProvider {
+                self?.followConsentCalls()
+                do { try await sleep(interval) } catch { return }
+                // Whoever cancels this needs the main actor, which a sleep that
+                // returns without suspending would never give up.
+                await Task.yield()
             }
         }
+        consentFollower = follower
+        return follower
+    }
+
+    /// Watching ends: nothing is left to ask, or to act on an answer.
+    func stopAsking() {
+        consentFollower?.cancel()
+        consentFollower = nil
+        declineParkedConsent()
     }
 
     /// A detector returns one meeting per poll, so apps the loop cannot act on

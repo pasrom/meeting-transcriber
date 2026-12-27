@@ -93,6 +93,7 @@ final class WatchLoopMicMuteCarryTests: XCTestCase {
         let start = clock.now
         var run = Run()
         var secondStartFailed = false
+        var isOver = false
         var muted = !muteFirstRecording
         var loop: WatchLoop?
         defer { loop = nil }
@@ -129,7 +130,9 @@ final class WatchLoopMicMuteCarryTests: XCTestCase {
                     run.mirrorDuringSecondRecording.insert(loop.isMicMuted)
                 }
                 await clock.sleep(for: interval)
-                if clock.now.timeIntervalSince(start) >= duration {
+                // The task that follows an asked call sleeps here as well.
+                if clock.now.timeIntervalSince(start) >= duration, !isOver {
+                    isOver = true
                     loop.stop()
                     finished.fulfill()
                 }

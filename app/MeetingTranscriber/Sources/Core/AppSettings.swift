@@ -318,16 +318,26 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
 
     // MARK: - Recording
 
+    /// Applied to stored values too: a poll interval of zero, or one that is
+    /// not a number, would have the watch loop poll without a pause, and one
+    /// beyond any use would never let it poll again.
+    private static func usableSeconds(_ value: Double?, or standard: Double) -> Double {
+        guard let value, value.isFinite else { return standard }
+        return min(max(value, 1), 3600)
+    }
+
     package var pollInterval: Double {
         didSet {
-            if pollInterval < 1.0 { pollInterval = 1.0 }
+            let usable = Self.usableSeconds(pollInterval, or: Defaults.pollInterval)
+            if pollInterval != usable { pollInterval = usable }
             defaults.set(pollInterval, forKey: "pollInterval")
         }
     }
 
     package var endGrace: Double {
         didSet {
-            if endGrace < 1.0 { endGrace = 1.0 }
+            let usable = Self.usableSeconds(endGrace, or: Defaults.endGrace)
+            if endGrace != usable { endGrace = usable }
             defaults.set(endGrace, forKey: "endGrace")
         }
     }
@@ -1203,8 +1213,8 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         watchCustomAppsOff = defaults.stringArray(forKey: "watchCustomAppsOff") ?? []
         autoWatch = defaults.bool(forKey: "autoWatch", default: false)
 
-        pollInterval = defaults.object(forKey: "pollInterval") as? Double ?? Defaults.pollInterval
-        endGrace = defaults.object(forKey: "endGrace") as? Double ?? Defaults.endGrace
+        pollInterval = Self.usableSeconds(defaults.object(forKey: "pollInterval") as? Double, or: Defaults.pollInterval)
+        endGrace = Self.usableSeconds(defaults.object(forKey: "endGrace") as? Double, or: Defaults.endGrace)
         noMic = defaults.bool(forKey: "noMic", default: false)
         recordOnly = defaults.bool(forKey: "recordOnly", default: false)
         micDeviceUID = defaults.object(forKey: "micDeviceUID") as? String ?? ""
