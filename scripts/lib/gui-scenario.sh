@@ -34,20 +34,23 @@ step() { printf '\n== %s [+%ss]\n' "$*" "$SECONDS"; }
 pass() { printf 'PASS %s\n' "$*"; }
 fail() { printf 'FAIL %s\n' "$*"; FAILS=$((FAILS + 1)); }
 
-# The token is re-read per call: the app writes a new one at every server start.
+# curl with the app's bearer token. Re-read per call: the app writes a new one at
+# every server start. The header comes from a pipe, so the token is not in
+# curl's arguments, which the process list shows.
+rpc_curl() { curl -H @<(printf 'Authorization: Bearer %s\n' "$(cat "$TOKEN_FILE" 2>/dev/null)") "$@"; }
 rpc() {
     local method="$1" path="$2"
-    curl -s -m 10 -X "$method" -H "Authorization: Bearer $(cat "$TOKEN_FILE" 2>/dev/null)" "$BASE$path"
+    rpc_curl -s -m 10 -X "$method" "$BASE$path"
 }
 # rpc_json METHOD PATH BODY: the same with a JSON body (the /v1 control routes).
 rpc_json() {
-    curl -s -m 30 -X "$1" -H "Authorization: Bearer $(cat "$TOKEN_FILE" 2>/dev/null)" \
+    rpc_curl -s -m 30 -X "$1" \
         -H "Content-Type: application/json" -d "$3" "$BASE$2"
 }
 # rpc_json_status METHOD PATH BODY OUT: the same, the response body into OUT
 # and the HTTP status printed, for a check on a refusal's code.
 rpc_json_status() {
-    curl -s -m 30 -o "$4" -w '%{http_code}' -X "$1" -H "Authorization: Bearer $(cat "$TOKEN_FILE" 2>/dev/null)" \
+    rpc_curl -s -m 30 -o "$4" -w '%{http_code}' -X "$1" \
         -H "Content-Type: application/json" -d "$3" "$BASE$2"
 }
 state() { rpc GET /state; }

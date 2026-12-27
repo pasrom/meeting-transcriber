@@ -65,22 +65,25 @@ for _ in $(seq 1 60); do
 done
 [ -s "$TOKEN_FILE" ] || fail "RPC token never appeared — the app didn't start the RPC server"
 lsof -i :9876 >/dev/null 2>&1 || fail "nothing bound :9876 within 30s"
+# curl with the app's bearer token. The header comes from a pipe, so the token is
+# not in curl's arguments, which the process list shows.
+rpc_curl() { curl -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN") "$@"; }
+
 # The app writes a new token at every start, once its listener is ready, so the
 # port can be open a moment before the file holds this run's token (a file left
 # by an earlier run passes the -s check above). Re-read it until it is accepted.
 TOKEN=""
 for _ in $(seq 1 30); do
     TOKEN=$(cat "$TOKEN_FILE" 2>/dev/null || true)
-    [ -n "$TOKEN" ] && curl -sf --max-time 2 -H "Authorization: Bearer $TOKEN" -o /dev/null "$BASE/healthz" && break
+    [ -n "$TOKEN" ] && rpc_curl -sf --max-time 2 -o /dev/null "$BASE/healthz" && break
     TOKEN=""
     sleep 0.5
 done
 [ -n "$TOKEN" ] || fail "RPC on :9876 never accepted the token in $TOKEN_FILE"
-AUTH=(-H "Authorization: Bearer $TOKEN")
 ok "RPC listening + authenticated"
 
 step "Open Settings"
-curl -sf --max-time 15 "${AUTH[@]}" -X POST "$BASE/action/openSettings" -o /dev/null || fail "openSettings failed"
+rpc_curl -sf --max-time 15 -X POST "$BASE/action/openSettings" -o /dev/null || fail "openSettings failed"
 
 # The Settings window renders and its AX subtree materializes lazily, and launch
 # fires a CoreML model warm-up that can saturate a cold runner — so poll for the
@@ -88,8 +91,8 @@ curl -sf --max-time 15 "${AUTH[@]}" -X POST "$BASE/action/openSettings" -o /dev/
 step "GET /ui/tree surfaces recordOnlyToggle (poll: window + AX tree materialize lazily)"
 last_code=""
 ui_tree_has_toggle() {
-    last_code=$(curl -s --max-time 15 -o "$TREE_JSON" -w '%{http_code}' \
-        "${AUTH[@]}" "$BASE/ui/tree?window=settings" || true)
+    last_code=$(rpc_curl -s --max-time 15 -o "$TREE_JSON" -w '%{http_code}' \
+        "$BASE/ui/tree?window=settings" || true)
     [ "$last_code" = "200" ] || return 1
     python3 - "$TREE_JSON" <<'PY'
 import json, sys
@@ -111,7 +114,7 @@ found=false
 for _ in $(seq 1 30); do
     if ui_tree_has_toggle; then found=true; break; fi
     # The window opens on the pane it was left on, and only General has the toggle.
-    curl -s --max-time 15 "${AUTH[@]}" -X POST "$BASE/ui/press" -H 'Content-Type: application/json' \
+    rpc_curl -s --max-time 15 -X POST "$BASE/ui/press" -H 'Content-Type: application/json' \
         -d '{"window":"settings","identifier":"settings-tab-general","via":"click"}' -o /dev/null || true
     sleep 1
 done
@@ -133,11 +136,11 @@ ok "recordOnlyToggle present in the accessibility tree"
 
 step "POST /ui/press flips the observed state (in-process press fires on this runner)"
 read_record_only() {
-    curl -sf --max-time 15 "${AUTH[@]}" "$BASE/state" \
+    rpc_curl -sf --max-time 15 "$BASE/state" \
         | python3 -c "import json,sys; print(json.load(sys.stdin)['settings']['recording']['recordOnly'])"
 }
 press() {
-    curl -sf --max-time 15 "${AUTH[@]}" -X POST "$BASE/ui/press" \
+    rpc_curl -sf --max-time 15 -X POST "$BASE/ui/press" \
         -H 'Content-Type: application/json' \
         -d '{"window":"settings","identifier":"recordOnlyToggle"}' -o /dev/null
 }
@@ -156,14 +159,14 @@ if press; then ok "restored"; else echo "    (restore press failed — harmless 
 
 step "POST /ui/press via=click selects a sidebar row (the AX press cannot)"
 field_in_tree() {
-    curl -sf --max-time 15 "${AUTH[@]}" "$BASE/ui/tree?window=settings" | grep -c micNameField || true
+    rpc_curl -sf --max-time 15 "$BASE/ui/tree?window=settings" | grep -c micNameField || true
 }
 # SwiftUI renders only the selected tab, so the Speakers field is absent until the
 # row is selected. That absence is the assertion: it proves the click did something
 # an AX press provably cannot, rather than trusting the returned flag.
 [ "$(field_in_tree)" = "0" ] \
     || fail "micNameField already in the tree before switching tabs — cannot prove the click did it"
-curl -sf --max-time 15 "${AUTH[@]}" -X POST "$BASE/ui/press" \
+rpc_curl -sf --max-time 15 -X POST "$BASE/ui/press" \
     -H 'Content-Type: application/json' \
     -d '{"window":"settings","identifier":"settings-tab-speakers","via":"click"}' -o /dev/null \
     || fail "ui/press via=click failed"
@@ -179,12 +182,12 @@ ok "click switched tabs (micNameField now in the tree)"
 
 step "POST /ui/type writes through to AppSettings"
 read_mic_name() {
-    curl -sf --max-time 15 "${AUTH[@]}" "$BASE/state" \
+    rpc_curl -sf --max-time 15 "$BASE/state" \
         | python3 -c "import json,sys; print(json.load(sys.stdin)['settings']['recording']['micName'])"
 }
 original_mic=$(read_mic_name) || fail "could not read micName"
 probe="UiTypeSmoke"
-curl -sf --max-time 15 "${AUTH[@]}" -X POST "$BASE/ui/type" \
+rpc_curl -sf --max-time 15 -X POST "$BASE/ui/type" \
     -H 'Content-Type: application/json' \
     -d "{\"identifier\":\"micNameField\",\"text\":\"$probe\",\"clear\":true}" -o /dev/null \
     || fail "ui/type failed"
@@ -201,7 +204,7 @@ done
 ok "micName written via posted key events: '$typed'"
 
 # Restore so a re-run starts from the same state as a fresh runner.
-curl -sf --max-time 15 "${AUTH[@]}" -X POST "$BASE/ui/type" \
+rpc_curl -sf --max-time 15 -X POST "$BASE/ui/type" \
     -H 'Content-Type: application/json' \
     -d "{\"identifier\":\"micNameField\",\"text\":\"$original_mic\",\"clear\":true}" -o /dev/null \
     && ok "restored micName to '$original_mic'" \

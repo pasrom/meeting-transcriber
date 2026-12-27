@@ -63,16 +63,16 @@ if [ ! -r "$TOKEN_FILE" ]; then
   echo "Meeting Transcriber automation API is off. Enable it in Settings > Integrations." >&2
   exit 1
 fi
-TOKEN=$(cat "$TOKEN_FILE")
-curl -sS --fail-with-body -X POST http://127.0.0.1:9876/v1/watch \
-  -H "Authorization: Bearer $TOKEN" \
+printf 'Authorization: Bearer %s\n' "$(cat "$TOKEN_FILE")" | curl -sS --fail-with-body -X POST http://127.0.0.1:9876/v1/watch \
+  -H @- \
   -H "Content-Type: application/json" \
   -d '{"action":"start"}'
 ```
 
 The token is read at run time rather than baked in, so the Shortcut keeps
 working when the token rotates, which happens at every app launch and every
-time the API toggle is switched off and back on.
+time the API toggle is switched off and back on. curl takes the header from
+stdin (`-H @-`), so the token does not show in the process list.
 
 Then duplicate it as **Stop Meeting Watching** with `"action":"stop"`. Two keys
 rather than one is the recommendation of this guide, not an accident — see
@@ -106,9 +106,9 @@ Maestro, Hammerspoon, a `.zshrc` alias — anything that can run a command can d
 this directly:
 
 ```bash
-TOKEN=$(cat "$HOME/Library/Application Support/MeetingTranscriber/.rpc-token")
-curl -sS -X POST http://127.0.0.1:9876/v1/watch \
-  -H "Authorization: Bearer $TOKEN" \
+TOKEN_FILE="$HOME/Library/Application Support/MeetingTranscriber/.rpc-token"
+printf 'Authorization: Bearer %s\n' "$(cat "$TOKEN_FILE")" | curl -sS -X POST http://127.0.0.1:9876/v1/watch \
+  -H @- \
   -H "Content-Type: application/json" \
   -d '{"action":"toggle"}'
 ```
@@ -129,9 +129,9 @@ has its own resource, `/v1/record`, which records the system microphone and no
 app audio. Same recipe, one path changed:
 
 ```bash
-TOKEN=$(cat "$HOME/Library/Application Support/MeetingTranscriber/.rpc-token")
-curl -sS --fail-with-body -X POST http://127.0.0.1:9876/v1/record \
-  -H "Authorization: Bearer $TOKEN" \
+TOKEN_FILE="$HOME/Library/Application Support/MeetingTranscriber/.rpc-token"
+printf 'Authorization: Bearer %s\n' "$(cat "$TOKEN_FILE")" | curl -sS --fail-with-body -X POST http://127.0.0.1:9876/v1/record \
+  -H @- \
   -H "Content-Type: application/json" \
   -d '{"action":"start"}'
 ```

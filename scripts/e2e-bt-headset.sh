@@ -568,8 +568,8 @@ record() {
         # The sidecars there are before this recording, for await_mic_track.
         ls -1 "$RECORDINGS_DIR" 2>/dev/null >"$TMP/sidecars-before" || : >"$TMP/sidecars-before"
     fi
-    code="$(curl --silent --max-time 40 -o "$body" -w '%{http_code}' -X POST \
-        --header "Authorization: Bearer $RPC_TOKEN" --header "Content-Type: application/json" \
+    code="$(rpc_curl --silent --max-time 40 -o "$body" -w '%{http_code}' -X POST \
+        --header "Content-Type: application/json" \
         --data "{\"action\":\"$action\"}" "$RPC_BASE/v1/record" 2>/dev/null)" || true
     [ "$code" = 200 ] || fail "POST /v1/record $action answered ${code:-nothing}: $(head -c 300 "$body" 2>/dev/null)"
     if [ "$action" = start ]; then
@@ -677,8 +677,8 @@ scenario_clip() {
     # The transcripts stay in the temporary folder: the evidence is uploaded,
     # and a transcript is spoken text. Only the verdict line goes there.
     local ref="$TMP/clip-reference.txt" hyp="$TMP/clip-headset.txt" body="$TMP/transcribe.json" code
-    code="$(curl --silent --max-time $(( PIPELINE_TIMEOUT_S + 30 )) -o "$body" -w '%{http_code}' -X POST \
-        --header "Authorization: Bearer $RPC_TOKEN" --header "Content-Type: application/json" \
+    code="$(rpc_curl --silent --max-time $(( PIPELINE_TIMEOUT_S + 30 )) -o "$body" -w '%{http_code}' -X POST \
+        --header "Content-Type: application/json" \
         --data "$(jq -cn --arg p "$FIXTURE" --argjson w "$PIPELINE_TIMEOUT_S" '{path: $p, maxWaitSeconds: $w}')" \
         "$RPC_BASE/v1/transcribe?include=transcript" 2>/dev/null)" || true
     if [ "$code" != 200 ] || ! jq -e '.state == "done"' "$body" >/dev/null; then

@@ -53,10 +53,13 @@ Two layers of defense, both enforced on every request:
    loopback address they connect to, so they pass; a browser page sends an
    `Origin`, so it is kept out.
 
-Read the token into a shell variable for the examples below:
+The examples below use these two lines. `auth` reads the token for each
+request and curl takes the header from stdin (`-H @-`). Written into the
+command as `-H "Authorization: ..."`, the token would show in the process list
+while curl runs. [`mt-cli`](../tools/mt-cli/) reads the token by itself.
 
 ```bash
-TOKEN=$(cat ~/Library/Application\ Support/MeetingTranscriber/.rpc-token)
+auth() { printf 'Authorization: Bearer %s\n' "$(cat ~/Library/Application\ Support/MeetingTranscriber/.rpc-token)"; }
 BASE=http://127.0.0.1:9876
 ```
 
@@ -149,8 +152,8 @@ another host or in a container that cannot hand the app a path. The request
 body is the raw file, not multipart:
 
 ```bash
-curl -sS -X POST "$BASE/v1/upload?filename=standup.m4a" \
-  -H "Authorization: Bearer $TOKEN" \
+auth | curl -sS -X POST "$BASE/v1/upload?filename=standup.m4a" \
+  -H @- \
   -H "Content-Type: application/octet-stream" \
   --data-binary @standup.m4a
 # {"uploadID":"3f0c...e9","bytes":5242880}
@@ -266,8 +269,8 @@ Responses:
   records). A `path` that does not exist stays `400`.
 
 ```bash
-curl -sS -X POST "$BASE/v1/transcribe" \
-  -H "Authorization: Bearer $TOKEN" \
+auth | curl -sS -X POST "$BASE/v1/transcribe" \
+  -H @- \
   -H "Content-Type: application/json" \
   -d '{"path":"/Users/me/Recordings/standup.wav","maxWaitSeconds":900}'
 ```
@@ -280,8 +283,8 @@ cannot read that path. Add `?include=transcript` to fold the transcript text int
 the response as a `transcript` field:
 
 ```bash
-curl -sS -X POST "$BASE/v1/transcribe?include=transcript" \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+auth | curl -sS -X POST "$BASE/v1/transcribe?include=transcript" \
+  -H @- -H "Content-Type: application/json" \
   -d '{"path":"/Users/me/Recordings/standup.wav"}'
 ```
 
@@ -328,8 +331,8 @@ Responses:
   longer be read; nothing is enqueued then.
 
 ```bash
-curl -sS -X POST "$BASE/v1/jobs" \
-  -H "Authorization: Bearer $TOKEN" \
+auth | curl -sS -X POST "$BASE/v1/jobs" \
+  -H @- \
   -H "Content-Type: application/json" \
   -d '{"paths":["/Users/me/Recordings/standup.wav"]}'
 ```
@@ -351,7 +354,7 @@ An empty list is `{"jobs":[]}`. To retrieve inline transcript text, use the
 individual job's `GET /v1/jobs/<id>?include=transcript`.
 
 ```bash
-curl -sS "$BASE/v1/jobs" -H "Authorization: Bearer $TOKEN"
+auth | curl -sS "$BASE/v1/jobs" -H @-
 ```
 
 ### GET /v1/jobs/&lt;id&gt;
@@ -382,7 +385,7 @@ sees `error` and keeps polling may therefore see the job run again and end in
 earlier error.
 
 ```bash
-curl -sS "$BASE/v1/jobs/<id>" -H "Authorization: Bearer $TOKEN"
+auth | curl -sS "$BASE/v1/jobs/<id>" -H @-
 ```
 
 ### GET /v1/jobs/&lt;id&gt;/naming
@@ -480,7 +483,7 @@ Responses:
 - `404 Not Found` if the id is unknown.
 
 ```bash
-curl -sS -X POST "$BASE/v1/jobs/<id>/notes/retry" -H "Authorization: Bearer $TOKEN"
+auth | curl -sS -X POST "$BASE/v1/jobs/<id>/notes/retry" -H @-
 ```
 
 ### POST /v1/jobs/notes/retry
@@ -494,7 +497,7 @@ Responses:
   there were none.
 
 ```bash
-curl -sS -X POST "$BASE/v1/jobs/notes/retry" -H "Authorization: Bearer $TOKEN"
+auth | curl -sS -X POST "$BASE/v1/jobs/notes/retry" -H @-
 ```
 
 ### POST /v1/jobs/notes/generate
@@ -547,8 +550,8 @@ Responses:
   nothing is queued.
 
 ```bash
-curl -sS -X POST "$BASE/v1/jobs/notes/generate" \
-  -H "Authorization: Bearer $TOKEN" \
+auth | curl -sS -X POST "$BASE/v1/jobs/notes/generate" \
+  -H @- \
   -H "Content-Type: application/json" \
   -d '{"paths":["/Users/me/Documents/MeetingTranscriber/protocols/20261030_0900_standup.txt"]}'
 ```
@@ -559,7 +562,7 @@ Read whether the app is currently watching for meetings. Returns a
 [`WatchStatusDTO`](#watchstatusdto).
 
 ```bash
-curl -sS "$BASE/v1/watch" -H "Authorization: Bearer $TOKEN"
+auth | curl -sS "$BASE/v1/watch" -H @-
 ```
 
 Always `200 OK`. Before the app has finished starting up it reports a steady
@@ -572,8 +575,8 @@ Start, stop or toggle meeting watching — the same thing the menu bar's *Start
 Watching* item does.
 
 ```bash
-curl -sS -X POST "$BASE/v1/watch" \
-  -H "Authorization: Bearer $TOKEN" \
+auth | curl -sS -X POST "$BASE/v1/watch" \
+  -H @- \
   -H "Content-Type: application/json" \
   -d '{"action":"toggle"}'
 ```
@@ -624,7 +627,7 @@ Read whether a microphone-only recording is running. Returns a
 [`RecordStatusDTO`](#recordstatusdto).
 
 ```bash
-curl -sS "$BASE/v1/record" -H "Authorization: Bearer $TOKEN"
+auth | curl -sS "$BASE/v1/record" -H @-
 ```
 
 Always `200 OK`, on the same terms as `GET /v1/watch`: before the app has
@@ -638,8 +641,8 @@ room rather than in an app. The same thing the menu bar's *Record Microphone*
 item does.
 
 ```bash
-curl -sS -X POST "$BASE/v1/record" \
-  -H "Authorization: Bearer $TOKEN" \
+auth | curl -sS -X POST "$BASE/v1/record" \
+  -H @- \
   -H "Content-Type: application/json" \
   -d '{"action":"start"}'
 ```
@@ -711,7 +714,7 @@ recorded microphone audio. The call, app audio and system microphone settings
 are unchanged.
 
 ```sh
-curl -sS "$BASE/v1/mic-mute" -H "Authorization: Bearer $TOKEN"
+auth | curl -sS "$BASE/v1/mic-mute" -H @-
 ```
 
 Returns `200` with `{"canMute":true,"muted":false}` for an unmuted track.
@@ -734,7 +737,7 @@ Repeating a request leaves the same state in place. Each request applies to
 the recording active when it arrives.
 
 ```sh
-curl -sS -X POST "$BASE/v1/mic-mute" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"muted":true}'
+auth | curl -sS -X POST "$BASE/v1/mic-mute" -H @- -H "Content-Type: application/json" -d '{"muted":true}'
 ```
 
 A successful write returns `200` with the resulting state in the GET format.
@@ -758,7 +761,7 @@ Captions*. While a recording shows captions, the menu item stops and resumes
 that recording's captions instead, which these routes do not do. Returns a [`CaptionsStatusDTO`](#captionsstatusdto). Always `200 OK`.
 
 ```bash
-curl -sS "$BASE/v1/captions" -H "Authorization: Bearer $TOKEN"
+auth | curl -sS "$BASE/v1/captions" -H @-
 ```
 
 ### POST /v1/captions
@@ -768,8 +771,8 @@ Live Captions Source, and use the engine and language set under Settings →
 Transcription. They are runtime state: a relaunch turns them off again.
 
 ```bash
-curl -sS -X POST "$BASE/v1/captions" \
-  -H "Authorization: Bearer $TOKEN" \
+auth | curl -sS -X POST "$BASE/v1/captions" \
+  -H @- \
   -H "Content-Type: application/json" \
   -d '{"action":"start"}'
 ```
@@ -820,8 +823,8 @@ same ID cannot both start a run, unlike two same-key requests below. An explicit
 `Idempotency-Key` is still checked first.
 
 ```bash
-curl -sS -X POST "$BASE/v1/transcribe" \
-  -H "Authorization: Bearer $TOKEN" \
+auth | curl -sS -X POST "$BASE/v1/transcribe" \
+  -H @- \
   -H "Idempotency-Key: standup-2026-06-18" \
   -H "Content-Type: application/json" \
   -d '{"path":"/Users/me/Recordings/standup.wav"}'
@@ -1267,8 +1270,8 @@ The same object is `/state`'s `liveCaptions.standalone`.
 **Blocking, one call (simplest):**
 
 ```bash
-curl -sS -X POST "$BASE/v1/transcribe" \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+auth | curl -sS -X POST "$BASE/v1/transcribe" \
+  -H @- -H "Content-Type: application/json" \
   -d '{"path":"/abs/audio.wav"}'
 # 200 with the finished JobStatusDTO, or 202 if it ran past maxWaitSeconds.
 ```
@@ -1276,12 +1279,12 @@ curl -sS -X POST "$BASE/v1/transcribe" \
 **Non-blocking, then poll:**
 
 ```bash
-ID=$(curl -sS -X POST "$BASE/v1/jobs" \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+ID=$(auth | curl -sS -X POST "$BASE/v1/jobs" \
+  -H @- -H "Content-Type: application/json" \
   -d '{"paths":["/abs/audio.wav"]}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["jobIDs"][0])')
 
 while :; do
-  STATE=$(curl -sS "$BASE/v1/jobs/$ID" -H "Authorization: Bearer $TOKEN" \
+  STATE=$(auth | curl -sS "$BASE/v1/jobs/$ID" -H @- \
     | python3 -c 'import sys,json;print(json.load(sys.stdin)["state"])')
   case "$STATE" in done|error) break;; esac
   sleep 2
@@ -1291,12 +1294,12 @@ done
 **From another host, without a shared filesystem:**
 
 ```bash
-ID=$(curl -sS -X POST "$BASE/v1/upload?filename=standup.m4a" \
-  -H "Authorization: Bearer $TOKEN" --data-binary @standup.m4a \
+ID=$(auth | curl -sS -X POST "$BASE/v1/upload?filename=standup.m4a" \
+  -H @- --data-binary @standup.m4a \
   | python3 -c 'import sys,json;print(json.load(sys.stdin)["uploadID"])')
 
-curl -sS -X POST "$BASE/v1/transcribe?include=transcript" \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+auth | curl -sS -X POST "$BASE/v1/transcribe?include=transcript" \
+  -H @- -H "Content-Type: application/json" \
   -d "{\"uploadID\":\"$ID\"}"
 # The upload is deleted once the job no longer reads it.
 ```
@@ -1305,11 +1308,11 @@ curl -sS -X POST "$BASE/v1/transcribe?include=transcript" \
 
 ```bash
 # Read it (safe to poll on an interval — the payload is small and stable).
-curl -sS "$BASE/v1/watch" -H "Authorization: ******"
+auth | curl -sS "$BASE/v1/watch" -H @-
 
 # Ask for a state, don't flip one. See POST /v1/watch for why.
-curl -sS -X POST "$BASE/v1/watch" \
-  -H "Authorization: ******" -H "Content-Type: application/json" \
+auth | curl -sS -X POST "$BASE/v1/watch" \
+  -H @- -H "Content-Type: application/json" \
   -d '{"action":"start"}'
 ```
 

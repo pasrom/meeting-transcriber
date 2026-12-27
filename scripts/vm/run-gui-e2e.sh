@@ -207,7 +207,7 @@ log "launching the dev app with the debug RPC server"
 G /usr/bin/open -n "$GUEST_APP" --env MEETINGTRANSCRIBER_DEBUG_RPC=1
 # Expanded by the guest's shell, not here.
 # shellcheck disable=SC2016
-RPC='TOKEN="$(cat ~/Library/Application\ Support/MeetingTranscriber/.rpc-token 2>/dev/null)"; curl -s -m 10 -H "Authorization: Bearer $TOKEN" http://127.0.0.1:9876'
+RPC='curl -s -m 10 -H @<(printf "Authorization: Bearer %s" "$(cat ~/Library/Application\ Support/MeetingTranscriber/.rpc-token 2>/dev/null)") http://127.0.0.1:9876'
 # shellcheck disable=SC2329  # called through poll
 rpc_healthy() { [ "$(G /bin/bash -c "$RPC/healthz" 2>/dev/null)" = ok ]; }
 poll 120 0.5 "the app's RPC /healthz" rpc_healthy \

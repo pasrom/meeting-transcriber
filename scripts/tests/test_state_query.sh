@@ -292,7 +292,8 @@ script 'answer {"watchState":"recording"}' 'answer {}' fail
 # own --max-time, exit 28); `fail` is curl's exit 7 for a refused
 # connection, `answer <json>` is a 200, and `empty` exits 0 without even a
 # status line. It writes the body to --output and the
-# code for --write-out, as the real one does, and keeps its last arguments.
+# code for --write-out, as the real one does, and keeps its last arguments and
+# the last header it was given as a file.
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/curl" <<'EOF'
 #!/bin/bash
@@ -301,6 +302,7 @@ out=/dev/stdout
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --output) out="$2"; shift 2 ;;
+        --header) case "$2" in @*) cat "${2#@}" >"$FAKE_DIR/curl-header" ;; esac; shift 2 ;;
         *) shift ;;
     esac
 done
@@ -330,9 +332,20 @@ RPC_TOKEN=tok
 
 script 'answer {"watchState":"recording"}'
 out="$(state_query .watchState 2>/dev/null)" || true
-[ "$out" = recording ] && grep -qx 'Authorization: Bearer tok' "$TMP/curl-args" \
+[ "$out" = recording ] && grep -qx 'Authorization: Bearer tok' "$TMP/curl-header" \
     && grep -qx 'http://127.0.0.1:1/state' "$TMP/curl-args" \
     && ok curl_path_answers || bad curl_path_answers "'$out', args: $(tr '\n' ' ' <"$TMP/curl-args")"
+
+# The process list shows a program's arguments, so the token is in none of them,
+# neither for a read nor for a POST.
+rm -f "$TMP/curl-header"
+rpc_post /action/x '{}' >/dev/null 2>&1 || true
+posted="$(cat "$TMP/curl-header" 2>/dev/null)"
+grep -q tok "$TMP/curl-args" && bad curl_arguments_hold_no_token "rpc_post: $(tr '\n' ' ' <"$TMP/curl-args")"
+state_query .watchState >/dev/null 2>&1 || true
+! grep -q tok "$TMP/curl-args" && [ "$posted" = 'Authorization: Bearer tok' ] \
+    && ok curl_arguments_hold_no_token \
+    || bad curl_arguments_hold_no_token "posted '$posted', args: $(tr '\n' ' ' <"$TMP/curl-args")"
 
 # /state means one thing, so an HTTP error status is no answer about it, and
 # its body is not handed to jq.
@@ -512,7 +525,7 @@ script 'http 503 {}' fail 'http 200 ok'
 rpc_ready && bad rpc_ready_asks_the_server "ready without a token file"
 printf 'fromfile' >"$RPC_TOKEN_FILE"
 ! rpc_ready && ! rpc_ready && rpc_ready && [ "$RPC_TOKEN" = fromfile ] \
-    && grep -qx 'Authorization: Bearer fromfile' "$TMP/curl-args" && grep -qx 'http://127.0.0.1:1/healthz' "$TMP/curl-args" \
+    && grep -qx 'Authorization: Bearer fromfile' "$TMP/curl-header" && grep -qx 'http://127.0.0.1:1/healthz' "$TMP/curl-args" \
     && ok rpc_ready_asks_the_server || bad rpc_ready_asks_the_server "after $(calls) reads, token '$RPC_TOKEN'"
 RPC_TOKEN="$saved_token"
 

@@ -313,6 +313,11 @@ host_skip_if_screen_locked() {
 # STATE_READ_BOUND_S, or 15 s. Read at each call, so either can be set for one
 # read (`RPC_READ_BOUND_S=5 rpc_read /healthz`).
 
+# rpc_curl <curl args>...: curl with the driver's RPC_TOKEN as bearer token. The
+# header comes from a pipe, so the token is not in curl's arguments, which the
+# process list shows.
+rpc_curl() { curl --header @<(printf 'Authorization: Bearer %s\n' "$RPC_TOKEN") "$@"; }
+
 # _rpc_fetch <path> — one bounded GET <path> with the driver's RPC_TOKEN. Leaves
 # the HTTP status in _RPC_FETCH_CODE, the body in _RPC_FETCH_BODY and, when it
 # fails, the reason in _RPC_FETCH_WHY; the readers copy what they keep, so a
@@ -326,9 +331,8 @@ _rpc_fetch() {
         return 2
     fi
     dir="$(mktemp -d "${TMPDIR:-/tmp}/rpc-read.XXXXXX")" || { _RPC_FETCH_WHY="mktemp failed"; return 2; }
-    _RPC_FETCH_CODE="$(run_bounded "$bound" curl --silent --show-error --max-time "$bound" \
+    _RPC_FETCH_CODE="$(run_bounded "$bound" rpc_curl --silent --show-error --max-time "$bound" \
         --output "$dir/body" --write-out '%{http_code}' \
-        --header "Authorization: Bearer $RPC_TOKEN" \
         "${RPC_BASE:-http://127.0.0.1:9876}$1" 2>"$dir/err")" || rc=$?
     _RPC_FETCH_BODY="$(cat "$dir/body" 2>/dev/null || true)"
     case "$rc:$_RPC_FETCH_CODE" in
@@ -774,8 +778,7 @@ watch_state() { state_query '.watchState // ""' 2>/dev/null || echo unreadable; 
 # driver's RPC_BASE and RPC_TOKEN.
 rpc_post_status() {
     local code
-    code="$(curl --silent --max-time "${3:-15}" -o /dev/null -w '%{http_code}' -X POST \
-        --header "Authorization: Bearer $RPC_TOKEN" \
+    code="$(rpc_curl --silent --max-time "${3:-15}" -o /dev/null -w '%{http_code}' -X POST \
         --header "Content-Type: application/json" \
         --data "$2" "$RPC_BASE$1" 2>/dev/null)" || true
     echo "${code:-000}"
@@ -785,8 +788,7 @@ rpc_post_status() {
 # response body, `{}` when nothing answered, so a caller's jq reads a missing
 # answer as a missing field. Same base, token and timeout as rpc_post_status.
 rpc_post() {
-    curl --silent --show-error --max-time 15 -X POST \
-        --header "Authorization: Bearer $RPC_TOKEN" \
+    rpc_curl --silent --show-error --max-time 15 -X POST \
         --header "Content-Type: application/json" \
         --data "$2" "$RPC_BASE$1" 2>/dev/null || echo '{}'
 }
