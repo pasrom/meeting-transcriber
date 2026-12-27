@@ -31,12 +31,30 @@ final class ParakeetEngineTests: XCTestCase {
             _ = try await engine.transcribeSegments(audioPath: dummyURL)
             XCTFail("Expected transcribeSegments to throw for nonexistent file")
         } catch {
-            // Either model load fails (TranscriptionError) or file open fails (AVFoundation)
+            // Either model load fails (ParakeetEngineError) or file open fails (AVFoundation)
             // Both are acceptable — the key guarantee is it does NOT succeed silently
             XCTAssertFalse(
                 "\(error)".isEmpty,
                 "Error should have a meaningful description",
             )
+        }
+    }
+
+    /// The job shows this text, which used to blame WhisperKit.
+    func testAJobWhoseModelDidNotLoadNamesParakeetAndTheReason() async throws {
+        let engine = ParakeetEngine()
+        engine.installModelSourceForTesting(ParakeetModelSource(
+            isOnDisk: { _ in false },
+            download: { _, _ in },
+            load: { _, _, _ in throw URLError(.notConnectedToInternet) },
+        ))
+
+        do {
+            _ = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/missing.wav"))
+            XCTFail("expected a throw")
+        } catch {
+            let reason = try XCTUnwrap(engine.loadFailureReason)
+            XCTAssertEqual(error.localizedDescription, "Parakeet model not loaded: \(reason)")
         }
     }
 

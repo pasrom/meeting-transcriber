@@ -37,7 +37,7 @@ enum FluidAudioLoadFailureReason {
 }
 
 /// The one sentence a failed Parakeet load or download is reported with, in
-/// Settings and in the menu.
+/// Settings, in the menu and in the error of a job that needed the model.
 enum ParakeetLoadFailureReason {
     static func describe(_ error: any Error) -> String {
         error is AsrModelsError
