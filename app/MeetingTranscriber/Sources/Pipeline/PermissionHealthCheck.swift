@@ -16,8 +16,12 @@ package enum PermissionStatus: Equatable {
     case denied
     case broken
     case notDetermined
-    /// This build cannot use the permission at all, so there is nothing for
-    /// the user to grant: no problem, no badge, no notification, no Settings row.
+    /// Allowed, and the Mac has no input device to open: nothing about the
+    /// permission is wrong.
+    case noInputDevice
+    /// This build, or with `limited(to:)` these settings, do not use the
+    /// permission, so there is nothing for the user to grant: no problem, no
+    /// badge, no notification.
     case notApplicable
 }
 
@@ -26,13 +30,14 @@ package enum PermissionProblem: Equatable {
     case screenRecordingBroken
     case microphoneDenied
     case microphoneBroken
+    case microphoneMissing
     case accessibilityDenied
     case accessibilityBroken
 
     var permissionName: String {
         switch self {
         case .screenRecordingDenied, .screenRecordingBroken: "Screen Recording"
-        case .microphoneDenied, .microphoneBroken: "Microphone"
+        case .microphoneDenied, .microphoneBroken, .microphoneMissing: "Microphone"
         case .accessibilityDenied, .accessibilityBroken: "Accessibility"
         }
     }
@@ -40,12 +45,16 @@ package enum PermissionProblem: Equatable {
     var isBroken: Bool {
         switch self {
         case .screenRecordingBroken, .microphoneBroken, .accessibilityBroken: true
-        case .screenRecordingDenied, .microphoneDenied, .accessibilityDenied: false
+        case .screenRecordingDenied, .microphoneDenied, .microphoneMissing, .accessibilityDenied: false
         }
     }
 
     var description: String {
-        isBroken
+        if self == .microphoneMissing {
+            return "No microphone is connected. Connect one, or turn on "
+                + "\"\(SettingID.noMicrophone.name)\" in Settings → \(SettingID.noMicrophone.tab.label)."
+        }
+        return isBroken
             ? "\(permissionName) looks enabled but isn't working — toggle it off and on in System Settings"
             : "\(permissionName) permission denied"
     }
@@ -55,9 +64,10 @@ package enum PermissionProblem: Equatable {
     var logToken: String {
         let key = switch self {
         case .screenRecordingDenied, .screenRecordingBroken: "screen-recording"
-        case .microphoneDenied, .microphoneBroken: "microphone"
+        case .microphoneDenied, .microphoneBroken, .microphoneMissing: "microphone"
         case .accessibilityDenied, .accessibilityBroken: "accessibility"
         }
+        if self == .microphoneMissing { return "\(key)=no-input-device" }
         return "\(key)=\(isBroken ? "broken" : "denied")"
     }
 
@@ -104,7 +114,7 @@ package enum PermissionProblem: Equatable {
     func blocksRecording(for source: RecordingSource) -> Bool {
         switch self {
         case .screenRecordingDenied, .screenRecordingBroken: source.capturesAppAudio
-        case .microphoneDenied, .microphoneBroken: source.capturesMicrophone
+        case .microphoneDenied, .microphoneBroken, .microphoneMissing: source.capturesMicrophone
         case .accessibilityDenied, .accessibilityBroken: false
         }
     }
@@ -135,17 +145,18 @@ package struct HealthCheckResult: Equatable {
         switch screenRecording {
         case .denied: result.append(.screenRecordingDenied)
         case .broken: result.append(.screenRecordingBroken)
-        case .healthy, .notDetermined, .notApplicable: break
+        case .healthy, .notDetermined, .noInputDevice, .notApplicable: break
         }
         switch microphone {
         case .denied: result.append(.microphoneDenied)
         case .broken: result.append(.microphoneBroken)
+        case .noInputDevice: result.append(.microphoneMissing)
         case .healthy, .notDetermined, .notApplicable: break
         }
         switch accessibility {
         case .denied: result.append(.accessibilityDenied)
         case .broken: result.append(.accessibilityBroken)
-        case .healthy, .notDetermined, .notApplicable: break
+        case .healthy, .notDetermined, .noInputDevice, .notApplicable: break
         }
         return result
     }
@@ -378,8 +389,11 @@ package enum PermissionHealthCheck {
             lastAnswered: lastAnswered.withLock { $0 },
         )
         if case .answered = outcome { lastAnswered.withLock { $0 = r } }
-        debugLog("checkMicrophoneLive: authStatus=authorized probe=\(outcome) → \(r)")
-        return r
+        // Looked at only now and not stored: a device can come at any time, and
+        // without one the switch in System Settings changes nothing.
+        let shown = r == .broken && !hasInputDevice() ? .noInputDevice : r
+        debugLog("checkMicrophoneLive: authStatus=authorized probe=\(outcome) → \(shown)")
+        return shown
     }
 
     // MARK: - Accessibility (pure, testable)

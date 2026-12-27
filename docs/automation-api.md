@@ -1093,7 +1093,11 @@ as `null` when they have no value. Read them as "absent means none".
 - `pendingConsentApp`: the app name awaiting a browser-meeting consent answer.
   Absent when no prompt is parked. Resolve it with
   `POST /action/confirmBrowserConsent`.
-- `permissionsHealthy`: false only when a permission probe has actually failed.
+- `permissionsHealthy`: false only when a permission probe has actually failed,
+  for a permission the settings make use of. Accessibility does not count while
+  Teams is not watched, nor the microphone with "No microphone" on. A Mac
+  without any input device counts as a problem of the microphone; the debug route
+  `/state` names it `noInputDevice`.
   A check that has not run yet reports `true`.
 
 ### RecordStatusDTO

@@ -190,12 +190,15 @@ import Core
         }
 
         struct PermissionHealth: Codable {
+            /// Each "healthy", "denied", "broken", "notDetermined", "notApplicable",
+            /// or "unknown" before the first check; `microphone` also
+            /// "noInputDevice" for a Mac without one.
             let screenRecording: String
             let microphone: String
             let accessibility: String
-            /// Mirror of `HealthCheckResult.isHealthy` — true only when every
-            /// permission is healthy. Lets drivers assert the aggregate without
-            /// re-deriving it from the three strings.
+            /// True when no permission the settings make use of has a problem,
+            /// which is when the badge is off. The three strings above are
+            /// what macOS answered, whatever the settings.
             let isHealthy: Bool
 
             /// Notification authorisation ("authorized", "denied",

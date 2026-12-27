@@ -127,7 +127,7 @@ final class MicProbeDeadlineTests: XCTestCase {
     func testCheckMicrophoneLiveProbesAHealthyMicrophoneWithNoInputDevice() async {
         let lastAnswered = OSAllocatedUnfairLock<PermissionStatus?>(initialState: .healthy)
         let r = await checkMicrophone(lastAnswered: lastAnswered, hasInputDevice: false, probeBuffers: 0)
-        XCTAssertEqual(r.status, .broken)
+        XCTAssertEqual(r.status, .noInputDevice, "there is no permission to toggle")
         XCTAssertEqual(r.probeCalls, 1)
         XCTAssertEqual(lastAnswered.withLock { $0 }, .broken)
     }

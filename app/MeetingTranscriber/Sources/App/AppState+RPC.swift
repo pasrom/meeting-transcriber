@@ -33,6 +33,7 @@
             case .healthy: "healthy"
             case .denied: "denied"
             case .broken: "broken"
+            case .noInputDevice: "noInputDevice"
             case .notDetermined: "notDetermined"
             case .notApplicable: "notApplicable"
             }
@@ -163,7 +164,7 @@
             // nil means the probe has not run, which is not a permission
             // problem. `BadgeKind.compute` treats it the same way, and the
             // badge and this field must not disagree.
-            let healthy = permissions.health?.isHealthy != false
+            let healthy = permissions.reportedHealth?.isHealthy != false
             return WatchStatusDTO(
                 watching: watching.isWatching,
                 state: loop?.state.rawValue,
@@ -437,7 +438,7 @@
                 screenRecording: health?.screenRecording.rpcValue ?? "unknown",
                 microphone: health?.microphone.rpcValue ?? "unknown",
                 accessibility: health?.accessibility.rpcValue ?? "unknown",
-                isHealthy: health?.isHealthy ?? false,
+                isHealthy: permissions.reportedHealth?.isHealthy ?? false,
                 notifications: visibility?.authorization.rpcValue ?? "unknown",
                 notificationsAlertStyle: visibility?.alertStyle.rpcValue ?? "unknown",
                 notificationsTimeSensitive: visibility?.timeSensitive.rpcValue ?? "unknown",

@@ -129,6 +129,11 @@ final class AppState {
         return settings
     }
 
+    private static func makePermissionsController(notifier: any AppNotifying, settings: AppSettings) -> PermissionsController {
+        let needs = { PermissionNeeds(settings) }
+        return PermissionsController(notifier: notifier, needs: needs)
+    }
+
     private static func makeUpdateChecker() -> UpdateChecker? {
         // The App Store updates what it installed, and the releases on GitHub
         // are the other variant.
@@ -169,7 +174,7 @@ final class AppState {
         // simultaneous ANE / compiler peak that starves the system on a join).
         let warmupQueue = ModelWarmupQueue()
         self.engines = EngineController(settings: settings, warmupQueue: warmupQueue)
-        self.permissions = PermissionsController(notifier: notifier)
+        self.permissions = Self.makePermissionsController(notifier: notifier, settings: settings)
         self.updateChecker = updateChecker ?? Self.makeUpdateChecker()
         self.pipeline = PipelineController(
             settings: settings, notifier: notifier, queueEnvironment: pipelineEnvironment,
@@ -409,7 +414,7 @@ final class AppState {
             transcriberState: loop?.transcriberState ?? .idle,
             activeJobState: pipeline.queue.activeJobs.first?.state,
             updateAvailable: updateChecker?.availableUpdate != nil,
-            permissionProblem: permissions.health?.isHealthy == false,
+            permissionProblem: permissions.reportedHealth?.isHealthy == false,
             consentPending: loop?.pendingConsentApp != nil,
             standaloneCaptions: standaloneCaptions.isCapturing,
         )
@@ -424,11 +429,11 @@ final class AppState {
 
     /// Whether the live permission health check currently reports a problem.
     /// Hoisted out of the SwiftUI menu-bar body: resolving the
-    /// `permissions.health?.isHealthy == false` chain inline pushed that body's
+    /// `permissions.reportedHealth?.isHealthy == false` chain inline pushed that body's
     /// type-check over the 300 ms budget on slower CI runners. Reading it as a
     /// named `Bool` property keeps the body cheap.
     var hasPermissionProblem: Bool {
-        permissions.health?.isHealthy == false
+        permissions.reportedHealth?.isHealthy == false
     }
 
     /// Single-member accessors that keep the menu-bar body's type-check cheap.
