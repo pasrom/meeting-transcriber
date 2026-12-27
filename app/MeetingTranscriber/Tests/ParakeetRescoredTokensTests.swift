@@ -34,8 +34,7 @@ final class ParakeetRescoredTokensTests: XCTestCase {
         XCTAssertEqual(segments.map(\.end), [1.0, 2.0])
     }
 
-    /// The space before "Ö" is a token of its own, which FluidAudio leaves out
-    /// of the word's token range.
+    /// The space before "Ö" is a token of its own.
     func testReplacementKeepsTheSpaceOfAStandaloneSpaceToken() async throws {
         let engine = Self.engine(decoding: "Wir nutzen Ölix.", [
             Self.timing(" Wir", 0.0, 0.2),
@@ -46,13 +45,43 @@ final class ParakeetRescoredTokensTests: XCTestCase {
         ])
         engine.installVocabularyRescoringForTesting { _, _ in
             try ("Wir nutzen Oelix.", [
-                Self.rescoringResult("Ölix.", "Oelix", wordRange: 2 ..< 3, tokenRange: 3 ..< 5),
+                Self.rescoringResult("Ölix.", "Oelix", wordRange: 2 ..< 3, tokenRange: 2 ..< 4),
             ])
         }
 
         let segments = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/input.wav"))
 
         XCTAssertEqual(segments.map(\.text), ["Wir nutzen Oelix."])
+    }
+
+    /// The space before "365" is a token of its own. Handed over like that, it
+    /// lies between the two words' tokens and FluidAudio gives them no range.
+    func testReplacementAcrossAStandaloneSpaceTokenReachesTheSegments() async throws {
+        let engine = Self.engine(decoding: "Wir nutzen Office 36.", [
+            Self.timing(" Wir", 0.0, 0.2),
+            Self.timing(" nutzen", 0.2, 0.4),
+            Self.timing(" Office", 0.4, 0.6),
+            Self.timing(" ", 0.6, 0.7),
+            Self.timing("3", 0.7, 0.8, confidence: 0.5),
+            Self.timing("6", 0.8, 0.9),
+            Self.timing(".", 0.9, 1.0),
+        ])
+        var rescoredTimings: [TokenTiming] = []
+        engine.installVocabularyRescoringForTesting { _, timings in
+            rescoredTimings = timings
+            return try ("Wir nutzen Office36.", [
+                Self.rescoringResult("Office 36.", "Office36", wordRange: 2 ..< 4, tokenRange: 2 ..< 6),
+            ])
+        }
+
+        let segments = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/input.wav"))
+
+        XCTAssertEqual(rescoredTimings.map(\.token), [" Wir", " nutzen", " Office", " 3", "6", "."])
+        // The word keeps its own start and confidence.
+        XCTAssertEqual(rescoredTimings[3].startTime, 0.7)
+        XCTAssertEqual(rescoredTimings[3].confidence, 0.5)
+        XCTAssertEqual(segments.map(\.text), ["Wir nutzen Office36."])
+        XCTAssertEqual(segments.map(\.end), [1.0])
     }
 
     func testReplacementOfTwoWordsReachesTheSegments() async throws {
@@ -117,6 +146,19 @@ final class ParakeetRescoredTokensTests: XCTestCase {
     }
 
     // MARK: - Token timings
+
+    func testSpaceTokensGoIntoTheNextTokenOnce() {
+        let timings = [" a", " ", " ", "1", " ", " b", " "].map { Self.timing($0, 0, 1) }
+
+        XCTAssertEqual(ParakeetRescoredTokens.joiningSpaceTokens(timings).map(\.token), [" a", " 1", " b"])
+    }
+
+    /// FluidAudio skips an empty token, so it must not take the space with it.
+    func testAnEmptyTokenDoesNotSwallowTheSpaceBeforeIt() {
+        let timings = [" um", " ", "", "3", "", "0"].map { Self.timing($0, 0, 1) }
+
+        XCTAssertEqual(ParakeetRescoredTokens.joiningSpaceTokens(timings).map(\.token), [" um", " 3", "0"])
+    }
 
     func testReplacementKeepsTheSpanTimesAndTheOtherTokens() {
         let timings = [
