@@ -678,13 +678,23 @@ Responses:
   to report.
 - `503 Service Unavailable` — the start was attempted and did not produce a
   recording. Two causes: it did not settle within 20 seconds (in practice an
-  unanswered microphone permission dialog), or the recorder itself refused to
+  unanswered microphone permission dialog), counting the wait for a start that
+  was already under way, or the recorder itself refused to
   start, which a device that is absent or held by another process looks like. A
   `stop` answers `503` when the recording could not be handed to the pipeline,
   i.e. the audio is gone; the job you would poll for does not exist.
 
 Retrying is right for `503` and pointless for `412`. That is the whole reason
 they are separate codes.
+
+**How long to wait.** A `start` is answered within 28 seconds: up to 8 for a
+microphone check that has not run yet, then the 20 above. A `stop` is answered
+once the recording has been mixed and handed over, which has no limit and takes
+longer the longer the recording is. A client that gives up earlier changes
+nothing: the recording is still stopped and processed. A `503` after the 20
+seconds does not cancel the start either: it goes on, and a recording can begin
+once the dialog is answered. In both cases read `GET /v1/record`, or send the
+same `start` or `stop` again, instead of assuming that nothing happened.
 
 **Why a denied microphone is `412` here and `200` on `/v1/watch`.** Watching
 starts fine without the microphone, because app audio still records, so a `200`

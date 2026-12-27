@@ -321,7 +321,7 @@ final class WatchingControllerTests: XCTestCase {
             await micGate.open()
             // The manual recording is on a live pid and would run on after
             // the test; wait for its start to land so there is a loop to stop.
-            _ = await controller.joinManualStart()
+            _ = await controller.joinStarts()
             await controller.watchLoop?.stop()
         }
 
