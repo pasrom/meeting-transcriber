@@ -258,6 +258,19 @@ final class LiveCaptionsPanelSavingTests: XCTestCase { // swiftlint:disable:this
         XCTAssertEqual(stored(in: defaults), rest)
     }
 
+    /// Option was released while the bar was hidden and the event never arrived, so
+    /// nothing else would make the bar click-through again.
+    func testABarHiddenWhileOptionIsHeldComesBackClickThrough() async throws {
+        let (controller, _) = makeController()
+        let panel = try showPanel(controller)
+        try await setOption(true, on: panel)
+
+        controller.hide()
+        controller.show()
+
+        XCTAssertTrue(panel.ignoresMouseEvents, "the bar must not catch clicks meant for what is below it")
+    }
+
     func testADragCutOffByHideSavesNoLaterMove() async throws {
         let (controller, defaults) = makeController()
         let panel = try showPanel(controller)
