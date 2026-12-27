@@ -37,7 +37,8 @@ enum CallAudioFallback {
     /// Yes, if the second build starts by then, on the capture's clock.
     case until(TimeInterval)
 
-    /// Nothing retries a first start, and it has no deadline.
+    /// Nothing retries a first start, and it has no deadline. One that waited
+    /// for a Bluetooth output has both, and takes `callAudioFallbackForRestart`.
     static let firstStart = Self.until(.infinity)
 }
 

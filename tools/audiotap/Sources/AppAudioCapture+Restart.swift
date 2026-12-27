@@ -40,8 +40,7 @@ extension AppAudioCapture {
     /// into the coordinator. A result that arrives after the deadline is dropped:
     /// the tap it built, if any, is not adopted.
     ///
-    /// `due` is `.settledStartDue` for a first tap that `start()` did not wait
-    /// for. Nothing passes it yet.
+    /// `due` is `.settledStartDue` for the first tap of a settled start.
     func completeRestart(due: RestartArbiter.Event = .retryDue) {
         // `.retryDue`, not `.deviceChanged`: every launch on this path arrives
         // through scheduleRetry, and after a failed attempt the phase is
@@ -129,7 +128,7 @@ extension AppAudioCapture {
     /// without touching the HAL resources it is stuck inside: any teardown here
     /// would block behind the same call.
     ///
-    /// A first tap (`.settledStartDue`) is given until `lateFirstTapWindow` first.
+    /// The first tap of a settled start is given until `lateFirstTapWindow` first.
     private func handleRestartTimeout(generation: Int) {
         let action = restartArbiter.withLock { $0.handle(.attemptTimedOut(generation: generation)) }
         switch action {
@@ -229,14 +228,4 @@ extension AppAudioCapture {
             logger.warning("App audio: not listening for default output device changes")
         }
     }
-}
-
-/// Why the app track of a recording never started (issue #693), when that is
-/// known only after `start()` has returned. No start ends like this so far: a
-/// first tap that cannot be built throws.
-public enum AppStartFailure: Equatable, Sendable {
-    /// The last attempt's error, in words for the user.
-    case error(String)
-    /// The audio system did not come back from building the tap, or not in time.
-    case noAnswer
 }
