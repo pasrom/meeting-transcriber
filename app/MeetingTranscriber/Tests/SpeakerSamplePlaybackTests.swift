@@ -17,12 +17,12 @@ final class SpeakerSamplePlaybackTests: XCTestCase {
     private let sampleRate = 16000
     private let micDelay: TimeInterval = 0.25
 
-    private func namingData(mix: URL, app: URL, mic: URL) -> NamingData {
+    private func namingData(mix: URL, app: URL, mic: URL, end: TimeInterval = 14) -> NamingData {
         var data = NamingData(
             jobID: UUID(), meetingTitle: "Standup",
             mapping: ["M_SPEAKER_1": "M_SPEAKER_1"], speakingTimes: ["M_SPEAKER_1": 4],
             embeddings: ["M_SPEAKER_1": [0.1, 0.2, 0.3]], audioPath: mix,
-            segments: [.init(start: 10, end: 14, speaker: "M_SPEAKER_1")],
+            segments: [.init(start: 10, end: end, speaker: "M_SPEAKER_1")],
             participants: [], isDualSource: true,
         )
         data.tracks = .init(app: app, mic: mic, micDelay: micDelay)
@@ -31,13 +31,39 @@ final class SpeakerSamplePlaybackTests: XCTestCase {
 
     // MARK: - The button
 
+    /// Somebody who talks for ten minutes without a break is one segment. The
+    /// sample is there to recognize the voice, not to replay the meeting.
+    func testTheSampleOfALongMonologueIsCutShort() async throws {
+        let mix = URL(fileURLWithPath: "/rec/standup_16k.wav")
+        let mic = URL(fileURLWithPath: "/rec/standup_mic_16k.wav")
+        let data = namingData(mix: mix, app: URL(fileURLWithPath: "/rec/standup_app_16k.wav"), mic: mic, end: 610)
+
+        let asked = try await sourcesThePlayButtonAsksFor(data)
+
+        XCTAssertEqual(asked, [
+            Source(url: mic, start: 10 - micDelay, end: 25 - micDelay),
+            Source(url: mix, start: 10, end: 25),
+        ])
+    }
+
     func testThePlayButtonAsksForTheSpeakersOwnTrackFirstThenTheMix() async throws {
         let mix = URL(fileURLWithPath: "/rec/standup_16k.wav")
         let app = URL(fileURLWithPath: "/rec/standup_app_16k.wav")
         let mic = URL(fileURLWithPath: "/rec/standup_mic_16k.wav")
+
+        let asked = try await sourcesThePlayButtonAsksFor(namingData(mix: mix, app: app, mic: mic))
+
+        XCTAssertEqual(asked, [
+            Source(url: mic, start: 10 - micDelay, end: 14 - micDelay),
+            Source(url: mix, start: 10, end: 14),
+        ])
+    }
+
+    /// Presses the speaker's play button with a loader that plays nothing.
+    private func sourcesThePlayButtonAsksFor(_ data: NamingData) async throws -> [Source] {
         let asked = OSAllocatedUnfairLock<[Source]>(initialState: [])
         let loaded = expectation(description: "the button asked for a sample")
-        var sut = SpeakerNamingView(data: namingData(mix: mix, app: app, mic: mic), gracePeriod: 0) { _ in }
+        var sut = SpeakerNamingView(data: data, gracePeriod: 0) { _ in }
         sut.sampleLoader = { sources in
             asked.withLock { $0 = sources }
             loaded.fulfill()
@@ -46,11 +72,7 @@ final class SpeakerSamplePlaybackTests: XCTestCase {
 
         try sut.inspect().find(viewWithAccessibilityIdentifier: A11yID.play("M_SPEAKER_1")).button().tap()
         await fulfillment(of: [loaded], timeout: 5)
-
-        XCTAssertEqual(asked.withLock { $0 }, [
-            Source(url: mic, start: 10 - micDelay, end: 14 - micDelay),
-            Source(url: mix, start: 10, end: 14),
-        ])
+        return asked.withLock { $0 }
     }
 
     // MARK: - Reading the files

@@ -649,7 +649,12 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
             .accessibilityIdentifier(identifier)
     }
 
-    /// Play the longest temporally-pure segment of a speaker from the audio file.
+    /// Longest sample a play button plays, in seconds. Enough to recognize a
+    /// voice (a judgement, not measured); a segment has no upper bound, and a
+    /// monologue used to be read and played in full.
+    private static let maxSampleDuration: TimeInterval = 15
+
+    /// Play the start of a speaker's longest temporally-pure segment from the audio file.
     private func playSpeakerSnippet(label: String) {
         // Stop if already playing this speaker
         if playingLabel == label {
@@ -662,7 +667,9 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         // Pick the longest pure segment to avoid cross-voice contamination,
         // and play it from the speaker's own track where there is one.
         guard let chosen = Self.selectSampleSegment(for: label, in: data.segments) else { return }
-        let sources = data.sampleSources(for: chosen)
+        let sources = data.sampleSources(for: .init(
+            start: chosen.start, end: min(chosen.end, chosen.start + Self.maxSampleDuration), speaker: chosen.speaker,
+        ))
         let loadSample = sampleLoader
 
         // Perform file I/O off the main thread
