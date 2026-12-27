@@ -493,7 +493,7 @@ extension PipelineQueue {
     /// the body-length cap, and because this half now has a shape of its own:
     /// everything here depends on there being two tracks to compare.
     private func transcribeDualSource(
-        _ ctx: JobContext, engine: any TranscribingEngine, workDir: URL,
+        _ ctx: JobContext, settings: JobProcessingSettings, workDir: URL,
         appAudioPath: URL, micAudioPath: URL,
     ) async throws -> [TimestampedSegment] {
         let app16k = workDir.appendingPathComponent("app_16k.wav")
@@ -505,7 +505,7 @@ extension PipelineQueue {
 
         // Which of the two tracks has anything to transcribe, answered before
         // any of the work below.
-        let viability = resolveTrackViability(ctx, engine: engine, app16k: app16k, mic16k: mic16k)
+        let viability = resolveTrackViability(ctx, engine: settings.engine, app16k: app16k, mic16k: mic16k)
         // A dropped track has its own warning.
         await warnAboutDigitalSilence(in: viability.carriesAppAudio ? appAudioPath : nil, Self.appTrackSilenceWarning, jobID: ctx.jobID)
 
@@ -562,7 +562,7 @@ extension PipelineQueue {
         // `transcribed.viability` says so.
         let transcribed = try await transcribeTracks(
             viability: viability, echoRemoved: echoRemoved,
-            tracks: (app: app16k, mic: mic16k), ctx: ctx, engine: engine,
+            tracks: (app: app16k, mic: mic16k), ctx: ctx, engine: settings.engine,
         )
         let appSegments = transcribed.app
         // Filtered on the mic track's own timeline, before the merge moves it. The
@@ -587,7 +587,7 @@ extension PipelineQueue {
             appSegments: appSegments,
             micSegments: micSegments,
             micDelay: ctx.micDelay,
-            micLabel: micLabel,
+            micLabel: settings.micLabel,
             micEchoVerdicts: micEchoVerdicts,
         )
         let suppressed = segments.count { $0.suppressed }
@@ -633,7 +633,7 @@ extension PipelineQueue {
         let micMuted = job(withID: ctx.jobID)?.micMuteSpansOnTranscript ?? []
         if let appAudioPath = ctx.appPath, let micAudioPath = ctx.micPath {
             let segments = try await transcribeDualSource(
-                ctx, engine: engine, workDir: workDir,
+                ctx, settings: settings, workDir: workDir,
                 appAudioPath: appAudioPath, micAudioPath: micAudioPath,
             )
             let normalizedSegments = normalizer.normalize(segments)
@@ -779,7 +779,7 @@ extension PipelineQueue {
 
             if let labeled = try await labeledTranscript(
                 from: run, autoNames: autoNames, transcription: transcription,
-                engine: engine, mix16k: mix16k,
+                settings: settings, mix16k: mix16k,
             ) {
                 output = DiarizationOutput(transcript: labeled, speakerNames: Array(autoNames.values), hasSpeakers: true)
             }
@@ -981,7 +981,7 @@ extension PipelineQueue {
     /// unchanged. The topologies share the merge + format tail, applied once here.
     private func labeledTranscript(
         from run: DiarizationRun, autoNames: [String: String],
-        transcription: TranscriptionOutput, engine: any TranscribingEngine, mix16k: URL,
+        transcription: TranscriptionOutput, settings: JobProcessingSettings, mix16k: URL,
     ) async throws -> String? {
         // cachedSegments is set by the transcribe stage in practice; the
         // single-source branch re-transcribes defensively if it's somehow nil.
@@ -991,13 +991,13 @@ extension PipelineQueue {
         } else if transcription.isDualSource {
             return nil
         } else {
-            let rawSegments = try await engine.transcribeSegments(audioPath: mix16k)
+            let rawSegments = try await settings.engine.transcribeSegments(audioPath: mix16k)
             cachedSegments = transcription.terminologyNormalizer.normalize(rawSegments)
         }
         return renderLabeledTranscript(
             run: run, cachedSegments: cachedSegments,
             isDualSource: transcription.isDualSource, autoNames: autoNames,
-            note: transcription.note, micMuted: transcription.micMuted,
+            note: transcription.note, micMuted: transcription.micMuted, micLabel: settings.micLabel,
         )
     }
 
@@ -1007,11 +1007,21 @@ extension PipelineQueue {
     /// (`labeledTranscript`) and the late re-diarization rewrite
     /// (the session's `rewriteTranscriptFromLateRun`) so both re-segment
     /// identically. Returns nil when the run carries no usable diarization.
-    /// Internal (not private) because it is a `SpeakerNamingSessionDelegate`
-    /// witness.
+    /// This is the `SpeakerNamingSessionDelegate` witness, with the name of the
+    /// microphone speaker as it is now.
     func renderLabeledTranscript( // swiftlint:disable:this function_parameter_count
         run: DiarizationRun, cachedSegments: [TimestampedSegment],
         isDualSource: Bool, autoNames: [String: String], note: String?, micMuted: [MicMuteInterval],
+    ) -> String? {
+        renderLabeledTranscript(
+            run: run, cachedSegments: cachedSegments, isDualSource: isDualSource,
+            autoNames: autoNames, note: note, micMuted: micMuted, micLabel: micLabel,
+        )
+    }
+
+    private func renderLabeledTranscript( // swiftlint:disable:this function_parameter_count
+        run: DiarizationRun, cachedSegments: [TimestampedSegment],
+        isDualSource: Bool, autoNames: [String: String], note: String?, micMuted: [MicMuteInterval], micLabel: String,
     ) -> String? {
         // Suppressed copies leave before anything gets a speaker. Left in,
         // they would be labeled like real speech and merged into adjacent

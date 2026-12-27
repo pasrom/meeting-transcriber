@@ -8,6 +8,19 @@ Concurrency, keeping the Mac awake, audio loading, job restore, protocol generat
 - The queue's processing flag alone is not the idle boundary: the lifetime observer also reads waiting and active jobs and whether recording or the stop-time caption flush is in flight. The queue records `lastDrainID` when processing ends with no waiting or active jobs, so even a drain completed within one actor turn survives coalesced observation callbacks. The observer retains the previous queue through its next turn so a queue replacement cannot hide that final marker. A queue drain while that combined state is busy cannot release models. Once it is idle, the selected model and cached batch VAD follow the retention policy in [transcription engine model retention](transcription.md). This boundary keeps one model warm across adjacent jobs and through a recording's buffered caption tail; it also applies deferred setting changes and, with idle unloading on, retires an inactive engine after a switch.
 - `ClaudeCLIProtocolGenerator` runs the CLI (and its `--help` probe) through `BoundedProcess.run(timeout:onStop:)`: a timer on the suspending clock and the calling task's cancellation both stop the process (SIGTERM to its process group, SIGKILL after a grace), and the exit wait deliberately ignores cancellation, so the run returns or throws (`ProtocolError.timeout`, `CancellationError`) only once the CLI is gone and its folders can be removed. A run is `.timedOut` only if the CLI was still running at the limit. No pipe is read or written blocking, since a process the CLI started can hold one open after it exits: stdout/stderr are read through readability handlers into `AsyncStream`s that end at EOF or a short drain grace after the exit (stderr keeps its last 64 KB), and the prompt goes to stdin through a `DispatchIO` channel (SIGPIPE off) that is stopped with the CLI.
 
+**When a job reads its settings:** a change made while it waits or runs reaches it only if the setting is read later.
+
+| When | What |
+|---|---|
+| The queue is built | Output folder |
+| Enqueued or recovered, kept on the job | The four transcript output options, the notes template |
+| The run starts (`JobProcessingSettings`) | Engine, diarization on or off, speaker range, VAD, "Your name" |
+| The transcription starts | Terminology rules; for two tracks also the echo choice, once the echo is measured |
+| The engine decodes a track | The engine's own language and custom vocabulary. They are set on the engine at once, so a change during the first track can reach the second |
+| The diarization starts | Diarizer mode and its tuning |
+| The notes are written, also on a retry | Provider, model, language, key; the Notion export once the notes are there |
+| A re-run from the naming dialog | The speaker count and mode chosen there, or the mode in Settings; the current tuning and "Your name" |
+
 **Keeping the Mac awake:**
 - `IdleSleepGuard` holds a `ProcessInfo` activity against idle system sleep while `AppState.macAwakeNeed` asks for it: during a recording, while a stopped one is mixed, and while the queue works on a job (`PipelineQueue.isWorkingOnAJob`, a running Notion export included). A job waiting for its speakers to be named, or for a retry, does not count; neither do captions without a recording, the launch download of a model with no job behind it, or the FLAC conversion of kept recordings, which picks up again later. The activity is dropped on an error, a cancel (also while the cancelled model call is still returning) and a quit, and macOS drops it if the app dies.
 - **Only idle sleep.** The display turns off and locks as set up. Closing the lid, choosing Sleep and a nearly empty battery still put the Mac to sleep, and the work goes on when it wakes.

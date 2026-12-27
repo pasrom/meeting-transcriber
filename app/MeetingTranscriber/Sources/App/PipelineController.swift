@@ -390,7 +390,6 @@ final class PipelineController {
             echoDedupEnabled: { [settings] in settings.echoDedupEnabled },
             echoCancellationEnabled: { [settings] in settings.echoCancellationEnabled },
             autoOpenSpeakerNaming: { [settings] in settings.autoOpenSpeakerNaming },
-            micLabel: settings.micName,
             includeFullTranscriptInProtocol: settings.includeFullTranscriptInProtocol,
             saveRawTranscriptSeparately: settings.saveRawTranscriptSeparately,
             useAITitleForFilenames: settings.useAITitleForFilenames,
@@ -414,6 +413,7 @@ final class PipelineController {
                     diarizeEnabled: settings.diarize,
                     speakerRange: settings.speakerRange,
                     vadConfig: settings.vadEnabled ? VADConfig(threshold: settings.vadThreshold) : nil,
+                    micLabel: settings.micName,
                 )
             },
             recognitionStatsLog: RecognitionStatsLog(path: queueEnvironment.recognitionStatsLog),

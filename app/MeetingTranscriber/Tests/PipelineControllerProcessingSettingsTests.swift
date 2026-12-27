@@ -76,6 +76,24 @@ final class PipelineControllerProcessingSettingsTests: XCTestCase {
         XCTAssertEqual(job.state, .done, job.error ?? "")
     }
 
+    /// Imports the two tracks of a call as one job and returns its transcript.
+    private func importCall(into pc: PipelineController) async throws -> String {
+        let folder = tmpDir.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = try createTestAudioFile(in: tmpDir)
+        let tracks = ["call_app.wav", "call_mic.wav"].map { folder.appendingPathComponent($0) }
+        for track in tracks {
+            try FileManager.default.copyItem(at: source, to: track)
+        }
+
+        let ids = pc.enqueueExistingFilesReturningIDs(tracks)
+        XCTAssertEqual(ids.count, 1, "test premise: the two files are one job")
+        let id = try XCTUnwrap(ids.first)
+        _ = await pc.waitForTerminal(jobID: id, maxWaitSeconds: 60)
+        let job = try XCTUnwrap(pc.queue.jobs.first { $0.id == id })
+        return try String(contentsOf: XCTUnwrap(job.transcriptPath, job.error ?? ""), encoding: .utf8)
+    }
+
     func testAnImportAfterAnEngineChangeUsesTheNewEngine() async throws {
         let pc = makeController()
         try await importFile(into: pc)
@@ -108,20 +126,40 @@ final class PipelineControllerProcessingSettingsTests: XCTestCase {
             guard let self else { return }
             chosen = second
         }
-        let pc = makeController()
-        let source = try createTestAudioFile(in: tmpDir)
-        let app = tmpDir.appendingPathComponent("call_app.wav")
-        let mic = tmpDir.appendingPathComponent("call_mic.wav")
-        try FileManager.default.copyItem(at: source, to: app)
-        try FileManager.default.copyItem(at: source, to: mic)
 
-        let ids = pc.enqueueExistingFilesReturningIDs([app, mic])
-        let id = try XCTUnwrap(ids.first)
-        _ = await pc.waitForTerminal(jobID: id, maxWaitSeconds: 60)
+        _ = try await importCall(into: makeController())
 
-        XCTAssertEqual(ids.count, 1, "test premise: the two files are one job")
         XCTAssertEqual(first.transcribeCallCount, 2)
         XCTAssertEqual(second.transcribeCallCount, 0)
+    }
+
+    /// Only a recording with a microphone track of its own shows "Your name".
+    func testARecordingAfterANameChangeShowsTheNewName() async throws {
+        settings.micName = "Speaker A"
+        let pc = makeController()
+        let built = pc.queue
+        let before = try await importCall(into: pc)
+        XCTAssertTrue(before.contains("Speaker A: first engine"), before)
+
+        settings.micName = "Speaker B"
+        let after = try await importCall(into: pc)
+
+        XCTAssertIdentical(pc.queue, built, "test premise: the queue was not replaced")
+        XCTAssertTrue(after.contains("Speaker B: first engine"), after)
+        XCTAssertFalse(after.contains("Speaker A"), after)
+    }
+
+    /// Without diarization the merged tracks are the transcript, so the name
+    /// they get then is the one the user reads.
+    func testANameChangedDuringTheTranscriptionIsForTheNextRecording() async throws {
+        settings.micName = "Speaker A"
+        first.onTranscribe = { [settings] in settings?.micName = "Speaker B" }
+
+        let transcript = try await importCall(into: makeController())
+
+        XCTAssertEqual(settings.micName, "Speaker B", "test premise: changed during the run")
+        XCTAssertTrue(transcript.contains("Speaker A: first engine"), transcript)
+        XCTAssertFalse(transcript.contains("Speaker B"), transcript)
     }
 
     func testTheOtherProcessingSettingsReachTheBuiltQueue() {
@@ -161,7 +199,8 @@ final class PipelineControllerProcessingSettingsTests: XCTestCase {
         let settingsNow = {
             defer { threshold = 0.5 }
             return JobProcessingSettings(
-                engine: engine, diarizeEnabled: false, speakerRange: .auto, vadConfig: VADConfig(threshold: threshold),
+                engine: engine, diarizeEnabled: false, speakerRange: .auto,
+                vadConfig: VADConfig(threshold: threshold), micLabel: "Me",
             )
         }
         let queue = PipelineQueue(

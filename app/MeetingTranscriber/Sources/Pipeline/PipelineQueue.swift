@@ -110,6 +110,14 @@ package class PipelineQueue {
         processingSettings?.engine
     }
 
+    /// The microphone speaker's name as chosen now, for a late re-run. A job
+    /// that runs takes it from the settings it started with. The re-run needs
+    /// no earlier name: `DiarizationProcess.labelSegments` tells the tracks
+    /// apart without it.
+    var micLabel: String {
+        processingSettings?.micLabel ?? JobProcessingSettings.defaultMicLabel
+    }
+
     /// `engineTag` of the engine the current run started with.
     /// Internal because `runPipeline` in PipelineQueue+Stages.swift sets it.
     var runningEngineTag: String?
@@ -174,8 +182,7 @@ package class PipelineQueue {
     /// built once when watching starts, so a copied value meant turning the
     /// feature on mid-session did nothing at all until watching was restarted:
     /// the switch said yes and the next recording was processed by a queue
-    /// still holding no. `micLabel` below is still a copy: a new name reaches
-    /// the next queue only.
+    /// still holding no.
     private let isEchoCancellationEnabled: () -> Bool
 
     var echoCancellationEnabled: Bool {
@@ -202,7 +209,6 @@ package class PipelineQueue {
     /// always produced a canceller, the branch that reports a missing model
     /// could only be reached by removing the file from the machine.
     let echoCancellerFactory: () -> (any EchoCancelling)?
-    let micLabel: String
     /// Compatibility policy for snapshots created before a job carried its own
     /// output options.
     private let fallbackTranscriptOutputOptions: TranscriptOutputOptions
@@ -515,7 +521,6 @@ package class PipelineQueue {
         isEchoCancellationEnabled = echoCancellationEnabled
         self.echoCancellerFactory = echoCancellerFactory ?? { Self.bundledEchoCanceller() }
         isSpeakerNamingAutoOpenEnabled = autoOpenSpeakerNaming
-        self.micLabel = "Me"
         let outputOptions = TranscriptOutputOptions(
             includeFullTranscriptInProtocol: true,
             saveRawTranscriptSeparately: true,
@@ -656,8 +661,8 @@ package class PipelineQueue {
     }
 
     /// Full init with all processing dependencies. `processingSettings` wins
-    /// over `engine`, `diarizeEnabled`, `speakerRange` and `vadConfig`, which
-    /// are for a queue whose choices never change.
+    /// over `engine`, `diarizeEnabled`, `speakerRange`, `vadConfig` and
+    /// `micLabel`, which are for a queue whose choices never change.
     package init(
         engine: any TranscribingEngine,
         diarizationFactory: @escaping () -> any DiarizationProvider,
@@ -702,6 +707,7 @@ package class PipelineQueue {
         eventLog = PipelineEventLog(logDir: self.logDir)
         let fixedSettings = JobProcessingSettings(
             engine: engine, diarizeEnabled: diarizeEnabled, speakerRange: speakerRange, vadConfig: vadConfig,
+            micLabel: micLabel,
         )
         processingSettingsProvider = processingSettings ?? { fixedSettings }
         self.diarizationFactory = diarizationFactory
@@ -716,19 +722,6 @@ package class PipelineQueue {
         isEchoCancellationEnabled = echoCancellationEnabled
         self.echoCancellerFactory = echoCancellerFactory ?? { Self.bundledEchoCanceller() }
         isSpeakerNamingAutoOpenEnabled = autoOpenSpeakerNaming
-        // "Remote" is the reserved routing tag for the app/remote track
-        // (DiarizationProcess.remoteSpeakerLabel). If the user names the mic
-        // speaker that too, mergeDualSourceSegments tags both tracks identically
-        // and labelSegments takes every segment for the app track's. Fall back
-        // to the default so the two routing tags can never collide. An empty or whitespace-only
-        // name falls back too: an earlier Settings caption advised leaving the
-        // field empty to diarize the mic track, which the pipeline never did, so
-        // such values are stored, and a blank label leaves mic segments without
-        // a speaker in transcript and protocol. (A re-run after a restart can
-        // meet segments tagged with an earlier name; labelSegments does not
-        // look for this one.)
-        let isBlank = micLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        self.micLabel = isBlank || micLabel == DiarizationProcess.remoteSpeakerLabel ? "Me" : micLabel
         let outputOptions = TranscriptOutputOptions(
             includeFullTranscriptInProtocol: includeFullTranscriptInProtocol,
             saveRawTranscriptSeparately: saveRawTranscriptSeparately,

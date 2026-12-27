@@ -33,6 +33,48 @@ final class LateRerunTranscriptTests: XCTestCase {
         XCTAssertTrue(transcript.contains("microphone line"), "the microphone's line should still be there: \(transcript)")
     }
 
+    /// The same without the restart: the queue lives on while the job waits,
+    /// and reads the name anew for each run.
+    func testARerunInTheSameQueueAfterANameChangeKeepsTheMicrophoneLines() async throws {
+        let dir = try makeTempDirectory(prefix: "late_rerun_transcript")
+        var name = "Speaker A"
+        let diarizer = Self.diarizer([Self.oneSpeaker])
+        diarizer.throwOnPathSuffix = "mic_16k.wav" // the microphone's lines keep the plain name
+        let queue = makeQueue(in: dir, liveMicLabel: { name }, diarizer: diarizer)
+        let job = try makeDualSourceJob(in: dir)
+        queue.enqueue(job)
+        await queue.awaitProcessing()
+        let before = try transcript(of: queue)
+        XCTAssertTrue(before.contains("Speaker A: microphone line"), before)
+
+        name = "Speaker B"
+        try await rerun(job.id, in: queue)
+
+        let after = try transcript(of: queue)
+        XCTAssertTrue(after.contains("far end line"), after)
+        XCTAssertTrue(after.contains("Speaker B: microphone line"), after)
+    }
+
+    /// A name changed while the job runs is for the next one.
+    func testAJobKeepsTheNameItStartedWith() async throws {
+        let dir = try makeTempDirectory(prefix: "late_rerun_transcript")
+        var name = "Speaker A"
+        let diarizer = Self.diarizer([Self.oneSpeaker])
+        diarizer.throwOnPathSuffix = "mic_16k.wav"
+        // After the tracks are transcribed, before the transcript is rendered.
+        diarizer.onRun = { _ in
+            diarizer.resultToReturn = Self.oneSpeaker
+            name = "Speaker B"
+        }
+        let queue = makeQueue(in: dir, liveMicLabel: { name }, diarizer: diarizer)
+        try queue.enqueue(makeDualSourceJob(in: dir))
+        await queue.awaitProcessing()
+
+        let written = try transcript(of: queue)
+        XCTAssertEqual(name, "Speaker B", "test premise: changed during the run")
+        XCTAssertTrue(written.contains("Speaker A: microphone line"), written)
+    }
+
     // MARK: - A re-run that cannot change the transcript
 
     /// The names the dialog shows have to be the ones the transcript carries.
@@ -195,8 +237,9 @@ final class LateRerunTranscriptTests: XCTestCase {
         return mock
     }
 
+    /// `liveMicLabel` is read for each run, as the app reads "Your name".
     private func makeQueue(
-        in dir: URL, micLabel: String = "Me",
+        in dir: URL, micLabel: String = "Me", liveMicLabel: (() -> String)? = nil,
         diarizer: any DiarizationProvider = LateRerunTranscriptTests.diarizer([oneSpeaker]),
     ) -> PipelineQueue {
         let engine = MockEngine()
@@ -211,7 +254,11 @@ final class LateRerunTranscriptTests: XCTestCase {
         return PipelineQueue(
             engine: engine, diarizationFactory: { diarizer }, protocolGeneratorFactory: { MockProtocolGen() },
             outputDir: dir, logDir: dir, stagingDir: dir.appendingPathComponent("staging"),
-            diarizeEnabled: true, micLabel: micLabel, inFlightRuns: InFlightRunRegistry(),
+            diarizeEnabled: true, micLabel: micLabel,
+            processingSettings: liveMicLabel.map { label in
+                { JobProcessingSettings(engine: engine, diarizeEnabled: true, speakerRange: .auto, vadConfig: nil, micLabel: label()) }
+            },
+            inFlightRuns: InFlightRunRegistry(),
         )
     }
 
