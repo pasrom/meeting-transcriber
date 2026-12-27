@@ -1,4 +1,5 @@
 @testable import Core
+import enum FluidAudio.OfflineDiarizationError
 @testable import MeetingTranscriber
 @testable import SpeechProcessing
 import XCTest
@@ -125,6 +126,45 @@ final class FluidDiarizerTests: XCTestCase {
             XCTFail("Expected error to propagate when the speaker count is automatic")
         } catch {
             // Expected: no retry when the speaker count is automatic
+        }
+    }
+
+    /// A track without speech is told apart from a failure, and is not tried
+    /// again: no speaker count changes it.
+    func testATrackWithoutSpeechIsNotAFailure() async {
+        var mock = MockOfflineProcessor()
+        var callCount = 0
+        mock.onProcess = { _ in
+            callCount += 1
+            throw OfflineDiarizationError.noSpeechDetected
+        }
+        let diarizer = FluidDiarizer(mode: .offline, offlineProcessor: mock)
+
+        do {
+            _ = try await diarizer.run(audioPath: Self.dummyURL, speakers: .exactly(2), meetingTitle: "Test")
+            XCTFail("Expected an error for a track without speech")
+        } catch {
+            XCTAssertTrue(DiarizationError.isNoSpeech(error), "unexpected error: \(error)")
+            // The voice enrollment window shows this text as it is.
+            XCTAssertEqual(error.localizedDescription, "No speech detected in this recording")
+        }
+        XCTAssertEqual(callCount, 1)
+    }
+
+    /// Every other error of the same type stays the failure it is.
+    func testAnotherErrorOfTheOfflineModelIsNotTakenForNoSpeech() async {
+        for failure in [OfflineDiarizationError.processingFailed("x"), .modelNotLoaded("x")] {
+            var mock = MockOfflineProcessor()
+            mock.onProcess = { _ in throw failure }
+            let diarizer = FluidDiarizer(mode: .offline, offlineProcessor: mock)
+
+            do {
+                _ = try await diarizer.run(audioPath: Self.dummyURL, speakers: .auto, meetingTitle: "Test")
+                XCTFail("Expected \(failure)")
+            } catch {
+                XCTAssertFalse(DiarizationError.isNoSpeech(error), "\(failure)")
+                XCTAssertTrue(error is OfflineDiarizationError, "unexpected error: \(error)")
+            }
         }
     }
 

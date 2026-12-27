@@ -74,6 +74,62 @@ final class LateRerunTranscriptTests: XCTestCase {
         try await assertTheNamesFromBeforeStillFit(jobID, in: queue, folder: dir)
     }
 
+    // MARK: - A re-run on tracks without speech
+
+    /// Nothing failed, there is only nobody to name: the dialog says that,
+    /// and shows the speakers and the transcript from before.
+    func testARerunWithoutSpeechOnEitherTrackKeepsEverythingFromBefore() async throws {
+        let dir = try makeTempDirectory(prefix: "late_rerun_transcript")
+        let diarizer = QuietDiarizer()
+        let queue = makeQueue(in: dir, diarizer: diarizer)
+        let job = try makeDualSourceJob(in: dir)
+        queue.enqueue(job)
+        await queue.awaitProcessing()
+        let before = try transcript(of: queue)
+        let naming = try XCTUnwrap(queue.speakerNamingDataByJob[job.id])
+
+        diarizer.quietSuffixes = ["_app_16k.wav", "_mic_16k.wav"]
+        try await rerun(job.id, in: queue)
+
+        XCTAssertEqual(queue.lateRerunFailure(forJobID: job.id), .rerunFoundNoVoices)
+        XCTAssertEqual(try transcript(of: queue), before)
+        XCTAssertEqual(queue.speakerNamingDataByJob[job.id]?.mapping, naming.mapping)
+        XCTAssertEqual(queue.speakerNamingDataByJob[job.id]?.segments.map(\.speaker), naming.segments.map(\.speaker))
+    }
+
+    /// One track without speech is a result like any other: the re-run counts,
+    /// the other track gets its speakers, and the quiet one keeps its lines.
+    func testARerunWithoutSpeechOnTheMicrophoneKeepsItsLines() async throws {
+        let dir = try makeTempDirectory(prefix: "late_rerun_transcript")
+        let diarizer = QuietDiarizer()
+        let queue = makeQueue(in: dir, diarizer: diarizer)
+        let job = try makeDualSourceJob(in: dir)
+        queue.enqueue(job)
+        await queue.awaitProcessing()
+
+        diarizer.quietSuffixes = ["_mic_16k.wav"]
+        try await rerun(job.id, in: queue)
+
+        XCTAssertNil(queue.lateRerunFailure(forJobID: job.id))
+        let after = try transcript(of: queue)
+        XCTAssertTrue(after.contains("SPEAKER_0: far end line"), after)
+        XCTAssertTrue(after.contains("Me: microphone line"), after)
+        let warnings = try XCTUnwrap(queue.jobs.first?.warnings)
+        XCTAssertFalse(warnings.contains { $0.contains("diarization failed") }, "\(warnings)")
+    }
+
+    /// Finds one speaker, except on the tracks it is told are quiet.
+    private final class QuietDiarizer: DiarizationProvider, @unchecked Sendable {
+        var quietSuffixes: [String] = []
+        let isAvailable = true
+        let mode = DiarizerMode.offline
+
+        func run(audioPath: URL, speakers _: SpeakerCountRange, meetingTitle _: String) throws -> DiarizationResult {
+            if quietSuffixes.contains(where: audioPath.lastPathComponent.hasSuffix) { throw DiarizationError.noSpeech }
+            return LateRerunTranscriptTests.oneSpeaker
+        }
+    }
+
     /// A single-source job waiting for names, whose re-run gives the two
     /// speakers each other's label. Naming one by the re-run's labels then
     /// renames the other one's line in a transcript that still has the old.
@@ -123,7 +179,7 @@ final class LateRerunTranscriptTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private static let oneSpeaker = DiarizationResult(
+    nonisolated private static let oneSpeaker = DiarizationResult(
         segments: [.init(start: 0, end: 10, speaker: "SPEAKER_0")],
         speakingTimes: ["SPEAKER_0": 10], autoNames: [:],
         embeddings: ["SPEAKER_0": [1, 0, 0]],
@@ -141,7 +197,7 @@ final class LateRerunTranscriptTests: XCTestCase {
 
     private func makeQueue(
         in dir: URL, micLabel: String = "Me",
-        diarizer: MockDiarization = LateRerunTranscriptTests.diarizer([oneSpeaker]),
+        diarizer: any DiarizationProvider = LateRerunTranscriptTests.diarizer([oneSpeaker]),
     ) -> PipelineQueue {
         let engine = MockEngine()
         engine.segmentsToReturn = [

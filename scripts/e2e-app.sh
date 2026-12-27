@@ -2584,8 +2584,9 @@ run_one_meeting() {
 
     [ "$lj_state" = "done" ] || fail "$label: lastJob.state == \"$lj_state\", expected \"done\". Error: $(jq -r '.lastJob.error // "<none>"' <<<"$final_snapshot")"
     _assert_recording_badge_seen "$label"
-    # No lane that comes here plays anything into the microphone.
-    assert_no_unexpected_warnings "$label" "$LAST_MEETING_JOB" "$E2E_WARNING_NO_PROTOCOL" "$E2E_WARNING_SILENT_MIC"
+    # No lane that comes here plays anything into the microphone, and a silent
+    # track is no reason for a warning.
+    assert_no_unexpected_warnings "$label" "$LAST_MEETING_JOB" "$E2E_WARNING_NO_PROTOCOL"
 
     local transcript_path
     transcript_path="$(jq -r '.lastJob.transcriptPath // empty' <<<"$final_snapshot")"
@@ -2899,7 +2900,7 @@ run_flac_meeting() {
     fi
     _await_job_done "$label" "the re-import of the FLAC pair" "$job" 3 fail
     # The pair of the meeting above, silent microphone and all.
-    assert_no_unexpected_warnings "$label" "$RPC_BODY" "$E2E_WARNING_NO_PROTOCOL" "$E2E_WARNING_SILENT_MIC"
+    assert_no_unexpected_warnings "$label" "$RPC_BODY" "$E2E_WARNING_NO_PROTOCOL"
     log "$label: the FLAC pair imported again as one job and finished"
 }
 
@@ -3273,7 +3274,7 @@ run_crash_recovery() {
     # Both tracks held at least 2 s before the kill, more than either engine needs. A
     # warning that one held nothing usable therefore stays an error: the
     # recovery would have lost it.
-    assert_no_unexpected_warnings "$label" "$(jq -c '.lastJob' <<<"$STATE_BODY")" "$E2E_WARNING_NO_PROTOCOL" "$E2E_WARNING_SILENT_MIC"
+    assert_no_unexpected_warnings "$label" "$(jq -c '.lastJob' <<<"$STATE_BODY")" "$E2E_WARNING_NO_PROTOCOL"
     log "$label: recovered recording transcribed and it is ours (lastJob done) ✅"
 }
 

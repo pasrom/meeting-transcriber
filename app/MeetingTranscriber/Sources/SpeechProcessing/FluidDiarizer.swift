@@ -166,6 +166,10 @@ package final class FluidDiarizer: DiarizationProvider, @unchecked Sendable {
 
         do {
             return try await offlineProcessor.process(audioPath: audioPath)
+        } catch OfflineDiarizationError.noSpeechDetected {
+            // Not a failure, and no speaker count changes it. The other two
+            // modes return a result without segments here.
+            throw DiarizationError.noSpeech
         } catch {
             // If the speaker count was bounded, retry with auto-detect as fallback
             guard !speakers.isAuto else {

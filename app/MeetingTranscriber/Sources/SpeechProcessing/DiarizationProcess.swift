@@ -406,11 +406,21 @@ package extension DiarizationProcess {
 package enum DiarizationError: LogSafeError {
     case notAvailable
     case notPrepared
+    /// The diarizer ran and found nobody to tell apart: silence, or less
+    /// speech than it needs for a voice.
+    case noSpeech
+
+    /// Whether `error` says that a track holds no speech, as opposed to a
+    /// diarization that failed.
+    package static func isNoSpeech(_ error: (any Error)?) -> Bool {
+        if case .noSpeech? = error as? Self { true } else { false }
+    }
 
     package var errorDescription: String? {
         switch self {
         case .notAvailable: "Diarization not available"
         case .notPrepared: "Offline diarization manager not prepared"
+        case .noSpeech: "No speech detected in this recording"
         }
     }
 }
