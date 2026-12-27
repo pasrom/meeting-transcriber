@@ -100,7 +100,8 @@ package class MicInputDetector: MeetingDetecting {
         // placeholder, and ParticipantReader has no window to read. Note also
         // that `avconferenced` serves AV conferencing in general, not FaceTime
         // alone: it holds the microphone during a phone call too (measured on
-        // macOS 27.3), and that call is filed as FaceTime.
+        // macOS 27.3). Both go by the name FaceTime here, and only the
+        // placeholder title says "Phone or FaceTime Call".
         // A FaceTime *link* joined in a browser is owned by
         // `com.apple.WebKit.GPU` instead and is not covered here; in Safari it
         // is a browser meeting (`safariPatterns`).
@@ -309,7 +310,7 @@ package class MicInputDetector: MeetingDetecting {
 
         let processes = processProvider()
         var hitsThisRound: Set<String> = []
-        var firstMatch: [String: (pid: pid_t, pattern: AppMeetingPattern)] = [:]
+        var firstMatch: [String: (pid: pid_t, pattern: AppMeetingPattern, titleName: String)] = [:]
 
         for process in processes where process.isRunningInput {
             guard let claim = claim(process, among: watched) else {
@@ -325,7 +326,10 @@ package class MicInputDetector: MeetingDetecting {
             if let until = cooldownUntil[appName], Date() < until { continue }
             guard !hitsThisRound.contains(appName) else { continue }
             hitsThisRound.insert(appName)
-            firstMatch[appName] = (claim.tapRoot, meetingPattern)
+            // A daemon that carries the calls of two apps does not say whose
+            // this is, so the title names both.
+            let titleName = CallAudioProcess.appNames(carriedBy: process.bundleID) ?? appName
+            firstMatch[appName] = (claim.tapRoot, meetingPattern, titleName)
             consecutiveHits[appName, default: 0] += 1
         }
 
@@ -352,7 +356,7 @@ package class MicInputDetector: MeetingDetecting {
         return DetectedMeeting(
             pattern: match.pattern,
             selection: MeetingTitleMatcher(pattern: match.pattern).selectWindowTitle(from: windowListProvider()),
-            placeholderAppName: appName,
+            placeholderAppName: match.titleName,
             ownerName: appName,
             windowPID: match.pid,
         )
