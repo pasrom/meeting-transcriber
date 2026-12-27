@@ -69,9 +69,9 @@
             // Honour every `include=` param and each comma-separated value
             // within them (`?include=protocol&include=transcript` and
             // `?include=protocol,transcript` both opt in).
-            HTTPRequest.queryValues(target: target, key: "include")
+            let values: [Substring] = HTTPRequest.queryValues(target: target, key: "include")
                 .flatMap { $0.split(separator: ",") }
-                .contains { $0.lowercased() == "transcript" }
+            return values.contains { $0.lowercased() == "transcript" }
         }
 
         /// Route the versioned automation surface. The query string is already

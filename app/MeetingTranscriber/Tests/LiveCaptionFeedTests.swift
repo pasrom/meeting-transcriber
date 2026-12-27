@@ -315,7 +315,7 @@ final class LiveCaptionFeedTests: XCTestCase {
         await feed.retire()
 
         let samples = await pipeline.samples
-        let expected = (0 ..< 13 * 16000).map(Float.init)
+        let expected: [Float] = (0 ..< 13 * 16000).map { Float($0) }
         XCTAssertEqual(samples.count, expected.count)
         XCTAssertEqual(samples, expected, "every held sample must arrive in order, exactly once")
         let events = await pipeline.events

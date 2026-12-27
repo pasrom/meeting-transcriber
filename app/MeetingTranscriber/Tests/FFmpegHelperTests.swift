@@ -330,7 +330,8 @@ final class FFmpegHelperTests: XCTestCase {
         try requireFFmpeg()
 
         let (samples, _) = try await FFmpegHelper.loadAudioWithFFmpeg(url: fixtureURL("two_speakers_de.mkv"))
-        let rms = sqrt(samples.map { $0 * $0 }.reduce(0, +) / Float(samples.count))
+        let energy: Float = samples.reduce(0) { $0 + $1 * $1 }
+        let rms = sqrt(energy / Float(samples.count))
         XCTAssertGreaterThan(rms, 0.01, "Extracted speech audio should not be silent")
     }
 

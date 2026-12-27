@@ -135,8 +135,9 @@ final class ParakeetTokenGroupingTests: XCTestCase {
     func testStandaloneSpaceTokensDoNotCountTowardTheCap() {
         // 15 words of two tokens each, the first of them a bare space: the cap
         // of 20 is not reached.
-        let timings = (0 ..< 15).flatMap { i in
-            [timing(" ", start: Double(i), end: Double(i)), timing("\(i)", start: Double(i), end: Double(i) + 1)]
+        let timings = (0 ..< 15).flatMap { i -> [TokenTiming] in
+            let start = Double(i)
+            return [timing(" ", start: start, end: start), timing("\(i)", start: start, end: start + 1)]
         }
         let segments = ParakeetTokenGrouping.groupIntoSegments(timings)
         XCTAssertEqual(segments.map(\.text), [(0 ..< 15).map(String.init).joined(separator: " ")])

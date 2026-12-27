@@ -206,9 +206,10 @@ final class RecordingCompactionFailureTests: XCTestCase {
         ))
 
         let name = output.lastPathComponent
+        let perTrack = ["encode", "unlink"]
         XCTAssertEqual(
             events.withLock { $0 },
-            ["start \(name)"] + Array(repeating: ["encode", "unlink"], count: 3).flatMap(\.self) + ["stop \(name)"],
+            ["start \(name)"] + perTrack + perTrack + perTrack + ["stop \(name)"],
             "one scope from before the first track to after the last",
         )
     }
