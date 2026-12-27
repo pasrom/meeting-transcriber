@@ -32,6 +32,11 @@ extension StandaloneCaptionsController {
         }
     }
 
+    /// The caption bar or a caption file.
+    var hasReader: Bool {
+        settings.liveCaptionsOverlayEnabled || settings.liveTranscriptFileEnabled
+    }
+
     /// Stops the capture when the bar is hidden with no caption file, and starts
     /// it again when either comes back.
     func observeReaders() {

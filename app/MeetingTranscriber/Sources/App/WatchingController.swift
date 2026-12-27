@@ -153,6 +153,10 @@ final class WatchingController {
     /// this is about where the bytes land, not about whether capture works.)
     let makeRecorder: @MainActor () -> any RecordingProvider
 
+    /// Called right before a recorder opens its devices, so a test recording that
+    /// holds them closes first.
+    var willOpenDevices: () -> Void = {}
+
     /// Engine-sync hook, wired by `activate`. Bridges to
     /// `EngineController.syncEngineSettings()`; nil until `activate` runs, in
     /// which case the up-front sync is skipped (EngineController's own reactive

@@ -12,7 +12,7 @@ import Foundation
 /// have reached itself.
 extension MicRawArrayGainStore {
     /// What `AudioCaptureConfiguration.micRawArrayStartGains` takes.
-    var startGains: [String: Float] {
+    package var startGains: [String: Float] {
         guard let stored = defaults.dictionary(forKey: Self.defaultsKey) else { return [:] }
         return stored.compactMapValues { value in
             (value as? Double).flatMap(Self.clamped)
