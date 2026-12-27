@@ -173,7 +173,9 @@ belongs lower, or the part that needs it belongs higher.
 | `LivenessMarker.swift` | Process-lifetime marker (issue #703): written at launch, touched once a minute, removed by a clean AppKit quit; the next launch reads it as `PreviousExit` to tell a crash, kill or power loss from a quit, which the per-recording marker cannot do for an idle app |
 | `PreviousExitNotice.swift` | Wording of the launch-time notification for a run that ended without a quit: the window in which nothing was watching for meetings |
 | `MenuBarView.swift` | Menu bar dropdown (state, actions, meeting info) |
-| `MenuStageProgressUpdater.swift` | Updates the active job's elapsed-time progress on the existing native menu item in place, instead of rebuilding SwiftUI menu content |
+| `MenuStageProgressUpdater.swift` | Updates the active job's elapsed-time progress and the speech model download's percentage on the existing native menu items in place, instead of rebuilding SwiftUI menu content |
+| `AppState+SpeechModelMenu.swift` | Hands the selected engine to the menu's progress updater, and starts the menu's retry |
+| `SpeechModelMenuSection.swift` | The menu's rows for a speech model that is downloading, loading or failed, with a retry |
 | `AnimatedMenuBarIcon.swift` | The status item's icon view; the one view that re-evaluates per animation frame |
 | `MenuBarIconAnimator.swift` | Advances the icon's animation frame from a sleeping main-actor task, also while a menu is open |
 | `QueueHeader.swift` | Heading and icon above the menu's job list, chosen from what the jobs are doing (working, waiting on the user, all finished, or a failure among them) |
@@ -349,6 +351,7 @@ belongs lower, or the part that needs it belongs higher.
 | `ParakeetTokenGrouping.swift` | Pure token-grouping logic extracted from `ParakeetEngine` (testable) |
 | `ParakeetRescoredTokens.swift` | Writes the CTC vocabulary replacements FluidAudio reports into the token timings, so they reach the segments `ParakeetTokenGrouping` builds |
 | `CohereEngine.swift` | Cohere Transcribe 2.0 via FluidAudio (14 languages, opt-in, Beta): download, load and release like Parakeet, `transcribeLong` with silent windows skipped |
+| `FluidAudioLoadFailureReason.swift` | The path-free sentences the FluidAudio engines share for a failed model load or download, and Parakeet's own |
 | `CohereLoadFailureReason.swift` | The path-free sentence a failed Cohere model load or download is reported with in Settings, the job error and the log |
 | `CohereModelVariant.swift` | The two Cohere checkpoints (Nano INT8, full FP16) with their Settings labels and measured hints |
 | `CohereModelVariant+FluidAudio.swift` | The FluidAudio checkpoint behind each Cohere variant, apart so the stored variant needs no FluidAudio |

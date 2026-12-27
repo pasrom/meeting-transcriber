@@ -17,6 +17,8 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Parakee
 package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEngine {
     package private(set) var modelState: EngineModelState = .unloaded
     package private(set) var downloadProgress: Double = 0
+    /// Nil once another attempt starts or the checkpoint changes; a release keeps it.
+    package private(set) var loadFailureReason: String?
     package private(set) var transcriptionProgress: Double = 0
 
     /// FluidAudio refuses anything shorter with
@@ -153,7 +155,9 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         defer {
             if generation != modelGeneration { clearModel() }
         }
-        modelState = .downloading
+        loadFailureReason = nil
+        // Should FluidAudio fetch files again after all, its first report says so.
+        modelState = modelSource.isOnDisk(modelVersion.asrVersion) ? .loading : .downloading
         downloadProgress = 0
         logger.info("Parakeet: loading the \(self.modelVersion.rawValue, privacy: .public) checkpoint")
         do {
@@ -171,6 +175,8 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
             downloadProgress = 1
         } catch {
             logger.error("Parakeet model load failed: \(error.logText, privacy: .public): \(error.localizedDescription, privacy: .private)")
+            // A released load's failure belongs to the model given up on.
+            if generation == modelGeneration { loadFailureReason = ParakeetLoadFailureReason.describe(error) }
             modelState = .unloaded
             downloadProgress = 0
         }
@@ -296,15 +302,6 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
             modelSource = source
         }
 
-        /// Replaces the whole model load, so a test can park it without
-        /// downloading or compiling a model.
-        func installModelLoadForTesting(_ load: @escaping @MainActor () async -> Void) {
-            installModelManagerForTesting {
-                await load()
-                return nil
-            }
-        }
-
         func installModelManagerForTesting(_ load: @escaping @MainActor () async -> AsrManager?) {
             modelSource.load = { _, _, _ in
                 guard let manager = await load() else { throw TranscriptionError.modelNotLoaded() }
@@ -329,16 +326,6 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         /// The same for a caption chunk. Not both at once: with both decodes
         /// replaced, `ensureModel()` loads nothing.
         func installSampleTranscriptionForTesting(_ samples: @escaping ([Float]) async throws -> ASRResult) {
-            sampleTranscriptionOverride = samples
-        }
-
-        /// Installs the final ASR decode boundary for focused lifecycle tests. It
-        /// is excluded from release builds; production always uses `AsrManager`.
-        func installTranscriptionForTesting(
-            file: @escaping (URL) async throws -> ASRResult,
-            samples: @escaping ([Float]) async throws -> ASRResult,
-        ) {
-            fileTranscriptionOverride = file
             sampleTranscriptionOverride = samples
         }
     #endif
@@ -551,6 +538,7 @@ extension ParakeetEngine {
 
     private func adoptCheckpoint() {
         modelVersion = checkpoint.current
+        loadFailureReason = nil
         guard asrManager != nil || modelState != .unloaded else { return }
         releaseModel()
         switchGeneration = modelGeneration
@@ -561,7 +549,16 @@ extension ParakeetEngine {
 
 extension ParakeetEngine {
     private func reportDownloadProgress(_ fraction: Double, generation: Int) {
-        guard generation == modelGeneration else { return }
+        // Reports hop to the main actor, so one can arrive after the load ended.
+        guard generation == modelGeneration, modelState == .downloading || modelState == .loading else { return }
+        showDownloadProgress(fraction)
+    }
+
+    /// With all files fetched, Core ML prepares them, which reports no progress:
+    /// that is loading, not a download standing at 100 %.
+    private func showDownloadProgress(_ fraction: Double) {
+        let state: EngineModelState = fraction < 1 ? .downloading : .loading
+        if modelState != state { modelState = state }
         downloadProgress = fraction
     }
 
@@ -575,6 +572,7 @@ extension ParakeetEngine {
         let joinersRetry = -1
         let version = modelVersion
         guard asrManager == nil, !modelSource.isOnDisk(version.asrVersion) else { return joinersRetry }
+        loadFailureReason = nil
         modelState = .downloading
         downloadProgress = 0
         launchDownloadVersion = version
@@ -584,10 +582,11 @@ extension ParakeetEngine {
             // switch to the other checkpoint takes the status away, and back.
             try await modelSource.download(version.asrVersion) { [weak self] fraction in
                 guard let self, launchDownloadVersion == modelVersion else { return }
-                modelState = .downloading
-                downloadProgress = fraction
+                showDownloadProgress(fraction)
             }
         } catch {
+            // A failure of a checkpoint no longer picked is not this one's.
+            if version == modelVersion { loadFailureReason = ParakeetLoadFailureReason.describe(error) }
             logger.error("Parakeet model download failed: \(error.logText, privacy: .public): \(error.localizedDescription, privacy: .private)")
         }
         if asrManager == nil {

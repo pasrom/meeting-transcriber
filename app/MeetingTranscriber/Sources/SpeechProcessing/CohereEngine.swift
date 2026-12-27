@@ -161,8 +161,7 @@ package final class CohereEngine: TranscribingEngine {
             loadFetchingFiles = generation
             try await fetchModelFiles(variant) { [weak self] fraction in
                 guard let self, generation == modelGeneration, loadFetchingFiles == generation else { return }
-                modelState = .downloading
-                downloadProgress = fraction
+                showDownloadProgress(fraction)
             }
             // Here, not in a defer: a report hopping in during the CoreML load must find it cleared.
             loadFetchingFiles = nil
@@ -392,11 +391,17 @@ extension CohereEngine {
         _ = await modelLoad.run { [self] in await performDownload() }
     }
 
+    private func showDownloadProgress(_ fraction: Double) {
+        if modelState != .downloading { modelState = .downloading }
+        downloadProgress = fraction
+    }
+
     private func performDownload() async -> Int {
         // Matches no caller's generation, so a load that joined runs its own pass.
         let joinersRetry = -1
         let variant = variant
         guard loadedVariant == nil else { return joinersRetry }
+        loadFailureReason = nil
         if !modelsOnDisk(variant) {
             modelState = .downloading
             downloadProgress = 0
@@ -408,12 +413,14 @@ extension CohereEngine {
             try await fetchModelFiles(variant) { [weak self] fraction in
                 // Progress of a variant no longer picked is not this engine's to show.
                 guard let self, launchDownloadVariant == variant, self.variant == variant else { return }
-                modelState = .downloading
-                downloadProgress = fraction
+                showDownloadProgress(fraction)
             }
         } catch {
+            let reason = CohereLoadFailureReason.describe(error)
+            // A failure of a variant no longer picked is not this one's.
+            if variant == self.variant { loadFailureReason = reason }
             logger.error(
-                "Cohere \(variant.rawValue, privacy: .public) model download failed: \(CohereLoadFailureReason.describe(error), privacy: .public) (\(error.localizedDescription, privacy: .private))",
+                "Cohere \(variant.rawValue, privacy: .public) model download failed: \(reason, privacy: .public) (\(error.localizedDescription, privacy: .private))",
             )
         }
         if loadedVariant == nil {

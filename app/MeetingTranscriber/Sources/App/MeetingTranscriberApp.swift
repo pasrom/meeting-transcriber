@@ -76,9 +76,7 @@ struct MeetingTranscriberApp: App {
         #endif
         _appState = State(initialValue: state)
         AppDelegate.install(state)
-        let updater = MenuStageProgressUpdater()
-        updater.observe { [weak state] in state?.pipelineQueue }
-        _menuProgressUpdater = State(initialValue: updater)
+        _menuProgressUpdater = State(initialValue: state.makeMenuProgressUpdater())
         AppPaths.migrateIfNeeded()
         NotificationManager.shared.setUp()
         state.pipeline.restorePendingNotionExports()
@@ -164,6 +162,8 @@ struct MeetingTranscriberApp: App {
             captionsPaused: appState.showsCaptionsPausedLine,
             standaloneCaptions: appState.standaloneCaptionsMenuItem,
             onToggleLiveCaptions: appState.toggleLiveCaptions,
+            speechEngine: appState.engines.activeTranscriptionEngine,
+            onRetrySpeechModel: appState.retrySpeechModel,
         )
     }
 

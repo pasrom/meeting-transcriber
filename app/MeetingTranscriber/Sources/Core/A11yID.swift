@@ -89,6 +89,7 @@ package enum A11yID {
     /// Menu bar item and status line of standalone live captions.
     package static let menuStandaloneCaptionsToggle = "menuStandaloneCaptionsToggle"
     package static let menuStandaloneCaptionsStatus = "menuStandaloneCaptionsStatus"
+    package static let menuRetrySpeechModel = "menuRetrySpeechModel"
 
     package static let recordOnlyBanner = "recordOnlyBanner"
     package static let recordOnlyHintButton = "recordOnlyHintButton"

@@ -1,19 +1,26 @@
 import AppKit
 import Combine
 import Pipeline
+import SpeechProcessing
 
-/// Update progress on the existing native menu item. Rebuilding SwiftUI menu
-/// content on elapsed-time ticks or stage changes displaces Cancel's highlight.
+/// Update progress on the existing native menu items: the jobs' stages and the
+/// speech model's download. Rebuilding SwiftUI menu content on elapsed-time
+/// ticks or stage changes displaces Cancel's highlight.
 @MainActor
 final class MenuStageProgressUpdater {
     private var timer: Timer?
     private weak var trackedMenu: NSMenu?
     private var queueProvider: (@MainActor () -> PipelineQueue?)?
+    private var engineProvider: @MainActor () -> (any TranscribingEngine)? = { nil }
     private var subscriptions: Set<AnyCancellable> = []
     private var trackingMenus: [ObjectIdentifier: PipelineQueue] = [:]
 
-    func observe(queueProvider: @escaping @MainActor () -> PipelineQueue?) {
+    func observe(
+        queueProvider: @escaping @MainActor () -> PipelineQueue?,
+        engineProvider: @escaping @MainActor () -> (any TranscribingEngine)?,
+    ) {
         self.queueProvider = queueProvider
+        self.engineProvider = engineProvider
         subscriptions.removeAll()
         NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)
             .sink { @Sendable [weak self] notification in
@@ -88,6 +95,7 @@ final class MenuStageProgressUpdater {
     /// that shares a job's auto-title would otherwise take that job's place.
     /// Without a heading in the menu the walk starts at the top, as before.
     func refresh(menu: NSMenu, queue: PipelineQueue) {
+        if let engine = engineProvider() { refreshDownload(menu: menu, engine: engine) }
         let items: [NSMenuItem] = menu.items
         var cursor = items.firstIndex { item in
             !item.isEnabled && !item.isSeparatorItem && Self.queueHeaderTitles.contains(item.title)
@@ -105,6 +113,17 @@ final class MenuStageProgressUpdater {
             let text = Self.progressText(job: job, queue: queue)
             if stateRow.title != text { stateRow.title = text }
         }
+    }
+
+    /// Puts the download's percentage into the speech model's row. The row
+    /// precedes everything whose text is not the app's own, so the first match
+    /// is it. A row left from a state just passed goes with the next render.
+    private func refreshDownload(menu: NSMenu, engine: any TranscribingEngine) {
+        guard engine.modelState == .downloading,
+              let row = menu.items.first(where: { !$0.isEnabled && $0.title.hasPrefix(SpeechModelMenuStatus.downloadingTitle) })
+        else { return }
+        let text = SpeechModelMenuStatus.downloadingText(progress: engine.downloadProgress)
+        if row.title != text { row.title = text }
     }
 
     private static func hasStagePrefix(_ title: String) -> Bool {
