@@ -58,8 +58,7 @@
 
         /// A wrapper that ignores SIGTERM and does not exit must not hold up
         /// the protocol: the probe kills it after its timeout and the
-        /// termination grace, and the run goes ahead without the flag. The
-        /// limit must pass after the trap and the help line.
+        /// termination grace, and the run goes ahead. The limit must pass after the trap and the help line.
         func testHelpProbeGivesUpOnACLIThatDoesNotExit() async throws {
             let folder = try makeTempDirectory(prefix: "help-probe")
             let cli = try makeHeldFake(in: folder, name: "cli")
@@ -79,14 +78,14 @@
         }
 
         /// The generator's own probe is stopped at `helpProbeTimeout` on the
-        /// generator's clock, and the run goes ahead without the flag: the
-        /// help line printed before the hang must not count. The run's limit
-        /// differs from the probe's, so `passLimit` sees which one slept.
+        /// generator's clock, and the run goes ahead with the flag: nothing
+        /// says that the CLI lacks it, and without it the transcript could
+        /// stay in the CLI's own folder. The run's limit differs from the
+        /// probe's, so `passLimit` sees which one slept.
         func testGenerateGivesUpOnAHelpProbeThatDoesNotExit() async throws {
             let cli = try makeHeldFake(in: makeTempDirectory(prefix: "help-probe"), name: "cli")
             let script = try makeFakeClaudeScript(help: """
             trap '' TERM
-            echo '\(ClaudeCLIProtocolGenerator.noSessionPersistenceFlag)'
             exec '\(cli.path)'
             """)
 
@@ -97,7 +96,7 @@
                 ).generate(transcript: "Speaker 1: hello", title: "Sync", diarized: false)
             }.get()
 
-            XCTAssertFalse(result.contains(ClaudeCLIProtocolGenerator.noSessionPersistenceFlag), "arguments were: \(result)")
+            XCTAssertTrue(result.contains(ClaudeCLIProtocolGenerator.noSessionPersistenceFlag), "arguments were: \(result)")
             XCTAssertTrue(result.contains("--output-format stream-json"), "arguments were: \(result)")
         }
 
