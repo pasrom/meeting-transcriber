@@ -186,8 +186,8 @@ enum RecordingRetentionPolicy {
     struct Environment {
         /// Standardized paths a job that is not finished holds.
         let excludedPaths: Set<String>
-        /// The output folder a live security scope is held on, or nil when
-        /// none is.
+        /// The output folder, or nil to take entries under any. The compactor
+        /// passes the one a security scope is held on, nil when none is.
         let scopedRoot: URL?
         let fileExists: (URL) -> Bool
         /// Whether the file is a regular file with content.
@@ -232,8 +232,8 @@ enum RecordingRetentionPolicy {
         // its files are briefly not visible its entry must not be dropped,
         // since nothing would register it again.
         guard !isInUse(entry, excludedPaths: environment.excludedPaths) else { return .keep(.inUse) }
-        // Under a live scope on one output folder, an entry recorded under
-        // another is out of reach: its folder's grant is not held.
+        // An entry recorded under another output folder is out of reach, even
+        // where the process could open it: going back to it asks first.
         guard !isUnderAnotherRoot(entry, than: environment.scopedRoot) else { return .keep(.rootUnreachable) }
         // Checked before the files, because a missing root makes every file
         // look missing, and dropping the entry then would leave the files on
@@ -292,8 +292,8 @@ enum RecordingRetentionPolicy {
         return now >= entry.recordedAt.addingTimeInterval(TimeInterval(max(0, settings.days)) * 86400)
     }
 
-    /// Whether `entry` was recorded under another output folder than the one a
-    /// live security scope is held on.
+    /// Whether `entry` was recorded under another output folder than
+    /// `scopedRoot`.
     static func isUnderAnotherRoot(_ entry: RetainedRecording, than scopedRoot: URL?) -> Bool {
         scopedRoot.map { pathKey($0) != pathKey(entry.root) } ?? false
     }

@@ -30,6 +30,8 @@ struct SettingsView: View {
     /// Asked before a change deletes recordings. Required: without it the
     /// question could name no number, and nothing else would show that.
     let recordingsDeleted: RecordingRetentionPeriodDraft.Count
+    /// The same for a change of the output folder.
+    let recordingsDeletedByFolder: OutputFolderChange.Count
     /// Factory for the voice-enrollment diarizer. nil → enroll button hidden.
     var enrollmentDiarizerFactory: (() -> any DiarizationProvider)?
     /// True when a meeting is currently waiting on a naming dialog. We gate
@@ -111,6 +113,7 @@ struct SettingsView: View {
             GeneralSettingsView(
                 settings: settings,
                 loginItem: loginItem,
+                recordingsDeleted: recordingsDeletedByFolder,
             )
 
         case .meetings:

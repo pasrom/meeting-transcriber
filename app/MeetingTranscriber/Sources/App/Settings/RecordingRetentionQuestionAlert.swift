@@ -1,12 +1,35 @@
 import AppKit
 import SwiftUI
 
+/// What is asked before a change of the settings deletes recordings.
+protocol RecordingDeletionQuestion: Equatable {
+    /// Nil when it could not be told.
+    var count: Int? { get }
+    var message: String { get }
+}
+
+extension RecordingDeletionQuestion {
+    var title: String {
+        switch count {
+        case nil: "Delete old recordings?"
+        case 1: "Delete 1 old recording?"
+        case let count?: "Delete \(count) old recordings?"
+        }
+    }
+
+    var confirmTitle: String {
+        switch count {
+        case nil: "Delete Recordings"
+        case 1: "Delete 1 Recording"
+        case let count?: "Delete \(count) Recordings"
+        }
+    }
+}
+
 /// The question before recordings are deleted, as a sheet on the window of the
 /// row it is put behind. AppKit's alert, because SwiftUI's gives Cancel either
 /// Return or Escape, and both have to be a no here.
-struct RecordingRetentionQuestionAlert: NSViewRepresentable {
-    typealias Question = RecordingRetentionPeriodDraft.Question
-
+struct RecordingRetentionQuestionAlert<Question: RecordingDeletionQuestion>: NSViewRepresentable {
     let question: Question?
     let answer: (Question, _ deletes: Bool) -> Void
 

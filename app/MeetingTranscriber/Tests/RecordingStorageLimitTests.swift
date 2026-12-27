@@ -109,6 +109,28 @@ final class RecordingStorageLimitTests: XCTestCase {
 
     // MARK: - Size pass
 
+    /// A folder that needs no access is still a folder of its own: the warning
+    /// given for one must not start deleting in another.
+    func testAWarningHoldsForItsOwnFolderAlsoWithoutScopedAccess() async throws {
+        let other: URL = tmpDir.appendingPathComponent("Other", isDirectory: true)
+        let retention = makeRetention()
+        for age in [1.0, 2, 3] {
+            try register(in: retention, ageDays: age)
+            try register(in: retention, ageDays: age, under: other)
+        }
+        func sweep(_ folder: URL) async {
+            await retention.sweep(.init(excludedPaths: { [] }, scopeRoot: nil, securityScope: .live, outputRoot: folder))
+        }
+        await sweep(root)
+        XCTAssertEqual(reached.count, 1)
+
+        now = start.addingTimeInterval(86401)
+        await sweep(other)
+
+        XCTAssertEqual(reached.count, 2, "the other folder gets a warning of its own")
+        XCTAssertTrue(exists(other.appendingPathComponent("recordings/rec_3.0_mix.wav")), "deleted under another folder's warning")
+    }
+
     func testOverTheLimitNotifiesOnceAndDeletesNothingYet() async throws {
         let retention = makeRetention()
         let files = try [1.0, 2, 3].map { try register(in: retention, ageDays: $0) }

@@ -281,7 +281,8 @@ struct MeetingTranscriberApp: App {
                 // serialise on stage_timing.jsonl. Fallback fires only in the
                 // test-only PipelineQueue init that leaves it nil.
                 stageTimingLog: appState.pipeline.queue.stageTimingLog ?? StageTimingLog(),
-                recordingsDeleted: appState.pipeline.recordingsDeleted,
+                recordingsDeleted: appState.pipeline.recordingsDeleted(by:),
+                recordingsDeletedByFolder: appState.pipeline.recordingsDeleted(byChoosing:),
                 enrollmentDiarizerFactory: { FluidDiarizer(mode: appState.settings.diarizerMode) },
                 namingDialogActive: appState.pipeline.queue.pendingSpeakerNaming != nil,
                 pipelineBusy: appState.pipeline.queue.isProcessing,

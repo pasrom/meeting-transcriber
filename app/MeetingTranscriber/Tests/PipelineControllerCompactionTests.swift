@@ -1,5 +1,3 @@
-// swiftlint:disable file_length - at the 600-line cap before `import Pipeline` was added for the
-// module cut; splitting the file is a move, which belongs in a change of its own.
 @testable import Audio
 @testable import Core
 @testable import MeetingTranscriber
@@ -410,14 +408,14 @@ final class PipelineControllerCompactionTests: XCTestCase {
 
     /// With a built queue the folder the next run uses is the queue's: a pair
     /// under it counts once, a pair under the folder the settings name now
-    /// (which the queue does not use until it is rebuilt) counts both.
+    /// (which the queue does not use until it is rebuilt) not at all.
     func testWithABuiltQueueThePairUnderItsFolderCountsOnce() async throws {
         enableTheStorageLimit()
         let queueRoot = tmpDir.appendingPathComponent("Queue", isDirectory: true)
         let controller = try makeController(activate: false, probe: .unknown, scopeOpens: false, queueRoot: queueRoot)
         // A WAV of another size, so the total tells which pair counted once.
         let underQueue = try registerMarkedPair(in: controller, under: queueRoot, wavSize: 100_000)
-        let underSettings = try registerMarkedPair(in: controller)
+        _ = try registerMarkedPair(in: controller)
         controller.activate { MockEngine() }
         await controller.compactionLaunch?.value
         controller.rebuild()
@@ -426,19 +424,16 @@ final class PipelineControllerCompactionTests: XCTestCase {
 
         await controller.sweepRetainedRecordings()
 
-        let expected = try fileSize(underQueue.flac) + fileSize(underSettings.flac) + fileSize(underSettings.mix)
         XCTAssertEqual(
-            settings.recordingStorageStatus?.totalBytes, expected,
+            settings.recordingStorageStatus?.totalBytes, try fileSize(underQueue.flac),
             "compared with the settings' folder instead of the built queue's",
         )
     }
 
-    /// The compactor works only under the current output folder, so a
-    /// marked pair under an earlier one waits for no run: with the compactor
-    /// active it counts both files, while a pair under the current folder
-    /// counts once. With no scope held on the output folder the pass counts
-    /// every folder's entries, which is where the earlier one shows up.
-    func testAMarkedPairUnderAnotherOutputFolderCountsBoth() async throws {
+    /// With the compactor active a marked pair under the current output
+    /// folder counts once, and one under an earlier folder not at all, also
+    /// with no scope held on the current one.
+    func testAMarkedPairUnderAnotherOutputFolderDoesNotCount() async throws {
         enableTheStorageLimit()
         let controller = try makeController(activate: false, probe: .unknown, scopeOpens: false)
         let earlier = tmpDir.appendingPathComponent("Earlier", isDirectory: true)
@@ -450,10 +445,9 @@ final class PipelineControllerCompactionTests: XCTestCase {
 
         await controller.sweepRetainedRecordings()
 
-        let expected = try fileSize(pairs[0].flac) + fileSize(pairs[1].flac) + fileSize(pairs[1].mix)
         XCTAssertEqual(
-            settings.recordingStorageStatus?.totalBytes, expected,
-            "a WAV under a folder no run reaches went uncounted, or the current folder's counted twice",
+            settings.recordingStorageStatus?.totalBytes, try fileSize(pairs[0].flac),
+            "an earlier folder's pair counted, or the current folder's counted twice",
         )
     }
 }
