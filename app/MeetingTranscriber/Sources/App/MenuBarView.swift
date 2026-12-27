@@ -85,9 +85,8 @@ struct MenuBarView: View {
 
     // The sections below are hoisted out of `body` into separate computed
     // properties so each is type-checked independently. Inlined as one
-    // expression, the `body` getter crossed the 300 ms type-check budget that
-    // the analyze build enforces (-warn-long-expression-type-checking=300 with
-    // -warnings-as-errors), failing the build on slower CI hardware. The view
+    // expression, the `body` getter crossed the type-check limit in
+    // Package.swift, where warnings are errors, and failed the build. The view
     // order, dividers, and conditionals are unchanged.
     var body: some View {
         statusHeader

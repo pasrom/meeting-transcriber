@@ -2,24 +2,35 @@
 
 import PackageDescription
 
-// Type-check gate for both targets. Surfaces accidental compile-time blowups:
+// Type-check gate for every target. Surfaces accidental compile-time blowups:
 // pathological generic-overload search or deeply nested SwiftUI builders take
 // seconds to type-check.
 //
-// 1000 ms, not the 100 ms often recommended, because the timer also counts the
-// lazy `@Observable` expansion of a type declared in another file, charged to
-// whichever body first touches it in a compile job. For `AppSettings` and
-// `PipelineQueue` that is about 50 to 70 ms each on an M-series Mac, so a
-// 10-line body that touches both measures over 100 ms on its own, and 300 to
-// 430 ms on a loaded CI runner while the body itself takes 1 ms. Rewriting the
-// body only moves the cost to the next first toucher.
+// The gate for a single expression counts solver scopes, not milliseconds: the
+// count is the same on every machine and under any load, and it leaves out the
+// lazy `@Observable` expansion of a type declared in another file, which a
+// timer charges to whichever expression first touches the type in a compile
+// job. 10,000 is some tens of ms on an M-series Mac; the most expensive expression
+// here stands at about 3,500 (`-warn-long-expression-type-checking-scopes=200`
+// lists the top ones).
 //
-// The expression timer is charged the same way (53 ms on the first
-// `settings.watchApps` expression in `defaultDetectors`), so both flags move
-// together. Raised from 300 ms.
+// The timer on whole bodies stays as a coarse net, since no scope count exists
+// for a body. It is charged for that expansion too: for `AppSettings` and
+// `PipelineQueue` about 50 to 70 ms each, so a 10-line body that touches both
+// measures over 100 ms on its own, and 300 to 430 ms on a loaded CI runner
+// while the body itself takes 1 ms. Rewriting the body only moves the cost to
+// the next first toucher, hence 1000 ms and not the 100 ms often recommended.
+//
+// The scope flag arrived with Swift 6.4 (Xcode 27), and an older compiler
+// rejects it as unknown, so Xcode 26 keeps the timer for expressions as well.
+#if compiler(>=6.4)
+    let expressionGate = "-warn-long-expression-type-checking-scopes=10000"
+#else
+    let expressionGate = "-warn-long-expression-type-checking=1000"
+#endif
 let typeCheckGate: SwiftSetting = .unsafeFlags([
     "-Xfrontend", "-warn-long-function-bodies=1000",
-    "-Xfrontend", "-warn-long-expression-type-checking=1000",
+    "-Xfrontend", expressionGate,
 ])
 
 let package = Package(

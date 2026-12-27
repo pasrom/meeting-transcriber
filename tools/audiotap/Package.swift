@@ -1,10 +1,10 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// The app package's warnings-as-errors gate, with its type-check limit at
+// The app package's warnings-as-errors gate, with its limit for a whole body at
 // 300 ms: the app raises its own to 1000 ms because of its large `@Observable`
-// types (reason in app/MeetingTranscriber/Package.swift), which this package
-// does not have. `treatAllWarnings(as:)` is what
+// types (reason in app/MeetingTranscriber/Package.swift, as for the limit on
+// expressions), which this package does not have. `treatAllWarnings(as:)` is what
 // pins the manifest to tools-version 6.2; it does not exist in 6.0.
 //
 // One caveat, because the failure is not obvious from the error text: Xcode
@@ -14,13 +14,18 @@ import PackageDescription
 // Build it with `SWIFT_SUPPRESS_WARNINGS=NO`, as CI's analyze job does.
 // `swift build` and `swift test` are unaffected, which is every other path
 // the repo uses, the release build included.
+#if compiler(>=6.4)
+    let expressionGate = "-warn-long-expression-type-checking-scopes=10000"
+#else
+    let expressionGate = "-warn-long-expression-type-checking=300"
+#endif
 let strictSwiftSettings: [SwiftSetting] = [
     .treatAllWarnings(as: .error),
     // `unsafeFlags` is legal only because the app consumes this library by
     // path; SwiftPM rejects it in a package resolved from a URL.
     .unsafeFlags([
         "-Xfrontend", "-warn-long-function-bodies=300",
-        "-Xfrontend", "-warn-long-expression-type-checking=300",
+        "-Xfrontend", expressionGate,
     ]),
     .enableUpcomingFeature("ExistentialAny"),
 ]
