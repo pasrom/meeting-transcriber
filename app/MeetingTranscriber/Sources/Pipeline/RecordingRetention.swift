@@ -75,8 +75,8 @@ package actor RecordingFileDeleter {
 ///   paths that name the same file through letter case or a system alias are
 ///   not treated as one.
 /// - Entries under an earlier output folder stay unreachable while another
-///   folder's access is held, so they and their files stay until that folder
-///   is chosen again.
+///   folder is the output folder, so they and their files stay until that folder
+///   is chosen again, which asks before it deletes any (`OutputFolderChange`).
 /// - If an unreadable registry file cannot be moved aside, the entries it
 ///   held are no longer tracked.
 /// - A process kill between the AI-title rename and the registry update
@@ -92,11 +92,22 @@ package final class RecordingRetention {
         /// queue has none. Access is opened on this exact object, since a URL
         /// rebuilt from a path carries no sandbox grant.
         let scopeRoot: URL?
+        /// The output folder, also when no scope is held on it, as on the
+        /// default one in the sandbox. Entries under another root are out of
+        /// reach whatever the process can open: picking a folder in the open
+        /// panel gives it access at once, before the user has said yes to
+        /// what that deletes.
+        let outputRoot: URL?
         let securityScope: SecurityScopeAccess
 
-        package init(excludedPaths: @escaping () -> Set<String>, scopeRoot: URL?, securityScope: SecurityScopeAccess) {
+        /// Without an `outputRoot` it is `scopeRoot`, and with neither every
+        /// entry is in reach.
+        package init(
+            excludedPaths: @escaping () -> Set<String>, scopeRoot: URL?, securityScope: SecurityScopeAccess, outputRoot: URL? = nil,
+        ) {
             self.excludedPaths = excludedPaths
             self.scopeRoot = scopeRoot
+            self.outputRoot = outputRoot ?? scopeRoot
             self.securityScope = securityScope
         }
     }
@@ -264,17 +275,19 @@ package final class RecordingRetention {
     /// without its tracks is no recording. Nil when it cannot be told: a
     /// recording that is due but held by a job, or whose folder cannot be read,
     /// goes with a later pass, nobody asked again.
-    package func recordingsDeleted(by proposed: RecordingRetentionSettings, in context: SweepContext) -> Int? {
+    package func recordingsDeleted(
+        by proposed: RecordingRetentionSettings, in context: SweepContext, where isAskedAbout: (RetainedRecording) -> Bool = { _ in true },
+    ) -> Int? {
         let instant = now()
         var count = 0
-        for (entry, decision) in decisions(by: proposed, at: instant, in: environment(context)) {
+        for (entry, decision) in decisions(by: proposed, at: instant, in: environment(context)) where isAskedAbout(entry) {
             switch decision {
             case let .delete(urls):
                 if !urls.allSatisfy(RecordingRetentionPolicy.isRecordingSidecar) { count += 1 }
 
             case .keep(.inUse), .keep(.rootUnreachable):
                 // Out of reach for good while another output folder is chosen.
-                guard !RecordingRetentionPolicy.isUnderAnotherRoot(entry, than: context.scopeRoot) else { continue }
+                guard !RecordingRetentionPolicy.isUnderAnotherRoot(entry, than: context.outputRoot) else { continue }
                 if RecordingRetentionPolicy.isDue(entry, now: instant, settings: proposed) { return nil }
 
             case .keep, .drop: continue
@@ -283,8 +296,17 @@ package final class RecordingRetention {
         return count
     }
 
+    /// How many recordings a pass would delete with `folder` as the output
+    /// folder that a pass now, with `current`, keeps because they were recorded
+    /// under another one. Counted and nil like the above.
+    package func recordingsDeleted(byLeaving current: URL?, for folder: SweepContext) -> Int? {
+        let settings = currentSettings
+        guard settings.enabled else { return 0 }
+        return recordingsDeleted(by: settings, in: folder) { RecordingRetentionPolicy.isUnderAnotherRoot($0, than: current) }
+    }
+
     private func environment(_ context: SweepContext) -> RecordingRetentionPolicy.Environment {
-        .live(excludedPaths: inUse(context), scopedRoot: context.scopeRoot)
+        .live(excludedPaths: inUse(context), scopedRoot: context.outputRoot)
     }
 
     private func decisions(
@@ -393,7 +415,7 @@ package final class RecordingRetention {
             return
         }
         let instant = now()
-        let rootKey = context.scopeRoot.map(RecordingRetentionPolicy.pathKey)
+        let rootKey = context.outputRoot.map(RecordingRetentionPolicy.pathKey)
         let (total, candidates, gone) = measure(context, now: instant)
         // The age pass drops these too, but it does not run while it is off.
         registry.remove(gone)
@@ -459,15 +481,14 @@ package final class RecordingRetention {
         _ context: SweepContext, now instant: Date,
     ) -> (total: Int64, candidates: [RecordingStorageLimitPolicy.Candidate], gone: [RetainedRecording]) {
         let environment = RecordingRetentionPolicy.Environment.live(
-            excludedPaths: inUse(context), scopedRoot: context.scopeRoot,
+            excludedPaths: inUse(context), scopedRoot: context.outputRoot,
         )
         let resolves = pairResolves()
         var total: Int64 = 0
         var candidates: [RecordingStorageLimitPolicy.Candidate] = []
         var gone: [RetainedRecording] = []
         for entry in registry.entries {
-            if let scoped = context.scopeRoot,
-               RecordingRetentionPolicy.pathKey(scoped) != RecordingRetentionPolicy.pathKey(entry.root) { continue }
+            if RecordingRetentionPolicy.isUnderAnotherRoot(entry, than: context.outputRoot) { continue }
             guard environment.fileExists(entry.root) else { continue }
             let bytes = countedBytes(of: entry, in: environment, pairResolves: resolves)
             total += bytes
@@ -551,7 +572,7 @@ package final class RecordingRetention {
             }
             registry.forget(gone, of: candidate.jobID)
             let environment = RecordingRetentionPolicy.Environment.live(
-                excludedPaths: inUse(context), scopedRoot: context.scopeRoot,
+                excludedPaths: inUse(context), scopedRoot: context.outputRoot,
             )
             let after = registry.entry(of: candidate.jobID, under: candidate.root).map { entry in
                 countedBytes(of: entry, in: environment, pairResolves: pairResolves())

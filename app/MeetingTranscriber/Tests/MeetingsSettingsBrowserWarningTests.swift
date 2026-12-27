@@ -101,7 +101,9 @@ final class MeetingsSettingsBrowserWarningTests: XCTestCase {
             notificationVisibility: visibility(authorization: .denied),
             recognitionStatsLog: RecognitionStatsLog(),
             stageTimingLog: StageTimingLog(),
-        ) { _ in nil }
+            recordingsDeleted: { _ in nil },
+            recordingsDeletedByFolder: { _ in nil },
+        )
         let warning = try view.detailView(for: .meetings).inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.browserConsentWarning)
         XCTAssertTrue(try warning.text().string().lowercased().contains("record"))

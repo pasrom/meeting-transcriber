@@ -87,6 +87,16 @@ package extension AppSettings {
         }
     }
 
+    /// The folder `effectiveOutputDir` would give after `setCustomOutputDir(folder)`,
+    /// or after `clearCustomOutputDir()` for nil. Through a bookmark like the
+    /// real one, which spells a path behind a link differently and is what
+    /// carries the access.
+    func outputDirectory(afterChoosing folder: URL?) -> URL {
+        guard let folder else { return defaultOutputDir }
+        var isStale = false
+        return (try? makeBookmark(for: folder)).flatMap { Self.resolve($0, isStale: &isStale) } ?? folder
+    }
+
     /// Clear the custom output directory, reverting to the default.
     func clearCustomOutputDir() {
         customOutputDirBookmark = nil
@@ -106,9 +116,12 @@ package extension AppSettings {
     // MARK: - Helpers
 
     private func resolveCustomOutputDir(isStale: inout Bool) -> URL? {
-        guard let data = customOutputDirBookmark else { return nil }
-        return try? URL(
-            resolvingBookmarkData: data,
+        customOutputDirBookmark.flatMap { Self.resolve($0, isStale: &isStale) }
+    }
+
+    private static func resolve(_ bookmark: Data, isStale: inout Bool) -> URL? {
+        try? URL(
+            resolvingBookmarkData: bookmark,
             options: .withSecurityScope,
             relativeTo: nil,
             bookmarkDataIsStale: &isStale,

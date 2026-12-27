@@ -46,6 +46,17 @@ package extension PipelineQueue {
         recordingRetention?.recordingsDeleted(by: proposed, in: retentionSweepContext)
     }
 
+    /// How many recordings a queue on `folder` would delete that this one keeps
+    /// out of reach; see `RecordingRetention.recordingsDeleted(byLeaving:for:)`.
+    func recordingsDeleted(byMovingTo folder: URL) -> Int? {
+        let scoped = securityScope.start(folder) ? folder : nil
+        defer { scoped.map(securityScope.stop) }
+        return recordingRetention?.recordingsDeleted(byLeaving: outputDir, for: .init(
+            excludedPaths: { [weak self] in self?.retentionExcludedPaths ?? [] },
+            scopeRoot: scoped, securityScope: securityScope, outputRoot: folder,
+        ))
+    }
+
     /// Run a compaction pass with this queue's output folder, its scope and
     /// its unfinished jobs. Returns once the run (or the one it joined) is done.
     func compactRecordings(_ requests: [RecordingCompactionPlan.Request] = RecordingCompactionPlan.automaticRequests) async {
@@ -84,6 +95,7 @@ package extension PipelineQueue {
             excludedPaths: { [weak self] in self?.retentionExcludedPaths ?? [] },
             scopeRoot: scopedOutputDir,
             securityScope: securityScope,
+            outputRoot: outputDir,
         )
     }
 

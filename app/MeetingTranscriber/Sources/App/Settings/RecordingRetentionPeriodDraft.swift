@@ -50,7 +50,7 @@ final class RecordingRetentionPeriodDraft {
     }
 
     /// Asked before recordings are deleted.
-    struct Question: Equatable {
+    struct Question: RecordingDeletionQuestion {
         let days: Int
         /// Nil when it could not be told.
         let count: Int?
@@ -209,14 +209,6 @@ final class RecordingRetentionPeriodDraft {
 
 /// The words of the question.
 extension RecordingRetentionPeriodDraft.Question {
-    var title: String {
-        switch count {
-        case nil: "Delete old recordings?"
-        case 1: "Delete 1 old recording?"
-        case let count?: "Delete \(count) old recordings?"
-        }
-    }
-
     var message: String {
         let age = "older than \(days) \(days == 1 ? "day" : "days")"
         let what = if let count {
@@ -229,13 +221,5 @@ extension RecordingRetentionPeriodDraft.Question {
                 + " will be deleted for good. How many that is could not be determined."
         }
         return what + " Meeting notes and transcripts stay."
-    }
-
-    var confirmTitle: String {
-        switch count {
-        case nil: "Delete Recordings"
-        case 1: "Delete 1 Recording"
-        case let count?: "Delete \(count) Recordings"
-        }
     }
 }

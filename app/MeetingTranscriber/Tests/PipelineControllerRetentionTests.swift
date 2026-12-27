@@ -372,4 +372,107 @@ final class PipelineControllerRetentionTests: XCTestCase {
             XCTAssertFalse(exists(mix), "the answer was yes")
         }
     }
+
+    /// Going back to an earlier output folder, a chosen one or the default,
+    /// puts what was recorded there in reach of the next pass, which the change
+    /// itself starts. The test process can open every folder, as the sandboxed
+    /// app can one that was just picked in the open panel.
+    func testGoingBackToAnEarlierFolderAsksBeforeItDeletes() async throws {
+        for scope in Scope.allCases {
+            for direction in ["default to own", "own to default", "own to own"] {
+                for isBuilt in [false, true] {
+                    try await assertGoingBackAsks(scope: scope, direction: direction, isBuilt: isBuilt)
+                }
+            }
+        }
+    }
+
+    /// Which folders a security scope opens on: in the sandbox not on the
+    /// default one, and on none when the system refuses.
+    private enum Scope: CaseIterable {
+        case all, notTheDefault, nowhere
+    }
+
+    private func assertGoingBackAsks(scope: Scope, direction: String, isBuilt: Bool) async throws {
+        let name = "\(scope), \(direction), built: \(isBuilt)"
+        settings.clearCustomOutputDir()
+        settings.recordingRetentionEnabled = true
+        settings.recordingRetentionDays = 30
+        let defaultPath = settings.effectiveOutputDir.path
+        let controller = try makeController(securityScope: SecurityScopeAccess(start: { url in
+            scope == .all || (scope == .notTheDefault && url.path != defaultPath)
+        }, stop: { _ in }))
+        func choose(_ folder: URL?) {
+            if let folder { settings.setCustomOutputDir(folder) } else { settings.clearCustomOutputDir() }
+        }
+        let earlier = try direction == "own to default" ? nil : makeFolder("Earlier, \(name)")
+        choose(earlier)
+        let old = try registerDueRecording(in: controller, stem: "old \(name)", recordedAt: Date(timeIntervalSince1970: 0))
+        let recent = try registerDueRecording(in: controller, stem: "recent \(name)", recordedAt: Date())
+        try choose(direction == "default to own" ? nil : makeFolder("Current, \(name)"))
+        let current = settings.effectiveOutputDir
+        if isBuilt { controller.rebuild() }
+
+        let change = OutputFolderChange(countDeleted: controller.recordingsDeleted(byChoosing:))
+        change.choose(earlier, in: settings)
+        let question = try XCTUnwrap(change.question, name)
+        XCTAssertEqual(question, .init(folder: earlier, days: 30, count: 1), name)
+        await controller.sweepRetainedRecordings()
+        change.cancel()
+        await controller.sweepRetainedRecordings()
+        XCTAssertTrue(exists(old), "nothing goes before the yes, \(name)")
+        XCTAssertEqual(settings.effectiveOutputDir, current, name)
+
+        change.confirm(question, in: settings)
+        await controller.sweepRetainedRecordings()
+        await waitFor({ !self.exists(old) }, timeout: .seconds(5))
+        XCTAssertEqual([old, recent].map(exists), [false, true], "what was asked is what goes, \(name)")
+        controller.recordingRetention.registry.remove(controller.recordingRetention.registry.entries)
+    }
+
+    /// The storage limit neither counts nor deletes there: a warning given
+    /// for the folder in use would cover recordings nobody was warned about.
+    func testTheStorageLimitLeavesAnEarlierFolderAlone() async throws {
+        settings.recordingStorageLimitEnabled = true
+        let controller = try makeController(securityScope: SecurityScopeAccess(start: { _ in false }, stop: { _ in }))
+        try settings.setCustomOutputDir(makeFolder("Earlier"))
+        _ = try registerDueRecording(in: controller)
+        settings.clearCustomOutputDir()
+        for isBuilt in [false, true] {
+            if isBuilt { controller.rebuild() }
+            settings.recordingStorageStatus = nil
+            controller.recordingRetention.settle()
+            await controller.sweepRetainedRecordings()
+            XCTAssertEqual(try XCTUnwrap(settings.recordingStorageStatus).totalBytes, 0, "built: \(isBuilt)")
+        }
+    }
+
+    /// Only what the change brings into reach is asked about: the rest goes
+    /// whatever folder is chosen.
+    func testAFolderThatBringsNothingBackDoesNotAsk() throws {
+        let controller = try makeController(securityScope: SecurityScopeAccess(start: { _ in true }, stop: { _ in }))
+        let first = try makeFolder("First")
+        XCTAssertEqual(controller.recordingsDeleted(byChoosing: first), 0, "off, nothing listed")
+        settings.setCustomOutputDir(first)
+        _ = try registerDueRecording(in: controller)
+        let second = try makeFolder("Second")
+        settings.recordingRetentionDays = 0
+        XCTAssertEqual(controller.recordingsDeleted(byChoosing: second), 0, "off")
+        settings.recordingRetentionEnabled = true
+        controller.recordingRetention.settle()
+        XCTAssertEqual(controller.recordingsDeleted(byChoosing: second), 0, "another one leaves it out of reach")
+        XCTAssertEqual(controller.recordingsDeleted(byChoosing: first), 0, "the one in use")
+        settings.setCustomOutputDir(second)
+        XCTAssertEqual(controller.recordingsDeleted(byChoosing: first), 1)
+        try FileManager.default.moveItem(at: first.appendingPathComponent("recordings"), to: tmpDir.appendingPathComponent("Gone"))
+        XCTAssertNil(controller.recordingsDeleted(byChoosing: first), "its recordings cannot be listed")
+        settings.clearCustomOutputDir()
+        XCTAssertNil(controller.recordingsDeleted(byChoosing: first), "nor from the default folder")
+    }
+
+    private func makeFolder(_ name: String) throws -> URL {
+        let folder = tmpDir.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
 }

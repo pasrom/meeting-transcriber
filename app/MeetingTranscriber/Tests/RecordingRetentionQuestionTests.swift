@@ -252,7 +252,7 @@ final class RecordingRetentionQuestionTests: XCTestCase {
                 settings: settings, navigator: navigator, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
                 cohereEngine: CohereEngine(), recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
                 recordingsDeleted: deleted,
-            )
+            ) { _ in nil }
             let window = host(view.detailView(for: .recordings).environment(navigator))
             // The switch in the row of the setting.
             let row = try XCTUnwrap(window.contentView?.descendants(of: SettingRowAnchor.self).first { $0.setting == .recordingRetention })
