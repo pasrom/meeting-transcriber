@@ -245,6 +245,48 @@ final class WatchingControllerRecordControlTests: XCTestCase {
         )
     }
 
+    /// The two waits share one bound: a start found in flight that settles just
+    /// before the bound must not buy the start launched after it a bound of its
+    /// own, or the answer comes after `mt-cli` has given up.
+    func testWaitingForAnotherStartCountsTowardTheBound() async {
+        let gates = [AsyncGate(), AsyncGate()]
+        var asked = 0
+        let clock = ManualClock()
+        let controller = makeWatchingController(
+            logDir: tmpDir,
+            ensureMicAccess: {
+                asked += 1
+                await gates[min(asked, 2) - 1].wait()
+                return true
+            },
+            startJoinTimeout: Self.joinBound,
+            joinClock: clock,
+        )
+        addTeardownBlock {
+            for gate in gates { await gate.open() }
+            await controller.stopManualRecording()
+            await controller.watchLoop?.stop()
+        }
+        controller.toggleWatching()
+        await waitFor { await gates[0].hasWaiter }
+        let call = Task { @MainActor in await controller.applyRecordAction(.start) }
+        defer { call.cancel() }
+
+        let beforeTheEnd = Self.joinBound - .seconds(1)
+        var isAdvanced = await clock.advance(by: beforeTheEnd)
+        XCTAssertTrue(isAdvanced, "the call must wait for the start in flight")
+        await gates[0].open()
+        await waitFor(controller.isWatching)
+        isAdvanced = await clock.advance(by: WatchingController.joinPollInterval)
+        XCTAssertTrue(isAdvanced)
+        await waitFor { await gates[1].hasWaiter }
+        isAdvanced = await clock.advance(by: .seconds(1) + WatchingController.joinPollInterval)
+        XCTAssertTrue(isAdvanced)
+
+        let outcome = await value(of: call)
+        XCTAssertEqual(outcome, .failed, "one bound for the whole request")
+    }
+
     /// Any value works on a clock the test advances; the default keeps it real.
     private static let joinBound = WatchingController.defaultStartJoinTimeout
 

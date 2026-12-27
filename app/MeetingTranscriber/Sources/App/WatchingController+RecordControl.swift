@@ -56,14 +56,14 @@ extension WatchingController {
     /// that is seconds from running, and start a second one.
     @discardableResult
     func applyRecordAction(_ action: RecordAction) async -> RecordControlOutcome {
-        guard await joinStarts() else { return .failed }
+        guard let timeLeft = await joinStarts() else { return .failed }
         switch action {
-        case .start: return await applyRecordStart()
+        case .start: return await applyRecordStart(within: timeLeft)
 
         case .stop: return await applyRecordStop()
 
         case .toggle:
-            return isRecordingMicrophoneOnly ? await applyRecordStop() : await applyRecordStart()
+            return isRecordingMicrophoneOnly ? await applyRecordStop() : await applyRecordStart(within: timeLeft)
         }
     }
 
@@ -71,7 +71,7 @@ extension WatchingController {
     /// construction, the permission gate inside `WatchLoop` — so the caller
     /// reports the settled result rather than a snapshot taken mid-launch, and
     /// so a refusal reaches it as a refusal instead of as a silent no-op.
-    private func applyRecordStart() async -> RecordControlOutcome {
+    private func applyRecordStart(within timeLeft: Duration) async -> RecordControlOutcome {
         if isRecordingMicrophoneOnly { return .unchanged }
         if isRecordingOtherThanMicrophone { return .blocked }
         if settings.noMic { return .refused }
@@ -80,7 +80,7 @@ extension WatchingController {
         // Bound the start we just launched, not only the ones we found running.
         // Without this the endpoint has no deadline at all in the one case the
         // docs name for its 503: an unanswered microphone prompt.
-        guard await joinManualStart() else { return .failed }
+        guard await joinManualStart(within: timeLeft) else { return .failed }
         switch await start.value {
         // Trust the result rather than re-reading the state: a stop that landed
         // between the task finishing and this line would turn a recording that

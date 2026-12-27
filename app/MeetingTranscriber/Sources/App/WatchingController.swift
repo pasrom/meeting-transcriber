@@ -377,7 +377,7 @@ final class WatchingController {
     /// not cancel the start itself, which is a user action already in progress.
     ///
     func joinStart() async -> Bool {
-        await join { self.startTask != nil }
+        await join(within: startJoinTimeout) { self.startTask != nil } != nil
     }
 
     /// Bounded wait for the manual start alone, for a caller that just launched
@@ -390,8 +390,10 @@ final class WatchingController {
     /// clears `manualStartTask` once it has its result, so polling that is polling
     /// its completion, and giving up here does not cancel a start the user may
     /// still be about to answer.
-    func joinManualStart() async -> Bool {
-        await join { self.manualStartTask != nil }
+    ///
+    /// `limit` is what `joinStarts` left of the one bound a request has.
+    func joinManualStart(within limit: Duration) async -> Bool {
+        await join(within: limit) { self.manualStartTask != nil } != nil
     }
 
     /// Settle *both* in-flight starts, auto and manual, under one deadline.
@@ -407,23 +409,26 @@ final class WatchingController {
     /// one and then the other can watch the auto start finish, spend the second
     /// wait on the manual one, and return true while a fresh auto start is
     /// already in flight again.
-    func joinStarts() async -> Bool {
-        await join { self.startTask != nil || self.manualStartTask != nil }
+    ///
+    /// Returns what is left of the bound, for the start the request then
+    /// launches itself (`joinManualStart`), or nil when they did not settle.
+    func joinStarts() async -> Duration? {
+        await join(within: startJoinTimeout) { self.startTask != nil || self.manualStartTask != nil }
     }
 
-    /// Bounded wait for an in-flight start, shared by both joins. True when it
-    /// settled, false on expiry or cancellation. See `joinStart` for why the
-    /// bound and the polling shape are what they are.
-    private func join(while inFlight: () -> Bool) async -> Bool {
+    /// Bounded wait for an in-flight start, shared by the joins. What is left
+    /// of `limit` when it settled, nil on expiry or cancellation. See
+    /// `joinStart` for why the bound and the polling shape are what they are.
+    private func join(within limit: Duration, while inFlight: () -> Bool) async -> Duration? {
         // Opens the existential so the deadline is an instant of that clock.
-        func wait(on clock: some Clock<Duration>) async -> Bool {
-            let deadline = clock.now.advanced(by: startJoinTimeout)
+        func wait(on clock: some Clock<Duration>) async -> Duration? {
+            let deadline = clock.now.advanced(by: limit)
             while inFlight() {
-                if Task.isCancelled { return false }
-                if clock.now >= deadline { return false }
+                if Task.isCancelled { return nil }
+                if clock.now >= deadline { return nil }
                 try? await clock.sleep(for: Self.joinPollInterval)
             }
-            return true
+            return clock.now.duration(to: deadline)
         }
         return await wait(on: joinClock)
     }
