@@ -219,9 +219,29 @@ package struct PipelineJob: Identifiable, Codable {
     /// The stem a run writes this job's transcript, protocol and relocated
     /// audio under. Built only from fields every snapshot holds, so a restore
     /// computes the same stem the interrupted run used.
+    ///
+    /// A run of an earlier version that saved files under the whole of a long
+    /// title keeps that stem, so a second run replaces them instead of
+    /// leaving them beside new ones. Not when some file of the job would no
+    /// longer fit under it: that is what failed such a run.
     var artifactStem: String {
-        SpeakerNamingStore.slug(title: meetingTitle, jobID: id, startTime: artifactStartTime)
+        let whole = stemWithWholeTitle
+        if namingSlug == whole, whole.utf8.count <= Self.maxStemBytes { return whole }
+        return SpeakerNamingStore.slug(title: meetingTitle, jobID: id, startTime: artifactStartTime)
     }
+
+    /// The stem versions before the title was cut to a length used. The same
+    /// as `artifactStem` for a title that needs no cut.
+    var stemWithWholeTitle: String {
+        ProtocolGenerator.basename(
+            title: meetingTitle, startTime: artifactStartTime, shortID: shortID, cutsLongTitles: false,
+        )
+    }
+
+    /// A file name holds 255 bytes. The longest one made from a stem is a
+    /// 16 kHz track while it is copied to another volume:
+    /// `.<stem>_app_16k.wav.partial`.
+    private static let maxStemBytes = 255 - ".\(SpeakerNamingStore.appTrackSuffix).partial".utf8.count
 
     package internal(set) var state: JobState
     package internal(set) var error: String?

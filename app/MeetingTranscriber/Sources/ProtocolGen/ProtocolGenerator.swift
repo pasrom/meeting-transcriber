@@ -286,9 +286,14 @@ package enum ProtocolGenerator {
     /// two same-title meetings can't clobber each other's files. Empty
     /// components are dropped, so `shortID: ""` yields the plain
     /// `{yyyyMMdd_HHmm}_{slug}` shape.
-    package static func basename(title: String, startTime: Date, shortID: String) -> String {
+    ///
+    /// The title's part is cut to `maxSlugBytes`, so every artifact name fits
+    /// whatever the title. `cutsLongTitles: false` gives the name earlier
+    /// versions used, to find or keep files saved under it.
+    package static func basename(title: String, startTime: Date, shortID: String, cutsLongTitles: Bool = true) -> String {
         let date = filenameFormatter.string(from: startTime)
-        let slug = sanitizeSlug(title)
+        let whole = sanitizeSlug(title)
+        let slug = cutsLongTitles ? cutToMaxSlugBytes(whole) ?? "meeting" : whole
         return [date, slug, shortID].filter { !$0.isEmpty }.joined(separator: "_")
     }
 
@@ -392,11 +397,11 @@ package enum ProtocolGenerator {
         "untitled", "unbenannt", "unknown", "none", "n/a", "tbd",
     ]
 
-    /// Longest slug `toSnakeCase` returns, in UTF-8 bytes. A file name component
-    /// holds at most 255 bytes on APFS; the longest artifact suffix
-    /// (`_app_16k.wav`, `_naming.json`) and a `_<shortID>` collision guard still
-    /// have to fit after the slug.
-    static let maxSlugBytes = 100
+    /// Longest slug a title contributes to a file name, in UTF-8 bytes. A file name holds
+    /// 255 bytes on APFS, but 143 on the encrypted shares some NAS systems offer. The longest
+    /// name made from a slug is a 16 kHz track while it is copied to another volume,
+    /// `.<yyyyMMdd_HHmm>_<slug>_<shortID>_app_16k.wav.partial`: 44 bytes beside the slug.
+    static let maxSlugBytes = 96
 
     /// Convert arbitrary text (e.g. an AI meeting title) to a path-safe
     /// snake_case slug: lowercase alphanumerics, every other run of characters
@@ -417,15 +422,25 @@ package enum ProtocolGenerator {
             }
         }
 
-        var capped = ""
-        for character in result {
-            guard capped.utf8.count + character.utf8.count <= maxSlugBytes else { break }
-            capped.append(character)
+        return cutToMaxSlugBytes(result)
+    }
+
+    /// `slug` cut to `maxSlugBytes` on a character boundary, without the
+    /// underscores a cut leaves at the end. One that fits is returned as it
+    /// is. Nil when nothing is left.
+    private static func cutToMaxSlugBytes(_ slug: String) -> String? {
+        guard slug.utf8.count > maxSlugBytes else { return slug.isEmpty ? nil : slug }
+        var cut = ""
+        var bytes = 0
+        for character in slug {
+            bytes += character.utf8.count
+            guard bytes <= maxSlugBytes else { break }
+            cut.append(character)
         }
-        while capped.hasSuffix("_") {
-            capped.removeLast()
+        while cut.hasSuffix("_") {
+            cut.removeLast()
         }
-        return capped.isEmpty ? nil : capped
+        return cut.isEmpty ? nil : cut
     }
 }
 
