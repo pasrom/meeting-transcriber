@@ -223,6 +223,29 @@ final class SpeakerNamingViewTests: XCTestCase { // swiftlint:disable:this type_
         XCTAssertEqual(mapping, ["SPEAKER_00": "Alice"])
     }
 
+    /// An emptied field that had a suggestion declines it: the label mapped to
+    /// itself, since a label left out keeps its suggestion. Both tracks' labels.
+    func testBuildMappingDeclinesAnEmptiedSuggestion() {
+        let speakers: [(label: String, autoName: String?, speakingTime: Double)] = [
+            (label: "M_SPEAKER_0", autoName: "Speaker A", speakingTime: 60),
+            (label: "R_SPEAKER_0", autoName: "Speaker B", speakingTime: 30),
+            (label: "R_SPEAKER_1", autoName: "Speaker C", speakingTime: 20),
+        ]
+        let names = ["M_SPEAKER_0": "", "R_SPEAKER_0": "  ", "R_SPEAKER_1": "Speaker C"]
+        let mapping = SpeakerNamingView.buildSpeakerMapping(speakers: speakers, names: names)
+        XCTAssertEqual(mapping, [
+            "M_SPEAKER_0": "M_SPEAKER_0", "R_SPEAKER_0": "R_SPEAKER_0", "R_SPEAKER_1": "Speaker C",
+        ])
+    }
+
+    /// Without an entry the user has emptied nothing, so nothing is declined.
+    func testBuildMappingKeepsASuggestionWithoutAnEntry() {
+        let speakers: [(label: String, autoName: String?, speakingTime: Double)] = [
+            (label: "SPEAKER_00", autoName: "Speaker A", speakingTime: 60),
+        ]
+        XCTAssertTrue(SpeakerNamingView.buildSpeakerMapping(speakers: speakers, names: [:]).isEmpty)
+    }
+
     /// An entry for a label that is not among the speakers must not leak into
     /// the mapping: the dictionary can outlive a row (a Re-run that dropped a
     /// speaker) and only the current speakers may be named.

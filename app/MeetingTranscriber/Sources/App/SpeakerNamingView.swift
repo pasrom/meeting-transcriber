@@ -839,16 +839,22 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     }
 
     /// Builds the speaker label → user-entered name mapping, skipping empty names
-    /// and speakers with no entry in `names`.
+    /// and speakers with no entry in `names`. An emptied field that had a
+    /// suggestion is not skipped: a label left out keeps its suggested name
+    /// (the same contract as `POST /v1/jobs/<id>/naming`), so the label is
+    /// mapped to itself, which declines it.
     static func buildSpeakerMapping(
         speakers: [(label: String, autoName: String?, speakingTime: Double)],
         names: [String: String],
     ) -> [String: String] {
         var mapping: [String: String] = [:]
         for speaker in speakers {
-            let name = (names[speaker.label] ?? "").trimmingCharacters(in: .whitespaces)
+            guard let entry = names[speaker.label] else { continue }
+            let name = entry.trimmingCharacters(in: .whitespaces)
             if !name.isEmpty {
                 mapping[speaker.label] = name
+            } else if speaker.autoName != nil {
+                mapping[speaker.label] = speaker.label
             }
         }
         return mapping

@@ -3,6 +3,7 @@ import FluidAudio
 @testable import MeetingTranscriber
 @testable import Pipeline
 @testable import SpeechProcessing
+import ViewInspector
 import XCTest
 
 /// Sortformer and Nemotron 3 mode can return a speaker with segments and no
@@ -96,6 +97,31 @@ final class SpeakerWithoutEmbeddingTests: XCTestCase {
         XCTAssertEqual(
             rows.filter { $0.topCandidates == nil }.map(\.label).sorted(), ["M_SPEAKER_1", "R_SPEAKER_1"],
         )
+    }
+
+    /// Their row has no suggestion, so in the dialog an empty field is not a
+    /// declined one, also after typing in it. The name typed for one is sent.
+    func testTheDialogSendsTheirNameAndLeavesAnEmptyOneOut() async throws {
+        let setup = try await makeJobAwaitingNaming(tracks: Self.oneShortAnswerPerTrack())
+        var answer: PipelineQueue.SpeakerNamingResult?
+        let dialog = try SpeakerNamingView(
+            data: XCTUnwrap(setup.queue.speakerNamingData(forJobID: setup.jobID)), gracePeriod: 0,
+        ) { answer = $0 }
+        for (label, name) in [("R_SPEAKER_1", "Speaker B"), ("M_SPEAKER_1", "Speaker C"), ("M_SPEAKER_1", "")] {
+            try dialog.inspect().find(viewWithAccessibilityIdentifier: A11yID.speakerName(label)).textField().setInput(name)
+        }
+        try dialog.inspect().find(button: "Confirm").tap()
+
+        guard case let .confirmed(names) = answer else {
+            XCTFail("no confirm: \(String(describing: answer))")
+            return
+        }
+        XCTAssertEqual(names, ["R_SPEAKER_1": "Speaker B"])
+        XCTAssertNil(setup.queue.completeSpeakerNaming(jobID: setup.jobID, result: .confirmed(names)))
+        await waitFor(setup.queue.jobs.first?.state == .done, timeout: regressionCeiling)
+        let transcript = try transcript(of: setup)
+        XCTAssertTrue(transcript.contains("Speaker B: far end yes"), transcript)
+        XCTAssertTrue(transcript.contains("M_SPEAKER_1: microphone yes"), transcript)
     }
 
     // MARK: - The participant pre-fill
