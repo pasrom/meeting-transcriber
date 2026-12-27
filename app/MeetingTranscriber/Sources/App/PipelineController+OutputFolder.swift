@@ -13,6 +13,9 @@ extension PipelineController {
         restoreSavedJobsAtLaunch(mounting: false)
         if settings.customVocabularyValidation == .unavailable { settings.refreshCustomVocabularyValidation() }
         await rebuildIfOutputFolderChanged(found: outputDirectory.locate(mounting: false))
+        // For a queue that is on the right folder or could not be replaced; a
+        // new one has just read it.
+        queue.retryNamingDataOutOfReach()
     }
 
     /// Has `built` look for the chosen folder before each job it starts. A
@@ -22,8 +25,8 @@ extension PipelineController {
         let bookmark = settings.customOutputDirBookmark
         built.beforeNextJob = { [weak self] in
             guard let self, bookmark != nil || settings.customOutputDirBookmark != nil else { return nil }
-            // It replaces nothing while a meeting waits for names; the job
-            // then runs where the queue is.
+            // It replaces nothing while a meeting waits for names it can be
+            // given; the job then runs where the queue is.
             return Task { await self.reachOutputFolder() }
         }
         guard let bookmark, let folder = built.outputDir, folder != settings.defaultOutputDir else { return }

@@ -290,6 +290,33 @@ final class PipelineControllerFolderReturnsTests: XCTestCase {
         XCTAssertIdentical(pc.queue, built)
     }
 
+    /// Its naming data is on the folder that was away, so this queue has none.
+    func testAMeetingWhoseNamingDataWasAwayMovesToTheNewQueueAndCanBeNamed() async throws {
+        var job = PipelineJob(meetingTitle: "Standup", appName: "Teams", mixPath: nil, appPath: nil, micPath: nil, micDelay: 0)
+        job.state = .speakerNamingPending
+        job.namingSlug = "standup"
+        job.recordSidecarOutputDir(chosen)
+        let log = tmpDir.appendingPathComponent("log", isDirectory: true)
+        try FileManager.default.createDirectory(at: log, withIntermediateDirectories: true)
+        try JSONEncoder().encode([job]).write(to: log.appendingPathComponent(PipelineSnapshot.snapshotFilename))
+        try disconnectFolder()
+        let pc = makeController()
+        pc.ensureQueue()
+        XCTAssertEqual(pc.queue.namingDataOutOfReach, [job.id], "test premise")
+        let built = pc.queue
+
+        try connectFolder()
+        try SpeakerNamingStore(outputDir: chosen).save(.init(
+            jobID: job.id, meetingTitle: "Standup", mapping: [:], speakingTimes: [:], embeddings: [:],
+            audioPath: nil, segments: [], participants: [], isDualSource: false,
+        ), slug: "standup")
+        await pc.volumeWasMounted()
+
+        XCTAssertNotIdentical(pc.queue, built)
+        XCTAssertEqual(path(pc.queue.outputDir), path(chosen))
+        XCTAssertEqual(pc.queue.pendingSpeakerNamingJobs.map(\.id), [job.id])
+    }
+
     /// The recovery deletes raw tracks by age, and a resting tap writes none,
     /// so it may not run at a moment when something can be recording.
     func testTheReturnDoesNotRunTheStagingRecovery() async throws {

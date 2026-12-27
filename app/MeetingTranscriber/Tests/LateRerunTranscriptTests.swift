@@ -208,7 +208,7 @@ final class LateRerunTranscriptTests: XCTestCase {
         let first = try XCTUnwrap(firstSpeaker(queue.speakerNamingDataByJob[jobID]))
         XCTAssertEqual(first, "SPEAKER_0", "the dialog should show the speakers from before")
         XCTAssertEqual(
-            firstSpeaker(SpeakerNamingStore(outputDir: dir).load(slug: slug)), "SPEAKER_0",
+            try firstSpeaker(SpeakerNamingStore(outputDir: dir).load(slug: slug)), "SPEAKER_0",
             "the stored naming should be the one from before",
         )
 

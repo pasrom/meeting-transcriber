@@ -16,7 +16,7 @@ package extension PipelineQueue {
         package let mapping: [String: String] // label → auto-matched name or label
         package let speakingTimes: [String: TimeInterval]
         let embeddings: [String: [Float]]
-        package let audioPath: URL? // 16kHz mix; the sample's fallback (`sampleSources`)
+        package private(set) var audioPath: URL? // 16kHz mix; the sample's fallback (`sampleSources`)
         package let segments: [Segment] // for extracting speaker snippets
         package let participants: [String] // Teams participant names as suggestions
         package let isDualSource: Bool
@@ -87,6 +87,28 @@ package extension PipelineQueue {
                     micDelay: micDelay,
                 )
             }
+        }
+
+        /// The same data with its audio in the first of `folders` that has the
+        /// mix, for a copy whose own is gone: the run went on in another folder
+        /// and the copy could not follow. Its files keep their names.
+        func withAudio(foundIn folders: [URL]) -> Self {
+            let fm = FileManager.default
+            guard let audioPath, !fm.fileExists(atPath: audioPath.path) else { return self }
+            let folder = folders.first { fm.fileExists(atPath: $0.appendingPathComponent(audioPath.lastPathComponent).path) }
+            return folder.map(withAudio(inRecordings:)) ?? self
+        }
+
+        /// The same data with its audio files in another recordings folder,
+        /// under the names they have.
+        func withAudio(inRecordings recordings: URL) -> Self {
+            func moved(_ file: URL) -> URL {
+                recordings.appendingPathComponent(file.lastPathComponent)
+            }
+            var data = self
+            data.audioPath = audioPath.map(moved)
+            data.tracks = tracks.map { TrackAudio(app: moved($0.app), mic: moved($0.mic), micDelay: $0.micDelay) }
+            return data
         }
 
         /// A file and the span of it that holds a speaker's sample.

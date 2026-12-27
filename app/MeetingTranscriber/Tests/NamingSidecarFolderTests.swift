@@ -108,10 +108,11 @@ final class NamingSidecarFolderTests: XCTestCase {
 
         XCTAssertEqual(arrangement.delegate.renderedSegmentCounts, [1], "test premise: the transcript was rewritten")
         XCTAssertEqual(arrangement.delegate.recordedSidecarDirs, [nil], "test premise: the save failed")
-        XCTAssertFalse(
+        XCTAssertNotEqual(
             NamingSessionFixture.session(outputDir: nil).restore(
                 jobID: arrangement.job.id, slug: slug, in: [arrangement.newest, arrangement.older],
             ),
+            .restored,
             "a launch should find no naming data for this job",
         )
     }

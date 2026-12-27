@@ -47,9 +47,11 @@ final class PipelineControllerRestoreTests: XCTestCase {
         XCTAssertEqual(notifier.calls.map(\.title), ["Name Speakers"])
     }
 
-    /// A restored pending job whose naming data is gone is finished through
-    /// the normal transition, which is what reports a finished meeting.
+    /// A restored pending job whose naming data is gone from a folder that is
+    /// there is finished through the normal transition, which is what reports a
+    /// finished meeting.
     func testARebuildReportsAJobTheRestoreFinishes() throws {
+        try FileManager.default.createDirectory(at: settings.effectiveOutputDir, withIntermediateDirectories: true)
         let job = try writePendingSnapshot(withNamingData: false)
         let notifier = RecordingNotifier()
         let pc = makeRestoringController(notifier: notifier)

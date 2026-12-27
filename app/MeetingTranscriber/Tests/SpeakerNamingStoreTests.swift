@@ -116,7 +116,27 @@ final class SpeakerNamingStoreTests: XCTestCase {
 
     func test_load_missingFile_returnsNil() {
         let store = SpeakerNamingStore(outputDir: tmpDir)
-        XCTAssertNil(store.load(slug: "does_not_exist"))
+        XCTAssertNil(try store.load(slug: "does_not_exist"))
+    }
+
+    /// Gone and out of reach need opposite answers from the restore.
+    func test_load_throwsWhenTheFolderIsAwayOrTheFileCannotBeRead() throws {
+        let away = SpeakerNamingStore(outputDir: tmpDir.appendingPathComponent("not_mounted"))
+        XCTAssertThrowsError(try away.load(slug: "standup"))
+
+        let store = SpeakerNamingStore(outputDir: tmpDir)
+        try store.save(makeData(), slug: "standup")
+        let file = tmpDir.appendingPathComponent("recordings/standup_naming.json")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        XCTAssertThrowsError(try store.load(slug: "standup"))
+    }
+
+    /// Waiting does not mend it.
+    func test_load_undecodableFile_returnsNil() throws {
+        let store = SpeakerNamingStore(outputDir: tmpDir)
+        try store.save(makeData(), slug: "standup")
+        try Data("{".utf8).write(to: tmpDir.appendingPathComponent("recordings/standup_naming.json"))
+        XCTAssertNil(try store.load(slug: "standup"))
     }
 
     /// Two same-title jobs resolve to distinct slugs and so write coexisting
@@ -135,15 +155,15 @@ final class SpeakerNamingStoreTests: XCTestCase {
         try store.save(makeData(jobID: id2, title: title, mapping: ["SPEAKER_0": "Bob"]), slug: slug2)
 
         XCTAssertNotEqual(slug1, slug2)
-        XCTAssertEqual(store.load(slug: slug1)?.mapping["SPEAKER_0"], "Alice")
-        XCTAssertEqual(store.load(slug: slug2)?.mapping["SPEAKER_0"], "Bob")
+        XCTAssertEqual(try store.load(slug: slug1)?.mapping["SPEAKER_0"], "Alice")
+        XCTAssertEqual(try store.load(slug: slug2)?.mapping["SPEAKER_0"], "Bob")
     }
 
     func test_save_nilOutputDir_isNoOp() throws {
         let store = SpeakerNamingStore(outputDir: nil)
         // Must neither throw nor crash; load is correspondingly nil.
         try store.save(makeData(), slug: "any")
-        XCTAssertNil(store.load(slug: "any"))
+        XCTAssertNil(try store.load(slug: "any"))
     }
 
     // MARK: - delete / cleanup

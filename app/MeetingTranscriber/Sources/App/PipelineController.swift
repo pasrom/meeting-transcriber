@@ -750,11 +750,16 @@ final class PipelineController {
 // Outside the class body, which is at its length limit.
 private extension PipelineController {
     /// Whether the queue holds no unfinished work: nothing processing, and
-    /// every job done or failed (a job parked for naming is neither). A job
-    /// held before its start has nothing on this queue yet and moves along.
+    /// every job done or failed. A job held before its start has nothing on
+    /// this queue yet and moves along, and so does one parked for naming whose
+    /// naming data is out of reach: the next queue reads the data again. Any
+    /// other job parked for naming keeps the queue.
     var canReplaceQueue: Bool {
         !queue.isProcessing
-            && queue.jobs.allSatisfy { $0.state.isTerminal || (queue.isHoldingJobs && $0.state == .waiting) }
+            && queue.jobs.allSatisfy { job in
+                job.state.isTerminal || (queue.isHoldingJobs && job.state == .waiting)
+                    || queue.namingDataOutOfReach.contains(job.id)
+            }
             && queue.canHandOverNotionExports(builtHere: queueWasBuiltHere)
     }
 

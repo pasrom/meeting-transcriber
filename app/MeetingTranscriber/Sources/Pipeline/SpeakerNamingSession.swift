@@ -318,6 +318,18 @@ final class SpeakerNamingSession {
 
     // MARK: - Persistence
 
+    /// The run went on in another folder after its naming data was saved: the
+    /// data follows, because the audio it names is written there. The copy in
+    /// the folder that is away stays on the job's list for the cleanup.
+    func moveNamingData(jobID: UUID, slug: String, to outputDir: URL) {
+        guard let data = speakerNamingDataByJob[jobID] else { return }
+        let moved = data.withAudio(inRecordings: outputDir.appendingPathComponent("recordings"))
+        speakerNamingDataByJob[jobID] = moved
+        // A failure puts a warning on the job. The old copy still fits the
+        // transcript, and `restore` finds its audio in the new folder.
+        _ = saveNamingData(moved, slug: slug, in: outputDir)
+    }
+
     /// Persist naming data, surfacing a per-job warning on failure (the store
     /// stays I/O-only; the session owns the job-state side effect). A silent
     /// failure would mean late-confirm won't work after a restart, so make it
@@ -468,14 +480,16 @@ final class SpeakerNamingSession {
     }
 
     /// Rebuild the RAM naming cache for a restored `.speakerNamingPending` job
-    /// from its on-disk sidecar. Returns false when no candidate folder holds
-    /// one (the queue then marks the job `.done`). Called from `loadSnapshot`.
+    /// from its on-disk sidecar. `.missing` when no candidate folder holds one
+    /// (the queue then finishes the job), `.outOfReach` when one of them could
+    /// not be asked, so the data may still be there. Called from
+    /// `restoreNamingData`.
     ///
     /// `outputDirs` are the folders to try, empty meaning this session's own
     /// store. The freshest readable payload that names this job wins; which
     /// folders are offered is `sidecarDirsNewestFirst`'s decision, and ties fall
     /// back to that order.
-    func restore(jobID: UUID, slug: String, in outputDirs: [URL] = []) -> Bool {
+    func restore(jobID: UUID, slug: String, in outputDirs: [URL] = []) -> NamingDataRestore {
         // In the order given, which is newest recorded first, and that order is
         // now truthful: a folder is recorded only by a write that landed there.
         // Taking the file's modification time instead was tried and dropped — a
@@ -485,12 +499,18 @@ final class SpeakerNamingSession {
         // Only payloads that name this job. The slug carries the title, the
         // start minute and eight hex digits of the id, so two jobs can agree on
         // it, and a file left by another job would otherwise be restored here.
-        for store in stores(in: outputDirs) {
-            guard let data = store.load(slug: slug), data.jobID == jobID else { continue }
-            speakerNamingDataByJob[jobID] = data
-            return true
+        var result = NamingDataRestore.missing
+        let stores = stores(in: outputDirs)
+        for store in stores {
+            do {
+                guard let data = try store.load(slug: slug), data.jobID == jobID else { continue }
+                speakerNamingDataByJob[jobID] = data.withAudio(foundIn: stores.compactMap(\.recordingsDir))
+                return .restored
+            } catch {
+                result = .outOfReach
+            }
         }
-        return false
+        return result
     }
 
     /// Auto-resolve pending naming items older than maxAge. Generates the
