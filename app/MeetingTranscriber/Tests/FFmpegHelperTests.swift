@@ -189,7 +189,7 @@ final class FFmpegHelperTests: XCTestCase {
         let args = FFmpegHelper.buildConversionArguments(input: input, output: output, sampleRate: 48000)
         XCTAssertEqual(args, [
             "-i", "/tmp/in.mkv",
-            "-vn",
+            "-map", "0:a:0",
             "-ac", "1",
             "-ar", "48000",
             "-f", "wav",
