@@ -73,12 +73,11 @@ struct MeetingNotesFrontmatter {
 
 extension MeetingNotesFrontmatter {
     /// Reads the audio's length off the main actor: an imported file can be on
-    /// a slow volume. A picked transcript (`notesBasename`) gives no start: the
-    /// stamp in its name is the time of import when it came from an import.
+    /// a slow volume.
     init(job: PipelineJob, speakerNames: [String]) async {
         let audio = job.mixPath ?? job.appPath ?? job.micPath
         await self.init(
-            start: job.notesBasename == nil ? job.meetingStartTime : nil,
+            start: job.meetingStartTime,
             durationSeconds: Task.detached { audio.flatMap(AudioMixer.duration(of:)) }.value,
             app: job.appName,
             speakers: speakerNames,

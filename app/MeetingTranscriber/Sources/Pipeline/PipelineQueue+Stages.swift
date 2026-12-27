@@ -1164,7 +1164,9 @@ extension PipelineQueue {
         let meetingStartTime = job.meetingStartTime
         recordNotesSpeakerNames(id: jobID, speakerNames)
         updateJobState(id: jobID, to: .generatingProtocol)
-        let (instructions, template) = await protocolInstructions(for: job)
+        let (resolved, template) = await protocolInstructions(for: job)
+        var instructions = resolved
+        instructions.fileNameDate = Self.fileNameDate(of: job)
         let frontmatter = await notesFrontmatter(for: job, speakerNames: speakerNames)
         // The reads are suspensions: the job may have been cancelled meanwhile.
         try ensureStillQueued(jobID)
@@ -1340,6 +1342,12 @@ extension PipelineQueue {
         }
     }
 
+    /// Where the audio and the sidecar of a transcript's recording are kept:
+    /// `recordings` and `protocols` lie side by side in the output folder.
+    nonisolated static func recordingsDir(besideProtocols protocolsDir: URL) -> URL {
+        protocolsDir.deletingLastPathComponent().appendingPathComponent("recordings")
+    }
+
     /// Gives a job's artifacts the stem built from the AI meeting title
     /// (`titleSlug`), and returns the stem the job carries afterwards: the new
     /// one, or `oldStem` when nothing was renamed.
@@ -1367,7 +1375,7 @@ extension PipelineQueue {
         let shortID = PipelineJob.shortID(for: jobID)
         let dirs = ArtifactRenamePlan.Directories(
             protocols: protocolsDir,
-            recordings: protocolsDir.deletingLastPathComponent().appendingPathComponent("recordings"),
+            recordings: Self.recordingsDir(besideProtocols: protocolsDir),
         )
         let exists: (URL) -> Bool = { fm.fileExists(atPath: $0.path) }
 

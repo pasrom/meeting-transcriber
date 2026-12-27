@@ -1,3 +1,4 @@
+import Audio
 import Core
 import Foundation
 
@@ -89,6 +90,13 @@ extension PipelineQueue {
             stopOfferingNotesRetry(id: job.id, warning: Self.notesRetryNotesExistWarning)
             updateJobState(id: job.id, to: .done)
             return
+        }
+        if job.notesBasename != nil {
+            let start = await Self.recordedStart(ofTranscript: transcriptPath)
+            guard let index = jobs.firstIndex(where: { $0.id == job.id }) else { return }
+            // Also when there is none: a job from an earlier version has the
+            // stamp in the name here.
+            jobs[index].meetingStartTime = start
         }
         do {
             let outcome = try await generateProtocol(
@@ -241,8 +249,8 @@ extension PipelineQueue {
     /// raw transcript whatever the setting, and never renames by the AI title,
     /// since both would act on a file the user picked rather than one the run
     /// wrote. The notes go next to it as `<name>.md`, and a transcript that
-    /// already has one is left out. A name that starts with the app's
-    /// `yyyyMMdd_HHmm` stamp gives the notes their meeting date.
+    /// already has one is left out. The meeting's start is
+    /// looked up when the job runs (`recordedStart(ofTranscript:)`).
     ///
     /// Nothing is read here, on the main actor: a file is checked by its name
     /// and size, and read off the main actor when its job runs
@@ -279,7 +287,6 @@ extension PipelineQueue {
             var job = PipelineJob(
                 meetingTitle: stem, appName: "Transcript", mixPath: nil, appPath: nil, micPath: nil, micDelay: 0,
                 titleOrigin: .placeholder,
-                meetingStartTime: Self.meetingStart(fromStem: stem),
                 saveRawTranscriptSeparately: true, useAITitleForFilenames: false,
             )
             job.transcriptPath = url
@@ -340,8 +347,30 @@ extension PipelineQueue {
 
     private static let stemStampFormatter = DateFormatter.filenameStamp("yyyyMMdd_HHmm")
 
-    /// The meeting start a name like `20261030_0900_standup` records, nil
-    /// for any other name.
+    /// The start the app's own recording of this meeting noted, from the sidecar
+    /// kept with the recording (`recordingsDir(besideProtocols:)`), or from one
+    /// beside the transcript. Nil without one: a recording with a single track
+    /// has none, nor has an import, retention deletes it with the tracks, and a
+    /// transcript moved elsewhere is out of its reach.
+    nonisolated static func recordedStart(ofTranscript url: URL) async -> Date? {
+        await Task.detached {
+            let folder = url.deletingLastPathComponent()
+            let stem = url.deletingPathExtension().lastPathComponent
+            return [recordingsDir(besideProtocols: folder), folder].lazy
+                .compactMap { RecordingSidecar.readForReimport(fromDirectory: $0, basename: stem)?.startedAt }.first
+        }.value
+    }
+
+    /// The date in a picked transcript's name, for a job that has nothing
+    /// better. It is when the meeting was only if the app recorded it: the
+    /// transcript of an import is named after the time of the import.
+    static func fileNameDate(of job: PipelineJob) -> Date? {
+        guard job.notesBasename != nil, job.meetingStartTime == nil, let transcriptPath = job.transcriptPath else { return nil }
+        return meetingStart(fromStem: transcriptPath.deletingPathExtension().lastPathComponent)
+    }
+
+    /// The time a name like `20261030_0900_standup` starts with, nil for any
+    /// other name.
     static func meetingStart(fromStem stem: String) -> Date? {
         guard stem.count >= 13 else { return nil }
         return stemStampFormatter.date(from: String(stem.prefix(13)))
