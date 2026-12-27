@@ -26,6 +26,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// The processes outside the app that carry its call audio (issue #1148).
     let callAudio: CallAudioProcessWatch
     var callAudioRebuilds = 0
+    var missedOutputRebuilds = 0
     let missedCall: MissedCallWatch
     /// `sampleRate` and `liveSink` are `internal` (not `private`) so the
     /// cross-file `+LiveSink` extension can populate the live buffer struct.
@@ -121,8 +122,7 @@ public class AppAudioCapture: @unchecked Sendable {
 
     /// Actual channel count detected from first IOProc callback.
     public private(set) var actualChannels: Int = 0
-    // `outputSampleRate` / `outputChannels` (the format actually written to the
-    // fd, 16 kHz mono after the in-IOProc resample) live in `+Resampling`.
+    // `outputSampleRate` / `outputChannels`, the format written, live in `+Resampling`.
 
     private var didLogFormat = false
     /// Pure state machine that decides when/what to dispatch on device-change events.
@@ -412,7 +412,7 @@ public class AppAudioCapture: @unchecked Sendable {
         // write-after-close bug the barrier exists to prevent, and a strong self
         // would make the session keep its owner alive.
         let session = AppTapSession(
-            tapID: tap.id, tappedProcesses: processes, refusedProcesses: refused, hal: buildHAL.release,
+            tapID: tap.id, tappedProcesses: processes, refusedProcesses: refused, outputUID: outputUID, hal: buildHAL.release,
         ) { [writeQueue] in
             writeQueue.sync {}
         }

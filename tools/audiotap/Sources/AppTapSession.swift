@@ -56,6 +56,8 @@ final class AppTapSession: @unchecked Sendable {
     /// (`buildSessionOrFallBack`), so that they are not taken for ones that
     /// appeared after it was built.
     let refusedProcesses: [TappedProcess]
+    /// The default output the tap was built on, nil for a stand-in.
+    let outputUID: String?
     /// When the tap was created, in mach ticks: how long it waited for its
     /// first buffer is read against this.
     let builtTicks = mach_absolute_time()
@@ -82,12 +84,14 @@ final class AppTapSession: @unchecked Sendable {
         tapID: AudioObjectID,
         tappedProcesses: [TappedProcess] = [],
         refusedProcesses: [TappedProcess] = [],
+        outputUID: String? = nil,
         hal: AppTapSessionHAL = .real,
         drain: @escaping () -> Void,
     ) {
         self.tapID = tapID
         self.tappedProcesses = tappedProcesses
         self.refusedProcesses = refusedProcesses
+        self.outputUID = outputUID
         self.hal = hal
         self.drain = drain
     }
