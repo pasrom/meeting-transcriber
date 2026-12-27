@@ -15,6 +15,7 @@ package enum SettingID: CaseIterable {
     // General
     case launchAtLogin
     case autoWatch
+    case showWelcomeWindow
     case recordOnly
     case outputFolder
     case screenRecordingPermission

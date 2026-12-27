@@ -18,12 +18,36 @@ import Foundation
 /// the pre-existing identifiers); don't "tidy" or otherwise change a value
 /// without updating every site.
 package enum A11yID {
+    // Welcome window. Its other controls are the ones from Settings.
+    package static let firstStartNotesStatus = "firstStartNotesStatus"
+    package static let firstStartClaudeInstallLink = "firstStartClaudeInstallLink"
+    package static let firstStartNotesSettingsButton = "firstStartNotesSettingsButton"
+    /// "Not Now", or "Done" while the app is watching.
+    package static let firstStartDoneButton = "firstStartDoneButton"
+    package static let firstStartWatchButton = "firstStartWatchButton"
+    package static let recordingTestButton = "recordingTestButton"
+
+    /// Per track of the test recording: "microphone" or "app".
+    package static func recordingTestLevel(_ track: String) -> String {
+        "recordingTestLevel.\(track)"
+    }
+
+    package static func recordingTestVerdict(_ track: String) -> String {
+        "recordingTestVerdict.\(track)"
+    }
+
+    /// Opens a pane of System Settings from the verdict of a track.
+    package static func recordingTestPaneButton(_ pane: String, track: String) -> String {
+        "recordingTestPaneButton.\(track).\(pane)"
+    }
+
     // Settings.
     package static let recordOnlyToggle = "recordOnlyToggle"
     package static let autoWatchToggle = "autoWatchToggle"
     /// Stays off the `/ui/press` allowlist: a live press would add a real login item.
     package static let launchAtLoginToggle = "launchAtLoginToggle"
     package static let launchAtLoginHint = "launchAtLoginHint"
+    package static let showWelcomeWindowButton = "showWelcomeWindowButton"
     package static let noMicToggle = "noMicToggle"
     package static let microphonePicker = "microphonePicker"
     package static let startRecordingsMicMutedToggle = "startRecordingsMicMutedToggle"

@@ -162,8 +162,10 @@ belongs lower, or the part that needs it belongs higher.
 | File | Role |
 |------|------|
 | `AppLauncher.swift` | The actual `@main` — a process entry point that makes the one pre-launch diversion decision (e.g. `--localvqe-selftest`) before `MeetingTranscriberApp`/`AppState` construct, since a conforming `App` type cannot intercept its own launch |
-| `FirstLaunch.swift` | First step of a launch after `InstanceLock`, before the liveness marker: gives a new install the language of the Mac |
-| `RecordingTest.swift` · `TrackVerdict.swift` · `TestSoundPlayer.swift` | The test recording: a live-only capture of the microphone and of a sound played by `afplay`, with a verdict per track; see `docs/architecture/recording.md` |
+| `FirstLaunch.swift` | First step of a launch after `InstanceLock`, before the liveness marker: gives a new install the language of the Mac and the welcome window |
+| `FirstStartView.swift` · `FirstStartFooter.swift` · `FirstStartWindow.swift` | The welcome window (language, meeting notes, test recording), its end with Start Watching or Not Now, and when it is open |
+| `RecordingTest.swift` · `RecordingTestSection.swift` · `TrackVerdict.swift` · `TestSoundPlayer.swift` | The test recording: a live-only capture of the microphone and of a sound played by `afplay`, with a verdict per track; see `docs/architecture/recording.md` |
+| `NotesProviderCheck.swift` | Whether the Claude CLI is on disk, for the welcome window |
 | `MeetingTranscriberApp.swift` | UI shell — SwiftUI scenes, windows, NSOpenPanel, NSWorkspace. Observes `.showSettings` / `.closeSettings` / `.showSpeakerNaming` notifications for RPC- and pipeline-driven scene control; logs menu-triggered protocol-open and quit requests |
 | `Notification.Name+AppWindows.swift` | The `.showSpeakerNaming`, `.showSettings` and `.closeSettings` names the pipeline and the debug RPC server post to open or close a window; in Core so both can name them |
 | `AppState.swift` | `@Observable @MainActor` composition root — wires the concern controllers (`engines`, `watching`, `pipeline`, `permissions`, `channelHealth`, `liveTranscription`, `rpcController`) and exposes the derived UI state (badge, status label) rather than owning it |
@@ -1236,7 +1238,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 
 | Tab | Sections | Bindings | Local state |
 |---|---|---|---|
-| **General** | Startup · Mode · Output Folder · Permissions | `settings`, `loginItem?` | `permissions` |
+| **General** | Startup (with the button that opens the welcome window again) · Mode · Output Folder · Permissions | `settings`, `loginItem?` | `permissions` |
 | **Meetings** | Apps to Watch · Browser Meetings · Never Record These Apps · Detection | `settings` | `addAppRefusals` |
 | **Audio** | Microphone (device, start muted, microphone mute shortcut, boost) · Echo · Silent Tracks | `settings` | `audioDevices` |
 | **Transcription** | Engine + per-engine options + status · Vocabulary · VAD · Model Storage (idle-model retention, leftover WhisperKit models in `Documents`) | `settings`, three engines | — |

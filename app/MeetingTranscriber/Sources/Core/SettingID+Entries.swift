@@ -5,6 +5,8 @@ package extension SettingID {
 
         case .autoWatch: .init(A11yID.autoWatchToggle, "Start watching when the app opens", .startup)
 
+        case .showWelcomeWindow: .init(A11yID.showWelcomeWindowButton, "Show Welcome Window", .startup)
+
         case .recordOnly: .init(A11yID.recordOnlyToggle, "Record-only mode", .mode)
 
         case .watchTeams: .init(A11yID.watchTeamsToggle, "Microsoft Teams", .appsToWatch)

@@ -438,6 +438,14 @@ import Core
             return names.sorted()
         }
 
+        /// Whether the CLI is where this app looks for it, or at the path given.
+        /// A run also tries the `PATH`, which for an app started by macOS holds
+        /// the system folders alone.
+        package static func isInstalled(_ bin: String) -> Bool {
+            let path = resolveClaudePath(bin)
+            return path != "/usr/bin/env" && FileManager.default.isExecutableFile(atPath: path)
+        }
+
         /// Resolve the claude CLI binary path.
         /// App bundles have a restricted PATH, so check common install locations.
         static func resolveClaudePath(_ bin: String) -> String {

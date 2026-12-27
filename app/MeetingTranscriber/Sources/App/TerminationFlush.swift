@@ -218,6 +218,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // First: what follows can take seconds, and a copy started meanwhile
         // has to wait for this one instead of ending in its favour.
         InstanceLock.ofThisProcess?.noteQuitting()
+        // No quit is ever called off, so this needs no counterpart.
+        NotificationCenter.default.post(name: .appWillQuit, object: nil)
         let termination = termination
         switch QuitRequestAnswer.decide(
             phase: phase,

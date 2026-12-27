@@ -259,7 +259,9 @@ If a permission problem coexists, the red exclamation badge takes precedence ove
 
 ## Usage
 
-Launch the app, it sits in your menu bar. Choose **Start Watching** (or turn on *Start watching when the app opens*, see below); when a supported meeting is detected, recording starts automatically. When the meeting ends, the pipeline runs in the background: transcription → diarization → meeting notes generation. A recording you start yourself pauses watching until it ends.
+At the first launch a welcome window asks for the things that decide how good the first result is: the language, who writes the meeting notes, and a test recording. The test plays a soft sound for a few seconds, listens for it and for your voice, and says for each side whether it is recorded and what to do if it is not. It saves nothing. macOS asks for the microphone and for audio recording only once you start it. The window ends with **Start Watching** or **Not Now**; you can open it again with **Settings → General → Show Welcome Window**.
+
+After that the app sits in your menu bar. Choose **Start Watching** there if you have not yet (or turn on *Start watching when the app opens*, see below); when a supported meeting is detected, recording starts automatically. When the meeting ends, the pipeline runs in the background: transcription → diarization → meeting notes generation. A recording you start yourself pauses watching until it ends.
 
 You can also batch-process existing audio and video files via the menu (⌘P) — supported formats: WAV, MP3, M4A, MP4, FLAC, AMR, 3GP/3G2 and OPUS/OGG (and MKV, WebM when ffmpeg is installed). Smartphone call recordings (AMR, 3GP) and voice messages (OPUS) need no extra tools.
 
@@ -277,7 +279,7 @@ The panes are grouped: Capture (Meetings, Audio), Transcript (Transcription, Cap
 
 | Tab | What's in it |
 |---|---|
-| **General** | Startup (launch at login, start watching on open), record-only mode, output folder, permissions status |
+| **General** | Startup (launch at login, start watching on open, the welcome window), record-only mode, output folder, permissions status |
 | **Meetings** | Apps to watch (Teams/Zoom/Webex/WeChat/Tencent Meeting/FaceTime and Phone/WhatsApp/Slack/Discord; Discord's app audio not yet verified in a live recording), meetings in browsers, apps never to record, detection timing |
 | **Audio** | Microphone device, per-channel silence indicator, echo removal from the transcript or the microphone audio (off by default), start recordings muted, microphone mute shortcut |
 | **Transcription** | ASR engine (WhisperKit / Parakeet / Cohere) and per-engine options (model incl. a custom WhisperKit model, language, custom vocabulary), terminology normalization rules, voice activity detection (VAD), when models leave memory |
@@ -334,7 +336,7 @@ With the built-in template, decisions and tasks end with the time of the transcr
 |---------|----------|
 | `claude not found` | Install Claude Code CLI, run `claude --version` — or switch to OpenAI-compatible provider in Settings |
 | No meeting detected | Check the app is not set to Off under Settings → Meetings → Apps to Watch (Settings → General up to version 0.11). Screen Recording is not required for detection; it only sharpens the meeting title |
-| No app audio | Requires macOS 14.2+ for CATapDescription audio capture |
+| No app audio | Run the test recording in the welcome window (Settings → General → Show Welcome Window); it names the next step. Requires macOS 14.2+ for CATapDescription audio capture |
 | Empty transcription | Check that the file contains an audio track — the app converts to 16 kHz mono automatically |
 | Models not loading | Models download on first run (WhisperKit ~1 GB, Parakeet ~480 MB, Parakeet Ultra ~630 MB); check internet connectivity |
 | OpenAI-compatible API connection failed | Verify the endpoint URL and that the local model server is running |
