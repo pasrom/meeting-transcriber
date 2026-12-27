@@ -106,9 +106,10 @@ package class WatchLoop {
     let pidAliveCheck: (pid_t) -> Bool
 
     /// Suppresses re-prompting after a browser-meeting decline (issue #503).
-    /// Set internally so the consent gate can live in `WatchLoop+Consent.swift`;
-    /// read by a loop's owner to hand the answers on to its successor.
-    package internal(set) var consentPolicy: BrowserConsentPolicy
+    /// The consent gate in `WatchLoop+Consent.swift` sets it; a loop's owner
+    /// hands the answers on to its successor.
+    package var consentPolicy: BrowserConsentPolicy
+    package var callsLeftAlone: [CallLeftAlone] = [] // see WatchLoop+CallsLeftAlone.swift
     let denyListStore: any ConsentDenyListStoring
 
     /// The app whose consent prompt is currently parked, nil when no question
@@ -400,6 +401,7 @@ package class WatchLoop {
     private func watchLoop() async {
         while !Task.isCancelled {
             dropMutedCallIfItEnded()
+            followCallsLeftAlone()
             // A prompt answered since the last poll comes first: the answer
             // arrives out of band, but recordings only ever start here.
             // Re-checked because the answer may have landed while another
@@ -414,7 +416,7 @@ package class WatchLoop {
                 // an unanswered prompt used to stop `checkOnce()` from running
                 // for a full minute, so a Teams or Zoom call starting in that
                 // window went unrecorded.
-                if requestConsentIfNeeded(for: meeting) {
+                if leavesAlone(meeting) || requestConsentIfNeeded(for: meeting) {
                     try? await sleepProvider(pollInterval)
                     continue
                 }

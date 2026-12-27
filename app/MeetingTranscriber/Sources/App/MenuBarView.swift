@@ -70,6 +70,8 @@ struct MenuBarView: View {
     /// The selected engine, for the rows about its model.
     var speechEngine: (any TranscribingEngine)?
     var onRetrySpeechModel: () -> Void = {}
+    /// Non-nil while watching waits for a manual recording to end.
+    var onKeepWatchingOff: (() -> Void)?
 
     private var state: TranscriberState {
         status?.state ?? .idle
@@ -246,16 +248,7 @@ struct MenuBarView: View {
     }
 
     @ViewBuilder private var watchControls: some View {
-        Button {
-            onStartStop()
-        } label: {
-            if isWatching {
-                Label("Stop Watching", systemImage: "stop.fill")
-            } else {
-                Label("Start Watching", systemImage: "play.fill")
-            }
-        }
-        .keyboardShortcut("s")
+        WatchButton(isWatching: isWatching, onStartStop: onStartStop, onKeepWatchingOff: onKeepWatchingOff)
 
         if let onToggleMicMute {
             Button {
@@ -523,5 +516,36 @@ private struct MenuStageProgressLabel: View {
 
     var body: some View {
         Text(text)
+    }
+}
+
+private struct WatchButton: View {
+    let isWatching: Bool
+    let onStartStop: () -> Void
+    let onKeepWatchingOff: (() -> Void)?
+
+    var body: some View {
+        if let onKeepWatchingOff {
+            // A manual recording has the place of the watching it interrupted,
+            // and starting would be refused.
+            Button {
+                onKeepWatchingOff()
+            } label: {
+                Label("Don't Resume Watching", systemImage: "stop.fill")
+            }
+            .keyboardShortcut("s")
+            .help("Watching for meetings resumes when this recording ends")
+        } else {
+            Button {
+                onStartStop()
+            } label: {
+                if isWatching {
+                    Label("Stop Watching", systemImage: "stop.fill")
+                } else {
+                    Label("Start Watching", systemImage: "play.fill")
+                }
+            }
+            .keyboardShortcut("s")
+        }
     }
 }

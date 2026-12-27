@@ -293,6 +293,7 @@ belongs lower, or the part that needs it belongs higher.
 | `ManualRecordingLimit.swift` | How long the running manual recording may last, and the offer to keep it going |
 | `WatchLoopEndPolicy.swift` | Pure decision logic for `waitForMeetingEnd` (grace-period / max-duration) |
 | `WatchLoop+MeetingEnd.swift` | Meeting-end poll loop for auto-detected meetings (`waitForMeetingEnd`) and its result, split out of `WatchLoop` |
+| `WatchLoop+CallsLeftAlone.swift` | Skips a call the user stopped recording until it has ended |
 | `WatchLoopState.swift` | Value-type snapshot of `WatchLoop`'s observable fields (for tests and RPC) |
 | `ManualRecordingMonitorPolicy.swift` | Pure decision logic for manual recording stop conditions (process-died vs max-duration) |
 | `MeetingDetecting.swift` | `MeetingDetecting` protocol + `DetectedMeeting` model |
@@ -306,6 +307,7 @@ belongs lower, or the part that needs it belongs higher.
 | `MeetingPatterns.swift` | Regex patterns for Teams, Zoom, Webex, browser (Chrome WebRTC) |
 | `CallAudioProcess.swift` | The table of apps whose call audio another process carries (Phone and FaceTime: the daemon `avconferenced`), read by detection and by tap resolution (issue #1148) |
 | `BrowserConsentPolicy.swift` | Pure decision logic for the browser-meeting "ask before recording" prompt — decline cooldown (issue #503) |
+| `CallLeftAlone.swift` | A call the user stopped recording while it goes on, and `runningCalls()`, which finds them |
 | `ConsentAnswer.swift` | Three-way outcome of a consent prompt (yes / no / unanswered) — kept distinct from a `Bool` so a decline and a timeout get different re-prompt cooldowns (issue #543) |
 | `BrowserConsentReadiness.swift` | Whether a browser-meeting consent prompt can actually reach the user — polls `NotificationVisibility` since the prompt is itself a notification and a broken notification channel can't report its own brokenness |
 | `ConsentPromptCoordinator.swift` | Coordinates an async yes/no recording-consent prompt: register pending decision by id, resolve once via answer or timeout |
@@ -481,6 +483,7 @@ belongs lower, or the part that needs it belongs higher.
 | `WatchingController+Detectors.swift` | Which detection strategies auto-watch runs, and how the "Apps to Watch" toggles filter them — line-cap split, pure and settings-driven |
 | `WatchingController+WatchControl.swift` | The `/v1/watch` control surface: meeting watching as an idempotent resource a remote caller can drive |
 | `WatchingController+RecordControl.swift` | The `/v1/record` control surface: microphone-only recording as an idempotent resource a remote caller can drive |
+| `WatchingController+Resume.swift` | Puts watching back after a manual recording, or after a start that recorded nothing |
 | `WatchingController+RecorderFactory.swift` | The per-recording recorder factory `WatchLoop` is handed, configured for it, split out of `WatchingController` (line cap) |
 | `WatchingController+LoopWiring.swift` | The callbacks every held `WatchLoop` is wired to (mic-mute hotkey sync, the recorder-stopped report for `ChannelHealthController`), split out of `WatchingController` (line cap) |
 | `WatchingController+CaptionFlush.swift` | Starts the live-caption flush when a recording ends, split out of `WatchingController` (line cap) |

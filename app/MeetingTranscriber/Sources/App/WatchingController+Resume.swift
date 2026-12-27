@@ -1,0 +1,85 @@
+import Audio
+import Automation
+import Detection
+import Foundation
+import Pipeline
+
+/// Meeting watching that a manual recording took the place of, and what the
+/// loop that brings it back has to know from the one before.
+struct WatchingToRestore {
+    /// What the user has answered to browser prompts.
+    var consentPolicy = BrowserConsentPolicy()
+    /// The calls still running when the user stopped a recording.
+    var callsLeftAlone: [CallLeftAlone] = []
+}
+
+/// Putting watching back after a manual recording, which stops the watch loop
+/// to take its place.
+///
+/// `watchingToRestore` is the whole memory of it: set when the start ends an
+/// active watching (or a watch start still under way), cleared when the user
+/// asks for watching to stay off, and taken by the loop that brings it back.
+@MainActor
+extension WatchingController {
+    /// Whether watching comes back by itself after the manual recording that
+    /// is running now.
+    var resumesWatching: Bool {
+        watchLoop?.isManualRecording == true && watchingToRestore != nil
+    }
+
+    /// The menu's way to switch watching off while a recording has its place.
+    func keepWatchingOff() {
+        watchingToRestore = nil
+    }
+
+    /// Called with the result of every manual start, once `manualStartTask` is
+    /// cleared, since a watch start gives way to a manual one, and with no
+    /// suspension in between, so nothing else can start first.
+    ///
+    /// A start that captured nothing puts watching back at once: one refused
+    /// recording must not switch meeting detection off until somebody notices.
+    /// The microphone's answer is known by now, so this start reports it no
+    /// second time.
+    func restoreWatching(after result: ManualRecordingStartResult) async {
+        if result == .started, isManualRecording {
+            // It runs, so `manualRecordingEnded` puts watching back. The calls
+            // of an earlier stop are none of this recording's; a stop that is
+            // already under way has set its own.
+            if watchLoop?.activeRecorder != nil { watchingToRestore?.callsLeftAlone = [] }
+            return
+        }
+        guard watchingToRestore != nil, !isQuitting else { return }
+        await startWatching()
+    }
+
+    /// Put watching back after a manual recording, whether the user stopped
+    /// it, it ended by itself or it was lost. Called as the loop leaves
+    /// `.recording`, once the recording is enqueued. The start waits for that
+    /// stop to finish, like any other.
+    func manualRecordingEnded() {
+        // Ended before its start was through: `restoreWatching(after:)` is next.
+        guard manualStartTask == nil, watchingToRestore != nil, !isQuitting else { return }
+        toggleWatching(userInitiated: false)
+    }
+
+    /// The user is stopping the manual recording: the calls running now are
+    /// not to be recorded as soon as watching is back. A browser meeting counts
+    /// as declined instead, which passes after a while: a browser looks the same
+    /// for all its pages, so one left open would hide the next meeting for good.
+    func leaveRunningCallsAlone() {
+        guard resumesWatching, watchLoop?.activeRecorder != nil else { return }
+        let calls = makeDetector().runningCalls()
+        watchingToRestore?.callsLeftAlone = calls.filter { !$0.meeting.pattern.requiresRecordingConsent }
+        for call in calls where call.meeting.pattern.requiresRecordingConsent {
+            watchingToRestore?.consentPolicy.recordDecline(app: call.meeting.pattern.appName, now: Date())
+        }
+    }
+
+    /// What a new watch loop starts out knowing, handed over once.
+    func handOverWatchingToRestore(to loop: WatchLoop) {
+        guard let previous = watchingToRestore else { return }
+        loop.consentPolicy = previous.consentPolicy
+        loop.callsLeftAlone = previous.callsLeftAlone
+        watchingToRestore = nil
+    }
+}

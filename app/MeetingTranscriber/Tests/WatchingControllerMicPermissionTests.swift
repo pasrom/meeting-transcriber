@@ -226,14 +226,15 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
         XCTAssertNil(controller.watchLoop, "watching was off before this start")
     }
 
-    /// A recording that ran leaves watching off, and a later refused start is
-    /// no reason to switch it on.
-    func testARefusedStartDoesNotUndoWhatAnEarlierRecordingEnded() async throws {
+    /// Switched off during a recording, and a later refused start is no reason
+    /// to switch it on.
+    func testARefusedStartDoesNotUndoWhatWasSwitchedOffDuringARecording() async throws {
         let controller = makeController()
         granted = true
         await controller.startWatching()
         let first = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
         XCTAssertEqual(first, .started, "precondition")
+        await controller.stopWatching()
         await controller.stopManualRecording()
         XCTAssertFalse(controller.isWatching, "precondition")
 
