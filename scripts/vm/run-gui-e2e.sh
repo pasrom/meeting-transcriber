@@ -46,7 +46,8 @@
 #            firefox: scripts/e2e-firefox-scenario.sh, a call in a real
 #            Firefox on the guest's own input device; needs --firefox-dmg
 #   --firefox-dmg PATH
-#            the Mozilla release pinned in firefox-release.sh, installed in
+#            the Mozilla release pinned in firefox-release.sh, as
+#            fetch-firefox.sh puts it on this Mac, installed in
 #            this clone only; a file with another checksum is refused
 #   --deny   start the app with these permissions denied, in this clone only:
 #            microphone, screen-capture, audio-capture (TCC rows rewritten with
@@ -113,7 +114,7 @@ fi
 if [ "$LANE" = firefox ] || [ -n "$FIREFOX_DMG" ]; then
     # shellcheck source-path=SCRIPTDIR source=firefox-release.sh
     source "$HERE/firefox-release.sh"
-    [ -f "$FIREFOX_DMG" ] || { echo "the firefox lane needs --firefox-dmg PATH; fetch it from $FIREFOX_URL" >&2; exit 2; }
+    [ -f "$FIREFOX_DMG" ] || { echo "the firefox lane needs --firefox-dmg PATH; fetch-firefox.sh gets it" >&2; exit 2; }
 fi
 # --deny names, mapped to the TCC services they rewrite; notifications is not a
 # TCC service and goes through the notification seed instead.

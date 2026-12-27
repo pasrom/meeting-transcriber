@@ -1,0 +1,117 @@
+name: E2E (Firefox Call)
+
+# A call in a real Firefox: detected by the microphone it holds, recorded after
+# a yes, ended on leaving. It needs a real input device, which the VM has
+# (BlackHole) without touching the host's audio, so unlike e2e-browser.yml this
+# lane runs in a throwaway VM, as e2e-vm.yml does and with the same golden
+# image. Background: e2e-architecture skill, docs/architecture/gui-testing.md.
+# Driver: scripts/vm/run-gui-e2e.sh --lane firefox.
+#
+# NON-GATING CANARY, like e2e-browser.yml: not referenced by any required check
+# and not listed in .github/tag-ruleset.json. Red is reported but never blocks
+# a merge or a stable tag.
+#
+# Raising Firefox: scripts/vm/firefox-release.sh pins the version and the
+# checksum Mozilla publishes for it. Set both from
+#   https://archive.mozilla.org/pub/firefox/releases/<version>/SHA256SUMS
+#   (the line "mac/en-US/Firefox <version>.dmg")
+# in a PR with the run-e2e label, which runs this lane on the new version.
+# Nothing raises it by itself: Dependabot reads package manifests, not a shell
+# file, and this repository does not use Renovate. lint-tool-updates.yml opens
+# an issue when a newer release is out; until someone raises the pin, the lane
+# speaks for the pinned version only.
+
+on:
+  workflow_dispatch:
+  # Label-gated PR runs, same-repo branches only: the policy of e2e-app.yml
+  # and e2e-browser.yml.
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    # 06:05 UTC: after the other nightly lanes on the single `audio` runner
+    # (e2e-app 04:30, e2e-browser 05:15 to e2e-channel-fault 05:45, done
+    # shortly before 06:00) and before the Sunday soak at 06:30.
+    - cron: '5 6 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  firefox-vm:
+    # The guard every label-gated self-hosted lane carries (e2e-app.yml
+    # explains each clause; checked by
+    # scripts/tests/test_dependabot_self_hosted_hold.sh).
+    if: |
+      github.event_name != 'pull_request' ||
+      (
+        contains(github.event.pull_request.labels.*.name, 'run-e2e') &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        (github.event.pull_request.user.login != 'dependabot[bot]' || github.triggering_actor != 'dependabot[bot]') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'run-e2e')
+      )
+    # Not e2e-vm.yml's group tart-vm-mac-mini: a group keeps one pending job
+    # and cancels it when another arrives, so this lane, started by every push
+    # to a labelled PR, would cancel a waiting VM run of another PR. One VM at
+    # a time holds without it: both jobs need the `audio` label, which one
+    # runner carries, and run-gui-e2e.sh refuses to start a second VM. A second
+    # `audio` runner on that host would need a shared group.
+    # On the job, so that a skipped run (another label) replaces nothing.
+    concurrency:
+      group: e2e-firefox-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: false
+    runs-on: [self-hosted, macOS, ARM64, audio]
+    # A cold release build (~10 min) plus the two step budgets below. The lane
+    # itself took just under 8 min, from the clone to its deletion.
+    timeout-minutes: 40
+    env:
+      MT_VM_ROOT: /Users/Shared/mt-e2e-tart
+      # wait_for_idle_ci would otherwise wait for this job's own Runner.Worker.
+      MT_VM_IGNORE_CI: "1"
+      APP: app/MeetingTranscriber/.build/MeetingTranscriber-Dev.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: ./.github/actions/verify-xcode
+
+      # Before the build: without the pinned file there is nothing to run. The
+      # copy stays on the runner, outside the workspace, and is verified on
+      # every use.
+      - name: Fetch the pinned Firefox
+        timeout-minutes: 11
+        run: |
+          dmg="$(bash scripts/vm/fetch-firefox.sh)"
+          echo "FIREFOX_DMG=$dmg" >> "$GITHUB_ENV"
+
+      # Ad hoc, for the reasons in e2e-vm.yml.
+      - name: Build the dev app, signed ad hoc
+        env:
+          MT_SIGN_ADHOC: "1"
+        run: ./scripts/run_app.sh --build-only
+
+      # A job killed earlier may have left its clone running, which would make
+      # this lane refuse to start.
+      - name: Delete clones an earlier job left
+        run: source scripts/vm/lib.sh && sweep_run_clones
+
+      - name: Firefox call in a throwaway clone
+        timeout-minutes: 15
+        run: >
+          bash scripts/vm/run-gui-e2e.sh --lane firefox --firefox-dmg "$FIREFOX_DMG"
+          --app "$APP" --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/vm-e2e-firefox"
+
+      # run-gui-e2e.sh deletes its clone on exit; a step timeout kills it
+      # before its trap runs, so sweep here.
+      - name: Delete leftover clones
+        if: always()
+        run: source scripts/vm/lib.sh && sweep_run_clones
+
+      # The scenario's log carries the evidence. Not the screenshot: the VM's
+      # desktop shows a weather widget with the place of its time zone.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: e2e-firefox
+          path: |
+            ${{ runner.temp }}/vm-e2e-firefox
+            !${{ runner.temp }}/vm-e2e-firefox/screen-after-run.png
+          if-no-files-found: ignore

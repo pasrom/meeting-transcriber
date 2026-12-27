@@ -22,6 +22,7 @@ quit a running dev app, and use the real app data unless a lane says it has a ho
 | `e2e-crash-recovery.yml` | the crash-recovery lane of `e2e-app.yml` alone, on a fresh build | `run-e2e` | workflow header |
 | `e2e-channel-fault.yml` | a microphone track of exact zeros is reported, a quiet one is not | nightly, `run-e2e` | workflow header |
 | `e2e-browser.yml` | browser meeting detection, consent and capture | nightly, `run-e2e` | [browser.md](references/browser.md) |
+| `e2e-firefox.yml` | a call in a real Firefox on a real input device, in a throwaway VM | nightly, `run-e2e` | VM E2E, below |
 | `e2e-vm.yml` | menus, dialogs, sheets and recording in a throwaway VM | `run-e2e-vm` | below |
 | `e2e-bt-headset.yml` | recording from a real Bluetooth microphone | `run-e2e-bt` | [bt-headset.md](references/bt-headset.md) |
 | `e2e-mic-device-change.yml` | the app survives a bad tap format on a device change (fault build) | nightly | workflow header |
@@ -37,7 +38,7 @@ The self-hosted E2E lanes stay off ordinary PRs and otherwise fire post-merge or
 nightly. Four opt-in PR labels, which only a maintainer can set, start them
 pre-merge, on same-repo branches only (fork PRs never run on the Mac mini):
 `run-e2e` gates `e2e.yml`, `e2e-app.yml`, `e2e-crash-recovery.yml`,
-`e2e-browser.yml` and `e2e-channel-fault.yml`; `run-quality` makes
+`e2e-browser.yml`, `e2e-firefox.yml` and `e2e-channel-fault.yml`; `run-quality` makes
 `quality-and-safety.yml` run its full set (TSan, ASan and WER/DER), of which a
 same-repo PR otherwise gets ASan, and TSan when it touches concurrency primitives, a manifest of the
 sanitized packages, that workflow or the shard runner; `run-e2e-vm` gates `e2e-vm.yml`, and only its `labeled` event
@@ -89,10 +90,14 @@ commands for a local run are in `CLAUDE.md`, Key Commands.
   `docs/architecture/gui-testing.md` (Out-of-process GUI driver and the VM
   lane).
 - The other VM lanes (`permissions`, `device-change`, `crash-recovery`,
-  `settings-persist`, `import-formats`, `watch-switches`, `menu-icon`,
-  `firefox`) have no
+  `settings-persist`, `import-formats`, `watch-switches`, `menu-icon`) have no
   workflow step: run them by hand with `scripts/vm/run-gui-e2e.sh --lane <name>` on
   the Mac mini.
+
+- The `firefox` lane has a workflow of its own, `e2e-firefox.yml`: nightly and
+  on `run-e2e`, non-gating like `e2e-browser.yml`. Its header says how the
+  pinned Firefox is raised and why it does not share `e2e-vm.yml`'s
+  concurrency group.
 
 ## Why the live-recording variant exists
 
