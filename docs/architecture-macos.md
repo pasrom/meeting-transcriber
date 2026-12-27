@@ -974,6 +974,8 @@ When dual-source recording (app + mic) is available:
 5. Speaker naming UI — all speakers editable with participant suggestions
 6. `assignSpeakersDualTrack()` — app segments matched against app diarization, mic segments against mic diarization
 
+**Re-run after a name change:** a re-run renders the transcript again from the stored segments, which carry "Your name" as it was at the recording. Only the "Remote" tag separates the tracks: every other line is the microphone's, whatever name it was stored with, and where the microphone is not diarized it shows the current name.
+
 **Single-source fallback:** When only mix audio is available, diarize the mix and use `assignSpeakers()` with nearest-segment fallback.
 
 ### Speaker Naming UI
