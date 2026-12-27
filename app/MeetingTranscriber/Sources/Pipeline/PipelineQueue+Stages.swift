@@ -300,19 +300,21 @@ extension PipelineQueue {
                 return true
             }
 
-            saveTranscriptDraft(transcription.transcript, ctx: ctx, outputDir: outputDir)
+            let destination = RunDestination(folder: outputDir)
+            try await settle(destination, of: ctx.jobID)
+            saveTranscriptDraft(transcription.transcript, ctx: ctx, outputDir: destination.folder)
 
             let diarization = try await stage(ctx.jobID) {
                 try await diarize(
                     transcription, ctx: ctx, settings: settings,
-                    workDir: workDir, outputDir: outputDir,
+                    workDir: workDir, destination: destination,
                 )
             }
 
             try await stage(ctx.jobID) {
                 try await generateAndSaveProtocol(
                     diarization: diarization, transcription: transcription,
-                    ctx: ctx, workDir: workDir, outputDir: outputDir,
+                    ctx: ctx, workDir: workDir, destination: destination,
                 )
             }
         } catch {
@@ -720,7 +722,7 @@ extension PipelineQueue {
     /// refuses any other error escaping past the block.
     private func diarize(
         _ transcription: TranscriptionOutput, ctx: JobContext,
-        settings: JobProcessingSettings, workDir: URL, outputDir: URL,
+        settings: JobProcessingSettings, workDir: URL, destination: RunDestination,
     ) async throws(CancellationError) -> DiarizationOutput {
         let engine = settings.engine
         // Without diarization a two-track transcript still tells the two sides apart.
@@ -769,11 +771,12 @@ extension PipelineQueue {
             // interactive UI and the test handler take the same path.
             var autoNames: [String: String] = [:]
             if let currentDiarization = run.combined {
+                try await settle(destination, of: ctx.jobID)
                 autoNames = naming.resolveSpeakerNames(
                     diarization: currentDiarization,
                     job: (jobID: ctx.jobID, title: ctx.title, slug: ctx.slug, participants: ctx.participants),
                     diarizeProcess: diarizeProcess, isDualSource: transcription.isDualSource,
-                    outputDir: outputDir,
+                    outputDir: destination.folder,
                 )
             }
 
@@ -1069,8 +1072,10 @@ extension PipelineQueue {
     /// terminal state.
     private func generateAndSaveProtocol(
         diarization: DiarizationOutput, transcription: TranscriptionOutput,
-        ctx: JobContext, workDir: URL, outputDir: URL,
+        ctx: JobContext, workDir: URL, destination: RunDestination,
     ) async throws {
+        try await settle(destination, of: ctx.jobID)
+        let outputDir = destination.folder
         // --- Save Transcript & Audio ---
         // Keep the transcript until the terminal state, even when the user
         // opted out of a separate raw file: late speaker naming still needs to

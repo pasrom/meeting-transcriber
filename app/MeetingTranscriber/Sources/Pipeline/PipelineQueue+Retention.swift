@@ -59,13 +59,16 @@ package extension PipelineQueue {
 
     /// Run a compaction pass with this queue's output folder, its scope and
     /// its unfinished jobs. Returns once the run (or the one it joined) is done.
-    func compactRecordings(_ requests: [RecordingCompactionPlan.Request] = RecordingCompactionPlan.automaticRequests) async {
-        guard let recordingCompaction, let outputDir else { return }
+    /// `folder` is the one a run wrote into instead of this queue's.
+    func compactRecordings(
+        _ requests: [RecordingCompactionPlan.Request] = RecordingCompactionPlan.automaticRequests, under folder: URL? = nil,
+    ) async {
+        guard let recordingCompaction, let root = folder ?? outputDir else { return }
         await recordingCompaction.run(.init(
             excludedPaths: { [weak self] in self?.retentionExcludedPaths ?? [] },
             repointJobAudio: { [weak self] jobID, from, to in self?.repointFinishedJobAudio(jobID: jobID, from: from, to: to) },
-            outputRoot: outputDir,
-            scopeRoot: scopedOutputDir,
+            outputRoot: root,
+            scopeRoot: root == outputDir ? scopedOutputDir : (standInFolders[root] == true ? root : nil),
             securityScope: securityScope,
         ), requests: requests)
     }

@@ -1,5 +1,7 @@
+@testable import Audio
 @testable import Core
 @testable import MeetingTranscriber
+import os
 @testable import Pipeline
 @testable import SpeechProcessing
 import XCTest
@@ -323,5 +325,164 @@ final class PipelineControllerFolderReturnsTests: XCTestCase {
 
         XCTAssertEqual(path(pc.queue.outputDir), path(chosen), "test premise: the queue was replaced")
         XCTAssertEqual(pc.jobStatus(forID: job.id)?.state, .error)
+    }
+
+    // MARK: - The folder goes away during a job
+
+    /// Runs `body` while the engine transcribes, the longest stretch of a job.
+    private final class InterruptedEngine: MockEngine {
+        var whileTranscribing: () throws -> Void = {}
+
+        override func transcribeSegments(audioPath: URL, choices: TranscriptionChoices) throws -> [TimestampedSegment] {
+            try whileTranscribing()
+            return try super.transcribeSegments(audioPath: audioPath, choices: choices)
+        }
+    }
+
+    private func importWithTheFolderGoingAway(
+        and alsoDuring: @escaping () -> Void = {},
+    ) async throws -> (PipelineController, JobStatusDTO) {
+        let interrupted = InterruptedEngine()
+        interrupted.segmentsToReturn = engine.segmentsToReturn
+        interrupted.whileTranscribing = { [weak self] in
+            try self?.disconnectFolder()
+            alsoDuring()
+        }
+        let pc = makeController()
+        pc.activate { interrupted }
+        return try await (pc, importFile(into: pc))
+    }
+
+    func testAFinishedTranscriptIsKeptWhenTheFolderWentAwayDuringTheJob() async throws {
+        let (pc, job) = try await importWithTheFolderGoingAway()
+
+        XCTAssertEqual(transcripts(in: settings.defaultOutputDir).count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: chosen.path), "written where the drive was")
+        XCTAssertTrue(job.warnings.contains(PipelineQueue.savedInAnotherFolderWarning), "\(job.warnings)")
+        XCTAssertEqual(notifier.calls.count { $0.title == OutputDirectoryResolver.unavailableTitle }, 1)
+        XCTAssertEqual(pc.queue.outputDir?.lastPathComponent, "chosen", "test premise: the queue was built on the chosen folder")
+    }
+
+    /// What the notice suggests: "choose another folder in Settings".
+    func testAFinishedTranscriptGoesToTheFolderChosenWhileTheOldOneIsAway() async throws {
+        let other = tmpDir.appendingPathComponent("other", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+
+        let (_, job) = try await importWithTheFolderGoingAway { [settings] in settings?.setCustomOutputDir(other) }
+
+        XCTAssertEqual(transcripts(in: other).count, 1)
+        XCTAssertEqual(transcripts(in: settings.defaultOutputDir), [])
+        XCTAssertTrue(job.warnings.contains(PipelineQueue.savedInAnotherFolderWarning), "\(job.warnings)")
+    }
+
+    func testAFinishedTranscriptGoesToTheDefaultFolderAfterAReset() async throws {
+        let (_, job) = try await importWithTheFolderGoingAway { [settings] in settings?.clearCustomOutputDir() }
+
+        XCTAssertEqual(transcripts(in: settings.defaultOutputDir).count, 1)
+        XCTAssertTrue(job.warnings.contains(PipelineQueue.savedInAnotherFolderWarning), "\(job.warnings)")
+    }
+
+    /// A folder that is there is kept to the end of the run.
+    func testAnotherFolderChosenDuringAJobDoesNotMoveIt() async throws {
+        let other = tmpDir.appendingPathComponent("other", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let interrupted = InterruptedEngine()
+        interrupted.segmentsToReturn = engine.segmentsToReturn
+        interrupted.whileTranscribing = { [settings] in settings?.setCustomOutputDir(other) }
+        let pc = makeController()
+        pc.activate { interrupted }
+
+        let job = try await importFile(into: pc)
+
+        XCTAssertEqual(transcripts(in: chosen).count, 1)
+        XCTAssertEqual(transcripts(in: other), [])
+        XCTAssertFalse(job.warnings.contains(PipelineQueue.savedInAnotherFolderWarning), "\(job.warnings)")
+    }
+
+    func testAFolderThatCanBeMountedAgainStillGetsTheTranscript() async throws {
+        mountingConnectsTheFolder()
+
+        let (_, job) = try await importWithTheFolderGoingAway()
+
+        XCTAssertEqual(transcripts(in: chosen).count, 1)
+        XCTAssertEqual(transcripts(in: settings.defaultOutputDir), [])
+        XCTAssertFalse(job.warnings.contains(PipelineQueue.savedInAnotherFolderWarning), "\(job.warnings)")
+    }
+
+    /// The cancel ends the wait too, which says nothing about the folder.
+    func testAJobCancelledWhileItsFolderIsLookedForReportsNothing() async throws {
+        let isMounting = OSAllocatedUnfairLock(initialState: false)
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        mount = {
+            isMounting.withLock { $0 = true }
+            gate.wait()
+        }
+        let interrupted = InterruptedEngine()
+        interrupted.segmentsToReturn = engine.segmentsToReturn
+        interrupted.whileTranscribing = { [weak self] in try self?.disconnectFolder() }
+        let pc = makeController()
+        pc.activate { interrupted }
+        pc.ensureQueue()
+        let job = try PipelineJob(
+            meetingTitle: "Sync", appName: "File", mixPath: createTestAudioFile(in: tmpDir),
+            appPath: nil, micPath: nil, micDelay: 0,
+        )
+        pc.queue.enqueue(job)
+        await waitFor(isMounting.withLock(\.self), timeout: .seconds(30))
+        XCTAssertTrue(isMounting.withLock(\.self), "test premise")
+
+        pc.queue.cancelJob(id: job.id)
+        await waitFor(!pc.queue.isProcessing, timeout: .seconds(5))
+
+        XCTAssertFalse(pc.queue.isProcessing, "test premise")
+        XCTAssertEqual(notifier.calls.map(\.title), [])
+    }
+
+    /// Asking again can mean waiting again, up to three times in one job.
+    func testARunAsksOnlyUntilItsFolderIsSettled() async throws {
+        let queue = PipelineQueue(logDir: tmpDir, inFlightRuns: InFlightRunRegistry())
+        let jobID = queue.insertJobForTesting(mixPath: tmpDir.appendingPathComponent("a.wav"), state: .transcribing)
+        let folder = tmpDir.appendingPathComponent("default-output")
+        var asked = 0
+        queue.outputFolderStandIn = {
+            asked += 1
+            return OutputFolderStandIn(folder: folder, isAnotherFolder: true)
+        }
+        let destination = RunDestination(folder: folder)
+
+        try await queue.settle(destination, of: jobID)
+        try await queue.settle(destination, of: jobID)
+
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(queue.job(withID: jobID)?.warnings, [], "nothing was saved elsewhere")
+    }
+
+    /// The compression looks for the recording where the run put it.
+    func testARecordingSavedInAnotherFolderIsStillCompressed() async throws {
+        settings.compressKeptRecordings = true
+        let interrupted = InterruptedEngine()
+        interrupted.segmentsToReturn = engine.segmentsToReturn
+        interrupted.whileTranscribing = { [weak self] in try self?.disconnectFolder() }
+        let pc = makeController()
+        pc.activate { interrupted }
+        pc.recordingCompaction.codecStatus = .available
+        pc.ensureQueue()
+        let staging = tmpDir.appendingPathComponent("log/staging", isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let mix = staging.appendingPathComponent("20260311_140000" + RecordingFileSuffix.mix)
+        let samples = (0 ..< AudioConstants.targetSampleRate).map { Float(Int16(clamping: $0 % 4000)) / 32768 }
+        try AudioMixer.saveWAV(samples: samples, sampleRate: AudioConstants.targetSampleRate, url: mix)
+        let job = PipelineJob(meetingTitle: "Sync", appName: "Teams", mixPath: mix, appPath: nil, micPath: nil, micDelay: 0)
+
+        pc.queue.enqueue(job)
+        _ = await pc.waitForTerminal(jobID: job.id, maxWaitSeconds: 60, pollInterval: .milliseconds(10))
+        let recordings = settings.defaultOutputDir.appendingPathComponent("recordings")
+        func files() -> [String] {
+            (try? FileManager.default.contentsOfDirectory(atPath: recordings.path)) ?? []
+        }
+        await waitFor(files().contains { $0.hasSuffix(".flac") }, timeout: .seconds(20))
+
+        XCTAssertTrue(files().contains { $0.hasSuffix(".flac") }, "\(files())")
     }
 }
