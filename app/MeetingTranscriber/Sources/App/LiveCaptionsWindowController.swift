@@ -128,6 +128,8 @@ final class LiveCaptionsWindowController {
         dragSession.reset()
         dragTranslation = nil
         droppedOrigin = nil
+        // Hidden while Option was held, it may have missed the release.
+        panel.ignoresMouseEvents = true
         positionAtSavedOrDefault(panel)
         panel.orderFrontRegardless()
     }
