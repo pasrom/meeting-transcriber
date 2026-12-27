@@ -95,15 +95,8 @@ struct MeetingTranscriberApp: App {
         // `_app_raw.tmp` must be
         // re-mixed by `recoverCrashedRecordings` BEFORE it's cleaned up, so the
         // delete can no longer run first here (issue #379).
-        let suppressAutoWatch = ProcessInfo.processInfo.environment["MEETINGTRANSCRIBER_DEBUG_SUPPRESS_AUTOWATCH"] == "1"
         // Auto-watch: schedule on main run loop after app finishes launching.
-        // E2E drivers that force channel-health flags via env var also set
-        // `MEETINGTRANSCRIBER_DEBUG_SUPPRESS_AUTOWATCH=1` so a +3 s
-        // `toggleWatching` doesn't reset the forced flag through the
-        // normal `channelHealth.stop()` path.
-        if (CommandLine.arguments.contains("--auto-watch")
-            || UserDefaults.standard.bool(forKey: "autoWatch"))
-            && !suppressAutoWatch {
+        if Self.shouldAutoWatch(autoWatchSetting: state.settings.autoWatch) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 NotificationCenter.default.post(name: .autoWatchStart, object: nil)
             }
@@ -530,16 +523,18 @@ struct MeetingTranscriberApp: App {
         }
     }
 
-    /// Whether auto-watch should be enabled based on CLI flags or user settings.
+    /// Whether watching starts by itself at launch.
+    ///
+    /// E2E drivers that force channel-health flags via env var also set
+    /// `MEETINGTRANSCRIBER_DEBUG_SUPPRESS_AUTOWATCH=1` so a +3 s
+    /// `toggleWatching` doesn't reset the forced flag through the normal
+    /// `channelHealth.stop()` path.
     static func shouldAutoWatch(
+        autoWatchSetting: Bool,
         commandLineArgs: [String] = CommandLine.arguments,
-        autoWatchSetting: Bool = UserDefaults.standard.bool(forKey: "autoWatch"),
+        environment: [String: String] = ProcessInfo.processInfo.environment,
     ) -> Bool {
-        commandLineArgs.contains("--auto-watch") || autoWatchSetting
-    }
-
-    /// Returns the protocol path from the last completed job, if any.
-    static func lastCompletedProtocolPath(completedJobs: [PipelineJob]) -> URL? {
-        completedJobs.last?.protocolPath
+        (commandLineArgs.contains("--auto-watch") || autoWatchSetting)
+            && environment["MEETINGTRANSCRIBER_DEBUG_SUPPRESS_AUTOWATCH"] != "1"
     }
 }

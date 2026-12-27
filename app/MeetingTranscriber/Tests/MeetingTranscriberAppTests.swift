@@ -7,64 +7,16 @@ import XCTest
 final class MeetingTranscriberAppTests: XCTestCase {
     // MARK: - shouldAutoWatch
 
-    func testAutoWatchWithFlag() {
-        let result = MeetingTranscriberApp.shouldAutoWatch(
-            commandLineArgs: ["app", "--auto-watch"],
-            autoWatchSetting: false,
-        )
-        XCTAssertTrue(result)
-    }
-
-    func testAutoWatchWithSetting() {
-        let result = MeetingTranscriberApp.shouldAutoWatch(
-            commandLineArgs: [],
-            autoWatchSetting: true,
-        )
-        XCTAssertTrue(result)
-    }
-
-    func testAutoWatchBothFalse() {
-        let result = MeetingTranscriberApp.shouldAutoWatch(
-            commandLineArgs: [],
-            autoWatchSetting: false,
-        )
-        XCTAssertFalse(result)
-    }
-
-    // MARK: - lastCompletedProtocolPath
-
-    func testLastProtocolPathReturnsLatestJob() {
-        let url = URL(fileURLWithPath: "/tmp/protocol.md")
-        var job = PipelineJob(
-            meetingTitle: "Test",
-            appName: "Zoom",
-            mixPath: URL(fileURLWithPath: "/tmp/mix.wav"),
-            appPath: nil,
-            micPath: nil,
-            micDelay: 0,
-        )
-        job.protocolPath = url
-
-        let result = MeetingTranscriberApp.lastCompletedProtocolPath(completedJobs: [job])
-        XCTAssertEqual(result, url)
-    }
-
-    func testLastProtocolPathEmptyJobsReturnsNil() {
-        let result = MeetingTranscriberApp.lastCompletedProtocolPath(completedJobs: [])
-        XCTAssertNil(result)
-    }
-
-    func testLastProtocolPathNoProtocolReturnsNil() {
-        let job = PipelineJob(
-            meetingTitle: "Test",
-            appName: "Zoom",
-            mixPath: URL(fileURLWithPath: "/tmp/mix.wav"),
-            appPath: nil,
-            micPath: nil,
-            micDelay: 0,
-        )
-        let result = MeetingTranscriberApp.lastCompletedProtocolPath(completedJobs: [job])
-        XCTAssertNil(result)
+    func testWatchingStartsByItselfForTheFlagOrTheSetting() {
+        func starts(_ setting: Bool, _ arguments: [String], _ environment: [String: String] = [:]) -> Bool {
+            MeetingTranscriberApp.shouldAutoWatch(
+                autoWatchSetting: setting, commandLineArgs: arguments, environment: environment,
+            )
+        }
+        XCTAssertTrue(starts(false, ["app", "--auto-watch"]))
+        XCTAssertTrue(starts(true, ["app"]))
+        XCTAssertFalse(starts(false, ["app"]))
+        XCTAssertFalse(starts(true, ["app", "--auto-watch"], ["MEETINGTRANSCRIBER_DEBUG_SUPPRESS_AUTOWATCH": "1"]))
     }
 
     // MARK: - reportPreviousExit (issue #703)
