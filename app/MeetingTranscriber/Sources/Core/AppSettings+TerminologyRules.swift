@@ -78,10 +78,7 @@ package extension AppSettings {
 
     internal func repairStaleTerminologyRulesFileBookmark() {
         guard let bookmark = terminologyRulesFileBookmark,
-              let repaired = VocabularyFileAccess.refreshedStaleBookmark(
-                  bookmark,
-                  options: VocabularyFileAccess.failFastScopedResolution,
-              )
+              let repaired = VocabularyFileAccess.refreshedStaleBookmark(bookmark)
         else { return }
         updateTerminologyRulesFileSelection(path: repaired.url.path, bookmark: repaired.bookmark)
         refreshTerminologyRulesValidation()

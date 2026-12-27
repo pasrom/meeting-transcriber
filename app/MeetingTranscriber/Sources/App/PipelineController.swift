@@ -110,13 +110,18 @@ final class PipelineController {
         /// orphans into the queue it is handed; nil skips it.
         var recoverStagedRecordings: (@MainActor (PipelineQueue) -> Void)?
 
-        var resolveOutputDir: @MainActor (OutputDirectoryResolver) -> URL = { $0.resolve() }
+        // A key path is not `Sendable`, which this has to be.
+        // swiftlint:disable:next prefer_key_path
+        var resolveOutputDir: @MainActor (OutputDirectoryResolver) -> URL = { $0.current }
         /// Finds out at launch whether FLAC can be written here; runs off the
         /// main actor. A test passes a fixed answer.
         var probeKeptRecordingCodec: @Sendable () -> KeptRecordingCodecStatus = { KeptRecordingCodecProbe.run() }
         /// Reads the free space for `RecordingSpaceMonitor`. Here, so that a test
         /// on isolated folders does not judge the disk of its host.
         var readDiskSpace: RecordingSpaceMonitor.Read = { RecordingSpaceMonitor.readDisk($0, outputFolder: $1) }
+        /// Mounts the volume of an output folder that is away; blocks, and runs
+        /// off the main actor. A test passes one that mounts nothing.
+        var mountOutputVolume: @Sendable (Data) -> Void = { AppSettings.mountVolume(ofOutputFolder: $0) }
         /// The file steps of the compactor this controller owns.
         var compactionWorker = RecordingCompactionWorker()
         /// The queue the controller starts with; nil builds a bare one on this
@@ -187,7 +192,9 @@ final class PipelineController {
         self.notifier = notifier
         self.queueEnvironment = queueEnvironment
         self.combinedRecordingExport = CombinedRecordingExport(securityScope: queueEnvironment.securityScope)
-        self.outputDirectory = OutputDirectoryResolver(settings: settings, notifier: notifier)
+        self.outputDirectory = OutputDirectoryResolver(
+            settings: settings, notifier: notifier, mount: queueEnvironment.mountOutputVolume,
+        )
         self.terminalJobStore = terminalJobStore
             ?? TerminalJobStore(
                 path: queueEnvironment.logDir.appendingPathComponent("terminal_jobs.json"),
@@ -286,32 +293,24 @@ final class PipelineController {
         queueBuiltFromBookmark = settings.customOutputDirBookmark
         builtQueue = built
         onQueueReplaced?(queue)
+        reachOutputFolderIfAway(from: built)
         Task { [weak self] in await self?.sweepRetainedRecordings() }
-    }
-
-    /// Whether the queue holds no unfinished work: nothing processing, and
-    /// every job done or failed (a job parked for naming is neither). A job
-    /// held before its start has nothing on this queue yet and moves along.
-    private var canReplaceQueue: Bool {
-        !queue.isProcessing
-            && queue.jobs.allSatisfy { $0.state.isTerminal || (queue.isHoldingJobs && $0.state == .waiting) }
-            && queue.canHandOverNotionExports(builtHere: queueWasBuiltHere)
     }
 
     /// Rebuild the queue when the output folder has changed since it was built,
     /// as soon as it holds no unfinished work: another one was chosen, or the
-    /// chosen one was away then and is back (`chosenFolderIsElsewhere`).
+    /// chosen one was away then and `found` is where it is now.
     ///
     /// A queue writes into the folder it was built with and holds that folder's
     /// security scope for its lifetime, so without this every import and
     /// recording would keep landing in the old folder while Settings shows the
     /// new one. A job already running finishes where it started; the rebuild
     /// waits for it (`observeOutputFolder` re-checks on every job change).
-    /// The bookmark data is compared first and resolved last: the check runs on
-    /// every job change, and a resolution can touch a slow volume.
-    func rebuildIfOutputFolderChanged() {
+    /// Compared by bookmark data, not by resolving it: the check runs on every
+    /// job change, and a resolution can touch a slow volume.
+    func rebuildIfOutputFolderChanged(found: OutputDirectoryResolution? = nil) {
         guard queueWasBuiltHere, canReplaceQueue,
-              settings.customOutputDirBookmark != queueBuiltFromBookmark || chosenFolderIsElsewhere(than: queue.outputDir)
+              settings.customOutputDirBookmark != queueBuiltFromBookmark || isElsewhere(found, than: queue.outputDir)
         else { return }
         logger.info("Output folder changed, rebuilding the pipeline queue")
         // Without the staging recovery: unlike a launch or a watch start, a
@@ -384,8 +383,8 @@ final class PipelineController {
             diarizationFactory: { [self] in makeFluidDiarizer(mode: settings.diarizerMode) },
             diarizationFactoryWithMode: { [self] mode in makeFluidDiarizer(mode: mode) },
             protocolGeneratorFactory: { [self] in makeProtocolGenerator() },
-            // Captured by value: this is the moment the destination of every job this queue will run is
-            // decided, so a fallback is reported here and not from `effectiveOutputDir`, which `body` reads on every render.
+            // Captured by value, for every job this queue will run. A fallback is not reported here:
+            // `rebuild()` then tries to reach the folder (`reachOutputFolder`), and replaces this queue if that works.
             outputDir: queueEnvironment.resolveOutputDir(outputDirectory),
             logDir: queueEnvironment.logDir,
             stagingDir: queueEnvironment.stagingDir,
@@ -750,6 +749,15 @@ final class PipelineController {
 
 // Outside the class body, which is at its length limit.
 private extension PipelineController {
+    /// Whether the queue holds no unfinished work: nothing processing, and
+    /// every job done or failed (a job parked for naming is neither). A job
+    /// held before its start has nothing on this queue yet and moves along.
+    var canReplaceQueue: Bool {
+        !queue.isProcessing
+            && queue.jobs.allSatisfy { $0.state.isTerminal || (queue.isHoldingJobs && $0.state == .waiting) }
+            && queue.canHandOverNotionExports(builtHere: queueWasBuiltHere)
+    }
+
     /// Whether the installed queue is one this controller built, as opposed to
     /// one it was given.
     var queueWasBuiltHere: Bool {

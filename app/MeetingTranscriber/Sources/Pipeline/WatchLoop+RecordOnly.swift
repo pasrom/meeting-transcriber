@@ -24,7 +24,7 @@ extension WatchLoop {
         trigger: RecordingSidecar.Trigger,
         participants: [String],
     ) async -> RecordOnlyOutput? {
-        let write = makeRecordOnlyWrite(
+        let write = await makeRecordOnlyWrite(
             title: title, appName: appName, recording: recording, trigger: trigger, participants: participants,
         )
         do {
@@ -75,8 +75,8 @@ extension WatchLoop {
         recording: RecordingResult,
         trigger: RecordingSidecar.Trigger,
         participants: [String],
-    ) -> RecordOnlyWrite {
-        RecordOnlyWrite(
+    ) async -> RecordOnlyWrite {
+        await RecordOnlyWrite(
             title: title,
             appName: appName,
             recording: recording,

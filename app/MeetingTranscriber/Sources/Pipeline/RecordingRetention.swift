@@ -289,6 +289,11 @@ package final class RecordingRetention {
     private func sweepOnce(_ context: SweepContext) async {
         guard !standsIn(context.outputRoot) else {
             logger.info("Retention pass skipped: the chosen output folder cannot be used right now")
+            // Its files could not be saved elsewhere meanwhile, and Settings
+            // shows no warning, so the chosen folder's return warns again.
+            if let warning = alarm.load(), warning.root != context.outputRoot.map(RecordingRetentionPolicy.pathKey) {
+                alarm.save(nil)
+            }
             onStatus(nil)
             return
         }

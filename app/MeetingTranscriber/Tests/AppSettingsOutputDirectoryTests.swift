@@ -57,6 +57,18 @@ final class AppSettingsOutputDirectoryTests: XCTestCase {
         XCTAssertEqual(settings.effectiveOutputDir.resolvingSymlinksInPath().path, chosen.resolvingSymlinksInPath().path)
     }
 
+    /// What tells a folder left behind at a mount point from the chosen one
+    /// (`isLeftover`): without it every such folder would count as chosen.
+    func testTheBookmarkOfAChosenFolderNamesItsVolume() throws {
+        let chosen = try makeTempDirectory(prefix: "ChosenOutputDir")
+        settings.setCustomOutputDir(chosen)
+
+        let bookmark = try XCTUnwrap(settings.customOutputDirBookmark)
+        let named = URL.resourceValues(forKeys: [.volumeURLKey], fromBookmarkData: bookmark)?.volume
+
+        XCTAssertEqual(try XCTUnwrap(named).path, try chosen.resourceValues(forKeys: [.volumeURLKey]).volume?.path)
+    }
+
     /// The reachable case. A deleted folder and an unmounted volume both make
     /// the scoped bookmark throw `NSFileNoSuchFileError`, so deleting the
     /// folder stands in for the unplugged drive an in-process test cannot
@@ -79,6 +91,19 @@ final class AppSettingsOutputDirectoryTests: XCTestCase {
         XCTAssertNil(settings.customOutputDir)
         // The choice itself is kept: the folder may come back.
         XCTAssertNotNil(settings.customOutputDirBookmark)
+    }
+
+    /// A drive that was pulled can leave its mount point behind as a folder of
+    /// the startup volume, and the bookmark resolves to it.
+    func testAFolderOnTheStartupVolumeIsNoStandInForOneChosenOnAnother() {
+        let drive = URL(fileURLWithPath: "/Volumes/Drive")
+        let startup = URL(fileURLWithPath: "/")
+
+        XCTAssertTrue(AppSettings.isLeftover(chosenVolume: drive, isOnStartupVolume: true))
+        XCTAssertFalse(AppSettings.isLeftover(chosenVolume: drive, isOnStartupVolume: false))
+        XCTAssertFalse(AppSettings.isLeftover(chosenVolume: startup, isOnStartupVolume: true))
+        XCTAssertFalse(AppSettings.isLeftover(chosenVolume: startup, isOnStartupVolume: false))
+        XCTAssertFalse(AppSettings.isLeftover(chosenVolume: nil, isOnStartupVolume: true))
     }
 
     /// A pick whose bookmark cannot be made leaves the previous choice in place.

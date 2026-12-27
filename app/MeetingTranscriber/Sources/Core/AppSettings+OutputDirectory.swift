@@ -28,22 +28,35 @@ package enum OutputDirectoryResolution: Equatable {
             url
         }
     }
+
+    /// The path of a chosen folder that cannot be reached, when it is known.
+    package var chosenPath: String? {
+        if case let .fallback(_, path) = self { return path }
+        return nil
+    }
 }
 
 /// Everything derived from `customOutputDirBookmark`. The bookmark itself has to
 /// stay a stored property on the class so `@Observable` can track it; the rest
 /// lives here to keep `AppSettings.swift` under its `file_length` budget.
 package extension AppSettings {
-    /// Where output goes and why. A pure read: it never repairs the bookmark
-    /// and never notifies. Views and the launch-time repair read this (through
-    /// `effectiveOutputDir`); the two seams that decide a recording's
-    /// destination go through `OutputDirectoryResolver`, which adds the
-    /// reporting on top.
+    /// Where output goes and why. A pure read: it never repairs the bookmark,
+    /// never notifies, and never mounts a volume, so a share that is not
+    /// mounted reads as unreachable. Views, the launch, a queue being built and
+    /// the retention passes read this on the main actor (through
+    /// `effectiveOutputDir`); it still waits for a mounted share whose server
+    /// does not answer. The seams that decide where output goes use
+    /// `OutputDirectoryResolver`, which looks off the main actor, has the
+    /// volume mounted and adds the reporting.
     var outputDirectoryResolution: OutputDirectoryResolution {
         guard let data = customOutputDirBookmark else { return .defaultLocation(defaultOutputDir) }
-        var isStale = false
-        if let url = resolveCustomOutputDir(isStale: &isStale) { return .custom(url) }
-        return .fallback(defaultOutputDir, configuredPath: Self.configuredPath(in: data))
+        return outputDirectoryResolution(of: data, found: Self.outputFolder(of: data)?.url)
+    }
+
+    /// The resolution for a chosen folder that was looked up already.
+    func outputDirectoryResolution(of bookmark: Data, found: URL?) -> OutputDirectoryResolution {
+        if let found { return .custom(found) }
+        return .fallback(defaultOutputDir, configuredPath: Self.configuredPath(in: bookmark))
     }
 
     /// Resolved URL from the security-scoped bookmark, or nil when none is set
@@ -90,11 +103,12 @@ package extension AppSettings {
     /// The folder `effectiveOutputDir` would give after `setCustomOutputDir(folder)`,
     /// or after `clearCustomOutputDir()` for nil. Through a bookmark like the
     /// real one, which spells a path behind a link differently and is what
-    /// carries the access.
+    /// carries the access. `folder` as it was picked, without either, when no
+    /// bookmark can be made or its folder is away at once: nothing is mounted
+    /// to find it.
     func outputDirectory(afterChoosing folder: URL?) -> URL {
         guard let folder else { return defaultOutputDir }
-        var isStale = false
-        return (try? makeBookmark(for: folder)).flatMap { Self.resolve($0, isStale: &isStale) } ?? folder
+        return (try? makeBookmark(for: folder)).flatMap { Self.outputFolder(of: $0)?.url } ?? folder
     }
 
     /// Clear the custom output directory, reverting to the default.
@@ -106,8 +120,7 @@ package extension AppSettings {
     /// was renamed). Call once at launch, off the view-update path — see the note
     /// on `customOutputDir`. No-op when no bookmark is set or it still resolves.
     internal func repairStaleCustomOutputDirBookmark() {
-        var isStale = false
-        guard let url = resolveCustomOutputDir(isStale: &isStale), isStale,
+        guard let data = customOutputDirBookmark, let (url, isStale) = Self.outputFolder(of: data), isStale,
               let refreshed = try? makeBookmark(for: url)
         else { return }
         customOutputDirBookmark = refreshed
@@ -115,12 +128,38 @@ package extension AppSettings {
 
     // MARK: - Helpers
 
-    private func resolveCustomOutputDir(isStale: inout Bool) -> URL? {
-        customOutputDirBookmark.flatMap { Self.resolve($0, isStale: &isStale) }
+    /// The folder a bookmark is for, nil while it cannot be reached. Mounts
+    /// nothing. Can block on a mounted share whose server does not answer.
+    static func outputFolder(of bookmark: Data) -> (url: URL, isStale: Bool)? {
+        var isStale = false
+        guard let url = try? URL(
+            resolvingBookmarkData: bookmark,
+            options: VocabularyFileAccess.failFastScopedResolution,
+            relativeTo: nil,
+            bookmarkDataIsStale: &isStale,
+        ) else { return nil }
+        let chosenVolume = URL.resourceValues(forKeys: [.volumeURLKey], fromBookmarkData: bookmark)?.volume
+        let volume = try? url.resourceValues(forKeys: [.volumeIsRootFileSystemKey])
+        guard !isLeftover(chosenVolume: chosenVolume, isOnStartupVolume: volume?.volumeIsRootFileSystem == true) else { return nil }
+        return (url, isStale)
     }
 
-    private static func resolve(_ bookmark: Data, isStale: inout Bool) -> URL? {
-        try? URL(
+    /// Whether a folder found at the chosen path is only what an unmounted
+    /// volume left at its mount point: on the startup volume, where the choice
+    /// was on another one. The bookmark resolves to it, as stale, and what is
+    /// written there disappears under the volume once that is back.
+    internal static func isLeftover(chosenVolume: URL?, isOnStartupVolume: Bool) -> Bool {
+        guard let chosenVolume else { return false }
+        return isOnStartupVolume && chosenVolume.path != "/"
+    }
+
+    /// Resolves the bookmark the way that mounts its volume. Blocks for as long
+    /// as the server takes, and macOS may ask for a login, so never on the main
+    /// actor; `OutputDirectoryResolver.locate()` is the caller. `.withoutUI` is
+    /// no way around the question: with it a disk image was not mounted at all.
+    static func mountVolume(ofOutputFolder bookmark: Data) {
+        var isStale = false
+        _ = try? URL(
             resolvingBookmarkData: bookmark,
             options: .withSecurityScope,
             relativeTo: nil,

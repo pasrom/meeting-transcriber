@@ -52,9 +52,9 @@ final class OutputDirectoryResolverTests: XCTestCase {
         settings.setCustomOutputDir(chosen)
         try FileManager.default.removeItem(at: chosen)
 
-        let first = resolver.resolve()
-        let second = resolver.resolve()
-        let third = resolver.resolve()
+        let first = resolver.resolve(settings.outputDirectoryResolution)
+        let second = resolver.resolve(settings.outputDirectoryResolution)
+        let third = resolver.resolve(settings.outputDirectoryResolution)
 
         XCTAssertEqual([first, second, third], [fallbackDir, fallbackDir, fallbackDir])
         XCTAssertEqual(notifier.calls.count, 1, "one episode, one notification: \(notifier.calls.map(\.title))")
@@ -70,8 +70,8 @@ final class OutputDirectoryResolverTests: XCTestCase {
 
     /// A user who never chose a folder gets the default and hears nothing.
     func testNothingIsReportedWhenNoFolderWasChosen() {
-        XCTAssertEqual(resolver.resolve(), fallbackDir)
-        XCTAssertEqual(resolver.resolve(), fallbackDir)
+        XCTAssertEqual(resolver.resolve(settings.outputDirectoryResolution), fallbackDir)
+        XCTAssertEqual(resolver.resolve(settings.outputDirectoryResolution), fallbackDir)
         XCTAssertTrue(notifier.calls.isEmpty, "\(notifier.calls.map(\.title))")
     }
 
@@ -79,7 +79,7 @@ final class OutputDirectoryResolverTests: XCTestCase {
         let chosen = try makeTempDirectory(prefix: "ChosenOutputDir")
         settings.setCustomOutputDir(chosen)
 
-        XCTAssertEqual(resolver.resolve().resolvingSymlinksInPath().path, chosen.resolvingSymlinksInPath().path)
+        XCTAssertEqual(resolver.resolve(settings.outputDirectoryResolution).resolvingSymlinksInPath().path, chosen.resolvingSymlinksInPath().path)
         XCTAssertTrue(notifier.calls.isEmpty, "\(notifier.calls.map(\.title))")
     }
 
@@ -91,15 +91,15 @@ final class OutputDirectoryResolverTests: XCTestCase {
         let chosen = try makeTempDirectory(prefix: "ChosenOutputDir")
         settings.setCustomOutputDir(chosen)
         try FileManager.default.removeItem(at: chosen)
-        _ = resolver.resolve()
+        _ = resolver.resolve(settings.outputDirectoryResolution)
         XCTAssertEqual(notifier.calls.count, 1, "precondition")
 
         try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
-        XCTAssertEqual(resolver.resolve().resolvingSymlinksInPath().path, chosen.resolvingSymlinksInPath().path)
+        XCTAssertEqual(resolver.resolve(settings.outputDirectoryResolution).resolvingSymlinksInPath().path, chosen.resolvingSymlinksInPath().path)
         XCTAssertEqual(notifier.calls.count, 1, "a folder that is back is not news")
 
         try FileManager.default.removeItem(at: chosen)
-        XCTAssertEqual(resolver.resolve(), fallbackDir)
+        XCTAssertEqual(resolver.resolve(settings.outputDirectoryResolution), fallbackDir)
         XCTAssertEqual(notifier.calls.count, 2, "a new episode is")
     }
 
@@ -118,7 +118,7 @@ final class OutputDirectoryResolverTests: XCTestCase {
             "precondition: this is the arm with no path to name",
         )
 
-        XCTAssertEqual(resolver.resolve(), fallbackDir)
+        XCTAssertEqual(resolver.resolve(settings.outputDirectoryResolution), fallbackDir)
 
         XCTAssertEqual(notifier.calls.count, 1, "\(notifier.calls.map(\.title))")
         let call = try XCTUnwrap(notifier.calls.first)
@@ -136,15 +136,137 @@ final class OutputDirectoryResolverTests: XCTestCase {
         let first = try makeTempDirectory(prefix: "ChosenOutputDir")
         settings.setCustomOutputDir(first)
         try FileManager.default.removeItem(at: first)
-        _ = resolver.resolve()
+        _ = resolver.resolve(settings.outputDirectoryResolution)
         XCTAssertEqual(notifier.calls.count, 1, "precondition")
 
         let second = try makeTempDirectory(prefix: "ChosenOutputDir")
         settings.setCustomOutputDir(second)
         try FileManager.default.removeItem(at: second)
-        _ = resolver.resolve()
+        _ = resolver.resolve(settings.outputDirectoryResolution)
 
         XCTAssertEqual(notifier.calls.count, 2)
         XCTAssertEqual(notifier.calls.last?.body.contains(second.resolvingSymlinksInPath().path), true)
+    }
+
+    // MARK: - Mounting the volume
+
+    /// Counts the mounts, and holds each one until it is let go.
+    private final class Mounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var log: [(bookmark: Data, onMainThread: Bool)] = []
+        let gate = DispatchSemaphore(value: 0)
+
+        var calls: [(bookmark: Data, onMainThread: Bool)] {
+            lock.withLock { log }
+        }
+
+        func note(_ bookmark: Data) {
+            lock.withLock { log.append((bookmark, Thread.isMainThread)) }
+        }
+    }
+
+    private func chooseFolder() throws -> URL {
+        let chosen = try makeTempDirectory(prefix: "ChosenOutputDir")
+        settings.setCustomOutputDir(chosen)
+        return chosen
+    }
+
+    func testLocatingMountsTheVolumeOffTheMainThread() async throws {
+        let chosen = try chooseFolder()
+        try FileManager.default.removeItem(at: chosen)
+        let mounter = Mounter()
+        resolver = OutputDirectoryResolver(settings: settings, notifier: notifier) { bookmark in
+            mounter.note(bookmark)
+            try? FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
+        }
+
+        let resolution = await resolver.locate()
+
+        XCTAssertEqual(mounter.calls.map(\.bookmark), [settings.customOutputDirBookmark])
+        XCTAssertEqual(mounter.calls.map(\.onMainThread), [false])
+        XCTAssertEqual(resolution.url.lastPathComponent, chosen.lastPathComponent)
+        XCTAssertTrue(notifier.calls.isEmpty, "\(notifier.calls.map(\.title))")
+    }
+
+    func testTheFolderIsLookedForOffTheMainThread() async throws {
+        let chosen = try chooseFolder()
+        let finder = Mounter()
+        resolver = OutputDirectoryResolver(settings: settings, notifier: notifier, mount: { _ in }, find: { bookmark in
+            finder.note(bookmark)
+            return chosen
+        })
+
+        let resolution = await resolver.locate()
+
+        XCTAssertEqual(resolution, .custom(chosen))
+        XCTAssertEqual(finder.calls.map(\.onMainThread), [false])
+    }
+
+    func testNothingIsMountedWhenTheFolderIsThereOrNoneIsChosenOrOnlyALookWasAskedFor() async throws {
+        let mounter = Mounter()
+        resolver = OutputDirectoryResolver(settings: settings, notifier: notifier) { mounter.note($0) }
+
+        _ = await resolver.locate()
+        let chosen = try chooseFolder()
+        _ = await resolver.locate()
+        try FileManager.default.removeItem(at: chosen)
+        _ = await resolver.locate(mounting: false)
+
+        XCTAssertEqual(mounter.calls.count, 0)
+    }
+
+    /// A server that does not answer is waited for once, however often it is
+    /// asked, and holds one thread.
+    func testAMountThatHangsIsWaitedForOnceAndNotStartedTwice() async throws {
+        let chosen = try chooseFolder()
+        try FileManager.default.removeItem(at: chosen)
+        let mounter = Mounter()
+        resolver = OutputDirectoryResolver(settings: settings, notifier: notifier, patience: .seconds(1)) { bookmark in
+            mounter.note(bookmark)
+            mounter.gate.wait()
+        }
+        defer { mounter.gate.signal() }
+
+        let first = await resolver.locate()
+        let start = ContinuousClock.now
+        let second = await resolver.locate()
+
+        XCTAssertEqual([first.url, second.url], [fallbackDir, fallbackDir])
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(1))
+        XCTAssertEqual(mounter.calls.count, 1)
+    }
+
+    /// The login window of the attempt can still be open when the user mounts
+    /// the share in the Finder.
+    func testAFolderThatIsBackIsFoundWhileAMountStillHangs() async throws {
+        let chosen = try chooseFolder()
+        try FileManager.default.removeItem(at: chosen)
+        let mounter = Mounter()
+        resolver = OutputDirectoryResolver(settings: settings, notifier: notifier, patience: .milliseconds(20)) { _ in
+            mounter.gate.wait()
+        }
+        defer { mounter.gate.signal() }
+        _ = await resolver.locate()
+
+        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
+        let resolution = await resolver.locate()
+
+        XCTAssertEqual(resolution.url.lastPathComponent, chosen.lastPathComponent)
+    }
+
+    /// A share that is mounted while its server is gone blocks the look itself.
+    func testAShareThatDoesNotAnswerCountsAsAwayAndIsNotMounted() async throws {
+        _ = try chooseFolder()
+        let mounter = Mounter()
+        resolver = OutputDirectoryResolver(settings: settings, notifier: notifier, patience: .milliseconds(20), mount: { mounter.note($0) }, find: { _ in
+            mounter.gate.wait()
+            return nil
+        })
+        defer { mounter.gate.signal() }
+
+        let resolution = await resolver.locate()
+
+        XCTAssertEqual(resolution.url, fallbackDir)
+        XCTAssertEqual(mounter.calls.count, 0)
     }
 }

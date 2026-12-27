@@ -78,4 +78,50 @@ final class WatchingControllerRecordOnlyTests: XCTestCase {
         let meta = RecordingSidecar.read(fromDirectory: recordings, basename: "20260908_100000")
         XCTAssertEqual(meta?.trigger, .auto, "the auto-watch loop wrote this, not the manual one")
     }
+
+    /// Record-only output has no queue that looks for the folder, so its write
+    /// has the volume mounted itself, on both loops the controller builds.
+    func testARecordingGoesToTheChosenFolderOnceItsVolumeIsMounted() async throws {
+        for isManual in [false, true] {
+            let notifier = RecordingNotifier()
+            let recorder = makeMockRecorder()
+            let logDir = tmpDir.appendingPathComponent(isManual ? "manual" : "auto", isDirectory: true)
+            try FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
+            let mix = logDir.appendingPathComponent("20260908_110000_mix.wav")
+            try Data().write(to: mix)
+            recorder.mixPath = mix
+            let chosen = try makeTempDirectory(prefix: "ChosenOutputDir")
+            // A mount before the recording has ended fails, so it is not the
+            // one a watch start asks for that brings the folder back.
+            let serverIsUp = logDir.appendingPathComponent("server-is-up")
+            let controller = makeWatchingController(
+                logDir: logDir, notifier: notifier, permissionHealth: .allHealthy,
+                makeDetector: { FixedMeetingDetector() },
+                makeRecorder: { recorder },
+                mountOutputVolume: { _ in
+                    guard FileManager.default.fileExists(atPath: serverIsUp.path) else { return }
+                    try? FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
+                },
+            )
+            controller.settings.recordOnly = true
+            controller.settings.setCustomOutputDir(chosen)
+            try FileManager.default.removeItem(at: chosen)
+
+            if isManual {
+                let started = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
+                XCTAssertEqual(started, .started, "precondition")
+                try Data().write(to: serverIsUp)
+                await controller.stopManualRecording()
+            } else {
+                _ = await controller.startWatching()
+                await waitFor(controller.watchLoop?.state == .recording, timeout: .seconds(2))
+                try Data().write(to: serverIsUp)
+                _ = await controller.stopWatching()
+            }
+
+            let written = chosen.appendingPathComponent("recordings/20260908_110000_mix.wav")
+            await waitFor(FileManager.default.fileExists(atPath: written.path), timeout: .seconds(2))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: written.path), isManual ? "manual" : "auto")
+        }
+    }
 }

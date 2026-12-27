@@ -18,22 +18,27 @@ extension PipelineController {
     /// queue in any case.
     ///
     /// Does nothing once something else has built the queue.
-    func restoreSavedJobsAtLaunch() {
+    func restoreSavedJobsAtLaunch(mounting: Bool = true) {
         guard queue.engine == nil,
               let saved = try? PipelineSnapshot.load(from: queueEnvironment.logDir),
               saved.contains(where: { $0.state != .done || $0.isHeldAfterCompletion }),
-              saved.allSatisfy({ $0.state.isTerminal || $0.state == .speakerNamingPending }),
-              foldersAreReachable(for: saved) else { return }
+              saved.allSatisfy({ $0.state.isTerminal || $0.state == .speakerNamingPending }) else { return }
+        if case .fallback = settings.outputDirectoryResolution {
+            guard mounting else { return }
+            Task { [weak self] in
+                guard let self, case .custom = await outputDirectory.locate() else { return }
+                restoreSavedJobsAtLaunch()
+            }
+            return
+        }
+        guard foldersExist(for: saved) else { return }
         // Recovering a crashed recording starts processing it, so that waits
         // for the user action too: see `stagedRecoveryIsDue`.
         rebuild(recoversStagedRecordings: false)
     }
 
-    /// Whether the chosen output folder resolves, which the queue would
-    /// otherwise replace by the default one for as long as it lives, and every
-    /// folder the saved jobs depend on exists.
-    private func foldersAreReachable(for saved: [PipelineJob]) -> Bool {
-        if case .fallback = settings.outputDirectoryResolution { return false }
-        return saved.flatMap(\.foldersNeededByRestore).allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
+    /// Whether every folder the saved jobs depend on exists.
+    private func foldersExist(for saved: [PipelineJob]) -> Bool {
+        saved.flatMap(\.foldersNeededByRestore).allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
     }
 }
