@@ -1,14 +1,15 @@
 # Meeting Transcriber
 
-> **The local-first meeting transcriber for macOS.** Records Teams, Zoom, and Webex calls, transcribes them on-device with Whisper / Parakeet, separates speakers, and turns the result into Markdown meeting notes with your own Claude CLI, a local LLM, or none at all. **Your audio never leaves your Mac. No account, no bot in the call, free and open source.**
+> **A native macOS menu bar app that records your Teams, Zoom and Webex calls and transcribes them on your Mac.** It uses Whisper or Parakeet, tells the speakers apart, and writes Markdown meeting notes with your own Claude CLI or a local model, or leaves you just the transcript. **Your audio never leaves your Mac. The text of the transcript leaves it only if you have a cloud service write the notes, for example through the Claude CLI, or turn on the Notion export. A new install does neither.** Written in Swift, no Electron. Needs an Apple Silicon Mac with macOS 14.2 or later. No account, free and open source.
 
 <p align="center">
-  <img src="docs/hero.gif" alt="Meeting Transcriber turning a Teams call into Markdown meeting notes on-device" width="860">
+  <img src="docs/hero.gif" alt="Illustration: a Teams call is recorded, transcribed and turned into Markdown meeting notes" width="860">
+  <br><sub>An illustration, not a screen recording. Only you see that the app is recording; the others in the call see nothing.</sub>
 </p>
 
 <p align="center">
   <a href="https://github.com/pasrom/meeting-transcriber/actions?query=branch%3Amain"><img src="https://img.shields.io/github/checks-status/pasrom/meeting-transcriber/main?label=build" alt="Build status"></a>
-  <a href="https://github.com/pasrom/meeting-transcriber/releases"><img src="https://img.shields.io/github/v/release/pasrom/meeting-transcriber?include_prereleases&label=release" alt="Latest release"></a>
+  <a href="https://github.com/pasrom/meeting-transcriber/releases"><img src="https://img.shields.io/github/v/release/pasrom/meeting-transcriber?label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-14.2%2B-blue" alt="macOS 14.2+">
   <img src="https://img.shields.io/badge/Swift-6.2-orange" alt="Swift 6.2">
   <a href="https://github.com/pasrom/meeting-transcriber/blob/main/LICENSE"><img src="https://img.shields.io/github/license/pasrom/meeting-transcriber" alt="MIT License"></a>
@@ -21,13 +22,14 @@
 
 ## Why this exists
 
-Cloud meeting recorders (Otter, Fireflies, Granola, tl;dv) work great, until you remember that every word from every meeting goes to a third-party server. For a lot of teams (legal, healthcare, M&A, anything under NDA, or just folks who'd rather not) that's a non-starter.
+Cloud meeting recorders (Otter, Fireflies, Granola, tl;dv) send what is said in every meeting to a third-party server. Some teams cannot accept that (legal, healthcare, M&A, anything under NDA), and some people would rather not.
 
 Meeting Transcriber records, transcribes and tells the speakers apart on your Mac. Your audio is never uploaded, and there is no account. For the summary you choose: a local model, your own Claude CLI or another provider (these get the text of the transcript, not the audio), or no summary.
 
 |                                | Cloud transcribers | **Meeting Transcriber** |
 |--------------------------------|:------------------:|:-----------------------:|
 | Audio leaves your machine      | Yes                | **No**                  |
+| Transcript leaves your machine | Yes                | **Only if you choose a cloud service for the notes**, for example through the Claude CLI, or turn on the Notion export. A new install does neither; a local model keeps the transcript on the Mac |
 | Recurring cost                 | Often a subscription | **Free** (a cloud model for summaries is your choice and your bill) |
 | Works offline                  | No                 | **Yes**, after the one-time model download (summaries too, with a local model) |
 | Choice of summarization LLM    | Vendor-locked      | **Claude · Ollama · LM Studio · any OpenAI API** |
@@ -37,22 +39,41 @@ For a sourced, product-by-product view, see the [comparison with Otter, Granola,
 
 ## Install
 
-[**Download the DMG**](https://github.com/pasrom/meeting-transcriber/releases/latest) (signed and notarized), or use Homebrew:
+Needs an Apple Silicon Mac with macOS 14.2 or later. The audio capture needs that macOS version, and the models are built for Apple's chips.
+
+[**Download the DMG**](https://github.com/pasrom/meeting-transcriber/releases/latest) (signed and notarized) and drag the app to Applications, or use Homebrew:
 
 ```bash
-brew tap pasrom/meeting-transcriber
-brew install --cask meeting-transcriber
+brew install --cask pasrom/meeting-transcriber/meeting-transcriber
 ```
 
-> Homebrew 6.0+ may flag the third-party tap as untrusted. If so, run `brew trust --tap pasrom/meeting-transcriber` before installing.
+> The full name also tells Homebrew 6.0 and later that you [trust](https://docs.brew.sh/Tap-Trust) this cask. If it still reports an untrusted tap, run `brew trust --cask pasrom/meeting-transcriber/meeting-transcriber`.
 
-Needs an Apple Silicon Mac with macOS 14.2 or later.
+1. Open the app. It lives in your menu bar. macOS asks whether it may send notifications; the app uses them to ask before a recording and to report problems.
+2. A welcome window asks for your language and who writes the notes, and offers a test recording that says whether both sides of a call are heard. macOS asks for the microphone and for the audio of other apps when you start the test, otherwise at the next step and at the first call; both sides of a call need both.
+3. Choose **Start Watching**. macOS also asks for Screen Recording (for the real meeting title; it counts from the next launch of the app) and Accessibility (for participant names in Teams). Calls are recorded without those two, but the menu bar icon shows a red mark until both are allowed.
+4. Join a Teams, Zoom or Webex call. It is recorded automatically. After it, the **Name Speakers** window asks for the names of the voices, and the transcript is saved to `~/Downloads/MeetingTranscriber/protocols`; macOS may ask for access to Downloads.
 
-The app lives in your menu bar. Choose **Start Watching** and the next Teams, Zoom or Webex call is recorded automatically. macOS asks for the microphone then, and for recording the audio of other apps when the first call starts; both are needed. It also asks for Screen Recording (for the real meeting title) and Accessibility (for participant names in Teams). Calls are recorded without those two.
+The speech model is downloaded on first run, about 1.6 GB for the default. The menu shows how far it is and offers a retry if the download fails. No Hugging Face token is needed.
 
-A new install saves the transcript only, until you choose who writes the summary in the welcome window or in Settings → Meeting Notes: the Claude CLI (Homebrew build and DMG), or *OpenAI-Compatible API*, for example for a local model in Ollama or LM Studio. Up to version 0.11 the Homebrew build and the DMG use the Claude CLI unless you choose something else in Settings → Output, and an update keeps that.
+A new install writes no notes. It saves the transcript and keeps the recording. To get notes, choose who writes them, in the welcome window or in Settings → Meeting Notes: the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) (Homebrew build and DMG), which has to be installed and logged in, or *OpenAI-Compatible API*, for example for a [local model](#using-ollama-as-provider) in Ollama or LM Studio. An update keeps what you had, which is the Claude CLI if you never chose.
 
-If it replaces a subscription for you, a star helps others find it.
+## Telling the others
+
+The other people in a call do not see that you are recording. No bot joins, and the app tells them nothing. Once watching is on, calls in Teams, Zoom and Webex are recorded without asking you first, and so are calls in any other app you set to *Record automatically* under Settings → Meetings → Apps to Watch. An app set to *Ask first* is recorded only after your yes, and for browser meetings the app always asks. If the others should know, or have to agree, you need to tell them yourself.
+
+## What goes over the network
+
+The app has no account, no analytics and no telemetry, and there is no server of ours. It connects to:
+
+| Where | What for | When |
+|---|---|---|
+| Hugging Face | Downloads the speech and speaker models | Once per model, when it is first needed |
+| GitHub (`api.github.com`) | Looks for a new version | Shortly after the start and once a day; can be turned off in Settings → About |
+| The model that writes the notes | Gets the transcript with the speaker names, and the title, date and time of the meeting | After each meeting, once you have chosen a provider: a new install starts with *None*, which sends nothing. With a local model the transcript stays on your Mac |
+| Notion (`api.notion.com`) | Gets the notes with their title and date, and the transcript if they include it | Only if you turn on the export |
+
+Your audio goes to none of them. The Claude CLI and any [hook](docs/hooks.md) you add are programs of their own and make their own connections, and an output folder on a network or cloud drive puts your files there. The [privacy page](https://meetingtranscriber.app/privacy) has the details.
 
 ---
 
@@ -64,13 +85,13 @@ flowchart TD
     A2["File Import<br/>WAV · MP3 · M4A · MP4 · FLAC · AMR · 3GP · OPUS · OGG<br/>MKV · WebM (ffmpeg)"]
     B["Dual Recording<br/>App audio + Mic · 16 kHz per track"]
     C["16 kHz Mono Convert<br/>AVAudioFile → AVAsset → ffmpeg"]
-    D{"Transcription Engine<br/>CoreML / ANE"}
+    D{"Transcription Engine<br/>Core ML, on device"}
     D1["WhisperKit<br/>99 languages"]
-    D2["Parakeet TDT v3 or Ultra<br/>25 EU languages"]
+    D2["Parakeet TDT v3 or Ultra<br/>25 European languages"]
     D3["Cohere Transcribe 2.0<br/>14 languages · Beta"]
     E["Speaker Diarization<br/>FluidAudio · dual-track + recognition"]
     F["Meeting Notes Generation<br/>Claude CLI · OpenAI-compatible · none"]
-    G["Markdown Meeting Notes<br/>Summary · Decisions · Tasks · Transcript"]
+    G["Markdown Meeting Notes, or the transcript alone<br/>Summary · Decisions · Tasks · Transcript"]
 
     A --> B
     A2 --> C
@@ -97,47 +118,30 @@ flowchart TD
 
 ## Features
 
-- **Automatic meeting detection** — Recognizes Teams, Zoom, and Webex meetings via the power assertions they hold during a call (no window titles, so no Screen Recording needed), opt-in browser meeting detection (Google Meet, Whereby, web Zoom/Teams in any Chromium browser or in Firefox, or in Safari with the Homebrew build; in Firefox, a page that releases the microphone while muted ends the recording) gated behind a recording-consent prompt, and opt-in mic-input detection for call apps without a reliable meeting signal (WeChat, Tencent Meeting, FaceTime and Phone, WhatsApp, Slack Huddles, Discord; Discord's app audio is not yet verified in a live recording) — per app, off by default. Native apps start recording without a prompt, unlike the browser path; each one can be set to ask first instead (Settings → Meetings → Apps to Watch), and a process that goes by the name of Teams, Zoom or Webex without being signed by its maker is always asked about
-- **Dual audio recording** — App audio ([CATapDescription](https://developer.apple.com/documentation/coreaudio/catap)) + microphone simultaneously
-- **On-device transcription** — Two engines, selectable in Settings:
-  - [WhisperKit](https://github.com/argmaxinc/WhisperKit) — 99+ languages, ~1 GB model; besides the stock models, a custom WhisperKit model can be loaded from another Hugging Face repository or a local folder (see [Custom WhisperKit models](#custom-whisperkit-models))
-  - [Parakeet TDT v3](https://github.com/FluidInference/FluidAudio) (NVIDIA): 25 EU languages, ~480 MB model, faster than WhisperKit; optionally [Parakeet Ultra](https://huggingface.co/FluidInference/parakeet-ultra-coreml) (CC-BY-4.0), a post-training of v3 that FluidAudio's benchmarks put at a lower word error rate, ~630 MB
-  - [Cohere Transcribe 2.0](https://github.com/FluidInference/FluidAudio) (Beta, opt-in): 14 languages, Nano (~0.51 GB) or full (~4.3 GB) model, no custom vocabulary
-- **Custom vocabulary & terminology** — One shared vocabulary file boosts recognition of names/jargon on Parakeet (CTC boosting) and, optionally, on WhisperKit (experimental decoder-prompt hint); an independent, opt-in terminology-normalization pass rewrites recognized spelling variants to a canonical form after transcription, regardless of engine
-- **On-device speaker diarization** — [FluidAudio](https://github.com/FluidInference/FluidAudio) via CoreML/ANE — no HuggingFace token needed; three modes: standard (`OfflineDiarizer`), overlap-aware (`Sortformer`, up to 4 speakers) and NVIDIA's overlap-aware Nemotron 3 (up to 8 speakers)
-- **Dual-track diarization** — App and mic tracks diarized separately, so your own voice and the remote side are kept apart from the start
-- **Echo bleed handling** — On loudspeaker recordings, remote voices picked up by the microphone are detected automatically and reported. Two optional remedies, both off by default: acoustic echo cancellation removes the bleed from the microphone audio itself, and a transcript dedup leaves the duplicated lines out. The dedup is off because it can mistake a quiet remark made over the far end for echo and drop it
-- **Speaker recognition** — Voice embeddings stored across meetings, matched via cosine similarity
-- **VAD preprocessing** — Optional silence trimming via FluidAudio Silero v6 before transcription, with automatic timestamp remapping. For imported files and recordings with one track; a call recorded with your microphone has two and is transcribed in full
-- **AI meeting notes generation** — Structured Markdown via [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code), OpenAI-compatible APIs (Ollama, LM Studio, etc.), or disabled (save transcript only)
-- **Meeting notes from a transcript** — *Generate Meeting Notes from Transcript…* in the menu makes notes for one or more saved `.txt` transcripts, without transcribing again (not in the App Store build). For a transcript that already has notes, say after you corrected it or chose another template, the app asks first and writes the new ones to a file of their own (`<name>_notes_2.md`, then `_3`); existing notes are never changed
-- **Meeting notes templates** — Named prompts as Markdown files in `~/Library/Application Support/MeetingTranscriber/Protocol Templates/`, created from the built-in template, opened in the app you choose, deleted and picked as the default in Settings → Meeting Notes, next to the read-only built-in "Standard (built-in)"; a custom prompt from an earlier version (`protocol_prompt.md`) becomes the template "Custom Prompt" and the default; after that the app reads `protocol_prompt.md` only to set up another build that has no default yet, so edit the template instead. Every template can use `{LANGUAGE}`, `{MEETING_DATE}` (`YYYY-MM-DD`), and `{MEETING_TIME}` (`HH:mm`) variables; recordings include authoritative metadata, while imports and recovered recordings whose start is not known resolve time placeholders to `Unknown`
-- **Manual recording** — Record any app via app picker, not just detected meetings
-- **Multi-format input** — Supports WAV, MP3, M4A, MP4, FLAC, plus the phone and messenger voice formats AMR, 3GP/3G2 and OPUS/OGG; MKV and WebM additionally need ffmpeg
-- **Update checker**: Notifies when a new version is available (not in the App Store build)
-- **Background processing** — PipelineQueue runs transcription and meeting notes generation independently from recording. The Mac does not go to sleep on its own while a recording or its processing is under way, also on battery; the display may turn off. Closing the lid still puts it to sleep, and processing goes on when it wakes
-- **Record-only mode** — Skip the entire post-recording pipeline and drop dual-source recordings + a metadata sidecar into the output folder, for external/fleet processing (e.g. a separate GPU host)
-- **Local automation API** (Homebrew build): drive the pipeline headlessly over localhost HTTP. POST an audio file, get a diarized transcript back. See [`docs/automation-api.md`](docs/automation-api.md)
-- **Stream Deck and hotkey control** (Homebrew build): start/stop watching from a Stream Deck key, Shortcut, Raycast or any launcher. See [`docs/stream-deck.md`](docs/stream-deck.md)
-- **Live captions without a recording**: Settings → Captions → Show captions → Always, or *Start Live Captions* in the menu, captions a chosen app while nothing is recording, and `/v1/captions` drives it from a script or key
-- **Live transcript file**: optionally writes the live captions of a recording to a JSON Lines file as they appear, so a local agent such as Claude Code can follow the meeting and act on spoken requests. Off by default. See [`docs/live-transcript.md`](docs/live-transcript.md)
-- **Mic mute in the recording**: mute and unmute your microphone track from the menu bar or an optional global shortcut, or have recordings start muted. Only the recording is silenced; people on the call still hear you
-- **Notion export**: optionally exports generated meeting notes to a Notion database in the background; re-export after speaker renaming replaces the page's content in place, and a failed export can be retried without re-running transcription or meeting notes generation
-- **Hooks** (Homebrew build): have the app start a program or script of yours when a recording is finished or meeting notes are saved. It gets the job, the title and the file locations as one line of JSON on standard input, and copies of the files in the folder it starts in. Off until you add one in Settings → Integrations → Hooks; the app itself sends nothing, what your program does is up to it. See [`docs/hooks.md`](docs/hooks.md)
-- **Distribution** — Install via Homebrew Cask or build from source
+- **Records calls by itself**: Teams, Zoom and Webex; optionally browser meetings in Chromium browsers, Firefox and Safari (it always asks first), and apps such as FaceTime, WhatsApp, Slack or Discord. Each app can be set to ask before it records
+- **Two tracks**: the call and your microphone are recorded separately, so your own voice and the others stay apart
+- **Transcribes on your Mac** with one of three engines:
+  - [WhisperKit](https://github.com/argmaxinc/WhisperKit), the default: 99 languages (31 in the list, the others through Auto-detect), ~1.6 GB; also [custom models](docs/custom-whisperkit-models.md)
+  - [Parakeet](https://github.com/FluidInference/FluidAudio): 25 European languages through Auto-detect, 18 languages in the list; faster than WhisperKit, ~480 MB, or ~630 MB for the more accurate Ultra
+  - [Cohere Transcribe 2.0](https://github.com/FluidInference/FluidAudio) (beta): 14 languages, ~0.51 GB or ~4.3 GB
+- **Tells speakers apart** and recognizes known voices in later meetings, on your Mac with [FluidAudio](https://github.com/FluidInference/FluidAudio)
+- **Writes the notes** with the Claude CLI or any OpenAI-compatible API, once you have chosen one, from templates you can edit; until then it writes none
+- **Custom vocabulary** for names and jargon
+- **Live captions**, with or without a recording
+- **Import** of audio and video files, and notes from saved transcripts
+- **Echo removal** for calls on loudspeakers (off by default)
+- **Microphone mute** for the recording only
+- **Record any app** or only the microphone, for a meeting in the room
+- **Record-only mode**, if another machine does the processing
+- **Integrations**: [Notion export](docs/features.md), [local automation API](docs/automation-api.md), [Stream Deck and hotkeys](docs/stream-deck.md), [hooks](docs/hooks.md), [live transcript file](docs/live-transcript.md)
+
+[All features in detail](docs/features.md).
 
 ---
 
-## Prerequisites
+## Optional setup
 
-- macOS 14.2+ on Apple Silicon (required for CATapDescription audio capture and the Neural Engine)
-- Transcripts need nothing else. **For summaries, one of:**
-  - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) — installed and logged in (`claude --version`)
-  - An OpenAI-compatible API endpoint (e.g. [Ollama](https://ollama.com), LM Studio, llama.cpp) — configure in Settings
-
-No HuggingFace token needed — FluidAudio and WhisperKit download their models automatically on first run. The menu shows how far the speech model is, and offers a retry if its download fails.
-
-### Optional: ffmpeg for extra formats
+### ffmpeg for extra formats
 
 Install ffmpeg to enable MKV and WebM support:
 
@@ -150,8 +154,8 @@ The app detects ffmpeg automatically. Status is shown in Settings → Diagnostic
 ### Using Ollama as provider
 
 1. Install Ollama: `brew install ollama`
-2. Pull a model: `ollama pull llama3.1` (or any model that fits your hardware)
-3. Start the server: `ollama serve` (runs on `http://localhost:11434` by default)
+2. Start the server: `ollama serve` (runs on `http://localhost:11434` by default)
+3. Pull a model, in a second terminal window: `ollama pull llama3.1` (or any model that fits your hardware)
 4. In the app's Settings, select **OpenAI-Compatible API** as provider and set:
    - **Endpoint:** `http://localhost:11434/v1/chat/completions`
    - **Model:** `llama3.1` (must match the pulled model name)
@@ -159,50 +163,20 @@ The app detects ffmpeg automatically. Status is shown in Settings → Diagnostic
 
 ---
 
-## Installation
-
-### Via Homebrew Cask (recommended)
-
-```bash
-brew tap pasrom/meeting-transcriber
-brew install --cask meeting-transcriber
-```
-
-> **Tap trust:** Homebrew 6.0 added [tap trust](https://docs.brew.sh/Tap-Trust) for third-party taps. During the 6.0.x transition non-official taps are still allowed by default (you may just see a warning); enforcement is opt-in via `HOMEBREW_REQUIRE_TAP_TRUST` and becomes mandatory in a later release. If your Homebrew enforces it, run `brew trust --tap pasrom/meeting-transcriber` before `brew install --cask`.
-
-### Pre-release (RC) via Homebrew
-
-```bash
-brew tap pasrom/meeting-transcriber
-brew install --cask meeting-transcriber@beta
-```
-
-> Note: The stable and beta casks conflict — uninstall one before installing the other.
-
-### Build from source
-
-```bash
-git clone https://github.com/pasrom/meeting-transcriber
-cd meeting-transcriber
-./scripts/run_app.sh
-```
-
----
-
 ## Permissions
 
 | Permission | Required for | Notes |
 |------------|-------------|-------|
-| Screen Recording | Optional — sharpens the meeting *title* and acts as a fallback for the audio tap. Detection works without it, and so does **Record App...** with a microphone | System Settings → Privacy & Security |
-| Microphone | Mic recording | Prompted on first use |
-| Accessibility | Optional — reads Teams participant names. Not used by the App Store build | System Settings → Privacy & Security |
-| Audio Recording | App audio capture (the meeting app's own audio). Screen Recording is accepted as a fallback; with neither, the app track is silent | System Settings → Privacy & Security |
+| Screen Recording | Optional for detected calls: it gives them their real *title* and is a fallback for the app audio. *Record App...* needs it only to record an app without your microphone, and not even then once a recording has heard an app without it | System Settings → Privacy & Security → Screen & System Audio Recording (Screen Recording on macOS 14) |
+| Microphone | Your side of the call | Prompted on first use |
+| Accessibility | Optional: reads Teams participant names. Not used by the App Store build | System Settings → Privacy & Security → Device Control and Data Access (Accessibility before macOS 27) |
+| Audio Recording | The other side of the call (the meeting app's own audio). Screen Recording is accepted as a fallback; with neither, the app track is silent | Prompted at the test recording or the first call. Same pane as Screen Recording; on macOS 15 and later the list *System Audio Recording Only* is enough |
 
 ---
 
 ## Menu Bar Icon
 
-The app uses an animated waveform icon in the menu bar that reflects the current pipeline stage:
+The icon shows what the app is doing:
 
 <p>
 <img src="docs/menu-bar-idle.gif" width="80" alt="Idle">&nbsp;&nbsp;
@@ -212,58 +186,23 @@ The app uses an animated waveform icon in the menu bar that reflects the current
 <img src="docs/menu-bar-protocol.gif" width="80" alt="Meeting Notes">
 </p>
 
-**Idle** → **Recording** (bars bounce) → **Transcribing** (bars morph to text) → **Diarizing** (bars split into groups) → **Meeting Notes** (lines appear sequentially)
+**Idle** → **Recording** → **Transcribing** → **Telling speakers apart** → **Writing the notes**
 
-### Permission problem badge
-
-<p>
-<img src="docs/menu-bar-permission.gif" width="80" alt="Permission problem">
-</p>
-
-A red exclamation mark in the bottom-right corner is overlaid on top of the current icon (idle, recording, transcribing, …) whenever one of the permissions the app checks is missing or broken, including the two optional ones. It means at least one of the following is not in a working state:
-
-- **Microphone** — denied, or granted but the capture engine can't open the device
-- **Screen Recording** — denied, or granted but `CGWindowListCopyWindowInfo` returns no window titles (TCC state out of sync)
-- **Accessibility** — denied, or granted but the AX API refuses to read Teams participant info (not checked in the App Store build, which does not use it)
-
-The health check distinguishes *denied* from *broken*. "Broken" usually means the permission is toggled on in System Settings but macOS hasn't actually wired it through — the fix is to toggle the permission off and on again for Meeting Transcriber under **System Settings → Privacy & Security**. Open the menu bar dropdown to see which specific permission is affected; a notification is also posted when the state changes.
-
-### Record-only mode badge
-
-<p>
-<img src="docs/menu-bar-record-only.gif" width="80" alt="Record-only mode">
-</p>
-
-A small red dot in the bottom-right corner is overlaid on top of the current icon (idle, recording, transcribing, …) whenever **Record-only mode** is enabled (Settings → General → "Record-only mode"). In this mode the app keeps detecting meetings and producing dual-source recordings, but skips the entire post-recording pipeline (VAD, transcription, diarization, meeting notes generation). Recordings + a per-meeting `<timestamp>_meta.json` sidecar are dropped into your configured Output Folder for an external pipeline (e.g. a Linux GPU host via Syncthing) to pick up. The dot stays visible across all states so the mode is always clearly indicated; if a permission problem coexists, the red exclamation badge takes precedence.
-
-### Per-channel asymmetric-silence indicator
-
-<p>
-<img src="docs/menu-bar-channel-silent-app.gif" width="80" alt="App-audio channel silent — bottom half red">&nbsp;&nbsp;
-<img src="docs/menu-bar-channel-silent-mic.gif" width="80" alt="Mic channel silent — top half red">
-</p>
-
-When one capture channel goes silent while the other is still carrying audio for longer than the configured debounce window, the waveform bars are tinted red to surface the half-broken capture at a glance:
-
-- **Bottom half red** — app-audio channel is dead (you're speaking but nothing from the meeting app is being captured — bad tap, broken routing, system output muted)
-- **Top half red** — mic channel is dead (the meeting is audible but your voice isn't being captured — wrong input device, mic muted at system level)
-- **Both halves red** — both channels are silent while in recording state
-
-The tint follows the levels, and **Settings → Audio → Silent Tracks → Turn the menu bar icon red when a track goes silent** is what turns it on or off (default: on). Dual dBFS thresholds with hysteresis keep transient dips between syllables from resetting the debounce timer.
-
-Notifications do not follow the tint. A single channel is reported only once it stops delivering, either no buffers at all or buffers carrying nothing but digital zeroes, measured from what the capture layer records per buffer rather than from a level: a microphone whose owner is listening rather than talking is quiet, not broken, and is not reported. The separate "Recording Appears Silent" warning, for the case where *both* channels are quiet, is still decided from levels and can therefore still fire on a call in which nobody is speaking. How long the condition must last first is the **Warn after** slider (30–300 s, default 90 s), which applies whether or not the tint is switched on.
-
-If a permission problem coexists, the red exclamation badge takes precedence over the channel-silent tint.
+A red exclamation mark: a permission your settings need is missing or does not work, or no microphone is connected. A red dot: record-only mode is on. Red bars: one side of the recording is silent. [What each state means](docs/menu-bar-icon.md).
 
 ---
 
 ## Usage
 
-At the first launch a welcome window asks for the things that decide how good the first result is: the language, who writes the meeting notes, and a test recording. The test plays a soft sound for a few seconds, listens for it and for your voice, and says for each side whether it is recorded and what to do if it is not. It saves nothing. macOS asks for the microphone and for audio recording only once you start it. The window ends with **Start Watching** or **Not Now**; you can open it again with **Settings → General → Show Welcome Window**.
+The welcome window opens again with **Settings → General → Show Welcome Window**. Its test recording plays a soft sound, listens for it and for your voice, and saves nothing.
 
-After that the app sits in your menu bar. Choose **Start Watching** there if you have not yet (or turn on *Start watching when the app opens*, see below); when a supported meeting is detected, recording starts automatically. When the meeting ends, the pipeline runs in the background: transcription → diarization → meeting notes generation. A recording you start yourself pauses watching until it ends.
+The app sits in your menu bar. Choose **Start Watching** (or turn on *Start watching when the app opens*, see below); when a supported meeting is detected, recording starts automatically. When the meeting ends, the pipeline runs in the background: transcription → diarization → meeting notes generation. The Mac does not go to sleep on its own meanwhile. A recording you start yourself pauses watching until it ends; if watching was off, **Start Watching After Recording** in the menu turns it on for afterwards.
 
-You can also batch-process existing audio and video files via the menu (⌘P) — supported formats: WAV, MP3, M4A, MP4, FLAC, AMR, 3GP/3G2 and OPUS/OGG (and MKV, WebM when ffmpeg is installed). Smartphone call recordings (AMR, 3GP) and voice messages (OPUS) need no extra tools.
+For an app set to *Ask first*, the question is a notification and a menu item; without an answer nothing is recorded. A Focus such as Do Not Disturb may hide the notification; allow notifications from Meeting Transcriber in that Focus. The recording of a browser meeting ends only after the call has been gone for at least a minute, so a short network drop does not cut it in two; it also holds whatever else that browser plays.
+
+Muting yourself in the call does not mute the recording. Your microphone is recorded until the recording ends, by default 15 seconds after the call; **Mute Mic in Recording** in the menu silences it. In a browser, a page that lets go of the microphone while you are muted can end the recording.
+
+You can also batch-process existing audio and video files via the menu (⌘P). Supported formats: WAV, MP3, M4A, MP4, FLAC, AMR, 3GP/3G2 and OPUS/OGG (and MKV, WebM when ffmpeg is installed). Smartphone call recordings (AMR, 3GP) and voice messages (OPUS) need no extra tools.
 
 ---
 
@@ -295,14 +234,14 @@ The panes are grouped: Capture (Meetings, Audio), Transcript (Transcription, Cap
 
 Settings → General → Startup has two independent switches:
 
-- **Launch at login** registers the app as a macOS login item. The switch shows what macOS reports, read again whenever the app comes to the front. While macOS reports the item as waiting for your approval, which can also be what it reports after you switch the app off under System Settings → General → Login Items, the switch stays on and points you to Login Items. Turning it off here removes the item.
+- **Launch at login** registers the app as a macOS login item. The switch shows what macOS reports, read again whenever the app comes to the front. If macOS reports that the item waits for your approval, the switch stays on and points you to Login Items. macOS can report the same after you switch the app off under System Settings → General → Login Items. Turning it off here removes the item.
 - **Start watching when the app opens** begins meeting detection a few seconds after launch, the same as pressing Start in the menu. It is only read when the app launches, so switching it in a running app changes nothing until the next launch.
 
-With both on, the app starts when you log in and watches for meetings without a click. It only starts silently once its permissions are granted: on a fresh install, macOS asks for microphone and Screen Recording access when watching starts, a few seconds after that first launch.
+With both on, the app starts when you log in and watches for meetings without a click. A new install does not do this at its first launch: the switch is off, and turning it on counts from the next launch. If a permission is still missing then, macOS asks for the microphone and for Screen Recording when watching starts, about three seconds after the launch. It asks for Accessibility only when you choose Start Watching yourself.
 
 ### Custom WhisperKit models
 
-Settings → Transcription → Model → **Custom model…** loads a fine-tuned WhisperKit model instead of a stock one, for example a Swiss German fine-tune. Enter a Hugging Face repository laid out like [`argmaxinc/whisperkit-coreml`](https://huggingface.co/argmaxinc/whisperkit-coreml) (one folder per variant) plus the exact variant folder name, e.g. `spert/flix-swissgerman-whisperkit` and `flix-swissgerman-large-v3_8bit`; it downloads on first use and loads offline afterwards. A variant that is only the tail of the real folder name is refused with the real name, because it would load once and then never offline. Alternatively choose a model folder on disk with **Choose…** (in the App Store build only a chosen folder is accessible; a typed path works outside the sandbox). It must contain `AudioEncoder.mlmodelc`, `TextDecoder.mlmodelc`, `MelSpectrogram.mlmodelc`, `tokenizer.json` and `tokenizer_config.json`. The folder itself is never downloaded; for the tokenizer, WhisperKit prefers a stock tokenizer it has already cached and reads the folder's own tokenizer otherwise, so a folder that carries one loads without a network. Each field takes effect on Return, when you leave it or when you close the Settings window, so while you change the repository and then the variant, the new repository is briefly paired with the old variant; until a custom model is filled in, the previously selected stock model is used, and a load that fails says why under the model status.
+Settings → Transcription → Model → **Custom model…** loads a fine-tuned WhisperKit model from Hugging Face or from a folder. [How it has to be laid out](docs/custom-whisperkit-models.md).
 
 ---
 
@@ -312,8 +251,13 @@ Files are saved to `~/Downloads/MeetingTranscriber/`, or to the folder chosen un
 
 | File | Content |
 |------|---------|
-| `20260225_1400_meeting.txt` | Raw transcript (when enabled) |
-| `20260225_1400_meeting.md` | Structured meeting notes (when an AI provider is configured) |
+| `protocols/20260225_1400_meeting.txt` | Raw transcript (when enabled) |
+| `protocols/20260225_1400_meeting.md` | Structured meeting notes (when an AI provider is configured) |
+| `recordings/20260225_1400_meeting_app.wav`, `_mic.wav`, `_mix.wav` | The recording: the call, your microphone, and both together |
+
+**Recordings are kept until you delete them.** Settings → Recordings can delete them after a number of days or above a disk space limit, and store them as FLAC. Until a recording is transcribed, its audio is in `~/Library/Application Support/MeetingTranscriber/recordings`. If the transcription fails, it stays there so that you can retry. Dismissing the job moves it to the output folder. An imported file is not copied.
+
+The app makes transcripts, notes, speaker data and recordings readable by your user only. A drive without file permissions, such as exFAT, cannot protect them, and files written by earlier versions keep the permissions they had.
 
 In **Settings → Meeting Notes**, both transcript options default to enabled for backward compatibility:
 
@@ -334,31 +278,52 @@ With the built-in template, decisions and tasks end with the time of the transcr
 
 | Problem | Solution |
 |---------|----------|
-| `claude not found` | Install Claude Code CLI, run `claude --version` — or switch to OpenAI-compatible provider in Settings |
-| No meeting detected | Check the app is not set to Off under Settings → Meetings → Apps to Watch (Settings → General up to version 0.11). Screen Recording is not required for detection; it only sharpens the meeting title |
-| No app audio | Run the test recording in the welcome window (Settings → General → Show Welcome Window); it names the next step. Requires macOS 14.2+ for CATapDescription audio capture |
-| Empty transcription | Check that the file contains an audio track — the app converts to 16 kHz mono automatically |
-| Models not loading | Models download on first run (WhisperKit ~1 GB, Parakeet ~480 MB, Parakeet Ultra ~630 MB); check internet connectivity |
+| `claude not found` | Install Claude Code CLI, run `claude --version`, or switch to OpenAI-compatible provider in Settings |
+| No meeting detected | Check the app is not set to Off under Settings → Meetings → Apps to Watch. Screen Recording is not required for detection; it only sharpens the meeting title |
+| No app audio | Run the test recording (Settings → General → Show Welcome Window); it says for each side whether it is recorded and what to do if not. Or allow Meeting Transcriber under System Settings → Privacy & Security → Screen & System Audio Recording (Screen Recording on macOS 14); on macOS 15 and later the list *System Audio Recording Only* is enough. Then switch the system output to another device and back, which starts the capture anew. If that does not help, see [silent recordings](docs/silent-recordings.md) |
+| Empty transcription | Check that the file contains an audio track; the app converts to 16 kHz mono automatically |
+| Models not loading | Models download on first run (WhisperKit ~1.6 GB, Parakeet ~480 MB, Parakeet Ultra ~630 MB); check internet connectivity |
 | OpenAI-compatible API connection failed | Verify the endpoint URL and that the local model server is running |
 
 ### Diagnosing silent app-audio recordings
 
-If a recording's `_app.wav` is silent or unexpectedly quiet, enable verbose audio logging to capture forensic detail during the next attempt:
+The app can log what the audio capture hears, second by second: see [silent recordings](docs/silent-recordings.md).
 
-1. Open **Settings → Diagnostics** (**Settings → Advanced** up to version 0.11) and turn on **Verbose diagnostic logging**.
-2. Reproduce the failing recording.
-3. Open **Console.app**, filter by subsystem `com.meetingtranscriber.audiotap`, and look for `[debug]` lines:
-   - `[debug] Tap target: pid=… exe=… bundle=… audioObjectID=…` — which process the tap targeted
-   - `[debug] Default output device: name=<private> device=… transport=… rate=…` — output device at start
-   - `[debug] App audio RMS (5s): …dBFS, samples=…, totalBytes=…` — every 5 seconds; **tells you live whether the tap is delivering real audio (-40 dBFS or higher) or near-silence (≤ -90 dBFS)**
-   - `[debug] Output device change → device=…` — emitted when the system output device changes mid-recording
-   - `[debug] Mic input device: name=<private> device=… transport=… hwRate=… hwChannels=…` — mic hardware device at capture start
-   - `[debug] Mic RMS (5s): …dBFS, samples=…` — every 5 seconds during mic capture
-4. Turn the toggle off again when done — the per-5 s RMS log is moderately chatty.
+---
 
-The log names an audio device by a token such as `dev-1f0c9a2e`, not by its UID, which for a Bluetooth device contains the MAC address. Equal tokens within one recording mean the same device; the next recording uses new ones. Log files that an earlier version wrote with verbose logging on do contain the UIDs. The app deletes a log file at launch once it is older than 30 days, so look through such a file before you attach it to a public issue.
+## Uninstall
 
-The toggle persists in `UserDefaults` and takes effect on the next recording without an app restart.
+If you use *Launch at login*, turn it off in Settings → General. Quit the app, then drag it to the Trash, or run:
+
+```bash
+brew uninstall --cask meeting-transcriber
+```
+
+This leaves your files where they are. To remove them too:
+
+| What | Where |
+|---|---|
+| Notes, transcripts and recordings | `~/Downloads/MeetingTranscriber`, or your output folder |
+| Voice profiles, templates, Whisper models, live transcript files, recordings not transcribed yet or failed | `~/Library/Application Support/MeetingTranscriber` |
+| Settings and logs | `~/Library/Preferences/app.meetingtranscriber.plist`, `~/Library/Logs/MeetingTranscriber`, `~/.meeting-transcriber` |
+| Parakeet, Cohere, caption and speaker models | `~/Library/Application Support/FluidAudio`. Other apps built on FluidAudio use the same folder |
+| Whisper models from older versions | `~/Documents/huggingface`, if it is there. Other tools use this folder too |
+| API keys | Keychain Access, search for `com.meetingtranscriber` |
+| Permissions | `tccutil reset All app.meetingtranscriber` in Terminal |
+
+**`brew uninstall --zap --cask meeting-transcriber` also moves your voice profiles, templates, downloaded Whisper models, settings and logs to the Trash, and with them any recording that is not transcribed yet or whose transcription failed.** Notes, transcripts and finished recordings in the output folder stay, and so does everything else in the table.
+
+---
+
+## Build from source
+
+Needs Xcode 26 or later (Swift 6.2).
+
+```bash
+git clone https://github.com/pasrom/meeting-transcriber
+cd meeting-transcriber
+./scripts/run_app.sh
+```
 
 ---
 
@@ -399,6 +364,12 @@ And [52 more](<CONTRIBUTORS.md>), credited in full there.
 <!-- CONTRIBUTORS-PREVIEW:END -->
 
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to join them.
+
+---
+
+## Who is behind it
+
+Built and maintained by Roman P. as a solo side project. Write to [meetingtranscriber@proton.me](mailto:meetingtranscriber@proton.me) or [open an issue](https://github.com/pasrom/meeting-transcriber/issues/new). Please report a security problem privately, by mail or with GitHub's [Report a vulnerability](https://github.com/pasrom/meeting-transcriber/security/advisories/new), not as a public issue.
 
 ---
 
