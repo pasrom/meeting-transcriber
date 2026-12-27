@@ -12,7 +12,7 @@ Both come from the same sources, split by the compile-time flag `APPSTORE` (`-Xs
 | **Hooks** | Yes, started without the app's permissions through the private `responsibility_spawnattrs_setdisclaim` (`dlsym`) | No (`#if !APPSTORE`): the sandbox can start a script of the user, but gives no way to stop it or to set its environment and folder |
 | **Safari call audio** | Yes (`ProcessResponsibility` via `dlsym`) | No (private symbol unavailable; bundle-derived PIDs only) |
 | **Safari meeting detection** | Yes (WebKit GPU process attributed to Safari via `ProcessResponsibility`) | No (Safari patterns compiled out of `MicInputDetector.patterns(watching:)`; same private symbol) |
-| **Accessibility (Teams names)** | Optional, prompted at watch start | Not applicable: never prompted or reported, no Settings row, no roster read (`PermissionHealthCheck.accessibilityApplies`) |
+| **Accessibility (Teams names)** | Optional, prompted at watch start, or when Teams is turned on while watching runs | Not applicable: never prompted or reported, no Settings row, no roster read (`PermissionHealthCheck.accessibilityApplies`) |
 | **Chromium helper selection** | Yes (`ChromiumHelperFilter` reads argv via `KERN_PROCARGS2`) | Not measured: if the sandbox refuses the sysctl for other processes, every argv reads empty and the tap keeps all helpers (the issue #791 stall); the refusal is logged with its errno |
 | **Entitlements** | `Homebrew.entitlements`: microphone only | `AppStore.entitlements`: sandbox, microphone, network client, user-selected files, Downloads, app-scoped bookmarks |
 | **Build** | `./scripts/build_release.sh --no-notarize` | `./scripts/build_release.sh --appstore --no-notarize` |

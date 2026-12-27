@@ -126,6 +126,27 @@ final class WatchingControllerTests: XCTestCase {
         XCTAssertFalse(requested, "auto-watch must not ask for Accessibility")
     }
 
+    /// Teams turned on in Settings is the same choice as starting to watch with
+    /// it on, and nothing else would ask until the next start.
+    func testTheTeamsSwitchAsksOnlyWhenTurnedOnWhileWatching() async throws {
+        var requests = 0
+        let controller = makeController(requestAccessibility: { requests += 1 }, watchTeams: false)
+        addTeardownBlock { await controller.watchLoop?.stop() }
+        controller.settings.watchTeams = true
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(requests, 0, "not watching: the next start asks")
+
+        controller.toggleWatching(userInitiated: false)
+        await waitFor(controller.watchLoop != nil)
+        controller.settings.watchTeams = false
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(requests, 0, "turned off")
+
+        controller.settings.watchTeams = true
+        await waitFor(requests > 0)
+        XCTAssertEqual(requests, 1, "turned on again, observed past the first change")
+    }
+
     // MARK: - ensureMicAccess seam
 
     func testToggleWatchingAwaitsInjectedMicAccess() async {
