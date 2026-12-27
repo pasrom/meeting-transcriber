@@ -71,10 +71,19 @@ extension StandaloneCaptionsController {
         }
     }
 
+    nonisolated static func appStartFailedMessage(_ failure: AppStartFailure) -> String {
+        "Live captions stopped. " + ChannelHealthController.appStartFailedMessage(failure)
+    }
+
     /// Reads terminal app/mic give-up and raw-array flags from `session`.
     func evaluateSessionHealth(_ session: any AudioCapturing, includeMic: Bool) {
         if session.appCaptureGaveUp {
-            fail(Self.appGaveUpMessage, remedy: .retry)
+            if let failure = session.appCaptureStartFailure {
+                // The capture layer has logged the error, in the form a log may carry.
+                fail(Self.appStartFailedMessage(failure), remedy: .retry, logged: "app audio could not be started")
+            } else {
+                fail(Self.appGaveUpMessage, remedy: .retry)
+            }
             reconcile()
             return
         }

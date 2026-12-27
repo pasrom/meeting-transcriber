@@ -35,6 +35,10 @@ package protocol RecordingProvider: AnyObject {
     var appCaptureGaveUp: Bool { get }
     var micCaptureGaveUp: Bool { get }
 
+    /// Set with `appCaptureGaveUp` when the app track never started (issue
+    /// #693), which only the notice's wording depends on. Default nil.
+    var appCaptureStartFailure: AppStartFailure? { get }
+
     /// True when the microphone's first start did not return within its
     /// deadline (issue #778) and it has not recovered since (issue #1092). Not
     /// a give-up by itself: with one, it says the give-up was that start's,
@@ -149,6 +153,10 @@ extension RecordingProvider {
 
     var micCaptureGaveUp: Bool {
         false
+    }
+
+    var appCaptureStartFailure: AppStartFailure? {
+        nil
     }
 
     var micCaptureStartTimedOut: Bool {

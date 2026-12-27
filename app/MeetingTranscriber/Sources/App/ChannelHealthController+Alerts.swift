@@ -16,8 +16,29 @@ extension ChannelHealthController {
     nonisolated static func gaveUpAlert(
         channel: AudioChannel,
         startTimedOut: Bool = false,
+        appStartFailure: AppStartFailure? = nil,
     ) -> (title: String, body: String, urgency: NotificationUrgency) {
-        ("Capture Channel Lost", captureGaveUpMessage(for: channel, startTimedOut: startTimedOut), .timeSensitive)
+        let body = if channel == .app, let appStartFailure {
+            appStartFailedMessage(appStartFailure) + " This recording continues without the app's audio."
+        } else {
+            captureGaveUpMessage(for: channel, startTimedOut: startTimedOut)
+        }
+        return ("Capture Channel Lost", body, .timeSensitive)
+    }
+
+    /// For an app track that never started (issue #693), in place of
+    /// `captureGaveUpMessage`: no device change was involved. The capture
+    /// layer's own error, because it can name the remedy, a missing permission
+    /// above all. Shared with the captions without a recording.
+    nonisolated static func appStartFailedMessage(_ failure: AppStartFailure) -> String {
+        switch failure {
+        case let .error(text):
+            "App audio could not be started. \(text)" + (text.hasSuffix(".") ? "" : ".")
+
+        case .noAnswer:
+            "App audio could not be started: macOS did not answer in time. If it is asking whether "
+                + "Meeting Transcriber may record audio, answer that, then start again."
+        }
     }
 
     /// The notice for the built-in mic's raw array state (issue #1090). Not a
@@ -62,13 +83,14 @@ extension ChannelHealthController {
         everCarriedSignal: Bool,
         stall: MicStallDetails = MicStallDetails(),
         startTimedOut: Bool = false,
+        appStartFailure: AppStartFailure? = nil,
         otherApp: String? = nil,
     ) -> (title: String, body: String, urgency: NotificationUrgency) {
         if fault == .missesRunningCall {
             return ("Capture Channel Silent", missedCallMessage(otherApp: otherApp), .standard)
         }
         if fault == .gaveUp {
-            return gaveUpAlert(channel: channel, startTimedOut: startTimedOut)
+            return gaveUpAlert(channel: channel, startTimedOut: startTimedOut, appStartFailure: appStartFailure)
         }
         // Same title and urgency as a give-up: the track is gone for now and
         // nothing brings it back on its own. Only the remedy differs.

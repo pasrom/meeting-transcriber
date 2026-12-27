@@ -345,6 +345,7 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         // Differs from `micCaptureGaveUp` on purpose, so a forwarder reading
         // the give-up under this name fails.
         session.micCaptureStartTimedOut = true
+        session.appCaptureStartFailure = .noAnswer
         session.appSilentTrackWatchdogGaveUp = true
         session.micDeliveryUnrecovered = true
         session.appWriteFailure = .diskFull
@@ -360,6 +361,7 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         XCTAssertEqual(recorder.micLevelDBFS, -120, accuracy: 0.001)
         XCTAssertFalse(recorder.appCaptureGaveUp)
         XCTAssertFalse(recorder.micCaptureGaveUp)
+        XCTAssertNil(recorder.appCaptureStartFailure)
         XCTAssertFalse(recorder.micCaptureStartTimedOut)
         XCTAssertFalse(recorder.appSilentTrackWatchdogGaveUp)
         XCTAssertFalse(recorder.micDeliveryUnrecovered)
@@ -378,6 +380,7 @@ final class DualSourceRecorderLifecycleTests: XCTestCase {
         XCTAssertTrue(recorder.appCaptureGaveUp)
         XCTAssertFalse(recorder.micCaptureGaveUp)
         XCTAssertTrue(recorder.micCaptureStartTimedOut)
+        XCTAssertEqual(recorder.appCaptureStartFailure, .noAnswer)
         XCTAssertTrue(recorder.appSilentTrackWatchdogGaveUp)
         // The only true microphone flag besides the timeout, so a forwarder
         // reading another flag under this name fails.

@@ -54,15 +54,15 @@ extension AppAudioCapture {
 
         restartQueue.async { [weak self] in
             guard let self else { return }
-            var failed = false
+            var failure: String?
             var built: AppTapSession?
             do {
                 built = try self.performAttempt(fallback: fallback)
             } catch {
                 logger.error("Failed to restart app audio capture: \(error.logText, privacy: .public)")
-                failed = true
+                failure = error.localizedDescription
             }
-            let succeeded = !failed
+            let succeeded = failure == nil
             let outcome = self.restartArbiter.withLock { state in
                 state.handle(.attemptReturned(generation: generation, succeeded: succeeded))
             }
@@ -79,15 +79,15 @@ extension AppAudioCapture {
                 silentTrackDiagnostics.cancelNoBufferProbes()
                 return
             }
-            DispatchQueue.main.async {
-                self.finishRestart(generation: generation, succeeded: succeeded, built: built)
+            DispatchQueue.main.async { [built, failure] in
+                self.finishRestart(generation: generation, succeeded: succeeded, built: built, failure: failure)
             }
         }
     }
 
     /// Publish or discard a returned attempt, then let the coordinator decide what
     /// comes next. Main queue only, so a stop and an adoption cannot interleave.
-    private func finishRestart(generation: Int, succeeded: Bool, built: AppTapSession?) {
+    private func finishRestart(generation: Int, succeeded: Bool, built: AppTapSession?, failure: String?) {
         if succeeded {
             guard case .adopt = restartArbiter.withLock({ $0.handle(.commitReady(generation: generation)) })
             else {
@@ -106,6 +106,9 @@ extension AppAudioCapture {
             // attempt that built nothing.
             if let built { install(built) }
             isRunning = true
+            startFailure = nil
+        } else if startFailure != nil {
+            startFailure = failure.map(AppStartFailure.error) ?? .noAnswer
         }
         let event: OutputDeviceChangeCoordinator.Event = succeeded
             ? .startSucceeded(rate: actualSampleRate)
@@ -120,6 +123,8 @@ extension AppAudioCapture {
         guard case .giveUp = restartArbiter.withLock({ $0.handle(.attemptTimedOut(generation: generation)) })
         else { return }
 
+        // An earlier attempt's error is not why this one is given up.
+        if startFailure != nil { startFailure = .noAnswer }
         logger.error(
             "App audio: restart attempt did not return within \(RestartArbiter.attemptTimeout, privacy: .public)s — giving up on the app track",
         )
@@ -198,4 +203,14 @@ extension AppAudioCapture {
             logger.warning("App audio: not listening for default output device changes")
         }
     }
+}
+
+/// Why the app track of a recording never started (issue #693), when that is
+/// known only after `start()` has returned. No start ends like this so far: a
+/// first tap that cannot be built throws.
+public enum AppStartFailure: Equatable, Sendable {
+    /// The last attempt's error, in words for the user.
+    case error(String)
+    /// The audio system did not come back from building the tap, or not in time.
+    case noAnswer
 }
