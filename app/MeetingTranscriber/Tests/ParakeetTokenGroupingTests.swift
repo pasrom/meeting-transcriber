@@ -109,9 +109,9 @@ final class ParakeetTokenGroupingTests: XCTestCase {
         XCTAssertEqual(segments[0].text, String(repeating: "x", count: 25))
     }
 
-    func testGroupIntoSegmentsSkipsBlankTokensInsideGroup() {
-        // Whitespace-only tokens must not count toward the 20-cap and must
-        // not appear in the joined text. They're stripped before grouping.
+    func testGroupIntoSegmentsCollapsesWhitespaceRuns() {
+        // A whitespace-only token next to another one, or to a token with its
+        // own leading space, still separates the words with a single space.
         let segments = ParakeetTokenGrouping.groupIntoSegments([
             timing("Hello", start: 0, end: 1),
             timing("   ", start: 1, end: 1.5),
@@ -120,6 +120,39 @@ final class ParakeetTokenGroupingTests: XCTestCase {
         ])
         XCTAssertEqual(segments.count, 1)
         XCTAssertEqual(segments[0].text, "Hello world.")
+    }
+
+    /// The v3 vocabulary has no token " 1" or " Ö", so the model emits the space
+    /// before a number or a capital umlaut as a token of its own.
+    func testGroupIntoSegmentsKeepsTheSpaceOfAStandaloneSpaceToken() {
+        let tokens = [" Wir", " treffen", " uns", " um", " ", "1", "0", " Uhr", " in", " ", "Ö", "sterreich", "."]
+        let segments = ParakeetTokenGrouping.groupIntoSegments(tokens.enumerated().map { index, token in
+            timing(token, start: Double(index), end: Double(index + 1))
+        })
+        XCTAssertEqual(segments.map(\.text), ["Wir treffen uns um 10 Uhr in Österreich."])
+    }
+
+    func testStandaloneSpaceTokensDoNotCountTowardTheCap() {
+        // 15 words of two tokens each, the first of them a bare space: the cap
+        // of 20 is not reached.
+        let timings = (0 ..< 15).flatMap { i in
+            [timing(" ", start: Double(i), end: Double(i)), timing("\(i)", start: Double(i), end: Double(i) + 1)]
+        }
+        let segments = ParakeetTokenGrouping.groupIntoSegments(timings)
+        XCTAssertEqual(segments.map(\.text), [(0 ..< 15).map(String.init).joined(separator: " ")])
+    }
+
+    func testSpaceTokensAtTheEdgesDoNotMoveTheSegmentTimes() {
+        let segments = ParakeetTokenGrouping.groupIntoSegments([
+            timing(" Ja.", start: 0, end: 1),
+            timing(" ", start: 1, end: 5),
+            timing("1", start: 5, end: 5.5),
+            timing("0", start: 5.5, end: 6),
+            timing(" ", start: 6, end: 9),
+        ])
+        XCTAssertEqual(segments.map(\.text), ["Ja.", "10"])
+        XCTAssertEqual(segments.map(\.start), [0, 5])
+        XCTAssertEqual(segments.map(\.end), [1, 6])
     }
 
     func testGroupIntoSegmentsPreservesFirstAndLastTimestamps() {
@@ -170,7 +203,7 @@ final class ParakeetTokenGroupingTests: XCTestCase {
         XCTAssertNil(result)
     }
 
-    func testMakeSegmentJoinsTokenTextVerbatim() {
+    func testMakeSegmentAddsNoSpacesOfItsOwn() {
         // Token boundaries are NOT decorated with whitespace by the helper —
         // the caller's tokens carry their own leading/trailing spaces (the
         // ASR tokenizer emits them). The helper just joins.
