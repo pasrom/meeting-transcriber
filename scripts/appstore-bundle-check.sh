@@ -34,6 +34,9 @@
 
 set -euo pipefail
 
+# shellcheck source=lib/launch-app.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/launch-app.sh"
+
 # The folder name AppPaths.dataDir appends to Application Support.
 DATA_DIR_NAME="MeetingTranscriber"
 
@@ -128,75 +131,15 @@ check_data_location() {
     return "$status"
 }
 
-# command_regex <path>: an extended regex for `pgrep -f` that matches a
-# command line starting with <path>, taken literally, as the whole first
-# word. Unanchored, a tool whose arguments mention the path would match too.
-command_regex() {
-    printf '^%s( |$)' "$(printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
-}
-
-# stop_launched <pid> <marker>...: SIGTERM, SIGKILL after 5 s, and a failure
-# if the process outlives that by 5 s more. Then removes each marker that
-# still names <pid>: SIGTERM skips AppKit's quit path, which is what would
-# have removed it, and a leftover reads as a crash to the next launch.
-stop_launched() {
-    local pid="$1" i marker; shift
-    kill "$pid" 2>/dev/null || true
-    for i in $(seq 1 20); do
-        kill -0 "$pid" 2>/dev/null || break
-        if [ "$i" -eq 10 ]; then kill -KILL "$pid" 2>/dev/null || true; fi
-        sleep 0.5
-    done
-    if kill -0 "$pid" 2>/dev/null; then
-        echo "launched app (PID $pid) is still running after SIGKILL" >&2
-        return 1
-    fi
-    for marker in "$@"; do
-        if [ -f "$marker" ] && [ "$(<"$marker")" = "$pid" ]; then
-            rm -f "$marker"
-        fi
-    done
-}
-
 launch_and_check() {
-    local app
-    # LaunchServices runs the binary at its physical path; match that one.
-    app="$(cd "$1" && pwd -P)"
-    local plist="$app/Contents/Info.plist"
-    local bundle_id executable binary pattern
-    bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")"
-    executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
-    binary="$app/Contents/MacOS/$executable"
-    pattern="$(command_regex "$binary")"
+    local app="$1" bundle_id pid
+    bundle_id="$(plist_value "$app" CFBundleIdentifier)"
 
     local container_dir="$HOME/Library/Containers/$bundle_id/Data/Library/Application Support/$DATA_DIR_NAME"
     local host_dir="$HOME/Library/Application Support/$DATA_DIR_NAME"
 
-    if pgrep -f -- "$pattern" >/dev/null; then
-        echo "$binary is already running; refusing to judge a run this script did not start." >&2
-        return 1
-    fi
-
-    local stamp pids pid
-    stamp="$(mktemp)"
-    # `open` needs an absolute path; -n starts a fresh instance.
-    open -na "$app"
-    sleep 5
-    pids="$(pgrep -f -- "$pattern" || true)"
-    if [ -z "$pids" ]; then
-        echo "$executable died within 5 s of launch."
-        echo "--- Crash report from this run (if any): ---"
-        find "$HOME/Library/Logs/DiagnosticReports" -name "$executable-*.ips" -newer "$stamp" \
-            -exec cat {} + 2>/dev/null | grep . || echo "no crash report found"
-        rm -f "$stamp"
-        return 1
-    fi
-    rm -f "$stamp"
-    if [ "$(printf '%s\n' "$pids" | wc -l)" -ne 1 ]; then
-        echo "More than one process runs $binary: $(printf '%s ' "$pids")" >&2
-        return 1
-    fi
-    pid="$pids"
+    launch_app "$app" 5 || return 1
+    pid="$LAUNCHED_PID"
     echo "Launched $bundle_id (PID $pid), alive after 5 s. Data location:"
 
     local status=0
