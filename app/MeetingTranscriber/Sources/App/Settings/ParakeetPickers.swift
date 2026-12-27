@@ -33,10 +33,6 @@ struct ParakeetPickers: View {
             .accessibilityIdentifier(A11yID.parakeetModelPending)
         }
 
-        SettingPicker(.parakeetLanguage, selection: $settings.parakeetLanguage) {
-            ForEach(PickerLanguages.parakeet, id: \.code) { lang in
-                Text(lang.label).tag(lang.code)
-            }
-        }
+        SpokenLanguagePicker(settings: settings)
     }
 }

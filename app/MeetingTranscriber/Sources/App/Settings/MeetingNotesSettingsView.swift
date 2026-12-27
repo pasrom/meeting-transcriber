@@ -67,11 +67,7 @@ struct MeetingNotesSettingsView: View {
 
     private var meetingNotesSection: some View {
         Section(.meetingNotes) {
-            SettingPicker(.notesLanguage, selection: $settings.protocolLanguage) {
-                ForEach(languagePickerOptions, id: \.self) { lang in
-                    Text(lang).tag(lang)
-                }
-            }
+            NotesLanguagePicker(settings: settings)
 
             SettingToggle(.includeFullTranscript, isOn: $settings.includeFullTranscriptInProtocol)
             SettingToggle(.saveRawTranscript, isOn: $settings.saveRawTranscriptSeparately)
@@ -91,12 +87,7 @@ struct MeetingNotesSettingsView: View {
 
     private var providerSection: some View {
         Section(.aiProvider, help: providerHelp) {
-            SettingPicker(.notesProvider, selection: $settings.protocolProvider) {
-                ForEach(ProtocolProvider.allCases, id: \.self) { provider in
-                    Text(provider.label).tag(provider)
-                }
-            }
-            TranscriptDestinationNote(settings: settings)
+            NotesProviderPicker(settings: settings)
 
             providerConfigView
         }
@@ -297,10 +288,6 @@ private extension MeetingNotesSettingsView {
     /// Ollama lists a model with its tag and takes a name without one for ":latest".
     static func lists(_ models: [String], _ name: String) -> Bool {
         models.contains(name) || models.contains(name + ":latest")
-    }
-
-    var languagePickerOptions: [String] {
-        OutputSettingsLogic.mergePickerOptions(available: AppSettings.protocolLanguages, selected: settings.protocolLanguage)
     }
 
     var modelPickerOptions: [String] {

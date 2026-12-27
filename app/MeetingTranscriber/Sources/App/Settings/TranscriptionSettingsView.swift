@@ -103,11 +103,7 @@ struct TranscriptionSettingsView: View {
         if settings.transcriptionEngine == .whisperKit {
             whisperKitModelPicker
 
-            SettingPicker(.whisperKitLanguage, selection: $settings.whisperLanguage) {
-                ForEach(PickerLanguages.whisperKit, id: \.code) { lang in
-                    Text(lang.label).tag(lang.code)
-                }
-            }
+            SpokenLanguagePicker(settings: settings)
         }
     }
 
