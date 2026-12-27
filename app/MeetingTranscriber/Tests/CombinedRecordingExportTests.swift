@@ -420,7 +420,7 @@ final class CombinedRecordingExportTests: XCTestCase {
             recordingsDir: dir, timestamp: stem, recordingStartDate: Date(timeIntervalSince1970: 1000), format: format,
         )
         RecordingSidecar.writeRecordingSidecar(
-            for: result, title: "Weekly Sync", appName: "Teams", trigger: .auto, participants: [],
+            for: result, title: MeetingTitle(text: "Weekly Sync", origin: .meeting), appName: "Teams", trigger: .auto, participants: [],
         )
         let sidecar = try XCTUnwrap(RecordingSidecar.recordingSidecarURL(besideMix: result.mixPath))
         let folder = try recordingsFolder()

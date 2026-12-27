@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Which job the app made for a recording it recovered. A recovered recording
+# keeps the title of its meeting where that is known, so the title does not
+# tell; the pipeline event log does. Pure apart from the file it is pointed at;
+# tested by scripts/tests/test_recovered_job.sh.
+#
+# Source this, don't execute it. Needs jq.
+
+# _recovered_events <pipeline_log.jsonl>: "<job id><TAB><recording stem>" per
+# recovered recording, oldest first. A line cut off by a kill is skipped.
+_recovered_events() {
+    [ -f "$1" ] || return 0
+    jq -rR 'fromjson? | select(.event == "recovered") | "\(.job_id)\t\(.recording // "")"' "$1"
+}
+
+# recovered_job_id <pipeline_log.jsonl> <recording stem>: the job of that
+# recording's latest recovery. Prints nothing and returns 1 without one.
+recovered_job_id() {
+    local id
+    id="$(_recovered_events "$1" | awk -F'\t' -v s="$2" '$2 == s { id = $1 } END { print id }')"
+    [ -n "$id" ] || return 1
+    echo "$id"
+}
+
+# is_recovered_job <pipeline_log.jsonl> <job id>: 0 for a job the app made for
+# a recovered recording, whichever one, 1 for any other. 2 when the log is not
+# there: that is no answer, and a caller must not take it for "not recovered".
+is_recovered_job() {
+    [ -n "$2" ] || return 1
+    [ -f "$1" ] || return 2
+    [ -n "$(_recovered_events "$1" | awk -F'\t' -v j="$2" '$1 == j { print "yes"; exit }')" ]
+}

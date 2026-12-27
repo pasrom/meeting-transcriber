@@ -8,7 +8,9 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Pipelin
 /// object per line in `pipeline_log.jsonl` (in `logDir`).
 ///
 /// Pure persistence with no back-references into queue state, so it needs no
-/// delegate. Each entry is `timestamp`/`job_id`/`event`/`from`/`to`; the first
+/// delegate. Each entry is `timestamp`/`job_id`/`event`/`from`/`to`, a recovered
+/// recording's also `recording`, the recorder's time stamp its files in staging
+/// are named after (never another name, which could be a title); the first
 /// write creates the file and restricts it to owner-only (0600) so the meeting
 /// log isn't world-readable, and subsequent writes append via a `FileHandle`
 /// (inheriting those permissions). It self-ensures `logDir` before a write
@@ -26,16 +28,24 @@ struct PipelineEventLog {
         logDir.appendingPathComponent("pipeline_log.jsonl")
     }
 
+    /// Whether `stem` is the bare time stamp `DualSourceRecorder` names a
+    /// recording by. A file put into staging by hand can be named after its
+    /// meeting, and this log, which people attach to issues, holds no names.
+    private static func isRecorderStamp(_ stem: String) -> Bool {
+        stem.range(of: "^[0-9]{8}_[0-9]{6}\\z", options: .regularExpression) != nil
+    }
+
     /// Append one entry describing a job state transition. `from == nil`
     /// serializes as `"-"` (enqueue and recovery have no prior state).
-    func append(jobID: UUID, event: String, from: JobState?, to: JobState) {
-        let entry: [String: String] = [
+    func append(jobID: UUID, event: String, from: JobState?, to: JobState, recording: String? = nil) {
+        var entry: [String: String] = [
             "timestamp": Self.isoFormatter.string(from: Date()),
             "job_id": jobID.uuidString,
             "event": event,
             "from": from?.rawValue ?? "-",
             "to": to.rawValue,
         ]
+        entry["recording"] = recording.flatMap { Self.isRecorderStamp($0) ? $0 : nil }
         do {
             ensureLogDir()
             let data = try JSONEncoder().encode(entry)

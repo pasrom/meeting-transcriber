@@ -961,6 +961,8 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/localvqe-resources.sh"
 # compares with.
 # shellcheck source=lib/upgrade-seed.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/upgrade-seed.sh"
+# shellcheck source=lib/recovered-job.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/recovered-job.sh"
 
 # --protocol-repair: nothing else of this script runs. The dev app goes first,
 # since a running one holds the lane's settings and is what would keep a job in
@@ -1083,6 +1085,7 @@ _UG_DOCS_HF="$APP_HOME/Documents/huggingface"
 _UG_APP_HF="$_UG_DATA_DIR/huggingface"
 _UG_STAGING_DIR="$_UG_DATA_DIR/recordings"
 _UG_IPC_DIR="$_UG_DATA_DIR/ipc"
+_APP_EVENT_LOG="$_UG_IPC_DIR/pipeline_log.jsonl"
 _UG_PENDING_TITLE="Upgrade Seed Interrupted"
 _UG_FINISHED_TITLE="Upgrade Seed Finished"
 # A v0.8.1 speaker entry cut off mid-embedding: valid JSON up to that point,
@@ -2384,7 +2387,7 @@ POLL_LJ_ID=""
 POLL_LJ_STATE=""
 _poll_for_new_lastjob_terminal() {
     local label="$1"
-    # When $2 is non-empty, launch-recovery jobs ("Recovered Recording (...)")
+    # When $2 is non-empty, launch-recovery jobs (is_recovered_job)
     # never satisfy the wait: a stale orphan from a previous run is recovered
     # at app launch and races the simulator-triggered job — three CI reds in
     # one day came from lanes mistaking that recovery job for their own. The
@@ -2410,9 +2413,12 @@ _poll_for_new_lastjob_terminal() {
 _lastjob_tick() {
     badge_note
     lj_id=""; lj_state=""; lj_recovered=""; pipe_active=""; pipe_processing=""; pending_naming=""
-    IFS='|' read -r lj_id lj_state lj_recovered pipe_active pipe_processing pending_naming < <(
-        jq -r '[.lastJob.jobID // "", .lastJob.state // "", ((.lastJob.meetingTitle // "") | startswith("Recovered Recording")), .pipeline.activeJobCount, .pipeline.isProcessing, .pipeline.pendingNamingJobCount] | join("|")' <<<"$STATE_BODY"
+    IFS='|' read -r lj_id lj_state pipe_active pipe_processing pending_naming < <(
+        jq -r '[.lastJob.jobID // "", .lastJob.state // "", .pipeline.activeJobCount, .pipeline.isProcessing, .pipeline.pendingNamingJobCount] | join("|")' <<<"$STATE_BODY"
     ) || true
+    local recovery=0
+    is_recovered_job "$_APP_EVENT_LOG" "$lj_id" || recovery=$?
+    if [ "$recovery" -eq 0 ]; then lj_recovered=true; fi
 
     # Drain speaker-naming dialogs so headless runs don't deadlock on a
     # UI click. Fire-and-forget; the endpoint is a no-op when nothing
@@ -2444,6 +2450,12 @@ _lastjob_tick() {
         && [ "$lj_id" != "$PRE_LAST_JOB_ID" ] && [ "$lj_id" != "${noted_recovered:-}" ]; then
         log "$label:   ignoring launch-recovery job $lj_id (state=$lj_state) — waiting for the simulator-triggered job"
         noted_recovered="$lj_id"
+    fi
+    # The app logs a job's events before it reports the job finished, so a
+    # missing log leaves no way to tell a recovery job from the lane's own.
+    if [ -n "$ignore_recovered" ] && [ "$recovery" -eq 2 ] && [ "$lj_id" != "$PRE_LAST_JOB_ID" ] \
+        && { [ "$lj_state" = "done" ] || [ "$lj_state" = "error" ]; }; then
+        fail "$label: no event log at $_APP_EVENT_LOG, so whether job $lj_id was recovered is unknown"
     fi
     [ -n "$lj_id" ] && [ "$lj_id" != "$PRE_LAST_JOB_ID" ] \
         && { [ -z "$ignore_recovered" ] || [ "$lj_recovered" != "true" ]; } \
@@ -2672,12 +2684,13 @@ await_new_sidecar() {
 # The version is pinned on purpose, and so has to move with
 # `RecordingSidecar.currentVersion`: a consumer on another machine reads these
 # files, so a bump should be seen here. Version 3 added `micMuteIntervals`,
-# which the writer always emits (empty when the mic was never muted).
+# which the writer always emits (empty when the mic was never muted), version 4
+# `titleOrigin`.
 # scripts/tests/test_sidecar_schema_version.sh fails when the two differ.
 assert_sidecar_common() {
     local label="$1" sidecar="$2" check
     check="$(jq -r '
-        if .version != 3 then "version != 3 (got: \(.version))"
+        if .version != 4 then "version != 4 (got: \(.version))"
         elif (.micMuteIntervals | type) != "array" then "micMuteIntervals not array"
         elif (.startedAt | type) != "string" then "startedAt not string"
         elif (.stoppedAt | type) != "string" then "stoppedAt not string"
@@ -3264,12 +3277,13 @@ run_crash_recovery() {
     #    orphan left behind by an interrupted earlier run is recovered at the
     #    same launch, satisfies the queue count at once, and satisfies the
     #    terminal check when it finishes. The lane would then report success on
-    #    a recording it never crashed. Recovery titles the job after the stem it
-    #    rebuilt, which is the only thing in the snapshot that names ours.
-    local want_title="Recovered Recording (${stem})" got_title
-    got_title="$(jq -r '.lastJob.meetingTitle // ""' <<<"$STATE_BODY")"
-    [ "$got_title" = "$want_title" ] \
-        || fail "$label: the job that finished is titled '$got_title', not '$want_title'. Something reached a terminal state, but not the recording this lane crashed — most likely an orphan left by an earlier interrupted run, recovered at the same launch."
+    #    a recording it never crashed. The event log is what names the recording
+    #    a recovered job came from.
+    local want_id
+    want_id="$(recovered_job_id "$_APP_EVENT_LOG" "$stem")" \
+        || fail "$label: the event log names no recovered job for $stem, although job $POLL_LJ_ID finished."
+    [ "$POLL_LJ_ID" = "$want_id" ] \
+        || fail "$label: the job that finished is $POLL_LJ_ID, not $want_id, the one recovered from $stem. Something reached a terminal state, but not the recording this lane crashed, most likely an orphan left by an earlier interrupted run, recovered at the same launch."
     # Both tracks held at least 2 s before the kill, more than either engine needs. A
     # warning that one held nothing usable therefore stays an error: the
     # recovery would have lost it.
@@ -4571,8 +4585,16 @@ _ug_assert_records() {
     local records="$_UG_IPC_DIR/terminal_jobs.json"
     jq -e --argjson n "$expected" 'length == $n' "$records" >/dev/null 2>&1 \
         || _ug_fail "$label: expected $expected finished-job records, found: $(jq -c '[.[] | {jobID, meetingTitle, state}]' "$records" 2>/dev/null)"
-    jq -e 'all(.[]; .meetingTitle | startswith("Recovered Recording") | not)' "$records" >/dev/null \
-        || _ug_fail "$label: the seeded recording was picked up a second time as an orphan: $(jq -c '[.[] | .meetingTitle]' "$records")"
+    local id recovery
+    for id in $(jq -r '.[].jobID' "$records"); do
+        recovery=0
+        is_recovered_job "$_APP_EVENT_LOG" "$id" || recovery=$?
+        case "$recovery" in
+            0) _ug_fail "$label: the seeded recording was picked up a second time as an orphan: $(jq -c '[.[] | .meetingTitle]' "$records")" ;;
+            1) ;;
+            *) _ug_fail "$label: no event log at $_APP_EVENT_LOG, so whether job $id was recovered is unknown" ;;
+        esac
+    done
 }
 
 _ug_assert_restored_job() {

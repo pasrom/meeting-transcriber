@@ -1,4 +1,5 @@
 @testable import Audio
+@testable import Core
 @testable import MeetingTranscriber
 @testable import Pipeline
 import XCTest
@@ -36,7 +37,7 @@ final class RecordOnlyWriteTests: XCTestCase {
 
     private func makeWrite(_ fixture: Fixture, transfer: @escaping RecordOnlyWrite.Transfer) -> RecordOnlyWrite {
         RecordOnlyWrite(
-            title: "Standup", appName: "Teams", recording: fixture.recording, trigger: .manual,
+            title: MeetingTitle(text: "Standup", origin: .meeting), appName: "Teams", recording: fixture.recording, trigger: .manual,
             participants: [], destination: .unscoped(fixture.output), transfer: transfer,
         )
     }
@@ -64,7 +65,7 @@ final class RecordOnlyWriteTests: XCTestCase {
         let first = try makeWrite(fixture, transfer: RecordOnlyWrite.linkOrCopy).perform().output
         let again = try makeFixture()
         let second = try RecordOnlyWrite(
-            title: "Standup", appName: "Teams", recording: again.recording, trigger: .manual,
+            title: MeetingTitle(text: "Standup", origin: .meeting), appName: "Teams", recording: again.recording, trigger: .manual,
             participants: [], destination: .unscoped(fixture.output), transfer: RecordOnlyWrite.linkOrCopy,
         ).perform().output
 
@@ -78,6 +79,7 @@ final class RecordOnlyWriteTests: XCTestCase {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             let sidecar = try decoder.decode(RecordingSidecar.self, from: Data(contentsOf: output.sidecar))
+            XCTAssertEqual(sidecar.titleOrigin, .meeting)
             XCTAssertEqual(
                 [sidecar.files.mix, sidecar.files.app, sidecar.files.mic],
                 [output.mix, output.app, output.mic].map { $0?.lastPathComponent },
@@ -91,7 +93,7 @@ final class RecordOnlyWriteTests: XCTestCase {
         let link = fixture.staging.appendingPathComponent("link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: fixture.output)
         let output = try RecordOnlyWrite(
-            title: "Standup", appName: "Teams", recording: fixture.recording, trigger: .manual,
+            title: MeetingTitle(text: "Standup", origin: .meeting), appName: "Teams", recording: fixture.recording, trigger: .manual,
             participants: [], destination: .unscoped(link), transfer: RecordOnlyWrite.linkOrCopy,
         ).perform().output
 
@@ -107,7 +109,7 @@ final class RecordOnlyWriteTests: XCTestCase {
             recordingStartDate: Date(), recordingStopDate: Date(),
         )
         let output = try RecordOnlyWrite(
-            title: "Standup", appName: "Teams", recording: recording, trigger: .manual,
+            title: MeetingTitle(text: "Standup", origin: .meeting), appName: "Teams", recording: recording, trigger: .manual,
             participants: [], destination: .unscoped(fixture.output), transfer: RecordOnlyWrite.linkOrCopy,
         ).perform().output
 

@@ -25,8 +25,8 @@
 #               job titled after the recording and processed to its end
 #   sidecar     two staged recordings whose job was lost, seeded before the
 #               relaunch: the one whose recording sidecar names its mix takes
-#               that mic offset, the one whose sidecar names another mix runs
-#               at zero
+#               that mic offset and title, the one whose sidecar names another
+#               mix runs at zero under a title of its own
 #
 # Usage: bash scripts/e2e-crash-recovery-scenario.sh --app PATH [--bundle-id ID]
 #            [--first-recording]
@@ -64,11 +64,14 @@ DATA="$HOME/Library/Application Support/MeetingTranscriber"
 RECORDINGS="$DATA/recordings"
 SNAPSHOT="$DATA/ipc/pipeline_queue.json"
 LEDGER="$DATA/ipc/processed_recordings.json"
+EVENT_LOG="$DATA/ipc/pipeline_log.jsonl"
 LIVENESS="$DATA/$BUNDLE_ID.running"
 FIXTURE="$ROOT/app/MeetingTranscriber/Tests/Fixtures/two_speakers_de.wav"
 NOTICE_TITLE="Meeting Transcriber was not running"
 # shellcheck source=lib/gui-scenario.sh
 source "$ROOT/scripts/lib/gui-scenario.sh"
+# shellcheck source=lib/recovered-job.sh
+source "$ROOT/scripts/lib/recovered-job.sh"
 WORK="$(mktemp -d)"
 PLAYER_PID=""
 # The player is a subshell looping afplay; killing the subshell alone leaves
@@ -98,10 +101,16 @@ set +e
 # The jobs of the saved queue as "title<TAB>state<TAB>micDelay<TAB>id".
 snapshot_jobs() { jq -r '.[] | "\(.meetingTitle)\t\(.state)\t\(.micDelay)\t\(.id)"' "$SNAPSHOT" 2>/dev/null; }
 snapshot_has() { snapshot_jobs | grep -q "^$1	"; }
-# The snapshot was read and holds no job titled $1; an unreadable file is no
-# absence.
-snapshot_lacks() { local jobs; jobs="$(snapshot_jobs)" || return 1; ! grep -q "^$1	" <<<"$jobs"; }
-job_field() { snapshot_jobs | awk -F'\t' -v t="$1" -v f="$2" '$1 == t { print $f; exit }'; }
+# recovered_field STEM FIELD: that field of the saved job recovered from STEM.
+# Found by the event log, since the job carries the meeting's title.
+recovered_field() {
+    local id
+    id="$(recovered_job_id "$EVENT_LOG" "$1")" || return 1
+    snapshot_jobs | awk -F'\t' -v i="$id" -v f="$2" '$4 == i { print $f; found = 1; exit } END { exit !found }'
+}
+recovered_saved() { recovered_field "$1" 1 >/dev/null; }
+# No recovery of STEM; a log that is not there is no answer.
+not_recovered() { [ -f "$EVENT_LOG" ] && ! recovered_job_id "$EVENT_LOG" "$1" >/dev/null; }
 # The staged files of one recording, for a failure message.
 staged() { (cd "$RECORDINGS" && echo "$1"*); }
 # Drives every job of the queue to its end: speaker naming is skipped, the
@@ -168,8 +177,8 @@ PLAYER_PID=$!
 # posts nothing (permissions-lifecycle.md, unclean exit;
 # MeetingTranscriberApp.reportPreviousExit). The queue build at the next watch
 # start restores the job; a recording with a mix and no marker is no crash
-# (DualSourceRecorder.crashedRecordingStems), so nothing is titled
-# "Recovered Recording".
+# (DualSourceRecorder.crashedRecordingStems), so nothing is
+# recovered.
 
 if ! $FIRST; then
     step "clean quit during a recording"
@@ -196,8 +205,8 @@ if ! $FIRST; then
         && pass "the queue build restored the job" || fail "the job was not restored"
     log_lacks "orphaned recording" "$mark" && pass "nothing recovered" \
         || fail "something was recovered, or the log did not answer: $(log_lines "$mark" | grep -F orphaned)"
-    snapshot_lacks "Recovered Recording ($CLEAN_STEM)" && pass "no 'Recovered Recording ($CLEAN_STEM)' job" \
-        || fail "the quit recording was recovered as a crash, or the snapshot is unreadable"
+    not_recovered "$CLEAN_STEM" && pass "no job recovered from $CLEAN_STEM" \
+        || fail "the quit recording was recovered as a crash, or the event log is missing"
 
     step "drive the restored job to its end"
     drain 300 && pass "the pipeline finished it" || fail "the restored job did not finish"
@@ -251,10 +260,10 @@ stop_player
 
 # ---- sidecar: seeded recordings whose job was lost ----------------------------------
 #
-# The orphan scan takes the offset from the recording sidecar beside a staged
-# mix only when its files.mix names that mix (RecordingSidecar.recordedMicDelay,
-# 194-202; PipelineQueue+OrphanRecovery.swift 87-93; pipeline.md, recording
-# sidecar), else zero. Seeded as six-second cuts of the fixture so their jobs
+# The orphan scan takes the offset and the title from the recording sidecar
+# beside a staged mix only when its files.mix names that mix
+# (RecordingSidecar.recorded(besideMix:); PipelineQueue+OrphanRecovery.swift;
+# pipeline.md, recording sidecar), else zero and a title of its own. Seeded as six-second cuts of the fixture so their jobs
 # finish fast.
 
 if ! $FIRST; then
@@ -317,21 +326,26 @@ if ! $FIRST; then
             && pass "the seeded recordings were queued (the scan ran)" || fail "the seeded recordings were not queued"
         # The log line follows a snapshot save that is only scheduled, so the
         # file is read once it holds the seeded jobs.
-        poll 10 "the seeded jobs in the saved queue" snapshot_has "Recovered Recording (19990101_000002)" \
+        poll 10 "the seeded jobs in the saved queue" recovered_saved 19990101_000002 \
             || fail "the seeded jobs are not in the saved queue: $(snapshot_jobs | tr '\n' ';')"
         [ -f "$RECORDINGS/${CRASH_STEM}_recording.marker" ] && [ ! -f "$RECORDINGS/${CRASH_STEM}_mix.wav" ] \
-            && snapshot_lacks "Recovered Recording ($CRASH_STEM)" \
+            && not_recovered "$CRASH_STEM" \
             && pass "the ${AGE}s-old crashed recording was left alone" \
             || fail "a recording younger than the age guard was recovered"
     else
         fail "the crashed track is already ${AGE}s old; the age-guard check needs it younger than 25 s"
     fi
 
-    step "sidecar: the seeded recordings' offsets"
-    D1="$(job_field "Recovered Recording (19990101_000001)" 3)"
-    D2="$(job_field "Recovered Recording (19990101_000002)" 3)"
+    step "sidecar: the seeded recordings' offsets and titles"
+    D1="$(recovered_field 19990101_000001 3)"
+    D2="$(recovered_field 19990101_000002 3)"
+    T1="$(recovered_field 19990101_000001 1)"
+    T2="$(recovered_field 19990101_000002 1)"
     [ "$D1" = 0.37 ] && pass "sidecar naming its mix: micDelay $D1" || fail "micDelay '$D1', expected 0.37"
     [ "$D2" = 0 ] && pass "sidecar naming another mix: micDelay $D2" || fail "micDelay '$D2', expected 0"
+    [ "$T1" = Seeded ] && pass "sidecar naming its mix: title $T1" || fail "title '$T1', expected Seeded"
+    [ "$T2" = "Recovered Recording (19990101_000002)" ] && pass "sidecar naming another mix: title $T2" \
+        || fail "title '$T2', expected 'Recovered Recording (19990101_000002)'"
 
     step "drive the seeded jobs to their end"
     drain 300 && pass "the pipeline finished them" || fail "the seeded jobs did not finish"
@@ -353,23 +367,26 @@ else
 fi
 [ ! -f "$RECORDINGS/${CRASH_STEM}_recording.marker" ] && pass "in-progress marker removed" \
     || fail "the in-progress marker is still there"
-poll 10 "the recovered job in the saved queue" snapshot_has "Recovered Recording ($CRASH_STEM)" \
-    && pass "queued as 'Recovered Recording ($CRASH_STEM)'" || fail "no recovered job: $(snapshot_jobs | tr '\n' ';')"
-D="$(job_field "Recovered Recording ($CRASH_STEM)" 3)"
+poll 10 "the recovered job in the saved queue" recovered_saved "$CRASH_STEM" \
+    && pass "the saved queue holds the job recovered from $CRASH_STEM" || fail "no recovered job: $(snapshot_jobs | tr '\n' ';')"
+CRASH_TITLE="Recovered Recording ($CRASH_STEM)"
+T="$(recovered_field "$CRASH_STEM" 1)"
+[ "$T" = "$CRASH_TITLE" ] && pass "titled '$T'" || fail "title '$T', expected '$CRASH_TITLE'"
+D="$(recovered_field "$CRASH_STEM" 3)"
 [ "$D" = 0 ] && pass "micDelay 0 (no sidecar for a one-track recording)" || fail "micDelay '$D', expected 0"
 
 # The menu lists every queued job by its title (MenuBarView), read here out of
 # process through the Accessibility API.
 step "the menu shows the recovered job"
 gd menubar >/dev/null
-gd menu | grep -qF "item=Recovered Recording ($CRASH_STEM)" \
-    && pass "menu item 'Recovered Recording ($CRASH_STEM)'" || fail "not in the menu: $(gd menu | tr '\n' ';')"
+gd menu | grep -qF "item=$CRASH_TITLE" \
+    && pass "menu item '$CRASH_TITLE'" || fail "not in the menu: $(gd menu | tr '\n' ';')"
 gd cancel-menu >/dev/null
 
 # The recovered job runs the whole pipeline: GET /v1/jobs/<id> reads it live or
 # finished (docs/automation-api.md).
 step "the recovered job reaches done"
-JOB_ID="$(job_field "Recovered Recording ($CRASH_STEM)" 4)"
+JOB_ID="$(recovered_job_id "$EVENT_LOG" "$CRASH_STEM")"
 drain 300 || fail "the recovered job did not finish"
 JOB_STATE="$(rpc GET "/v1/jobs/$JOB_ID" | jq -r .state)"
 [ "$JOB_STATE" = "done" ] && pass "job $JOB_ID done" || fail "job $JOB_ID state '$JOB_STATE'"
