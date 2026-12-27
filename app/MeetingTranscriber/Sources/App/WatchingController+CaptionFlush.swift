@@ -5,9 +5,9 @@ import Foundation
 @MainActor
 extension WatchingController {
     /// Commit the pending caption tail of the recording that just ended. Not
-    /// called for a call split: the next call binds its caption feeds in the
-    /// same main-actor stretch, and a flush started then would run after that
-    /// and retire them.
+    /// called for a call split: the next call attaches in the same main-actor
+    /// stretch, before a flush started here would run, so its `attachSinks`
+    /// starts the last call's flush itself.
     func startCaptionFlush() {
         if let captionFlushOverride {
             captionFlushOverride()

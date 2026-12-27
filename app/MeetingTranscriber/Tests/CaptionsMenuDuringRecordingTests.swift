@@ -327,6 +327,35 @@ final class CaptionsMenuDuringRecordingTests: XCTestCase {
         assertRunning(state)
     }
 
+    /// The menu line and `/state` follow the wait for the deferred reset.
+    func testCaptionsWaitingForTheLastOnesAreReported() async throws {
+        let gate = ProbeGate()
+        let state = try makeState(sourceApp: "com.example.app", flushGate: gate)
+        await warm(state)
+        state.standaloneCaptions.setEnabled(true)
+        await state.standaloneCaptions.settled()
+        assertWaiting(state, false)
+        let loop = try await startRecording(state)
+        defer { loop.stop() }
+        assertWaiting(state, true)
+
+        state.toggleLiveCaptions()
+        assertWaiting(state, false, "stopped from the menu")
+        state.toggleLiveCaptions()
+        assertWaiting(state, true)
+
+        await gate.release()
+        await state.liveTranscription.waitForCaptionBacklog()
+        assertWaiting(state, false)
+    }
+
+    private func assertWaiting(_ state: AppState, _ expected: Bool, _ message: String = "", line: UInt = #line) {
+        XCTAssertEqual(state.liveTranscription.captionsWaiting, expected, message, line: line)
+        #if !APPSTORE
+            XCTAssertEqual(state.rpcStateSnapshot().liveCaptions.waiting, expected, message, line: line)
+        #endif
+    }
+
     /// While a stopped recording's last captions decode, the item is about standalone
     /// captions again: a stop kept here would hide every later caption.
     func testAPressDuringTheStopFlushIsNotARecordingStop() async throws {

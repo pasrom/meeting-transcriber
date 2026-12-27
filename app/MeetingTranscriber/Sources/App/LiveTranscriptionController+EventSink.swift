@@ -30,7 +30,7 @@ extension LiveTranscriptionController {
 
     /// Detaches the current transcript file and ends it once its events still in flight
     /// landed, at most `transcriptEndWait` later. Not awaited: a slow speaker match must not
-    /// hold the stop-time flush, which the next recording's start awaits. A quit waits for
+    /// hold the stop-time flush, which the next recording's captions wait for. A quit waits for
     /// it through `transcriptEnds`.
     func endTranscriptFile() {
         guard let file = detachTranscriptFile() else { return }

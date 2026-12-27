@@ -328,6 +328,7 @@ final class LiveCaptionsHiddenOverlayTests: XCTestCase {
         XCTAssertTrue(coordinator.captionsPaused)
         XCTAssertFalse(harness.captions.isDetectingLanguage)
         _ = await startRecording(coordinator)
+        await coordinator.waitForCaptionBacklog()
 
         XCTAssertTrue(coordinator.captionsPaused)
         XCTAssertFalse(harness.captions.isDetectingLanguage, "the next call's probe must not show the banner while paused")

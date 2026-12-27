@@ -51,6 +51,15 @@ final class LiveCaptionsState {
         activeBackend = label
     }
 
+    /// Whether a new recording's captions wait for the last capture's to finish decoding.
+    /// What still arrives then belongs to that capture, so nothing is shown.
+    private(set) var isWaiting = false
+
+    func setWaiting(_ waiting: Bool) {
+        isWaiting = waiting
+        if waiting { clear() }
+    }
+
     /// Language detection is visible even before either channel has caption text.
     private(set) var isDetectingLanguage = false
 
@@ -123,6 +132,7 @@ final class LiveCaptionsState {
     private var remainingReadingTime: (() -> Duration)?
 
     func applyPartial(_ text: String, channel: LiveCaptionChannel) {
+        guard !isWaiting else { return }
         switch channel {
         case .mic: hypothesisMic = text
         case .app: hypothesisApp = text
@@ -130,6 +140,7 @@ final class LiveCaptionsState {
         scheduleSilence()
     }
 
+    /// Returns the line's sequence, also for one not shown (`isWaiting`): its transcript file uses it.
     @discardableResult
     func applyFinalized(
         _ text: String,
@@ -137,11 +148,12 @@ final class LiveCaptionsState {
         speaker: String,
         awaitingSpeaker awaiting: Bool = false,
     ) -> Int {
+        finalSequence += 1
+        guard !isWaiting else { return finalSequence }
         switch channel {
         case .mic: hypothesisMic = ""
         case .app: hypothesisApp = ""
         }
-        finalSequence += 1
         let hinted = voiceHints.removeValue(forKey: channel)
         if hinted != nil {
             voiceChangeLines[channel] = finalSequence

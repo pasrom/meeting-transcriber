@@ -175,6 +175,13 @@ final class MenuBarViewTests: XCTestCase {
         XCTAssertNoThrow(try sut.inspect().find(text: "Live captions paused (overlay hidden)"))
     }
 
+    func testCaptionWaitingLineShownOnlyWhileWaiting() throws {
+        var sut = try makeView(status: makeStatus(state: .recording))
+        XCTAssertThrowsError(try sut.inspect().find(text: StandaloneCaptionsMenuItem.waitingLine))
+        sut.captionsWaiting = true
+        XCTAssertNoThrow(try sut.inspect().find(text: StandaloneCaptionsMenuItem.waitingLine))
+    }
+
     // MARK: - Detail text
 
     func testDetailShownWhenNonEmpty() throws {

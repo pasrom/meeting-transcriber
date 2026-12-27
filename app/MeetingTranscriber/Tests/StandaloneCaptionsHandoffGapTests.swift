@@ -258,7 +258,7 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
         let filesBefore = try Self.transcripts(in: directory).count
 
         let flush = coordinator.beginFinishingCaptions()
-        coordinator.yieldStandaloneCapture = { _ in true }
+        coordinator.yieldStandaloneCapture = { _ in }
         await attachWithoutWaiting(DualSourceRecorder(), coordinator: coordinator, backlog: standalone)
         coordinator.standaloneRequested = false
         await standalone.release()
@@ -299,7 +299,7 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
         let filesBefore = try Self.transcripts(in: directory).count
 
         let flush = coordinator.beginFinishingCaptions()
-        coordinator.yieldStandaloneCapture = { _ in true }
+        coordinator.yieldStandaloneCapture = { _ in }
         await attachWithoutWaiting(DualSourceRecorder(), coordinator: coordinator, backlog: standalone)
         settings.parakeetLanguage = settings.parakeetLanguage == "de" ? "en" : "de"
         await waitFor(coordinator.needsRewarmWhenIdle || coordinator.warmup != .ready) // deferred, or dropped

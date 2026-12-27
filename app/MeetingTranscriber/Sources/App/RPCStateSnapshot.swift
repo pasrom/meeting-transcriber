@@ -178,12 +178,14 @@ import Core
             let detectingLanguage: Bool
             /// True while a recording's captions are paused: stopped from the menu, or the bar is hidden and no live transcript file is open.
             let paused: Bool
+            /// True while a new recording's captions wait for the previous ones to finish decoding.
+            let waiting: Bool
             /// Live captions without a recording, as `/v1/captions` reports them.
             let standalone: CaptionsStatusDTO
 
             static let empty = Self(
                 hypothesisMic: "", hypothesisApp: "", recentFinals: [], warmup: "none", warmupFailure: nil,
-                detectingLanguage: false, paused: false, standalone: .off,
+                detectingLanguage: false, paused: false, waiting: false, standalone: .off,
             )
         }
 

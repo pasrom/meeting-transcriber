@@ -329,52 +329,21 @@ final class LiveCaptionsWarmupTests: XCTestCase {
     /// A manual start builds its recorder before the state is recording; a
     /// settings change in that window must not drop the controller being attached.
     func testASettingsChangeDuringAnAttachWaitsForTheNextIdleFlush() async throws {
-        let suiteName = "LiveCaptionsWarmupTests-\(getpid())-\(UUID().uuidString)"
-        addTeardownBlock { DefaultsSuite.remove(suiteName) }
-        let settings = try AppSettings(defaults: XCTUnwrap(DefaultsSuite.open(suiteName)))
-        settings.transcriptionEngine = .parakeet
-        settings.parakeetLanguage = "en"
-        settings.liveTranscriptionEnabled = true
-        let finish = AsyncGate()
-        var built = 0
-        let coordinator = LiveTranscriptionCoordinator(
-            captions: LiveCaptionsState(),
-            liveEnabled: { settings.liveTranscriptionEnabled },
-            engineSupportsLive: { settings.transcriptionEngine.supportsLiveTranscription },
-            engineLanguage: { settings.activeEngineLanguageOrNil },
-            verboseDiagnostics: { false },
-            makeController: { engine, captions, engineLanguage, _ in
-                built += 1
-                return self.makeController(engine: engine, captions: captions, engineLanguage: engineLanguage) {
-                    GatedEouManager(gate: AsyncGate(), finishGate: finish)
-                }
-            },
-        )
-        coordinator.beginPrewarm { WarmupTestEngine() }
+        let engine = WarmupTestEngine()
+        engine.detectsLanguage = true // arming the probe suspends the attach
+        let (coordinator, settings) = try makeSettingsCoordinator(warmupQueue: ModelWarmupQueue())
+        coordinator.beginPrewarm { engine }
         await waitFor(!coordinator.warmup.isPreparing, timeout: .seconds(5))
-        XCTAssertEqual(coordinator.warmup, .ready, "test premise: the EOU sessions are built")
+        XCTAssertEqual(coordinator.warmup, .ready, "test premise")
 
-        // Hold the stop-time flush, so the next attach waits inside `attachSinks`.
-        let first = DualSourceRecorder()
-        await coordinator.attachSinks(to: first)
-        first.micLiveSink?(LiveAudioBuffer(samples: [0, 0, 0, 0], channelCount: 1, sampleRate: 16000, hostTime: 0))
-        let flush = Task { await coordinator.flush() }
-        await waitFor { await finish.hasWaiter }
-        let second = DualSourceRecorder()
-        let attach = Task { await coordinator.attachSinks(to: second) }
-        await waitFor(coordinator.attachInFlight)
-        XCTAssertNil(second.micLiveSink, "test premise: the attach is still in flight")
+        // Handled in a task of its own, which runs once the attach suspends.
+        settings.parakeetLanguage = "en"
+        await coordinator.attachSinks(to: DualSourceRecorder())
 
-        settings.parakeetLanguage = ""
-        await waitFor(coordinator.needsRewarmWhenIdle || built > 1) // deferred, or dropped and rebuilt
-        XCTAssertEqual(built, 1, "the controller being attached must be kept")
-
-        await finish.open()
-        await attach.value
-        await flush.value
-        XCTAssertNotNil(second.micLiveSink)
+        XCTAssertTrue(coordinator.needsRewarmWhenIdle, "the controller being attached must be kept")
+        XCTAssertEqual(coordinator.warmup, .ready)
         await coordinator.flush()
-        XCTAssertEqual(built, 2, "the change applies at the next idle flush")
+        XCTAssertFalse(coordinator.needsRewarmWhenIdle, "the change applies at the next idle flush")
     }
 
     func testCancelDuringTheFirstChannelLoadSkipsTheSecondChannel() async {
@@ -527,25 +496,21 @@ private final class WarmupTestNonStreamingEngine: TranscribingEngine {
 actor GatedEouManager: EouStreamingAsrManaging {
     private let gate: AsyncGate
     private let loadError: (any Error)?
-    private let finishGate: AsyncGate?
 
-    /// With a `finishGate` the load is not held; `finish()` is.
-    init(gate: AsyncGate, loadError: (any Error)? = nil, finishGate: AsyncGate? = nil) {
+    init(gate: AsyncGate, loadError: (any Error)? = nil) {
         self.gate = gate
         self.loadError = loadError
-        self.finishGate = finishGate
     }
 
     func loadModels() async throws {
-        if finishGate == nil { await gate.wait() }
+        await gate.wait()
         if let loadError { throw loadError }
     }
 
     func appendAudio(_: AVAudioPCMBuffer) {}
     func processBufferedAudio() {}
-    func finish() async -> String {
-        await finishGate?.wait()
-        return ""
+    func finish() -> String {
+        ""
     }
 
     func reset() {}

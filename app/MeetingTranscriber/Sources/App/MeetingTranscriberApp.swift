@@ -160,6 +160,7 @@ struct MeetingTranscriberApp: App {
             onGenerateNotesFromTranscripts: generateNotesFromTranscripts,
             captionsPreparing: appState.liveTranscription.warmup.isPreparing,
             captionsPaused: appState.showsCaptionsPausedLine,
+            captionsWaiting: appState.liveTranscription.captionsWaiting,
             standaloneCaptions: appState.standaloneCaptionsMenuItem,
             onToggleLiveCaptions: appState.toggleLiveCaptions,
             speechEngine: appState.engines.activeTranscriptionEngine,
