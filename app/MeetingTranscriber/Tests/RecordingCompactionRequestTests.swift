@@ -53,4 +53,34 @@ final class RecordingCompactionRequestTests: XCTestCase {
         XCTAssertFalse(CompactionDisk.exists(files.mix), "the queued mix drop was dropped by a later request")
         XCTAssertEqual(hold.sweeps, 2, "the joiners share one run after the first")
     }
+
+    /// One job can save where the queue does not, and the next job's request
+    /// is for the queue's folder again.
+    func testARequestForAnotherFolderDoesNotTakeAQueuedOnesPlace() async throws {
+        let hold = FirstSweepHold()
+        let compaction = fixture.makeCompaction(steps: hold.steps, isEnabled: { false }, dropsMix: { true })
+        let first = Task { await compaction.run(self.context(for: "elsewhere")) }
+        await waitFor(hold.sweeps == 1, timeout: .seconds(10))
+        let (_, files) = try fixture.seedMixedRecording()
+        let second = Task { await compaction.run(fixture.compactionContext()) }
+        for _ in 0 ..< 5 {
+            await Task.yield()
+        }
+        let third = Task { await compaction.run(self.context(for: "elsewhere")) }
+        for _ in 0 ..< 5 {
+            await Task.yield()
+        }
+        hold.release()
+        _ = await (first.value, second.value, third.value)
+
+        XCTAssertFalse(CompactionDisk.exists(files.mix), "the run for its folder was displaced")
+        XCTAssertEqual(hold.sweeps, 3)
+    }
+
+    private func context(for folder: String) -> RecordingCompaction.Context {
+        .init(
+            excludedPaths: { [] }, repointJobAudio: { _, _, _ in },
+            outputRoot: fixture.tmpDir.appendingPathComponent(folder, isDirectory: true), scopeRoot: nil, securityScope: .live,
+        )
+    }
 }
