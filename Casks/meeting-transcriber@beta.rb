@@ -7,14 +7,23 @@ cask "meeting-transcriber@beta" do
   desc "Auto-transcribe and summarize meetings (pre-release)"
   homepage "https://github.com/pasrom/meeting-transcriber"
 
-  depends_on macos: :sonoma
-
   conflicts_with cask: "meeting-transcriber"
+  depends_on arch: :arm64
+  depends_on macos: :sonoma
 
   app "MeetingTranscriber.app"
 
+  # Not here: ~/Library/Application Support/FluidAudio, the speech and speaker
+  # models. Every app built on FluidAudio shares that folder.
   zap trash: [
-    "~/Library/Application Support/MeetingTranscriber",
     "~/.meeting-transcriber",
+    "~/Library/Application Support/MeetingTranscriber",
+    "~/Library/Caches/app.meetingtranscriber",
+    "~/Library/Caches/com.meetingtranscriber.app",
+    "~/Library/HTTPStorages/app.meetingtranscriber",
+    "~/Library/HTTPStorages/com.meetingtranscriber.app",
+    "~/Library/Logs/MeetingTranscriber",
+    "~/Library/Preferences/app.meetingtranscriber.plist",
+    "~/Library/Preferences/com.meetingtranscriber.app.plist",
   ]
 end
