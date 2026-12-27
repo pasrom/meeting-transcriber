@@ -138,14 +138,20 @@ package enum StageTimingStats {
     }
 }
 
-/// Append-only JSONL writer for stage-timing events. One file per app install,
+/// JSONL writer for stage-timing events. One file per app install,
 /// owner-readable (chmod 0600 on first creation). Production callers use the
 /// no-arg `init()`; tests pass an explicit `path:` to avoid polluting the real
-/// log. Mirrors `RecognitionStatsLog`.
+/// log. Rows are appended; those past `retentionDays` leave with the first
+/// append of an instance, so about once per launch.
 package actor StageTimingLog {
     package static let defaultPath = AppPaths.dataDir.appendingPathComponent("stage_timing.jsonl")
 
+    /// The longest span the statistics in Settings show. The file is read whole
+    /// after every stage, so it does not keep what nothing reads.
+    package static let retentionDays = 90
+
     private let path: URL
+    private var hasDroppedExpired = false
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
@@ -172,6 +178,15 @@ package actor StageTimingLog {
                 )
             }
 
+            if !hasDroppedExpired {
+                hasDroppedExpired = true
+                do {
+                    try dropExpired()
+                } catch {
+                    logger.error("Failed to drop expired stage-timing events: \(error.logText, privacy: .public)")
+                }
+            }
+
             let handle = try FileHandle(forWritingTo: path)
             defer { try? handle.close() }
             try handle.seekToEnd()
@@ -183,6 +198,25 @@ package actor StageTimingLog {
         } catch {
             logger.error("Failed to append stage-timing events: \(error.logText, privacy: .public)")
         }
+    }
+
+    /// All a row needs to be dated, so a row written by a newer version stays too.
+    private struct DatedRow: Decodable {
+        let ts: Date
+    }
+
+    /// Rewrites the file without its expired rows and those without a readable
+    /// date, such as one cut short. Touches nothing when there are none.
+    private func dropExpired() throws {
+        let cutoff = Date().addingTimeInterval(-Double(Self.retentionDays) * 86400)
+        let rows = try Data(contentsOf: path).split(separator: 0x0A)
+        let current = rows.filter { row in
+            guard let dated = try? decoder.decode(DatedRow.self, from: Data(row)) else { return false }
+            return dated.ts >= cutoff
+        }
+        guard current.count < rows.count else { return }
+        try Data(current.flatMap { $0 + [0x0A] }).write(to: path, options: .atomic)
+        try FileManager.default.restrictToOwner(path)
     }
 
     /// Load events with `ts` within the last `interval` seconds. Skips lines that

@@ -169,4 +169,37 @@ final class StageTimingStatsTests: XCTestCase {
         XCTAssertEqual(loaded.count, 1, "only the in-window event should load")
         XCTAssertEqual(loaded.first, fresh)
     }
+
+    func testTheLogKeepsTheLongestSpanTheStatisticsOffer() {
+        XCTAssertEqual(ProcessingStatsView.WindowChoice.allCases.map(\.rawValue).max(), StageTimingLog.retentionDays)
+    }
+
+    /// Rows past the longest span the statistics show leave the file with the
+    /// first write of a launch. A row of a newer app version, with a stage this
+    /// one does not know, stays for as long as any other.
+    func testTheFirstAppendDropsRowsPastTheRetention() async throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stage_timing_test_\(UUID()).jsonl")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let now = Date()
+        let old = event(.transcribing, wall: 1, audio: 10, ts: now.addingTimeInterval(-91 * 86400))
+        let kept = event(.transcribing, wall: 2, audio: 10, ts: now.addingTimeInterval(-89 * 86400))
+        await StageTimingLog(path: tmp).append([old, kept])
+        let future = #"{"stage":"somethingNew","ts":"\#(ISO8601DateFormatter().string(from: now))"}"#
+        let handle = try FileHandle(forWritingTo: tmp)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data((future + "\n").utf8))
+        try handle.close()
+
+        let log = StageTimingLog(path: tmp)
+        await log.append([event(.diarizing, wall: 3, audio: 10, ts: now)])
+
+        let lines = try String(contentsOf: tmp, encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(lines.count, 3)
+        XCTAssertTrue(lines[0].contains(kept.jobID.uuidString))
+        XCTAssertEqual(String(lines[1]), future)
+        XCTAssertTrue(lines[2].contains(#""stage":"diarizing""#))
+        let mode = try FileManager.default.attributesOfItem(atPath: tmp.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600)
+    }
 }
