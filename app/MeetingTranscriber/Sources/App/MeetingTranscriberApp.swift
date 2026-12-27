@@ -156,6 +156,7 @@ struct MeetingTranscriberApp: App {
             onQuit: quit,
             pendingConsentApp: appState.pendingConsentApp,
             onAnswerPendingConsent: appState.answerPendingConsent,
+            lowDiskSpaceLine: appState.lowDiskSpaceLine,
             recordingStopsAt: appState.recordingStopsAt,
             onKeepRecording: appState.keepRecording,
             notionExportEnabled: appState.settings.notionExportEnabled,

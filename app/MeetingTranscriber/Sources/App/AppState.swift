@@ -471,6 +471,11 @@ final class AppState {
         watching.watchLoop?.answerParkedConsent(granted: granted)
     }
 
+    /// What the menu says while a disk is too short for the running recording.
+    var lowDiskSpaceLine: String? {
+        watching.recordingSpace.menuLine
+    }
+
     /// When the manual recording stops by itself, while the menu offers to keep
     /// it going.
     var recordingStopsAt: Date? {

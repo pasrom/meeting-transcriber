@@ -27,6 +27,8 @@ enum IsolatedQueueEnvironment {
             // A fixed answer: the real probe writes into the temp folder on
             // every controller a test builds.
             probeKeptRecordingCodec: { .available },
+            // No reading: a full disk here would add a notification.
+            readDiskSpace: { _, _ in nil },
             // No sweep: a controller whose settings keep the default output
             // folder would list the real one at launch.
             compactionWorker: RecordingCompactionWorker(steps: .live.with(\.sweep) { _, _, _ in 0 }),

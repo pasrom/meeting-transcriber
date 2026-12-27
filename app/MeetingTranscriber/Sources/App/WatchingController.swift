@@ -80,6 +80,7 @@ final class WatchingController {
     let notifier: any AppNotifying
     let pipeline: PipelineController
     let channelHealth: ChannelHealthController
+    let recordingSpace: RecordingSpaceMonitor
     private let permissions: PermissionsController
     let liveTranscription: LiveTranscriptionCoordinator
 
@@ -177,12 +178,21 @@ final class WatchingController {
         makeRecorder: @escaping @MainActor () -> any RecordingProvider = { DualSourceRecorder() },
         captionFlushOverride: (@MainActor () -> Void)? = nil,
         micMuteHotkeyRegistrar: any HotkeyRegistering = GlobalHotkeyRegistrar(),
+        recordingSpace: RecordingSpaceMonitor? = nil,
     ) {
         self.micMuteHotkeyRegistrar = micMuteHotkeyRegistrar
         self.settings = settings
         self.notifier = notifier
         self.pipeline = pipeline
         self.channelHealth = channelHealth
+        self.recordingSpace = recordingSpace ?? RecordingSpaceMonitor(
+            notifier: notifier,
+            outputFolder: { [settings] in
+                .init(bookmark: settings.customOutputDirBookmark, standIn: settings.defaultOutputDir)
+            },
+            recordOnly: { [settings] in settings.recordOnly },
+            read: pipeline.queueEnvironment.readDiskSpace,
+        )
         self.permissions = permissions
         self.liveTranscription = liveTranscription
         self.captionFlushOverride = captionFlushOverride
@@ -640,12 +650,16 @@ final class WatchingController {
                 // No source means no live recording, so there are no channels to
                 // watch and starting the monitor would only assume a topology.
                 if let source = loop.activeRecordingSource {
+                    recordingSpace.start(channels: source.capturedChannels) { [weak self] in
+                        self?.watchLoop?.activeRecorder != nil
+                    }
                     channelHealth.start(source: source) { [weak self] in
                         self?.watchLoop?.activeRecorder
                     }
                 }
 
             default:
+                recordingSpace.stop()
                 channelHealth.stop()
             }
         }

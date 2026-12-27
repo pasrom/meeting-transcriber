@@ -189,7 +189,7 @@ import Core
             directory: URL,
             limits: Limits = Limits(),
             ffmpegAvailable: @escaping () -> Bool = { FFmpegHelper.isAvailable },
-            availableCapacity: @escaping (URL) -> Int64? = UploadStore.volumeAvailableCapacity,
+            availableCapacity: @escaping (URL) -> Int64? = { VolumeSpace.read(at: $0)?.availableBytes },
             randomBytes: @escaping (Int) throws -> [UInt8] = UploadStore.secureRandomBytes,
             makeSink: @escaping SinkFactory = UploadStore.fileSink,
         ) {
@@ -375,21 +375,6 @@ import Core
         }
 
         // MARK: - Production sources
-
-        /// Space available on the volume holding `url` (or its nearest
-        /// existing ancestor): the figure for important usage, else the plain
-        /// one when that is nil or 0. Nil when neither can be read.
-        nonisolated static func volumeAvailableCapacity(_ url: URL) -> Int64? {
-            var probe = url
-            while !FileManager.default.fileExists(atPath: probe.path), probe.pathComponents.count > 1 {
-                probe.deleteLastPathComponent()
-            }
-            let values = try? probe.resourceValues(forKeys: [
-                .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey,
-            ])
-            if let important = values?.volumeAvailableCapacityForImportantUsage, important > 0 { return important }
-            return values?.volumeAvailableCapacity.map(Int64.init)
-        }
 
         /// Bytes from `SecRandomCopyBytes`; throws when it fails, and then the
         /// upload is refused. No fallback: the ID is the only thing between a
