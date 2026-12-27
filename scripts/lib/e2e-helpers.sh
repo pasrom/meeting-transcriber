@@ -2781,17 +2781,12 @@ assert_sidecar_track_has_signal() {
 # --- a job's warnings ---------------------------------------------------------
 
 # The warnings a healthy run carries, word for word as the app writes them
-# (test_unexpected_warnings.sh compares the two). The first two come from the
-# CI host.
+# (test_unexpected_warnings.sh compares the two). The first comes from the CI
+# host.
 #
 # No provider can answer there: the default is the Claude CLI, and the host has
 # no login for it. On a host with one, the warning is absent, and that is fine.
 E2E_WARNING_NO_PROTOCOL="Protocol generation failed — transcript saved"
-# The host has no microphone, only a loopback input nothing plays into, so the
-# track is near-silent and there is no voice in it to tell apart. Allow it only
-# in a lane that plays nothing into the microphone: anywhere else it says that
-# the diarizer lost a track with speech on it.
-E2E_WARNING_SILENT_MIC="Mic track diarization failed — speaker labels reflect remote audio only"
 
 # Not about the host: a job of v0.8.1 that was told not to keep its transcript,
 # in a lane that writes no protocol. The app then keeps it and says so.

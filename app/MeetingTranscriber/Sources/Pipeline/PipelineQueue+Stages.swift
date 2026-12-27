@@ -785,9 +785,13 @@ extension PipelineQueue {
             // Nothing failed, and the job is gone. Any other error, including a
             // stray `CancellationError` for a job still ours, costs the labels.
             guard isStillQueued(ctx.jobID) else { throw CancellationError() }
-            logger.warning("[\(ctx.shortID, privacy: .public)] diarization_failed error=\(error.logText, privacy: .public)")
-            addWarning(id: ctx.jobID, "Diarization failed — speakers not identified")
-            // Continue with original transcript
+            // Continue with original transcript either way.
+            if DiarizationError.isNoSpeech(error) {
+                logger.info("[\(ctx.shortID, privacy: .public)] diarization_no_speech")
+            } else {
+                logger.warning("[\(ctx.shortID, privacy: .public)] diarization_failed error=\(error.logText, privacy: .public)")
+                addWarning(id: ctx.jobID, "Diarization failed — speakers not identified")
+            }
         }
 
         return output
@@ -921,8 +925,11 @@ extension PipelineQueue {
         case let (app?, nil):
             // Only when it was tried and did not work. A track that held no
             // audio was never offered, and the transcribe stage has already
-            // said so once.
-            if micError != nil {
+            // said so once. Nor for a track without speech: someone who only
+            // listens has a full-length, near-silent one, and nothing failed.
+            if DiarizationError.isNoSpeech(micError) {
+                logger.info("[\(sid, privacy: .public)] mic_diarization_no_speech")
+            } else if micError != nil {
                 logger.warning(
                     "[\(sid, privacy: .public)] mic_diarization_failed error=\(micError?.logText ?? "unknown", privacy: .public) — falling back to app-only diarization",
                 )
@@ -931,8 +938,11 @@ extension PipelineQueue {
             combined = app
 
         case let (nil, mic?):
-            // Mirror of the arm above: silent when the track was never offered.
-            if appError != nil {
+            // Mirror of the arm above: silent when the track was never offered
+            // or holds no speech.
+            if DiarizationError.isNoSpeech(appError) {
+                logger.info("[\(sid, privacy: .public)] app_diarization_no_speech")
+            } else if appError != nil {
                 logger.warning(
                     "[\(sid, privacy: .public)] app_diarization_failed error=\(appError?.logText ?? "unknown", privacy: .public) — falling back to mic-only diarization",
                 )
@@ -941,12 +951,21 @@ extension PipelineQueue {
             combined = mic
 
         case (nil, nil):
-            logger.warning(
-                "[\(sid, privacy: .public)] diarization_failed_both app=\(appError?.logText ?? "unknown", privacy: .public) mic=\(micError?.logText ?? "unknown", privacy: .public)",
-            )
-            throw appError ?? micError ?? DiarizationError.notAvailable
+            throw noTrackDiarized(app: appError, mic: micError, shortID: sid)
         }
         return DiarizationRun(app: appDiarization, mic: micDiarization, combined: combined)
+    }
+
+    /// The error to pass on when neither track gave a result: a failure before
+    /// a track without speech, because the caller warns about failures only.
+    private func noTrackDiarized(app: (any Error)?, mic: (any Error)?, shortID: String) -> any Error {
+        let errors = [app, mic].compactMap(\.self)
+        let failure = errors.first { !DiarizationError.isNoSpeech($0) }
+        if failure == nil, let noSpeech = errors.first { return noSpeech }
+        logger.warning(
+            "[\(shortID, privacy: .public)] diarization_failed_both app=\(app?.logText ?? "unknown", privacy: .public) mic=\(mic?.logText ?? "unknown", privacy: .public)",
+        )
+        return failure ?? DiarizationError.notAvailable
     }
 
     /// Apply speaker names to the transcript for whichever topology the run

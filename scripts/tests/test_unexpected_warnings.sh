@@ -19,13 +19,13 @@ expect() {
     if [ "$3" = "$2" ]; then echo "$1 ... PASS"; else echo "$1 ... FAIL: expected '$2', got '$3'"; FAILED=1; fi
 }
 
-protocol="$E2E_WARNING_NO_PROTOCOL" mic="$E2E_WARNING_SILENT_MIC"
+protocol="$E2E_WARNING_NO_PROTOCOL" mic="Mic track diarization failed" kept="$E2E_WARNING_TRANSCRIPT_KEPT"
 expect "a job without warnings is clean" "" "$(unexpected_warnings "$(job)")"
-expect "allowed warnings are not reported" "" "$(unexpected_warnings "$(job "$mic" "$protocol")" "$protocol" "$mic")"
-expect "the microphone warning is reported where it is not allowed" "$mic" \
+expect "allowed warnings are not reported" "" "$(unexpected_warnings "$(job "$kept" "$protocol")" "$protocol" "$kept")"
+expect "a warning that is not allowed is reported" "$mic" \
     "$(unexpected_warnings "$(job "$mic" "$protocol")" "$protocol")"
 expect "another warning is reported next to allowed ones" "App track diarization failed" \
-    "$(unexpected_warnings "$(job "$mic" "App track diarization failed" "$protocol")" "$protocol" "$mic")"
+    "$(unexpected_warnings "$(job "$kept" "App track diarization failed" "$protocol")" "$protocol" "$kept")"
 expect "an allowed text does not cover a longer one" "$protocol, twice" "$(unexpected_warnings "$(job "$protocol, twice")" "$protocol")"
 expect "with nothing allowed every warning is reported" "$protocol" "$(unexpected_warnings "$(job "$protocol")")"
 expect "a job without the field is not clean" "the job carries no list of warnings" "$(unexpected_warnings '{"state":"done"}' "$protocol")"
@@ -43,7 +43,7 @@ expect "the lane goes on without one" 0 "$st"
 
 # The texts are the app's. Reworded there, they would fail every lane at once,
 # an hour after the change instead of here.
-for text in "$protocol" "$mic" "$E2E_WARNING_TRANSCRIPT_KEPT"; do
+for text in "$protocol" "$kept"; do
     if grep -rqF -- "\"$text\"" "$ROOT/app/MeetingTranscriber/Sources/Pipeline"; then echo "the app still says '$text' ... PASS"
     else echo "the app still says '$text' ... FAIL: not in the sources; update scripts/lib/e2e-helpers.sh"; FAILED=1; fi
 done
