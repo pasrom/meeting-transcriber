@@ -116,6 +116,31 @@ final class LateRerunTranscriptTests: XCTestCase {
         try await assertTheNamesFromBeforeStillFit(jobID, in: queue, folder: dir)
     }
 
+    /// The naming dialog starts over when its data changes or goes away. A
+    /// re-run that worked brings new data; one that failed brings back the same,
+    /// so the dialog must have had none in between.
+    func testTheDialogHasNoDataWhileARerunRuns() async throws {
+        for fails in [false, true] {
+            let dir = try makeTempDirectory(prefix: "late_rerun_transcript")
+            let (queue, jobID) = try await makeJobWithSwappedRerun(in: dir)
+            let before = try XCTUnwrap(queue.speakerNamingData(forJobID: jobID)).revision
+            if fails {
+                let slug = try XCTUnwrap(queue.jobs.first?.namingSlug)
+                try FileManager.default.removeItem(
+                    at: dir.appendingPathComponent("recordings/\(slug)\(SpeakerNamingStore.segmentsSuffix)"),
+                )
+            }
+
+            try await rerun(jobID, in: queue) {
+                XCTAssertNil(queue.speakerNamingData(forJobID: jobID), "failing: \(fails)")
+            }
+
+            XCTAssertEqual(queue.lateRerunFailure(forJobID: jobID), fails ? .rerunFailed : nil)
+            let after = try XCTUnwrap(queue.speakerNamingData(forJobID: jobID)).revision
+            XCTAssertEqual(after == before, fails)
+        }
+    }
+
     // MARK: - A re-run on tracks without speech
 
     /// Nothing failed, there is only nobody to name: the dialog says that,
@@ -269,8 +294,11 @@ final class LateRerunTranscriptTests: XCTestCase {
         )
     }
 
-    private func rerun(_ jobID: UUID, in queue: PipelineQueue) async throws {
+    private func rerun(
+        _ jobID: UUID, in queue: PipelineQueue, whileRunning check: () -> Void = {},
+    ) async throws {
         XCTAssertNil(queue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(2))), "test premise: the re-run started")
+        check()
         let tasks = try XCTUnwrap(queue.naming.lateWork[jobID]?.values)
         for task in tasks {
             await task.value

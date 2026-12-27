@@ -134,6 +134,7 @@ struct VoiceEnrollmentView: View {
                 // protects the post-meeting dialog) isn't needed here and would just
                 // feel sluggish.
                 gracePeriod: 0,
+                openedByUser: true,
             ) { result in
                 switch VoiceEnrollmentLogic.handleNamingResult(
                     result, payload: payload, matcher: matcher,
@@ -165,6 +166,12 @@ struct VoiceEnrollmentView: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
+        // The Return that confirmed the names is often still down, and its
+        // repeats would press Done before anybody has read this. The monitor
+        // reports only a new press.
+        .background(NamingInputMonitor { input in
+            if input == .returnKey { onClose() }
+        })
     }
 
     private func errorBody(message: String) -> some View {
