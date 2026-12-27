@@ -33,6 +33,94 @@ final class LateRerunTranscriptTests: XCTestCase {
         XCTAssertTrue(transcript.contains("microphone line"), "the microphone's line should still be there: \(transcript)")
     }
 
+    // MARK: - A re-run that cannot change the transcript
+
+    /// The names the dialog shows have to be the ones the transcript carries.
+    /// A re-run whose transcript could not be rewritten gives back the naming
+    /// from before, so confirming renames the lines the user was shown.
+    func testARerunWithoutStoredSegmentsKeepsTheNamingFromBefore() async throws {
+        let dir = try makeTempDirectory(prefix: "late_rerun_transcript")
+        let (queue, jobID) = try await makeJobWithSwappedRerun(in: dir)
+        let before = try transcript(of: queue)
+        let slug = try XCTUnwrap(queue.jobs.first?.namingSlug)
+        try FileManager.default.removeItem(
+            at: dir.appendingPathComponent("recordings/\(slug)\(SpeakerNamingStore.segmentsSuffix)"),
+        )
+
+        try await rerun(jobID, in: queue)
+
+        XCTAssertEqual(queue.lateRerunFailure(forJobID: jobID), .rerunFailed)
+        XCTAssertEqual(try transcript(of: queue), before)
+        let warnings = try XCTUnwrap(queue.jobs.first?.warnings)
+        XCTAssertTrue(warnings.contains { $0.contains("no saved transcript segments") }, "\(warnings)")
+        try await assertTheNamesFromBeforeStillFit(jobID, in: queue, folder: dir)
+    }
+
+    /// The same when the segments are there and the transcript cannot be
+    /// written, after which the folder is writable again.
+    func testARerunThatCannotWriteTheTranscriptKeepsTheNamingFromBefore() async throws {
+        let dir = try makeTempDirectory(prefix: "late_rerun_transcript")
+        let (queue, jobID) = try await makeJobWithSwappedRerun(in: dir)
+        let before = try transcript(of: queue)
+        let folder = try XCTUnwrap(queue.jobs.first?.transcriptPath).deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder) }
+
+        try await rerun(jobID, in: queue)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+
+        XCTAssertEqual(queue.lateRerunFailure(forJobID: jobID), .rerunFailed)
+        XCTAssertEqual(try transcript(of: queue), before)
+        try await assertTheNamesFromBeforeStillFit(jobID, in: queue, folder: dir)
+    }
+
+    /// A single-source job waiting for names, whose re-run gives the two
+    /// speakers each other's label. Naming one by the re-run's labels then
+    /// renames the other one's line in a transcript that still has the old.
+    private func makeJobWithSwappedRerun(in dir: URL) async throws -> (PipelineQueue, UUID) {
+        func turns(_ first: String, _ second: String) -> DiarizationResult {
+            DiarizationResult(
+                segments: [.init(start: 0, end: 5, speaker: first), .init(start: 5, end: 10, speaker: second)],
+                speakingTimes: [first: 5, second: 5], autoNames: [:],
+                embeddings: [first: [1, 0, 0], second: [0, 1, 0]],
+            )
+        }
+        let queue = makeQueue(
+            in: dir, diarizer: Self.diarizer([turns("SPEAKER_0", "SPEAKER_1"), turns("SPEAKER_1", "SPEAKER_0")]),
+        )
+        let job = try PipelineJob(
+            meetingTitle: "Standup", appName: "Teams", mixPath: createTestAudioFile(in: dir),
+            appPath: nil, micPath: nil, micDelay: 0,
+        )
+        queue.enqueue(job)
+        await queue.awaitProcessing()
+        XCTAssertEqual(queue.jobs.first?.state, .speakerNamingPending, "test premise")
+        return (queue, job.id)
+    }
+
+    /// The dialog's data says who speaks first, in memory and on disk, and
+    /// naming that speaker names the first line.
+    private func assertTheNamesFromBeforeStillFit(
+        _ jobID: UUID, in queue: PipelineQueue, folder dir: URL,
+    ) async throws {
+        func firstSpeaker(_ data: PipelineQueue.SpeakerNamingData?) -> String? {
+            data?.segments.min { $0.start < $1.start }?.speaker
+        }
+        let slug = try XCTUnwrap(queue.jobs.first?.namingSlug)
+        let first = try XCTUnwrap(firstSpeaker(queue.speakerNamingDataByJob[jobID]))
+        XCTAssertEqual(first, "SPEAKER_0", "the dialog should show the speakers from before")
+        XCTAssertEqual(
+            firstSpeaker(SpeakerNamingStore(outputDir: dir).load(slug: slug)), "SPEAKER_0",
+            "the stored naming should be the one from before",
+        )
+
+        XCTAssertNil(queue.completeSpeakerNaming(jobID: jobID, result: .confirmed([first: "Speaker A"])))
+        await waitFor(queue.jobs.first?.state == .done, timeout: regressionCeiling)
+        let named = try transcript(of: queue)
+        XCTAssertTrue(named.contains("Speaker A: first line"), named)
+        XCTAssertTrue(named.contains("SPEAKER_1: second line"), named)
+    }
+
     // MARK: - Helpers
 
     private static let oneSpeaker = DiarizationResult(
