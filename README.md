@@ -365,6 +365,8 @@ And [52 more](<CONTRIBUTORS.md>), credited in full there.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to join them.
 
+All of the maintainer's code in this repository is written by AI, mostly with Claude Code, and reviewed by AI before it is merged; the maintainer decides what is built and what is released. Contributors may work by hand or with an assistant.
+
 ---
 
 ## Who is behind it
