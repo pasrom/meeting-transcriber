@@ -259,7 +259,7 @@ If a permission problem coexists, the red exclamation badge takes precedence ove
 
 ## Usage
 
-Launch the app, it sits in your menu bar. Choose **Start Watching** (or turn on *Start watching when the app opens*, see below); when a supported meeting is detected, recording starts automatically. When the meeting ends, the pipeline runs in the background: transcription → diarization → meeting notes generation.
+Launch the app, it sits in your menu bar. Choose **Start Watching** (or turn on *Start watching when the app opens*, see below); when a supported meeting is detected, recording starts automatically. When the meeting ends, the pipeline runs in the background: transcription → diarization → meeting notes generation. A recording you start yourself pauses watching until it ends.
 
 You can also batch-process existing audio and video files via the menu (⌘P) — supported formats: WAV, MP3, M4A, MP4, FLAC, AMR, 3GP/3G2 and OPUS/OGG (and MKV, WebM when ffmpeg is installed). Smartphone call recordings (AMR, 3GP) and voice messages (OPUS) need no extra tools.
 

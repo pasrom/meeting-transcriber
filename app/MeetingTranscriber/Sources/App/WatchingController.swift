@@ -63,9 +63,9 @@ final class WatchingController {
     /// exists.
     var manualStartTask: Task<ManualRecordingStartResult, Never>?
 
-    /// Set by a manual start that ended meeting watching, to what the user had
-    /// answered to its browser prompts; see `restoreWatching(after:)`.
-    var watchingToRestore: BrowserConsentPolicy?
+    /// Set by a manual start that ended meeting watching, for the loop that
+    /// brings it back; see `WatchingController+Resume`.
+    var watchingToRestore: WatchingToRestore?
 
     /// Set by `finishForQuit`: a start parked on a permission prompt gives up.
     var isQuitting = false
@@ -141,7 +141,7 @@ final class WatchingController {
     /// Meeting detector factory for the auto-detect path. Injectable so tests can
     /// supply a deterministic detector instead of the IOKit-backed
     /// `PowerAssertionDetector`.
-    private let makeDetector: () -> any MeetingDetecting
+    let makeDetector: () -> any MeetingDetecting
 
     /// Recorder factory, the `makeDetector` seam's counterpart for capture.
     ///
@@ -288,12 +288,12 @@ final class WatchingController {
                         .production(parent: pipeline.outputDirectory.resolve())
                     },
                     notifier: notifier,
-                    consentPolicy: takeConsentPolicyToRestore(),
                     denyListStore: ConsentDenyListStore(settings: settings),
                     unfinishedWork: unfinishedRecordingWork,
                 )
 
-                attachStateChangeHandler(to: loop, notifyOnRecording: true)
+                handOverWatchingToRestore(to: loop)
+                attachStateChangeHandler(to: loop, isManual: false)
 
                 if let health = permissions.health {
                     loop.permissionChecker = { health }
@@ -503,7 +503,7 @@ final class WatchingController {
         guard watchLoop?.isManualRecording != true else { return nil }
         // A watch start still waiting for the microphone's answer gives way to
         // this one, so it is ended by it just like a running loop.
-        watchingToRestore = startTask == nil ? nil : watchingToRestore ?? BrowserConsentPolicy()
+        watchingToRestore = startTask == nil ? nil : watchingToRestore ?? WatchingToRestore()
         let task = Task { @MainActor in
             let result = await performManualRecording(request)
             manualStartTask = nil
@@ -544,7 +544,7 @@ final class WatchingController {
                 return .blockedByActiveRecording
             }
             // Read before the stop, which answers an open prompt with no.
-            watchingToRestore = loop.consentPolicy
+            watchingToRestore = WatchingToRestore(consentPolicy: loop.consentPolicy, callsLeftAlone: loop.callsLeftAlone)
             loop.stop()
             watchLoop = nil
         }
@@ -589,7 +589,7 @@ final class WatchingController {
         // transitions — same hook the auto-detect path installs, so the
         // red-tint indicator and asymmetric-silence notification work
         // for manual recordings too.
-        attachStateChangeHandler(to: loop, notifyOnRecording: false)
+        attachStateChangeHandler(to: loop, isManual: true)
 
         // The stored result, or the launch check that is still out, instead of
         // a second one that would hold the recording up for as long again.
@@ -630,6 +630,7 @@ final class WatchingController {
     /// the menu and `/v1` go on showing the recording while it mixes.
     func stopManualRecording() async {
         let loop = watchLoop
+        leaveRunningCallsAlone()
         await loop?.stopManualRecording()
         if watchLoop === loop { watchLoop = nil }
     }
@@ -640,9 +641,10 @@ final class WatchingController {
     /// and post-`.error` notifications. Shared between the auto-detect path
     /// (`toggleWatching`) and the manual-recording path (`startManualRecording`)
     /// so the red-tint indicator + asymmetric-silence notification fire in both.
-    /// `notifyOnRecording` only fires "Meeting Detected" notifications for the
-    /// auto-detect path; manual recording emits its own start notification.
-    private func attachStateChangeHandler(to loop: WatchLoop, notifyOnRecording: Bool) {
+    /// Only the auto-detect path notifies "Meeting Detected" here, since a manual
+    /// recording emits its own start notification, and only the end of a manual
+    /// recording puts watching back.
+    private func attachStateChangeHandler(to loop: WatchLoop, isManual: Bool) {
         loop.onStateChange = { [weak self, weak loop, notifier] oldState, newState, cause in
             // Leaving `.recording` (natural meeting end, manual stop, or
             // mid-recording cancel — all route through this transition) is the
@@ -663,7 +665,7 @@ final class WatchingController {
             guard let self, let loop, self.watchLoop === loop else { return }
             switch newState {
             case .recording:
-                if notifyOnRecording, let meeting = loop.currentMeeting {
+                if !isManual, let meeting = loop.currentMeeting {
                     notifier.notify(
                         title: "Meeting Detected",
                         body: "Recording: \(meeting.windowTitle)",
@@ -683,6 +685,7 @@ final class WatchingController {
             default:
                 recordingSpace.stop()
                 channelHealth.stop()
+                if isManual { manualRecordingEnded() }
             }
         }
     }

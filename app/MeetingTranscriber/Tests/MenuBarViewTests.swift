@@ -58,6 +58,7 @@ final class MenuBarViewTests: XCTestCase {
         noMic: Bool = false,
         manualRecordingPendingOrActive: Bool = false,
         notionExportEnabled: Bool = false,
+        onKeepWatchingOff: (() -> Void)? = nil,
     ) throws -> MenuBarView {
         try MenuBarView(
             status: status,
@@ -78,6 +79,7 @@ final class MenuBarViewTests: XCTestCase {
             onDismissJob: { _ in },
             onQuit: onQuit,
             notionExportEnabled: notionExportEnabled,
+            onKeepWatchingOff: onKeepWatchingOff,
         )
     }
 
@@ -93,6 +95,21 @@ final class MenuBarViewTests: XCTestCase {
         let sut = try makeView(status: makeStatus(state: .watching), isWatching: true)
         let body = try sut.inspect()
         XCTAssertNoThrow(try body.find(text: "Stop Watching"))
+    }
+
+    /// During a manual recording that watching waits for. Start Watching would
+    /// be refused then, and Stop Watching would claim that it is on.
+    func testWatchingThatWaitsForARecordingCanBeKeptOff() throws {
+        var keptOff = 0
+        // swiftlint:disable:next trailing_closure
+        let sut = try makeView(status: makeStatus(state: .recording), onKeepWatchingOff: { keptOff += 1 })
+        let body = try sut.inspect()
+
+        try body.find(button: "Don't Resume Watching").tap()
+
+        XCTAssertEqual(keptOff, 1)
+        XCTAssertThrowsError(try body.find(text: "Start Watching"))
+        XCTAssertThrowsError(try body.find(text: "Stop Watching"))
     }
 
     // MARK: - Meeting info

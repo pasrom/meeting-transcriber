@@ -38,6 +38,7 @@ extension WatchLoop {
         )
 
         while !Task.isCancelled {
+            followCallsLeftAlone()
             let currentCalls = detector.activeCalls(meeting)
             // A live call already proves the meeting active, which spares a
             // second assertion snapshot that could disagree with the first.

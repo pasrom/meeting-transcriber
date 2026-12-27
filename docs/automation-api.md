@@ -600,6 +600,7 @@ Responses:
   and "it was already like that": asking an already-watching app to `start` is a
   satisfied request, not an error. A `stop` while a manual recording owns the
   loop is also `200`: the app is not watching, which is what was asked for.
+  It also keeps watching from coming back when that recording ends.
   Read `manualRecording` in the body if you need to distinguish that case.
 - `409 Conflict` — refused because a manual (app-picker) recording owns the
   watch loop, and starting would clobber it. Stop that recording first. The body
@@ -1378,18 +1379,18 @@ side.
   it ends short of the duration cap of 4 hours. A caller that starts one owns
   stopping it. Shortly before the cap a notification and the menu offer to keep
   the recording going; the API has no call for that.
-- **A refused start puts watching back, a successful one does not.** Taking the
-  loop for a recording stops meeting detection; when the start is then refused
-  (`412`) or fails (`503`), detection is restored, so a refusal really does
-  leave the machine as it found it. The same holds for a start from the menu bar.
-  A start that succeeds does not, which is the next bullet.
-- **Recording the microphone turns meeting watching off, and stopping does not
-  turn it back on.** A recording takes over the watch loop, so after a
-  `start`/`stop` pair the app is idle even on a machine set to watch
-  automatically. Same for the app-picker recording in the menu bar; it is just
-  easier to miss over the API, where nobody is looking at the menu bar icon.
-  Follow a `stop` with `POST /v1/watch {"action":"start"}` if the app should keep
-  watching.
+- **A recording pauses meeting watching, and its end puts it back.** A manual
+  recording takes over the watch loop, so while it runs `GET /v1/watch` answers
+  `watching: false` with `manualRecording: true`, and a meeting that starts
+  meanwhile is not detected. If the app was watching when the recording started,
+  watching comes back once it has ended, whether by `stop`, by itself or by a
+  failure, and at once when the start is refused (`412`) or fails (`503`). The
+  answer to a `stop` waits for that, up to 20 seconds, so a client sees the
+  state it ends in; a `POST /v1/watch {"action":"start"}` after it is not needed
+  and does no harm. A `POST /v1/watch {"action":"stop"}` during the recording
+  keeps watching off. A call still running at the `stop` is not recorded again;
+  the next one is. All of this holds for a recording started from the menu bar
+  too.
 - **A crash during a microphone recording loses the track.** Recovery on the
   next launch keys on artefacts an app-audio tap leaves behind, and a
   microphone-only recording leaves none. Known limitation, not a regression.
