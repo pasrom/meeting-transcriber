@@ -72,29 +72,25 @@ final class NotionClientReplaceTests: XCTestCase {
         | Alice | Draft |
 
         ---
-
-        ## Full Transcript
-
-        Alice: Hello.
-        Bob: Hi.
         """
-        let expected = MarkdownToNotionBlocks.convert(markdown: protocolMarkdown, transcript: nil)
+        let transcript = "Alice: Hello.\nBob: Hi."
+        let expected = MarkdownToNotionBlocks.convert(markdown: protocolMarkdown, transcript: transcript)
         XCTAssertEqual(expected.last?.type, "toggle", "The fixture must end in a transcript toggle")
         XCTAssertTrue(expected.contains { $0.type == "table" })
         let page = FakeNotionPage(initial: texts("Old", count: 4))
         let client = page.makeClient(databaseID: databaseID)
 
         page.deletePlan = .succeedThenFail(successes: 1)
-        await assertFails(client, markdown: protocolMarkdown)
+        await assertFails(client, markdown: protocolMarkdown, transcript: transcript)
         let sizeAfterFirstFailure = page.texts.count
 
         page.deletePlan = .succeedThenFail(successes: 0)
-        await assertFails(client, markdown: protocolMarkdown)
+        await assertFails(client, markdown: protocolMarkdown, transcript: transcript)
         XCTAssertLessThanOrEqual(page.texts.count, sizeAfterFirstFailure, "A failed replace must not make the page grow")
         XCTAssertEqual(page.appends, 1, "Only the first pass wrote the protocol")
 
         page.deletePlan = .alwaysSucceed
-        _ = try await export(client, markdown: protocolMarkdown)
+        _ = try await export(client, markdown: protocolMarkdown, transcript: transcript)
         XCTAssertEqual(page.types, expected.map(\.type))
         XCTAssertEqual(page.appends, 1)
     }
@@ -319,15 +315,15 @@ final class NotionClientReplaceTests: XCTestCase {
     }
 
     @discardableResult
-    private func export(_ client: NotionClient, markdown: String) async throws -> NotionPageResult {
+    private func export(_ client: NotionClient, markdown: String, transcript: String? = nil) async throws -> NotionPageResult {
         try await client.exportMeeting(
-            title: "Notes", date: nil, tags: [], markdown: markdown, transcript: nil, existingPageID: pageID,
+            title: "Notes", date: nil, tags: [], markdown: markdown, transcript: transcript, existingPageID: pageID,
         )
     }
 
-    private func assertFails(_ client: NotionClient, markdown: String, line: UInt = #line) async {
+    private func assertFails(_ client: NotionClient, markdown: String, transcript: String? = nil, line: UInt = #line) async {
         do {
-            _ = try await export(client, markdown: markdown)
+            _ = try await export(client, markdown: markdown, transcript: transcript)
             XCTFail("Expected the replace to fail", line: line)
         } catch {
             XCTAssertEqual((error as? NotionClientError)?.httpStatusCode, 500, line: line)

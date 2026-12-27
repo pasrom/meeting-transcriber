@@ -1247,7 +1247,7 @@ extension PipelineQueue {
         _ protocolMD: String, transcript: String?, basename: String, jobID: UUID, protocolsDir: URL,
         speakerNames: [String], template: (id: ProtocolTemplateID, fellBack: Bool), frontmatter: String?,
     ) {
-        let notes = transcript.map { protocolMD + "\n\n---\n\n## Full Transcript\n\n" + $0 } ?? protocolMD
+        let notes = transcript.map { protocolMD + "\n\n---\n\n\(MarkdownToNotionBlocks.transcriptHeading)\n\n" + $0 } ?? protocolMD
         let markdown = (frontmatter ?? "") + notes
 
         let configuration = resolveNotionExport(jobID: jobID).configuration

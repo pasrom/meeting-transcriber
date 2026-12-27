@@ -107,19 +107,53 @@ final class MarkdownToNotionBlocksTests: XCTestCase {
         XCTAssertNotNil(toggle, "Transcript should be converted into a toggle block")
     }
 
-    /// The heading the converter reads a saved transcript from is the one the check looks for.
-    func testFullTranscriptHeadingCheckAgreesWithTheConverter() {
-        let withTranscript = "# Minutes\n\n---\n\n## Full Transcript\n\n[Alice]: Hi"
-        let withoutTranscript = "# Minutes\n\nFull transcript attached separately.\n\n- full transcript"
-        for (markdown, expected) in [(withTranscript, true), (withoutTranscript, false), ("  # FULL TRANSCRIPT\r\nx", true)] {
-            XCTAssertEqual(MarkdownToNotionBlocks.hasFullTranscriptHeading(in: markdown), expected, markdown)
+    /// With the transcript passed in, a heading of the model's that starts like
+    /// the transcript's is one of the notes.
+    func testAModelHeadingLikeTheTranscriptsKeepsWhatFollowsIt() throws {
+        let markdown = "# Minutes\n\n## Full Transcript Summary\n\nWe agreed.\n\n## Tasks\n\n- Write it down"
+        let blocks = MarkdownToNotionBlocks.convert(markdown: markdown, transcript: "[Alice]: Hi")
+        XCTAssertEqual(blocks.map(\.type), ["heading_1", "heading_2", "paragraph", "heading_2", "bulleted_list_item", "divider", "toggle"])
+        let json = try XCTUnwrap(String(bytes: JSONEncoder().encode(blocks), encoding: .utf8))
+        for text in ["Full Transcript Summary", "We agreed.", "Write it down", "[Alice]: Hi"] {
+            XCTAssertTrue(json.contains(text), text)
         }
-        XCTAssertTrue(MarkdownToNotionBlocks.convert(markdown: withTranscript).contains { $0.type == "toggle" })
-        XCTAssertFalse(MarkdownToNotionBlocks.convert(markdown: withoutTranscript).contains { $0.type == "toggle" })
-        // A line break the converter does not split on is not a heading start for the check either.
-        let unicodeBreak = "# Minutes\u{2028}## Full Transcript\n"
-        XCTAssertFalse(MarkdownToNotionBlocks.hasFullTranscriptHeading(in: unicodeBreak))
-        XCTAssertFalse(MarkdownToNotionBlocks.convert(markdown: unicodeBreak, transcript: nil).contains { $0.type == "toggle" })
+    }
+
+    /// Notion wants every row as wide as the table, so the widest row sets the width.
+    func testCellsBeyondTheHeaderAreKept() throws {
+        let markdown = "| Task | Who |\n|---|---|\n| Ship | Alice | Friday |\n| Test | Bob |"
+        let blocks = MarkdownToNotionBlocks.convert(markdown: markdown)
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(XCTUnwrap(blocks.first)))
+        let table = try XCTUnwrap((json as? [String: Any])?["table"] as? [String: Any])
+        let rows = try XCTUnwrap(table["children"] as? [[String: Any]]).map { row -> [String] in
+            let cells = try XCTUnwrap((row["table_row"] as? [String: Any])?["cells"] as? [[[String: Any]]])
+            return cells.map { $0.compactMap { ($0["text"] as? [String: Any])?["content"] as? String }.joined() }
+        }
+        XCTAssertEqual(rows, [["Task", "Who", ""], ["Ship", "Alice", "Friday"], ["Test", "Bob", ""]])
+        XCTAssertEqual(table["table_width"] as? Int, 3)
+    }
+
+    /// Without a transcript the Markdown is still the notes, as with "Append full
+    /// transcript" off: nothing of them may end up folded away.
+    func testAModelHeadingLikeTheTranscriptsStaysAHeadingWithoutATranscript() {
+        let blocks = MarkdownToNotionBlocks.convert(markdown: "# Minutes\n\n## Full Transcript\n\nNone.\n\n## Tasks")
+        XCTAssertEqual(blocks.map(\.type), ["heading_1", "heading_2", "paragraph", "heading_2"])
+    }
+
+    func testASavedFileIsCutAtTheAppsOwnHeadingOnly() {
+        let notes = "# Minutes\n\n## Full Transcript\n\nNot here.\n\n## Full Transcript Summary\n\nShort."
+        let parts = MarkdownToNotionBlocks.splitSavedFile(notes + "\n\n---\n\n## Full Transcript\n\n[Alice]: Hi")
+        XCTAssertEqual(parts?.notes, notes + "\n\n---\n")
+        XCTAssertEqual(parts?.transcript, "\n[Alice]: Hi")
+        XCTAssertEqual(MarkdownToNotionBlocks.splitSavedFile("a\r\n\r\n---\r\n\r\n## Full Transcript\r\nb")?.transcript, "b")
+        let without = [
+            "# Minutes\n\n## Full Transcript Summary\n\nShort.", "---\n\n# Full Transcript\nx", "---\n\n## FULL TRANSCRIPT\nx",
+            "# Minutes\n\n## Full Transcript\n\nThe model's own.",
+            "---\n\u{2028}## Full Transcript\nx", "# Minutes\n\n---\n\n## Full Transcript\n\n",
+        ]
+        for markdown in without {
+            XCTAssertNil(MarkdownToNotionBlocks.splitSavedFile(markdown), markdown)
+        }
     }
 
     func testLongTranscriptFirstLineAndMarkdownCharactersRemainVerbatim() throws {
@@ -191,7 +225,8 @@ final class MarkdownToNotionBlocksTests: XCTestCase {
         let explicit = MarkdownToNotionBlocks.convert(markdown: "## Open Questions\n- One", transcript: "[00:00] Hi")
         XCTAssertEqual(explicit.filter { $0.type == "divider" }.count, 1)
 
-        let parsed = MarkdownToNotionBlocks.convert(markdown: "## Open Questions\n- One\n\n---\n\n## Full Transcript\n\n[00:00] Hi")
+        // As a retry cuts it out of the saved file, divider included.
+        let parsed = MarkdownToNotionBlocks.convert(markdown: "## Open Questions\n- One\n\n---\n", transcript: "[00:00] Hi")
         XCTAssertEqual(parsed.filter { $0.type == "divider" }.count, 1)
     }
 
