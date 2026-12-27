@@ -94,7 +94,7 @@ final class PermissionsController {
         if !problems.isEmpty, problems != previousProblems {
             PermissionHealthCheck.debugLog("[PermissionHealthCheck] Sending notification: \(reported.notificationBody)")
             notifier.notify(
-                title: "Permission Problem",
+                title: reported.notificationTitle,
                 body: reported.notificationBody,
             )
         }

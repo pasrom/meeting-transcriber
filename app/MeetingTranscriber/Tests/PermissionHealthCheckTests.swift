@@ -205,7 +205,7 @@ final class PermissionHealthCheckTests: XCTestCase {
         let denied = PermissionHealthCheck.overallHealth(screenRecording: .denied, microphone: .healthy)
         XCTAssertTrue(broken.notificationBody.contains("Screen Recording"))
         XCTAssertTrue(broken.notificationBody.contains("toggle"))
-        XCTAssertTrue(denied.notificationBody.contains("denied"))
+        XCTAssertTrue(denied.notificationBody.contains("is off"))
         XCTAssertNotEqual(broken.notificationBody, denied.notificationBody)
     }
 
@@ -231,7 +231,7 @@ final class PermissionHealthCheckTests: XCTestCase {
         )
         XCTAssertTrue(broken.notificationBody.contains("Accessibility"))
         XCTAssertTrue(broken.notificationBody.contains("toggle"))
-        XCTAssertTrue(denied.notificationBody.contains("denied"))
+        XCTAssertTrue(denied.notificationBody.contains("is off"))
         XCTAssertNotEqual(broken.notificationBody, denied.notificationBody)
     }
 
