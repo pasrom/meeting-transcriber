@@ -231,7 +231,7 @@
             \(Self.refusalLines(failure))
             cat > /dev/null
             \(Self.failureLines(failure))
-            printf '{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s"}}\\n' "$*"
+            \(FakeClaudeOutput.lines("$*"))
 
             """
             try body.write(toFile: cliPath, atomically: true, encoding: .utf8)

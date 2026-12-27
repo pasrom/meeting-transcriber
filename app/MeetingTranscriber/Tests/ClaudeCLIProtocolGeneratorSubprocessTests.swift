@@ -129,7 +129,7 @@
         func testGenerateReturnsAProtocolWhileAChildOfTheCLIKeepsItsOutputOpen() async throws {
             let child = try makeHeldFake(in: XCTUnwrap(scratch), name: "child")
             let script = try makeFakeCLI(run: """
-            \(Self.replyLine)
+            \(FakeClaudeOutput.lines("Protocol body"))
             \(child.inBackground)
             exit 0
             """)
@@ -146,7 +146,7 @@
             let script = try makeFakeCLI(run: """
             cat > /dev/null
             head -c 200000 /dev/zero | tr '\\0' x >&2
-            \(Self.replyLine)
+            \(FakeClaudeOutput.lines("Protocol body"))
             """)
 
             let result = await Self.outcome(script: script)
@@ -305,8 +305,5 @@
 
         /// Four times a pipe buffer.
         private static let largeTranscript = String(repeating: "x", count: 256 * 1024)
-
-        private static let replyLine =
-            #"printf '%s\n' '{"type":"content_block_delta","delta":{"type":"text_delta","text":"Protocol body"}}'"#
     }
 #endif

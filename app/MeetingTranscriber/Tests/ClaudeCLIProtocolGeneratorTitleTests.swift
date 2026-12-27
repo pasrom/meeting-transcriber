@@ -14,7 +14,7 @@
             let capture = dir.appendingPathComponent("stdin.txt")
             let script = try makeExecutableScript(in: dir, name: "claude", body: """
             cat > '\(capture.path)'
-            printf '%s\\n' '{"type":"content_block_delta","delta":{"type":"text_delta","text":"Protocol body"}}'
+            \(FakeClaudeOutput.lines("Protocol body"))
             """)
 
             let generator = ClaudeCLIProtocolGenerator(claudeBin: script, language: "German")

@@ -1,0 +1,35 @@
+#if !APPSTORE
+    /// The lines `claude -p --output-format stream-json --verbose` prints, for
+    /// every fake CLI whose run gets that far: the start of the session, a
+    /// message with the model's thinking, one message per block of text, and the
+    /// result. Text in pieces (`stream_event`) comes only with
+    /// `--include-partial-messages`, which the app does not pass.
+    enum FakeClaudeOutput {
+        /// Shell lines that print a whole run. Each of `texts` is one message and
+        /// stands in double quotes, so the shell expands variables in it.
+        static func lines(_ texts: String...) -> String {
+            let start = [
+                #"{"type":"system","subtype":"init","session_id":"s","tools":[],"mcp_servers":[],"model":"claude-sonnet"}"#,
+                message(#"{"type":"thinking","thinking":"Not for the notes.","signature":"x"}"#),
+            ].map(literal)
+            let messages = texts.map { #"printf '\#(assistant("%s"))\n' "\#($0)""# }
+            return (start + messages + [literal(result)]).joined(separator: "\n")
+        }
+
+        /// The line of a message with `text`.
+        static func assistant(_ text: String) -> String {
+            message(#"{"type":"text","text":"\#(text)"}"#)
+        }
+
+        static let result = #"{"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"(the last text)","#
+            + #""stop_reason":"end_turn","session_id":"s","terminal_reason":"completed"}"#
+
+        private static func message(_ block: String) -> String {
+            #"{"type":"assistant","message":{"id":"m","role":"assistant","content":[\#(block)],"stop_reason":null},"session_id":"s"}"#
+        }
+
+        private static func literal(_ line: String) -> String {
+            #"printf '%s\n' '\#(line)'"#
+        }
+    }
+#endif
