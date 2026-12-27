@@ -44,32 +44,31 @@ package extension AppMeetingPattern {
         idlePatterns: [
             #"^Microsoft Teams$"#,
             #"^Microsoft Teams \(work or school\)$"#,
-            #"^Chat \|"#,
-            #"^Activity \|"#,
-            #"^Calendar \|"#,
-            #"^Teams \|"#,
-            #"^Files \|"#,
-            #"^Assignments \|"#,
-            #"^Settings \|"#,
-            #"^Calls \|"#,
-            #"^People \|"#,
-            #"^Notifications \|"#,
+            // A hidden 1x1 window Teams keeps, listed before the main one
+            // (read from the window list of Teams 26334).
+            #"^Teams NRC$"#,
+            // A tab as "Tab | Organisation | account", with or without
+            // " | Microsoft Teams" behind it, or the bare tab name. Anchored at
+            // both ends: "Calendar review" is a meeting.
+            #"^(Chat|Activity|Calendar|Teams|Files|Assignments|Settings|Calls|People|Notifications)( \||$)"#,
             // The same tabs in German, French, Spanish, Italian, Dutch and
             // Portuguese. A tab title has at least three " | " segments
             // ("Tab | Organisation | account | Microsoft Teams") and a meeting
             // window two ("Subject | Microsoft Teams"), so only the longer form
-            // counts: "Agenda | Microsoft Teams" stays a meeting. A meeting
-            // window in the longer form whose subject is exactly a tab word
-            // ("Agenda | Q3 | Microsoft Teams") is taken for the tab and gets
-            // no prompt title: failing closed, the same trade-off as a meeting
-            // called "Files" against the English list above.
+            // and the bare name count: "Agenda | Microsoft Teams" stays a
+            // meeting. A meeting window in the longer form whose subject is
+            // exactly a tab word ("Agenda | Q3 | Microsoft Teams") is taken
+            // for the tab and gets no prompt title; one titled with nothing but
+            // that word no longer names the job and its files. Both fail closed,
+            // the same trade-off as a meeting called "Files" against the English
+            // list above.
             #"^(Aktivit\x{00E4}t|Kalender|Anrufe|Dateien|Aufgaben|Einstellungen|Personen|Benachrichtigungen"#
                 + #"|Activit\x{00E9}|Conversation|\x{00C9}quipes|Calendrier|Appels|Fichiers|Devoirs|Param\x{00E8}tres"#
                 + #"|Personnes|Actividad|Equipos|Calendario|Llamadas|Archivos|Tareas|Configuraci\x{00F3}n|Personas"#
                 + #"|Notificaciones|Attivit\x{00E0}|Team|Chiamate|File|Compiti|Impostazioni|Persone|Notifiche"#
                 + #"|Activiteit|Agenda|Oproepen|Bestanden|Opdrachten|Instellingen|Meldingen|Atividade|Conversa"#
                 + #"|Equipes|Equipas|Calend\x{00E1}rio|Chamadas|Arquivos|Ficheiros|Tarefas|Configura\x{00E7}\x{00F5}es"#
-                + #"|Defini\x{00E7}\x{00F5}es|Pessoas|Notifica\x{00E7}\x{00F5}es) \| .+ \| "#,
+                + #"|Defini\x{00E7}\x{00F5}es|Pessoas|Notifica\x{00E7}\x{00F5}es)( \| .+ \| |$)"#,
         ],
     )
 
