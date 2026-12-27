@@ -128,17 +128,10 @@ import Core
             )
         }
 
-        /// Read-only, fail-fast resolution of the effective output dir for the
-        /// snapshot. Deliberately NOT `effectiveOutputDir`: that resolves the
-        /// bookmark with `.withSecurityScope`, which can block the main actor
-        /// while a detached network volume is contacted (the RPC snapshot runs
-        /// MainActor-isolated on every `GET /state` poll). Here we resolve with
-        /// `.withoutUI`/`.withoutMounting` (fails fast instead of mounting),
-        /// ignore staleness, and report nil when the custom dir is currently
-        /// unresolvable. `effectiveOutputDir` is otherwise a pure read: the
-        /// stale-bookmark repair it once performed inline moved to
-        /// `repairStaleCustomOutputDirBookmark()` at launch, so a persisted
-        /// mutation from a debug GET is no longer among the reasons.
+        /// The output folder for the snapshot. Not `effectiveOutputDir`, which
+        /// names the default folder while the chosen one is away: this is nil
+        /// then. Without `.withSecurityScope`, since nothing is read there, and
+        /// failing at once like every read on the main actor.
         private func rpcOutputDirPath() -> String? {
             guard let data = customOutputDirBookmark else {
                 return defaultOutputDir.path

@@ -1,5 +1,6 @@
 @testable import Core
 @testable import MeetingTranscriber
+@testable import Pipeline
 @testable import SpeechProcessing
 import ViewInspector
 import XCTest
@@ -86,6 +87,22 @@ final class RecordingStorageLimitSettingsViewTests: XCTestCase {
         }
         settings.recordingStorageLimitEnabled = false
         XCTAssertNil(note(), "nothing would be deleted anyway")
+    }
+
+    /// The queue can still be on the default folder once the chosen one is back.
+    func testThePaneSaysSoAsLongAsThePipelineDeletesNothing() throws {
+        let settings = try makeSettings()
+        settings.recordingRetentionEnabled = true
+        for isOnStandIn in [true, false] {
+            let view = SettingsView(
+                settings: settings, navigator: SettingsNavigator(), whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
+                cohereEngine: CohereEngine(), recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
+                recordingsDeleted: { _ in nil }, recordingsDeletedByFolder: { _ in nil }, queueIsOnStandIn: { isOnStandIn },
+            )
+            let note = try? view.detailView(for: .recordings).inspect()
+                .find(viewWithAccessibilityIdentifier: A11yID.recordingRetentionPausedNote)
+            XCTAssertEqual(note != nil, isOnStandIn)
+        }
     }
 
     /// The view words the pending deletion against the current time.

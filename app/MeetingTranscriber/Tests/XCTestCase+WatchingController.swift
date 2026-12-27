@@ -70,6 +70,7 @@ extension XCTestCase {
         liveTranscription: LiveTranscriptionCoordinator? = nil,
         channelHealth: ChannelHealthController? = nil,
         recordingSpace: RecordingSpaceMonitor? = nil,
+        mountOutputVolume: @escaping @Sendable (Data) -> Void = { _ in },
     ) -> WatchingController {
         // Own defaults suite, like `makeRPCTestState`: `AppSettings()` on
         // `.standard` writes into the test host's real preferences, and
@@ -102,11 +103,9 @@ extension XCTestCase {
         )
         settings.watchTeams = watchTeams
         settings.noMic = noMic
-        let pipeline = PipelineController(
-            settings: settings,
-            notifier: notifier,
-            queueEnvironment: IsolatedQueueEnvironment.make(logDir: logDir),
-        )
+        var environment = IsolatedQueueEnvironment.make(logDir: logDir)
+        environment.mountOutputVolume = mountOutputVolume
+        let pipeline = PipelineController(settings: settings, notifier: notifier, queueEnvironment: environment)
         let channelHealth = channelHealth ?? ChannelHealthController(
             notifier: notifier,
             debounceSeconds: { channelFaultWindow },

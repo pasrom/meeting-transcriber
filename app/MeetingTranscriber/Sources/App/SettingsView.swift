@@ -32,6 +32,8 @@ struct SettingsView: View {
     let recordingsDeleted: RecordingRetentionPeriodDraft.Count
     /// The same for a change of the output folder.
     let recordingsDeletedByFolder: OutputFolderChange.Count
+    /// See `PipelineController.queueIsOnStandIn`.
+    var queueIsOnStandIn: () -> Bool = { false }
     /// Factory for the voice-enrollment diarizer. nil → enroll button hidden.
     var enrollmentDiarizerFactory: (() -> any DiarizationProvider)?
     /// True when a meeting is currently waiting on a naming dialog. We gate
@@ -153,7 +155,7 @@ struct SettingsView: View {
         case .recordings:
             RecordingsSettingsView(
                 settings: settings, keptRecordingCodec: keptRecordingCodec, compressExisting: compressExistingRecordings,
-                combinedRecordingExport: combinedRecordingExport, recordingsDeleted: recordingsDeleted,
+                combinedRecordingExport: combinedRecordingExport, recordingsDeleted: recordingsDeleted, queueIsOnStandIn: queueIsOnStandIn,
             )
 
         case .meetingNotes:

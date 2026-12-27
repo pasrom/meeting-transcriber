@@ -26,7 +26,7 @@ package struct RecordingStorageWarning: Codable, Equatable {
     let limitBytes: Int64
     /// `RecordingRetentionPolicy.pathKey` of the pass's scope root, nil when
     /// the pass counts every root.
-    let root: String?
+    package let root: String?
 
     /// The first moment a recording it covers may be deleted. Wall-clock
     /// time: a pass after a long quit deletes at once.

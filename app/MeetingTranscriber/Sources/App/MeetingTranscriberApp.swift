@@ -143,7 +143,7 @@ struct MeetingTranscriberApp: App {
             onToggleMicMute: appState.micMuteToggle,
             micMuteShortcut: appState.micMuteShortcut,
             onOpenProtocol: openProtocol,
-            onOpenProtocolsFolder: openProtocolsFolder,
+            onOpenProtocolsFolder: { Task { await openProtocolsFolder() } },
             onOpenSettings: {
                 bringWindowToFront(id: "settings")
             },
@@ -207,7 +207,7 @@ struct MeetingTranscriberApp: App {
         .task { appState.pipeline.restoreSavedJobsAtLaunch() }
         // The output folder can be on a drive that comes later.
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
-            appState.pipeline.volumeWasMounted()
+            Task { await appState.pipeline.volumeWasMounted() }
         }
         .task {
             await appState.engines.preloadActiveModel()
@@ -290,15 +290,14 @@ struct MeetingTranscriberApp: App {
                 stageTimingLog: appState.pipeline.queue.stageTimingLog ?? StageTimingLog(),
                 recordingsDeleted: appState.pipeline.recordingsDeleted(by:),
                 recordingsDeletedByFolder: appState.pipeline.recordingsDeleted(byChoosing:),
+                queueIsOnStandIn: { appState.pipeline.queueIsOnStandIn },
                 enrollmentDiarizerFactory: { FluidDiarizer(mode: appState.settings.diarizerMode) },
                 namingDialogActive: appState.pipeline.queue.pendingSpeakerNaming != nil,
                 pipelineBusy: appState.pipeline.queue.isProcessing,
                 onSpeakerMutate: appState.pipeline.queue.refreshKnownSpeakerNames,
                 // The pipeline's file and the app's notifier, so Known Voices
                 // and enrollment edit the same DB and report through one channel.
-                speakerMatcherFactory: SpeakerMatcher.factory(
-                    dbPath: appState.pipeline.speakersDB, notifier: appState.notifier,
-                ),
+                speakerMatcherFactory: SpeakerMatcher.factory(dbPath: appState.pipeline.speakersDB, notifier: appState.notifier),
                 legacyWhisperModels: appState.engines.legacyWhisperModels,
                 captionWarmup: appState.liveTranscription.warmup,
                 keptRecordingCodec: appState.pipeline.recordingCompaction.codecStatus,
@@ -463,8 +462,8 @@ struct MeetingTranscriberApp: App {
         }
     }
 
-    private func openProtocolsFolder() {
-        let protocols = appState.settings.effectiveOutputDir
+    private func openProtocolsFolder() async {
+        let protocols = await appState.pipeline.outputDirectory.locate().url
         let accessing = protocols.startAccessingSecurityScopedResource()
         defer { if accessing { protocols.stopAccessingSecurityScopedResource() } }
         try? FileManager.default.createDirectory(at: protocols, withIntermediateDirectories: true)

@@ -395,6 +395,21 @@ final class SettingsViewTests: XCTestCase {
         XCTAssertNoThrow(try body.find(text: "Save files to"))
     }
 
+    /// A folder that is away is still the one that was chosen.
+    func testAnOutputFolderThatIsAwayIsShownWithANote() throws {
+        let settings = makeSettings()
+        let chosen = try makeTempDirectory(prefix: "ChosenOutputDir")
+        settings.setCustomOutputDir(chosen)
+        let reachable = try makeGeneral(settings: settings).inspect()
+        XCTAssertThrowsError(try reachable.find(viewWithAccessibilityIdentifier: A11yID.outputFolderAwayNote))
+        try FileManager.default.removeItem(at: chosen)
+
+        let body = try makeGeneral(settings: settings).inspect()
+
+        XCTAssertNoThrow(try body.find(viewWithAccessibilityIdentifier: A11yID.outputFolderAwayNote))
+        XCTAssertNoThrow(try body.find(ViewType.Text.self) { try $0.string().hasSuffix(chosen.lastPathComponent) })
+    }
+
     func testResetButtonDisabledWhenNoCustomDir() throws {
         let settings = makeSettings()
         settings.clearCustomOutputDir()

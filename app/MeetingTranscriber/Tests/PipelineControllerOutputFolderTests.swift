@@ -103,7 +103,7 @@ final class PipelineControllerOutputFolderTests: XCTestCase {
                 securityScope: recorder.access,
                 recoverStagedRecordings: { _ in recorder.recoveries += 1 },
                 resolveOutputDir: { resolver in
-                    let url = resolver.resolve()
+                    let url = resolver.current
                     recorder.resolved.append(url)
                     return url
                 },

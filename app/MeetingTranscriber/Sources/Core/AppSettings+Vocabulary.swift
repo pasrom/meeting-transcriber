@@ -87,7 +87,8 @@ extension AppSettings {
         if let bookmark = customVocabularyBookmark,
            let url = try? URL(
                resolvingBookmarkData: bookmark,
-               options: .withSecurityScope,
+               // Read in `init` and on the view path.
+               options: VocabularyFileAccess.failFastScopedResolution,
                relativeTo: nil,
                bookmarkDataIsStale: &isStale,
            ) {

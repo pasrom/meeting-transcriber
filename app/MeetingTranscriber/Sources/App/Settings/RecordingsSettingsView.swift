@@ -24,6 +24,12 @@ struct RecordingsSettingsView: View {
     /// the pane asks all the same.
     var recordingsDeleted: RecordingRetentionPeriodDraft.Count = { _ in nil }
 
+    /// See `PipelineController.queueIsOnStandIn`.
+    var queueIsOnStandIn: () -> Bool = { false }
+
+    /// See `NSWorkspace.volumesChanged`.
+    @State private var volumeChanges = 0
+
     var body: some View {
         Form {
             RecordOnlyHint(settings: settings, tab: .recordings)
@@ -41,6 +47,7 @@ struct RecordingsSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onReceive(NSWorkspace.volumesChanged) { _ in volumeChanges += 1 }
     }
 
     private var recordingStorageSection: some View {
@@ -68,9 +75,9 @@ struct RecordingsSettingsView: View {
         Section(.recordingRetention) {
             RecordingRetentionRows(settings: settings, recordingsDeleted: recordingsDeleted)
             RecordingStorageLimitRows(settings: settings)
-            if deletionIsPaused {
+            if showsPausedNote {
                 Text(
-                    "The chosen output folder cannot be reached, so old recordings are not deleted right now, "
+                    "The chosen output folder cannot be used, so old recordings are not deleted right now, "
                         + "not even in the default folder that new ones go to. "
                         + "If the chosen folder is gone for good, choose another one in \(SettingsSection.outputFolder.location).",
                 )
@@ -82,11 +89,13 @@ struct RecordingsSettingsView: View {
         }
     }
 
-    /// Either rule is on, and the default folder only stands in for the chosen one.
-    private var deletionIsPaused: Bool {
-        guard settings.recordingRetentionEnabled || settings.recordingStorageLimitEnabled,
-              case .fallback = settings.outputDirectoryResolution else { return false }
-        return true
+    /// Either rule is on, and no pass deletes anything because the chosen folder
+    /// is away or the queue has not moved back to it yet.
+    private var showsPausedNote: Bool {
+        _ = volumeChanges
+        guard settings.recordingRetentionEnabled || settings.recordingStorageLimitEnabled else { return false }
+        if case .fallback = settings.outputDirectoryResolution { return true }
+        return queueIsOnStandIn()
     }
 
     func caption(_ text: String) -> some View {

@@ -83,7 +83,7 @@ package class WatchLoop {
     /// parent* (the URL the user actually picked) while writing into a
     /// `recordings/` subfolder. Calling start-access on a child URL silently
     /// fails inside the App Store sandbox — see `RecordOnlyDestination`.
-    let recordOnlyDestination: () -> RecordOnlyDestination
+    let recordOnlyDestination: @MainActor () async -> RecordOnlyDestination
     /// Puts a copy of a record-only file in the destination (see
     /// `RecordOnlyWrite`). A seam so a test can see which thread it runs on
     /// (see `writeRecordOnlyOffMain`).
@@ -159,7 +159,7 @@ package class WatchLoop {
         micDeviceUID: @escaping () -> String? = { nil },
         verboseDiagnostics: @escaping () -> Bool = { false },
         recordOnly: @escaping () -> Bool = { false },
-        recordOnlyDestination: @escaping () -> RecordOnlyDestination = {
+        recordOnlyDestination: @escaping @MainActor () async -> RecordOnlyDestination = {
             .unscoped(AppPaths.recordingsDir)
         },
         recordOnlyFileTransfer: @escaping RecordOnlyWrite.Transfer = RecordOnlyWrite.linkOrCopy,

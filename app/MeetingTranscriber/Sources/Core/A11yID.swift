@@ -261,6 +261,7 @@ package enum A11yID {
     package static let vadToggle = "vadToggle"
     package static let vadThresholdSlider = "vadThresholdSlider"
     package static let outputFolderChooseButton = "outputFolderChooseButton"
+    package static let outputFolderAwayNote = "outputFolderAwayNote"
     package static let outputFolderResetButton = "outputFolderResetButton"
     package static let staleNamingTimeoutPicker = "staleNamingTimeoutPicker"
     package static let echoRemovalPicker = "echoRemovalPicker"

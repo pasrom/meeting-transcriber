@@ -46,23 +46,23 @@ final class OutputFolderStandInTests: XCTestCase {
         return controller
     }
 
-    /// A finished recording of 1970 in the default folder, due under any
-    /// period, and with `marked` owed the conversion to FLAC.
+    /// A finished recording of 1970 in `folder`, the default one by default, due
+    /// under any period, and with `marked` owed the conversion to FLAC.
     private func registerOldRecording(
-        in controller: PipelineController, stem: String = "old", marked: Bool = false,
+        in controller: PipelineController, folder: String = "Output", stem: String = "old", marked: Bool = false, savedAt: Date = Date(),
     ) throws -> URL {
-        let root = settings.defaultOutputDir
-        let mix = try makeFolder("Output/recordings").appendingPathComponent("\(stem)_mix.wav")
+        let root = folder == "Output" ? settings.defaultOutputDir : try XCTUnwrap(settings.customOutputDir)
+        let mix = try makeFolder("\(folder)/recordings").appendingPathComponent("\(stem)_mix.wav")
         try AudioMixer.saveWAV(
             samples: [Float](repeating: 0.25, count: AudioConstants.targetSampleRate),
             sampleRate: AudioConstants.targetSampleRate, url: mix,
         )
-        let notes = try makeFolder("Output/protocols").appendingPathComponent("\(stem).md")
+        let notes = try makeFolder("\(folder)/protocols").appendingPathComponent("\(stem).md")
         try Data("# Protocol".utf8).write(to: notes)
         let jobID = UUID()
         let registry = controller.recordingRetention.registry
         registry.register(jobID: jobID, paths: [mix], root: root, recordedAt: Date(timeIntervalSince1970: 0))
-        registry.markEligible(jobID: jobID, output: notes, at: Date())
+        registry.markEligible(jobID: jobID, output: notes, at: savedAt)
         if marked { registry.markAwaiting(.flac, jobID: jobID, root: root) }
         return mix
     }
@@ -131,6 +131,138 @@ final class OutputFolderStandInTests: XCTestCase {
         await controller.sweepRetainedRecordings()
 
         XCTAssertTrue(exists(old))
+    }
+
+    /// The rule was switched on for the chosen folder, so it goes on there. The
+    /// default folder only stood in, before the return and after it.
+    func testTheReturnDeletesInTheChosenFolderOnly() async throws {
+        let (controller, notifier) = try controllerWithTheChosenFolderAway()
+        await waitFor(!notifier.calls.isEmpty, timeout: .seconds(5))
+        let unasked = try registerOldRecording(in: controller)
+        await controller.sweepRetainedRecordings()
+        XCTAssertTrue(exists(unasked), "while the folder is away")
+
+        _ = try makeFolder("Chosen")
+        let due = try registerOldRecording(in: controller, folder: "Chosen")
+        await controller.volumeWasMounted()
+        await waitFor(!exists(due), timeout: .seconds(5))
+        await controller.sweepRetainedRecordings()
+
+        XCTAssertFalse(exists(due), "the rule holds again")
+        XCTAssertTrue(exists(unasked), "nobody was asked about this folder")
+        XCTAssertEqual(controller.recordingsDeleted(byChoosing: nil), 1, "asked about once it is chosen")
+    }
+
+    /// A meeting that waits for names keeps the queue on the default folder.
+    func testTheReturnDeletesNothingWhileTheQueueStays() async throws {
+        let (controller, notifier) = try controllerWithTheChosenFolderAway()
+        await waitFor(!notifier.calls.isEmpty, timeout: .seconds(5))
+        let unasked = try registerOldRecording(in: controller)
+        controller.queue.insertJobForTesting(mixPath: tmpDir.appendingPathComponent("a.wav"), state: .speakerNamingPending)
+
+        _ = try makeFolder("Chosen")
+        await controller.volumeWasMounted()
+        XCTAssertEqual(controller.queue.outputDir, settings.defaultOutputDir, "test premise: the queue stays")
+        await controller.sweepRetainedRecordings()
+
+        XCTAssertTrue(exists(unasked))
+    }
+
+    /// The files could not be saved elsewhere while the folder was away, and
+    /// Settings showed no warning, so the return gives a new 24 hours. The
+    /// passes that follow do not repeat the message; the next absence does.
+    func testAStorageWarningGivenBeforeTheFolderWentAwayStartsAnewOnceForEachAbsence() async throws {
+        for isRelaunched in [false, true] {
+            settings.recordingStorageLimitEnabled = true
+            settings.recordingStorageLimitGB = 1
+            let (built, notifier) = try controllerWithTheChosenFolderAway()
+            settings.recordingRetentionEnabled = false
+            await waitFor(!notifier.calls.isEmpty, timeout: .seconds(5))
+            // A controller of the next launch, which finds the folder away and has no queue yet.
+            let controller = isRelaunched ? try makeController(notifier: notifier) : built
+            let warnings = { notifier.calls.count { $0.title == "Recording storage limit reached" } }
+            var recording: URL?
+
+            for absence in 1 ... 2 {
+                let chosen = try makeFolder("Chosen")
+                let long = Date().addingTimeInterval(-25 * 3600)
+                if recording == nil {
+                    let mix = try registerOldRecording(in: controller, folder: "Chosen", stem: "big_\(isRelaunched)", savedAt: long.addingTimeInterval(-60))
+                    let handle = try FileHandle(forWritingTo: mix)
+                    try handle.truncate(atOffset: 1_000_000_001)
+                    try handle.close()
+                    recording = mix
+                }
+                let root = try RecordingRetentionPolicy.pathKey(XCTUnwrap(settings.customOutputDir))
+                settings.recordingStorageAlarm.save(RecordingStorageWarning(since: long, limitBytes: 1_000_000_000, root: root))
+                let away = tmpDir.appendingPathComponent("Away", isDirectory: true)
+                // Not a rename the bookmark could follow.
+                try FileManager.default.copyItem(at: chosen, to: away)
+                try FileManager.default.removeItem(at: chosen)
+                await controller.sweepRetainedRecordings()
+                await controller.sweepRetainedRecordings()
+                XCTAssertEqual(warnings(), absence - 1, "while it is away, relaunched: \(isRelaunched)")
+
+                try FileManager.default.copyItem(at: away, to: chosen)
+                try FileManager.default.removeItem(at: away)
+                await controller.volumeWasMounted()
+                await controller.sweepRetainedRecordings()
+                await controller.sweepRetainedRecordings()
+                XCTAssertTrue(try exists(XCTUnwrap(recording)), "absence \(absence), relaunched: \(isRelaunched)")
+                XCTAssertEqual(warnings(), absence, "relaunched: \(isRelaunched)")
+            }
+            try FileManager.default.removeItem(at: XCTUnwrap(recording))
+        }
+    }
+
+    /// One given for the default folder, while that was the chosen one, is not
+    /// about the folder that is away.
+    func testAStorageWarningForTheFolderStandingInIsKept() async throws {
+        settings.recordingStorageLimitEnabled = true
+        let (controller, notifier) = try controllerWithTheChosenFolderAway()
+        await waitFor(!notifier.calls.isEmpty, timeout: .seconds(5))
+        _ = try registerOldRecording(in: controller)
+        let warning = RecordingStorageWarning(
+            since: Date(timeIntervalSince1970: 1_800_000_000), limitBytes: 1, root: RecordingRetentionPolicy.pathKey(settings.defaultOutputDir),
+        )
+        settings.recordingStorageAlarm.save(warning)
+
+        await controller.sweepRetainedRecordings()
+        await controller.sweepRetainedRecordings()
+
+        XCTAssertEqual(settings.recordingStorageAlarm.load(), warning)
+        XCTAssertFalse(notifier.calls.map(\.title).contains("Recording storage limit reached"))
+    }
+
+    /// What Settings asks for its note: true until the queue has left the
+    /// default folder, not only until the chosen one can be reached.
+    func testTheQueueIsOnTheStandInUntilItHasMovedBack() async throws {
+        let (controller, notifier) = try controllerWithTheChosenFolderAway()
+        await waitFor(!notifier.calls.isEmpty, timeout: .seconds(5))
+        XCTAssertTrue(controller.queueIsOnStandIn)
+        let waiting = controller.queue.insertJobForTesting(mixPath: tmpDir.appendingPathComponent("a.wav"), state: .speakerNamingPending)
+
+        _ = try makeFolder("Chosen")
+        await controller.volumeWasMounted()
+        XCTAssertTrue(controller.queueIsOnStandIn, "the queue stays while a meeting waits for names")
+
+        controller.queue.removeJob(id: waiting)
+        await controller.volumeWasMounted()
+        XCTAssertFalse(controller.queueIsOnStandIn)
+    }
+
+    /// With the queue built on the default folder. The notice comes once the
+    /// look for the chosen one that this starts is over.
+    private func controllerWithTheChosenFolderAway() throws -> (PipelineController, RecordingNotifier) {
+        settings.recordingRetentionEnabled = true
+        settings.recordingRetentionDays = 30
+        let chosen = try makeFolder("Chosen")
+        settings.setCustomOutputDir(chosen)
+        try FileManager.default.removeItem(at: chosen)
+        let notifier = RecordingNotifier()
+        let controller = try makeController(notifier: notifier)
+        controller.rebuild()
+        return (controller, notifier)
     }
 
     /// Switching deletion on while the chosen folder is away: nothing goes in

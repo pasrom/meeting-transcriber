@@ -11,12 +11,13 @@ package enum VocabularyFileAccess {
     /// sandboxed read needs. `.withoutUI` and
     /// `.withoutMounting` make a bookmark on a detached network share fail at once
     /// instead of blocking the caller while the share is contacted, which is the
-    /// only acceptable form for a read on the main actor. Used by the custom
-    /// model folder's validation in `AppSettings`, which runs in `init` and on the
-    /// view path, and by the terminology rules file, read at every job start; the
+    /// only acceptable form for a read on the main actor. Everything in
+    /// `AppSettings` reads this way: the custom model folder, the vocabulary
+    /// and terminology files, the output folder and the launch repairs; the
     /// RPC settings snapshot passes its own fail-fast options. A
     /// load itself resolves with the default and may wait; it runs off the view
-    /// path and needs the folder, not an answer.
+    /// path and needs the folder, not an answer. The output folder is mounted
+    /// by `OutputDirectoryResolver.locate()`, off the main actor.
     package static let failFastScopedResolution: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI, .withoutMounting]
 
     package static func resolve(
@@ -64,15 +65,13 @@ package enum VocabularyFileAccess {
 
     /// For a bookmark macOS reports stale (its target moved or was renamed): the
     /// target's current location and a new bookmark for it. Nil while the
-    /// bookmark is current, or when it cannot be resolved or re-created.
-    static func refreshedStaleBookmark(
-        _ bookmark: Data,
-        options: URL.BookmarkResolutionOptions = .withSecurityScope,
-    ) -> (url: URL, bookmark: Data)? {
+    /// bookmark is current, or when it cannot be resolved or re-created. Runs on
+    /// the main actor at launch, so a volume that is not mounted counts as that.
+    static func refreshedStaleBookmark(_ bookmark: Data) -> (url: URL, bookmark: Data)? {
         var isStale = false
         let resolved = try? URL(
             resolvingBookmarkData: bookmark,
-            options: options,
+            options: failFastScopedResolution,
             relativeTo: nil,
             bookmarkDataIsStale: &isStale,
         )

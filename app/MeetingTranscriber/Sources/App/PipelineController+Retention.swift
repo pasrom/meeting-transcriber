@@ -169,6 +169,12 @@ extension PipelineController {
         ))
     }
 
+    /// The queue is on the default folder in place of the chosen one, which can
+    /// be back already, so no pass deletes anything. For the note in Settings.
+    var queueIsOnStandIn: Bool {
+        queue.outputDir.map(outputDirectory.isStandIn) ?? false
+    }
+
     func startRecordingRetention() {
         // The compactor's entry in work counts as held: a pass that came due
         // during the run would otherwise delete the WAV it is reading, or the
