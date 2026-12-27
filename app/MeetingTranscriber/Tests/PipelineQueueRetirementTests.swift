@@ -81,30 +81,30 @@ final class PipelineQueueRetirementTests: XCTestCase {
     }
 
     /// The recovery the replaced queue started finds an orphan only after the
-    /// swap. The active queue's own recovery finds the same file, so taking
-    /// it on the replaced queue as well would process it twice, once on a
-    /// queue nobody sees.
-    func testTheReplacedQueuesRecoveryEnqueuesNothingAfterTheReplacement() async throws {
+    /// swap. It belongs on the active queue, once: that one's own recovery can
+    /// find the same file, and taken by the replaced queue it would be
+    /// processed on a queue nobody sees.
+    func testTheReplacedQueuesRecoveryHandsItsFindsToTheActiveQueueOnce() async throws {
         let (controller, replaced) = makeControllerAfterAReplacement()
         let staging = try makeTempDirectory(prefix: "retired_recovery")
-        try AudioMixer.saveWAV(
-            samples: [Float](repeating: 0.1, count: 1600), sampleRate: 16000,
-            url: staging.appendingPathComponent("20260311_140000_mix.wav"),
-        )
+        let orphan = try writeOrphan(in: staging)
 
         await replaced.recoverOrphanedRecordings(recordingsDir: staging)
+        await controller.queue.recoverOrphanedRecordings(recordingsDir: staging)
         await controller.queue.awaitSnapshotFlush()
 
         XCTAssertEqual(replaced.jobs.count, 0, "the replaced queue took on an orphan after the replacement")
-        XCTAssertEqual(try ((PipelineSnapshot.load(from: tmpDir)) ?? []).count, 0, "the replaced queue saved after the replacement")
+        XCTAssertEqual(controller.queue.jobs.compactMap(\.mixPath?.lastPathComponent), [orphan.lastPathComponent])
+        XCTAssertEqual(
+            try PipelineSnapshot.load(from: tmpDir)?.map(\.id), controller.queue.jobs.map(\.id),
+            "the replaced queue saved after the replacement",
+        )
     }
 
     /// A folder-change rebuild runs no staging recovery (a recording may be
-    /// running), so an orphan the replaced queue's recovery found after the
-    /// swap is taken by nobody right away. It stays in staging, not marked as
-    /// processed, for the next recovery, which a watch start or the next
-    /// launch runs.
-    func testAfterAFolderChangeRebuildAnOrphanWaitsInStagingForTheNextRecovery() async throws {
+    /// running), so nobody but the replaced queue's scan finds this orphan
+    /// before the next watch start.
+    func testAfterAFolderChangeRebuildTheReplacedQueuesFindsAreTakenAtOnce() async throws {
         let controller = PipelineController(
             settings: settings,
             notifier: RecordingNotifier(),
@@ -116,17 +116,58 @@ final class PipelineQueueRetirementTests: XCTestCase {
         controller.rebuild(recoversStagedRecordings: false)
         XCTAssertNotIdentical(controller.queue, replaced, "test premise: the folder-change rebuild replaced the queue")
         let staging = try makeTempDirectory(prefix: "retired_folder_change")
-        let orphan = staging.appendingPathComponent("20260311_140000_mix.wav")
-        try AudioMixer.saveWAV(samples: [Float](repeating: 0.1, count: 1600), sampleRate: 16000, url: orphan)
+        let orphan = try writeOrphan(in: staging)
 
         await replaced.recoverOrphanedRecordings(recordingsDir: staging)
 
-        XCTAssertEqual(replaced.jobs.count + controller.queue.jobs.count, 0, "test premise: nobody took the orphan yet")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: orphan.path))
-
-        // The next recovery on the active queue.
-        await controller.queue.recoverOrphanedRecordings(recordingsDir: staging)
-
+        XCTAssertEqual(replaced.jobs.count, 0)
         XCTAssertEqual(controller.queue.jobs.compactMap(\.mixPath?.lastPathComponent), [orphan.lastPathComponent])
+    }
+
+    /// Its successor has the job, and would run it a second time.
+    func testAJobHeldBeforeItsStartDoesNotStartOnTheReplacedQueue() async throws {
+        let (controller, _) = makeControllerAfterAReplacement()
+        let queue = controller.queue
+        let (held, release) = AsyncStream.makeStream(of: Void.self)
+        queue.beforeNextJob = { Task { for await _ in held {} } }
+        try queue.enqueue(PipelineJob(
+            meetingTitle: "held", appName: "File", mixPath: createTestAudioFile(in: tmpDir),
+            appPath: nil, micPath: nil, micDelay: 0,
+        ))
+        XCTAssertTrue(queue.isHoldingJobs, "test premise")
+
+        queue.retire()
+        release.finish()
+        await waitFor(!queue.isHoldingJobs, timeout: .seconds(5))
+
+        XCTAssertFalse(queue.isHoldingJobs, "test premise")
+        XCTAssertFalse(queue.isProcessing)
+        XCTAssertEqual(queue.jobs.map(\.state), [.waiting])
+    }
+
+    func testTheSuccessorTakesTheJobsInTheirOrder() throws {
+        let replaced = PipelineQueue(logDir: tmpDir, inFlightRuns: InFlightRunRegistry())
+        let audio = try createTestAudioFile(in: tmpDir)
+        let ids = [
+            replaced.insertJobForTesting(mixPath: tmpDir.appendingPathComponent("gone.wav"), state: .waiting),
+            replaced.insertJobForTesting(mixPath: audio, state: .error),
+            replaced.insertJobForTesting(mixPath: audio, state: .waiting),
+        ]
+        let next = PipelineQueue(logDir: tmpDir, inFlightRuns: InFlightRunRegistry())
+        // Held, so that nothing starts here.
+        let (held, release) = AsyncStream.makeStream(of: Void.self)
+        defer { release.finish() }
+        next.beforeNextJob = { Task { for await _ in held {} } }
+
+        next.adoptJobs(of: replaced)
+
+        XCTAssertEqual(next.jobs.map(\.id), ids)
+        next.jobs = []
+    }
+
+    private func writeOrphan(in staging: URL) throws -> URL {
+        let orphan = staging.appendingPathComponent("20260311_140000_mix.wav")
+        try AudioMixer.saveWAV(samples: [Float](repeating: 0.1, count: 1600), sampleRate: 16000, url: orphan)
+        return orphan
     }
 }

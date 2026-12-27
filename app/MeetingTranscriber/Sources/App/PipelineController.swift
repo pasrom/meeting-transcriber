@@ -270,9 +270,10 @@ final class PipelineController {
         guard let built = makeQueue() else { return }
         // Before the restore, which at once announces a job waiting for names and reports one it finishes.
         configureCallbacks(on: built)
+        followOutputFolder(with: built)
         if let replaced {
             built.adoptJobs(of: replaced)
-            replaced.retire()
+            replaced.retire(handingOverTo: built)
         } else {
             built.loadSnapshot()
         }
@@ -289,26 +290,28 @@ final class PipelineController {
     }
 
     /// Whether the queue holds no unfinished work: nothing processing, and
-    /// every job done or failed (a job parked for naming is neither).
+    /// every job done or failed (a job parked for naming is neither). A job
+    /// held before its start has nothing on this queue yet and moves along.
     private var canReplaceQueue: Bool {
-        !queue.isProcessing && queue.jobs.allSatisfy(\.state.isTerminal)
+        !queue.isProcessing
+            && queue.jobs.allSatisfy { $0.state.isTerminal || (queue.isHoldingJobs && $0.state == .waiting) }
             && queue.canHandOverNotionExports(builtHere: queueWasBuiltHere)
     }
 
     /// Rebuild the queue when the output folder has changed since it was built,
-    /// as soon as it holds no unfinished work.
+    /// as soon as it holds no unfinished work: another one was chosen, or the
+    /// chosen one was away then and is back (`chosenFolderIsElsewhere`).
     ///
     /// A queue writes into the folder it was built with and holds that folder's
     /// security scope for its lifetime, so without this every import and
     /// recording would keep landing in the old folder while Settings shows the
     /// new one. A job already running finishes where it started; the rebuild
     /// waits for it (`observeOutputFolder` re-checks on every job change).
-    /// Compared by bookmark data, not by resolving it: the check runs on every
-    /// job change, and a resolution can touch a slow volume.
+    /// The bookmark data is compared first and resolved last: the check runs on
+    /// every job change, and a resolution can touch a slow volume.
     func rebuildIfOutputFolderChanged() {
-        guard queueWasBuiltHere,
-              settings.customOutputDirBookmark != queueBuiltFromBookmark,
-              canReplaceQueue
+        guard queueWasBuiltHere, canReplaceQueue,
+              settings.customOutputDirBookmark != queueBuiltFromBookmark || chosenFolderIsElsewhere(than: queue.outputDir)
         else { return }
         logger.info("Output folder changed, rebuilding the pipeline queue")
         // Without the staging recovery: unlike a launch or a watch start, a

@@ -17,10 +17,10 @@ extension PipelineQueue {
         job.uploadID == nil ? nil : job.mixPath
     }
 
-    /// The error of an upload job the restore would have to run again from
-    /// its audio after its upload was already deleted.
+    /// The error of an upload job that a restore or a queue rebuild would have
+    /// to run from its audio after its upload was already deleted.
     static let uploadGoneOnRestore =
-        "The uploaded file was already deleted when this job had to run again after a restart. Upload it again."
+        "The uploaded file was already deleted when this job had to run. Upload it again."
 
     /// End in `.error` the upload jobs among `missing`, restored jobs the
     /// restore would have to run again from audio that is gone, instead of

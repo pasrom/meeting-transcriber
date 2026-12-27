@@ -82,7 +82,9 @@
         /// the `pendingNamingJobs` array it already builds — one filter pass, not two.
         func rpcQueueStatus(pendingNamingCount: Int) -> RPCStateSnapshot.Pipeline {
             RPCStateSnapshot.Pipeline(
-                isProcessing: isProcessing,
+                // A job held before its start is work too: a queue between two
+                // jobs must not read as finished.
+                isProcessing: isProcessing || isHoldingJobs,
                 activeJobCount: activeJobs.count,
                 waitingJobCount: pendingJobs.count,
                 pendingNamingJobCount: pendingNamingCount,

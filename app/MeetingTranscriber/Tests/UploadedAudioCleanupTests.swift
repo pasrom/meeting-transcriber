@@ -439,6 +439,48 @@ final class UploadedAudioCleanupTests: XCTestCase {
         XCTAssertEqual(next.jobs.first?.error, PipelineQueue.uploadGoneOnRestore)
     }
 
+    /// Or the next launch would find it waiting and end it once more.
+    func testAnUploadJobEndedByARebuildIsSavedAsEnded() async throws {
+        let gone = uploadsDir.appendingPathComponent(String(repeating: "f", count: 32) + ".wav")
+        let waiting = job(for: gone)
+        try PipelineSnapshot.save([waiting], to: tmpDir)
+        let queue = makeQueue()
+        queue.insertJobForTesting(mixPath: gone, state: .waiting, uploadID: Self.id(of: gone))
+        let next = makeQueue()
+
+        next.adoptJobs(of: queue)
+        await next.awaitSnapshotFlush()
+
+        XCTAssertEqual(try PipelineSnapshotStore.latestJobs(in: tmpDir)?.map(\.state), [.error])
+    }
+
+    /// Its upload was deleted when it parked for names. A quit during the late
+    /// confirm left only the notes to make, and they need the transcript alone.
+    func testAnAdoptedUploadJobThatOwesOnlyItsNotesMakesThem() async throws {
+        let transcript = tmpDir.appendingPathComponent("saved.txt")
+        try "[00:00] Speaker A: Hello".write(to: transcript, atomically: true, encoding: .utf8)
+        var interrupted = job(for: uploadsDir.appendingPathComponent(String(repeating: "f", count: 32) + ".wav"))
+        interrupted.state = .generatingProtocol
+        interrupted.transcriptPath = transcript
+        interrupted.namingSlug = "saved"
+        try PipelineSnapshot.save([interrupted], to: tmpDir)
+        let queue = makeQueue()
+        let (held, release) = AsyncStream.makeStream(of: Void.self)
+        defer { release.finish() }
+        queue.beforeNextJob = { Task { for await _ in held {} } }
+        queue.loadSnapshot()
+        XCTAssertEqual(queue.jobs.map(\.state), [.waiting], "test premise")
+        let next = makeQueue()
+
+        next.adoptJobs(of: queue)
+        queue.retire()
+
+        XCTAssertEqual(next.jobs.first?.state, .waiting, next.jobs.first?.error ?? "")
+        await next.awaitProcessing()
+        XCTAssertEqual(next.jobs.first?.state, .done, next.jobs.first?.error ?? "")
+        XCTAssertNotNil(next.jobs.first?.protocolPath)
+    }
+
     // MARK: - Relocation
 
     /// Characterisation, green before and after: stage 3 never moves an

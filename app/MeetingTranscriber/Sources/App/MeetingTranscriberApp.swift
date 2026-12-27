@@ -207,7 +207,7 @@ struct MeetingTranscriberApp: App {
         .task { appState.pipeline.restoreSavedJobsAtLaunch() }
         // The output folder can be on a drive that comes later.
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
-            appState.pipeline.restoreSavedJobsAtLaunch()
+            appState.pipeline.volumeWasMounted()
         }
         .task {
             await appState.engines.preloadActiveModel()
