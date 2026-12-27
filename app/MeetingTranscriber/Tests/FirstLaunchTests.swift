@@ -1,0 +1,137 @@
+@testable import Core
+@testable import MeetingTranscriber
+import XCTest
+
+@MainActor
+final class FirstLaunchTests: XCTestCase {
+    private var suite = ""
+    private var defaults = UserDefaults()
+    private var dataDir = URL(fileURLWithPath: "/")
+
+    override func setUp() async throws {
+        try await super.setUp()
+        suite = "FirstLaunch-\(getpid())-\(UUID().uuidString)"
+        defaults = try XCTUnwrap(DefaultsSuite.open(suite))
+        dataDir = try makeTempDirectory(prefix: "first-launch").appendingPathComponent("MeetingTranscriber")
+    }
+
+    override func tearDown() async throws {
+        DefaultsSuite.remove(suite)
+        try await super.tearDown()
+    }
+
+    /// Launches with traces read from this test's own preferences and data folder.
+    /// The marker creates that folder, as the real one does.
+    @discardableResult
+    private func launch(macLanguages: [String], previousExit: PreviousExit = .clean) -> PreviousExit {
+        let dataDir = dataDir
+        return FirstLaunch.takeOver(
+            traces: InstallTraces(preferenceDomains: [DefaultsSuite.domain(suite)], folders: [dataDir]),
+            defaults: defaults,
+            preferredLanguages: macLanguages,
+        ) {
+            try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+            return previousExit
+        }
+    }
+
+    private func settings() -> AppSettings {
+        AppSettings(defaults: defaults, keychain: StandInKeychain().access, defaultOutputDir: dataDir)
+    }
+
+    // MARK: - New install
+
+    func testANewInstallTakesTheLanguageOfTheMac() {
+        launch(macLanguages: ["fr-CA", "de-AT"])
+        let settings = settings()
+        XCTAssertEqual(settings.whisperLanguage, "fr")
+        XCTAssertEqual(settings.protocolLanguage, "French")
+        XCTAssertEqual(settings.cohereLanguage, "fr", "a later switch of the engine keeps the language")
+    }
+
+    /// The next launch finds the traces of the first one, and the Mac may have
+    /// been switched to another language since.
+    func testTheLanguageStaysWhenTheMacChangesLater() {
+        launch(macLanguages: ["fr-FR"])
+        launch(macLanguages: ["es-ES"])
+        XCTAssertEqual(settings().whisperLanguage, "fr")
+        XCTAssertEqual(settings().protocolLanguage, "French")
+    }
+
+    // MARK: - Existing users
+
+    func testAUserWhoNeverStoredALanguageKeepsGerman() {
+        defaults.set(true, forKey: "customVocabularyEnabled")
+        launch(macLanguages: ["en-US"])
+        XCTAssertNil(defaults.object(forKey: "whisperLanguage"))
+        XCTAssertEqual(settings().whisperLanguage, "de")
+        XCTAssertEqual(settings().protocolLanguage, "German")
+    }
+
+    func testAUserWhoDeletedThePreferencesKeepsGerman() throws {
+        try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        launch(macLanguages: ["en-US"])
+        XCTAssertEqual(settings().whisperLanguage, "de")
+        XCTAssertEqual(settings().protocolLanguage, "German")
+    }
+
+    func testAStoredLanguageStays() {
+        defaults.set("it", forKey: "whisperLanguage")
+        launch(macLanguages: ["en-US"])
+        XCTAssertEqual(settings().whisperLanguage, "it")
+        XCTAssertEqual(settings().protocolLanguage, "German")
+    }
+
+    /// The preferences read as empty although they are not.
+    func testAStoredLanguageStaysWithoutAnyTrace() {
+        defaults.set("it", forKey: "whisperLanguage")
+        _ = FirstLaunch.takeOver(
+            traces: InstallTraces(preferenceDomains: [], folders: []), defaults: defaults, preferredLanguages: ["fr-FR"],
+        ) { .clean }
+        XCTAssertEqual(settings().whisperLanguage, "it")
+        XCTAssertEqual(settings().protocolLanguage, "French")
+    }
+
+    func testOutsideAnAppBundleNothingIsStored() {
+        _ = FirstLaunch.takeOver(traces: nil, defaults: defaults, preferredLanguages: ["en-US"]) { .clean }
+        XCTAssertNil(defaults.object(forKey: "whisperLanguage"))
+    }
+
+    func testThePreviousExitIsPassedOn() {
+        let exit = PreviousExit.unclean(lastAlive: Date(timeIntervalSince1970: 1000))
+        XCTAssertEqual(launch(macLanguages: ["en-US"], previousExit: exit), exit)
+    }
+
+    // MARK: - Which language
+
+    private func languages(_ preferred: String...) -> [String] {
+        let languages = InitialLanguages(preferredLanguages: preferred)
+        return [languages.transcription, languages.notes]
+    }
+
+    func testRegionAndScriptDoNotMatter() {
+        XCTAssertEqual(languages("en-AU"), ["en", "English"])
+        XCTAssertEqual(languages("de-CH"), ["de", "German"])
+        XCTAssertEqual(languages("pt-BR"), ["pt", "Portuguese"])
+        XCTAssertEqual(languages("zh-Hant-TW"), ["zh", "Chinese"])
+    }
+
+    func testEachSettingFallsBackByItself() {
+        XCTAssertEqual(languages("uk-UA"), ["uk", "English"], "transcribed, but not in the list for notes")
+        XCTAssertEqual(languages("nb-NO", "sv-SE"), ["", "English"], "in neither; the second language does not step in")
+        XCTAssertEqual(languages(), ["", "English"])
+    }
+
+    /// Told "fil", WhisperKit would transcribe in English.
+    func testFilipinoIsDetected() {
+        XCTAssertEqual(languages("fil-PH"), ["", "English"])
+    }
+
+    /// The name of a language comes from macOS and has to match the list.
+    func testEveryNotesLanguageIsReachedFromItsCode() {
+        let codes = PickerLanguages.whisperKit.map(\.code)
+        XCTAssertEqual(
+            Set(codes.map { InitialLanguages(preferredLanguages: [$0]).notes }), Set(AppSettings.protocolLanguages),
+        )
+    }
+}

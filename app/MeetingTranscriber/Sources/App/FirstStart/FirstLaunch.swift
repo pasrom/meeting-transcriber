@@ -1,0 +1,76 @@
+import Core
+import Foundation
+import os
+
+private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "FirstLaunch")
+
+/// The first step of every launch. It alone can tell a new install from an
+/// existing one (`InstallTraces`).
+enum FirstLaunch {
+    /// Gives a new install its languages, then takes over the liveness marker.
+    /// One call, because the marker creates the data folder, and a folder that
+    /// is there means an existing install.
+    ///
+    /// The languages are stored and not made the defaults of `AppSettings`:
+    /// those apply to everyone who never picked one, and existing users among
+    /// them would find their German setup switched.
+    @MainActor
+    static func takeOver(
+        traces: InstallTraces? = .ofThisApp(),
+        defaults: UserDefaults = .standard,
+        preferredLanguages: [String] = Locale.preferredLanguages,
+        arm: () -> PreviousExit = { LivenessMarker.arm() },
+    ) -> PreviousExit {
+        if let traces {
+            let isNew = traces.isNewInstall
+            if isNew {
+                InitialLanguages(preferredLanguages: preferredLanguages).store(in: defaults)
+            }
+            // What is stored: "none" follows the default, an empty transcript language is detected.
+            let transcript = defaults.string(forKey: "whisperLanguage") ?? "none"
+            let notes = defaults.string(forKey: "protocolLanguage") ?? "none"
+            logger.notice("""
+            \(isNew ? "New" : "Existing", privacy: .public) install, stored languages: \
+            transcript '\(transcript, privacy: .public)', notes '\(notes, privacy: .public)'
+            """)
+        }
+        return arm()
+    }
+}
+
+/// The languages a new install starts with, from the languages of the Mac.
+///
+/// The Mac's first language decides alone. Each setting takes it if it can: a
+/// Ukrainian Mac transcribes Ukrainian although the notes list has no Ukrainian.
+/// Otherwise the transcript's language is detected, since a language the engine
+/// is told and nobody speaks spoils the transcript, and the notes are in
+/// English, which whoever uses this app's English windows can read. The Mac's
+/// second language is no better guess at what a meeting is held in.
+struct InitialLanguages: Equatable {
+    /// `AppSettings.whisperLanguage`; empty for detection. WhisperKit is the
+    /// engine of every new install, and Cohere's language follows from it.
+    let transcription: String
+    /// `AppSettings.protocolLanguage`.
+    let notes: String
+
+    init(preferredLanguages: [String]) {
+        let code = preferredLanguages.first.flatMap { Locale.Language(identifier: $0).languageCode?.identifier } ?? ""
+        transcription = Self.transcribed.contains(code) ? code : ""
+        let name = Locale(identifier: "en").localizedString(forLanguageCode: code) ?? ""
+        notes = AppSettings.protocolLanguages.contains(name) ? name : "English"
+    }
+
+    /// What Settings offers, so that the picker shows the choice, without
+    /// Filipino: it is stored as "fil", Whisper calls it "tl", and WhisperKit
+    /// transcribes a code it does not know as English.
+    private static let transcribed = Set(PickerLanguages.whisperKit.map(\.code)).subtracting(["fil"])
+
+    /// Fills in what is missing only: a language somebody stored stays, whatever
+    /// the look for traces made of the install.
+    func store(in defaults: UserDefaults) {
+        for (key, value) in ["whisperLanguage": transcription, "protocolLanguage": notes]
+            where defaults.object(forKey: key) == nil {
+            defaults.set(value, forKey: key)
+        }
+    }
+}

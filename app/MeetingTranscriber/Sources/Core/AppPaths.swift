@@ -77,8 +77,15 @@ package enum AppPaths {
     static let livenessMarker = dataDir
         .appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "MeetingTranscriber").running")
 
+    /// The on-disk mirror of the app's log (`PersistentDiagnosticLog`):
+    /// `~/Library/Logs/MeetingTranscriber/`. Only named here, not created.
+    static let logsDir = FileManager.default
+        .urls(for: .libraryDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Logs", isDirectory: true)
+        .appendingPathComponent("MeetingTranscriber", isDirectory: true)
+
     /// Legacy IPC directory (`~/.meeting-transcriber/`) used before sandbox migration.
-    private static let legacyIpcDir = FileManager.default.homeDirectoryForCurrentUser
+    static let legacyIpcDir = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".meeting-transcriber", isDirectory: true)
 
     private static let logger = Logger(subsystem: logSubsystem, category: "AppPaths")
