@@ -231,23 +231,44 @@ final class UpdateCheckerTests: XCTestCase {
 
     // MARK: - Periodic Checks
 
-    func testStartPeriodicChecksCancelsOnDealloc() async throws {
+    /// Off, on and with pre-releases, each switched while the checks run, as in
+    /// the app: they start once and live as long as it does.
+    func testPeriodicChecksFollowTheSettings() async throws {
         let provider = MockUpdateProvider()
         provider.latestReleaseResult = .success(makeRelease(tag: "v99.0.0"))
-
-        let checker = UpdateChecker(provider: provider)
-        // Its own suite: `AppSettings()` would write this into the test host's
-        // real `UserDefaults` domain.
-        let suite = "UpdateCheckerTests-\(getpid())-\(UUID().uuidString)"
-        defer { DefaultsSuite.remove(suite) }
-        let settings = try AppSettings(defaults: XCTUnwrap(DefaultsSuite.open(suite)))
+        provider.allReleasesResult = .success([makeRelease(tag: "v99.1.0-beta", prerelease: true)])
+        let clock = ManualClock()
+        let checker = UpdateChecker(provider: provider, clock: clock)
+        let settings = try makeIsolatedSettings()
         settings.checkForUpdates = false
 
         checker.startPeriodicChecks(settings: settings)
+        let launchDelay = await clock.sleepingDeadlines()
+        XCTAssertEqual(launchDelay, [.seconds(30)], "nothing is asked right at launch")
+        await letTheChecksRun(clock, for: .seconds(30), checker)
+        XCTAssertEqual(provider.latestReleaseCallCount, 0, "switched off")
+        XCTAssertNil(checker.lastCheckDate)
 
-        // With checkForUpdates=false, provider should not be called
-        try? await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(provider.latestReleaseCallCount, 0)
+        settings.checkForUpdates = true
+        await letTheChecksRun(clock, for: .seconds(86400), checker)
+        XCTAssertEqual(provider.latestReleaseCallCount, 1)
+        XCTAssertFalse(provider.allReleasesCalled)
+        XCTAssertEqual(checker.availableUpdate?.tagName, "v99.0.0")
+
+        settings.includePreReleases = true
+        await letTheChecksRun(clock, for: .seconds(86400), checker)
+        XCTAssertTrue(provider.allReleasesCalled)
+        XCTAssertEqual(provider.latestReleaseCallCount, 1)
+        XCTAssertEqual(checker.availableUpdate?.tagName, "v99.1.0-beta")
+    }
+
+    /// Returns once the checks wait for their next turn, so past the decision
+    /// whether to ask, and a question asked then has its answer.
+    private func letTheChecksRun(_ clock: ManualClock, for duration: Duration, _ checker: UpdateChecker) async {
+        await clock.advance(by: duration)
+        let next = await clock.sleepingDeadlines()
+        XCTAssertEqual(next, [clock.now.elapsed + .seconds(86400)], "the next check is a day later")
+        await yieldUntil { !checker.isChecking }
     }
 
     func testCheckNowClearsLastError() async {
