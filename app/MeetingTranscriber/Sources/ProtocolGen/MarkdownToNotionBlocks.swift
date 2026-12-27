@@ -12,12 +12,19 @@ package enum MarkdownToNotionBlocks {
     private static let maxParagraphBytes = 200_000
     private static let maxToggleBytes = 380_000
 
-    /// Whether the Markdown has the heading that `convert` turns into the transcript toggle.
-    /// A saved protocol carries its transcript under it, so a missing heading means the
-    /// transcript cannot be recreated from that text.
-    package static func hasFullTranscriptHeading(in markdown: String) -> Bool {
-        lines(of: markdown)
-            .contains { isFullTranscriptHeading($0.trimmingCharacters(in: .whitespaces)) }
+    /// The heading the app saves the transcript under, after the notes.
+    package static let transcriptHeading = "## Full Transcript"
+
+    /// A saved protocol cut into the notes and the transcript the app appended,
+    /// nil when it has none. Only the app's own heading counts, with the divider
+    /// it always has above it, and the last one: the model can write one like
+    /// it, but the app's comes after the notes.
+    package static func splitSavedFile(_ markdown: String) -> (notes: String, transcript: String)? {
+        let all = lines(of: markdown)
+        guard let heading = all.lastIndex(of: transcriptHeading), all[..<heading].suffix(2) == ["---", ""] else { return nil }
+        let transcript = all[(heading + 1)...].joined(separator: "\n")
+        guard !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return (all[..<heading].joined(separator: "\n"), transcript)
     }
 
     /// The one way both entry points cut Markdown into lines, so they cannot disagree on where a heading sits.
@@ -25,38 +32,20 @@ package enum MarkdownToNotionBlocks {
         markdown.components(separatedBy: "\r\n").flatMap { $0.components(separatedBy: "\n") }
     }
 
-    private static func isFullTranscriptHeading(_ trimmedLine: String) -> Bool {
-        let lowered = trimmedLine.lowercased()
-        return lowered.hasPrefix("## full transcript") || lowered.hasPrefix("# full transcript")
-    }
-
     /// Converts markdown text (and optional verbatim transcript) into an array of `NotionBlock`s.
-    static func convert(markdown: String, transcript: String? = nil) -> [NotionBlock] { // swiftlint:disable:this cyclomatic_complexity function_body_length
+    /// The Markdown is the notes alone, whatever its headings say: a saved file is
+    /// cut first (`splitSavedFile`).
+    static func convert(markdown: String, transcript: String? = nil) -> [NotionBlock] {
         var blocks: [NotionBlock] = []
         let rawLines = lines(of: markdown)
 
         var lineIndex = 0
-        var insideFullTranscript = false
-        var transcriptLines: [String] = []
 
         while lineIndex < rawLines.count {
             let line = rawLines[lineIndex]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
             if trimmed.isEmpty {
-                lineIndex += 1
-                continue
-            }
-
-            // Check if this line starts a "Full Transcript" heading
-            if isFullTranscriptHeading(trimmed) {
-                insideFullTranscript = true
-                lineIndex += 1
-                continue
-            }
-
-            if insideFullTranscript {
-                transcriptLines.append(trimmed)
                 lineIndex += 1
                 continue
             }
@@ -109,22 +98,12 @@ package enum MarkdownToNotionBlocks {
             lineIndex += 1
         }
 
-        // Add explicit transcript or parsed transcript as collapsible toggle
-        let finalTranscriptText: String? = {
-            if let transcript, !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return transcript
-            }
-            if !transcriptLines.isEmpty {
-                return transcriptLines.joined(separator: "\n\n")
-            }
-            return nil
-        }()
-
-        if let finalTranscriptText {
+        // The verbatim transcript as a collapsible toggle
+        if let transcript, !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             // Without it the toggle reads as part of the section above. A saved
             // protocol re-exported on retry already carries its own divider.
             if blocks.last?.type != "divider" { blocks.append(makeDivider()) }
-            blocks.append(contentsOf: makeTranscriptToggles(from: finalTranscriptText))
+            blocks.append(contentsOf: makeTranscriptToggles(from: transcript))
         }
 
         return blocks
@@ -247,32 +226,15 @@ package enum MarkdownToNotionBlocks {
 
         // Notion takes at most 100 children per block; a longer table stays readable as text.
         guard lines.count - 1 <= maxTableRows else { return nil }
-        let width = headerCells.count
+        // A row can have more cells than the header, and Notion wants all rows equally wide.
+        let rows = ([headerCells] + lines.dropFirst(2).map(splitRow))
+        let width = rows.map(\.count).max() ?? 0
+        guard width <= NotionRequestBatches.maxArrayCount else { return nil }
         var rowBlocks: [[String: AnyEncodable]] = []
 
-        // Header row
-        let headerRowCells = headerCells.map { cell in
-            makeRichText(cell)
-        }
-        guard cellsFit(headerRowCells) else { return nil }
-        rowBlocks.append([
-            "object": AnyEncodable("block"),
-            "type": AnyEncodable("table_row"),
-            "table_row": AnyEncodable(["cells": headerRowCells]),
-        ])
-
-        // Data rows
-        for idx in 2 ..< lines.count {
-            var cells = splitRow(lines[idx])
-            while cells.count < width {
-                cells.append("")
-            }
-            if cells.count > width {
-                cells = Array(cells.prefix(width))
-            }
-            let richCells = cells.map { cell in
-                makeRichText(cell)
-            }
+        for cells in rows {
+            let padded = cells + Array(repeating: "", count: width - cells.count)
+            let richCells = padded.map { makeRichText($0) }
             guard cellsFit(richCells) else { return nil }
             rowBlocks.append([
                 "object": AnyEncodable("block"),

@@ -352,13 +352,16 @@ extension PipelineQueue {
         // transcript survives (the export got it appended under its heading), so
         // a backup without it would swap a page that has the transcript for one
         // that has none.
-        if job.includeFullTranscriptInProtocol == true, !MarkdownToNotionBlocks.hasFullTranscriptHeading(in: markdown) {
+        // With the option off the file is the notes alone; a job from before the
+        // option may have either.
+        let parts = job.includeFullTranscriptInProtocol == false ? nil : MarkdownToNotionBlocks.splitSavedFile(markdown)
+        if job.includeFullTranscriptInProtocol == true, parts == nil {
             addWarning(id: id, Self.notionRetryTranscriptWarning)
             persistNotionExportChange(jobID: id)
             return false
         }
         let succeeded = await exportToNotion(
-            jobID: id, protocolMD: markdown, transcript: nil,
+            jobID: id, protocolMD: parts?.notes ?? markdown, transcript: parts?.transcript,
             speakerNames: job.notionExportSpeakerNames ?? [], configuration: configuration,
         )
         if succeeded {

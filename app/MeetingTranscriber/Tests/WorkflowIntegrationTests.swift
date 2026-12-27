@@ -1246,8 +1246,9 @@ final class WorkflowIntegrationTests: XCTestCase {
         let exports = await exporter.exports
         XCTAssertEqual(exports.count, 2)
         XCTAssertEqual(exports[1].existingPageID, "page-1")
-        XCTAssertEqual(exports[1].markdown, savedMarkdown)
-        XCTAssertNil(exports[1].transcript, "The transcript is already embedded in the saved Markdown")
+        XCTAssertEqual(try sentBlocks(exports[1]), try sentBlocks(exports[0]))
+        XCTAssertFalse(exports[1].markdown.contains("Hello world"), "The transcript is cut out of the saved Markdown")
+        XCTAssertTrue(try XCTUnwrap(exports[1].transcript).contains("Hello world"))
         XCTAssertEqual(harness.engine.transcribeCallCount, 1)
         XCTAssertEqual(generationCount, 1)
         XCTAssertEqual(harness.queue.jobs.first?.notionExportStatus, .completed)
@@ -1303,6 +1304,10 @@ final class WorkflowIntegrationTests: XCTestCase {
             includeFullTranscriptInProtocol: includeFullTranscript,
             notionExportConfiguration: NotionExportConfiguration(exporter: exporter, databaseID: "database-1"),
         )
+        // A heading of the model's that reads like the app's must stay in the
+        // notes. Without a transcript that holds even with the app's divider.
+        harness.protocolGen.closingNotes = (includeFullTranscript ? "" : "\n\n---")
+            + "\n\n## Full Transcript\n\nNot here.\n\n## Tasks\n\n- Write it down"
         let job = makeJob(audioPath: harness.audioPath)
         harness.queue.enqueue(job)
         await harness.queue.awaitProcessing()
@@ -1336,7 +1341,7 @@ final class WorkflowIntegrationTests: XCTestCase {
     func testNotionRetryRefusesABackupThatLostTheTranscriptTheExportIncluded() async throws {
         let (harness, exporter, job, backup) = try await failedNotionExportWithTranscript(includeFullTranscript: true)
         let complete = try String(contentsOf: backup, encoding: .utf8)
-        let withoutTranscript = try XCTUnwrap(complete.components(separatedBy: "## Full Transcript").first)
+        let withoutTranscript = try XCTUnwrap(complete.components(separatedBy: "\n\n---\n\n## Full Transcript").first)
         try withoutTranscript.write(to: backup, atomically: true, encoding: .utf8)
 
         let retrySucceeded = await harness.queue.retryNotionExport(id: job.id)
@@ -1364,7 +1369,7 @@ final class WorkflowIntegrationTests: XCTestCase {
     /// the option off there was nothing to lose, and the retry goes ahead.
     func testNotionRetryWithoutTheTranscriptOptionIsNotRefused() async throws {
         let (harness, exporter, job, backup) = try await failedNotionExportWithTranscript(includeFullTranscript: false)
-        XCTAssertFalse(try String(contentsOf: backup, encoding: .utf8).contains("Full Transcript"))
+        XCTAssertFalse(try String(contentsOf: backup, encoding: .utf8).contains("Hello world"))
 
         let retrySucceeded = await harness.queue.retryNotionExport(id: job.id)
 
