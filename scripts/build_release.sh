@@ -263,6 +263,10 @@ hdiutil create -volname "MeetingTranscriber" \
 mv "$DMG_STAGING/MeetingTranscriber.app" "$APP_BUNDLE"
 rm -rf "$DMG_STAGING"
 
+# The container too, before Apple sees it: `codesign` and `spctl` call an
+# unsigned DMG unsigned even when it is notarized.
+[ "$NOTARIZE" = false ] || codesign --force --sign "$SIGNING_IDENTITY" --timestamp "$DMG_PATH"
+
 # ── Step 5: Notarize (optional) ──────────────────────────────────────────────
 
 if [ "$NOTARIZE" = true ]; then
