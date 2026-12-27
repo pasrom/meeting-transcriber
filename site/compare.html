@@ -94,7 +94,7 @@
       </tr>
       <tr>
         <th scope="row">Summary runs locally by default</th>
-        <td class="ours"><span class="mark no" aria-hidden="true"></span><span class="sr">No: </span><span class="hint">Claude CLI</span></td>
+        <td class="ours"><span class="mark no" aria-hidden="true"></span><span class="sr">No: </span><span class="hint">no summary until you choose</span></td>
         <td><span class="mark no" aria-hidden="true"></span><span class="sr">No: </span><span class="hint">cloud</span></td>
         <td><span class="mark no" aria-hidden="true"></span><span class="sr">No: </span><span class="hint">cloud</span></td>
         <td><span class="mark yes" aria-hidden="true"></span><span class="sr">Yes</span></td>
@@ -213,7 +213,7 @@
       </tr>
       <tr>
         <th scope="row">Summary by default</th>
-        <td class="ours">Homebrew build: your own Claude CLI, which sends the transcript text to the service your CLI is signed in to and uses your own Claude plan. Can be switched to any OpenAI-compatible endpoint, including a local one, or turned off</td>
+        <td class="ours">None on a new install: the transcript is saved without a summary until you choose a provider. The choices are your own Claude CLI (Homebrew build), which sends the transcript text to the service your CLI is signed in to and uses your own Claude plan, or any OpenAI-compatible endpoint, including a local one</td>
         <td>Included in the service, generated in the cloud with AI service providers<sup class="ref"><a href="#o1" aria-label="Source O1">O1</a> <a href="#o2" aria-label="Source O2">O2</a></sup></td>
         <td>Included in the service, generated in the cloud with AI providers such as OpenAI and Anthropic. Own models cannot be used<sup class="ref"><a href="#g2" aria-label="Source G2">G2</a></sup></td>
         <td>A local model by default. Cloud providers with your own key are optional; then only the transcript text is sent<sup class="ref"><a href="#m1" aria-label="Source M1">M1</a></sup></td>
@@ -221,7 +221,7 @@
       </tr>
       <tr>
         <th scope="row">Price</th>
-        <td class="ours">Free. The default summary uses your own Claude plan, which you pay for separately; a local model costs nothing</td>
+        <td class="ours">Free. A summary through the Claude CLI uses your own Claude plan, which you pay for separately; a local model costs nothing</td>
         <td>Basic free. Pro $16.99 per user per month, or $8.33 per month billed annually. Business $30, or $19.99 billed annually. Enterprise on request<sup class="ref"><a href="#o1" aria-label="Source O1">O1</a></sup></td>
         <td>Basic $0. Business $14 per user per month. Enterprise from $35 per user per month<sup class="ref"><a href="#g1" aria-label="Source G1">G1</a></sup></td>
         <td>Community free. Pro $10 per user per month, billed yearly at $120<sup class="ref"><a href="#m2" aria-label="Source M2">M2</a></sup></td>
@@ -318,7 +318,7 @@
   <h2>What Meeting Transcriber does</h2>
   <ul class="plain">
     <li><b>Two tracks.</b> The meeting app's audio and your microphone are recorded and separated into speakers as two tracks, so your own voice and the remote side are kept apart from the start. Biscotti also captures the microphone and the other side as separate channels<sup class="ref"><a href="#b1" aria-label="Source B1">B1</a></sup>.</li>
-    <li><b>It starts recording by itself, once watching is on.</b> Watching is off until you turn it on from the menu, or set it to start when the app opens. Then a call in Teams, Zoom, Webex or another watched app starts a recording without a click; browser meetings can be added with a prompt that asks first. Granola<sup class="ref"><a href="#g2" aria-label="Source G2">G2</a></sup> and Biscotti<sup class="ref"><a href="#b1" aria-label="Source B1">B1</a></sup> wait for you to start each recording. Otter's agent can join scheduled meetings by itself<sup class="ref"><a href="#o4" aria-label="Source O4">O4</a></sup>, and Meetily Pro detects meetings<sup class="ref"><a href="#m2" aria-label="Source M2">M2</a></sup>.</li>
+    <li><b>It starts recording by itself, once watching is on.</b> Watching is off until you turn it on from the menu, or set it to start when the app opens. Then a call in Teams, Zoom, Webex or another watched app starts a recording without a click, or after your yes if you set that app to ask first; browser meetings can be added and always ask first. Granola<sup class="ref"><a href="#g2" aria-label="Source G2">G2</a></sup> and Biscotti<sup class="ref"><a href="#b1" aria-label="Source B1">B1</a></sup> wait for you to start each recording. Otter's agent can join scheduled meetings by itself<sup class="ref"><a href="#o4" aria-label="Source O4">O4</a></sup>, and Meetily Pro detects meetings<sup class="ref"><a href="#m2" aria-label="Source M2">M2</a></sup>.</li>
     <li><b>Plain files, your model.</b> Transcript and notes are Markdown and text files in a folder you choose. The summary comes from the Claude CLI or any OpenAI-compatible endpoint, local or hosted, or you leave it off. Meetily offers a similar choice of providers<sup class="ref"><a href="#m1" aria-label="Source M1">M1</a></sup>.</li>
     <li><b>Existing recordings.</b> Audio and video files you already have go through the same steps as a recorded call. Meetily<sup class="ref"><a href="#m1" aria-label="Source M1">M1</a></sup> and Biscotti<sup class="ref"><a href="#b1" aria-label="Source B1">B1</a></sup> import files too, and so does Otter, with three files in total on the free plan<sup class="ref"><a href="#o1" aria-label="Source O1">O1</a></sup>.</li>
     <li><b>MIT licence, no account.</b> No sign-up and no analytics. Meetily's Community Edition is MIT licensed too<sup class="ref"><a href="#m1" aria-label="Source M1">M1</a></sup>, and Biscotti needs no account either<sup class="ref"><a href="#b1" aria-label="Source B1">B1</a></sup>.</li>
@@ -327,7 +327,7 @@
   <h2>Its limits, plainly</h2>
   <ul class="caveats">
     <li>It needs macOS 14.2 or later and Apple Silicon; there is no Intel build.</li>
-    <li>In the Homebrew build the default summary goes through the Claude CLI. That sends the transcript text, not the audio, to a cloud service unless you change the provider or turn summaries off.</li>
+    <li>It writes no summary until you choose a provider. A summary through the Claude CLI sends the transcript text, not the audio, to a cloud service.</li>
     <li>It checks GitHub for updates once a day unless you turn that off.</li>
     <li>Speaker separation on noisy calls with many speakers is still unreliable.</li>
     <li>It is a solo side project without a support team.</li>

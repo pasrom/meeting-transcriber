@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meeting Transcriber</title>
-<meta name="description" content="A macOS menu bar app that records Teams, Zoom and Webex calls and turns them into transcripts and summaries. Your audio never leaves your Mac. Free and open source.">
+<meta name="description" content="A macOS menu bar app that records Teams, Zoom and Webex calls and transcribes them on your Mac. Your audio never leaves it; a cloud model that writes the summary gets the text of the transcript. Free and open source.">
 <meta property="og:title" content="Meeting Transcriber">
-<meta property="og:description" content="Meeting notes that stay on your Mac. Free and open source.">
+<meta property="og:description" content="Records and transcribes your calls on your Mac. Your audio never leaves it. Free and open source.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://meetingtranscriber.app/">
 <meta property="og:image" content="https://meetingtranscriber.app/assets/social-preview.png">
@@ -31,8 +31,8 @@
 <main>
 <div class="wrap">
 
-  <h1>Meeting notes that stay on your Mac.</h1>
-  <p class="lede">A menu bar app that records your calls, transcribes them and writes the notes. Your audio never leaves your Mac.</p>
+  <h1>Your calls, recorded and transcribed on your Mac.</h1>
+  <p class="lede">A menu bar app that records your calls, transcribes them and writes the notes. Your audio never leaves your Mac. The notes come from the model you choose: your own Claude CLI sends the text of the transcript to a cloud model; a local model keeps it on your Mac. Until you choose, it writes no notes.</p>
 
   <p class="cta">
     <a class="button" href="https://github.com/pasrom/meeting-transcriber/releases/latest">Download for Mac</a>
@@ -46,6 +46,7 @@
     <source src="assets/hero.mp4" type="video/mp4">
     <a href="assets/hero.mp4">Watch the demo video</a>
   </video>
+  <p class="note">An illustration, not a screen recording. Only you see that the app is recording; the others in the call see nothing.</p>
   <script>
     // The demo loops for 14 s, so give visitors a way to stop it: no autoplay with
     // reduced motion, and visible controls when the browser blocks autoplay.
@@ -64,11 +65,12 @@
   </script>
 
   <h2>What it does</h2>
-  <p>It sits in the menu bar. Once you choose Start Watching, it records when a Teams, Zoom or Webex call begins. Google Meet and other browser meetings are off until you turn them on, and it asks before recording those. When the call ends it transcribes the audio, separates the speakers, and writes a Markdown summary with the decisions and action items. None of the audio leaves your machine.</p>
+  <p>It sits in the menu bar. Once you choose Start Watching, it records when a Teams, Zoom or Webex call begins, or asks first if you set that app to ask. Google Meet and other browser meetings are off until you turn them on, and it asks before recording those. When the call ends it transcribes the audio, separates the speakers, and, once you have chosen a model for it, writes a Markdown summary with the decisions and action items. None of the audio leaves your machine.</p>
+  <p>The other people in the call do not see that you are recording. No bot joins, and the app tells them nothing. If they should know, or have to agree, you need to tell them yourself.</p>
 
   <ul class="plain">
     <li><b>Two separate tracks.</b> It captures the app audio and your microphone separately (the app audio through the CATapDescription API that shipped with macOS 14.2). Diarizing the two tracks separately keeps the remote side and your own voice from being mixed up. On loudspeakers the microphone still picks up the others; the app tells you, and echo cancellation is an option.</li>
-    <li><b>Transcription on the Neural Engine.</b> Pick WhisperKit (99 languages) or Parakeet (smaller and faster, EU languages). All on device.</li>
+    <li><b>Transcription on your Mac.</b> Pick WhisperKit (99 languages) or Parakeet (smaller and faster, 25 European languages). All on device.</li>
     <li><b>Speaker diarization with FluidAudio.</b> Also on device, no Hugging Face token. It remembers voices across meetings, so the same person gets the same label next time.</li>
     <li><b>Your own model for the summary.</b> The summary step goes through the Claude CLI or any OpenAI-compatible endpoint, so you can point it at a local Ollama or LM Studio model and keep the whole thing offline end to end.</li>
   </ul>
@@ -108,19 +110,18 @@
 
   <h2 id="install">Install</h2>
   <p><a href="https://github.com/pasrom/meeting-transcriber/releases/latest">Download the DMG</a> (signed and notarized), or use Homebrew:</p>
-  <pre><code>brew tap pasrom/meeting-transcriber
-brew install --cask meeting-transcriber</code></pre>
-  <p class="note">Homebrew 6.0+ may flag the third-party tap as untrusted. If so, run <code>brew trust --tap pasrom/meeting-transcriber</code> before installing.</p>
-  <p class="note">Requires macOS 14.2 or later on Apple Silicon (M1 or newer). The transcription runs on the Neural Engine, which Intel Macs do not have.</p>
+  <pre><code>brew install --cask pasrom/meeting-transcriber/meeting-transcriber</code></pre>
+  <p class="note">The full name also tells Homebrew 6.0 and later that you trust this cask. If it still reports an untrusted tap, run <code>brew trust --cask pasrom/meeting-transcriber/meeting-transcriber</code>.</p>
+  <p class="note">Requires macOS 14.2 or later on Apple Silicon (M1 or newer). The models are built for Apple's chips and do not run on Intel Macs.</p>
 
   <h2>Privacy</h2>
-  <p>There is no account, no analytics, and no server behind this, because there is no server. Audio stays on your Mac. Transcripts and summaries stay there too, unless the summary step uses a cloud model (the default is your own Claude Code CLI) or you turn on the Notion export. Apart from that, the only network traffic is downloading each speech model the first time it is needed and a daily check for updates against GitHub, which you can turn off. The full version is on the <a href="privacy.html">privacy page</a>.</p>
+  <p>There is no account, no analytics, and no server of ours. Audio stays on your Mac, and is kept there until you delete it or set a limit in Settings &rarr; Recordings. The transcript goes to the model you choose for the summary, for example through your own Claude Code CLI to a cloud model. With a local model, or with summaries off, as they are on a new install, it stays on your Mac. If you turn on the Notion export, the notes go there, and with them the transcript unless you leave it out. Apart from that, the only network traffic is downloading each speech model the first time it is needed and a daily check for updates against GitHub, which you can turn off. The full version is on the <a href="privacy.html">privacy page</a>.</p>
 
   <h2>Honest about the rough edges</h2>
   <ul class="caveats">
-    <li>macOS asks for the microphone and for recording the audio of other apps, and both are needed. It also asks for Screen Recording (for the real meeting title) and Accessibility (for participant names in Teams). Calls are recorded without those two, but the menu bar icon shows a warning until they are granted. The <a href="privacy.html">privacy page</a> says what each one is for.</li>
-    <li>Summaries work out of the box only if the Claude CLI is installed and signed in. Otherwise set up a local model with Ollama or LM Studio, or keep just the transcript.</li>
-    <li>The Whisper model is about 1&nbsp;GB on first download. Parakeet is much smaller.</li>
+    <li>macOS asks for the microphone and for recording the audio of other apps; both sides of a call need both. It also asks for Screen Recording (for the real meeting title) and Accessibility (for participant names in Teams). Detected calls are recorded without those two, but the menu bar icon shows a warning while one that your settings need is missing. The <a href="privacy.html">privacy page</a> says what each one is for.</li>
+    <li>A new install writes no summary; it saves the transcript and keeps the recording. For summaries, choose the Claude CLI if it is installed and signed in, or set up a local model with Ollama or LM Studio.</li>
+    <li>The Whisper model is about 1.6&nbsp;GB on first download. Parakeet is much smaller.</li>
     <li>Diarization on noisy, many-speaker calls is still hit and miss.</li>
     <li>It is a solo side project, so the rough edges are mine.</li>
   </ul>
