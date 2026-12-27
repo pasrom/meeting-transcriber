@@ -189,7 +189,8 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         // Apply CTC vocabulary rescoring if configured
         if let booster, let timings = result.tokenTimings, !timings.isEmpty {
             result = try await applyVocabularyRescoring(
-                result: result, timings: timings, audioPath: audioPath, booster: booster,
+                result: result, timings: ParakeetRescoredTokens.joiningSpaceTokens(timings), audioPath: audioPath,
+                booster: booster,
             )
         }
 

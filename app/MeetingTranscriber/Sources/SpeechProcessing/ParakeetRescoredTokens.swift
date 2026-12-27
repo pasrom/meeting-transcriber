@@ -62,6 +62,33 @@ enum ParakeetRescoredTokens {
         }
     }
 
+    /// `timings` with each whitespace-only token written into the token after it,
+    /// which keeps its own times, and without empty tokens. The rescorer finds the same words either way,
+    /// but it counts such a token to neither word around it, and a replacement
+    /// of both ("Office 365", decoded as " Office", " ", "3", ...) gets no
+    /// token range. The same tokens go into `rewriting`, where the range points.
+    static func joiningSpaceTokens(_ timings: [TokenTiming]) -> [TokenTiming] {
+        var joined: [TokenTiming] = []
+        var spaceBefore = false
+        for timing in timings {
+            if timing.token.allSatisfy(\.isWhitespace) {
+                // An empty token, which the rescorer skips, is no space of its own.
+                spaceBefore = spaceBefore || !timing.token.isEmpty
+                continue
+            }
+            let needsSpace = spaceBefore && timing.token.first.map(isWordSeparator) == false
+            spaceBefore = false
+            joined.append(needsSpace ? TokenTiming(
+                token: " " + timing.token,
+                tokenId: timing.tokenId,
+                startTime: timing.startTime,
+                endTime: timing.endTime,
+                confidence: timing.confidence,
+            ) : timing)
+        }
+        return joined
+    }
+
     /// Replace each replacement's tokens with one token that spans their time
     /// range and reads as the term. The whitespace before the first token and
     /// the punctuation around the replaced words are kept, so word boundaries
