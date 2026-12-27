@@ -123,8 +123,8 @@ final class AppTrackWriteFailureTests: XCTestCase {
         XCTAssertTrue(middle(of: 2, in: track).allSatisfy { $0 == 0 })
     }
 
-    /// The silence written for a restart gap can fail like any other write.
-    func testAGapFillThatFailsKeepsItsLength() {
+    /// A restart gap while the disk is full.
+    func testAGapDuringAnOutageKeepsItsLength() {
         let (capture, fd) = (makeCapture(), openTrack())
 
         deliver(0.25, atSecond: 0, to: capture, fd)
@@ -182,7 +182,7 @@ final class AppTrackWriteFailureTests: XCTestCase {
         XCTAssertEqual(capture.eventLog.snapshot().events.map(\.detail.kind), ["writeFailed"])
     }
 
-    /// A long gap is filled in one go, which says little about the disk.
+    /// A long gap is skipped, which says nothing about the disk.
     func testTheSilenceOfAGapDoesNotEndAnOutage() {
         let (capture, fd) = (makeCapture(), openTrack())
         let gap = Int(TrackOutageLog.settledSeconds) + 5

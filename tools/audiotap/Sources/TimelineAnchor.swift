@@ -19,7 +19,14 @@ import Foundation
 /// under the lock it writes the track under (`TimelineBridgeGate`).
 struct TimelineAnchor {
     let rate: Int
+    /// Whether a gap over `maxGapSeconds` is filled when the arrival times
+    /// confirm it. For a track that skips its silence. One that writes it, as
+    /// the microphone's does, would hold up its input for that long.
+    private let fillsConfirmedLongGaps: Bool
     private var anchorHostSeconds: Double?
+    /// When the buffer that set the anchor arrived: together with a later
+    /// buffer's arrival it says how much time passed, whatever the stamps say.
+    private var anchorArrivalSeconds = Double.infinity
     private var framesWritten = 0
     private var bridgingNextGap = false
     /// How much of the silence still owed was told of before: frames a failed
@@ -27,12 +34,19 @@ struct TimelineAnchor {
     /// owed is a gap of the input that nobody has seen yet.
     private(set) var framesNotWritten = 0
 
-    /// Gaps beyond this are treated as a corrupt timestamp, not a real device
-    /// outage: no silence is inserted (the write would be gigabytes of zeros on
-    /// the audio thread, and `AVAudioFrameCount` traps past UInt32.max). The
-    /// anchor is absolute, so a one-off glitched buffer self-heals on the next
-    /// sane timestamp.
+    /// How long a gap a timestamp is believed on its own. A longer one is
+    /// filled only with `fillsConfirmedLongGaps`, and when the arrival times
+    /// say that the time did pass, as it does in a long pause in which nothing
+    /// was delivered. Otherwise the
+    /// stamp is corrupt and no silence is inserted. The anchor is absolute, so
+    /// a one-off glitched buffer self-heals on the next sane timestamp.
     static let maxGapSeconds: Double = 600
+
+    /// How much further a stamp may have moved than the arrival times did and
+    /// still be confirmed by them: buffers wait for different lengths of time
+    /// before they are handled. Far below `maxGapSeconds`, so that a jump over
+    /// that cap never passes unless most of it is real.
+    static let arrivalToleranceSeconds: Double = 10
 
     /// Let the next gap through uncapped, for a gap the caller knows is real:
     /// a microphone revived after it stalled for lack of audio, which can last
@@ -56,6 +70,7 @@ struct TimelineAnchor {
     mutating func anchorBeforeFirstBuffer(atHostSeconds hostSeconds: Double) -> Bool {
         guard anchorHostSeconds == nil else { return false }
         anchorHostSeconds = hostSeconds
+        anchorArrivalSeconds = hostSeconds
         framesWritten = 0
         bridgingNextGap = true
         return true
@@ -93,15 +108,18 @@ struct TimelineAnchor {
         bridgingNextGap = true
     }
 
-    init(rate: Int) {
+    init(rate: Int, fillsConfirmedLongGaps: Bool = false) {
         self.rate = rate
+        self.fillsConfirmedLongGaps = fillsConfirmedLongGaps
     }
 
     /// Silent frames to insert before a buffer that presents at `hostSeconds`
     /// carrying `frameCount` frames, to keep the written stream aligned to
     /// wall-clock. The first call sets the anchor and inserts nothing. Never
     /// negative — an early/jittered timestamp just appends. Includes what
-    /// `framesNotWritten` said before the call, and settles it.
+    /// `framesNotWritten` said before the call, and settles it. `nowSeconds`
+    /// is when the buffer arrived, on the clock of the stamps; without it a gap
+    /// over `maxGapSeconds` cannot be confirmed.
     mutating func silenceFramesBefore(
         hostSeconds: Double,
         frameCount: Int,
@@ -110,6 +128,7 @@ struct TimelineAnchor {
         framesNotWritten = 0
         guard let anchor = anchorHostSeconds else {
             anchorHostSeconds = hostSeconds
+            anchorArrivalSeconds = nowSeconds
             framesWritten = frameCount
             bridgingNextGap = false
             return 0
@@ -123,7 +142,10 @@ struct TimelineAnchor {
         }
         let expected = Int(((hostSeconds - anchor) * Double(rate)).rounded())
         let silence = max(0, expected - framesWritten)
-        guard silence <= Int(Self.maxGapSeconds * Double(rate)) else {
+        let passed = nowSeconds.isFinite ? nowSeconds - anchorArrivalSeconds : 0
+        guard silence <= Int(Self.maxGapSeconds * Double(rate))
+            || fillsConfirmedLongGaps && hostSeconds - anchor <= passed + Self.arrivalToleranceSeconds
+        else {
             framesWritten += frameCount
             return 0
         }
