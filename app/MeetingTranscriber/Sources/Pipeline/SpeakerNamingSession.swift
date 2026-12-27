@@ -48,10 +48,6 @@ final class SpeakerNamingSession {
     /// nil disables JSONL logging. AppState injects a real instance for
     /// production; tests leave it nil unless they explicitly assert on the log.
     let recognitionStatsLog: RecognitionStatsLog?
-    /// Makes a rewritten transcript owner-only. Injected because the owner of
-    /// a file is always allowed to do so, which leaves no folder to test the
-    /// failure on.
-    let restrictToOwner: (URL) throws -> Void
 
     /// RAM cache of naming data, rebuilt from disk on `loadSnapshot()` (via
     /// `restore`). Exposed via a queue forwarder for UI/RPC.
@@ -91,7 +87,6 @@ final class SpeakerNamingSession {
         protocolGeneratorFactory: (() -> (any ProtocolGenerating)?)? = nil,
         outputDir: URL? = nil,
         recognitionStatsLog: RecognitionStatsLog? = nil,
-        restrictToOwner: @escaping (URL) throws -> Void = { try FileManager.default.restrictToOwner($0) },
     ) {
         self.namingStore = namingStore
         self.speakerMatcherFactory = speakerMatcherFactory
@@ -100,7 +95,6 @@ final class SpeakerNamingSession {
         self.protocolGeneratorFactory = protocolGeneratorFactory
         self.outputDir = outputDir
         self.recognitionStatsLog = recognitionStatsLog
-        self.restrictToOwner = restrictToOwner
     }
 
     // MARK: - Completion

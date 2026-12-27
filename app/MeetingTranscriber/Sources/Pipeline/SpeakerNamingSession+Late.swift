@@ -168,10 +168,8 @@ extension SpeakerNamingSession {
                 mapping: mapping,
                 autoNames: namingData.mapping,
             )
-            try transcript.write(to: transcriptPath, atomically: true, encoding: .utf8)
-            // Re-applying speaker names rewrites the transcript — keep it
-            // owner-only (the original save in saveTranscript already is).
-            try FileManager.default.restrictToOwner(transcriptPath)
+            // Written like the original save in saveTranscript.
+            try FileManager.default.writeForOwnerOnly(transcript, to: transcriptPath)
             // Dropped here, not after the protocol call below, so that the
             // naming sidecar still being on disk means exactly one thing:
             // this rewrite did not happen. `ProtocolResumePolicy` reads it
@@ -580,20 +578,14 @@ extension SpeakerNamingSession {
             micMuted: delegate.job(withID: jobID)?.micMuteSpansOnTranscript ?? [],
         ) else { return false }
         do {
-            try rebuilt.write(to: transcriptPath, atomically: true, encoding: .utf8)
+            // Written like the original save in saveTranscript.
+            try FileManager.default.writeForOwnerOnly(rebuilt, to: transcriptPath)
             delegate.recordTranscriptHasSpeakers(jobID: jobID)
         } catch {
             // Error left redacted: the write target is `<title>_transcript.txt`,
             // so a file-write error description would leak the meeting title.
             logger.error("Late re-diarization: failed to rewrite transcript: \(error.localizedDescription)")
             return false
-        }
-        do {
-            // Owner-only, like the original save. The new transcript is in
-            // place by now, so the re-run counts even if this fails.
-            try restrictToOwner(transcriptPath)
-        } catch {
-            logger.error("Late re-diarization: failed to restrict transcript: \(error.localizedDescription)")
         }
         return true
     }

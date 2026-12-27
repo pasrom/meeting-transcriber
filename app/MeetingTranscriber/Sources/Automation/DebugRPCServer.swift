@@ -194,30 +194,19 @@ import Core
             return bytes.map { String(format: "%02x", $0) }.joined()
         }
 
-        /// Replace the token file at `url` with `token`, mode 0600. Written to a
-        /// temporary file and renamed over the old one, so a client reading at
-        /// that moment sees the old token or the new one, never a missing or
-        /// half-written file. The temporary file gets mode 0600 in the `open`
-        /// call itself, before any byte is written; `FileManager.createFile
-        /// (attributes:)` documents no such order (not measured either way).
-        /// Returns whether the file now holds `token`.
+        /// Replace the token file at `url` with `token`, readable by its owner
+        /// only and by rename, so a client reading at that moment sees the old
+        /// token or the new one, never a missing or half-written file. Returns
+        /// whether the file now holds `token`.
         nonisolated static func writeToken(_ token: String, to url: URL) -> Bool {
-            let dir = url.deletingLastPathComponent()
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let temp = dir.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
-            let data = Array(token.utf8)
-            let fd = open(temp.path, O_WRONLY | O_CREAT | O_EXCL, mode_t(FileManager.ownerOnlyPermissions))
-            let written = fd >= 0 && write(fd, data, data.count) == data.count
-            var failure = errno // before close() can overwrite it
-            if fd >= 0 { close(fd) }
-            let renamed = written && rename(temp.path, url.path) == 0
-            if written, !renamed { failure = errno }
-            guard renamed else {
-                try? FileManager.default.removeItem(at: temp)
-                logger.error("DebugRPCServer: could not write the token file (errno \(failure, privacy: .public))")
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try FileManager.default.writeForOwnerOnly(Data(token.utf8), to: url)
+                return true
+            } catch {
+                logger.error("DebugRPCServer: could not write the token file (\(error.logText, privacy: .public))")
                 return false
             }
-            return true
         }
 
         /// Start listening. Failures (port in use, etc.) are logged and the

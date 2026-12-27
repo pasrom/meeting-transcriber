@@ -141,10 +141,8 @@ package struct RecordingSidecar: Codable {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(self)
-        try data.write(to: url, options: .atomic)
-        // Holds meeting title + participants — match the owner-only (0600)
-        // treatment of the audio it sits beside.
-        try FileManager.default.restrictToOwner(url)
+        // Holds meeting title + participants, like the audio it sits beside.
+        try FileManager.default.writeForOwnerOnly(data, to: url)
     }
 
     /// Decode `<directory>/<basename>\(filenameSuffix)`, or nil when missing/malformed.

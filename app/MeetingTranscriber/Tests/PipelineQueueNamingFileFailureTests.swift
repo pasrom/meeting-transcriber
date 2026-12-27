@@ -55,6 +55,20 @@ final class PipelineQueueNamingFileFailureTests: XCTestCase {
         XCTAssertEqual(job.state, .done, "the transcript does not need them")
     }
 
+    /// The segments are the words of the meeting, like the transcript.
+    func testTheSegmentsFileIsReadableByItsOwnerOnly() async throws {
+        let dir = try makeTempDirectory(prefix: "naming_file_mode")
+
+        _ = try await runDualSourceJob(in: dir)
+
+        let recordings = dir.appendingPathComponent("recordings")
+        let name = try XCTUnwrap(
+            FileManager.default.contentsOfDirectory(atPath: recordings.path).first { $0.hasSuffix("_segments.json") },
+        )
+        let attributes = try FileManager.default.attributesOfItem(atPath: recordings.appendingPathComponent(name).path)
+        XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o600)
+    }
+
     func testNothingIsLoggedWhenTheyAreStored() async throws {
         let dir = try makeTempDirectory(prefix: "naming_file_stored")
 
