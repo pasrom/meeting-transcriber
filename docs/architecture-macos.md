@@ -251,6 +251,8 @@ belongs lower, or the part that needs it belongs higher.
 | `SpeakerNamingView+Snippet.swift` | Cuts a speaker's audio snippet and builds its WAV data for a naming row, split out of `SpeakerNamingView` |
 | `SpeakerNamingRowState.swift` | Per-presentation state of the naming dialog (the rows, keyed by speaker label, and the re-run's speaker range), held as a reference type so a write is observable from outside the view |
 | `NamingJobPicker.swift` | Menu of the meetings waiting for names, above the naming dialog once more than one waits (a menu so the content-sized window stays narrow) |
+| `NamingReturnKeyGate.swift` | Whether plain Return confirms the naming dialog or only says how to, so a Return meant for another app does not store a voice (see `architecture/pipeline.md`) |
+| `NamingInputMonitor.swift` | Reports plain Return, clicks and the loss of the focus in the naming dialog's window to that gate, and takes the Return before a text field gets it |
 | `NamingGraceKey.swift` | Identity of one keyboard-grace window in the naming dialog — what counts as "a new grace window" (data revision + pending-job count), so the gate re-locks when another job steals focus |
 | `KnownVoicesView.swift` | Manage persisted speaker DB (rename, delete, merge) — embedded in `SpeakersSettingsView` |
 | `RecognitionStatsView.swift` | Recognition stats display — aggregate counts from `recognition_log.jsonl` |

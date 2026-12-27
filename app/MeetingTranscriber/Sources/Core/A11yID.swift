@@ -385,6 +385,9 @@ package enum A11yID {
     package static let namingJobPicker = "naming-job-picker"
     /// Why the session did not take the last answer (`SpeakerNamingRefusal`).
     package static let namingRefusalMessage = "naming-refusal-message"
+    /// "Press Command-Return to confirm." or, in the enrollment sheet, "Enter a
+    /// name to confirm.", after a Return in the naming dialog that did not.
+    package static let namingReturnHint = "naming-return-hint"
 
     /// Per-speaker play button (`play-<label>`); the label varies at runtime.
     package static func play(_ speakerLabel: String) -> String {

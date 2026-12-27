@@ -43,7 +43,8 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     private(set) var notice: String?
 
     /// Window after the dialog appears (or after Re-run produces a fresh `data.revision`)
-    /// during which Confirm and Skip remain disabled. Prevents accidental confirms from
+    /// during which Confirm and Skip remain disabled. Plain Return has a rule of its own on top
+    /// (`NamingReturnKeyGate`). Prevents accidental confirms from
     /// stray Enter/Escape keystrokes that leak from another app's focus when
     /// `bringWindowToFront` steals focus mid-keystroke. Historical pipeline_log data
     /// shows ~19% of speaker-naming sessions exiting within 2-3 s — an isolated cluster
@@ -62,6 +63,17 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         Self.sampleWAVData(from: sources)
     }
 
+    /// Tells VoiceOver. Replaced only by tests.
+    var announce: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
+
+    /// Whether the user opened the window themselves (voice enrollment), so it
+    /// took the focus from nobody. Plain Return then needs a name, not a click.
+    private(set) var openedByUser = false
+
+    static let returnHint = "Press Command-Return to confirm."
+    /// Command-Return would confirm with no name too, which enrolls nobody.
+    static let nameHint = "Enter a name to confirm."
+
     init(
         data: PipelineQueue.SpeakerNamingData,
         knownSpeakerNames: [String] = [],
@@ -69,6 +81,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         fixedRerunMode: DiarizerMode? = nil,
         pendingJobCount: Int = 1,
         gracePeriod: TimeInterval = Self.defaultKeyboardGracePeriod,
+        openedByUser: Bool = false,
         onDismissRequest: (() -> Void)? = nil,
         onComplete: @escaping (PipelineQueue.SpeakerNamingResult) -> Void,
     ) {
@@ -85,6 +98,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                 return nil
             },
         )
+        self.openedByUser = openedByUser
     }
 
     /// For a host that can refuse an answer: `onAnswer` returns the reason, and
@@ -178,6 +192,8 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     }
 
     @State private var keyboardGracePeriodActive: Bool = true
+    /// Whether plain Return confirms or only says how to.
+    @State private var returnKeyGate = NamingReturnKeyGate()
     /// Everything the user changes in the dialog: the name per label, which
     /// rows are expanded and the re-run range. A reference type held in `@State`, so a write
     /// is observable from outside the view (see `SpeakerNamingRowState`).
@@ -352,6 +368,12 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                     .foregroundStyle(.red)
                     .accessibilityIdentifier(A11yID.namingRefusalMessage)
             }
+            if returnKeyGate.showsHint, !(openedByUser && hasName) {
+                Text(returnHint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(A11yID.namingReturnHint)
+            }
 
             HStack(spacing: 12) {
                 // Deliberately no `.keyboardShortcut(.escape)`. Skip accepts the
@@ -370,7 +392,8 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                 Button("Confirm") {
                     confirm()
                 }
-                .keyboardShortcut(.return)
+                // Command-Return. Plain Return is `returnPressed`.
+                .keyboardShortcut(.return, modifiers: .command)
                 .buttonStyle(.borderedProminent)
                 .disabled(keyboardGracePeriodActive)
                 .accessibilityIdentifier(A11yID.confirmButton)
@@ -380,6 +403,16 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
             escapeDismissShortcut
         }
         .padding()
+        .background(NamingInputMonitor { input in
+            switch input {
+            case .returnKey: returnPressed()
+
+            // One during the lock can be aimed at the window that was there before.
+            case .click: if !keyboardGracePeriodActive { returnKeyGate.clicked() }
+
+            case .focusLost: returnKeyGate.focusLost()
+            }
+        })
         .frame(maxWidth: Self.maxWidth, maxHeight: 700)
         .modifier(WidthFloor(width: Self.minWidth))
         .id(data.meetingTitle)
@@ -457,6 +490,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     /// byte-equal `mapping`, and comparing that would swallow the reset.
     private func resetForCurrentPresentation() {
         answerGate.reset()
+        returnKeyGate = NamingReturnKeyGate()
         // Re-seed `rerunMode` from the prop so cross-job dialog switches
         // (same view identity, different data) start with the correct
         // picker selection instead of inheriting the previous job's mode.
@@ -715,8 +749,32 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
 
     private func confirm() {
         player?.stop()
-        let mapping = Self.buildSpeakerMapping(speakers: speakers, names: rows.names)
-        answer(.confirmed(mapping))
+        answer(.confirmed(currentMapping))
+    }
+
+    /// What a confirm would answer now.
+    private var currentMapping: [String: String] {
+        Self.buildSpeakerMapping(speakers: speakers, names: rows.names)
+    }
+
+    /// Whether a confirm would name anybody. A label as its own name is a
+    /// declined suggestion.
+    private var hasName: Bool {
+        currentMapping.contains { $0.key != $0.value }
+    }
+
+    private var returnHint: String {
+        openedByUser ? Self.nameHint : Self.returnHint
+    }
+
+    /// Plain Return, wherever the focus is in the dialog.
+    private func returnPressed() {
+        let confirms = if openedByUser {
+            returnKeyGate.returnPressedInOwnWindow(hasName: hasName)
+        } else {
+            returnKeyGate.returnPressed(locked: keyboardGracePeriodActive)
+        }
+        if confirms { confirm() } else { announce(returnHint) }
     }
 
     /// Hand an answer over at most once per job (`NamingAnswerGate`).
