@@ -71,6 +71,9 @@ public class AppAudioCapture: @unchecked Sendable {
     /// Removes the listener for default output changes; nil while none is
     /// registered.
     var removeOutputDeviceChangeListener: (@Sendable () -> Void)?
+    /// What a give-up would mean while the recording never had a tap; nil once it had one. Main queue.
+    /// Always nil so far: a first tap that cannot be built throws from `start()`.
+    var startFailure: AppStartFailure?
     private let writeQueue = DispatchQueue(label: "audiotap.writer", qos: .userInteractive)
 
     /// `internal` (not `private`) so the cross-file `+DebugLogging` extension

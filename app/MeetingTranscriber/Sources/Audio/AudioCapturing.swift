@@ -13,6 +13,7 @@ package protocol AudioCapturing: AnyObject {
     var appLevelDBFS: Double { get }
     var micLevelDBFS: Double { get }
     var appCaptureGaveUp: Bool { get }
+    var appCaptureStartFailure: AppStartFailure? { get }
     var micCaptureGaveUp: Bool { get }
     var micCaptureStartTimedOut: Bool { get }
     var appSilentTrackWatchdogGaveUp: Bool { get }

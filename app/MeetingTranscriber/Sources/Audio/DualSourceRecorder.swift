@@ -49,6 +49,10 @@ package class DualSourceRecorder: RecordingProvider {
         captureSession?.micCaptureGaveUp ?? stopped.micGaveUp
     }
 
+    package var appCaptureStartFailure: AppStartFailure? {
+        captureSession?.appCaptureStartFailure
+    }
+
     package var micCaptureStartTimedOut: Bool {
         captureSession?.micCaptureStartTimedOut ?? false
     }

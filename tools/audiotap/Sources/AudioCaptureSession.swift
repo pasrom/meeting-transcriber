@@ -57,6 +57,8 @@ public class AudioCaptureSession {
     /// also keeps a thread and a good share of a core until the process
     /// restarts. Read from the polling path that already watches channel levels.
     public private(set) var appCaptureGaveUp = false
+    /// With `appCaptureGaveUp`: the app track never started, and why.
+    public private(set) var appCaptureStartFailure: AppStartFailure?
     public private(set) var micCaptureGaveUp = false
     /// Set when the microphone's first start did not return within its
     /// deadline and the recording went on without it (issue #778). Tells the
@@ -144,23 +146,11 @@ public class AudioCaptureSession {
     /// cycle survives the same change with a fraction of a second of loss, which
     /// is why moving the flip ahead of the tap is the repair.
     ///
-    /// Stated to the evidence, which is narrower than the story but points at
-    /// the same repair. The diagnostics log attached to issue #693 holds eight
-    /// recordings from one machine, seven of them reporting the rate their
-    /// aggregate was created at:
-    ///
-    /// - Five were created at 24 kHz with the microphone side already reading
-    ///   24 kHz, and every one delivered its first callback 37 to 50 ms later.
-    /// - Two were created at 48 kHz while the microphone side already read
-    ///   24 kHz. Neither ever delivered a buffer: no `Audio format:` line at
-    ///   all, and `lastBufferAge=never` at stop.
-    ///
-    /// So the failures are not "a rate change arrived late". They are the
-    /// aggregate being built against a device that was mid-transition, its
-    /// output side still reporting A2DP while its input side had already moved
-    /// to the call profile. That is why opening the microphone first is the
-    /// repair: it drives the transition before the aggregate is created rather
-    /// than underneath it.
+    /// The diagnostics log attached to the issue agrees: five aggregates created
+    /// with the output already at 24 kHz delivered within 50 ms, two created at
+    /// 48 kHz while the microphone side already read 24 kHz never did. So a
+    /// failure is an aggregate built against a device in mid-transition, and
+    /// opening the microphone first drives that transition ahead of it.
     ///
     /// What this does NOT establish. Those five healthy runs were already fully
     /// in the call profile before the recording began, so they show which
@@ -206,7 +196,7 @@ public class AudioCaptureSession {
         // What an earlier recording left. Kept, `stop()` deletes a good track.
         (micKeptForRecovery, micCaptureStartTimedOut, micCaptureGaveUp) = (false, false, false)
         (appCaptureGaveUp, appSilentTrackWatchdogGaveUp, micDeliveryUnrecovered) = (false, false, false)
-        micCaptureStall = MicCaptureStall()
+        (micCaptureStall, appCaptureStartFailure) = (MicCaptureStall(), nil)
 
         // Ahead of both channels, because it is the one app-track precondition
         // that cannot touch the audio route. Failing it here costs nothing;
@@ -358,7 +348,10 @@ public class AudioCaptureSession {
         }
         try capture.start()
         appFileHandle = handle
-        capture.onGiveUp = { [weak self] in self?.appCaptureGaveUp = true }
+        capture.onGiveUp = { [weak self, weak capture] in
+            self?.appCaptureStartFailure = capture?.startFailure
+            self?.appCaptureGaveUp = true
+        }
         capture.onSilentTrackWatchdogGaveUp = { [weak self] in self?.appSilentTrackWatchdogGaveUp = true }
         appCapture = capture
     }

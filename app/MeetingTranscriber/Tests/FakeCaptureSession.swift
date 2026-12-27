@@ -16,6 +16,7 @@ final class FakeCaptureSession: AudioCapturing {
     var appLevelDBFS: Double = -120
     var micLevelDBFS: Double = -120
     var appCaptureGaveUp = false
+    var appCaptureStartFailure: AppStartFailure?
     var micCaptureGaveUp = false
     var micCaptureStartTimedOut = false
     var appSilentTrackWatchdogGaveUp = false

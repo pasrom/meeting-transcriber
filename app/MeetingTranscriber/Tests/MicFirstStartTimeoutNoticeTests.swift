@@ -53,4 +53,37 @@ final class MicFirstStartTimeoutNoticeTests: XCTestCase {
             ],
         )
     }
+
+    /// An app track that never started (issue #693) says why, with the
+    /// remedy its error names, and nothing of a device change or a restart.
+    func testAnAppTrackThatNeverStartedSaysWhy() throws {
+        for (failure, reason) in [
+            (AppStartFailure.error("Likely missing permission. Check the settings."), "Likely missing permission. Check the settings. This"),
+            (.error("Failed to start device (status: -1)"), "(status: -1). This"),
+            (.noAnswer, "whether Meeting Transcriber may record audio"),
+        ] {
+            let (controller, recorder, notifier, _) = ChannelHealthHarness.make(for: self)
+            recorder.appCaptureGaveUp = true
+            recorder.appCaptureStartFailure = failure
+
+            controller.applyTick(recorder: recorder, now: t0)
+
+            XCTAssertEqual(notifier.calls.map(\.title), ["Capture Channel Lost"])
+            let body = try XCTUnwrap(notifier.calls.first?.body)
+            XCTAssertTrue(body.contains(reason), body)
+            XCTAssertTrue(body.hasSuffix("continues without the app's audio."), body)
+            XCTAssertFalse(body.contains("device change") || body.contains("CPU"), body)
+        }
+    }
+
+    /// The reason is the app track's: a microphone given up beside it keeps its own.
+    func testAMicrophoneGiveUpBesideAFailedAppStartKeepsItsOwnMessage() {
+        let (controller, recorder, notifier, _) = ChannelHealthHarness.make(for: self)
+        recorder.micCaptureGaveUp = true
+        recorder.appCaptureStartFailure = .noAnswer
+
+        controller.applyTick(recorder: recorder, now: t0)
+
+        XCTAssertEqual(notifier.calls.map(\.body), [ChannelHealthController.captureGaveUpMessage(for: .mic)])
+    }
 }

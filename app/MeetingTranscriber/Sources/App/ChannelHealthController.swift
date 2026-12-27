@@ -491,6 +491,7 @@ final class ChannelHealthController {
                 everCarriedSignal: ages.secondsSinceLastEnergy != nil,
                 stall: recorder.micCaptureStall.details,
                 startTimedOut: channel == .mic && recorder.micCaptureStartTimedOut,
+                appStartFailure: recorder.appCaptureStartFailure,
                 otherApp: recorder.otherAppInCall,
             )
             // Whether it was then posted is logged by the notifier, which decides that.

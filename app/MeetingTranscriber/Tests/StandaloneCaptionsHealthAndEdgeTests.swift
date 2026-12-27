@@ -153,6 +153,21 @@ final class StandaloneCaptionsHealthAndEdgeTests: XCTestCase {
         XCTAssertEqual(session.stops, 1)
     }
 
+    /// App capture that never started stops captions with its own reason.
+    func testAppCaptureThatNeverStartedStopsCaptionsWithItsReason() async throws {
+        let (controller, _) = make(healthCheckInterval: .milliseconds(10))
+        controller.setEnabled(true)
+        await controller.settled()
+        let session = try XCTUnwrap(sessions.first)
+
+        session.appCaptureStartFailure = .error("Likely missing permission.")
+        session.appCaptureGaveUp = true
+        await waitFor({ !controller.isCapturing && !controller.isEnabled }, timeout: .seconds(5))
+
+        XCTAssertEqual(controller.failure, "Live captions stopped. App audio could not be started. Likely missing permission.")
+        XCTAssertEqual(controller.lastFailure?.remedy, .retry)
+    }
+
     /// Mic give-up and raw-array flags surface in `silenceHint` (without being cleared by app sound).
     func testMicGiveUpAndRawArraySurfaceInHintsAndNotify() async throws {
         let notifier = RecordingNotifier()
