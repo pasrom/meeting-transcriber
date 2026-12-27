@@ -20,7 +20,7 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
     /// a struggling LLM that trickles tokens run for hours (each byte resets the
     /// idle timer); this deadline ends it regardless. Generous by default so a
     /// legitimately long protocol isn't cut off. Note the deadline is applied per
-    /// attempt, so a call can span up to three times it (see `RequestShape`) —
+    /// attempt, so a call can span up to four times it (see `RequestShape`) —
     /// only reachable via an endpoint that trickles its 400 bodies.
     let maxTotalSeconds: TimeInterval
     /// Output-token cap sent as `max_tokens`, or `max_completion_tokens` when the
@@ -98,7 +98,7 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         )
         while true {
             do {
-                return try await send(messages: messages, shape: shape)
+                return try await finishedText(of: send(messages: messages, shape: shape), to: messages)
             } catch let refusal as HTTPRefusal {
                 guard let next = shape.fallback(status: refusal.status, after: refusal.body) else {
                     throw ProtocolError.httpError(refusal.status, refusal.shownBody)
@@ -157,22 +157,27 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
 
     /// The parts of the request body a refusal can make `generate()` change.
     /// Each fallback is one-way: the cap moves from `max_tokens` to
-    /// `max_completion_tokens`, and sent sampling overrides are dropped. Every
-    /// retry applies at least one of them (a single refusal may apply both), so
-    /// `generate()` makes at most three attempts.
+    /// `max_completion_tokens`, sent sampling overrides are dropped, and so is
+    /// the request for the token count. Every retry applies at least one of them
+    /// (a single refusal may apply several), so `generate()` makes at most four
+    /// attempts.
     struct RequestShape: Equatable {
         var tokenLimit: TokenLimitParameter
         /// Whether the overrides that are set go into the body. Starts true only
         /// when at least one is set, so a refusal never retries without them
         /// when nothing was sent.
         var includesSampling: Bool
+        /// Whether `stream_options` asks for the token count, without which a
+        /// streamed answer carries none and a cut prompt goes unnoticed.
+        var asksForUsage = true
 
         /// The shape to retry with after an HTTP `status` carrying `errorBody`,
         /// or nil when it names nothing a fallback can still change (a fallback
         /// that is already applied changes nothing), in which case the error
         /// stands. The `max_tokens` rename is only ever answered with a 400, so
         /// that fallback stays on 400; a sampling refusal may also come as the
-        /// 422 that FastAPI-based servers (TGI, vLLM's validation layer) use.
+        /// 422 that FastAPI-based servers (TGI, vLLM's validation layer) use,
+        /// and so may one of `stream_options`, a key such a server does not know.
         func fallback(status: Int, after errorBody: String) -> Self? {
             var next = self
             if status == 400, tokenLimit == .maxTokens, OpenAIProtocolGenerator.rejectsMaxTokens(errorBody) {
@@ -184,9 +189,16 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
                 logger.info("Endpoint rejected the sampling overrides; retrying without temperature/top_p for this request")
                 next.includesSampling = false
             }
+            if status == 400 || status == 422, asksForUsage, errorBody.contains(OpenAIProtocolGenerator.streamOptionsKey) {
+                logger.info("Endpoint rejected 'stream_options'; retrying without it, so a cut prompt cannot be noticed")
+                next.asksForUsage = false
+            }
             return next == self ? nil : next
         }
     }
+
+    /// The request key that asks for the token count of a streamed answer.
+    static let streamOptionsKey = "stream_options"
 
     /// Name of the output-token cap parameter in the request body.
     ///
@@ -283,12 +295,13 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
             if let temperature { body[OpenAISamplingParameter.temperature.rawValue] = temperature }
             if let topP { body[OpenAISamplingParameter.topP.rawValue] = topP }
         }
+        if shape.asksForUsage { body[Self.streamOptionsKey] = ["include_usage": true] }
         return body
     }
 
     private func send(
         messages: [[String: Any]], shape: RequestShape,
-    ) async throws -> String {
+    ) async throws -> Answer {
         let bodyData = try JSONSerialization.data(
             withJSONObject: requestBody(messages: messages, shape: shape),
         )
@@ -318,7 +331,7 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         let model = self.model
         let deadline = maxTotalSeconds
         let finalRequest = request
-        return try await withThrowingTaskGroup(of: String.self) { group in
+        return try await withThrowingTaskGroup(of: Answer.self) { group in
             group.addTask {
                 try await Self.streamProtocol(
                     session: session,
@@ -340,7 +353,7 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         }
     }
 
-    /// Open the streaming request and accumulate the SSE content deltas. Static
+    /// Open the streaming request and accumulate the SSE chunks. Static
     /// so the deadline race captures only Sendable locals, not `self`.
     private static func streamProtocol(
         session: URLSession,
@@ -348,7 +361,7 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         redirectGuard: CrossOriginRedirectRefuser?,
         requestURL: URL,
         model: String,
-    ) async throws -> String {
+    ) async throws -> Answer {
         let (bytes, response): (URLSession.AsyncBytes, URLResponse)
         do {
             (bytes, response) = try await session.bytes(for: request, delegate: redirectGuard)
@@ -377,23 +390,32 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
             )
         }
 
-        var parts: [String] = []
-        var finishReason: String?
+        var answer = Answer()
         for try await line in bytes.lines {
-            guard let chunk = parseSSELine(line) else { continue }
-            if let content = chunk.content { parts.append(content) }
-            if let reason = chunk.finishReason { finishReason = reason }
+            if let chunk = parseSSELine(line) { answer.add(chunk) }
+        }
+        return answer
+    }
+
+    /// The text of an answer that is complete and was made from the whole prompt.
+    private func finishedText(of answer: Answer, to messages: [[String: Any]]) throws -> String {
+        // First, because the other ways to fail below may only follow from it
+        // and do not name the remedy.
+        let sentTexts = messages.compactMap { $0["content"] as? String }
+        if let promptTokens = answer.promptTokens, PromptTokenFloor.showsACut(reported: promptTokens, for: sentTexts) {
+            logger.error("openai_prompt_cut prompt_tokens=\(promptTokens, privacy: .public) model=\(model, privacy: .public)")
+            throw ProtocolError.promptCut(promptTokens)
         }
 
         // "length" = the model hit max_tokens or the context window, so the
         // protocol is cut off mid-way. Surface it rather than save a partial as
         // if it finished cleanly (only "stop" is a real completion).
-        guard finishReason != "length" else {
+        guard answer.finishReason != "length" else {
             logger.error("openai_truncated finish_reason=length model=\(model, privacy: .public)")
             throw ProtocolError.protocolTruncated
         }
 
-        let result = parts.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        let result = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !result.isEmpty else {
             throw ProtocolError.emptyProtocol
         }

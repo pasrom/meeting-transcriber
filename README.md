@@ -155,6 +155,7 @@ The app detects ffmpeg automatically. Status is shown in Settings → Diagnostic
 4. In the app's Settings, select **OpenAI-Compatible API** as provider and set:
    - **Endpoint:** `http://localhost:11434/v1/chat/completions`
    - **Model:** `llama3.1` (must match the pulled model name)
+5. Give the model a context window that holds a whole meeting. On a Mac with little graphics memory Ollama defaults to 4096 tokens, which have to hold the instructions, the transcript and the notes, and silently drops the start of a transcript that does not fit. Set it in the Ollama app's settings, or start the server with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve`; a larger window needs more memory. If the server reports that it read less than the transcript, the app does not save the notes and says so, and **Retry Meeting Notes** makes them once the window is larger.
 
 ---
 
