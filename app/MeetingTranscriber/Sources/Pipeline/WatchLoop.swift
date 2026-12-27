@@ -133,6 +133,10 @@ package class WatchLoop {
     /// `WatchLoop+CallConsent.swift`.
     var consentCalls: [String: ConsentCall] = [:]
 
+    /// Follows them while the loop does not poll, see
+    /// `followConsentCallsWhileBusy`.
+    var consentFollower: Task<Void, Never>?
+
     /// Forget the open question. Not a decline: `WatchLoop+Consent` decides
     /// what an answer (or the lack of one) means.
     func clearConsentState() {
@@ -231,7 +235,7 @@ package class WatchLoop {
         // Answer a parked prompt before the state goes idle: a question that
         // outlives the watching it was asked on behalf of would sit in
         // Notification Center offering to record with watching switched off.
-        declineParkedConsent()
+        stopAsking()
         cleanupManualRecording()
         update { next in
             next.phase = .idle
@@ -298,7 +302,7 @@ package class WatchLoop {
         watchTask = nil
         // Same reason as in `stop()`: with the poll loop gone there is nothing
         // left to act on an answer, so the question must not stay open.
-        declineParkedConsent()
+        stopAsking()
 
         let recorder = await recorderFactory()
         // The quit may have begun while the recorder was being built.
