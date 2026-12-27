@@ -166,7 +166,7 @@ belongs lower, or the part that needs it belongs higher.
 | `MeetingTranscriberApp.swift` | UI shell — SwiftUI scenes, windows, NSOpenPanel, NSWorkspace. Observes `.showSettings` / `.closeSettings` / `.showSpeakerNaming` notifications for RPC- and pipeline-driven scene control; logs menu-triggered protocol-open and quit requests |
 | `Notification.Name+AppWindows.swift` | The `.showSpeakerNaming`, `.showSettings` and `.closeSettings` names the pipeline and the debug RPC server post to open or close a window; in Core so both can name them |
 | `AppState.swift` | `@Observable @MainActor` composition root — wires the concern controllers (`engines`, `watching`, `pipeline`, `permissions`, `channelHealth`, `liveTranscription`, `rpcController`) and exposes the derived UI state (badge, status label) rather than owning it |
-| `AppNotifying.swift` | The notification seam (`notify`, the browser-meeting consent prompt, notification visibility) that keeps AppKit out of the watch loop and pipeline; `NotificationManager` is the real one, `SilentNotifier` the no-op |
+| `AppNotifying.swift` | The notification seam (`notify`, the browser-meeting consent prompt, the offer to keep a recording going, notification visibility) that keeps AppKit out of the watch loop and pipeline; `NotificationManager` is the real one, `SilentNotifier` the no-op |
 | `AppState+MicMute.swift` | Mic-mute state and actions, hoisted out of the menu-bar body to stay under its type-check budget |
 | `AppState+LiveCaptions.swift` | Caption overlay visibility, what defers a caption re-warm or keeps the engine loaded, and the menu's live captions item with what pressing it does |
 | `AppState+Termination.swift` | What a quit waits for (see `TerminationFlush`), reading `watching` and `pipeline` at quit time |
@@ -289,6 +289,7 @@ belongs lower, or the part that needs it belongs higher.
 | `WatchLoop.swift` | Main orchestrator: detect → record → enqueue PipelineJob |
 | `WatchLoop+Presentation.swift` | Title cleanup and the `TranscriberState` mapping, split out of `WatchLoop` for size |
 | `WatchLoop+ManualRecording.swift` | The poll loop that decides when a manually started recording ends, split out of `WatchLoop` |
+| `ManualRecordingLimit.swift` | How long the running manual recording may last, and the offer to keep it going |
 | `WatchLoopEndPolicy.swift` | Pure decision logic for `waitForMeetingEnd` (grace-period / max-duration) |
 | `WatchLoop+MeetingEnd.swift` | Meeting-end poll loop for auto-detected meetings (`waitForMeetingEnd`) and its result, split out of `WatchLoop` |
 | `WatchLoopState.swift` | Value-type snapshot of `WatchLoop`'s observable fields (for tests and RPC) |

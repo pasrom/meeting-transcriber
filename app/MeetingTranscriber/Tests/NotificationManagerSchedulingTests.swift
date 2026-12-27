@@ -37,7 +37,10 @@ final class NotificationManagerSchedulingTests: XCTestCase {
         XCTAssertTrue(manager.isSetUp)
         XCTAssertIdentical(fake.delegate, manager)
         XCTAssertTrue(fake.authRequested)
-        XCTAssertEqual(fake.categories.map(\.identifier), [NotificationManager.consentCategoryID])
+        XCTAssertEqual(
+            Set(fake.categories.map(\.identifier)),
+            [NotificationManager.consentCategoryID, NotificationManager.keepRecordingCategoryID],
+        )
     }
 
     func testSetUpSkippedWhenNotDeliverable() {
@@ -152,7 +155,7 @@ final class NotificationManagerSchedulingTests: XCTestCase {
         manager.resolveConsent(responseIdentifier: posted.identifier, actionIdentifier: NotificationManager.recordActionID)
         let answer = await task.value
         XCTAssertEqual(answer, .granted, "the prompt was still open for the real answer")
-        XCTAssertEqual(fake.removedIdentifiers, [posted.identifier], "withdrawn once, by the real answer")
+        XCTAssertEqual(fake.removedIdentifiers.filter { $0 == posted.identifier }, [posted.identifier], "withdrawn once, by the real answer")
     }
 
     /// A resolved prompt is withdrawn. macOS clears a notification the user
@@ -169,11 +172,11 @@ final class NotificationManagerSchedulingTests: XCTestCase {
             XCTFail("no consent notification posted")
             return
         }
-        XCTAssertTrue(fake.removedIdentifiers.isEmpty, "must not withdraw a prompt that is still parked")
+        XCTAssertFalse(fake.removedIdentifiers.contains(posted.identifier), "must not withdraw a prompt that is still parked")
 
         manager.resolveConsent(responseIdentifier: posted.identifier, actionIdentifier: NotificationManager.ignoreActionID)
         _ = await task.value
-        XCTAssertEqual(fake.removedIdentifiers, [posted.identifier])
+        XCTAssertEqual(fake.removedIdentifiers.filter { $0 == posted.identifier }, [posted.identifier])
     }
 
     // MARK: - urgency

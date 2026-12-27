@@ -46,6 +46,10 @@ struct MenuBarView: View {
     var pendingConsentApp: String?
     /// Answers the open prompt: true records, false declines.
     var onAnswerPendingConsent: (Bool) -> Void = { _ in }
+    /// When the running recording stops by itself, set only shortly before.
+    /// Mirrors the notification that offers to keep it going.
+    var recordingStopsAt: Date?
+    var onKeepRecording: () -> Void = {}
     /// Whether Notion export is on. A job that has a page URL but was exported
     /// before the setting was turned off still falls back to it when no local
     /// file exists; `JobOpenTarget` owns that rule.
@@ -96,6 +100,7 @@ struct MenuBarView: View {
         meetingInfo
         errorInfo
         consentPrompt
+        keepRecordingOffer
 
         Divider()
 
@@ -209,6 +214,22 @@ struct MenuBarView: View {
                 Label("Don't Record", systemImage: "xmark.circle")
             }
             .accessibilityIdentifier(A11yID.menuDeclinePendingConsent)
+        }
+    }
+
+    @ViewBuilder private var keepRecordingOffer: some View {
+        if let recordingStopsAt {
+            Divider()
+            Text("Recording stops at \(recordingStopsAt.formatted(date: .omitted, time: .shortened))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+            Button {
+                onKeepRecording()
+            } label: {
+                Label("Keep Recording", systemImage: "record.circle.fill")
+            }
+            .accessibilityIdentifier(A11yID.menuKeepRecording)
         }
     }
 

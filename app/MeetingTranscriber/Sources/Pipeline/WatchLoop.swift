@@ -52,10 +52,8 @@ package class WatchLoop {
     var mutedCallToContinue: MutedCall?
 
     private var manualRecordingTask: Task<Void, Never>?
-
-    package var isManualRecording: Bool {
-        manualRecordingInfo != nil
-    }
+    /// The limit of the manual recording that runs, nil without one.
+    package internal(set) var manualRecordingLimit: ManualRecordingLimit?
 
     // Dependencies
     let detector: any MeetingDetecting

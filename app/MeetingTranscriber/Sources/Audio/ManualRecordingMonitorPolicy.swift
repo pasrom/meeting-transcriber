@@ -35,6 +35,16 @@ package enum ManualRecordingTarget: Equatable {
 /// `waitForMeetingEnd` — same split between the async runner (timing
 /// + side effects) and a pure-function decision.
 package enum ManualRecordingMonitorPolicy {
+    /// How long before the duration cap the user is asked whether to go on:
+    /// long enough to notice in a meeting, short enough to know the answer.
+    package static let limitNotice: TimeInterval = 15 * 60
+
+    /// Whether the cap is close enough to ask. Never under a cap no longer than
+    /// the notice itself, which only a test has.
+    package static func isNearLimit(elapsed: TimeInterval, maxDuration: TimeInterval) -> Bool {
+        maxDuration > limitNotice && elapsed >= maxDuration - limitNotice
+    }
+
     /// Decide whether the monitor should keep polling or stop because
     /// the monitored process exited or the recording reached its
     /// duration cap.

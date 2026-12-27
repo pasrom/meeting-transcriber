@@ -25,6 +25,13 @@ package protocol AppNotifying {
     /// (no prompt) for notifiers without a real coordinator.
     func resolveBrowserConsent(granted: Bool) -> Bool
 
+    /// Tell the user that the running recording is about to stop by itself and
+    /// offer to keep it going; true = keep. Cancelling the calling task takes
+    /// the offer back. Without a real prompt it is an ordinary notification, so
+    /// a notifier that cannot ask still tells.
+    @MainActor
+    func offerToKeepRecording(title: String, body: String) async -> Bool
+
     /// How a posted notification would be presented. On the same seam as
     /// `askToRecord` because it answers whether that prompt could be SEEN, which
     /// decides whether browser meetings work at all (see
@@ -74,6 +81,12 @@ package extension AppNotifying {
     @MainActor
     func askToRecord(title _: String, body _: String) async -> ConsentAnswer {
         .declined
+    }
+
+    @MainActor
+    func offerToKeepRecording(title: String, body: String) async -> Bool {
+        notify(title: title, body: body, urgency: .timeSensitive)
+        return false
     }
 
     /// Nothing to report by default. Notably this keeps

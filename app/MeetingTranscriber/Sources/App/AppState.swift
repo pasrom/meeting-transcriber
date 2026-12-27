@@ -471,6 +471,16 @@ final class AppState {
         watching.watchLoop?.answerParkedConsent(granted: granted)
     }
 
+    /// When the manual recording stops by itself, while the menu offers to keep
+    /// it going.
+    var recordingStopsAt: Date? {
+        watching.watchLoop?.manualRecordingLimit?.endsAt
+    }
+
+    func keepRecording() {
+        watching.watchLoop?.manualRecordingLimit?.keepRecording()
+    }
+
     /// Menu-bar **top-half** red tint: mic channel silent, OR both channels
     /// silent (`recordingSilentActive` paints both halves). Hoisted out of the
     /// menu-bar body for the same type-check-budget reason as
