@@ -1074,6 +1074,7 @@ extension PipelineQueue {
         diarization: DiarizationOutput, transcription: TranscriptionOutput,
         ctx: JobContext, workDir: URL, destination: RunDestination,
     ) async throws {
+        let namingDataFolder = destination.folder
         try await settle(destination, of: ctx.jobID)
         let outputDir = destination.folder
         // --- Save Transcript & Audio ---
@@ -1094,6 +1095,9 @@ extension PipelineQueue {
             // up even if the output folder setting has moved on since. Records
             // rather than overwrites; see `previousSidecarOutputDirs`.
             jobs[idx].recordSidecarOutputDir(outputDir)
+        }
+        if outputDir != namingDataFolder {
+            naming.moveNamingData(jobID: ctx.jobID, slug: ctx.slug, to: outputDir)
         }
 
         let recordingsDir = outputDir.appendingPathComponent("recordings")

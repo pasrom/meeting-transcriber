@@ -431,7 +431,10 @@ struct MenuBarView: View {
            let target = JobOpenTarget.resolve(for: job, preferNotion: notionExportEnabled) {
             Button(target.jobActionLabel) { onOpenProtocol(target) }
         }
-        if job.state == .speakerNamingPending {
+        if pipelineQueue.namingDataOutOfReach.contains(job.id) {
+            Button("Finish Without Names") { pipelineQueue.finishWithoutSpeakerNames(id: job.id) }
+                .accessibilityIdentifier(A11yID.jobFinishWithoutNamesButton(index))
+        } else if job.state == .speakerNamingPending {
             Button("Name Speakers") { onNameSpeakers?() }
         }
         if job.state == .waiting || job.state == .transcribing
@@ -497,6 +500,8 @@ struct MenuBarView: View {
             Text(msg)
         } else if job.state == .done, job.notionExportStatus == .inProgress {
             Text("Exporting to Notion…")
+        } else if pipelineQueue.namingDataOutOfReach.contains(job.id) {
+            Text(PipelineQueue.namingDataOutOfReachWarning)
         } else if job.state == .done, !job.warnings.isEmpty {
             Text(job.warnings.joined(separator: "; "))
         } else {

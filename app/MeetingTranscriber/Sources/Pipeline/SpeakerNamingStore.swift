@@ -54,7 +54,7 @@ struct SpeakerNamingStore {
     static let micTrackSuffix = "_mic_16k.wav"
     static let sidecarSuffixes = [mixSuffix, appTrackSuffix, micTrackSuffix, segmentsSuffix]
 
-    private var recordingsDir: URL? {
+    var recordingsDir: URL? {
         outputDir?.appendingPathComponent("recordings")
     }
 
@@ -90,11 +90,26 @@ struct SpeakerNamingStore {
         try FileManager.default.writeForOwnerOnly(json, to: path)
     }
 
-    func load(slug: String) -> PipelineQueue.SpeakerNamingData? {
-        guard let recordingsDir else { return nil }
+    /// The naming data stored for `slug`, nil when there is none: the output
+    /// folder is there, and the file is not or holds nothing this version can
+    /// decode, which waiting does not change. Throws when the folder is not
+    /// there or the file cannot be read, since a drive that is not connected
+    /// and data that is gone need opposite answers from the restore.
+    func load(slug: String) throws -> PipelineQueue.SpeakerNamingData? {
+        guard let outputDir, let recordingsDir else { return nil }
         let path = recordingsDir.appendingPathComponent("\(slug)\(Self.namingJSONSuffix)")
-        guard let json = try? Data(contentsOf: path) else { return nil }
-        return try? Self.makeDecoder().decode(PipelineQueue.SpeakerNamingData.self, from: json)
+        guard FileManager.default.fileExists(atPath: path.path) else {
+            guard FileManager.default.fileExists(atPath: outputDir.path) else { throw CocoaError(.fileReadNoSuchFile) }
+            return nil
+        }
+        let json = try Data(contentsOf: path)
+        do {
+            return try Self.makeDecoder().decode(PipelineQueue.SpeakerNamingData.self, from: json)
+        } catch {
+            // The kind only: a decoding error can quote names from the file.
+            logger.error("naming_data_undecodable bytes=\(json.count, privacy: .public)")
+            return nil
+        }
     }
 
     /// The cached transcript segments, or nil when the file is absent or

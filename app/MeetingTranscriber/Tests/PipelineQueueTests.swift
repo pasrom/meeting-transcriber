@@ -5653,7 +5653,7 @@ final class PipelineQueueTests: XCTestCase {
         queue.enqueue(job)
 
         // With default 24h maxAge, a fresh job should not be cleaned up
-        queue.cleanupStalePending()
+        queue.cleanupStalePending(among: [job.id])
 
         XCTAssertEqual(queue.jobs.first?.state, .speakerNamingPending)
     }

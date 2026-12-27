@@ -470,10 +470,17 @@ package class PipelineQueue {
         jobs.first { $0.id == jobID }?.usedDiarizerMode
     }
 
-    /// Jobs in speakerNamingPending state.
+    /// Jobs waiting for the user to name their speakers. One whose naming data
+    /// is out of reach is not among them: it has nothing to show or to answer,
+    /// and would stand in front of a job that has.
     package var pendingSpeakerNamingJobs: [PipelineJob] {
-        jobs.filter { $0.state == .speakerNamingPending }
+        jobs.filter { $0.state == .speakerNamingPending && !namingDataOutOfReach.contains($0.id) }
     }
+
+    /// Jobs in `.speakerNamingPending` whose naming data could not be read when
+    /// they were restored, because its drive is not connected say. See
+    /// `restoreNamingData`.
+    package internal(set) var namingDataOutOfReach: Set<UUID> = []
 
     /// Called by the UI (and the test handler) when the user confirms, skips, or
     /// re-runs speaker naming. Thin forwarder to the naming session, which
@@ -675,8 +682,8 @@ package class PipelineQueue {
     /// `MeetingTranscriberApp` brings forward) or, with auto-open off, by
     /// `onSpeakerNamesWaiting`. A job restored already pending never makes the
     /// `.speakerNamingPending` transition again, so this is its only prompt.
-    func announceRestoredSpeakerNaming() {
-        let waiting = pendingSpeakerNamingJobs
+    func announceRestoredSpeakerNaming(_ restored: Set<UUID>) {
+        let waiting = pendingSpeakerNamingJobs.filter { restored.contains($0.id) }
         guard !waiting.isEmpty else { return }
         if autoOpensSpeakerNaming {
             NotificationCenter.default.post(name: .showSpeakerNaming, object: nil)
@@ -975,6 +982,7 @@ package class PipelineQueue {
         forgetStageBookkeeping(for: id)
         savedNotes.removeValue(forKey: id)
         knownFiles.removeValue(forKey: id)
+        namingDataOutOfReach.remove(id)
         // A restored job marked for a protocol-only resume keeps no claim on
         // that once it is gone.
         protocolResumeDispositions.removeValue(forKey: id)
@@ -1452,12 +1460,12 @@ package class PipelineQueue {
 
     // MARK: - Speaker Naming forwarders
 
-    /// Auto-resolve pending naming items older than the user's
-    /// `staleNamingTimeout` (one day unless changed); does nothing when it is
-    /// `.never`. Runs on snapshot restore.
-    func cleanupStalePending() {
+    /// Auto-resolve the pending naming items `restored` that are older than the
+    /// user's `staleNamingTimeout` (one day unless changed); does nothing when
+    /// it is `.never`. Runs where their data is read back.
+    func cleanupStalePending(among restored: Set<UUID>) {
         guard let maxAge = staleNamingMaxAge else { return }
-        cleanupStalePending(maxAge: maxAge)
+        naming.cleanupStalePending(pendingJobs: pendingSpeakerNamingJobs.filter { restored.contains($0.id) }, maxAge: maxAge)
     }
 
     /// Auto-resolve pending naming items older than `maxAge`.

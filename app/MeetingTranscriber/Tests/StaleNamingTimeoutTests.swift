@@ -196,7 +196,7 @@ final class StaleNamingTimeoutTests: XCTestCase {
         try store.save(namingData, slug: "standup_pending")
         // `loadSnapshot()` also finishes a pending job whose naming data it cannot
         // find, so a resolved job proves the cleanup only if the data was there.
-        XCTAssertNotNil(store.load(slug: "standup_pending"), "test premise: the naming data restores")
+        XCTAssertNotNil(try store.load(slug: "standup_pending"), "test premise: the naming data restores")
         return job
     }
 }

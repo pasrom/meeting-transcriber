@@ -79,6 +79,10 @@ package enum A11yID {
         "jobNotesRetryButton.\(index)"
     }
 
+    package static func jobFinishWithoutNamesButton(_ index: Int) -> String {
+        "jobFinishWithoutNamesButton.\(index)"
+    }
+
     package static let retryAllMeetingNotesButton = "retryAllMeetingNotesButton"
     package static let generateNotesFromTranscriptButton = "generateNotesFromTranscriptButton"
 

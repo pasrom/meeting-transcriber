@@ -1,5 +1,3 @@
-// swiftlint:disable file_length - at the 600-line cap before `import Core` was added for the
-// module cut; splitting the file is a move, which belongs in a change of its own.
 import Audio
 import Core
 import Foundation
@@ -64,6 +62,10 @@ extension PipelineQueue {
         for job in jobs where job.state == .done && job.hasPendingNotionExport {
             recordTerminalJob(job)
         }
+        // The caller replaces a queue with a job waiting for names only when
+        // its naming data was out of reach there. This queue may have the
+        // output folder the replaced one could not open.
+        if jobs.contains(where: { $0.state == .speakerNamingPending }) { bringBackNamingData() }
         // Only when this queue's list differs from what the replaced one held.
         // Every rebuild comes through here once the controller has built a queue
         // itself, including each watch start, and writing an unchanged (usually
@@ -186,33 +188,10 @@ extension PipelineQueue {
             recordTerminalJob(job)
         }
 
-        // Rebuild the session's naming cache from disk for
-        // .speakerNamingPending jobs.
-        let missingNamingDataJobIDs = jobs.compactMap { job -> UUID? in
-            guard job.state == .speakerNamingPending else { return nil }
-            if let slug = job.namingSlug,
-               naming.restore(jobID: job.id, slug: slug, in: sidecarDirsNewestFirst(of: job)) {
-                return nil
-            }
-            logger.warning("Naming data not found for job \(job.id), marking as done")
-            return job.id
-        }
-        // Naming data lost — use the normal transition so terminal handling,
-        // artifact retention, callbacks, and the durable job record stay in
-        // sync with every other completion path. It marks no output for
-        // retention: the speakers were never confirmed, so the transcript is
-        // the unconfirmed draft and the audio stays.
-        for jobID in missingNamingDataJobIDs {
-            updateJobState(id: jobID, to: .done)
-        }
-
-        saveSnapshot()
-        cleanupStalePending()
         logger.info("Restored \(loaded.count) jobs from snapshot")
+        saveSnapshot()
+        bringBackNamingData()
         triggerProcessing()
-        // Restored jobs still waiting for names: the window, or with auto-open
-        // off a notification, since they never make the transition again.
-        announceRestoredSpeakerNaming()
     }
 
     /// What to do with each job that was interrupted mid-run, decided before
