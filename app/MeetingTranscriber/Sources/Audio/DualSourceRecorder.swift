@@ -21,6 +21,7 @@ package class DualSourceRecorder: RecordingProvider {
     package private(set) var isRecording = false
     private(set) var recordingStartDate: Date = .distantPast
     private var startTimestamp: String?
+    @ObservationIgnored private var context: RecordingContext?
     @ObservationIgnored private var stopped = LastRecordingCapture() // polled, never observed
 
     package var appLevelDBFS: Double {
@@ -200,7 +201,7 @@ package class DualSourceRecorder: RecordingProvider {
         // The guard is "written before this process existed", NOT the `minAge`
         // window pass 1 uses, because the two files age differently: a raw temp
         // is touched on every buffer, so a live one is always fresh, while a
-        // marker is written once at start and never again. Its age is the
+        // marker is last written soon after the start. Its age is the
         // recording's length, so any window at all eventually expires under a
         // recording that is still running — and a mic wedged mid-capture (the
         // issue #588 shape) delivers no buffers, leaving a bare-header track
@@ -332,7 +333,12 @@ package class DualSourceRecorder: RecordingProvider {
     /// version holds raw device-rate stereo and gets the pre-resampler
     /// interpretation (device rate/channels + buildRecording's mic-duration
     /// rate cross-check). The mic WAV header is repaired first (a crash leaves
-    /// it unfinalized). The per-track `micDelay` is unrecoverable after a
+    /// it unfinalized). What the marker says the recording is about goes into a
+    /// recording sidecar beside the mix, where the orphan scan reads it, also
+    /// for a recording with one track: its title is lost otherwise. It is
+    /// written before the mix takes its name, since a mix ends the recovery
+    /// for good; one left without a mix is replaced by the next attempt. The
+    /// per-track `micDelay` is unrecoverable after a
     /// crash, so the tracks are mixed from their file starts — a sub-100 ms
     /// drift vs. a clean recording, an acceptable cost to rescue audio that
     /// would otherwise be lost.
@@ -352,6 +358,9 @@ package class DualSourceRecorder: RecordingProvider {
         guard temp != nil || hasMic else {
             throw RecorderError.noAudioData
         }
+        let interrupted = InProgressRecording.read(from: inProgressMarker(stem: stem, in: recDir))
+        // The nearest thing to a stop time a crash leaves.
+        let lastWrite = lastTrackWrite(stem: stem, in: recDir)
         if hasMic { _ = try? WavHeaderRepair.repairIfNeeded(at: micWav) }
 
         let rate = temp?.isLegacy == true ? defaultRecordRate : AudioConstants.targetSampleRate
@@ -363,19 +372,28 @@ package class DualSourceRecorder: RecordingProvider {
             actualChannels: channels,
             micDelay: 0,
         )
-        let recording = try buildRecording(
+        let startedAt = interrupted?.startedAt ?? .distantPast
+        return try buildRecording(
             from: result,
             recordingsDir: recDir,
             timestamp: stem,
-            recordingStartDate: .distantPast,
-            recordingStopDate: .distantPast,
+            recordingStartDate: startedAt,
+            recordingStopDate: interrupted == nil ? startedAt : lastWrite ?? startedAt,
             format: CaptureFormat(
                 requestedChannels: channels,
                 requestedRate: rate,
                 targetRate: AudioConstants.targetSampleRate,
             ),
-        )
-        return recording.mixPath
+        ) { built in
+            guard let context = interrupted?.context else { return }
+            var recording = built
+            recording.micMuteIntervals = MicMuteLog.recoveredIntervals(stem: stem, in: recDir, micTrack: built.micPath)
+            RecordingSidecar.writeRecordingSidecar(
+                for: recording, title: MeetingTitle(text: context.title, origin: context.titleOrigin),
+                appName: context.appName, trigger: context.trigger, participants: context.participants,
+                needsBothTracks: false,
+            )
+        }.mixPath
     }
 
     /// Scan `dir` for crashed recordings (see `crashedRecordingStems`) and
@@ -405,7 +423,7 @@ package class DualSourceRecorder: RecordingProvider {
         var recovered = 0
         for stem in crashedRecordingStems(in: names) {
             // Freshness is read off the TRACKS, not the marker: the marker is
-            // written once at start, so an hour into a live recording it looks
+            // last written soon after the start, so an hour into a live recording it looks
             // ancient while the tracks are still growing. Re-mixing under a
             // running writer is what this guard exists to prevent.
             if lastTrackWrite(stem: stem, in: dir).map({ $0 > cutoff }) ?? true { continue }
@@ -461,6 +479,19 @@ package class DualSourceRecorder: RecordingProvider {
         micStartsMuted = true
     }
 
+    package func noteContext(_ context: RecordingContext) {
+        self.context = context
+        saveMarker()
+    }
+
+    /// Write the marker of the running recording. Nothing between recordings:
+    /// a marker that comes back after the stop reads as a crash.
+    private func saveMarker() {
+        guard let stem = startTimestamp else { return }
+        InProgressRecording(startedAt: recordingStartDate, context: context)
+            .write(to: Self.inProgressMarker(stem: stem, in: recordingsDir))
+    }
+
     package private(set) var canMuteMic = false
     package private(set) var isMicMuted = false
 
@@ -490,7 +521,8 @@ package class DualSourceRecorder: RecordingProvider {
         // Written before capture opens and removed in `stop()`, so a surviving
         // one means this process died mid-recording. The app temp says the same
         // for a recording that taps an app; this covers the ones that do not.
-        try? Data().write(to: Self.inProgressMarker(stem: ts, in: recordingsDir))
+        recordingStartDate = Date()
+        saveMarker()
 
         // ── AudioTapLib capture session ──
         // A source with no target opens no tap at all, so it gets neither a
@@ -546,6 +578,7 @@ package class DualSourceRecorder: RecordingProvider {
 
         isRecording = true
         recordingStartDate = Date()
+        saveMarker()
 
         logger.info("Recording started: \(source.logDescription), \(self.recordRate) Hz, \(self.appChannels)ch")
     }
@@ -589,6 +622,7 @@ package class DualSourceRecorder: RecordingProvider {
 
         let ts = startTimestamp ?? Self.timestamp()
         startTimestamp = nil
+        context = nil
 
         // The capture session writes 16 kHz mono (in-IOProc resample), so that —
         // not the device-facing recordRate/appChannels — is the expected file

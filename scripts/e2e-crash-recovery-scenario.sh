@@ -308,10 +308,9 @@ log_has "previous_run_ended_without_quit" "$mark" && pass "logged: previous_run_
 # of the request, since a live recording looks the same
 # (DualSourceRecorder.recoverCrashedRecordings 359-383, StagingRecoveryGate
 # 27-39). Older, it repairs the track's header, re-mixes the stem into a mix
-# with micDelay 0 (recoverCrashedRecording 301-351: the delay is unrecoverable
-# after a crash, and a one-track recording has no sidecar), removes the marker
-# and the orphan scan queues it as "Recovered Recording (<stem>)"
-# (PipelineQueue+OrphanRecovery.swift 104-142). The barrier for the young pass
+# (recoverCrashedRecording) and writes what the marker says beside it as the
+# recording sidecar, removes the marker, and the orphan scan queues it under
+# the title it was recorded with (PipelineQueue+OrphanRecovery.swift). The barrier for the young pass
 # is the seeded recordings: the scan that queues them runs after the staging
 # recovery (ProductionEnvironment 44-45). A rebuild needs a replaceable queue
 # (pipeline.md, unnamed meetings on launch), hence the drain before the second.
@@ -356,6 +355,13 @@ fi
 step "watch start once the crashed tracks are older than 30 s"
 older_than_guard() { [ $(( $(date +%s) - $(stat -f %m "$RECORDINGS/${CRASH_STEM}_mic.wav") )) -gt 31 ]; }
 poll 60 "the crashed track to pass the 30 s age guard" older_than_guard
+# The recording that ended cleanly has the same title, and its job is still
+# listed if its notes failed. Counted here, so the menu check below can ask for
+# one row more. The relaunch dropped finished jobs that nothing holds, so no
+# row of this title leaves in between.
+CRASH_TITLE="Microphone Recording"
+menu_now() { gd menubar >/dev/null; gd menu; gd cancel-menu >/dev/null; }
+MENU_BEFORE="$(menu_now)"
 mark="$(log_mark)"
 rpc_json POST /v1/watch '{"action":"start"}' >/dev/null
 await_log "Recovered crashed recording" "$mark" 30 \
@@ -369,19 +375,18 @@ fi
     || fail "the in-progress marker is still there"
 poll 10 "the recovered job in the saved queue" recovered_saved "$CRASH_STEM" \
     && pass "the saved queue holds the job recovered from $CRASH_STEM" || fail "no recovered job: $(snapshot_jobs | tr '\n' ';')"
-CRASH_TITLE="Recovered Recording ($CRASH_STEM)"
 T="$(recovered_field "$CRASH_STEM" 1)"
 [ "$T" = "$CRASH_TITLE" ] && pass "titled '$T'" || fail "title '$T', expected '$CRASH_TITLE'"
 D="$(recovered_field "$CRASH_STEM" 3)"
-[ "$D" = 0 ] && pass "micDelay 0 (no sidecar for a one-track recording)" || fail "micDelay '$D', expected 0"
+[ "$D" = 0 ] && pass "micDelay 0 (one track)" || fail "micDelay '$D', expected 0"
 
 # The menu lists every queued job by its title (MenuBarView), read here out of
 # process through the Accessibility API.
 step "the menu shows the recovered job"
-gd menubar >/dev/null
-gd menu | grep -qF "item=$CRASH_TITLE" \
-    && pass "menu item '$CRASH_TITLE'" || fail "not in the menu: $(gd menu | tr '\n' ';')"
-gd cancel-menu >/dev/null
+MENU_AFTER="$(menu_now)"
+menu_gained_job "$CRASH_TITLE" "$MENU_BEFORE" "$MENU_AFTER" \
+    && pass "the menu gained one '$CRASH_TITLE'" \
+    || fail "the menu did not gain one '$CRASH_TITLE': before $(tr '\n' ';' <<<"$MENU_BEFORE") after $(tr '\n' ';' <<<"$MENU_AFTER")"
 
 # The recovered job runs the whole pipeline: GET /v1/jobs/<id> reads it live or
 # finished (docs/automation-api.md).

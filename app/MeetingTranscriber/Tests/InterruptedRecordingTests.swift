@@ -1,0 +1,247 @@
+@testable import Audio
+import AudioTapLib
+@testable import Core
+@testable import MeetingTranscriber
+@testable import Pipeline
+import XCTest
+
+/// A recording the process died in keeps what it was about: the recorder
+/// writes it into the in-progress marker while it runs, and the recovery at
+/// the next launch reads it back. Driven through the real recorder, whose
+/// session is a double, and the recovery the launch runs.
+@MainActor
+final class InterruptedRecordingTests: XCTestCase {
+    private let context = RecordingContext(
+        title: MeetingTitle(text: "Weekly Sync", origin: .meeting), appName: "Microsoft Teams", trigger: .auto,
+        participants: ["Speaker A", "Speaker B"],
+    )
+
+    private func makeStaging() throws -> URL {
+        let dir = try makeTempDirectory(prefix: "InterruptedRecordingTests").appendingPathComponent("recordings")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func makeRecorder(in dir: URL) -> (DualSourceRecorder, FakeCaptureSession) {
+        let session = FakeCaptureSession()
+        let recorder = DualSourceRecorder(recordingsDir: dir, makeCaptureSession: { configuration in
+            session.lastConfiguration = configuration
+            return session
+        }, selectTapPIDs: { .init(kept: [$0]) })
+        return (recorder, session)
+    }
+
+    private func markerNames(in dir: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .filter { RecordingFileSuffix.stripInProgress(from: $0) != nil }
+    }
+
+    private func marker(in dir: URL) throws -> URL {
+        try dir.appendingPathComponent(XCTUnwrap(markerNames(in: dir).first))
+    }
+
+    /// Write the tracks a running session would have written so far.
+    private func writeTracks(of session: FakeCaptureSession, appSeconds: Double = 2, micSeconds: Double = 2) throws {
+        let configuration = try XCTUnwrap(session.lastConfiguration)
+        if let app = configuration.appOutputURL {
+            try writeRawFloat32([Float](repeating: 0.3, count: Int(appSeconds * 16000)), to: app)
+        }
+        if let mic = configuration.micOutputURL {
+            try AudioMixer.saveWAV(samples: [Float](repeating: 0.2, count: Int(micSeconds * 16000)), sampleRate: 16000, url: mic)
+        }
+    }
+
+    /// What the next launch does with a recording that never stopped: the
+    /// re-mix, then the orphan scan that queues it.
+    private func relaunch(in dir: URL) async throws -> PipelineJob {
+        XCTAssertEqual(DualSourceRecorder.recoverCrashedRecordings(in: dir, minAge: -60), 1)
+        let queue = PipelineQueue(logDir: dir.deletingLastPathComponent(), stagingDir: dir)
+        await queue.recoverOrphanedRecordings(recordingsDir: dir)
+        XCTAssertEqual(queue.jobs.count, 1)
+        return try XCTUnwrap(queue.jobs.first)
+    }
+
+    func testACrashedRecordingKeepsWhatItWasAbout() async throws {
+        let dir = try makeStaging()
+        let (recorder, session) = makeRecorder(in: dir)
+        recorder.noteContext(context)
+        try recorder.start(source: .appAndMic(pid: 42))
+        let startedAt = Date()
+        recorder.setMicMuted(true)
+        try writeTracks(of: session)
+        // The last buffer before the crash.
+        let diedAt = startedAt.addingTimeInterval(30)
+        let configuration = try XCTUnwrap(session.lastConfiguration)
+        for track in [configuration.appOutputURL, configuration.micOutputURL].compactMap(\.self) {
+            try FileManager.default.setAttributes([.modificationDate: diedAt], ofItemAtPath: track.path)
+        }
+
+        let job = try await relaunch(in: dir)
+
+        XCTAssertEqual(job.meetingTitle, "Weekly Sync")
+        XCTAssertEqual(job.promptTitle, "Weekly Sync")
+        XCTAssertEqual(job.appName, "Microsoft Teams")
+        XCTAssertEqual(job.participants, ["Speaker A", "Speaker B"])
+        // The sidecar holds whole seconds.
+        XCTAssertEqual(try XCTUnwrap(job.meetingStartTime).timeIntervalSince(startedAt), 0, accuracy: 2)
+        let sidecar = try XCTUnwrap(RecordingSidecar.recorded(besideMix: XCTUnwrap(job.mixPath)))
+        XCTAssertEqual(sidecar.stoppedAt.timeIntervalSince(diedAt), 0, accuracy: 2)
+        // For a later import: the job itself takes them from the mute log.
+        XCTAssertEqual(sidecar.micMuteIntervals, [MicMuteInterval(start: 0, end: 2)])
+        XCTAssertEqual(try markerNames(in: dir), [], "a marker that stays reads as another crash")
+    }
+
+    /// A recording with one track keeps its title too, and one the app made
+    /// up stays out of the notes.
+    func testACrashedMicrophoneRecordingKeepsItsNameOutOfThePrompt() async throws {
+        let dir = try makeStaging()
+        let (recorder, session) = makeRecorder(in: dir)
+        recorder.noteContext(RecordingContext(
+            title: MeetingTitle(text: "Microphone Recording", origin: .placeholder), appName: "Microphone", trigger: .manual,
+        ))
+        try recorder.start(source: .micOnly)
+        try writeTracks(of: session)
+
+        let job = try await relaunch(in: dir)
+
+        XCTAssertEqual(job.meetingTitle, "Microphone Recording")
+        XCTAssertNil(job.promptTitle)
+        XCTAssertNotNil(job.meetingStartTime)
+    }
+
+    /// The roster is read only after the recording runs.
+    func testWhatIsLearnedDuringTheRecordingIsKeptToo() async throws {
+        let dir = try makeStaging()
+        let (recorder, session) = makeRecorder(in: dir)
+        var early = context
+        early.participants = []
+        recorder.noteContext(early)
+        try recorder.start(source: .appAndMic(pid: 42))
+        recorder.noteContext(context)
+        try writeTracks(of: session)
+
+        let job = try await relaunch(in: dir)
+
+        XCTAssertEqual(job.participants, ["Speaker A", "Speaker B"])
+    }
+
+    /// An empty marker is what earlier versions wrote; a damaged one counts
+    /// the same. The audio is recovered either way.
+    func testAMarkerThatSaysNothingStillRecoversTheAudio() async throws {
+        for content in ["", "{\"startedAt\":"] {
+            let dir = try makeStaging()
+            let (recorder, session) = makeRecorder(in: dir)
+            recorder.noteContext(context)
+            try recorder.start(source: .appAndMic(pid: 42))
+            try writeTracks(of: session)
+            let marker = try marker(in: dir)
+            let stem = try XCTUnwrap(RecordingFileSuffix.stripInProgress(from: marker.lastPathComponent))
+            try Data(content.utf8).write(to: marker)
+
+            let job = try await relaunch(in: dir)
+
+            XCTAssertEqual(job.meetingTitle, "Recovered Recording (\(stem))", content)
+            XCTAssertNil(job.promptTitle, content)
+            XCTAssertNil(job.meetingStartTime, content)
+            XCTAssertEqual(job.micDelay, 0, content)
+        }
+    }
+
+    /// A microphone-only recording has nothing but the marker to say it was
+    /// cut off, so one that cannot be written in full is written empty.
+    func testAMarkerThatCannotBeWrittenInFullStillSaysCrash() async throws {
+        let dir = try makeStaging()
+        let stem = "20260311_100000"
+        let marker = DualSourceRecorder.inProgressMarker(stem: stem, in: dir)
+        // JSON has no infinity, so the encoder refuses it.
+        let unwritable = InProgressRecording(
+            startedAt: Date(timeIntervalSinceReferenceDate: .infinity), context: context,
+        )
+        unwritable.write(to: marker)
+        try AudioMixer.saveWAV(
+            samples: [Float](repeating: 0.2, count: 16000), sampleRate: 16000,
+            url: dir.appendingPathComponent(stem + RecordingFileSuffix.mic),
+        )
+
+        let job = try await relaunch(in: dir)
+
+        XCTAssertEqual(job.meetingTitle, "Recovered Recording (\(stem))")
+    }
+
+    /// Falling back to an empty marker must not cost what an earlier write saved.
+    func testAFailedRewriteKeepsTheMarkerAsItWas() throws {
+        let marker = try DualSourceRecorder.inProgressMarker(stem: "20260311_100000", in: makeStaging())
+        let saved = InProgressRecording(startedAt: Date(timeIntervalSinceReferenceDate: 0), context: context)
+        saved.write(to: marker)
+
+        InProgressRecording(startedAt: Date(timeIntervalSinceReferenceDate: .infinity), context: nil).write(to: marker)
+
+        XCTAssertEqual(InProgressRecording.read(from: marker), saved)
+    }
+
+    /// A mix ends the recovery: the next launch takes the recording as it is,
+    /// at zero and without a title if there is no sidecar. So the sidecar has
+    /// to be there first. Read off the times of the last change to each file,
+    /// which for the mix is its move into place.
+    func testTheSidecarIsThereBeforeTheMix() throws {
+        let dir = try makeStaging()
+        let (recorder, session) = makeRecorder(in: dir)
+        recorder.noteContext(context)
+        try recorder.start(source: .appAndMic(pid: 42))
+        try writeTracks(of: session)
+        XCTAssertEqual(DualSourceRecorder.recoverCrashedRecordings(in: dir, minAge: -60), 1)
+
+        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+        func changed(_ suffix: String) throws -> Date {
+            let file = try XCTUnwrap(files.first { $0.lastPathComponent.hasSuffix(suffix) })
+            let values = try file.resourceValues(forKeys: [.attributeModificationDateKey])
+            return try XCTUnwrap(values.attributeModificationDate)
+        }
+        XCTAssertLessThan(try changed("_recording.json"), try changed(RecordingFileSuffix.mix))
+    }
+
+    /// The marker names the meeting and who was in it.
+    func testTheMarkerIsOwnerOnly() throws {
+        let dir = try makeStaging()
+        let (recorder, _) = makeRecorder(in: dir)
+        recorder.noteContext(context)
+        try recorder.start(source: .micOnly)
+
+        let attributes = try FileManager.default.attributesOfItem(atPath: marker(in: dir).path)
+        XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o600)
+    }
+
+    /// The stop drops the marker once the mix exists. Context that arrives
+    /// after it must not bring the marker back: it would read as a crash as
+    /// soon as the mix has moved to the output folder.
+    func testNothingBringsTheMarkerBackAfterTheStop() throws {
+        let dir = try makeStaging()
+        let (recorder, session) = makeRecorder(in: dir)
+        recorder.noteContext(context)
+        try recorder.start(source: .micOnly)
+        try writeTracks(of: session)
+        session.micTrack = session.lastConfiguration?.micOutputURL
+        _ = try recorder.stop()
+
+        recorder.noteContext(context)
+
+        XCTAssertEqual(try markerNames(in: dir), [])
+    }
+
+    /// A recorder used again without being told what it records says nothing,
+    /// rather than the title of the recording before.
+    func testTheNextRecordingDoesNotInheritTheContext() throws {
+        let dir = try makeStaging()
+        let (recorder, session) = makeRecorder(in: dir)
+        recorder.noteContext(context)
+        try recorder.start(source: .micOnly)
+        try writeTracks(of: session)
+        session.micTrack = session.lastConfiguration?.micOutputURL
+        _ = try recorder.stop()
+
+        try recorder.start(source: .micOnly)
+
+        let interrupted = try XCTUnwrap(InProgressRecording.read(from: marker(in: dir)))
+        XCTAssertNil(interrupted.context)
+    }
+}

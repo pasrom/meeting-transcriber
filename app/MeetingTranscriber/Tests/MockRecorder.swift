@@ -134,6 +134,16 @@ class MockRecorder: RecordingProvider {
     var micDelay: TimeInterval = 0
     var micMuteIntervals: [MicMuteInterval] = []
 
+    /// What the loop said the recording is about, and how much of it before
+    /// the start.
+    private(set) var contexts: [RecordingContext] = []
+    private(set) var contextsBeforeStart = 0
+
+    func noteContext(_ context: RecordingContext) {
+        contexts.append(context)
+        if !startCalled { contextsBeforeStart += 1 }
+    }
+
     func start(source: RecordingSource, micDeviceUID: String?, debugLogging: Bool) {
         capturedDebugLogging = debugLogging
         startCalled = true
