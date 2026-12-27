@@ -96,6 +96,7 @@ public extension AppAudioCapture {
             hostSeconds: machTicksToSeconds(hostTicks), frameCount: outputFrames,
         )
         guard silence > 0 else { return }
+        ioTiming.noteGap(seconds: Double(silence) / speechSampleRate)
         writeFloats([Float](repeating: 0, count: silence), to: fd, isGapFill: true)
     }
 

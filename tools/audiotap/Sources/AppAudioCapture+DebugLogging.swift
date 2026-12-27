@@ -46,12 +46,13 @@ extension AppAudioCapture {
 
     /// Drain the 5-s throttle and act on it.
     ///
-    /// Two consumers ride the same tick because `tick()` resets the
+    /// Several consumers ride the same tick because `tick()` resets the
     /// accumulators, so only one caller can have it: the RMS log line, which is
-    /// gated on `debugLogging`, and the silent-track observer, which is not
-    /// (issue #672) because a track that went to zeroes has to be triageable
-    /// without the user having turned verbose logging on beforehand. The drain
-    /// itself runs unconditionally so the accumulators stay bounded.
+    /// gated on `debugLogging`, and the silent-track observer and the IO timing,
+    /// which are not (issue #672) because a track that went to zeroes or lost
+    /// sound has to be triageable without the user having turned verbose logging
+    /// on beforehand. The drain itself runs unconditionally so the accumulators
+    /// stay bounded.
     ///
     /// `processes` comes from the session whose IOProc is delivering these
     /// buffers, not from a field, so a block that outlives its own attempt
@@ -67,10 +68,20 @@ extension AppAudioCapture {
         observeSilentTrack(ages: ages, processes: processes)
         // A no-op unless the user opted in (issue #672).
         tickSilentTrackWatchdog(ages: ages, processes: processes)
+        if let timing = ioTiming.takeReport(verbose: debugLogging) {
+            logger.info("App audio IO (5s): \(timing.summary, privacy: .public)")
+        }
         guard debugLogging else { return }
         let dBStr = String(format: "%.1f", report.dBFS)
         logger.info(
             "[debug] App audio RMS (5s): \(dBStr, privacy: .public) dBFS, samples=\(report.samples, privacy: .public), totalBytes=\(self.debugTotalBytes, privacy: .public)",
         )
+    }
+
+    /// The whole recording's IO timing, for the stop: `writeQueue` is drained.
+    /// Nothing for a recording whose tap never delivered.
+    func logIOTimingSummary() {
+        guard appFirstFrameTime != 0 else { return }
+        logger.info("App audio IO at stop: \(self.ioTiming.total.summary, privacy: .public)")
     }
 }
