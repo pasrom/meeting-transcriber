@@ -511,6 +511,8 @@ belongs lower, or the part that needs it belongs higher.
 | `ChildProcess.swift` | What `BoundedProcess` needs of a subprocess; Foundation's `Process` is one, a hook's `DisclaimedProcess` another |
 | `ProcessOutput.swift` | Reads a subprocess's stdout/stderr pipes with no thread blocked in a read; each stream ends at EOF or a drain grace after the process exits |
 | `OpenAIProtocolGenerator.swift` | OpenAI-compatible API protocol generation (Ollama, LM Studio, etc.) |
+| `OpenAIProtocolGenerator+Stream.swift` | Parses the server-sent events of a streamed answer |
+| `CrossOriginRedirectRefuser.swift` | Keeps a custom API key header, and the transcript with it, from following a redirect to another origin |
 | `OpenAIConnection.swift` | One saved OpenAI-compatible connection (key in the Keychain) |
 | `RecordingSidecar.swift` | Metadata sidecar written next to recordings in record-only mode |
 | `RecordingFileSuffix.swift` | Filename suffix constants for dual-source recordings (`_app.wav`, `_mic.wav`, `_mix.wav`) |
