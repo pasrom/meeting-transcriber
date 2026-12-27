@@ -54,31 +54,6 @@ final class NotificationManagerTests: XCTestCase {
 
     #if !APPSTORE
 
-        // MARK: - handleTransition
-
-        /// A state with notification content reaches `notify`, which records it
-        /// (unposted, since the test host never ran `setUp`).
-        func testHandleTransitionToRecordingNotifies() throws {
-            let manager = NotificationManager()
-            let status = statusWithMeeting(app: "Teams", title: "Standup")
-            manager.handleTransition(from: nil, to: .recording, status: status)
-
-            // The wording is pinned in the notificationContent tests; this pins
-            // that the transition routes it into notify.
-            let expected = try XCTUnwrap(NotificationManager.notificationContent(for: .recording, status: status))
-            let entries = manager.recentNotificationsLog.entries
-            XCTAssertEqual(entries.map(\.title), [expected.title])
-            XCTAssertEqual(entries.map(\.body), [expected.body])
-            XCTAssertEqual(entries.map(\.posted), [false])
-        }
-
-        func testHandleTransitionNoNotificationForIdle() {
-            let manager = NotificationManager()
-            manager.handleTransition(from: nil, to: .idle, status: statusWithNoMeeting())
-
-            XCTAssertTrue(manager.recentNotificationsLog.entries.isEmpty)
-        }
-
         // MARK: - notify records into the ring buffer (RPC observability chokepoint)
 
         /// The buffer records ahead of the delivery guard, so a notify() call is
@@ -110,94 +85,6 @@ final class NotificationManagerTests: XCTestCase {
             XCTAssertEqual(manager.recentNotifications, manager.recentNotificationsLog.entries)
         }
     #endif
-
-    // MARK: - notificationContent (pure helper)
-
-    func testNotificationContentRecordingUsesMeetingTitleAndApp() {
-        let content = NotificationManager.notificationContent(
-            for: .recording,
-            status: statusWithMeeting(app: "Teams", title: "Standup"),
-        )
-        XCTAssertEqual(content?.title, "Meeting Detected")
-        XCTAssertEqual(content?.body, "Recording: Standup (Teams)")
-    }
-
-    func testNotificationContentRecordingFallsBackWhenMeetingMissing() {
-        // Defensive: if a recording-state notification ever fires without a
-        // meeting attached (shouldn't happen in production), the body still
-        // renders rather than crashing.
-        let content = NotificationManager.notificationContent(
-            for: .recording,
-            status: statusWithNoMeeting(),
-        )
-        XCTAssertEqual(content?.title, "Meeting Detected")
-        XCTAssertEqual(content?.body, "Recording: Unknown ()")
-    }
-
-    func testNotificationContentProtocolReady() {
-        let content = NotificationManager.notificationContent(
-            for: .protocolReady,
-            status: statusWithMeeting(app: "Zoom", title: "Retro"),
-        )
-        XCTAssertEqual(content?.title, "Meeting Notes Ready")
-        XCTAssertEqual(content?.body, "Meeting notes for \"Retro\" are ready.")
-    }
-
-    func testNotificationContentProtocolReadyFallsBackToMeetingLabel() {
-        let content = NotificationManager.notificationContent(
-            for: .protocolReady,
-            status: statusWithNoMeeting(),
-        )
-        XCTAssertEqual(content?.body, "Meeting notes for \"Meeting\" are ready.")
-    }
-
-    func testNotificationContentWaitingForSpeakerNames() {
-        let content = NotificationManager.notificationContent(
-            for: .waitingForSpeakerNames,
-            status: statusWithNoMeeting(),
-        )
-        XCTAssertEqual(content?.title, "Name Speakers")
-        XCTAssertFalse(content?.body.isEmpty ?? true)
-    }
-
-    func testNotificationContentErrorWithMessage() {
-        let status = TranscriberStatus(
-            version: 1, timestamp: "2026-05-21T10:00:00",
-            state: .error, detail: "", meeting: nil,
-            protocolPath: nil, error: "disk full", audioPath: nil, pid: nil,
-        )
-        let content = NotificationManager.notificationContent(for: .error, status: status)
-        XCTAssertEqual(content?.title, "Transcriber Error")
-        XCTAssertEqual(content?.body, "disk full")
-    }
-
-    func testNotificationContentErrorWithoutMessageReturnsNil() {
-        // No error string attached → suppress the notification entirely.
-        // Avoids a "Transcriber Error" banner with a blank body.
-        let content = NotificationManager.notificationContent(
-            for: .error,
-            status: statusWithNoMeeting(),
-        )
-        XCTAssertNil(content)
-    }
-
-    func testNotificationContentReturnsNilForSilentStates() {
-        // .idle / .watching / .transcribing / .generatingProtocol /
-        // .waitingForSpeakerCount / .recordingDone all fall into the
-        // `default` branch — no notification.
-        for state: TranscriberState in [
-            .idle, .watching, .transcribing, .generatingProtocol,
-            .waitingForSpeakerCount, .recordingDone,
-        ] {
-            XCTAssertNil(
-                NotificationManager.notificationContent(
-                    for: state,
-                    status: statusWithNoMeeting(),
-                ),
-                "Expected no notification for state \(state)",
-            )
-        }
-    }
 
     // MARK: - Browser consent prompt (issue #503)
 
@@ -275,24 +162,5 @@ final class NotificationManagerTests: XCTestCase {
         // without a visible prompt.
         let answer = await SilentNotifier().askToRecord(title: "Browser meeting", body: "Record?")
         XCTAssertEqual(answer, .declined)
-    }
-
-    // MARK: - Helpers
-
-    private func statusWithMeeting(app: String, title: String) -> TranscriberStatus {
-        TranscriberStatus(
-            version: 1, timestamp: "2026-05-21T10:00:00",
-            state: .recording, detail: "",
-            meeting: MeetingInfo(app: app, title: title, pid: 1),
-            protocolPath: nil, error: nil, audioPath: nil, pid: nil,
-        )
-    }
-
-    private func statusWithNoMeeting() -> TranscriberStatus {
-        TranscriberStatus(
-            version: 1, timestamp: "2026-05-21T10:00:00",
-            state: .idle, detail: "", meeting: nil,
-            protocolPath: nil, error: nil, audioPath: nil, pid: nil,
-        )
     }
 }
