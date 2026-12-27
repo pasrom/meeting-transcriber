@@ -30,42 +30,8 @@ source scripts/vm/firefox-release.sh
 DRY_RUN=false
 [[ "${1:-}" == "--dry-run" ]] && DRY_RUN=true
 
-# Explicit target repo: `gh` otherwise infers it from the git remote, which
-# fails the moment this runs anywhere but inside a checkout. CI always sets it.
-#
-# Expanded as `${repo_args[@]+...}` at both use sites, not plain `${repo_args[@]}`:
-# under `set -u` bash 3.2 treats an empty array as unset and aborts, and 3.2 is
-# what macOS still ships as /bin/bash. CI runs bash 5, so the naive form would
-# have worked there and broken only the documented local --dry-run.
-repo_args=()
-[[ -n "${GITHUB_REPOSITORY:-}" ]] && repo_args=(--repo "$GITHUB_REPOSITORY")
-
-warn() { echo "::warning::$*"; }
-
-# open_issue NAME TITLE BODY, unless one with that title is open. The title is
-# the dedup key, so it names the pin and never a version: the issue is "this
-# pin is behind", not "behind that specific version".
-open_issue() {
-    local name="$1" title="$2" body="$3"
-    local existing
-    # An unanswered list must not read as "none open".
-    existing="$(gh issue list ${repo_args[@]+"${repo_args[@]}"} --state open --limit 100 --json number,title \
-        --jq "[.[] | select(.title == \"$title\") | .number] | first // empty")" \
-        || { warn "$name: the open issues could not be read, nothing opened"; return 0; }
-    if [[ -n "$existing" ]]; then
-        echo "$name: issue #$existing is already open, leaving it alone"
-        return 0
-    fi
-
-    if [[ "$DRY_RUN" == "true" ]]; then
-        echo "--- would open issue: $title"
-        echo "$body"
-        return 0
-    fi
-
-    gh issue create ${repo_args[@]+"${repo_args[@]}"} --title "$title" --body "$body" \
-        || warn "$name: the issue could not be opened"
-}
+# shellcheck source=scripts/ci/open-issue-once.sh
+source scripts/ci/open-issue-once.sh
 
 check_tool() {
     local name="$1" repo="$2" pinned="$3"
@@ -104,7 +70,7 @@ without bumping is a fine answer; it will reopen when the next release lands.
 EOF
 )"
 
-    open_issue "$name" "Lint tool pin behind upstream: $name" "$body"
+    open_issue "$name" "Lint tool pin behind upstream: $name" "$body" || true
 }
 
 # Firefox is no GitHub release: the version comes from Mozilla's own version
@@ -142,7 +108,7 @@ Opened automatically by \`.github/workflows/lint-tool-updates.yml\`. Closing it
 without raising the pin is a fine answer; it will reopen at the next weekly check.
 EOF
 )"
-    open_issue Firefox "Firefox pin behind upstream" "$body"
+    open_issue Firefox "Firefox pin behind upstream" "$body" || true
 }
 
 check_tool SwiftFormat "$SWIFTFORMAT_REPO" "$SWIFTFORMAT_VERSION"
