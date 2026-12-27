@@ -2431,8 +2431,7 @@ _lastjob_tick() {
             log "$label:   First observed pendingNamingJobs[0].speakerCount=$OBSERVED_NAMING_SPEAKERS"
         fi
         log "$label:   Auto-skipping ${pending_naming} pending naming job(s) via /action/skipNaming"
-        curl --silent --show-error --max-time 5 -X POST \
-            --header "Authorization: Bearer $RPC_TOKEN" \
+        rpc_curl --silent --show-error --max-time 5 -X POST \
             "$RPC_BASE/action/skipNaming" >/dev/null 2>&1 || true
     fi
 
@@ -2920,8 +2919,7 @@ run_upload() {
     size="$(wc -c <"$copy" | tr -d ' ')"
 
     local answer id bytes stored mode
-    answer="$(curl --silent --show-error --max-time 120 -X POST \
-        --header "Authorization: Bearer $RPC_TOKEN" \
+    answer="$(rpc_curl --silent --show-error --max-time 120 -X POST \
         --header "Content-Type: application/octet-stream" \
         --data-binary "@$copy" "$RPC_BASE/v1/upload?filename=standup.wav" 2>/dev/null || echo '{}')"
     id="$(jq -r '.uploadID // empty' <<<"$answer" 2>/dev/null)"
@@ -2935,8 +2933,7 @@ run_upload() {
     log "$label: stored $size bytes as $(basename "$stored"), mode $mode"
 
     local response code body
-    response="$(curl --silent --show-error --max-time $((PIPELINE_TIMEOUT_S + 30)) -X POST \
-        --header "Authorization: Bearer $RPC_TOKEN" \
+    response="$(rpc_curl --silent --show-error --max-time $((PIPELINE_TIMEOUT_S + 30)) -X POST \
         --header "Content-Type: application/json" \
         --data "$(jq -nc --arg id "$id" --argjson wait "$PIPELINE_TIMEOUT_S" '{uploadID: $id, maxWaitSeconds: $wait}')" \
         -w '\n%{http_code}' "$RPC_BASE/v1/transcribe?include=transcript" 2>/dev/null || printf '{}\n000')"
@@ -3411,8 +3408,7 @@ run_naming_escape() {
     cp "$DEFAULT_FIXTURE" "$fixture_copy" || fail "$label: could not copy fixture to $fixture_copy"
 
     local enq job_id
-    enq="$(curl --silent --show-error --max-time 10 -X POST \
-        --header "Authorization: Bearer $RPC_TOKEN" \
+    enq="$(rpc_curl --silent --show-error --max-time 10 -X POST \
         --header "Content-Type: application/json" \
         --data "$(jq -nc --arg p "$fixture_copy" '{paths: [$p]}')" \
         "$RPC_BASE/v1/jobs" 2>/dev/null || echo '{}')"
@@ -3505,8 +3501,7 @@ run_naming_confirm() {
     # is false on this path, so the job parks at speaker-naming.
     log "$label: POST /v1/jobs paths=[$fixture_copy]"
     local enq job_id
-    enq="$(curl --silent --show-error --max-time 10 -X POST \
-        --header "Authorization: Bearer $RPC_TOKEN" \
+    enq="$(rpc_curl --silent --show-error --max-time 10 -X POST \
         --header "Content-Type: application/json" \
         --data "$(jq -nc --arg p "$fixture_copy" '{paths: [$p]}')" \
         "$RPC_BASE/v1/jobs" 2>/dev/null || echo '{}')"

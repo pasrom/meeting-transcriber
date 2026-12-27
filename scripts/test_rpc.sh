@@ -75,6 +75,10 @@ done
 lsof -i :9876 >/dev/null 2>&1 || fail "server did not bind to :9876 within 6s"
 ok "listening on :9876"
 
+# curl with the app's bearer token. The header comes from a pipe, so the token is
+# not in curl's arguments, which the process list shows.
+rpc_curl() { curl -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN") "$@"; }
+
 # The app writes a new token at every start, once its listener is ready, so
 # the port can be open a moment before the file holds this run's token (and
 # the file left by an earlier run is still there). Re-read it until the
@@ -82,7 +86,7 @@ ok "listening on :9876"
 TOKEN=""
 for _ in $(seq 1 30); do
     TOKEN=$(cat "$TOKEN_FILE" 2>/dev/null || true)
-    [ -n "$TOKEN" ] && curl -sf --max-time 2 -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:9876/healthz" >/dev/null && break
+    [ -n "$TOKEN" ] && rpc_curl -sf --max-time 2 "http://127.0.0.1:9876/healthz" >/dev/null && break
     TOKEN=""
     sleep 0.2
 done
@@ -99,7 +103,7 @@ code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer wrong" "
 [ "$code" = "401" ] || fail "wrong-token: expected 401 got $code"
 ok "wrong-token → 401"
 
-code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" -H "Origin: http://evil.example" "http://127.0.0.1:9876/healthz")
+code=$(rpc_curl -s -o /dev/null -w "%{http_code}" -H "Origin: http://evil.example" "http://127.0.0.1:9876/healthz")
 [ "$code" = "403" ] || fail "browser-origin: expected 403 got $code"
 ok "browser-origin → 403"
 
@@ -266,8 +270,8 @@ echo "$out" | grep -q "404" || fail "merge missing → expected 404, got: $out"
 ok "merge missing → 404"
 
 # Malformed payload → 400.
-code=$(curl -s -o /dev/null -w "%{http_code}" \
-    -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+code=$(rpc_curl -s -o /dev/null -w "%{http_code}" \
+    -X POST -H "Content-Type: application/json" \
     -d 'not-json' "http://127.0.0.1:9876/action/renameSpeaker")
 [ "$code" = "400" ] || fail "bad JSON: expected 400 got $code"
 ok "bad JSON → 400"
@@ -330,7 +334,7 @@ code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer 
 [ "$code" = "401" ] || fail "2 MiB upload with a wrong token: expected 401 got $code"
 ok "2 MiB upload, wrong token → 401 (the body was drained, not reset)"
 
-answer=$(curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/octet-stream" \
+answer=$(rpc_curl -s -X POST -H "Content-Type: application/octet-stream" \
     --data-binary @"$upload_tmp/silence.wav" "http://127.0.0.1:9876/v1/upload?filename=rpc-smoke.wav")
 upload_id=$(printf '%s' "$answer" | python3 -c "import json,sys; print(json.load(sys.stdin)['uploadID'])") \
     || fail "upload: no uploadID in $answer"
@@ -340,7 +344,7 @@ stored="$UPLOADS_DIR/$upload_id.wav"
 [ "$(stat -f '%z' "$stored")" = "$(stat -f '%z' "$upload_tmp/silence.wav")" ] || fail "upload: stored size differs from the sent file"
 ok "upload → 200, stored as $upload_id.wav, mode 600"
 
-status=$(curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+status=$(rpc_curl -s -X POST -H "Content-Type: application/json" \
     -d "{\"uploadID\":\"$upload_id\",\"maxWaitSeconds\":0}" "http://127.0.0.1:9876/v1/transcribe")
 job_id=$(printf '%s' "$status" | python3 -c "import json,sys; print(json.load(sys.stdin)['jobID'])") \
     || fail "transcribe by upload ID: no job in $status"
@@ -348,7 +352,7 @@ ok "transcribe by upload ID → job $job_id"
 
 state=""
 for _ in $(seq 1 300); do
-    state=$(curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:9876/v1/jobs/$job_id" \
+    state=$(rpc_curl -s "http://127.0.0.1:9876/v1/jobs/$job_id" \
         | python3 -c "import json,sys; print(json.load(sys.stdin)['state'])" 2>/dev/null || true)
     case "$state" in done|error) break ;; esac
     sleep 1
@@ -357,7 +361,7 @@ case "$state" in done|error) ;; *) fail "upload job $job_id did not finish withi
 [ ! -e "$stored" ] || fail "upload still stored after its job ended in $state: $stored"
 ok "job ended in $state, upload deleted"
 
-code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+code=$(rpc_curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" \
     -d "{\"uploadIDs\":[\"$(printf '%032d' 0)\"]}" "http://127.0.0.1:9876/v1/jobs")
 [ "$code" = "404" ] || fail "unknown upload ID: expected 404 got $code"
 ok "unknown upload ID → 404"
