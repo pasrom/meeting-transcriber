@@ -68,7 +68,25 @@ struct RecordingsSettingsView: View {
         Section(.recordingRetention) {
             RecordingRetentionRows(settings: settings, recordingsDeleted: recordingsDeleted)
             RecordingStorageLimitRows(settings: settings)
+            if deletionIsPaused {
+                Text(
+                    "The chosen output folder cannot be reached, so old recordings are not deleted right now, "
+                        + "not even in the default folder that new ones go to. "
+                        + "If the chosen folder is gone for good, choose another one in \(SettingsSection.outputFolder.location).",
+                )
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier(A11yID.recordingRetentionPausedNote)
+            }
         }
+    }
+
+    /// Either rule is on, and the default folder only stands in for the chosen one.
+    private var deletionIsPaused: Bool {
+        guard settings.recordingRetentionEnabled || settings.recordingStorageLimitEnabled,
+              case .fallback = settings.outputDirectoryResolution else { return false }
+        return true
     }
 
     func caption(_ text: String) -> some View {

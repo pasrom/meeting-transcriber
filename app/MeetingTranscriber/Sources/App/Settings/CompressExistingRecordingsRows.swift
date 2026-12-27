@@ -218,6 +218,7 @@ enum CompressExistingRecordingsText {
         case .noFLAC: "this Mac cannot write FLAC."
         case .flacNotConfirmed: "it is not yet confirmed that this Mac can write FLAC."
         case .outputFolderNotOpened: "the output folder could not be opened."
+        case .outputFolderAway: "the chosen output folder is not in use right now, and recordings in the default folder are left as they are."
         case .queueStateUnreadable: "the saved meeting queue could not be read, so it is not known which recordings it still needs."
         }
     }

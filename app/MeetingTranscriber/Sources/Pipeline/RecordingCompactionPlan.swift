@@ -307,6 +307,9 @@ package struct RecordingCompactionSummary: Equatable {
         case flacNotConfirmed
         /// The output folder's security scope could not be opened.
         case outputFolderNotOpened
+        /// The chosen output folder cannot be reached, and the default folder
+        /// standing in for it is left as it is.
+        case outputFolderAway
         /// Before a queue is built, the saved queue could not be read, so
         /// which tracks a job still needs is not known.
         case queueStateUnreadable

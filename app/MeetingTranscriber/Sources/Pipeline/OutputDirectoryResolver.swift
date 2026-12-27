@@ -64,6 +64,21 @@ package final class OutputDirectoryResolver {
         settings.outputDirectoryResolution.url
     }
 
+    /// Whether `folder` is the default folder only standing in for a chosen one,
+    /// which cannot be reached, or can again while a queue is still on the
+    /// default one. Nobody asked for the recordings there to be deleted, so
+    /// retention and Compress Existing Recordings leave them alone.
+    package func isStandIn(_ folder: URL) -> Bool {
+        let key = RecordingRetentionPolicy.pathKey(folder)
+        guard settings.customOutputDirBookmark != nil,
+              RecordingRetentionPolicy.pathKey(settings.defaultOutputDir) == key else { return false }
+        return switch settings.outputDirectoryResolution {
+        case .fallback: true
+        case let .custom(chosen): RecordingRetentionPolicy.pathKey(chosen) != key
+        case .defaultLocation: false
+        }
+    }
+
     private func reportIfNew(configuredPath: String?, fallback: URL) {
         let bookmark = settings.customOutputDirBookmark
         guard bookmark != reportedUnavailableBookmark else { return }

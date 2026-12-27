@@ -67,6 +67,10 @@ package final class RecordingRetention {
     /// in the one that replaced it.
     package var heldPaths: () -> Set<String> = { [] }
 
+    /// Whether an output folder only stands in for the chosen one, set by the
+    /// controller from `OutputDirectoryResolver.isStandIn`. No pass touches it.
+    package var isStandIn: (URL) -> Bool = { _ in false }
+
     /// Whether a compaction run is expected to remove the WAV of a track an
     /// entry lists beside its FLAC, set by the controller from
     /// `RecordingCompaction.pairResolves`. For such an entry the size pass
@@ -222,8 +226,24 @@ package final class RecordingRetention {
     /// without its tracks is no recording. Nil when it cannot be told: a
     /// recording that is due but held by a job, or whose folder cannot be read,
     /// goes with a later pass, nobody asked again.
-    package func recordingsDeleted(
-        by proposed: RecordingRetentionSettings, in context: SweepContext, where isAskedAbout: (RetainedRecording) -> Bool = { _ in true },
+    package func recordingsDeleted(by proposed: RecordingRetentionSettings, in context: SweepContext) -> Int? {
+        guard standsIn(context.outputRoot) else { return count(by: proposed, in: context) { _ in true } }
+        // No pass runs here. What is due elsewhere may be in the chosen folder,
+        // and goes once that can be reached again.
+        let instant = now()
+        let isDueElsewhere = registry.entries.contains { entry in
+            RecordingRetentionPolicy.isUnderAnotherRoot(entry, than: context.outputRoot)
+                && RecordingRetentionPolicy.isDue(entry, now: instant, settings: proposed)
+        }
+        return isDueElsewhere ? nil : 0
+    }
+
+    private func standsIn(_ root: URL?) -> Bool {
+        root.map(isStandIn) ?? false
+    }
+
+    private func count(
+        by proposed: RecordingRetentionSettings, in context: SweepContext, where isAskedAbout: (RetainedRecording) -> Bool,
     ) -> Int? {
         let instant = now()
         var count = 0
@@ -245,11 +265,13 @@ package final class RecordingRetention {
 
     /// How many recordings a pass would delete with `folder` as the output
     /// folder that a pass now, with `current`, keeps because they were recorded
-    /// under another one. Counted and nil like the above.
+    /// under another one, or because `current` only stands in for the chosen
+    /// folder. Counted and nil like the above.
     package func recordingsDeleted(byLeaving current: URL?, for folder: SweepContext) -> Int? {
         let settings = currentSettings
         guard settings.enabled else { return 0 }
-        return recordingsDeleted(by: settings, in: folder) { RecordingRetentionPolicy.isUnderAnotherRoot($0, than: current) }
+        let reachesNothing = standsIn(current)
+        return count(by: settings, in: folder) { reachesNothing || RecordingRetentionPolicy.isUnderAnotherRoot($0, than: current) }
     }
 
     private func environment(_ context: SweepContext) -> RecordingRetentionPolicy.Environment {
@@ -265,6 +287,11 @@ package final class RecordingRetention {
     }
 
     private func sweepOnce(_ context: SweepContext) async {
+        guard !standsIn(context.outputRoot) else {
+            logger.info("Retention pass skipped: the chosen output folder cannot be used right now")
+            onStatus(nil)
+            return
+        }
         await sweepByAge(context)
         await sweepBySize(context)
     }
