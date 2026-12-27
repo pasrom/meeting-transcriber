@@ -276,6 +276,21 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
 
+      # The file users get, not the bundle it was made from: mounted, asked about
+      # and started. After the keychain is gone, so the started app never runs
+      # next to the signing key, and before the first step that publishes. What
+      # each check means: scripts/shipped-app-check.sh. It runs on every build,
+      # so a change that breaks the start, or this check, shows on its pull
+      # request rather than on a tag.
+      - name: Check and start the app in the finished DMG
+        if: matrix.variant == 'homebrew'
+        timeout-minutes: 5
+        run: >
+          ./scripts/shipped-app-check.sh
+          ".build/release/${{ matrix.dmg-prefix }}-${{ steps.version.outputs.version }}.dmg"
+          "${{ steps.version.outputs.version }}"
+          ${{ startsWith(github.ref, 'refs/tags/v') && 'published' || 'unpublished' }}
+
       - name: Compute DMG SHA256
         if: matrix.variant == 'homebrew'
         id: sha
