@@ -243,7 +243,7 @@ final class SpeakerNamingSession {
         // Pre-match participants to remaining speakers.
         if !participants.isEmpty {
             autoNames = SpeakerMatcher.preMatchParticipants(
-                mapping: autoNames,
+                matches: verbose,
                 speakingTimes: diarization.speakingTimes,
                 participants: participants,
             )

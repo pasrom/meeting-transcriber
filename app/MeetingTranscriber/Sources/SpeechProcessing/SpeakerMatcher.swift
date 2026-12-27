@@ -199,61 +199,74 @@ package class SpeakerMatcher {
     /// JSONL log share one shape — eliminates a field-by-field re-pack at the
     /// call site.
     package struct VerboseMatch {
-        /// Real speaker name when the threshold + margin checks pass; the
-        /// label itself otherwise.
+        /// Real speaker name when the threshold + margin checks pass and no
+        /// closer voice claimed it; the label itself otherwise.
         package let assignedName: String
         /// Candidates sorted by `hybrid` ascending; empty if the DB is empty.
         package let topCandidates: [TopCandidate]
+        /// The threshold and margin checks passed, but a closer voice of the
+        /// same recording got the name, so `assignedName` is the label.
+        var lostToCloserVoice = false
     }
 
     /// Match each label against the stored DB, returning the top candidates
     /// with their per-anchor distances; `against` is a kept `matchableSpeakers()`.
+    ///
+    /// A voice can claim only its nearest stored speaker, and only with the
+    /// margin to every other one, taken or not: with the taken ones left out, a
+    /// voice that lost its name would get the next by elimination. The closest
+    /// claim to a speaker wins, equal ones by label. With one possible name per
+    /// voice that is also the best one-to-one assignment.
     package func matchVerbose(embeddings: [String: [Float]], topK: Int = 3, against: [StoredSpeaker]? = nil)
         -> [String: VerboseMatch] {
         let stored = against ?? matchableSpeakers()
-        var result: [String: VerboseMatch] = [:]
-        var usedNames: Set<String> = []
+        let ranked = embeddings.mapValues { Self.rankedCandidates(for: $0, in: stored) }
+        let claims = ranked.compactMapValues { claimedCandidate(in: $0) }
 
-        let sorted = embeddings.sorted { $0.key < $1.key }
-
-        for (label, embedding) in sorted {
-            let scored = stored
-                .filter { !usedNames.contains($0.name) }
-                .map { speaker -> TopCandidate in
-                    let sampleDist = speaker.embeddings
-                        .map { Self.cosineDistance(embedding, $0) }.min()
-                        ?? Float.greatestFiniteMagnitude
-                    let centroidDist = speaker.centroid.map { vec in
-                        Self.cosineDistance(embedding, vec)
-                    }
-                    return TopCandidate(
-                        name: speaker.name, sample: sampleDist, centroid: centroidDist,
-                    )
-                }
-                .sorted { $0.hybrid < $1.hybrid }
-
-            let best = scored.first
-            let second = scored.count > 1 ? scored[1] : nil
-            let assignedName: String
-            if let best,
-               best.hybrid < threshold,
-               (second?.hybrid ?? .greatestFiniteMagnitude) - best.hybrid >= confidenceMargin {
-                assignedName = best.name
-                usedNames.insert(best.name)
-            } else {
-                assignedName = label
-            }
-            Self.logMatchDecision(
-                label: label, best: best, second: second,
-                assigned: assignedName,
-                thresholds: (distance: threshold, margin: confidenceMargin),
-            )
-            result[label] = VerboseMatch(
-                assignedName: assignedName, topCandidates: Array(scored.prefix(topK)),
-            )
+        var winners: [String: (distance: Float, label: String)] = [:]
+        for (label, claimed) in claims {
+            let claim = (distance: claimed.hybrid, label: label)
+            if let winner = winners[claimed.name], winner < claim { continue }
+            winners[claimed.name] = claim
         }
 
+        var result: [String: VerboseMatch] = [:]
+        for (label, candidates) in ranked.sorted(by: { $0.key < $1.key }) {
+            let claimed = claims[label]
+            let won = claimed.flatMap { winners[$0.name]?.label == label ? $0.name : nil }
+            let match = VerboseMatch(
+                assignedName: won ?? label,
+                topCandidates: Array(candidates.prefix(topK)),
+                lostToCloserVoice: claimed != nil && won == nil,
+            )
+            Self.logMatchDecision(
+                label: label, best: candidates.first, second: candidates.dropFirst().first,
+                match: match,
+                thresholds: (distance: threshold, margin: confidenceMargin),
+            )
+            result[label] = match
+        }
         return result
+    }
+
+    /// Every stored speaker with its distance to `embedding`, closest first.
+    private static func rankedCandidates(for embedding: [Float], in stored: [StoredSpeaker]) -> [TopCandidate] {
+        stored
+            .map { speaker in
+                TopCandidate(
+                    name: speaker.name,
+                    sample: speaker.embeddings.map { cosineDistance(embedding, $0) }.min() ?? .greatestFiniteMagnitude,
+                    centroid: speaker.centroid.map { cosineDistance(embedding, $0) },
+                )
+            }
+            .sorted { $0.hybrid < $1.hybrid }
+    }
+
+    /// The closest candidate, if it passes the threshold and the margin.
+    private func claimedCandidate(in ranked: [TopCandidate]) -> TopCandidate? {
+        guard let best = ranked.first, best.hybrid < threshold else { return nil }
+        let second = ranked.dropFirst().first?.hybrid ?? .greatestFiniteMagnitude
+        return second - best.hybrid >= confidenceMargin ? best : nil
     }
 
     /// Distance from a query embedding to a stored speaker.
@@ -538,6 +551,24 @@ package class SpeakerMatcher {
         }
     }
 
+    /// The pre-fill below on the names `matchVerbose` gave. Fills nothing when
+    /// a voice with at least `minSpeakingTimeForCentroid` of speech lost its
+    /// name to a closer one: it matched a stored speaker, so it is more likely
+    /// that person again (a split voice, or echo) than the one name left.
+    package static func preMatchParticipants(
+        matches: [String: VerboseMatch],
+        speakingTimes: [String: TimeInterval],
+        participants: [String],
+    ) -> [String: String] {
+        let mapping = matches.mapValues(\.assignedName)
+        let blocked = matches.contains { label, match in
+            match.lostToCloserVoice && (speakingTimes[label] ?? 0) >= minSpeakingTimeForCentroid
+        }
+        return blocked ? mapping : preMatchParticipants(
+            mapping: mapping, speakingTimes: speakingTimes, participants: participants,
+        )
+    }
+
     /// Pre-fill the one participant name that is left over. Fills only when
     /// a roster name is already on a voice-matched cluster with at least
     /// `minSpeakingTimeForCentroid` of speech (a roster with none may be other
@@ -554,11 +585,11 @@ package class SpeakerMatcher {
     /// that happens to hold a matched colleague's name opens the guard.
     ///
     /// - Parameters:
-    ///   - mapping: Current label → name mapping (from `match()`)
+    ///   - mapping: Current label → name mapping (from `matchVerbose`)
     ///   - speakingTimes: Speaking time per label
     ///   - participants: Meeting participant names (e.g. from Teams)
     /// - Returns: The mapping, with at most one participant pre-filled
-    package static func preMatchParticipants(
+    static func preMatchParticipants(
         mapping: [String: String],
         speakingTimes: [String: TimeInterval],
         participants: [String],
