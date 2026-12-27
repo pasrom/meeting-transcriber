@@ -119,6 +119,10 @@ struct RestartArbiter: Equatable {
         /// The overdue first start for `generation` still has not come back
         /// after the window it was given to. Gives the microphone up for good.
         case lateReturnWindowElapsed(generation: Int)
+        /// A recording's first app tap is due and `start()` has already
+        /// returned (issue #693): `.retryDue`, but its attempts may miss the
+        /// deadline once. Nothing sends it yet.
+        case settledStartDue
         /// The recovery of an overdue first start may launch now.
         case recoveryDue
         /// The recovery of an overdue first start, or a retry of it, waited its
@@ -141,6 +145,9 @@ struct RestartArbiter: Equatable {
         /// `rejectStale` for an overdue first start that came back: discard it
         /// the same way, then recover with a new attempt (`recoveryDue`).
         case rejectStaleAndRecover
+        /// The attempt missed its deadline and may still come back: leave
+        /// everything alone until `lateReturnWindowElapsed`.
+        case awaitLateReturn
         /// The track is abandoned: either an attempt never returned, or the retry
         /// budget ran out on attempts that did. Seal the session and notify; a
         /// channel that owns an output file also finalizes it. Never retry.
@@ -183,6 +190,13 @@ struct RestartArbiter: Equatable {
     /// a failure that came back leads to. Set by every launch, so a restart
     /// failing later is retried as before.
     private var firstStart = false
+    /// The recording's first app tap is still being built, and may miss the
+    /// deadline once: `AudioDeviceStart` may be waiting for the first "Audio
+    /// Recording" question, which takes as long as the user does.
+    private var mayBeLate = false
+    /// It did, and is still out. The phase stays `.attemptInFlight`, because
+    /// the same holds as for any attempt that is out.
+    private var isLate = false
 
     /// Whether the attempt out now, or backing off, is a rebuild or revival:
     /// its failures are retried until the progress watchdog's budget is spent
@@ -253,7 +267,7 @@ struct RestartArbiter: Equatable {
         // here on, retried and bounded like one.
         case (.capturing, .deviceChanged), (.capturing, .retryDue), (.backingOff, .retryDue),
              (.capturing, .progressDeadlineElapsed), (.stalled, .deviceChanged), (.idle, .firstStartRequested),
-             (.recoveryPending, .recoveryDue):
+             (.recoveryPending, .recoveryDue), (.capturing, .settledStartDue):
             if phase == .stalled || event == .progressDeadlineElapsed { recoverable = true }
             firstStart = event == .firstStartRequested
             generation += 1
@@ -270,7 +284,7 @@ struct RestartArbiter: Equatable {
             return firstStart ? .startFailed : .retry
 
         case let (.committing(current), .commitReady(reported)) where reported == current:
-            recoverable = false
+            (recoverable, mayBeLate) = (false, false)
             phase = .capturing
             return .adopt
 
@@ -319,7 +333,8 @@ struct RestartArbiter: Equatable {
         case (_, .attemptTimedOut), (_, .deviceChanged), (_, .startSucceeded),
              (_, .stopRequested), (_, .retryDue), (_, .retryBudgetExhausted),
              (_, .progressDeadlineElapsed), (_, .progressBudgetExhausted), (_, .firstStartRequested),
-             (_, .lateReturnWindowElapsed), (_, .recoveryDue), (_, .recoveryWaitElapsed):
+             (_, .lateReturnWindowElapsed), (_, .recoveryDue), (_, .recoveryWaitElapsed),
+             (_, .settledStartDue):
             return .ignore
         }
     }
@@ -328,6 +343,26 @@ struct RestartArbiter: Equatable {
     /// split out of `handle`. Nil leaves the event to the main table.
     private mutating func handleFirstStartDeadline(_ event: Event) -> Action? {
         switch (phase, event) {
+        case (.capturing, .settledStartDue):
+            mayBeLate = true
+            return nil // launched by the main table
+
+        case let (.attemptInFlight(current), .attemptTimedOut(reported)) where reported == current && mayBeLate:
+            (mayBeLate, isLate) = (false, true)
+            return .awaitLateReturn
+
+        // Whatever it built was built before the user answered or the audio
+        // server came back, so it counts as failed and a new attempt follows.
+        case let (.attemptInFlight(current), .attemptReturned(reported, _)) where reported == current && isLate:
+            isLate = false
+            phase = .backingOff
+            return .retry
+
+        case let (.attemptInFlight(current), .lateReturnWindowElapsed(reported)) where reported == current && isLate:
+            phase = .gaveUp
+            deviceReadsRefused = true
+            return .giveUp
+
         // Only an attempt that is still outstanding can time out. Once it has
         // returned, the generation still matches for a moment while the commit
         // hops queues; letting the match win there would kill a healthy
