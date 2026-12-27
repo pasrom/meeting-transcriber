@@ -755,7 +755,7 @@ final class OpenAIProtocolGeneratorTests: XCTestCase { // swiftlint:disable:this
         XCTAssertNil(initial.fallback(status: 400, after: #"{"error":{"message":"Incorrect API key provided"}}"#))
         // Nothing left to change: a fallback already applied, or no overrides sent.
         XCTAssertNil(
-            Shape(tokenLimit: .maxCompletionTokens, includesSampling: true)
+            Shape(tokenLimit: .maxCompletionTokens, includesSampling: true, capsOutput: false)
                 .fallback(status: 400, after: Self.unsupportedMaxTokensBody),
         )
         XCTAssertNil(
@@ -773,9 +773,10 @@ final class OpenAIProtocolGeneratorTests: XCTestCase { // swiftlint:disable:this
             initial.fallback(status: 422, after: validationError),
             Shape(tokenLimit: .maxTokens, includesSampling: false),
         )
-        XCTAssertNil(
+        XCTAssertEqual(
             initial.fallback(status: 422, after: Self.unsupportedMaxTokensBody),
-            "the max_tokens rename is only answered with a 400",
+            Shape(tokenLimit: .maxTokens, includesSampling: true, capsOutput: false),
+            "the max_tokens rename is only answered with a 400, so here the cap goes",
         )
         XCTAssertNil(initial.fallback(status: 500, after: validationError))
     }

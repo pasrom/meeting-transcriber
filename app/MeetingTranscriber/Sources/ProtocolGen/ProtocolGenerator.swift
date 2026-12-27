@@ -426,7 +426,9 @@ package enum ProtocolError {
     case httpError(Int, String)
     case connectionFailed(String)
     case generationTimedOut(Int)
-    case protocolTruncated
+    /// `afterRefusal` is the server's refusal of the output cap, when the answer
+    /// was then made without one.
+    case protocolTruncated(afterRefusal: String? = nil)
     /// The server gave up, or the stream ended, before the text was complete.
     case generationInterrupted
     /// The model did not get the whole prompt; the value is the server's count of what it read.
@@ -450,7 +452,7 @@ package enum ProtocolError {
 
         case let .generationTimedOut(seconds): "Meeting notes generation timed out after \(seconds)s. The LLM endpoint is stuck or too slow — try a smaller model or shorter context."
 
-        case .protocolTruncated: "Meeting notes were cut off before finishing (model hit its output/context limit). Raise the limit or shorten the transcript."
+        case let .protocolTruncated(refusal): "Meeting notes were cut off before finishing (model hit its output/context limit). Raise the limit or shorten the transcript.\(refusal.map { " The server had refused to write as much as the app asks for: \($0)" } ?? "")"
 
         case .generationInterrupted: "The server stopped before the meeting notes were finished."
 
@@ -465,6 +467,7 @@ extension ProtocolError: LogSafeError {
     /// is private, on `openai_http_error`.
     package var safeLogText: String {
         if case let .httpError(status, _) = self { return "HTTP \(status)" }
+        if case .protocolTruncated = self { return AppPaths.abbreviatingHome(in: Self.protocolTruncated().localizedDescription) }
         return AppPaths.abbreviatingHome(in: localizedDescription)
     }
 }

@@ -96,15 +96,17 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
             tokenLimit: .maxTokens,
             includesSampling: temperature != nil || topP != nil,
         )
+        var capRefusal: String?
         while true {
             do {
                 let answer = try await send(messages: messages, shape: shape)
                 try await refuseIfOllamaDroppedPart(of: answer)
-                return try finishedText(of: answer, to: messages)
+                return try finishedText(of: answer, to: messages, capRefusal: capRefusal)
             } catch let refusal as HTTPRefusal {
                 guard let next = shape.fallback(status: refusal.status, after: refusal.body) else {
                     throw ProtocolError.httpError(refusal.status, refusal.shownBody)
                 }
+                if shape.capsOutput, !next.capsOutput { capRefusal = "HTTP \(refusal.status): \(refusal.shownBody)" }
                 shape = next
             }
         }
@@ -159,10 +161,10 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
 
     /// The parts of the request body a refusal can make `generate()` change.
     /// Each fallback is one-way: the cap moves from `max_tokens` to
-    /// `max_completion_tokens`, sent sampling overrides are dropped, and so is
-    /// the request for the token count. Every retry applies at least one of them
-    /// (a single refusal may apply several), so `generate()` makes at most four
-    /// attempts.
+    /// `max_completion_tokens`, a cap refused under the name it has is dropped,
+    /// sent sampling overrides are dropped, and so is the request for the token
+    /// count. Every retry applies at least one of them (a single refusal may
+    /// apply several), so `generate()` makes at most five attempts.
     struct RequestShape: Equatable {
         var tokenLimit: TokenLimitParameter
         /// Whether the overrides that are set go into the body. Starts true only
@@ -172,19 +174,41 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         /// Whether `stream_options` asks for the token count, without which a
         /// streamed answer carries none and a cut prompt goes unnoticed.
         var asksForUsage = true
+        /// Whether the body carries the output cap. A model that writes less than
+        /// `maxOutputTokens` refuses the request for it. Left out rather than
+        /// lowered: the providers word the limit differently, and the number in
+        /// the refusal can be the context window. The server's own default
+        /// applies then, and an answer cut at that ends with `finish_reason`
+        /// "length" like any other.
+        var capsOutput = true
+
+        /// With less room than this left in the context window, the notes of a
+        /// transcript that nearly fills it would be cut, so a request without a
+        /// cap would be paid for and thrown away. Those of a short meeting took
+        /// 600 to 900 tokens.
+        private static let fewestNotesTokens = 1000
 
         /// The shape to retry with after an HTTP `status` carrying `errorBody`,
         /// or nil when it names nothing a fallback can still change (a fallback
         /// that is already applied changes nothing), in which case the error
         /// stands. The `max_tokens` rename is only ever answered with a 400, so
-        /// that fallback stays on 400; a sampling refusal may also come as the
-        /// 422 that FastAPI-based servers (TGI, vLLM's validation layer) use,
-        /// and so may one of `stream_options`, a key such a server does not know.
+        /// that fallback stays on 400. It goes first, because vLLM names both
+        /// parameters when the value is too large, and then its next refusal
+        /// drops the cap. Without a cap there is nothing to rename. A refusal of
+        /// the cap, of sampling or of `stream_options` may also come as the 422
+        /// that FastAPI-based servers (TGI, vLLM's validation layer) use.
         func fallback(status: Int, after errorBody: String) -> Self? {
             var next = self
-            if status == 400, tokenLimit == .maxTokens, OpenAIProtocolGenerator.rejectsMaxTokens(errorBody) {
+            if capsOutput, let room = OpenAIProtocolGenerator.roomForNotes(inRefusal: errorBody), room < Self.fewestNotesTokens {
+                logger.error("openai_context_full room=\(room, privacy: .public)")
+                return nil
+            }
+            if status == 400, capsOutput, tokenLimit == .maxTokens, OpenAIProtocolGenerator.rejectsMaxTokens(errorBody) {
                 logger.info("Endpoint rejected 'max_tokens'; retrying with 'max_completion_tokens'")
                 next.tokenLimit = .maxCompletionTokens
+            } else if status == 400 || status == 422, capsOutput, OpenAIProtocolGenerator.rejectsOutputCap(errorBody) {
+                logger.info("Endpoint rejected the output cap; retrying without it, so the server's own limit applies")
+                next.capsOutput = false
             }
             if status == 400 || status == 422, includesSampling,
                OpenAIProtocolGenerator.rejectsSamplingParameter(errorBody) {
@@ -213,76 +237,6 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         case maxCompletionTokens = "max_completion_tokens"
     }
 
-    /// True when a 400 body is the API specifically refusing `max_tokens` and
-    /// naming `max_completion_tokens` as the replacement. Both names must appear
-    /// so unrelated 400s (bad model, bad key, malformed request) don't retry.
-    static func rejectsMaxTokens(_ errorBody: String) -> Bool {
-        errorBody.contains(TokenLimitParameter.maxCompletionTokens.rawValue)
-            && errorBody.contains(TokenLimitParameter.maxTokens.rawValue)
-    }
-
-    /// True when an error body names a sampling parameter as a whole word, in
-    /// any case (`top_probs` does not count): reasoning models refuse any non-default
-    /// value, others the key itself or both keys together. Both overrides are
-    /// dropped either way, so one retry settles all of these. Only the parts
-    /// that describe the error are searched (see `errorTexts`), since some
-    /// servers echo the request, overrides included, in a validation error.
-    static func rejectsSamplingParameter(_ errorBody: String) -> Bool {
-        let names = Set(OpenAISamplingParameter.allCases.map(\.rawValue))
-        return errorTexts(in: errorBody).contains { text in
-            text.split { !($0.isLetter || $0.isNumber || $0 == "_") }
-                .contains { names.contains($0.lowercased()) }
-        }
-    }
-
-    /// The parts of an error body that describe the error. Plain text is
-    /// searched as is. JSON is searched by `errorTexts(inJSON:)`, and a body
-    /// that starts like JSON but does not parse (cut off at the read cap)
-    /// yields nothing, since its raw text may hold an echoed request. A string
-    /// inside the JSON goes through these same rules, so an upstream body that
-    /// a proxy embeds as a string is searched as JSON, not as raw text.
-    private static func errorTexts(in text: String) -> [String] {
-        guard let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else {
-            let first = text.trimmingCharacters(in: .whitespacesAndNewlines).first
-            return first == "{" || first == "[" ? [] : [text]
-        }
-        return errorTexts(inJSON: json)
-    }
-
-    /// Every string value inside an OpenAI-style `error` object, nested ones
-    /// included (OpenRouter wraps the upstream refusal in `error.metadata.raw`);
-    /// in an object without one, its `error`, `param`, `message` and `detail`
-    /// strings; in an array (Gemini answers `[{"error": ...}]`), its elements.
-    /// Object keys are never searched, so a request echoed as an object does
-    /// not match.
-    private static func errorTexts(inJSON json: Any) -> [String] {
-        switch json {
-        case let array as [Any]:
-            return array.flatMap(errorTexts(inJSON:))
-
-        case let object as [String: Any]:
-            if let error = object["error"] as? [String: Any] {
-                return stringValues(in: error).flatMap(errorTexts(in:))
-            }
-            return ["error", "param", "message", "detail"]
-                .compactMap { object[$0] as? String }
-                .flatMap(errorTexts(in:))
-
-        default:
-            return []
-        }
-    }
-
-    /// All string values in a decoded JSON value, depth first.
-    private static func stringValues(in value: Any) -> [String] {
-        switch value {
-        case let string as String: [string]
-        case let object as [String: Any]: object.values.flatMap(stringValues)
-        case let array as [Any]: array.flatMap(stringValues)
-        default: []
-        }
-    }
-
     /// The chat-completions request body for one attempt. An unset override is
     /// omitted rather than sent as a default, and a shape without sampling
     /// leaves both overrides out.
@@ -291,8 +245,8 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
             "model": model,
             "messages": messages,
             "stream": true,
-            shape.tokenLimit.rawValue: maxOutputTokens,
         ]
+        if shape.capsOutput { body[shape.tokenLimit.rawValue] = maxOutputTokens }
         if shape.includesSampling {
             if let temperature { body[OpenAISamplingParameter.temperature.rawValue] = temperature }
             if let topP { body[OpenAISamplingParameter.topP.rawValue] = topP }
@@ -401,7 +355,9 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
     }
 
     /// The text of an answer that is complete and was made from the whole prompt.
-    private func finishedText(of answer: Answer, to messages: [[String: Any]]) throws -> String {
+    /// `capRefusal` is the refusal that made the request go without a cap: the
+    /// reason, most likely, when the answer is cut after all.
+    private func finishedText(of answer: Answer, to messages: [[String: Any]], capRefusal: String?) throws -> String {
         // First, because the other ways to fail below may only follow from it
         // and do not name the remedy.
         let sentTexts = messages.compactMap { $0["content"] as? String }
@@ -414,8 +370,10 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         // protocol is cut off mid-way. Surface it rather than save a partial as
         // if it finished cleanly (only "stop" is a real completion).
         guard answer.finishReason != "length" else {
-            logger.error("openai_truncated finish_reason=length model=\(model, privacy: .public)")
-            throw ProtocolError.protocolTruncated
+            logger.error(
+                "openai_truncated finish_reason=length model=\(model, privacy: .public) cap_refusal=\(capRefusal ?? "none", privacy: .private)",
+            )
+            throw ProtocolError.protocolTruncated(afterRefusal: capRefusal)
         }
         if let interruption = answer.interruption {
             logger.error("openai_interrupted reason=\(interruption, privacy: .public) model=\(model, privacy: .public)")
