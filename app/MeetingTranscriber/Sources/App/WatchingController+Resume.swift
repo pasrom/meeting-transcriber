@@ -7,8 +7,8 @@ import Pipeline
 /// Meeting watching that a manual recording took the place of, and what the
 /// loop that brings it back has to know from the one before.
 struct WatchingToRestore {
-    /// What the user has answered to browser prompts.
-    var consentPolicy = BrowserConsentPolicy()
+    /// What the user has answered about browser calls that may still go on.
+    var answeredCalls = WatchLoop.AnsweredCalls()
     /// The calls still running when the user stopped a recording.
     var callsLeftAlone: [CallLeftAlone] = []
 }
@@ -71,15 +71,15 @@ extension WatchingController {
         let calls = makeDetector().runningCalls()
         watchingToRestore?.callsLeftAlone = calls.filter { !$0.meeting.pattern.requiresRecordingConsent }
         for call in calls where call.meeting.pattern.requiresRecordingConsent {
-            watchingToRestore?.consentPolicy.recordDecline(app: call.meeting.pattern.appName, now: Date())
+            watchingToRestore?.answeredCalls.decline(call, at: Date())
         }
     }
 
-    /// What a new watch loop starts out knowing, handed over once.
-    func handOverWatchingToRestore(to loop: WatchLoop) {
-        guard let previous = watchingToRestore else { return }
-        loop.consentPolicy = previous.consentPolicy
-        loop.callsLeftAlone = previous.callsLeftAlone
-        watchingToRestore = nil
+    /// What a new watch loop starts out knowing, handed over once. The answers
+    /// are returned, since the loop takes them with its start.
+    func handOverWatchingToRestore(to loop: WatchLoop) -> WatchLoop.AnsweredCalls {
+        defer { watchingToRestore = nil }
+        loop.callsLeftAlone = watchingToRestore?.callsLeftAlone ?? []
+        return watchingToRestore?.answeredCalls ?? WatchLoop.AnsweredCalls()
     }
 }

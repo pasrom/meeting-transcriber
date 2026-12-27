@@ -5,10 +5,26 @@ import os.log
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "WatchLoopConsent")
 
-/// "Ask before recording" for native apps: the answer is about one call, so the
-/// loop follows that call until it ends. Browser meetings keep
-/// `BrowserConsentPolicy`'s cooldowns and never appear here.
+/// An answer to "Record this?" is about one call, in a native app that asks
+/// first as in a browser, so the loop follows that call until it ends.
 extension WatchLoop {
+    /// How long after a prompt nobody answered the same call is asked about
+    /// again. Short, because silence is not a refusal: the user was away from
+    /// the screen (issue #543). Independent of
+    /// `NotificationManager.consentPromptTimeout`, which is how long a single
+    /// question stays open.
+    static let unansweredPause: TimeInterval = 60
+    /// How long a "no" holds in a browser while the declined meeting goes on. A
+    /// browser holds one assertion or one microphone for all its pages, so a
+    /// declined page left open hides the meeting joined next to it; held for as
+    /// long as the page, the "no" would lose that meeting without a word. A
+    /// native app's "no" has no such limit.
+    nonisolated static let browserAnswerLasts: TimeInterval = 600
+    /// How long a browser has to be inactive before a call in it that nobody
+    /// said yes to has ended. Longer than a recording waits, and no setting: a
+    /// page that connects again and again would be asked about each time.
+    nonisolated static let browserCallGap: TimeInterval = 60
+
     /// A call that was asked about and whose recording has not started.
     struct ConsentCall {
         enum Answer: Equatable {
@@ -16,33 +32,82 @@ extension WatchLoop {
             case pending
             /// Approved, waiting for the loop: another meeting may be recording.
             case granted
-            /// "No": not asked again while this call goes on.
             case refused
-            /// Nobody answered: asked again from this instant if the call goes on.
-            case unanswered(askAgainAt: Date)
+            case unanswered
         }
 
         let meeting: DetectedMeeting
         var callIDsSeen: Set<String>
         var answer = Answer.pending
         var graceStart: Date?
+        /// From when the call is asked about again if it still goes on; nil for
+        /// not at all.
+        var askAgainAt: Date?
+        /// Whether a pause of a declined call has been logged.
+        var hasLoggedPause = false
 
-        /// Whether nobody answered and the wait before asking again is over.
+        /// How long the call has to be inactive to have ended. An approved one
+        /// goes by the rule that ends a recording.
+        func gap(endingRecording grace: TimeInterval) -> TimeInterval {
+            meeting.pattern.requiresRecordingConsent && answer != .granted ? WatchLoop.browserCallGap : grace
+        }
+
         func isDueAgain(at now: Date) -> Bool {
-            if case let .unanswered(askAgainAt) = answer { return now >= askAgainAt }
-            return false
+            askAgainAt.map { now >= $0 } ?? false
+        }
+
+        /// Whether the answer about this call is also the answer about a
+        /// meeting of `app`. A browser is found by the name of its process,
+        /// which can be the name of a native app: the page settles nothing
+        /// about that app's calls, while a "no" to the call also covers the page.
+        func covers(_ app: AppMeetingPattern) -> Bool {
+            guard meeting.pattern.requiresRecordingConsent else { return meeting.pattern.isSameApp(as: app) }
+            return app.requiresRecordingConsent && meeting.pattern.identity == app.identity
         }
     }
 
     /// Where the followed call of this app is filed: under the app's identity,
-    /// unless another detection channel found the same app first.
+    /// unless another detection channel found the same app first. A browser's
+    /// is kept apart from a native app of the same name.
     func consentKey(of app: AppMeetingPattern) -> String {
+        if app.requiresRecordingConsent { return Self.browserKey(of: app) }
         if consentCalls[app.identity] != nil { return app.identity }
-        return consentCalls.first { $0.value.meeting.pattern.isSameApp(as: app) }?.key ?? app.identity
+        return consentCalls.first { $0.value.covers(app) }?.key ?? app.identity
+    }
+
+    nonisolated private static func browserKey(of app: AppMeetingPattern) -> String {
+        "browser \(app.identity)"
     }
 
     func consentCall(in app: AppMeetingPattern) -> ConsentCall? {
-        consentCalls[consentKey(of: app)]
+        consentCalls[consentKey(of: app)] ?? consentCalls.values.first { $0.covers(app) }
+    }
+
+    /// What the user answered about the browser calls that still go on, for a
+    /// loop that takes this one's place at once. An open question is no answer,
+    /// and native calls are asked about again.
+    package var answeredBrowserCalls: AnsweredCalls {
+        AnsweredCalls(calls: consentCalls.filter { _, call in
+            call.meeting.pattern.requiresRecordingConsent && [.refused, .unanswered].contains(call.answer)
+        })
+    }
+
+    package struct AnsweredCalls {
+        var calls: [String: ConsentCall] = [:]
+
+        package init() {}
+
+        init(calls: [String: ConsentCall]) {
+            self.calls = calls
+        }
+
+        /// Counts a browser call the user stopped recording as declined.
+        package mutating func decline(_ call: CallLeftAlone, at now: Date) {
+            calls[WatchLoop.browserKey(of: call.meeting.pattern)] = ConsentCall(
+                meeting: call.meeting, callIDsSeen: call.callIDsSeen, answer: .refused,
+                askAgainAt: now.addingTimeInterval(WatchLoop.browserAnswerLasts),
+            )
+        }
     }
 
     /// Start following the call a question is about to be asked about. False,
@@ -62,7 +127,8 @@ extension WatchLoop {
 
     /// Forget the calls that ended, and take back what was asked or answered
     /// about them. A call has ended when a recording of it would have: inactive
-    /// for the grace period, or replaced by a call with another ID. Then tell
+    /// for the grace period, or replaced by a call with another ID; see
+    /// `browserCallGap` for the exception. Then tell
     /// the detector which apps to leave out of this poll; a call nobody
     /// answered about comes back once it is due to be asked again. It is never
     /// forgotten while it goes on, so turning the app's switch off cannot turn
@@ -72,13 +138,20 @@ extension WatchLoop {
             let (active, calls) = presence(of: call.meeting)
             let now = nowProvider()
             let decision = WatchLoopEndPolicy.step(
-                config: WatchLoopEndConfig(maxDuration: .infinity, endGracePeriod: endGracePeriod),
+                config: WatchLoopEndConfig(maxDuration: .infinity, endGracePeriod: call.gap(endingRecording: endGracePeriod)),
                 now: now, startTime: now, graceStart: call.graceStart,
                 meetingActive: active, callIDsSeen: call.callIDsSeen, currentCalls: calls,
             )
             guard case let .continuePolling(graceStart) = decision else {
                 forgetEndedCall(app)
                 continue
+            }
+            if call.answer == .refused, call.graceStart != nil, graceStart == nil, !call.hasLoggedPause {
+                call.hasLoggedPause = true
+                logger.info("""
+                \(call.meeting.pattern.appName, privacy: .public) is active again after a short gap: \
+                taken for the call that was declined, so not asked about
+                """)
             }
             call.graceStart = graceStart
             if case let .ids(ids) = calls { call.callIDsSeen.formUnion(ids) }
@@ -87,19 +160,23 @@ extension WatchLoop {
         holdBackWaitingApps()
     }
 
-    /// A per-call question answered with "no" or not at all. "Never" is not
-    /// offered for a native call, so one that arrives anyway is a "no".
+    /// A question answered with "no" or not at all. "Never" is not offered for
+    /// a native call, so one that arrives anyway is a "no".
     func keepUnrecorded(_ meeting: DetectedMeeting, answer: ConsentAnswer) {
         let app = consentKey(of: meeting.pattern)
-        if case .expired = answer {
-            let askAgainAt = nowProvider().addingTimeInterval(consentPolicy.expiryCooldown)
-            consentCalls[app]?.answer = .unanswered(askAgainAt: askAgainAt)
+        let isUnanswered = answer == .expired
+        let pause: TimeInterval? = if isUnanswered {
+            Self.unansweredPause
         } else {
-            consentCalls[app]?.answer = .refused
+            meeting.pattern.requiresRecordingConsent ? Self.browserAnswerLasts : nil
         }
+        consentCalls[app]?.answer = isUnanswered ? .unanswered : .refused
+        consentCalls[app]?.askAgainAt = pause.map { nowProvider().addingTimeInterval($0) }
+        // One line covers the whole quiet spell that follows, so this is where
+        // "why is it not asking" gets answered (issue #814).
         logger.info("""
         Consent for \(meeting.pattern.appName, privacy: .public) resolved: \(String(describing: answer), privacy: .public); \
-        not recording this call
+        not recording this call\(pause.map { ", asking again in \(Int($0)) s if it goes on" } ?? "", privacy: .public)
         """)
     }
 
@@ -159,7 +236,7 @@ extension WatchLoop {
     func stopAsking() {
         consentFollower?.cancel()
         consentFollower = nil
-        declineParkedConsent()
+        withdrawQuestion()
     }
 
     /// A detector returns one meeting per poll, so apps the loop cannot act on
@@ -171,9 +248,9 @@ extension WatchLoop {
         let now = nowProvider()
         let canAsk = pendingQuestion == nil
         let canAskAboutNewCall = canAsk || isBrowserQuestionOpen
-        let waiting = consentCalls.values.filter { !(canAsk && $0.isDueAgain(at: now)) }.map(\.meeting.pattern)
+        let waiting = consentCalls.values.filter { !(canAsk && $0.isDueAgain(at: now)) }
         detector.holdBack { [denyListStore] app in
-            waiting.contains { $0.isSameApp(as: app) }
+            waiting.contains { $0.covers(app) }
                 || (!canAskAboutNewCall && !app.requiresRecordingConsent && denyListStore.asksFirst(app))
         }
     }
@@ -191,34 +268,40 @@ extension WatchLoop {
         isBrowserQuestionOpen && !meeting.pattern.requiresRecordingConsent && consentCall(in: meeting.pattern) == nil
     }
 
-    /// Take the open browser question back, with no cooldown: the meeting is
-    /// asked about again once the slot is free. False, and nothing changed, when
-    /// it has just been answered.
+    /// Take the open browser question back: the meeting is asked about again
+    /// once the slot is free. False, and nothing changed, when it has just been
+    /// answered.
     func withdrawBrowserQuestion() -> Bool {
         guard let app = pendingQuestion?.app, notifier.resolveBrowserConsent(granted: false) else { return false }
 
         // In the same main-actor stretch, so the task drops that answer.
         consentTask?.cancel()
         clearConsentState()
+        for (key, call) in consentCalls where call.answer == .pending && call.meeting.pattern.requiresRecordingConsent {
+            consentCalls[key] = nil
+        }
         logger.info("Question about the meeting in \(app, privacy: .public) makes way for a call")
         return true
     }
 
     private func forgetEndedCall(_ app: String) {
-        guard let call = consentCalls[app], call.answer == .pending else {
+        guard let call = consentCalls[app] else { return }
+        let name = call.meeting.pattern.appName
+        guard call.answer == .pending else {
             consentCalls[app] = nil
+            logger.info("Call in \(name, privacy: .public) ended, and the answer about it with it")
             return
         }
-        logger.info("Call in \(call.meeting.pattern.appName, privacy: .public) ended, withdrawing the question")
-        withdrawCallQuestion()
+        logger.info("Call in \(name, privacy: .public) ended, withdrawing the question")
+        withdrawQuestion()
     }
 
-    /// Take the open question about a native call back, which is no answer
-    /// about the call: it leaves no "no" and no quiet period behind. False when
-    /// no such question is open.
-    @discardableResult
-    func withdrawCallQuestion() -> Bool {
-        guard let app = consentCalls.first(where: { $0.value.answer == .pending })?.key else { return false }
+    /// Take the open question back, if there is one: when its call has ended,
+    /// and in `stopAsking()`, where it would sit in Notification Center for the rest
+    /// of its timeout. That is no answer: it leaves no "no" behind, and the
+    /// next watch session asks about the call again.
+    func withdrawQuestion() {
+        guard let app = consentCalls.first(where: { $0.value.answer == .pending })?.key else { return }
 
         consentCalls[app] = nil
         // Cancelled first, so the task drops the answer the next line gives it.
@@ -226,6 +309,5 @@ extension WatchLoop {
         _ = notifier.resolveBrowserConsent(granted: false)
         pendingQuestion = nil
         consentTask = nil
-        return true
     }
 }

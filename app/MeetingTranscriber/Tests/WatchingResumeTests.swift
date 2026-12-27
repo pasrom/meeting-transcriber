@@ -51,6 +51,12 @@ final class WatchingResumeTests: XCTestCase {
     private static let zoomCall = DetectedMeeting(
         pattern: .zoom, windowTitle: "Zoom Meeting", ownerName: "zoom.us", windowPID: 4343,
     )
+    private static let browserCall = DetectedMeeting(
+        pattern: AppMeetingPattern(
+            appName: "Fjordfox", ownerNames: ["Fjordfox"], meetingPatterns: [], requiresRecordingConsent: true,
+        ),
+        windowTitle: "Call", ownerName: "Fjordfox", windowPID: 5632,
+    )
     /// No process has it, so a recording of it ends at the first look.
     private static let goneApp = ManualRecordingRequest.app(pid: pid_t.max, appName: "Zoom", title: "Standup")
 
@@ -165,16 +171,16 @@ final class WatchingResumeTests: XCTestCase {
         let controller = makeController()
         await controller.startWatching()
         let first = try XCTUnwrap(controller.watchLoop)
-        first.consentPolicy.recordDecline(app: "Fjordfox", now: Date())
-        let answered = first.consentPolicy.decision(app: "Fjordfox", now: Date())
+        first.followCall(of: Self.browserCall)
+        first.keepUnrecorded(Self.browserCall, answer: .declined)
+        let answered = try XCTUnwrap(first.answeredBrowserCalls.calls.values.first?.askAgainAt)
 
         _ = try await XCTUnwrap(controller.beginManualRecording(Self.goneApp)).value
         await waitForWatching(controller)
 
         let restored = try XCTUnwrap(controller.watchLoop)
         XCTAssertNotIdentical(restored, first)
-        XCTAssertNotEqual(answered, .ask)
-        XCTAssertEqual(restored.consentPolicy.decision(app: "Fjordfox", now: Date()), answered)
+        XCTAssertEqual(restored.consentCall(in: Self.browserCall.pattern)?.askAgainAt, answered)
     }
 
     // MARK: - It stays off
@@ -245,24 +251,20 @@ final class WatchingResumeTests: XCTestCase {
 
     /// Not asked about at once, but not kept quiet for good either.
     func testABrowserMeetingStillRunningAtTheUsersStopCountsAsDeclined() async throws {
-        let meeting = DetectedMeeting(
-            pattern: AppMeetingPattern(
-                appName: "Fjordfox", ownerNames: ["Fjordfox"], meetingPatterns: [], requiresRecordingConsent: true,
-            ),
-            windowTitle: "Call", ownerName: "Fjordfox", windowPID: 5632,
-        )
         var live: [DetectedMeeting] = []
         let controller = makeController { CallsDetector { live } }
         try await recordWhileWatching(controller)
-        live = [meeting]
+        live = [Self.browserCall]
 
         await controller.stopManualRecording()
         await waitForWatching(controller)
 
         let loop = try XCTUnwrap(controller.watchLoop)
         XCTAssertEqual(loop.callsLeftAlone.count, 0)
-        XCTAssertNotEqual(loop.consentPolicy.decision(app: "Fjordfox", now: Date()), .ask)
-        XCTAssertEqual(loop.consentPolicy.decision(app: "Fjordfox", now: Date().addingTimeInterval(700)), .ask)
+        let declined = try XCTUnwrap(loop.consentCall(in: Self.browserCall.pattern))
+        XCTAssertEqual(declined.answer, .refused)
+        XCTAssertFalse(declined.isDueAgain(at: Date()))
+        XCTAssertTrue(declined.isDueAgain(at: Date().addingTimeInterval(700)))
     }
 
     /// A recording that ended by itself was not stopped by anybody.

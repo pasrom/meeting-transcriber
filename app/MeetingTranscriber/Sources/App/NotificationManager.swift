@@ -36,7 +36,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, App
     /// `.expired`. Five minutes, not one: it no longer blocks anything (the
     /// watch loop kept polling since issue #543), and a minute was only ever
     /// enough for someone sitting at the screen. Independent of the
-    /// `BrowserConsentPolicy` cooldowns, which govern the NEXT question.
+    /// pauses in `WatchLoop+CallConsent.swift`, which govern the NEXT question.
     static let consentPromptTimeout: TimeInterval = 300
 
     /// Owns the consent prompt's register/resolve/timeout/race logic (unit-tested
@@ -227,7 +227,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, App
         let ignore = UNNotificationAction(identifier: ignoreActionID, title: "Ignore", options: [])
         // Never is what makes process-open detection tolerable: any app holding
         // a WebRTC assertion can reach this prompt, so the user needs a way to
-        // retire one permanently rather than declining it every ten minutes.
+        // retire one permanently rather than declining every call of it.
         // A native app is retired by turning it off under Apps to Watch. Never
         // would leave its choice standing for an app that is no longer detected.
         let never = UNNotificationAction(identifier: neverActionID, title: "Never for this app", options: [])
@@ -247,13 +247,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, App
     /// A click on the notification body (the default action) is not an
     /// answer: with the Persistent alert style the buttons sit behind
     /// "Options", so the body is the natural thing to click, and counting it
-    /// as a no started ten minutes of quiet for a user who was about to say
-    /// yes. macOS removes the notification on that click, so the prompt stays
+    /// as a no silenced the call for a user who was about to say yes. macOS removes the notification on that click, so the prompt stays
     /// parked for the menu-bar items that mirror it (and the badge that points
     /// at them), and only its own timeout makes it "unanswered". A dismiss is
     /// mapped the same way: the category registers no custom dismiss action,
     /// so it never reaches the delegate today, and if one is registered later
-    /// a "Close" must not quietly become a ten-minute decline either.
+    /// a "Close" must not quietly become a decline either.
     static func consentAnswer(for actionIdentifier: String) -> ConsentAnswer? {
         switch actionIdentifier {
         case recordActionID: .granted

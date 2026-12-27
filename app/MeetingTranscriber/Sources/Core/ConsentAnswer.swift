@@ -8,9 +8,9 @@ import Foundation
 /// for anyone who stepped away, and the *only* case before the prompt could
 /// break through Focus — was recorded as a deliberate refusal.
 ///
-/// Only `.granted` starts a recording. The distinction exists purely for
-/// `BrowserConsentPolicy`, which suppresses the next question for longer after
-/// a real refusal than after silence.
+/// Only `.granted` starts a recording. The distinction decides how long the
+/// same call is not asked about again: longer after a real refusal than after
+/// silence, and never past the end of the call.
 package enum ConsentAnswer: Equatable {
     /// The user tapped Record.
     case granted
@@ -23,10 +23,10 @@ package enum ConsentAnswer: Equatable {
     /// Nobody answered before `NotificationManager.consentPromptTimeout`.
     case expired
     /// The user said no *about this app*, not about this call: the "Never for
-    /// this app" action. Distinct from `.declined` because a decline expires
-    /// with the cooldown and this does not — it goes on `ConsentDenyList`
+    /// this app" action. Distinct from `.declined` because a decline ends
+    /// with its call and this does not — it goes on `ConsentDenyList`
     /// and is only undone in Settings. Mapping it onto `.declined` would
-    /// re-prompt ten minutes later, which is the thing the user just said no to.
+    /// ask about the next call, which is the thing the user just said no to.
     case never
 
     /// Whether a recording may start.

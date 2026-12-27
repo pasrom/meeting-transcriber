@@ -313,14 +313,13 @@ belongs lower, or the part that needs it belongs higher.
 | `MicInputDetector.swift` | Third `MeetingDetecting` strategy: watches which processes hold `kAudioProcessPropertyIsRunningInput` via the Core Audio process-object API — covers call apps (WeChat, Tencent Meeting, FaceTime, WhatsApp, Slack Huddles, Discord) with no reliable power-assertion signal; each app opt-in and off by default. Also carries Safari browser meetings (WebKit GPU process attributed to Safari) and Firefox browser meetings (its main process), selected by "Detect meetings in browsers" and consent-gated |
 | `MeetingPatterns.swift` | Regex patterns for Teams, Zoom, Webex, browser (Chrome WebRTC) |
 | `CallAudioProcess.swift` | The table of apps whose call audio another process carries (Phone and FaceTime: the daemon `avconferenced`), read by detection and by tap resolution (issue #1148) |
-| `BrowserConsentPolicy.swift` | Pure decision logic for the browser-meeting "ask before recording" prompt — decline cooldown (issue #503) |
 | `CallLeftAlone.swift` | A call the user stopped recording while it goes on, and `runningCalls()`, which finds them |
-| `ConsentAnswer.swift` | Three-way outcome of a consent prompt (yes / no / unanswered) — kept distinct from a `Bool` so a decline and a timeout get different re-prompt cooldowns (issue #543) |
+| `ConsentAnswer.swift` | Three-way outcome of a consent prompt (yes / no / unanswered) — kept distinct from a `Bool` so a decline and a timeout get different pauses before the same call is asked about again (issue #543) |
 | `BrowserConsentReadiness.swift` | Whether a browser-meeting consent prompt can actually reach the user — polls `NotificationVisibility` since the prompt is itself a notification and a broken notification channel can't report its own brokenness |
 | `ConsentPromptCoordinator.swift` | Coordinates an async yes/no recording-consent prompt: register pending decision by id, resolve once via answer or timeout |
 | `WatchLoop+Consent.swift` | Recording-consent gate, split out of `WatchLoop`: browser meetings (`requiresRecordingConsent`) and native apps set to ask first |
 | `ConsentQuestion.swift` | One question asked before a recording, with the identity an answer from the menu names |
-| `WatchLoop+CallConsent.swift` | Follows a native call that was asked about until it ends, so the answer is about that call |
+| `WatchLoop+CallConsent.swift` | Follows a call that was asked about, native or in a browser, until it ends, so the answer is about that call |
 | `WatchLoop+MicMute.swift` | Sets the active recording's mic mute for `/v1/mic-mute` and toggles it for the menu bar and hotkey. Handles mute carry-over between recordings |
 | `WatchLoop+Quit.swift` | The part of a quit `WatchLoop` answers for: whether there is work to wait for, finishing it, and what an empty stop means meanwhile |
 | `UnfinishedWork.swift` | Tasks a quit waits for (a watch task finishing its recording, a manual stop), shared by the loops of one `WatchingController` |
@@ -563,7 +562,7 @@ belongs lower, or the part that needs it belongs higher.
 | `ManualRecordingRequest.swift` | What the user asked `WatchingController` to record by hand (app-picker vs. microphone-only) |
 | `AppPickerStartState.swift` | Whether the app picker can start a recording, and if not, why |
 | `MicrophoneRecordingAvailability.swift` | Whether the menu bar's "Record Microphone" item can start a recording, and if not, why |
-| `ConsentDenyList.swift` | Persisted "Never for this app" browser-meeting consent denials (issue #503 follow-up), checked before the decline cooldown |
+| `ConsentDenyList.swift` | Persisted "Never for this app" browser-meeting consent denials (issue #503 follow-up), checked before any followed call |
 
 ### Audio Processing
 

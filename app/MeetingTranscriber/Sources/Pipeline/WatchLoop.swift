@@ -106,10 +106,6 @@ package class WatchLoop {
     /// spawning a real subprocess.
     let pidAliveCheck: (pid_t) -> Bool
 
-    /// Suppresses re-prompting after a browser-meeting decline (issue #503).
-    /// The consent gate in `WatchLoop+Consent.swift` sets it; a loop's owner
-    /// hands the answers on to its successor.
-    package var consentPolicy: BrowserConsentPolicy
     package var callsLeftAlone: [CallLeftAlone] = [] // see WatchLoop+CallsLeftAlone.swift
     let denyListStore: any ConsentDenyListStoring
 
@@ -129,7 +125,7 @@ package class WatchLoop {
     /// The task awaiting the parked answer. Held so `stop()` can let go of it.
     var consentTask: Task<Void, Never>?
 
-    /// Native calls asked about and not recording yet, by app identity; see
+    /// Calls asked about and not recording yet; see
     /// `WatchLoop+CallConsent.swift`.
     var consentCalls: [String: ConsentCall] = [:]
 
@@ -179,7 +175,6 @@ package class WatchLoop {
             try await Task.sleep(for: .seconds(interval))
         },
         pidAliveCheck: @escaping (pid_t) -> Bool = WatchLoop.isRunning,
-        consentPolicy: BrowserConsentPolicy = BrowserConsentPolicy(),
         denyListStore: any ConsentDenyListStoring = InMemoryConsentDenyListStore(),
         unfinishedWork: UnfinishedWork = UnfinishedWork(),
     ) {
@@ -200,7 +195,6 @@ package class WatchLoop {
         self.nowProvider = nowProvider
         self.sleepProvider = sleepProvider
         self.pidAliveCheck = pidAliveCheck
-        self.consentPolicy = consentPolicy
         self.denyListStore = denyListStore
     }
 
@@ -214,13 +208,16 @@ package class WatchLoop {
 
     // MARK: - Start / Stop
 
-    package func start() {
+    /// `answered` is what the user said about calls to the loop this one
+    /// replaces, see `answeredBrowserCalls`.
+    package func start(knowing answered: AnsweredCalls = AnsweredCalls()) {
         guard watchTask == nil else { return }
 
         mutedCallToContinue = nil
-        // Nor does an answer carry over from an earlier session.
+        // Nor does an answer carry over from an earlier session, unless this
+        // loop brings watching back after a recording started by hand.
         approvedConsentMeeting = nil
-        consentCalls = [:]
+        consentCalls = answered.calls
         returnToWatching()
         logger.info("Watch mode started (poll: \(self.pollInterval)s, grace: \(self.endGracePeriod)s)")
 

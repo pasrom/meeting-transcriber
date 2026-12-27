@@ -184,16 +184,15 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
         await controller.startWatching()
         let first = try XCTUnwrap(controller.watchLoop)
         // The notifier answers every such prompt with no.
-        await waitFor(first.consentPolicy.decision(app: "Fjordfox", now: Date()) != .ask)
-        let answered = first.consentPolicy.decision(app: "Fjordfox", now: Date())
-        XCTAssertNotEqual(answered, .ask, "precondition: declined")
+        await waitUntil(!first.answeredBrowserCalls.calls.isEmpty)
+        let answered = try XCTUnwrap(first.consentCall(in: meeting.pattern)?.askAgainAt, "precondition: declined")
         granted = false
 
         _ = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
 
         let restored = try XCTUnwrap(controller.watchLoop)
         XCTAssertNotIdentical(restored, first)
-        XCTAssertEqual(restored.consentPolicy.decision(app: "Fjordfox", now: Date()), answered)
+        XCTAssertEqual(restored.consentCall(in: meeting.pattern)?.askAgainAt, answered)
     }
 
     /// Off before, off after, and off when it was switched off while the
