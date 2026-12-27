@@ -36,9 +36,16 @@ enum SettingsHelp {
         """
 
     static let vad =
-        "Voice Activity Detection trims silent stretches out of the recording before " +
-        "transcription, which speeds up processing and can improve accuracy. Enable it " +
-        "for long or pause-heavy recordings; disable it if you notice speech being cut off."
+        """
+        Voice Activity Detection trims silent stretches out of the audio before transcription, which speeds up \
+        processing and can improve accuracy. Enable it for long or pause-heavy recordings; disable it if you notice \
+        speech being cut off.
+
+        It works on files with one audio track, such as an imported file or a recording of the microphone alone. A call \
+        recorded with your microphone has two tracks, and both are transcribed in full.
+
+        If no speech is found in a file, the whole file is transcribed, so that a wrong verdict loses no words.
+        """
 
     static let silentCaptureChannel =
         "Turns the menu bar red when one capture channel goes silent while the other " +
