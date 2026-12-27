@@ -31,6 +31,10 @@ The inspection-only `/state` response's `lastJob` also exposes the optional
   loopback and accepts local connections only; it is never reachable off the
   machine.
 
+If the port is taken or the server cannot start, the app tries again four times
+within about a minute and then stops trying. Settings says so below the switch;
+turning it off and on starts over.
+
 ## Authentication
 
 Two layers of defense, both enforced on every request:

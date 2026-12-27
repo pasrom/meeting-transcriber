@@ -713,6 +713,7 @@ belongs lower, or the part that needs it belongs higher.
 | `HookCopying.swift` | Makes those copies on a thread of its own under the ten-minute limit, so that a volume that stopped answering does not hold a hook |
 | `HookFileProblem.swift` | Why a file is not started as a hook: file type, mode and owner, checked before every start |
 | `HookRun.swift` | How one start of a hook ended, with the text for the user and the log |
+| `RPCServerEvent.swift` | What a server tells its owner: listening, or failed and why |
 | `SpeakerDBActions.swift` | Outcome and closure types of the speaker-DB `/action/*` routes (line-cap split from `DebugRPCServer.swift`) |
 | `KeyboardInjection.swift` | Types text into the app's own UI via posted key events (not an AX set-value, which wouldn't fire a SwiftUI `TextField` binding) — backs `POST /ui/type` |
 | `MouseInjection.swift` | Clicks a point in the app's own UI via posted mouse events (real hit-testing, unlike some `kAXPressAction` controls that report success without effect) — backs `POST /ui/press` `"via":"click"` |
@@ -745,7 +746,7 @@ belongs lower, or the part that needs it belongs higher.
 | `InFlightCounter.swift` | Counts work handed to tasks of its own and waits, with a deadline, until none is left |
 | `KeyedSerialGate.swift` | Runs async bodies that share a key one at a time; a waiter runs its own body afterwards (unlike `SingleFlight`, it does not take the running one's outcome) |
 | `SingleFlight.swift` | Single-flight async deduplication coordinator (concurrent callers await one shared run and receive its outcome) |
-| `RPCServerController.swift` | `@Observable` controller owning `DebugRPCServer` lifecycle (`#if !APPSTORE`, wired by `AppState`) |
+| `RPCServerController.swift` | `@Observable` controller owning `DebugRPCServer` lifecycle, its restarts after a failure and the status Settings shows (`#if !APPSTORE`, wired by `AppState`) |
 | `PermissionsController.swift` | `@Observable` controller for permission health checks (wired by `AppState`, re-runs on activation) |
 
 ### Companion CLIs

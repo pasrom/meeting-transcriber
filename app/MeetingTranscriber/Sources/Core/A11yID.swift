@@ -110,6 +110,7 @@ package enum A11yID {
     package static let exportDiagnosticsButton = "exportDiagnosticsButton"
     package static let diagnosticLogsFolderButton = "diagnosticLogsFolderButton"
     package static let automationAPIToggle = "automationAPIToggle"
+    package static let automationAPIProblem = "automationAPIProblem"
     package static let transcriptionEnginePicker = "transcriptionEnginePicker"
     package static let loadModelButton = "loadModelButton"
     package static let unloadModelsWhenIdleToggle = "unloadModelsWhenIdleToggle"

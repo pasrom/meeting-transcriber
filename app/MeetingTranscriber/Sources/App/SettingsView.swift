@@ -57,12 +57,20 @@ struct SettingsView: View {
     #if !APPSTORE
         /// The user's hooks in Integrations; nil leaves them out.
         private(set) var hooksModel: HooksSettingsModel?
+        /// Shown below the Local Automation API switch when it is not running.
+        private(set) var automationServer: RPCServerStatus = .off
 
         /// Apart from the initializer, whose arguments cannot differ by build
         /// variant at the call.
         func hooks(_ model: HooksSettingsModel?) -> Self {
             var view = self
             view.hooksModel = model
+            return view
+        }
+
+        func automationServer(_ status: RPCServerStatus) -> Self {
+            var view = self
+            view.automationServer = status
             return view
         }
     #endif
@@ -165,6 +173,7 @@ struct SettingsView: View {
             IntegrationsSettingsView(settings: settings)
             #if !APPSTORE
                 .hooks(hooksModel)
+                .automationServer(automationServer)
             #endif
 
         case .diagnostics:

@@ -1,4 +1,5 @@
 #if !APPSTORE
+    import Automation
     @testable import MeetingTranscriber
     import XCTest
 
@@ -12,6 +13,7 @@
     @MainActor
     final class RPCServerControllerTests: XCTestCase {
         private final class SpyServer: RPCServing {
+            var onEvent: ((RPCServerEvent) -> Void)?
             var startCount = 0
             var stopCount = 0
             func start() {
