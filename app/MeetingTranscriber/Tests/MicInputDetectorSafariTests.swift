@@ -103,7 +103,9 @@ import XCTest
                 "with browser meetings off, Safari must not be watched",
             )
             let watched = MicInputDetector.patterns(watching: [AppMeetingPattern.browserMeetings.appName])
-            XCTAssertEqual(watched.map(\.appName), MicInputDetector.safariPatterns.map(\.appName))
+            for safari in MicInputDetector.safariPatterns {
+                XCTAssertTrue(watched.contains { $0.appName == safari.appName }, safari.appName)
+            }
         }
 
         func testDeniedSafariNeverConfirms() {

@@ -140,14 +140,14 @@ struct MeetingsSettingsView: View {
     /// attribute WebKit's GPU process to Safari (`MicInputDetector.patterns(watching:)`).
     #if APPSTORE
         static let browserMeetingsCaption = """
-        Google Meet, Whereby, and Zoom or Teams on the web, in Chromium browsers such as Chrome. \
-        The app asks first and records only if you agree. Other apps that place calls can lead \
-        to the question too; "Never for this app" ends it for that app.
+        Google Meet, Whereby, and Zoom or Teams on the web, in Firefox and Chromium browsers such as Chrome. \
+        The app asks first and records only if you agree. Other apps that place calls, or a page in Firefox \
+        that only uses the microphone, can lead to the question too; "Never for this app" ends it for that app.
         """
     #else
         static let browserMeetingsCaption = """
-        Google Meet, Whereby, and Zoom or Teams on the web, in Safari and Chromium browsers such as Chrome. \
-        The app asks first and records only if you agree. Other apps that place calls, or a page in Safari \
+        Google Meet, Whereby, and Zoom or Teams on the web, in Safari, Firefox and Chromium browsers such as Chrome. \
+        The app asks first and records only if you agree. Other apps that place calls, or a page in Safari or Firefox \
         that only uses the microphone, can lead to the question too; "Never for this app" ends it for that app.
         """
     #endif

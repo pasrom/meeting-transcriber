@@ -30,11 +30,11 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "MicInpu
 /// `AppMeetingPattern.requiresRecordingConsent` would be the stronger lever,
 /// as the browser channel uses it, but it is not enabled for these patterns.
 ///
-/// The one exception is Safari (`safariPatterns`), selected by the Browser
-/// Web Meetings toggle rather than an app toggle of its own: WebKit holds no
-/// WebRTC power assertion, so the mic is the only call signal Safari gives,
-/// and those patterns ask before recording exactly as the assertion-based
-/// browser channel does.
+/// The exceptions are Safari (`safariPatterns`) and Firefox
+/// (`firefoxPatterns`), selected by the Browser Web Meetings toggle rather
+/// than an app toggle of their own: neither holds a WebRTC power assertion, so
+/// the mic is the only call signal they give, and those patterns ask before
+/// recording exactly as the assertion-based browser channel does.
 @Observable
 package class MicInputDetector: MeetingDetecting {
     /// A call app watched by bundle ID.
@@ -165,27 +165,58 @@ package class MicInputDetector: MeetingDetecting {
         )
     }
 
+    /// Firefox browser meetings. It names its power assertions after its wake
+    /// locks, the same for a call and a video. Its content processes reach
+    /// audio through a server in the main process, and that process holds the
+    /// mic for the whole call (measured with the release edition). It belongs
+    /// to Firefox alone, so unlike Safari's no private symbol is needed, and
+    /// the App Store build watches it too.
+    ///
+    /// The ESR and the beta share the release's bundle ID. The names are those
+    /// of the apps, which their windows carry as owner.
+    static let firefoxPatterns: [MicPattern] = [
+        firefoxPattern(appName: "Firefox", bundleID: "org.mozilla.firefox"),
+        firefoxPattern(appName: "Firefox Developer Edition", bundleID: "org.mozilla.firefoxdeveloperedition"),
+        firefoxPattern(appName: "Firefox Nightly", bundleID: "org.mozilla.nightly"),
+    ]
+
+    /// The executable of every Firefox edition, the name the assertion channel
+    /// would file it under. That channel leaves it to this one
+    /// (`PowerAssertionDetector.claimedProcesses`), or one call could be asked
+    /// about under two names.
+    static let firefoxExecutable = "firefox"
+
+    private static func firefoxPattern(appName: String, bundleID: String) -> MicPattern {
+        MicPattern(
+            appName: appName,
+            bundleIDs: [bundleID],
+            usesBuiltInMeetingPattern: false,
+            requiresRecordingConsent: AppMeetingPattern.browserMeetings.requiresRecordingConsent,
+        )
+    }
+
     /// The `defaultPatterns` subset selected by the user's "Apps to Watch"
     /// toggles — same contract as `PowerAssertionDetector.patterns(watching:)`
-    /// — plus `safariPatterns` when browser meetings is on.
+    /// — plus `safariPatterns` and `firefoxPatterns` when browser meetings is on.
     /// Custom bundle IDs a selected built-in already matches are dropped, so
     /// one process is never watched under two patterns; with that built-in
     /// deselected the custom entry applies again. The Safari patterns take no
     /// part in that: they claim only the GPU processes Safari is responsible
     /// for, so a custom `com.apple.WebKit.GPU` entry still sees the rest, and
-    /// sits after them so a Safari call is filed under Safari.
+    /// sits after them so a Safari call is filed under Safari. A custom entry
+    /// for Firefox, which Settings refuses, comes after `firefoxPatterns` for
+    /// the same reason: with browser meetings on, the call is asked about.
     package static func patterns(watching watchedAppNames: [String], customBundleIDs: [String] = []) -> [MicPattern] {
         let watched = Set(watchedAppNames)
         let builtIns = defaultPatterns.filter { watched.contains($0.appName) }
         #if APPSTORE
             // The sandboxed build cannot resolve responsibility (private
-            // symbol), so a Safari pattern could never match there; leaving
-            // them out keeps the browser toggle from starting a Core Audio
-            // enumeration on every poll for nothing.
-            let browsers: [MicPattern] = []
+            // symbol), so a Safari pattern could never match there.
+            let browserPatterns = firefoxPatterns
         #else
-            let browsers = watched.contains(AppMeetingPattern.browserMeetings.appName) ? safariPatterns : []
+            let browserPatterns = safariPatterns + firefoxPatterns
         #endif
+        let browsers = watched.contains(AppMeetingPattern.browserMeetings.appName) ? browserPatterns : []
         let customs = customBundleIDs
             .filter { id in !builtIns.contains { $0.matches(bundleID: id) } }
             .map(customPattern(bundleID:))

@@ -278,25 +278,23 @@ final class WatchChoicesWhileWatchingTests: XCTestCase {
         XCTAssertTrue(recorder.startCalled)
     }
 
-    // MARK: - Safari
+    // MARK: - Safari and Firefox
 
-    #if APPSTORE
-        /// Safari cannot be detected there, so the toggle must not start a
-        /// Core Audio enumeration either when it is turned on later.
-        func testTurningBrowserMeetingsOnDoesNotEnumerateAudioProcesses() throws {
-            let rig = try makeWatchChoicesRig()
-            var enumerations = 0
-            rig.mic.processProvider = {
-                enumerations += 1
-                return []
-            }
+    func testFirefoxFollowsTheBrowserMeetingsToggleAndTheDenyList() throws {
+        let rig = try makeWatchChoicesRig()
+        rig.mic.processProvider = holdingTheMic("org.mozilla.firefox")
+        XCTAssertNil(confirm(rig.mic))
 
-            rig.settings.watchBrowserMeetings = true
+        rig.settings.watchBrowserMeetings = true
+        let meeting = try XCTUnwrap(confirm(rig.mic))
+        XCTAssertEqual(meeting.pattern.appName, "Firefox")
+        XCTAssertTrue(meeting.pattern.requiresRecordingConsent)
 
-            XCTAssertNil(confirm(rig.mic))
-            XCTAssertEqual(enumerations, 0)
-        }
-    #else
+        ConsentDenyListStore(settings: rig.settings).deny(meeting.pattern.appName)
+        XCTAssertNil(confirm(rig.mic), "\"Never for this app\" must end the question")
+    }
+
+    #if !APPSTORE
         func testSafariFollowsTheBrowserMeetingsToggle() throws {
             let rig = try makeWatchChoicesRig()
             rig.mic.processProvider = holdingTheMic("com.apple.WebKit.GPU")
