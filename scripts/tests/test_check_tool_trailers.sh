@@ -70,10 +70,10 @@ expect_reported() {   # expect_reported <message> <text that must be named>
       commit_msg work.txt "$1"
       run_check main
       [ "$CHECK_RC" -eq 1 ] || fail "expected exit 1, got $CHECK_RC" || exit 1
-      echo "$CHECK_OUT" | grep -qF "$2" || fail "the offending line is not named" || exit 1
-      echo "$CHECK_OUT" | grep -q "PR description" \
+      grep -qF "$2" <<<"$CHECK_OUT" || fail "the offending line is not named" || exit 1
+      grep -q "PR description" <<<"$CHECK_OUT" \
           || fail "output does not say where the model belongs instead" || exit 1
-      echo "$CHECK_OUT" | grep -q "advisory" || fail "output does not say it is advisory" || exit 1
+      grep -q "advisory" <<<"$CHECK_OUT" || fail "output does not say it is advisory" || exit 1
     ) || return 1
     cd "$tmp" || return 1
 }
@@ -150,7 +150,7 @@ test_unresolvable_base_ref_is_a_ci_error() {
     ( new_branch || exit 1
       run_check origin/does-not-exist
       [ "$CHECK_RC" -eq 2 ] || fail "expected exit 2, got $CHECK_RC" || exit 1
-      echo "$CHECK_OUT" | grep -q "CI could not resolve the base ref" \
+      grep -q "CI could not resolve the base ref" <<<"$CHECK_OUT" \
           || fail "missing the distinct 'could not resolve' message" || exit 1
     ) || return 1
     cd "$tmp" || return 1

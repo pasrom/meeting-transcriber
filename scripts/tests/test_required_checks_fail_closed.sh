@@ -120,8 +120,8 @@ else
 
     gate_body="$(ci_job_body "$qs" sanitizer-gate)"
 
-    if printf '%s\n' "$gate_body" | grep -q 'CHANGES_RESULT: ${{ needs.changes.result }}' \
-        && printf '%s\n' "$gate_body" | grep -qE 'if \[ "\$CHANGES_RESULT" != "success" \]; then'; then
+    if grep -q 'CHANGES_RESULT: ${{ needs.changes.result }}' <<<"$gate_body" \
+        && grep -qE 'if \[ "\$CHANGES_RESULT" != "success" \]; then' <<<"$gate_body"; then
         ok "quality-and-safety.yml:sanitizer-gate inspects the changes result"
     else
         bad "quality-and-safety.yml:sanitizer-gate" "no longer reads the result of the \`changes\` job it needs. Without that the two sanitizer legs skip through \`needs\` unnoticed, and both are required checks that count a skip as a pass."
