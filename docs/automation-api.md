@@ -1357,7 +1357,9 @@ side.
 - **A microphone recording has no end signal of its own.** An app recording ends
   when the app quits and a detected meeting ends when the meeting does, but a
   room has no process to watch, so `POST /v1/record` with `stop` is the only way
-  it ends short of the duration cap. A caller that starts one owns stopping it.
+  it ends short of the duration cap of 4 hours. A caller that starts one owns
+  stopping it. Shortly before the cap a notification and the menu offer to keep
+  the recording going; the API has no call for that.
 - **A refused start puts watching back, a successful one does not.** Taking the
   loop for a recording stops meeting detection; when the start is then refused
   (`412`) or fails (`503`), detection is restored, so a refusal really does

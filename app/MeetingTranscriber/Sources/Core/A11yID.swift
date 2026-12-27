@@ -86,6 +86,9 @@ package enum A11yID {
     package static let menuRecordPendingConsent = "menuRecordPendingConsent"
     package static let menuDeclinePendingConsent = "menuDeclinePendingConsent"
 
+    /// Menu bar item that keeps a recording going past its limit.
+    package static let menuKeepRecording = "menuKeepRecording"
+
     /// Menu bar item and status line of standalone live captions.
     package static let menuStandaloneCaptionsToggle = "menuStandaloneCaptionsToggle"
     package static let menuStandaloneCaptionsStatus = "menuStandaloneCaptionsStatus"

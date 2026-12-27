@@ -141,7 +141,7 @@ Or `mt-cli record start` / `mt-cli record stop`.
 Two things differ from a watch key, and both matter for a button:
 
 - **Nothing stops it but you.** A detected meeting ends when the call does; a
-  room does not, so the recording runs until a `stop` (or the duration cap).
+  room does not, so the recording runs until a `stop` (or the duration cap of 4 hours).
   This is the one place where having a second key really is worth it.
 - **`412` means it is not recording and never started.** Either "No microphone
   (app audio only)" is on in Settings, or the microphone permission is denied.

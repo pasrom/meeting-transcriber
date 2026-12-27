@@ -159,6 +159,21 @@ final class MenuBarViewTests: XCTestCase {
         XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.menuRecordPendingConsent))
     }
 
+    // MARK: - A recording about to stop by itself
+
+    func testKeepRecordingItemIsShownOnlyWhileTheRecordingIsAboutToStop() throws {
+        var kept = 0
+        var sut = try makeView(status: makeStatus(state: .recording))
+        sut.onKeepRecording = { kept += 1 }
+        XCTAssertThrowsError(try sut.inspect().find(viewWithAccessibilityIdentifier: A11yID.menuKeepRecording))
+        let end = Date(timeIntervalSince1970: 1_000_000)
+        sut.recordingStopsAt = end
+        let body = try sut.inspect()
+        XCTAssertNoThrow(try body.find(text: "Recording stops at \(end.formatted(date: .omitted, time: .shortened))"))
+        try body.find(viewWithAccessibilityIdentifier: A11yID.menuKeepRecording).button().tap()
+        XCTAssertEqual(kept, 1)
+    }
+
     // MARK: - Caption warm-up
 
     func testCaptionWarmupLineShownOnlyWhilePreparing() throws {
