@@ -1238,6 +1238,30 @@ final class PipelineQueueTests: XCTestCase {
         XCTAssertTrue(transcript.contains("Aster reviewed Northstar."), transcript)
     }
 
+    /// A phrase the engine cut into two segments reaches the transcript in its
+    /// preferred spelling too.
+    func testProcessNextAppliesTerminologyRulesAcrossSegments() async throws {
+        let engine = MockEngine()
+        engine.segmentsToReturn = [
+            TimestampedSegment(start: 0, end: 5, text: "Today we look at north"),
+            TimestampedSegment(start: 5, end: 9, text: "star and the budget."),
+        ]
+        let (queue, _) = makeMockProcessingQueue(engine: engine) {
+            TerminologyNormalizer(rulesText: "Northstar => north star")
+        }
+        let audioPath = try createTestAudioFile(in: tmpDir)
+        queue.enqueue(PipelineJob(
+            meetingTitle: "Split Term", appName: "File",
+            mixPath: audioPath, appPath: nil, micPath: nil, micDelay: 0,
+        ))
+
+        await queue.processNext()
+
+        let transcriptURL = try XCTUnwrap(queue.jobs.first?.transcriptPath)
+        let transcript = try String(contentsOf: transcriptURL, encoding: .utf8)
+        XCTAssertTrue(transcript.contains("[00:00] Today we look at Northstar\n[00:05] and the budget."), transcript)
+    }
+
     /// The rules file is read in the per-job snapshot: an edit between two
     /// jobs reaches the second one without a relaunch.
     func testATerminologyRulesFileEditIsPickedUpByTheNextJob() async throws {

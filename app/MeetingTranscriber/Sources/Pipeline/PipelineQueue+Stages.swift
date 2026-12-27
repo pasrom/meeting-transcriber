@@ -642,14 +642,15 @@ extension PipelineQueue {
             }
 
             // Use transcribeSegments to cache results for diarization
-            let rawSegments = try await engine.transcribeSegments(audioPath: transcriptionPath)
-            var segments = normalizer.normalize(rawSegments)
+            var segments = try await engine.transcribeSegments(audioPath: transcriptionPath)
 
             // Remap timestamps back to original timeline if VAD was used
             if let map = vadMap {
                 segments = map.remapTimestamps(segments)
             }
-            segments = segments.removingMuted(micMuted)
+            // After the remap: with the pauses cut out, a phrase would be looked
+            // for across words said minutes apart.
+            segments = normalizer.normalize(segments.removingMuted(micMuted))
 
             cachedSegments = segments
             // Single-source has one track and no viability verdict, so no note.
