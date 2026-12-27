@@ -16,7 +16,8 @@ Usage:
     python3 scripts/generate_social_preview.py
 
 Output is 1280x640 PNG (GitHub's recommended social-preview size), written to
-docs/social-preview.png. Upload it via Repo -> Settings -> General ->
+docs/social-preview.png and copied to site/assets/social-preview.png, which the
+website's link preview uses. Upload it via Repo -> Settings -> General ->
 Social preview (there is no API for the social-preview image).
 """
 
@@ -91,10 +92,10 @@ def build_svg() -> str:
   <rect width="{W}" height="{H}" fill="url(#bg)"/>
   <rect width="{W}" height="{H}" fill="url(#glowP)"/>
   <rect width="{W}" height="{H}" fill="url(#glowB)"/>
-  <text x="80" y="104" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="5" fill="#7C89A8">OPEN-SOURCE · macOS · ON-DEVICE</text>
+  <text x="80" y="104" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="5" fill="#7C89A8">FREE · OPEN SOURCE · macOS</text>
   <text x="76" y="212" font-family="Helvetica, Arial, sans-serif" font-size="92" font-weight="700" fill="#F4F7FF">Meeting Transcriber</text>
-  <text x="80" y="300" font-family="Helvetica, Arial, sans-serif" font-size="40" font-weight="600" fill="#E4E9F7">Private meeting notes that never leave your Mac.</text>
-  <text x="80" y="350" font-family="Helvetica, Arial, sans-serif" font-size="27" fill="#98A2BE">Auto-records Teams · Zoom · Webex  →  transcribe · diarize · summarize.</text>
+  <text x="80" y="300" font-family="Helvetica, Arial, sans-serif" font-size="40" font-weight="600" fill="#E4E9F7">Your calls, recorded and transcribed on your Mac.</text>
+  <text x="80" y="350" font-family="Helvetica, Arial, sans-serif" font-size="27" fill="#98A2BE">Teams · Zoom · Webex. Your audio never leaves your Mac.</text>
   {_waveform()}
   <text x="80" y="620" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="500" fill="#5E6A88">github.com/pasrom/meeting-transcriber</text>
 </svg>'''
@@ -120,7 +121,9 @@ def main() -> int:
     finally:
         Path(svg_path).unlink(missing_ok=True)
 
-    print(f"wrote {out_path} ({W}x{H})")
+    site_path = out_path.parent.parent / "site" / "assets" / out_path.name
+    shutil.copyfile(out_path, site_path)
+    print(f"wrote {out_path} ({W}x{H}) and {site_path}")
     return 0
 
 
