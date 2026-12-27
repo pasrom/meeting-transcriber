@@ -1,6 +1,7 @@
 @testable import Audio
 import AudioTapLib
 @testable import Core
+import FluidAudio
 @testable import MeetingTranscriber
 @testable import Pipeline
 @testable import SpeechProcessing
@@ -30,7 +31,7 @@ final class MicMutePipelineIntegrationTests: XCTestCase {
     }
 
     private func run(
-        _ job: PipelineJob, engine: MockEngine, rules: String = "",
+        _ job: PipelineJob, engine: any TranscribingEngine, rules: String = "",
     ) async throws -> (job: PipelineJob?, transcript: String?) {
         let queue = PipelineQueue(
             engine: engine,
@@ -92,6 +93,38 @@ final class MicMutePipelineIntegrationTests: XCTestCase {
         let transcript = try XCTUnwrap(result.transcript)
 
         XCTAssertTrue(transcript.contains("straddling"))
+    }
+
+    /// Parakeet ends a sentence only at a period. One that began before a long
+    /// mute and went on after it must not become a segment that is mostly mute,
+    /// or both spoken parts go with it.
+    func testWordsOnBothSidesOfALongMuteStayInOrder() async throws {
+        func result(_ words: [(String, Double)]) -> ASRResult {
+            ASRResult(
+                text: words.map(\.0).joined(), confidence: 1, duration: 45, processingTime: 0,
+                tokenTimings: words.map { TokenTiming(token: $0.0, tokenId: 0, startTime: $0.1, endTime: $0.1 + 0.3, confidence: 1) },
+            )
+        }
+        let engine = ParakeetEngine()
+        engine.installTranscriptionForTesting(
+            file: { url, _ in
+                url.lastPathComponent.hasSuffix("app_16k.wav")
+                    ? result([(" That", 20), (" is", 20.3), (" the", 20.6), (" plan.", 20.9)])
+                    : result([(" Yes,", 5), (" so", 5.3), (" I", 5.6), (" exactly,", 41), (" I", 41.3), (" agree.", 41.6)])
+            },
+            samples: { _ in result([]) },
+        )
+        let job = try PipelineJob(
+            meetingTitle: "m", appName: "File", mixPath: nil,
+            appPath: track("a.wav", seconds: 45), micPath: track("b.wav", seconds: 45), micDelay: 0,
+            micMuteIntervals: [MicMuteInterval(start: 10, end: 40)],
+        )
+        let finished = try await run(job, engine: engine)
+        let transcript = try XCTUnwrap(finished.transcript)
+
+        XCTAssertEqual(transcript.split(separator: "\n").map { $0.drop { $0 != "]" }.dropFirst(2) }.filter { !$0.isEmpty }, [
+            "Me: Yes, so I", "Remote: That is the plan.", "Me: exactly, I agree.",
+        ])
     }
 
     /// What a recording that crashed with the mic muted leaves in `folder`: a

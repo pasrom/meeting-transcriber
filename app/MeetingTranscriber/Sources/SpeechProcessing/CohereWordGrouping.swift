@@ -46,10 +46,6 @@ enum CohereWordGrouping {
     /// assignment something to work with.
     static let maxWordsPerSegment = 20
 
-    /// A silence this long between two words ends a segment even without
-    /// punctuation, since a turn change usually sits in one.
-    static let pauseSplitSeconds: TimeInterval = 1.0
-
     struct Result {
         let segments: [TimestampedSegment]
         /// Words of the text that got no time of their own.
@@ -344,7 +340,7 @@ enum CohereWordGrouping {
             var first = index
             var placed = relocation(of: first ... index, before: next, anchors: anchors, in: text, spaceless: spaceless)
             while placed.isEmpty, index - first + 1 < lookaheadWords, first > 0,
-                  anchors[first].timing.startTime - anchors[first - 1].timing.endTime < pauseSplitSeconds {
+                  anchors[first].timing.startTime - anchors[first - 1].timing.endTime < TimestampedSegment.pauseSplitSeconds {
                 first -= 1
                 placed = relocation(of: first ... index, before: next, anchors: anchors, in: text, spaceless: spaceless)
             }
@@ -476,7 +472,7 @@ enum CohereWordGrouping {
             current.append(unit)
             let trimmed = unit.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let endsSentence = trimmed.last.map { sentenceEnd.contains($0) } ?? false
-            let pauseFollows = index + 1 < units.count && units[index + 1].start - unit.end >= pauseSplitSeconds
+            let pauseFollows = index + 1 < units.count && units[index + 1].start - unit.end >= TimestampedSegment.pauseSplitSeconds
             if endsSentence || pauseFollows || current.count >= maxWordsPerSegment {
                 if let segment = makeSegment(current) { segments.append(segment) }
                 current = []

@@ -45,12 +45,6 @@ package extension TerminologyNormalizer {
         return result.compactMap(\.self)
     }
 
-    /// A silence this long between two segments ends a phrase; a change of
-    /// speaker that nobody has marked yet usually sits in one.
-    private static var phrasePauseSeconds: TimeInterval {
-        CohereWordGrouping.pauseSplitSeconds
-    }
-
     /// The indices of segments one phrase can run through: one after the other
     /// on the same track, whatever the other track has in between.
     private static func phraseRuns(in segments: [TimestampedSegment]) -> [[Int]] {
@@ -59,7 +53,7 @@ package extension TerminologyNormalizer {
         for (index, segment) in segments.enumerated() {
             if let run = openRun[segment.speaker], let last = runs[run].last.map({ segments[$0] }),
                last.suppressed == segment.suppressed, last.timesEstimated == segment.timesEstimated,
-               segment.start - last.end < phrasePauseSeconds {
+               segment.start - last.end < TimestampedSegment.pauseSplitSeconds {
                 runs[run].append(index)
             } else {
                 openRun[segment.speaker] = runs.count

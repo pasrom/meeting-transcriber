@@ -4,7 +4,7 @@ import Foundation
 /// Pure token-grouping logic for Parakeet ASR output.
 ///
 /// Extracted from `ParakeetEngine` so the segmentation rules (sentence-end
-/// punctuation, soft 20-token cap) can be unit-tested without loading a model.
+/// punctuation, pauses, soft 20-token cap) can be unit-tested without loading a model.
 enum ParakeetTokenGrouping {
     /// Target maximum tokens per segment before splitting at the next word boundary.
     ///
@@ -13,13 +13,17 @@ enum ParakeetTokenGrouping {
     /// segment texts are joined later.
     static let maxTokensPerSegment = 20
 
+    /// The longest duration the decoder predicts for a token: four frames of 80 ms.
+    private static let longestTokenSeconds: TimeInterval = 0.32
+
     private static let whitespace = CharacterSet.whitespacesAndNewlines
 
     /// Group token-level timings into sentence-level `TimestampedSegment`s.
     ///
     /// Ends a segment at sentence-terminating punctuation (`! ?`, and a period
-    /// unless `SentencePeriod` finds it inside a number or an abbreviation) or
-    /// after `maxTokensPerSegment` tokens once a word boundary is reached.
+    /// unless `SentencePeriod` finds it inside a number or an abbreviation),
+    /// and at a word boundary before a pause (`TimestampedSegment.pauseSplitSeconds`) or after
+    /// `maxTokensPerSegment` tokens.
     /// A whitespace-only token separates two words, since the v3 vocabulary has
     /// no token such as " 1" or " Ö", but does not count toward the cap.
     static func groupIntoSegments(_ timings: [TokenTiming]) -> [TimestampedSegment] {
@@ -34,23 +38,19 @@ enum ParakeetTokenGrouping {
             tokensInGroup += 1
 
             let nextBoundary = nextTokenBoundary(after: index, in: timings)
+            let atWordBoundary = isWordBoundary(
+                after: token,
+                before: nextBoundary.next?.token,
+                hasWhitespaceSeparator: nextBoundary.hasWhitespaceSeparator,
+            )
             let endsSentence = token.hasSuffix("!") || token.hasSuffix("?") || token.hasSuffix(".")
                 && SentencePeriod.endsSentence(
                     group.map(\.token).joined(),
                     before: nextWord(after: index, in: timings),
-                    isSeparated: isWordBoundary(
-                        after: token,
-                        before: nextBoundary.token,
-                        hasWhitespaceSeparator: nextBoundary.hasWhitespaceSeparator,
-                    ),
+                    isSeparated: atWordBoundary,
                 )
-            let canSplitAtTokenCap = tokensInGroup >= maxTokensPerSegment
-                && isWordBoundary(
-                    after: token,
-                    before: nextBoundary.token,
-                    hasWhitespaceSeparator: nextBoundary.hasWhitespaceSeparator,
-                )
-            if endsSentence || canSplitAtTokenCap {
+            let pauseFollows = nextBoundary.next.map { isPause(from: speechEnd(of: group[...]), to: $0.startTime) } ?? false
+            if endsSentence || atWordBoundary && (pauseFollows || tokensInGroup >= maxTokensPerSegment) {
                 if let seg = makeSegment(from: group) { segments.append(seg) }
                 group = []
                 tokensInGroup = 0
@@ -63,13 +63,48 @@ enum ParakeetTokenGrouping {
 
     /// Build a `TimestampedSegment` from a contiguous group of token timings.
     /// Whitespace runs become one space, and whitespace-only tokens at either
-    /// end do not stretch the segment's times.
+    /// end do not stretch the segment's times. Neither does punctuation timed
+    /// after a pause: the model can place it right before the next words.
     /// Returns nil if `timings` is empty or yields an all-whitespace text.
     static func makeSegment(from timings: [TokenTiming]) -> TimestampedSegment? {
-        guard let first = timings.first(where: { !isBlank($0.token) }),
-              let last = timings.last(where: { !isBlank($0.token) }) else { return nil }
+        guard let first = timings.first(where: { !isBlank($0.token) }), let end = endTime(of: timings[...]) else { return nil }
         let text = timings.map(\.token).joined().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return TimestampedSegment(start: first.startTime, end: last.endTime, text: text)
+        return TimestampedSegment(start: first.startTime, end: end, text: text)
+    }
+
+    /// Where `timings` end, without punctuation the model timed after a pause.
+    /// Nil when all of them are blank.
+    static func endTime(of timings: ArraySlice<TokenTiming>) -> TimeInterval? {
+        guard let last = timings.last(where: { !isBlank($0.token) }) else { return nil }
+        if let speechEnd = speechEnd(of: timings), isPause(from: speechEnd, to: last.startTime) { return speechEnd }
+        return last.endTime
+    }
+
+    /// `timings` without the silence FluidAudio counts to a token it has no
+    /// duration for: it ends such a token where the next one starts. Only where
+    /// that would hide a pause. Runs before vocabulary replacements, whose
+    /// tokens span several words and may be longer.
+    static func trimmingPaddedEnds(_ timings: [TokenTiming]) -> [TokenTiming] {
+        timings.map { timing in
+            let spokenEnd = timing.startTime + longestTokenSeconds
+            guard isPause(from: spokenEnd, to: timing.endTime) else { return timing }
+            return TokenTiming(
+                token: timing.token,
+                tokenId: timing.tokenId,
+                startTime: timing.startTime,
+                endTime: spokenEnd,
+                confidence: timing.confidence,
+            )
+        }
+    }
+
+    private static func isPause(from end: TimeInterval?, to start: TimeInterval) -> Bool {
+        end.map { start - $0 >= TimestampedSegment.pauseSplitSeconds } ?? false
+    }
+
+    /// Where the last token with more than punctuation in it ends.
+    private static func speechEnd(of timings: ArraySlice<TokenTiming>) -> TimeInterval? {
+        timings.last { $0.token.contains { !$0.isWhitespace && !$0.isPunctuation } }?.endTime
     }
 
     private static func isBlank(_ token: String) -> Bool {
@@ -79,7 +114,7 @@ enum ParakeetTokenGrouping {
     private static func nextTokenBoundary(
         after index: Int,
         in timings: [TokenTiming],
-    ) -> (token: String?, hasWhitespaceSeparator: Bool) {
+    ) -> (next: TokenTiming?, hasWhitespaceSeparator: Bool) {
         var hasWhitespaceSeparator = false
         var nextIndex = index + 1
 
@@ -91,7 +126,7 @@ enum ParakeetTokenGrouping {
                 nextIndex += 1
                 continue
             }
-            return (token, hasWhitespaceSeparator)
+            return (timings[nextIndex], hasWhitespaceSeparator)
         }
 
         return (nil, hasWhitespaceSeparator)
