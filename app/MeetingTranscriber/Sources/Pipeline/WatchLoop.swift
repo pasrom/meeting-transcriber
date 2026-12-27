@@ -116,17 +116,12 @@ package class WatchLoop {
     /// `WatchLoop+Consent.swift` owns the transitions.
     package internal(set) var pendingQuestion: ConsentQuestion?
 
-    /// A browser meeting the user approved, waiting for the loop to pick it up.
-    /// Recordings start in the loop and nowhere else, so an answer arriving
-    /// out of band parks here instead of starting one from the consent task.
-    /// A native call's yes stays with the call, in `consentCalls`.
-    var approvedConsentMeeting: DetectedMeeting?
-
     /// The task awaiting the parked answer. Held so `stop()` can let go of it.
     var consentTask: Task<Void, Never>?
 
     /// Calls asked about and not recording yet; see
-    /// `WatchLoop+CallConsent.swift`.
+    /// `WatchLoop+CallConsent.swift`. Recordings start in the loop and nowhere
+    /// else, so a yes arriving out of band waits here for it.
     var consentCalls: [String: ConsentCall] = [:]
 
     /// Follows them while the loop does not poll, see
@@ -137,7 +132,6 @@ package class WatchLoop {
     /// what an answer (or the lack of one) means.
     func clearConsentState() {
         pendingQuestion = nil
-        approvedConsentMeeting = nil
         consentTask = nil
     }
 
@@ -216,7 +210,6 @@ package class WatchLoop {
         mutedCallToContinue = nil
         // Nor does an answer carry over from an earlier session, unless this
         // loop brings watching back after a recording started by hand.
-        approvedConsentMeeting = nil
         consentCalls = answered.calls
         returnToWatching()
         logger.info("Watch mode started (poll: \(self.pollInterval)s, grace: \(self.endGracePeriod)s)")
@@ -393,12 +386,10 @@ package class WatchLoop {
             followConsentCalls()
             // A prompt answered since the last poll comes first: the answer
             // arrives out of band, but recordings only ever start here.
-            // Re-checked because the answer may have landed while another
-            // meeting was recording, which blocks this loop for its duration —
-            // by now the approved call can be long over.
-            if let approved = takeApprovedConsentMeeting(), detector.isMeetingActive(approved) {
-                if await runMeeting(approved, approved: true) { return }
-            } else if let approved = approvedCall() {
+            // Only while its call goes on: the answer may have landed while
+            // another meeting was recording, which blocks this loop for its
+            // duration, and by now that call can be long over.
+            if let approved = approvedCall() {
                 if await runMeeting(approved, approved: true) { return }
             } else if let meeting = detector.checkOnce() {
                 // Browser meetings (issue #503) and native apps set to ask first
@@ -435,6 +426,7 @@ package class WatchLoop {
         } catch {
             if error is CancellationError || isNothingRecordedAtQuit(error) { return true }
             logger.error("Recording error: \(error.logText, privacy: .public)")
+            countFailedStart(of: meeting)
             update { next in
                 next.phase = .error
                 next.lastError = error.localizedDescription
