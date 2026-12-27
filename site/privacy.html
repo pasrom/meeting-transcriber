@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy &middot; Meeting Transcriber</title>
-<meta name="description" content="Privacy policy for Meeting Transcriber. The app runs on your Mac and does not collect or transmit your data.">
+<meta name="description" content="Privacy policy for Meeting Transcriber. No account, no telemetry. Your audio never leaves your Mac; the transcript goes to the model you choose for the summary.">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
@@ -27,15 +27,16 @@
 <div class="wrap legal">
 
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: December 27, 2026</p>
+  <p class="updated">Last updated: December 29, 2026</p>
 
-  <p>Meeting Transcriber is a macOS app that runs on your own computer. The short version: it does not collect your data, and there is no server in the picture to send it to. This page spells out exactly what that means.</p>
+  <p>Meeting Transcriber is a macOS app that runs on your own computer. The short version: the developer collects nothing, there is no server of ours, and your audio stays on your Mac. The text of a transcript leaves it only if you choose a cloud model for the summary or turn on the Notion export; a new install does neither. This page spells out exactly what that means.</p>
 
   <h2>What the app collects about you</h2>
   <p>Nothing. There is no account, no sign-up, no analytics, no telemetry, and no usage tracking. The developer has no way to see who uses the app or what they record.</p>
 
   <h2>Where your recordings and transcripts live</h2>
   <p>Your recordings, transcripts, summaries and saved voice profiles are stored as files on your Mac, in your user folder: by default in Downloads/MeetingTranscriber and in Library/Application Support/MeetingTranscriber, or in the output folder you choose. Your audio is never uploaded anywhere by the app. Text only leaves your Mac through the summary step and the Notion export described below, and only as you set them up. If you delete the files, they are gone. You can move or back them up like any other file.</p>
+  <p>Recordings are kept until you delete them, in the recordings folder inside the output folder. Settings &rarr; Recordings can delete them after a number of days or above a disk space limit. A recording that is not transcribed yet, or whose transcription failed and is still in the menu, is in Library/Application Support/MeetingTranscriber/recordings.</p>
   <p>Next to them the app keeps a few working files of its own: a log of speaker recognition results (meeting titles and the names you assigned), and a diagnostic log that is deleted after 30 days. In the Homebrew version that log is in Library/Logs/MeetingTranscriber. In the App Store version it is in the app's log folder, which Settings &rarr; Diagnostics &rarr; Open Diagnostic Logs Folder opens. API keys you enter (for a summary provider or Notion) are stored in your macOS Keychain.</p>
 
   <h2>Voice profiles</h2>
@@ -45,8 +46,8 @@
   <p>The app works offline once it is set up. There are only four reasons it talks to the network:</p>
   <ul class="plain">
     <li><b>Model download, once per model.</b> The first time a speech model is needed, the app downloads it from Hugging Face (for example WhisperKit, Parakeet, the diarization model, or the live captions model when you turn live captions on). That happens on first run and again when you switch to a model you have not used before. This is a normal file download. Your audio is not involved and nothing about you is sent.</li>
-    <li><b>Update check, on by default.</b> About 30 seconds after launch and then once a day, the app asks GitHub for the public release list so it can tell you a newer version is available. Nothing about your recordings is sent. You can turn it off in Settings &rarr; About.</li>
-    <li><b>The summary step, your choice.</b> Writing the summary sends the transcript, including the speaker names in it, and the meeting date and time to the model you configure. In the Homebrew version the default is the Claude Code CLI installed on your Mac: if it is installed and signed in, the transcript goes to Anthropic (or wherever your Claude CLI is set up to send it) and is handled under their privacy terms. The same applies to a cloud OpenAI-compatible API. If you point it at a local model (Ollama, LM Studio, llama.cpp) or set the summary to None, nothing leaves your Mac.</li>
+    <li><b>Update check, Homebrew version, on by default.</b> About 30 seconds after launch and then once a day, the app asks GitHub for the public release list so it can tell you a newer version is available. Nothing about your recordings is sent. You can turn it off in Settings &rarr; About. The App Store version does not ask GitHub; the App Store updates it.</li>
+    <li><b>The summary step, your choice.</b> Writing the summary sends the transcript, including the speaker names in it, and the meeting title, date and time to the model you configure. A new install has the summary set to None until you choose. An install updated from a version before 0.12 that never chose keeps the earlier default, which in the Homebrew version is the Claude Code CLI. If you choose the Claude Code CLI installed on your Mac (Homebrew version) and it is signed in, the transcript goes to Anthropic (or wherever your Claude CLI is set up to send it) and is handled under their privacy terms. The same applies to a cloud OpenAI-compatible API. If you point it at a local model (Ollama, LM Studio, llama.cpp) or set the summary to None, nothing leaves your Mac.</li>
     <li><b>Notion export, off by default.</b> If you turn it on and enter a Notion API key, each finished summary is sent to your Notion database: its title, the meeting date and the summary text, plus the full transcript while "Include full transcript" is on in Settings (it is by default) and the speaker names if you turn on speaker tags. It is handled under Notion's privacy terms.</li>
   </ul>
   <p>The Homebrew version can also offer a Local Automation API for scripts on your own Mac. It is off by default and only accepts connections from the same computer.</p>
@@ -55,15 +56,15 @@
   <ul class="plain">
     <li><b>Microphone.</b> To record your side of the call.</li>
     <li><b>Audio Recording.</b> To capture the call audio of the meeting app, which is the other participants.</li>
-    <li><b>Screen Recording, optional.</b> To read the meeting's window title so the recording gets a proper name, and as a fallback if Audio Recording is not granted. Meetings are detected without it. Window titles are read on your Mac; a title only leaves it as the page title of a Notion export you turned on.</li>
+    <li><b>Screen Recording, optional.</b> To read the meeting's window title so the recording gets a proper name, and as a fallback if Audio Recording is not granted. Meetings are detected without it. Window titles are read on your Mac; a title only leaves it with the transcript in the summary step, and as the page title of a Notion export you turned on.</li>
     <li><b>Accessibility, optional.</b> Homebrew version only. To read the participant names of a Microsoft Teams meeting, which are offered as suggestions when you name the speakers. The suggestions stay on your Mac; a name you assign to a speaker is part of the transcript like any other speaker name.</li>
-    <li><b>Notifications.</b> To tell you when notes are ready or something failed, and to ask before a browser meeting is recorded.</li>
+    <li><b>Notifications.</b> To tell you when notes are ready or something failed, and to ask before a browser meeting, or a call in an app you set to ask first, is recorded.</li>
     <li><b>Files and folders.</b> macOS may ask for access to your Downloads folder, the default output location, or to a folder you pick. The app uses it to save recordings, transcripts and notes.</li>
   </ul>
   <p>You grant these in System Settings and can revoke them at any time.</p>
 
   <h2>Third parties</h2>
-  <p>There are no ads, no third-party trackers, and no analytics SDKs in the app. The only third parties that can ever receive anything are Hugging Face for the model downloads, GitHub for the update check, the summary provider you choose, and Notion if you turn on the export, as described above.</p>
+  <p>There are no ads, no third-party trackers, and no analytics SDKs in the app. The only third parties that can ever receive anything are Hugging Face for the model downloads, GitHub for the update check, the summary provider you choose, and Notion if you turn on the export, as described above. A hook you add is a program of your own and can send what it gets anywhere.</p>
 
   <h2>Children</h2>
   <p>The app is a general productivity tool and is not directed at children.</p>
