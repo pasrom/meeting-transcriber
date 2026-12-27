@@ -97,6 +97,48 @@ final class DiarizationLabelSegmentsTests: XCTestCase {
         XCTAssertEqual(result.map(\.text), ["app line", "mic line"])
     }
 
+    // MARK: - A microphone tag that is not today's name
+
+    /// The cached segments carry the name the user had at the recording, and
+    /// `""` where an older version stored a blank one. A re-run knows them by
+    /// today's name and must still take every line that is not the remote
+    /// side's for the microphone's, in each of the three topologies.
+    func testMicrophoneLinesSurviveUnderAnyStoredName() {
+        let diarization = DiarizationResult(
+            segments: [.init(start: 0, end: 10, speaker: "S0")],
+            speakingTimes: ["S0": 10], autoNames: [:], embeddings: nil,
+        )
+        for stored in ["Speaker A", "", " "] {
+            let cached = [
+                TimestampedSegment(start: 0, end: 5, text: "app line", speaker: "Remote"),
+                TimestampedSegment(start: 5, end: 10, text: "mic line", speaker: stored),
+            ]
+
+            let both = DiarizationProcess.labelSegments(
+                .dualTrack(cached: cached, micLabel: "Speaker B", app: diarization, mic: diarization),
+                autoNames: ["R_S0": "Speaker C", "M_S0": "Speaker D"],
+            )
+            XCTAssertEqual(both.map(\.text), ["app line", "mic line"], "stored as '\(stored)'")
+            XCTAssertEqual(both.map(\.speaker), ["Speaker C", "Speaker D"], "stored as '\(stored)'")
+
+            let micOnly = DiarizationProcess.labelSegments(
+                .dualTrackMicOnly(cached: cached, micLabel: "Speaker B", mic: diarization),
+                autoNames: ["S0": "Speaker D"],
+            )
+            XCTAssertEqual(micOnly.map(\.text), ["app line", "mic line"], "stored as '\(stored)'")
+            XCTAssertEqual(micOnly.map(\.speaker), ["Remote", "Speaker D"], "stored as '\(stored)'")
+
+            // The microphone was not diarized here, so its lines show the
+            // user's own name, and that is today's.
+            let appOnly = DiarizationProcess.labelSegments(
+                .dualTrackAppOnly(cached: cached, micLabel: "Speaker B", app: diarization),
+                autoNames: ["S0": "Speaker C"],
+            )
+            XCTAssertEqual(appOnly.map(\.text), ["app line", "mic line"], "stored as '\(stored)'")
+            XCTAssertEqual(appOnly.map(\.speaker), ["Speaker C", "Speaker B"], "stored as '\(stored)'")
+        }
+    }
+
     // MARK: - unprefixNames
 
     /// `unprefixNames` keeps only the keys belonging to the requested track and

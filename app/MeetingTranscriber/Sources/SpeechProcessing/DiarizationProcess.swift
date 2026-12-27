@@ -301,12 +301,12 @@ package extension DiarizationProcess {
         /// Single mixed track: every transcript segment is assigned against one
         /// diarization.
         case single(segments: [TimestampedSegment], diarization: DiarizationResult)
-        /// Dual track, both diarizations succeeded: cached segments are split by
-        /// their `Remote` / `micLabel` tag and assigned against their own
-        /// `R_` / `M_`-unprefixed diarization.
+        /// Dual track, both diarizations succeeded: cached segments are split
+        /// into their tracks (`tracks(of:micLabel:)`) and assigned against
+        /// their own `R_` / `M_`-unprefixed diarization.
         case dualTrack(cached: [TimestampedSegment], micLabel: String, app: DiarizationResult, mic: DiarizationResult)
         /// Dual track, mic diarization failed: app segments are assigned against
-        /// the app diarization; mic segments keep their raw `micLabel` rather
+        /// the app diarization; mic segments carry the raw `micLabel` rather
         /// than being force-matched.
         case dualTrackAppOnly(cached: [TimestampedSegment], micLabel: String, app: DiarizationResult)
         /// Dual track, app diarization failed (e.g. a silent remote side in a
@@ -314,6 +314,24 @@ package extension DiarizationProcess {
         /// app segments keep their raw `remoteSpeakerLabel` tag rather than being
         /// force-matched. Mirror of `dualTrackAppOnly`.
         case dualTrackMicOnly(cached: [TimestampedSegment], micLabel: String, mic: DiarizationResult)
+    }
+
+    /// The two tracks of a dual-source job's cached segments. Everything not
+    /// tagged `remoteSpeakerLabel` is the microphone's, whatever name it
+    /// carries: the segments are stored with the user's name at the time of the
+    /// recording, and a re-run after a restart can know them by another one, or
+    /// meet the blank name older versions stored. Matched against today's name,
+    /// those lines belonged to neither track and vanished from the transcript.
+    /// The microphone's segments come back under `micLabel`, today's name.
+    private static func tracks(
+        of cached: [TimestampedSegment], micLabel: String,
+    ) -> (app: [TimestampedSegment], mic: [TimestampedSegment]) {
+        let app = cached.filter { $0.speaker == remoteSpeakerLabel }
+        var mic = cached.filter { $0.speaker != remoteSpeakerLabel }
+        for i in mic.indices {
+            mic[i].speaker = micLabel
+        }
+        return (app, mic)
     }
 
     /// Apply speaker labels for any diarization topology, returning segments
@@ -343,8 +361,7 @@ package extension DiarizationProcess {
                 autoNames: unprefixNames(autoNames, track: .mic),
                 embeddings: mic.embeddings,
             )
-            let appSegs = cached.filter { $0.speaker == remoteSpeakerLabel }
-            let micSegs = cached.filter { $0.speaker == micLabel }
+            let (appSegs, micSegs) = tracks(of: cached, micLabel: micLabel)
             return assignSpeakersDualTrack(
                 appSegments: appSegs,
                 micSegments: micSegs,
@@ -363,10 +380,9 @@ package extension DiarizationProcess {
                 autoNames: autoNames,
                 embeddings: app.embeddings,
             )
-            let appSegs = cached.filter { $0.speaker == remoteSpeakerLabel }
-            let micSegs = cached.filter { $0.speaker == micLabel }
+            let (appSegs, micSegs) = tracks(of: cached, micLabel: micLabel)
             let labeledApp = assignSpeakers(transcript: appSegs, diarization: namedApp)
-            // micSegs keep their original micLabel speaker tag.
+            // micSegs keep micLabel as their speaker.
             return (labeledApp + micSegs).sorted { $0.start < $1.start }
 
         case let .dualTrackMicOnly(cached, micLabel, mic):
@@ -379,8 +395,7 @@ package extension DiarizationProcess {
                 autoNames: autoNames,
                 embeddings: mic.embeddings,
             )
-            let appSegs = cached.filter { $0.speaker == remoteSpeakerLabel }
-            let micSegs = cached.filter { $0.speaker == micLabel }
+            let (appSegs, micSegs) = tracks(of: cached, micLabel: micLabel)
             let labeledMic = assignSpeakers(transcript: micSegs, diarization: namedMic)
             // appSegs keep their original remoteSpeakerLabel tag.
             return (labeledMic + appSegs).sorted { $0.start < $1.start }

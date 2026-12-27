@@ -1,0 +1,93 @@
+@testable import Core
+@testable import MeetingTranscriber
+@testable import Pipeline
+@testable import SpeechProcessing
+import XCTest
+
+/// What a re-run from the naming dialog does to the saved transcript, through
+/// the queue: the first pass stores the transcript segments, the re-run
+/// renders them again.
+@MainActor
+final class LateRerunTranscriptTests: XCTestCase {
+    // MARK: - "Your name" changed while the job waited
+
+    /// A dual-source job waits for names, the user changes "Your name" and
+    /// restarts. The stored segments carry the old name, the new queue knows
+    /// the microphone by the new one, and the re-run keeps its lines anyway.
+    func testARerunAfterANameChangeKeepsTheMicrophoneLines() async throws {
+        let dir = try makeTempDirectory(prefix: "late_rerun_transcript")
+        let first = makeQueue(in: dir, micLabel: "Speaker A")
+        let job = try makeDualSourceJob(in: dir)
+        first.enqueue(job)
+        await first.awaitProcessing()
+        XCTAssertEqual(first.jobs.first?.state, .speakerNamingPending, "test premise")
+        await first.awaitSnapshotFlush()
+
+        let restored = makeQueue(in: dir, micLabel: "Speaker B")
+        restored.loadSnapshot()
+        XCTAssertEqual(restored.jobs.first?.state, .speakerNamingPending, "test premise")
+        try await rerun(job.id, in: restored)
+
+        let transcript = try transcript(of: restored)
+        XCTAssertTrue(transcript.contains("far end line"), transcript)
+        XCTAssertTrue(transcript.contains("microphone line"), "the microphone's line should still be there: \(transcript)")
+    }
+
+    // MARK: - Helpers
+
+    private static let oneSpeaker = DiarizationResult(
+        segments: [.init(start: 0, end: 10, speaker: "SPEAKER_0")],
+        speakingTimes: ["SPEAKER_0": 10], autoNames: [:],
+        embeddings: ["SPEAKER_0": [1, 0, 0]],
+    )
+
+    /// Hands out `results` in order, one per diarized track, the last one for
+    /// every call after that.
+    private static func diarizer(_ results: [DiarizationResult]) -> MockDiarization {
+        let mock = MockDiarization()
+        mock.onRun = { call in
+            mock.resultToReturn = results[min(call, results.count) - 1]
+        }
+        return mock
+    }
+
+    private func makeQueue(
+        in dir: URL, micLabel: String = "Me",
+        diarizer: MockDiarization = LateRerunTranscriptTests.diarizer([oneSpeaker]),
+    ) -> PipelineQueue {
+        let engine = MockEngine()
+        engine.segmentsToReturn = [
+            TimestampedSegment(start: 0, end: 5, text: "first line"),
+            TimestampedSegment(start: 5, end: 10, text: "second line"),
+        ]
+        engine.segmentsByPathSuffix = [
+            "app_16k.wav": [TimestampedSegment(start: 0, end: 5, text: "far end line")],
+            "mic_16k.wav": [TimestampedSegment(start: 5, end: 10, text: "microphone line")],
+        ]
+        return PipelineQueue(
+            engine: engine, diarizationFactory: { diarizer }, protocolGeneratorFactory: { MockProtocolGen() },
+            outputDir: dir, logDir: dir, stagingDir: dir.appendingPathComponent("staging"),
+            diarizeEnabled: true, micLabel: micLabel, inFlightRuns: InFlightRunRegistry(),
+        )
+    }
+
+    private func makeDualSourceJob(in dir: URL) throws -> PipelineJob {
+        try PipelineJob(
+            meetingTitle: "Standup", appName: "Teams", mixPath: createTestAudioFile(in: dir),
+            appPath: createTestAudioFile(in: dir), micPath: createTestAudioFile(in: dir), micDelay: 0,
+        )
+    }
+
+    private func rerun(_ jobID: UUID, in queue: PipelineQueue) async throws {
+        XCTAssertNil(queue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(2))), "test premise: the re-run started")
+        let tasks = try XCTUnwrap(queue.naming.lateWork[jobID]?.values)
+        for task in tasks {
+            await task.value
+        }
+        XCTAssertEqual(queue.jobs.first?.state, .speakerNamingPending, "test premise: the re-run ended")
+    }
+
+    private func transcript(of queue: PipelineQueue) throws -> String {
+        try String(contentsOf: XCTUnwrap(queue.jobs.first?.transcriptPath), encoding: .utf8)
+    }
+}
