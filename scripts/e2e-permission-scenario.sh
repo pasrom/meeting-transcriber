@@ -126,20 +126,23 @@ health_is notifications "$(denied notifications && echo denied || echo authorize
 
 # ---- 2. the permission notification ------------------------------------------
 #
-# PermissionsController.handle (58-76) posts "Permission Problem" once per new
-# problem set, its body one PermissionProblem.description per line:
-# "<name> permission denied" (PermissionHealthCheck.swift, 45-49). The ring
-# buffer on /state records the decision whether or not macOS shows it.
+# PermissionsController.handle posts one notification per new problem set, its
+# body one PermissionProblem.description per line. HealthCheckResult picks the
+# title: "Permission Problem" with a denied microphone, "Optional Permission
+# Off" when only Screen Recording is missing. The ring buffer on /state records
+# the decision whether or not macOS shows it.
 
-step "'Permission Problem' notification"
-PROBLEM_BODIES="$(notification_bodies "Permission Problem") | join(\"\\n\")"
-for pair in "microphone:Microphone" "screen-capture:Screen Recording"; do
-    service="${pair%%:*}" name="${pair#*:}"
+PROBLEM_TITLE="$(denied microphone && echo "Permission Problem" || echo "Optional Permission Off")"
+step "'$PROBLEM_TITLE' notification"
+PROBLEM_BODIES="$(notification_bodies "$PROBLEM_TITLE") | join(\"\\n\")"
+ANY_TITLE_BODIES='[.notifications[] | select(.title | test("^(Permission Problem|Optional Permission|No Microphone)")) | .body] | join("\n")'
+for triple in "microphone:Microphone:Microphone permission denied" "screen-capture:Screen Recording:Screen Recording is off."; do
+    IFS=: read -r service name text <<<"$triple"
     if denied "$service"; then
-        await_pred "($PROBLEM_BODIES) | contains(\"$name permission denied\")" 10 \
-            && pass "notified: $name permission denied" || fail "no 'Permission Problem' naming $name"
+        await_pred "($PROBLEM_BODIES) | contains(\"$text\")" 10 \
+            && pass "notified: $text" || fail "no '$PROBLEM_TITLE' naming $name"
     else
-        state_matches "($PROBLEM_BODIES) | contains(\"$name permission\") | not" \
+        state_matches "($ANY_TITLE_BODIES) | contains(\"$text\") | not" \
             && pass "no notification about $name" || fail "notified about $name, which is granted"
     fi
 done

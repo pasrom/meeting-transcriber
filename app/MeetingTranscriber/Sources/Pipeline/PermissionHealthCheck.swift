@@ -49,16 +49,6 @@ package enum PermissionProblem: Equatable {
         }
     }
 
-    var description: String {
-        if self == .microphoneMissing {
-            return "No microphone is connected. Connect one, or turn on "
-                + "\"\(SettingID.noMicrophone.name)\" in Settings → \(SettingID.noMicrophone.tab.label)."
-        }
-        return isBroken
-            ? "\(permissionName) looks enabled but isn't working — toggle it off and on in System Settings"
-            : "\(permissionName) permission denied"
-    }
-
     /// Compact, PII-free token for `os_log` (safe to log with `privacy: .public`):
     /// e.g. `screen-recording=broken`. The clear-text `description` is user-facing only.
     var logToken: String {
@@ -186,11 +176,14 @@ package struct HealthCheckResult: Equatable {
     func recordingRefusalReason(for source: RecordingSource) -> String? {
         let blockers = recordingBlockers(for: source)
         guard !blockers.isEmpty else { return nil }
-        return blockers.map(\.description).joined(separator: "\n")
+        return blockers.map(\.refusal).joined(separator: "\n")
     }
 
+    /// What the title is about first: an optional permission that is merely off
+    /// comes after what is wrong.
     package var notificationBody: String {
-        problems.map(\.description).joined(separator: "\n")
+        (problems.filter { !$0.isOptionalAndOff } + problems.filter(\.isOptionalAndOff))
+            .map(\.description).joined(separator: "\n")
     }
 
     /// Comma-joined `logToken`s, safe to log with `privacy: .public`: it names only

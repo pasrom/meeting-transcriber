@@ -21,6 +21,9 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
         tmpDir = try makeTempDirectory(prefix: "WatchingControllerMicPermissionTests")
     }
 
+    private static let refusal = "Permission problem: Microphone permission denied. "
+        + "Allow access in System Settings → Privacy & Security → Microphone."
+
     override func tearDown() async throws {
         if let tmpDir { try? FileManager.default.removeItem(at: tmpDir) }
         try await super.tearDown()
@@ -71,7 +74,7 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
         XCTAssertEqual(result, .permissionRefused)
         XCTAssertNil(controller.watchLoop)
         XCTAssertFalse(recorder.startCalled)
-        XCTAssertEqual(notifier.calls.map(\.body), ["Permission problem: Microphone permission denied"])
+        XCTAssertEqual(notifier.calls.map(\.body), [Self.refusal])
     }
 
     /// The badge, `/state` and the body of a `412` read the stored health.
@@ -124,7 +127,7 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
 
         XCTAssertEqual(outcome, .refused)
         XCTAssertTrue(controller.isWatching, "watching is back")
-        XCTAssertEqual(notifier.calls.map(\.body), ["Permission problem: Microphone permission denied"])
+        XCTAssertEqual(notifier.calls.map(\.body), [Self.refusal])
     }
 
     /// From the menu, where nobody waits for the outcome.
@@ -141,7 +144,7 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
 
         XCTAssertTrue(controller.isWatching, "a refusal must not switch meeting detection off")
         XCTAssertFalse(recorder.startCalled)
-        XCTAssertEqual(notifier.calls.map(\.body), ["Permission problem: Microphone permission denied"])
+        XCTAssertEqual(notifier.calls.map(\.body), [Self.refusal])
     }
 
     /// Watching itself is still waiting for the same answer, as at the first
