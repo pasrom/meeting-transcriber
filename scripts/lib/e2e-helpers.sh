@@ -2715,3 +2715,36 @@ record_hook_violation() {
     done < <(jq -r '.recording.files | to_entries[] | select(.value.path != null)
         | [.key, .value.input_path, .value.path] | @tsv' "$payload")
 }
+
+# --- what a recording's tracks hold -------------------------------------------
+
+# The silence floor of `mt-cli wav-verdict` itself.
+WAV_VERDICT_THRESHOLD_DBFS=-50
+
+# Whether mt-cli has to be built: when it is missing, and when any of its
+# sources is newer than the binary. A hand-run host keeps .build across
+# checkouts, and an mt-cli older than the lane could lack a subcommand or flag
+# it calls and fail with an error that blames the app.
+mtcli_stale() {
+    [ ! -x "$MTCLI" ] \
+        || [ -n "$(find "$MTCLI_PKG/Sources" "$MTCLI_PKG/Package.swift" "$MTCLI_PKG/Package.resolved" -newer "$MTCLI" -print -quit 2>/dev/null)" ]
+}
+
+# Assert one track named in the sidecar exists and carries audio.
+# $4 is the active-seconds floor: pass the fixture-calibrated one where the
+# lane controls what is played, so a capture that dies partway is caught.
+assert_sidecar_track_has_signal() {
+    local label="$1" sidecar="$2" key="$3" min_active="$4" hint="$5"
+    local name path verdict
+    name="$(jq -r ".files.$key // empty" "$sidecar")"
+    [ -n "$name" ] || fail "$label: sidecar has no $key track (.files.$key is null). $hint"
+    path="$(dirname "$sidecar")/$name"
+    [ -f "$path" ] || fail "$label: $key track WAV not found: $path"
+    # `=` form for the negative threshold: ArgumentParser reads a bare `-50` as
+    # another flag and errors out.
+    if verdict="$("$MTCLI" wav-verdict "$path" --threshold-dbfs=$WAV_VERDICT_THRESHOLD_DBFS --min-active-seconds="$min_active")"; then
+        log "$label: $key track $name capture OK: $verdict"
+    else
+        fail "$label: $key track $name is silent/too quiet (reason above). $hint"
+    fi
+}

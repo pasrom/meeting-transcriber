@@ -898,12 +898,11 @@ TRANSCRIPT_MIN_COVERAGE_S=15
 RECORD_ONLY_DEADLINE_S=60
 
 # wav-verdict calibration, shared by every lane that asserts a track carries
-# signal. The threshold is the analyzer's own silence floor; the active-seconds
+# signal; the threshold is WAV_VERDICT_THRESHOLD_DBFS in e2e-helpers.sh. This
 # floor is what separates a real capture from a "one second then silence"
 # wedge, so it is set against the fixture's measured content (two_speakers_de.wav
 # is 49.8 s long and carries 37.5 s above the threshold) rather than at a token
 # value that any partial capture would clear.
-WAV_VERDICT_THRESHOLD_DBFS=-50
 WAV_VERDICT_FIXTURE_MIN_ACTIVE_S=25
 
 # Sidecar write completes before the recorder's async tail bytes do — give
@@ -1030,123 +1029,16 @@ _naming_skip() { rpc_post_status "/v1/jobs/$1/naming/skip" '' 10 >/dev/null; }
 _dev_app_running() { pgrep -f "$_DEV_APP_PATTERN" >/dev/null 2>&1; }
 
 
-# --- Mic-only lane: audio routing ------------------------------------------
-#
-# The lane needs one invariant that no default configuration guarantees: the
-# default INPUT must be a loopback of the default OUTPUT, so that playing a
-# fixture is the same as speaking into the microphone. It arranges the second
-# half itself, pointing the default output at the loopback device for its own
-# duration, and asserts the first half in its preflight rather than assuming it.
-#
-# Why it is needed at all, measured 2026-08-18: with the output on the speakers,
-# four mic tracks sampled from earlier runs on this host each read -120 dBFS
-# (a sample, not a census), while the analyzer reports -22 dBFS for the shipped
-# fixture. With the output routed into the loopback this lane records -22 dBFS.
-# The app track is unaffected either way because it comes from the CATap, which
-# reads process output and touches no device at all.
-#
-# Restoring the routing matters more than setting it. A machine left on the
-# loopback goes silent AND records, on every later dual-source lane, a mic track
-# that is a bit-perfect copy of the app track. That is textbook echo bleed: it
-# would skew the echo detector on runs that have nothing to do with this lane,
-# and no lane asserts against it, so CI would stay green while the meaning of
-# every recording quietly changed. Hence:
-#
-#   - the marker is written BEFORE the switch, so a kill can never strand the
-#     machine with no record of where to go back to;
-#   - it is deleted only AFTER the restore has been verified by re-reading the
-#     device, so a restore that fails keeps its own repair instructions;
-#   - it carries the owning PID, so a concurrent run heals a dead run's marker
-#     and never steals a live one;
-#   - the self-heal runs before every early exit, not just before the lane.
-_MIC_ONLY_DEVICE="BlackHole 2ch"
-_MIC_ONLY_OUTPUT_MARKER="$HOME/Library/Application Support/MeetingTranscriber/.e2e-mic-only-previous-output"
+# --- Audio routing for the mic-only lane ------------------------------------
 
-# Read the current default output, or empty on failure.
-_mic_only_current_output() {
-    SwitchAudioSource -c -t output 2>/dev/null || true
-}
-
-_mic_only_switch_output() {
-    local previous
-    previous="$(_mic_only_current_output)"
-    [ -n "$previous" ] || fail "[mic-only] could not read the current default output device"
-    # No benign "already on the loopback" path: on this host that is never a
-    # resting state, it is the signature of a previous run that failed to
-    # restore, and skipping would hide exactly the damage this file guards.
-    [ "$previous" != "$_MIC_ONLY_DEVICE" ] \
-        || fail "[mic-only] default output is already $_MIC_ONLY_DEVICE, which means an earlier run never restored it; fix the machine's audio output before re-running"
-    mkdir -p "$(dirname "$_MIC_ONLY_OUTPUT_MARKER")"
-    # PID first so a reader can tell a live owner from a dead one; the device
-    # name may contain spaces, so it takes the whole rest of the line.
-    printf '%s %s' "$$" "$previous" >"$_MIC_ONLY_OUTPUT_MARKER"
-    SwitchAudioSource -t output -s "$_MIC_ONLY_DEVICE" >/dev/null \
-        || fail "[mic-only] could not set default output to $_MIC_ONLY_DEVICE"
-    local now
-    now="$(_mic_only_current_output)"
-    [ "$now" = "$_MIC_ONLY_DEVICE" ] \
-        || fail "[mic-only] default output is '$now' after switching; expected $_MIC_ONLY_DEVICE"
-    log "[mic-only] default output $previous -> $_MIC_ONLY_DEVICE (restores on exit)"
-}
-
-# Restore and only then forget. $1 = "trap" when called from the exit trap,
-# where a failure must warn rather than mask the run's real status; any other
-# caller gets a hard failure, because a self-heal that cannot repair the machine
-# must stop the run rather than hand the next lane a poisoned device.
-_mic_only_restore_output() {
-    local mode="${1:-trap}"
-    [ -f "$_MIC_ONLY_OUTPUT_MARKER" ] || return 0
-    local raw owner previous now
-    raw="$(cat "$_MIC_ONLY_OUTPUT_MARKER" 2>/dev/null || true)"
-    owner="${raw%% *}"
-    previous="${raw#* }"
-    if [ -z "$raw" ] || [ -z "$previous" ] || [ "$owner" = "$raw" ]; then
-        _mic_only_report "$mode" "[mic-only] output marker is unreadable ('$raw'); set the default output by hand"
-        return 0
-    fi
-    if ! SwitchAudioSource -t output -s "$previous" >/dev/null 2>&1; then
-        _mic_only_report "$mode" "[mic-only] could not restore default output to '$previous' (device gone?); marker kept at $_MIC_ONLY_OUTPUT_MARKER"
-        return 0
-    fi
-    now="$(_mic_only_current_output)"
-    if [ "$now" != "$previous" ]; then
-        _mic_only_report "$mode" "[mic-only] default output is '$now' after restoring; expected '$previous'; marker kept"
-        return 0
-    fi
-    # Verified: only now is the marker safe to drop.
-    rm -f "$_MIC_ONLY_OUTPUT_MARKER"
-    log "[mic-only] default output restored to $previous"
-}
-
-_mic_only_report() {
-    local mode="$1" message="$2"
-    if [ "$mode" = "trap" ]; then
-        log "WARNING: $message"
-    else
-        fail "$message"
-    fi
-}
-
-# Startup self-heal, run by every invocation of this script before any lane can
-# record. Only acts on a marker whose owner is gone: a live owner means another
-# run holds the routing, and restoring it under that run would both break it and
-# strand the machine once it switches again.
-_mic_only_self_heal_output() {
-    [ -f "$_MIC_ONLY_OUTPUT_MARKER" ] || return 0
-    local owner
-    owner="$(cut -d' ' -f1 <"$_MIC_ONLY_OUTPUT_MARKER" 2>/dev/null || true)"
-    if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
-        fail "[mic-only] another run (pid $owner) currently holds the audio routing; wait for it to finish"
-    fi
-    log "[mic-only] leftover output-routing marker from a dead run detected; self-healing"
-    _mic_only_restore_output heal
-}
+# shellcheck source=scripts/lib/loopback-output.sh
+source "$ROOT/scripts/lib/loopback-output.sh"
 
 # Heal a dead run's routing before anything else happens on this machine.
 # Deliberately here and not after the traps: `--redeploy-only` and every
 # preflight `fail` exit long before those, and the marker they would leave
 # unhealed poisons the mic track of every later lane on this host.
-_mic_only_self_heal_output
+loopback_output_self_heal
 
 # --- Upgrade lane: seed and launch ------------------------------------------
 #
@@ -1700,15 +1592,7 @@ fi
 # Record-only lanes assert the captured app track is non-silent via
 # `mt-cli wav-verdict` (the same analyzer the browser lane uses). Only that
 # mode needs it, so build lazily to keep the processing lane unchanged.
-# Rebuilt when any of its sources is newer than the binary, not only when it is
-# missing: a hand-run host keeps .build across checkouts, and an mt-cli older
-# than the lane could lack a subcommand or flag it calls and fail with an
-# error that blames the app.
-_mtcli_stale() {
-    [ ! -x "$MTCLI" ] \
-        || [ -n "$(find "$MTCLI_PKG/Sources" "$MTCLI_PKG/Package.swift" "$MTCLI_PKG/Package.resolved" -newer "$MTCLI" -print -quit 2>/dev/null)" ]
-}
-if { [ "$RECORD_ONLY" = true ] || [ "$MIC_ONLY" = true ] || [ "$QUIT_FLUSH" = true ] || [ -n "$MIC_STALL" ]; } && _mtcli_stale; then
+if { [ "$RECORD_ONLY" = true ] || [ "$MIC_ONLY" = true ] || [ "$QUIT_FLUSH" = true ] || [ -n "$MIC_STALL" ]; } && mtcli_stale; then
     # record-only asserts the app track carries signal; mic-only needs the same
     # analyzer for its mic track AND drives `record start/stop` through it.
     log "Building mt-cli (track silence guard + record control)"
@@ -1716,18 +1600,7 @@ if { [ "$RECORD_ONLY" = true ] || [ "$MIC_ONLY" = true ] || [ "$QUIT_FLUSH" = tr
 fi
 
 if [ "$MIC_ONLY" = true ]; then
-    command -v SwitchAudioSource >/dev/null 2>&1 \
-        || fail "--mic-only needs SwitchAudioSource to route the default output into the loopback input: brew install switchaudio-osx"
-    SwitchAudioSource -a -t output 2>/dev/null | grep -qx "$_MIC_ONLY_DEVICE" \
-        || fail "--mic-only needs $_MIC_ONLY_DEVICE as an output device: brew install blackhole-2ch (then reboot or restart coreaudiod)"
-    # The lane's actual premise, asserted rather than assumed: it feeds the
-    # default OUTPUT, and only a default input that loops that back turns the
-    # fixture into captured microphone audio. Without this check a host with a
-    # real default microphone silences its speakers, records the room, and
-    # fails 60 s later with a message blaming microphone capture.
-    _MIC_ONLY_INPUT="$(SwitchAudioSource -c -t input 2>/dev/null || true)"
-    [ "$_MIC_ONLY_INPUT" = "$_MIC_ONLY_DEVICE" ] \
-        || fail "--mic-only needs the default INPUT to be $_MIC_ONLY_DEVICE (the loopback it routes the output into), but it is '$_MIC_ONLY_INPUT'. Set it in System Settings > Sound, or unplug the device that took over."
+    loopback_output_preflight --mic-only
 fi
 
 # `autoWatch` triggers the same `.autoWatchStart` notification an
@@ -2357,7 +2230,7 @@ on_exit() {
     # Mic-only: hand the machine's audio output back before anything else runs
     # on this host. Unconditional, not gated on $MIC_ONLY, so a marker left by a
     # previous run is cleared even when this run never touched the routing.
-    _mic_only_restore_output
+    loopback_output_restore
     # Mic-stall: the host's protocol provider back, then the lane's own home
     # (see `_ms_cleanup`). Our own mktemp dir: the model link inside it is
     # removed as a link.
@@ -2816,25 +2689,6 @@ assert_sidecar_common() {
     [ "$check" = "ok" ] || fail "$label: sidecar schema invalid: $check"
 }
 
-# Assert one track named in the sidecar exists and carries audio.
-# $4 is the active-seconds floor: pass the fixture-calibrated one where the
-# lane controls what is played, so a capture that dies partway is caught.
-assert_sidecar_track_has_signal() {
-    local label="$1" sidecar="$2" key="$3" min_active="$4" hint="$5"
-    local name path verdict
-    name="$(jq -r ".files.$key // empty" "$sidecar")"
-    [ -n "$name" ] || fail "$label: sidecar has no $key track (.files.$key is null). $hint"
-    path="$(dirname "$sidecar")/$name"
-    [ -f "$path" ] || fail "$label: $key track WAV not found: $path"
-    # `=` form for the negative threshold: ArgumentParser reads a bare `-50` as
-    # another flag and errors out.
-    if verdict="$("$MTCLI" wav-verdict "$path" --threshold-dbfs=$WAV_VERDICT_THRESHOLD_DBFS --min-active-seconds="$min_active")"; then
-        log "$label: $key track $name capture OK: $verdict"
-    else
-        fail "$label: $key track $name is silent/too quiet (reason above). $hint"
-    fi
-}
-
 # Record-only short-circuits before the pipeline, so `lastJob` must not move.
 # Record-only means the pipeline never ran. Two observations are needed for
 # that, and the second is the one that was missing.
@@ -2900,7 +2754,7 @@ _mic_only_assert_watch_refused() {
 run_mic_only() {
     local label="[mic-only]"
 
-    _mic_only_switch_output
+    loopback_output_switch
 
     log "$label: starting microphone recording over POST /v1/record"
     "$MTCLI" record start >/dev/null || fail "$label: mt-cli record start failed"
@@ -3392,7 +3246,6 @@ run_crash_recovery() {
     #    crashed recording was re-mixed AND transcribed end-to-end.
     _poll_for_new_lastjob_terminal "$label"
     [ "$POLL_LJ_STATE" = "done" ] || fail "$label: recovered job state=$POLL_LJ_STATE, expected done"
-
 
     # 9. Tie that job to THIS run's recording. Steps 7 and 8 accept any job, and
     #    "any job" is reachable without this lane having recovered anything: an
