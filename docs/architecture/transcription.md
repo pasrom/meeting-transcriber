@@ -54,4 +54,6 @@ ASR engines, WhisperKit model handling, vocabulary, live captions and VAD.
 
 **VAD preprocessing:**
 - `FluidVAD` wraps FluidAudio Silero v6 for voice activity detection. When enabled (`AppSettings.vadEnabled`), silence is trimmed before transcription and timestamps are remapped back to the original timeline via `VadSegmentMap`.
+- It acts on single-source jobs only: an imported file and a recording with one track. The two tracks of a dual-source job are transcribed in full, whatever the switch says.
+- A file in which `FluidVAD` finds no speech is transcribed in full, not skipped (`PipelineQueue.preprocessWithVAD` returns nil): a wrong verdict would lose real words, while an engine that hears nothing ends in "Empty transcript" by itself. The cost is that an engine can invent text for a silent file. The help text beside the switch says both.
 - `PipelineQueue` holds a cached `FluidVAD` instance (reused across jobs). Pass `vadConfig: nil` to disable.

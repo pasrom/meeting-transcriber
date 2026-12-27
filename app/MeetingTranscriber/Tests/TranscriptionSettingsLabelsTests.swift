@@ -11,4 +11,10 @@ final class TranscriptionSettingsLabelsTests: XCTestCase {
             .map(\.label)
         XCTAssertEqual(labels, ["Large V3 Turbo (recommended)", "Large V3 Turbo (alternative build)"])
     }
+
+    func testVadHelpSaysWhereItActsAndWhatHappensWithoutSpeech() {
+        XCTAssertTrue(SettingsHelp.vad.contains("one audio track"))
+        XCTAssertTrue(SettingsHelp.vad.contains("two tracks"))
+        XCTAssertTrue(SettingsHelp.vad.contains("no speech is found"))
+    }
 }
