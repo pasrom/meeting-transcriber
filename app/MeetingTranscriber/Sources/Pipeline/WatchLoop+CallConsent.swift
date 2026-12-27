@@ -14,16 +14,21 @@ extension WatchLoop {
     /// `NotificationManager.consentPromptTimeout`, which is how long a single
     /// question stays open.
     static let unansweredPause: TimeInterval = 60
-    /// How long a "no" holds in a browser while the declined meeting goes on. A
-    /// browser holds one assertion or one microphone for all its pages, so a
-    /// declined page left open hides the meeting joined next to it; held for as
-    /// long as the page, the "no" would lose that meeting without a word. A
-    /// native app's "no" has no such limit.
+    /// How long an answer holds in a browser while the meeting it is about goes
+    /// on. A browser holds one assertion or one microphone for all its pages, so
+    /// a page left open hides the meeting joined next to it: a "no" without a
+    /// limit would lose that meeting without a word, and a yes waiting for
+    /// another recording to end would record it unasked. A native app's answer
+    /// has no such limit.
     nonisolated static let browserAnswerLasts: TimeInterval = 600
     /// How long a browser has to be inactive before a call in it that nobody
     /// said yes to has ended. Longer than a recording waits, and no setting: a
     /// page that connects again and again would be asked about each time.
     nonisolated static let browserCallGap: TimeInterval = 60
+    /// How many starts of an approved browser recording may fail in a row, each
+    /// with a notification, before the user is asked again. A page can hold its
+    /// connection for hours.
+    static let browserStartAttempts = 3
 
     /// A call that was asked about and whose recording has not started.
     struct ConsentCall {
@@ -45,6 +50,8 @@ extension WatchLoop {
         var askAgainAt: Date?
         /// Whether a pause of a declined call has been logged.
         var hasLoggedPause = false
+        /// How many recordings of the approved call failed to start.
+        var failedStarts = 0
 
         /// How long the call has to be inactive to have ended. An approved one
         /// goes by the rule that ends a recording.
@@ -146,6 +153,11 @@ extension WatchLoop {
                 forgetEndedCall(app)
                 continue
             }
+            if call.answer == .granted, call.isDueAgain(at: now) {
+                consentCalls[app] = nil
+                logger.info("The yes to \(call.meeting.pattern.appName, privacy: .public) waited too long, asking again")
+                continue
+            }
             if call.answer == .refused, call.graceStart != nil, graceStart == nil, !call.hasLoggedPause {
                 call.hasLoggedPause = true
                 logger.info("""
@@ -180,6 +192,31 @@ extension WatchLoop {
         """)
     }
 
+    /// A yes, which waits for the loop: another meeting may be recording. A call
+    /// silent at this moment may only have dropped out, so the yes waits for it
+    /// as long as the call is followed.
+    func keepApproved(_ meeting: DetectedMeeting) {
+        let app = consentKey(of: meeting.pattern)
+        consentCalls[app]?.answer = .granted
+        consentCalls[app]?.askAgainAt = meeting.pattern.requiresRecordingConsent
+            ? nowProvider().addingTimeInterval(Self.browserAnswerLasts) : nil
+    }
+
+    /// A recording failed. If it is the start of an approved browser meeting
+    /// that failed once too often, treat the question as unanswered.
+    func countFailedStart(of meeting: DetectedMeeting) {
+        let app = consentKey(of: meeting.pattern)
+        guard meeting.pattern.requiresRecordingConsent, consentCalls[app]?.answer == .granted else { return }
+        consentCalls[app]?.failedStarts += 1
+        guard let failed = consentCalls[app]?.failedStarts, failed >= Self.browserStartAttempts else { return }
+        consentCalls[app]?.answer = .unanswered
+        consentCalls[app]?.askAgainAt = nowProvider().addingTimeInterval(Self.unansweredPause)
+        logger.info("""
+        The recording of \(meeting.pattern.appName, privacy: .public) failed to start \(failed) times; \
+        not trying again, asking again in \(Int(Self.unansweredPause)) s if the call goes on
+        """)
+    }
+
     /// The approved call to record now, if it is live on this poll. Its yes
     /// stays with it until the recorder runs, so a call silent just now is
     /// recorded once it is back, as long as it is not over (see
@@ -192,10 +229,8 @@ extension WatchLoop {
     /// `meeting` may still be recorded. An approved call has to be the one that
     /// is live now; any other meeting must still need no answer.
     func mayStillRecord(_ meeting: DetectedMeeting) -> Bool {
-        guard !meeting.pattern.requiresRecordingConsent else { return true }
-
         followConsentCalls()
-        guard let call = consentCall(in: meeting.pattern) else { return recordsWithoutAsking(meeting) }
+        guard let call = consentCalls[consentKey(of: meeting.pattern)] else { return recordsWithoutAsking(meeting) }
 
         return call.answer == .granted && presence(of: call.meeting).active
     }
@@ -204,9 +239,7 @@ extension WatchLoop {
     /// the call IDs seen since it was asked. A browser meeting settles nothing
     /// about a native call, not even one whose app has the browser's name.
     func takeStartedCall(_ meeting: DetectedMeeting) -> Set<String> {
-        guard !meeting.pattern.requiresRecordingConsent else { return [] }
-
-        return consentCalls.removeValue(forKey: consentKey(of: meeting.pattern))?.callIDsSeen ?? []
+        consentCalls.removeValue(forKey: consentKey(of: meeting.pattern))?.callIDsSeen ?? []
     }
 
     /// Keeps following the asked calls while the loop handles a meeting and does

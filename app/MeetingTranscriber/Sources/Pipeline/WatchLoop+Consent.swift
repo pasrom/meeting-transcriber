@@ -85,14 +85,6 @@ extension WatchLoop {
         return true
     }
 
-    /// Take the approved browser meeting, if any, clearing it. The poll loop is
-    /// the only caller: recordings start there and nowhere else, so two of them
-    /// cannot overlap.
-    func takeApprovedConsentMeeting() -> DetectedMeeting? {
-        defer { approvedConsentMeeting = nil }
-        return approvedConsentMeeting
-    }
-
     /// Answer the parked prompt from the menu-bar items that mirror it. They
     /// name the question they showed: it can have been answered or replaced
     /// since, and a yes to one question is no answer to the next.
@@ -136,18 +128,6 @@ extension WatchLoop {
             logger.info("Consent granted for \(app, privacy: .public) after watching stopped — ignoring")
             return
         }
-        // A native call silent at this moment may only have dropped out: the
-        // yes waits for it as long as the call is followed.
-        guard meeting.pattern.requiresRecordingConsent else {
-            consentCalls[consentKey(of: meeting.pattern)]?.answer = .granted
-            return
-        }
-        consentCalls[consentKey(of: meeting.pattern)] = nil
-        // The call itself may also have ended while the question sat there.
-        guard detector.isMeetingActive(meeting) else {
-            detector.reset(appName: app)
-            return
-        }
-        approvedConsentMeeting = meeting
+        keepApproved(meeting)
     }
 }
