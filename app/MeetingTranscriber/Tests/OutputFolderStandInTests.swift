@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import Core
 @testable import MeetingTranscriber
+import os
 @testable import Pipeline
 import XCTest
 
@@ -34,10 +35,13 @@ final class OutputFolderStandInTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func makeController(notifier: RecordingNotifier = RecordingNotifier()) throws -> PipelineController {
+    private func makeController(
+        notifier: RecordingNotifier = RecordingNotifier(), mounting: (@Sendable () -> Void)? = nil,
+    ) throws -> PipelineController {
         let logDir = try makeFolder("log")
         var environment = IsolatedQueueEnvironment.make(logDir: logDir)
         environment.probeKeptRecordingCodec = { .available }
+        if let mounting { environment.mountOutputVolume = { _ in mounting() } }
         let controller = PipelineController(
             settings: settings, notifier: notifier, queueEnvironment: environment,
             terminalJobStore: TerminalJobStore(path: logDir.appendingPathComponent("terminal_jobs.json")),
@@ -249,6 +253,114 @@ final class OutputFolderStandInTests: XCTestCase {
         controller.queue.removeJob(id: waiting)
         await controller.volumeWasMounted()
         XCTAssertFalse(controller.queueIsOnStandIn)
+    }
+
+    func testARecordingDismissedWhileTheChosenFolderIsAwayGoesThereOnceItIsBack() async throws {
+        let chosen = try makeFolder("Chosen")
+        settings.setCustomOutputDir(chosen)
+        let controller = try makeController()
+        controller.rebuild()
+        let mix = try makeFolder("log/staging").appendingPathComponent("20261030_120000\(RecordingFileSuffix.mix)")
+        try FileManager.default.moveItem(at: createTestAudioFile(in: tmpDir), to: mix)
+        let id = controller.queue.insertJobForTesting(mixPath: mix, state: .error)
+        try FileManager.default.removeItem(at: chosen)
+
+        controller.queue.removeJob(id: id)
+        await controller.queue.lastRecordingRelocation?.value
+        XCTAssertTrue(exists(mix), "no other folder is the right one")
+        XCTAssertFalse(exists(chosen), "created anew, under the drive that comes back")
+
+        _ = try makeFolder("Chosen")
+        await controller.volumeWasMounted()
+        await controller.queue.lastLeftoverMove?.value
+
+        XCTAssertFalse(exists(mix))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: chosen.appendingPathComponent("recordings").path).count, 1)
+    }
+
+    /// Dismiss is a click: mounting a share can bring up its login dialog, and
+    /// nothing is saved elsewhere that would need a notice.
+    func testDismissingMountsNothingWhileTheChosenFolderIsAway() async throws {
+        try await assertDismissingMountsNothing { try FileManager.default.removeItem(at: $0) }
+    }
+
+    /// A drive that came back under another name: the old path would be created anew.
+    func testDismissingLeavesTheRecordingWhenTheChosenFolderHasAnotherPath() async throws {
+        try await assertDismissingMountsNothing { chosen in
+            try FileManager.default.moveItem(at: chosen, to: tmpDir.appendingPathComponent("Renamed", isDirectory: true))
+        }
+    }
+
+    func testDismissingMountsNothingAfterAnotherFolderThatIsAwayWasChosen() async throws {
+        try await assertDismissingMountsNothing { chosen in
+            try FileManager.default.removeItem(at: chosen)
+            let other = try makeFolder("Other")
+            settings.setCustomOutputDir(other)
+            try FileManager.default.removeItem(at: other)
+        }
+    }
+
+    /// An empty folder at the chosen path while the volume is gone. The
+    /// bookmark resolves to it, as stale, and the recording would disappear
+    /// under the volume once that is back.
+    func testAnEmptyFolderInPlaceOfTheUnmountedOneIsNotTheChosenFolder() async throws {
+        let image = tmpDir.appendingPathComponent("volume.dmg")
+        let mountPoint = try makeFolder("Volume")
+        try runHdiutil(["create", "-size", "2m", "-fs", "HFS+", "-volname", "OutputFolderStandIn", image.path])
+        try runHdiutil(["attach", "-nobrowse", "-mountpoint", mountPoint.path, image.path])
+        var isMounted = true
+        defer { if isMounted { try? runHdiutil(["detach", "-force", mountPoint.path]) } }
+        try settings.setCustomOutputDir(makeFolder("Volume/Output"))
+        let controller = try makeController {}
+        controller.rebuild()
+        let isThere = await controller.queue.outputFolderIsThere()
+        XCTAssertTrue(isThere, "test premise: the volume is mounted")
+
+        try runHdiutil(["detach", "-force", mountPoint.path])
+        isMounted = false
+        let leftover = tmpDir.appendingPathComponent("Volume/Output")
+        XCTAssertFalse(exists(leftover), "test premise: the volume is gone")
+        _ = try makeFolder("Volume/Output")
+
+        let isStillThere = await controller.queue.outputFolderIsThere()
+        XCTAssertFalse(isStillThere)
+    }
+
+    private func runHdiutil(_ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0, "hdiutil \(arguments.first ?? "")")
+    }
+
+    private func assertDismissingMountsNothing(after change: (URL) throws -> Void) async throws {
+        let chosen = try makeFolder("Chosen")
+        settings.setCustomOutputDir(chosen)
+        let mounts = OSAllocatedUnfairLock(initialState: 0)
+        let notifier = RecordingNotifier()
+        let controller = try makeController(notifier: notifier) { mounts.withLock { $0 += 1 } }
+        controller.rebuild()
+        let mix = try makeFolder("log/staging").appendingPathComponent("20261030_120000\(RecordingFileSuffix.mix)")
+        try FileManager.default.moveItem(at: createTestAudioFile(in: tmpDir), to: mix)
+        let queue = controller.queue
+        let id = queue.insertJobForTesting(mixPath: mix, state: .error)
+        // Keeps the queue: a new one looks for its folder on its own account.
+        queue.insertJobForTesting(mixPath: tmpDir.appendingPathComponent("a.wav"), state: .speakerNamingPending)
+        try change(chosen)
+
+        queue.removeJob(id: id)
+        await queue.lastRecordingRelocation?.value
+
+        XCTAssertEqual(mounts.withLock(\.self), 0)
+        XCTAssertEqual(notifier.calls.map(\.title), [])
+        XCTAssertFalse(exists(chosen))
+        XCTAssertTrue(exists(mix))
+        XCTAssertEqual(queue.stagingLeftovers.load().map(\.mix?.lastPathComponent), [mix.lastPathComponent])
+        XCTAssertIdentical(controller.queue, queue, "test premise")
     }
 
     /// With the queue built on the default folder. The notice comes once the

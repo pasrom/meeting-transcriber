@@ -294,7 +294,7 @@ final class PipelineController {
         builtQueue = built
         onQueueReplaced?(queue)
         reachOutputFolderIfAway(from: built)
-        Task { [weak self] in await self?.sweepRetainedRecordings() }
+        tidyRecordings()
     }
 
     /// Rebuild the queue when the output folder has changed since it was built,
@@ -762,6 +762,12 @@ private extension PipelineController {
     /// one it was given.
     var queueWasBuiltHere: Bool {
         queue === builtQueue
+    }
+
+    /// What each newly installed queue catches up on.
+    func tidyRecordings() {
+        moveRecordingsLeftInStaging()
+        Task { [weak self] in await self?.sweepRetainedRecordings() }
     }
 
     func recoverStagedRecordings(into queue: PipelineQueue) {

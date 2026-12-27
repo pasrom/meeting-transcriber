@@ -27,11 +27,14 @@ package extension PipelineQueue {
     /// provider), never at `.done`, which a failed protocol run, a confirm
     /// that could not write the names and a restore that lost the naming data
     /// all reach too. Before the job is done the cleaner still keeps the
-    /// recording, since the job holds its tracks.
+    /// recording, since the job holds its tracks. A recording that could not
+    /// be moved has no entry in the registry yet, so its place on the list of
+    /// leftovers keeps the output for the move that comes later.
     internal func markOutputWritten(jobID: UUID, output: URL?) {
         // Named is not written: the file has to be there, with content.
-        guard let recordingRetention, let output, RecordingRetentionPolicy.isWrittenFile(output) else { return }
-        recordingRetention.registry.markEligible(jobID: jobID, output: output, at: Date())
+        guard let output, RecordingRetentionPolicy.isWrittenFile(output) else { return }
+        recordingRetention?.registry.markEligible(jobID: jobID, output: output, at: Date())
+        if let job = job(withID: jobID) { stagingLeftovers.noteOutput(output, of: job.audioPaths) }
     }
 
     /// Run a retention pass with this queue's output folder and its unfinished

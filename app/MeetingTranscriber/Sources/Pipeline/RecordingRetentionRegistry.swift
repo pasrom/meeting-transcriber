@@ -51,6 +51,22 @@ package final class RecordingRetentionRegistry {
         save()
     }
 
+    /// Record tracks that could not be moved while their job was there, moved
+    /// now, after its `output` was written. The days count from the move:
+    /// until then the user could not find the recording. Never for a job that
+    /// wrote no output, whose recording is the only copy of the meeting.
+    /// An entry of its own, because one the job has already counts from the
+    /// day of the recording.
+    package func registerMovedLate(_ paths: [URL], root: URL, output: URL, at date: Date) {
+        guard !paths.isEmpty else { return }
+        let id = UUID()
+        strip(Set(paths.map(RecordingRetentionPolicy.pathKey)), keeping: id)
+        entries.append(RetainedRecording(
+            jobID: id, paths: paths, root: root, recordedAt: date, eligibleAt: date, outputPath: output,
+        ))
+        save()
+    }
+
     /// Record that the job finished with `output` written. Keeps the first
     /// date if called again; a job the registry does not know is a no-op.
     func markEligible(jobID: UUID, output: URL, at date: Date) {
