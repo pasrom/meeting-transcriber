@@ -129,7 +129,7 @@ History that is easy to lose:
   someone's session: outside CI the driver refuses (pass `--quit-foreign-app`
   when you know it is yours), in CI it warns and quits it, because the sibling
   `e2e-*.sh` drivers in the workflow open the same app without the marker and
-  one of them is `continue-on-error`, so a refusal there would cascade a
+  a failed lane does not stop the job, so a refusal there would cascade a
   sibling's leftover into every later step. Hand-run rule on the mini, all three
   before touching it: no `Runner.Worker`, no `e2e-app.sh`, no
   `MeetingTranscriber-Dev` process.

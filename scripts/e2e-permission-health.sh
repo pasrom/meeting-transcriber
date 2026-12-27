@@ -49,6 +49,10 @@ source "$ROOT/scripts/lib/e2e-helpers.sh"
 # driver for the next (see e2e_register_driver).
 e2e_register_driver
 APP="$ROOT/app/MeetingTranscriber/.build/MeetingTranscriber-Dev.app"
+# With --no-build the deployed copy, the one every recording lane opens: its
+# signature is the one the host's grants were made for, while the certificate
+# of the workspace copy depends on the keychains in reach when it was built.
+[ "$NO_BUILD" = false ] || APP="$HOME/Applications/MeetingTranscriber-Dev.app"
 BIN="$APP/Contents/MacOS/MeetingTranscriber"
 MTCLI="$ROOT/tools/mt-cli/.build/debug/mt-cli"
 
@@ -74,7 +78,7 @@ if [ "$NO_BUILD" = false ]; then
     "$ROOT/scripts/run_app.sh" --build-only >/dev/null
 fi
 
-[ -x "$BIN" ] || die "dev binary not found at $BIN — run without --no-build first"
+[ -x "$BIN" ] || die "dev binary not found at $BIN — run without --no-build, or deploy one with scripts/e2e-app.sh --redeploy-only"
 
 if [ ! -x "$MTCLI" ]; then
     echo "▸ Building mt-cli…"
@@ -107,8 +111,8 @@ fi
 
 # Through `open`, the way e2e-app.sh launches the app and the way a user does,
 # NOT by executing the binary. That distinction decides what this script
-# measures, which is the whole point of it. (Same method, different copy: that
-# lane opens the deployed bundle, this one the freshly built workspace copy.)
+# measures, which is the whole point of it. (With
+# --no-build it is the same copy too; without, the freshly built workspace one.)
 #
 # Measured on the granted runner, same bundle, same CDHash, three reads each at
 # 8, 20 and 35 seconds so it is not a startup race:
@@ -147,14 +151,14 @@ wait_for_rpc "$MTCLI" 30 || die "RPC server did not start within 30 s"
 # not enough to show that. `DebugRPCServer.start()` logs a failed bind and leaves
 # the app running, so a release build with the automation API on — plausible on a
 # developer machine, where it sits in the menu bar — keeps port 9876, the
-# workspace copy comes up beside it without a server, and every permission
+# copy under test comes up beside it without a server, and every permission
 # verdict read below would describe the release build's TCC identity. That is the
 # misattribution this whole lane exists to catch, so it is asked about the port
 # rather than about the process table.
 rpc_pid="$(/usr/sbin/lsof -ti :9876 -sTCP:LISTEN 2>/dev/null | head -1)"
 [ -n "$rpc_pid" ] || die "nothing is listening on 9876 although the RPC poll succeeded"
 ps -p "$rpc_pid" -o command= 2>/dev/null | grep -qF "$BIN" \
-    || die "port 9876 is held by pid $rpc_pid ($(ps -p "$rpc_pid" -o comm= 2>/dev/null)), not by $BIN — the permission verdicts below would describe that process, not the bundle this lane built. Quit the other MeetingTranscriber and re-run."
+    || die "port 9876 is held by pid $rpc_pid ($(ps -p "$rpc_pid" -o comm= 2>/dev/null)), not by $BIN — the permission verdicts below would describe that process, not the bundle this lane opened. Quit the other MeetingTranscriber and re-run."
 echo "  RPC up"
 
 # --- 5. Wait for the async permission check to populate (max 20 s) -------

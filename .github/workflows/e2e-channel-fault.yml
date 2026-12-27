@@ -12,8 +12,9 @@ name: E2E (Capture Fault)
 # that can only be observed when everything else is healthy cannot be used to
 # find out whether it works.
 #
-# NON-GATING: not referenced by any required check and not in
-# .github/tag-ruleset.json, so red is reported and blocks nothing. It runs on
+# This workflow is NON-GATING: not referenced by any required check and not in
+# .github/tag-ruleset.json, so red is reported and blocks nothing. The same
+# driver also runs as a lane of e2e-app.yml, and there it gates. It runs on
 # labelled pull requests as well as nightly, because `workflow_dispatch` only
 # works for workflows that already exist on the default branch, and a lane that
 # cannot run before it is merged cannot be shown to work before it is merged.

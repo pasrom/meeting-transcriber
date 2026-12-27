@@ -1507,9 +1507,10 @@ fi
 #                              launch): REFUSE unless --quit-foreign-app. In CI
 #                              warn and quit it: the sibling e2e-*.sh drivers in
 #                              the workflow open the same app without writing
-#                              the marker, one of them is continue-on-error, and
-#                              a refusal here would cascade its leftover into
-#                              every later e2e-app.sh step going red.
+#                              the marker, a failed lane does not stop the
+#                              job, and a refusal here would cascade its
+#                              leftover into every later e2e-app.sh step going
+#                              red.
 #
 # What this cannot tell apart: a foreign app from a sibling driver's leftover
 # on a hand-run host, and a stale marker pid reused by an unrelated process
