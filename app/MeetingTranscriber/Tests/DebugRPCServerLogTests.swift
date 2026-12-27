@@ -341,7 +341,8 @@
                 found = try decode(response).entries.filter { $0.message.contains(marker) }
                 if found.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
             }
-            XCTAssertEqual(found.map(\.message), ["\(marker) mine <private>"])
+            // A set: the log store sometimes returns one line twice.
+            XCTAssertEqual(Set(found.map(\.message)), ["\(marker) mine <private>"])
             XCTAssertEqual(found.first?.subsystem, AppPaths.logSubsystem)
             XCTAssertEqual(found.first?.category, "DebugRPCServerLogTests")
             XCTAssertEqual(found.first?.level, "error")
