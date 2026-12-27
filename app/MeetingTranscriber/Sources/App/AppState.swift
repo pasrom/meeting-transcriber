@@ -90,6 +90,8 @@ final class AppState {
     /// Live captions without a recording.
     let standaloneCaptions: StandaloneCaptionsController
 
+    let idleSleepGuard = IdleSleepGuard()
+
     #if !APPSTORE
         /// Debug RPC server lifecycle (launch gate, settings-driven start/stop,
         /// token rotation), extracted into its own controller. `AppState` supplies
@@ -221,6 +223,7 @@ final class AppState {
             isCapturingForCaptions: { [weak self] in self?.capturesForCaptions == true },
             awaitsRecordingJob: { [weak self] in self?.watching.mayStillEnqueueStoppedRecording == true },
         )
+        idleSleepGuard.activate { [weak self] in self?.macAwakeNeed ?? .sleepAllowed }
 
         #if !APPSTORE
             applyForcedChannelFlagsFromEnvironment()

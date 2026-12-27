@@ -24,6 +24,7 @@ extension AppState: AppTerminating {
     }
 
     func tearDownBeforeExit() {
+        idleSleepGuard.stop()
         // What the quit's budget did not let finish: an `end` now, so a reader stops.
         liveTranscription.endTranscriptsNow()
         #if !APPSTORE
