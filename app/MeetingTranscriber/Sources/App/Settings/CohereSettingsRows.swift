@@ -18,16 +18,7 @@ struct CohereSettingsRows: View {
                 + "The model downloads the first time it is needed.",
         )
 
-        SettingPicker(.cohereLanguage, selection: $settings.cohereLanguage) {
-            ForEach(PickerLanguages.cohere, id: \.code) { lang in
-                Text(lang.label).tag(lang.code)
-            }
-            // Without a matching tag the picker shows nothing for a stale code;
-            // naming it keeps the row honest about what is stored.
-            if case let .unsupported(code) = settings.cohereLanguageSelection {
-                Text("\(code) (not supported)").tag(code)
-            }
-        }
+        SpokenLanguagePicker(settings: settings)
 
         if case let .unsupported(code) = settings.cohereLanguageSelection {
             Text(Self.unsupportedLanguageWarning(code))

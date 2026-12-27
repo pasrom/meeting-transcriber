@@ -5,16 +5,6 @@ import Core
 import Pipeline
 import SwiftUI
 
-private enum PrivacyPane: String {
-    case screenCapture = "Privacy_ScreenCapture"
-    case microphone = "Privacy_Microphone"
-    case accessibility = "Privacy_Accessibility"
-
-    var url: String {
-        "x-apple.systempreferences:com.apple.preference.security?\(rawValue)"
-    }
-}
-
 /// What macOS grants the app right now, as the rows show it.
 struct PermissionsStatus {
     var microphone: AVAuthorizationStatus = .notDetermined
@@ -46,7 +36,7 @@ struct PermissionsSection: View {
                 detail: Self.screenRecordingDetail,
                 granted: status.screenRecording,
                 help: "\(SystemSettingsPaths.screenRecording) → enable Meeting Transcriber",
-                settingsURL: PrivacyPane.screenCapture.url,
+                settingsURL: SystemSettingsPane.screenCapture.url,
                 identifier: SettingID.screenRecordingPermission.id,
             )
             .settingRow(.screenRecordingPermission)
@@ -58,7 +48,7 @@ struct PermissionsSection: View {
                 granted: status.microphone == .authorized,
                 warning: status.microphone == .notDetermined,
                 help: "System Settings → Privacy & Security → Microphone → enable Meeting Transcriber",
-                settingsURL: PrivacyPane.microphone.url,
+                settingsURL: SystemSettingsPane.microphone.url,
                 identifier: SettingID.microphonePermission.id,
             )
             .settingRow(.microphonePermission)
@@ -82,7 +72,7 @@ struct PermissionsSection: View {
             granted: status.accessibility,
             optional: true,
             help: "System Settings → Privacy & Security → Accessibility → enable Meeting Transcriber",
-            settingsURL: PrivacyPane.accessibility.url,
+            settingsURL: SystemSettingsPane.accessibility.url,
             identifier: A11yID.accessibilityPermissionRow,
         )
         #if !APPSTORE
