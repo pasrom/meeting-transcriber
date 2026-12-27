@@ -20,10 +20,13 @@
 #                   next to this script when it exists, or under --sanitize
 #                   test-shard-weights-KIND.tsv, because a sanitizer slows the
 #                   classes that compute far more than those that wait.
-#                   Regenerate it from the logs of a one-process run (`run
-#                   --shards 1`, then `weights <out>/shard-1.log`). The two
-#                   sanitizer files come from 6-shard runs on a busy M3 Max;
-#                   the shard logs a sanitizer leg uploads are the better source.
+#                   Regenerate the whole file from the homebrew leg's shard
+#                   logs of one green CI run on main (`weights shard-*.log`);
+#                   the times of more logs would be added up. Not from a local
+#                   run: the hosted runner is slower by a different factor for
+#                   each class. The two sanitizer files
+#                   still come from 6-shard runs on a busy M3 Max; the shard
+#                   logs a sanitizer leg uploads are the better source.
 #   --out DIR       where the shard logs and profiles go (default:
 #                   <bin-path>/test-shards).
 #   --coverage      merge the shards' profiles into <bin-path>/codecov/default.profdata,
