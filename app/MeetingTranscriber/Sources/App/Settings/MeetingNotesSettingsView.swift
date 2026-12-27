@@ -19,7 +19,8 @@ struct MeetingNotesSettingsView: View {
     /// folder this view was handed.
     @StateObject private var templates: ProtocolTemplatesModelHolder
     static let fieldWidth: CGFloat = 260
-    /// The API key fields type into these, not into the Keychain.
+    /// The API key, endpoint and header name fields type into these, not into
+    /// the Keychain or the settings.
     @StateObject private var apiKeyDrafts: ProtocolAPIKeyDrafts
 
     /// `templateStore` is the templates folder; tests hand in a temp folder.
@@ -42,7 +43,7 @@ struct MeetingNotesSettingsView: View {
             providerSection
 
             if settings.protocolProvider == .openAICompatible {
-                OpenAIConnectionSection(settings: settings, openAIKey: apiKeyDrafts.openAI)
+                OpenAIConnectionSection(settings: settings, openAIKey: apiKeyDrafts.openAI, drafts: apiKeyDrafts.connection)
             }
 
             meetingNotesSections
@@ -161,6 +162,7 @@ struct MeetingNotesSettingsView: View {
 
             let fetchTitle = availableModels.isEmpty ? "Fetch Models" : "Refresh Models"
             Button {
+                apiKeyDrafts.connection.commit()
                 apiKeyDrafts.openAI.commit()
                 apiKeyDrafts.openAI.retryRefusedRead()
                 testConnection()
@@ -216,7 +218,7 @@ struct MeetingNotesSettingsView: View {
 
     // MARK: - Helpers
 
-    /// A typed key is handed to the connection being left before the change,
+    /// What was typed is handed to the connection being left before the change,
     /// and the key field then shows the selected connection's key.
     private func switchConnection(_ change: () -> Void) {
         apiKeyDrafts.commitPending()

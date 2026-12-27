@@ -8,13 +8,16 @@ import SwiftUI
 struct OpenAIConnectionSection: View {
     @Bindable var settings: AppSettings
     let openAIKey: APIKeyDraft
+    /// The endpoint and the header name are typed into these; the settings get
+    /// them on Return, when the field is left and when the window closes.
+    @Bindable var drafts: OpenAIConnectionDrafts
 
     var body: some View {
         Section(.connectionSettings, help: SettingsHelp.openAIConnection) {
             HStack {
                 Text(.openAIEndpoint)
                 Spacer()
-                TextField("", text: $settings.openAIEndpoint, prompt: Text(verbatim: "http://localhost:1234/v1"))
+                draftField(\.openAIEndpoint, prompt: Text(verbatim: "http://localhost:1234/v1"))
                     .frame(width: MeetingNotesSettingsView.fieldWidth)
                     .accessibilityLabel(.openAIEndpoint)
                     .accessibilityIdentifier(A11yID.openAIEndpointField)
@@ -42,7 +45,7 @@ struct OpenAIConnectionSection: View {
                 HStack {
                     Text(.openAIHeaderName)
                     Spacer()
-                    TextField("", text: $settings.openAIAPIKeyHeaderName)
+                    draftField(\.openAIAPIKeyHeaderName)
                         .frame(width: MeetingNotesSettingsView.fieldWidth)
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel(.openAIHeaderName)
@@ -72,10 +75,17 @@ struct OpenAIConnectionSection: View {
         )
     }
 
+    private func draftField(_ field: OpenAIConnectionDrafts.Field, prompt: Text? = nil) -> some View {
+        DraftTextField("", value: settings[keyPath: field], draft: $drafts[field], prompt: prompt) { _ in
+            drafts.commit(field)
+        }
+    }
+
+    /// About what is in the field, so it follows the typing.
     private var headerNameInvalid: Bool {
         settings.openAIAPIKeyPlacement == .customHeader
             && !OpenAIProtocolGenerator.isValidAPIKeyHeaderName(
-                settings.openAIAPIKeyHeaderName.trimmingCharacters(in: .whitespacesAndNewlines),
+                drafts[\.openAIAPIKeyHeaderName].trimmingCharacters(in: .whitespacesAndNewlines),
             )
     }
 }
