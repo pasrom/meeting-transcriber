@@ -69,7 +69,7 @@ package enum FFmpegHelper {
 
     /// Extract audio from a file using ffmpeg, returning 16kHz mono Float32 samples.
     ///
-    /// Runs: `ffmpeg -i <input> -vn -ac 1 -ar 16000 -f wav <tempfile>`
+    /// Runs: `ffmpeg -i <input> -map 0:a:0 -ac 1 -ar 16000 -f wav <tempfile>`
     /// Loads the temp WAV via `AudioMixer.loadAudioFileAsFloat32()`, then cleans up.
     ///
     /// A cancelled task throws `CancellationError` before ffmpeg is looked
@@ -162,7 +162,47 @@ package enum FFmpegHelper {
         return (samples, AudioConstants.targetSampleRate)
     }
 
+    // MARK: - Track count
+
+    /// How many audio tracks ffmpeg finds in a file, nil when it cannot tell.
+    ///
+    /// `ffmpeg -i` without an output lists the streams on stderr and exits with
+    /// an error, so the status says nothing. ffprobe would answer directly, but
+    /// it is a second binary that need not be there.
+    static func audioTrackCount(
+        url: URL, binary: String? = ffmpegPath, timeout: TimeInterval = 30,
+    ) async -> Int? {
+        guard let binary else { return nil }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = ["-hide_banner", "-i", url.path]
+        let stderrPipe = Pipe()
+        process.standardError = stderrPipe
+        process.standardOutput = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        let stderr = ProcessOutput.chunks(of: stderrPipe)
+        let run = try? await ProcessOutput.run(
+            BoundedProcess(process),
+            timeout: timeout,
+            ending: [stderr.end],
+            onCut: { _ in logger.warning("ffmpeg_stream_list_cut") },
+            read: { await ProcessOutput.collectTail(of: stderr.chunks) },
+        )
+        guard let run, let text = String(data: run.output, encoding: .utf8) else { return nil }
+        return audioTrackCount(inStreamList: text)
+    }
+
     // MARK: - Pure helpers
+
+    /// Counts lines like `Stream #0:1(eng): Audio: aac (LC), 48000 Hz, stereo`.
+    /// Nil without any, which is a file ffmpeg could not read.
+    static func audioTrackCount(inStreamList text: String) -> Int? {
+        let count = text.split(separator: "\n").count { line in
+            let line = line.drop { $0 == " " }
+            return line.hasPrefix("Stream #0:") && line.contains(": Audio: ")
+        }
+        return count > 0 ? count : nil
+    }
 
     /// Build the ffmpeg argument vector for a conversion run.
     /// Caller is responsible for picking the right `sampleRate`
@@ -170,7 +210,9 @@ package enum FFmpegHelper {
     static func buildConversionArguments(input: URL, output: URL, sampleRate: Int) -> [String] {
         [
             "-i", input.path,
-            "-vn",
+            // ffmpeg would pick the track marked as default; the native tiers
+            // read the first, and so does the warning about the others.
+            "-map", "0:a:0",
             "-ac", "1",
             "-ar", "\(sampleRate)",
             "-f", "wav",

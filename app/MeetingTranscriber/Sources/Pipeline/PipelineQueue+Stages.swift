@@ -622,6 +622,7 @@ extension PipelineQueue {
             }
             let mix16k = workDir.appendingPathComponent("mix_16k.wav")
             try await AudioMixer.resampleFile(from: mixPath, to: mix16k)
+            await warnAboutUnreadTracks(of: mixPath, jobID: ctx.jobID)
 
             // Only a microphone-only recording reaches here with mute times. Every
             // constructor gives them only to a job with a mic track: the recorder
@@ -1460,6 +1461,13 @@ extension PipelineQueue {
                 return true
             }
         }
+    }
+
+    /// A screen recording can keep the microphone on a track of its own, and
+    /// only the first track of a file is read (`AudioMixer.audioTrackCount`).
+    private func warnAboutUnreadTracks(of url: URL, jobID: UUID) async {
+        guard let count = await AudioMixer.audioTrackCount(of: url), count > 1 else { return }
+        addWarning(id: jobID, "Only the first of \(count) audio tracks was transcribed")
     }
 
     // MARK: - VAD Preprocessing
