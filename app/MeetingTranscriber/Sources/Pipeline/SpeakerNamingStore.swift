@@ -2,6 +2,7 @@ import Core
 import Foundation
 import os.log
 import ProtocolGen
+import SpeechProcessing
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "SpeakerNamingStore")
 
@@ -95,6 +96,15 @@ struct SpeakerNamingStore {
         let path = recordingsDir.appendingPathComponent("\(slug)\(Self.namingJSONSuffix)")
         guard let json = try? Data(contentsOf: path) else { return nil }
         return try? Self.makeDecoder().decode(PipelineQueue.SpeakerNamingData.self, from: json)
+    }
+
+    /// The cached transcript segments, or nil when the file is absent or
+    /// undecodable.
+    func loadTranscriptSegments(slug: String) -> [TimestampedSegment]? { // swiftlint:disable:this discouraged_optional_collection
+        guard let recordingsDir,
+              let json = try? Data(contentsOf: recordingsDir.appendingPathComponent("\(slug)\(Self.segmentsSuffix)"))
+        else { return nil }
+        return try? JSONDecoder().decode([TimestampedSegment].self, from: json)
     }
 
     /// Whether a slug still has naming data on disk.

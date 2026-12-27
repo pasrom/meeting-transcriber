@@ -363,19 +363,26 @@ extension SpeakerNamingSession {
                 return
             }
 
-            speakerNamingDataByJob[jobID] = newNamingData
-            let saved = saveNamingData(
-                newNamingData, slug: plan.slug, in: plan.recordingsDir.deletingLastPathComponent(),
-            )
             // Re-segment the saved transcript to match the fresh diarization.
             // A re-run can change the speaker count and segment boundaries, but
             // the late-confirm path only renames labels already present in the
             // .txt — so without this rewrite any speakers the re-run adds never
             // reach the transcript. Mirrors the batch path, which renders the
             // transcript from its final run.
-            rewriteTranscriptFromLateRun(
+            //
+            // Before the naming data is replaced: a label means whatever voice
+            // its own diarization gave it, so new naming data over the old
+            // transcript would put a confirmed name on somebody else's lines.
+            guard rewriteTranscriptFromLateRun(
                 run: run, autoNames: newNamingData.mapping,
                 isDualSource: plan.namingData.isDualSource, slug: plan.slug, jobID: jobID,
+            ) else {
+                returnToNaming(jobID: jobID, delegate: delegate, failure: .rerunFailed)
+                return
+            }
+            speakerNamingDataByJob[jobID] = newNamingData
+            let saved = saveNamingData(
+                newNamingData, slug: plan.slug, in: plan.recordingsDir.deletingLastPathComponent(),
             )
             // Track which mode produced this fresh naming data so the next
             // dialog open initialises the mode picker correctly.
@@ -534,34 +541,31 @@ extension SpeakerNamingSession {
     /// Rewrite the persisted transcript so its speaker segmentation reflects a
     /// fresh late re-diarization. Re-labels the cached transcript segments
     /// (persisted as `<slug>_segments.json`) against the new run with the new
-    /// auto-names. A no-op when the cached segments are missing (recordings from
-    /// before they were kept): the late confirm then only renames the old labels.
+    /// auto-names.
+    ///
+    /// Returns whether the transcript and the new run go together, which is
+    /// also true for a job without a transcript. False leaves the transcript as
+    /// it was: the cached segments are missing (older recordings predating
+    /// segment persistence) or the file could not be written.
     private func rewriteTranscriptFromLateRun(
         run: DiarizationRun, autoNames: [String: String],
         isDualSource: Bool, slug: String, jobID: UUID,
-    ) {
+    ) -> Bool {
         guard let job = delegate?.job(withID: jobID),
-              let transcriptPath = job.transcriptPath,
-              // The folder holding the segments, else the newest the job
-              // recorded. A missing segments file has to reach the load below,
-              // which warns the user that the re-run's speakers never made it
-              // into the transcript; disappearing in this guard would make that
-              // re-run look like it worked.
-              let recordingsDir = sidecarDir(
-                  of: job, slug: slug, holdingAnyOf: [SpeakerNamingStore.segmentsSuffix],
-              )
-              ?? recordingsDir(of: job)
-        else { return }
-        guard let cachedSegments = loadCachedSegments(dir: recordingsDir, slug: slug) else {
+              let transcriptPath = job.transcriptPath
+        else { return true }
+        let folder = sidecarDir(of: job, slug: slug, holdingAnyOf: [SpeakerNamingStore.segmentsSuffix])
+        guard let cachedSegments = folder.flatMap({ folder in
+            SpeakerNamingStore(outputDir: folder.deletingLastPathComponent()).loadTranscriptSegments(slug: slug)
+        }) else {
             logger.warning("Late re-diarization: no persisted transcript segments — speaker labels not re-segmented")
-            // Don't let the re-run silently appear to succeed: an older recording
-            // (predating segment persistence) can't be re-segmented, so any
-            // speakers the re-run added won't reach the transcript.
+            // The dialog says only that the re-run failed. This says why, since
+            // trying again cannot help such a recording.
             delegate?.addWarning(
                 id: jobID,
                 "This recording has no saved transcript segments, so the re-run's speaker changes could not be applied to the transcript",
             )
-            return
+            return false
         }
         // The rebuild renders from the cached segments, which never carried the
         // recording-level note, so the rendering is handed it again. `note` has
@@ -572,29 +576,23 @@ extension SpeakerNamingSession {
             isDualSource: isDualSource, autoNames: autoNames,
             note: delegate.job(withID: jobID)?.trackViability?.transcriptNote,
             micMuted: delegate.job(withID: jobID)?.micMuteSpansOnTranscript ?? [],
-        ) else { return }
+        ) else { return false }
         do {
             try rebuilt.write(to: transcriptPath, atomically: true, encoding: .utf8)
             delegate.recordTranscriptHasSpeakers(jobID: jobID)
-            // Keep the rewritten transcript owner-only, matching the original save.
-            try FileManager.default.restrictToOwner(transcriptPath)
         } catch {
             // Error left redacted: the write target is `<title>_transcript.txt`,
             // so a file-write error description would leak the meeting title.
             logger.error("Late re-diarization: failed to rewrite transcript: \(error.localizedDescription)")
+            return false
         }
-    }
-
-    /// Load the transcript segments persisted by `generateAndSaveProtocol`
-    /// (`<slug>_segments.json`). Returns nil when the file is absent or
-    /// undecodable.
-    private func loadCachedSegments(dir: URL, slug: String)
-        -> [TimestampedSegment]? { // swiftlint:disable:this discouraged_optional_collection
-        let segPath = dir.appendingPathComponent("\(slug)_segments.json")
-        guard let data = try? Data(contentsOf: segPath),
-              let segments = try? JSONDecoder().decode([TimestampedSegment].self, from: data) else {
-            return nil
+        do {
+            // Owner-only, like the original save. The new transcript is in
+            // place by now, so the re-run counts even if this fails.
+            try restrictToOwner(transcriptPath)
+        } catch {
+            logger.error("Late re-diarization: failed to restrict transcript: \(error.localizedDescription)")
         }
-        return segments
+        return true
     }
 }

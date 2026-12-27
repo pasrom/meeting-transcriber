@@ -48,6 +48,10 @@ final class SpeakerNamingSession {
     /// nil disables JSONL logging. AppState injects a real instance for
     /// production; tests leave it nil unless they explicitly assert on the log.
     let recognitionStatsLog: RecognitionStatsLog?
+    /// Makes a rewritten transcript owner-only. Injected because the owner of
+    /// a file is always allowed to do so, which leaves no folder to test the
+    /// failure on.
+    let restrictToOwner: (URL) throws -> Void
 
     /// RAM cache of naming data, rebuilt from disk on `loadSnapshot()` (via
     /// `restore`). Exposed via a queue forwarder for UI/RPC.
@@ -87,6 +91,7 @@ final class SpeakerNamingSession {
         protocolGeneratorFactory: (() -> (any ProtocolGenerating)?)? = nil,
         outputDir: URL? = nil,
         recognitionStatsLog: RecognitionStatsLog? = nil,
+        restrictToOwner: @escaping (URL) throws -> Void = { try FileManager.default.restrictToOwner($0) },
     ) {
         self.namingStore = namingStore
         self.speakerMatcherFactory = speakerMatcherFactory
@@ -95,6 +100,7 @@ final class SpeakerNamingSession {
         self.protocolGeneratorFactory = protocolGeneratorFactory
         self.outputDir = outputDir
         self.recognitionStatsLog = recognitionStatsLog
+        self.restrictToOwner = restrictToOwner
     }
 
     // MARK: - Completion
@@ -329,6 +335,13 @@ final class SpeakerNamingSession {
     /// not is what made the recorded order unable to answer "which of these
     /// files is newest".
     ///
+    /// A failed save also removes what an earlier run stored, in every folder
+    /// the job recorded. By then the transcript carries this run's labels, and
+    /// the earlier naming data, restored at the next launch, would put names on
+    /// the wrong lines. Without any that launch finishes the job as it is. An
+    /// app that dies between the transcript and this save needs no such care:
+    /// the job is still `.diarizing` in the snapshot and runs again in full.
+    ///
     /// Nothing is written for a job that is gone: a sidecar for it would be an
     /// orphan nothing ever cleans up.
     @discardableResult
@@ -343,6 +356,9 @@ final class SpeakerNamingSession {
             // so a file-write error description would leak the meeting title.
             logger.error("Failed to save naming data: \(error.localizedDescription)")
             delegate?.addWarning(id: data.jobID, "Late re-confirm unavailable — naming data could not be persisted")
+            for store in stores(in: (delegate?.job(withID: data.jobID)?.sidecarOutputDirs ?? []) + [outputDir]) {
+                store.deleteNamingJSON(slug: slug)
+            }
             return false
         }
     }
@@ -452,12 +468,6 @@ final class SpeakerNamingSession {
             return suffixes.contains { store.hasSidecar(slug: slug, suffix: $0) }
         }
         return root.map { $0.appendingPathComponent("recordings") }
-    }
-
-    /// The `recordings` folder of the newest root the job recorded, for a caller
-    /// that must carry on when the file it wants is in none of them.
-    func recordingsDir(of job: PipelineJob) -> URL? {
-        job.sidecarDirs(orCurrent: outputDir).last?.appendingPathComponent("recordings")
     }
 
     /// Rebuild the RAM naming cache for a restored `.speakerNamingPending` job
