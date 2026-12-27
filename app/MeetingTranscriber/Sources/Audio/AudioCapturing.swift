@@ -39,6 +39,10 @@ package protocol AudioCapturing: AnyObject {
 
     var hasOpenMic: Bool { get }
 
+    /// The offset between the tracks as `stop()` will report it, nil until
+    /// both have begun. Read during the recording so a crash does not lose it.
+    var measuredMicDelay: TimeInterval? { get }
+
     /// What both channels did so far in this recording (issue #1108). The
     /// session's `stop()` seals the log once both channels stopped, so from
     /// then on nothing lands in it, a late restart attempt included.

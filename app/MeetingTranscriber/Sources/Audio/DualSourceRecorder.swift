@@ -22,6 +22,7 @@ package class DualSourceRecorder: RecordingProvider {
     private(set) var recordingStartDate: Date = .distantPast
     private var startTimestamp: String?
     @ObservationIgnored private var context: RecordingContext?
+    @ObservationIgnored private var micDelay: TimeInterval?
     @ObservationIgnored private var stopped = LastRecordingCapture() // polled, never observed
 
     package var appLevelDBFS: Double {
@@ -201,7 +202,8 @@ package class DualSourceRecorder: RecordingProvider {
         // The guard is "written before this process existed", NOT the `minAge`
         // window pass 1 uses, because the two files age differently: a raw temp
         // is touched on every buffer, so a live one is always fresh, while a
-        // marker is last written soon after the start. Its age is the
+        // marker is written at the start, when the participants and the offset
+        // are known, and then not until the stop. Its age is close to the
         // recording's length, so any window at all eventually expires under a
         // recording that is still running — and a mic wedged mid-capture (the
         // issue #588 shape) delivers no buffers, leaving a bare-header track
@@ -338,10 +340,10 @@ package class DualSourceRecorder: RecordingProvider {
     /// for a recording with one track: its title is lost otherwise. It is
     /// written before the mix takes its name, since a mix ends the recovery
     /// for good; one left without a mix is replaced by the next attempt. The
-    /// per-track `micDelay` is unrecoverable after a
-    /// crash, so the tracks are mixed from their file starts — a sub-100 ms
-    /// drift vs. a clean recording, an acceptable cost to rescue audio that
-    /// would otherwise be lost.
+    /// offset between the tracks comes from the marker too. Without it (an
+    /// older marker, or a crash within a moment of the later track's first
+    /// buffer) both are mixed from their file starts, which is off by as long
+    /// as the app stayed silent at first.
     @discardableResult
     nonisolated static func recoverCrashedRecording(stem: String, in recDir: URL) throws -> URL {
         // A stem another recovery has already mixed is done. Its raw app temp
@@ -370,7 +372,7 @@ package class DualSourceRecorder: RecordingProvider {
             micAudioFileURL: hasMic ? micWav : nil,
             actualSampleRate: rate,
             actualChannels: channels,
-            micDelay: 0,
+            micDelay: interrupted?.micDelaySeconds ?? 0,
         )
         let startedAt = interrupted?.startedAt ?? .distantPast
         return try buildRecording(
@@ -423,9 +425,10 @@ package class DualSourceRecorder: RecordingProvider {
         var recovered = 0
         for stem in crashedRecordingStems(in: names) {
             // Freshness is read off the TRACKS, not the marker: the marker is
-            // last written soon after the start, so an hour into a live recording it looks
-            // ancient while the tracks are still growing. Re-mixing under a
-            // running writer is what this guard exists to prevent.
+            // written early on and then not until the stop, so an hour into a
+            // live recording it looks ancient while the tracks are still
+            // growing. Re-mixing under a running writer is what this guard
+            // exists to prevent.
             if lastTrackWrite(stem: stem, in: dir).map({ $0 > cutoff }) ?? true { continue }
             do {
                 let mix = try recoverCrashedRecording(stem: stem, in: dir)
@@ -488,8 +491,29 @@ package class DualSourceRecorder: RecordingProvider {
     /// a marker that comes back after the stop reads as a crash.
     private func saveMarker() {
         guard let stem = startTimestamp else { return }
-        InProgressRecording(startedAt: recordingStartDate, context: context)
+        InProgressRecording(startedAt: recordingStartDate, context: context, micDelaySeconds: micDelay)
             .write(to: Self.inProgressMarker(stem: stem, in: recordingsDir))
+    }
+
+    /// Save the offset between the tracks once both have begun. Polled, since
+    /// it can take the app minutes to play its first sound and the buffers
+    /// arrive on real-time threads.
+    private func saveMicDelayOnceKnown() {
+        guard let stem = startTimestamp else { return }
+        Task { [weak self] in
+            while self?.isWaitingForMicDelay(stem: stem) == true {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
+    /// False once the offset of recording `stem` is saved or the recording over.
+    private func isWaitingForMicDelay(stem: String) -> Bool {
+        guard startTimestamp == stem, let session = captureSession else { return false }
+        guard let measured = session.measuredMicDelay else { return true }
+        micDelay = measured
+        saveMarker()
+        return false
     }
 
     package private(set) var canMuteMic = false
@@ -579,6 +603,7 @@ package class DualSourceRecorder: RecordingProvider {
         isRecording = true
         recordingStartDate = Date()
         saveMarker()
+        if source.capturesAppAudio, source.capturesMicrophone { saveMicDelayOnceKnown() }
 
         logger.info("Recording started: \(source.logDescription), \(self.recordRate) Hz, \(self.appChannels)ch")
     }
@@ -621,8 +646,16 @@ package class DualSourceRecorder: RecordingProvider {
         captureSession = nil
 
         let ts = startTimestamp ?? Self.timestamp()
+        // The last write of the marker, for a quit during the file work: the
+        // offset may be newer than the last time the recorder asked. Zero is
+        // also what a recording with one track reports.
+        if captureResult.micDelay != 0 {
+            micDelay = captureResult.micDelay
+            saveMarker()
+        }
         startTimestamp = nil
         context = nil
+        micDelay = nil
 
         // The capture session writes 16 kHz mono (in-IOProc resample), so that —
         // not the device-facing recordRate/appChannels — is the expected file

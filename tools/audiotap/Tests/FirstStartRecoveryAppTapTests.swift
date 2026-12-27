@@ -307,11 +307,14 @@ final class FirstStartRecoveryAppTapTests: XCTestCase {
         rig.microphones.sessions[0].release()
         settle(mic)
         settle(mic)
+        XCTAssertNil(rig.session.measuredMicDelay, "only the app track has begun")
         try XCTUnwrap(rig.microphones.sessions.last).deliver()
+        let whileRunning = rig.session.measuredMicDelay
 
         let expected = machTicksToSeconds(mic.captureStartTicks) - machTicksToSeconds(app.appFirstFrameTime)
         let result = rig.session.stop()
         XCTAssertLessThanOrEqual(expected, -0.3, "precondition: the microphone's track begins first")
         XCTAssertEqual(result.micDelay, expected, accuracy: 0.001)
+        XCTAssertEqual(whileRunning, result.micDelay, "what a crash would have to go by")
     }
 }

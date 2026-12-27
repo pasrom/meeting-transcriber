@@ -155,7 +155,7 @@ final class InterruptedRecordingTests: XCTestCase {
         let marker = DualSourceRecorder.inProgressMarker(stem: stem, in: dir)
         // JSON has no infinity, so the encoder refuses it.
         let unwritable = InProgressRecording(
-            startedAt: Date(timeIntervalSinceReferenceDate: .infinity), context: context,
+            startedAt: Date(timeIntervalSinceReferenceDate: .infinity), context: context, micDelaySeconds: nil,
         )
         unwritable.write(to: marker)
         try AudioMixer.saveWAV(
@@ -171,10 +171,11 @@ final class InterruptedRecordingTests: XCTestCase {
     /// Falling back to an empty marker must not cost what an earlier write saved.
     func testAFailedRewriteKeepsTheMarkerAsItWas() throws {
         let marker = try DualSourceRecorder.inProgressMarker(stem: "20260311_100000", in: makeStaging())
-        let saved = InProgressRecording(startedAt: Date(timeIntervalSinceReferenceDate: 0), context: context)
+        let saved = InProgressRecording(startedAt: Date(timeIntervalSinceReferenceDate: 0), context: context, micDelaySeconds: nil)
         saved.write(to: marker)
 
-        InProgressRecording(startedAt: Date(timeIntervalSinceReferenceDate: .infinity), context: nil).write(to: marker)
+        InProgressRecording(startedAt: Date(timeIntervalSinceReferenceDate: .infinity), context: nil, micDelaySeconds: nil)
+            .write(to: marker)
 
         XCTAssertEqual(InProgressRecording.read(from: marker), saved)
     }
@@ -230,11 +231,13 @@ final class InterruptedRecordingTests: XCTestCase {
 
     /// A recorder used again without being told what it records says nothing,
     /// rather than the title of the recording before.
-    func testTheNextRecordingDoesNotInheritTheContext() throws {
+    func testTheNextRecordingInheritsNothing() async throws {
         let dir = try makeStaging()
         let (recorder, session) = makeRecorder(in: dir)
         recorder.noteContext(context)
-        try recorder.start(source: .micOnly)
+        session.measuredMicDelay = -3
+        try recorder.start(source: .appAndMic(pid: 42))
+        try await waitForMicDelay(in: dir)
         try writeTracks(of: session)
         session.micTrack = session.lastConfiguration?.micOutputURL
         _ = try recorder.stop()
@@ -243,5 +246,74 @@ final class InterruptedRecordingTests: XCTestCase {
 
         let interrupted = try XCTUnwrap(InProgressRecording.read(from: marker(in: dir)))
         XCTAssertNil(interrupted.context)
+        XCTAssertNil(interrupted.micDelaySeconds)
+    }
+
+    // MARK: - The offset between the tracks
+
+    /// The app's first sound can come minutes after the start, and the raw app
+    /// temp begins there. Without the offset both tracks were laid over each
+    /// other from their file starts, the app's side minutes early.
+    func testACrashedRecordingKeepsALateAppTrackInPlace() async throws {
+        let dir = try makeStaging()
+        let (recorder, session) = makeRecorder(in: dir)
+        recorder.noteContext(context)
+        try recorder.start(source: .appAndMic(pid: 42))
+        // The recorder has asked by now, and has to ask again.
+        try await Task.sleep(for: .milliseconds(200))
+        session.measuredMicDelay = -120
+        try await waitForMicDelay(in: dir)
+        try writeTracks(of: session, appSeconds: 2, micSeconds: 122)
+
+        let job = try await relaunch(in: dir)
+
+        XCTAssertEqual(job.micDelay, 0)
+        let app = try AudioMixer.loadAudioFileAsFloat32(url: XCTUnwrap(job.appPath))
+        XCTAssertEqual(app.count, 122 * 16000, accuracy: 16)
+        XCTAssertEqual(app.firstIndex { abs($0) > 0.1 } ?? 0, 120 * 16000, accuracy: 16)
+    }
+
+    /// The other sign is not padded away: the job carries it.
+    func testACrashedRecordingKeepsALateMicrophone() async throws {
+        let dir = try makeStaging()
+        let (recorder, session) = makeRecorder(in: dir)
+        recorder.noteContext(context)
+        session.measuredMicDelay = 1.5
+        try recorder.start(source: .appAndMic(pid: 42))
+        try await waitForMicDelay(in: dir)
+        try writeTracks(of: session, appSeconds: 4, micSeconds: 2)
+
+        let job = try await relaunch(in: dir)
+
+        XCTAssertEqual(job.micDelay, 1.5)
+    }
+
+    /// The app's first sound can come so late that the recorder has not asked
+    /// again when the stop comes. The stop knows the offset, and a quit during
+    /// the file work after it leaves the recording to the recovery.
+    func testAStopCutOffBeforeTheMixKeepsTheOffset() async throws {
+        let dir = try makeStaging()
+        let (recorder, session) = makeRecorder(in: dir)
+        recorder.noteContext(context)
+        try recorder.start(source: .appAndMic(pid: 42))
+        try writeTracks(of: session, appSeconds: 4, micSeconds: 2)
+        session.stoppedMicDelay = 1.5
+        // The session hands over no track, so the file work ends before the
+        // mix and leaves what a quit there leaves.
+        XCTAssertThrowsError(try recorder.stop())
+
+        let job = try await relaunch(in: dir)
+
+        XCTAssertEqual(job.micDelay, 1.5)
+        XCTAssertEqual(job.meetingTitle, "Weekly Sync")
+    }
+
+    private func waitForMicDelay(in dir: URL) async throws {
+        let marker = try marker(in: dir)
+        let deadline = Date().addingTimeInterval(20)
+        while InProgressRecording.read(from: marker)?.micDelaySeconds == nil, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNotNil(InProgressRecording.read(from: marker)?.micDelaySeconds, "the offset was never saved")
     }
 }

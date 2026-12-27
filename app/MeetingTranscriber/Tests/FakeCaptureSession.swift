@@ -37,6 +37,9 @@ final class FakeCaptureSession: AudioCapturing {
     var lastConfiguration: AudioCaptureConfiguration?
     /// False stands in for a microphone that failed to open.
     var micOpen = true
+    var measuredMicDelay: TimeInterval?
+    /// The offset `stop()` reports.
+    var stoppedMicDelay: TimeInterval = 0
     var muteTimeline = MicMuteTimeline()
     var micMuteIntervals: [MicMuteInterval] = []
     /// The raw-array gain `stop()` reports as earned.
@@ -66,7 +69,7 @@ final class FakeCaptureSession: AudioCapturing {
         while Date() <= calledAt {}
         var result = AudioCaptureResult(
             appAudioFileURL: appTrack, micAudioFileURL: micTrack,
-            actualSampleRate: 16000, actualChannels: 1, micDelay: 0,
+            actualSampleRate: 16000, actualChannels: 1, micDelay: stoppedMicDelay,
         )
         result.micMuteIntervals = micMuteIntervals
         result.micRawArraySettledGain = micRawArraySettledGain

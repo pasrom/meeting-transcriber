@@ -33,6 +33,7 @@ final class FakeLiveCaptureSession: AudioCapturing {
     var micCaptureStall = MicCaptureStall()
     var appSignalAges: ChannelSignalAges = .unknown
     var micSignalAges: ChannelSignalAges = .unknown
+    var measuredMicDelay: TimeInterval?
     var hasOpenMic = true
     var captureEvents: CaptureEventLogSnapshot = .empty
 

@@ -29,6 +29,9 @@ struct InProgressRecording: Codable, Equatable {
     let startedAt: Date
     /// Nil when the recorder was not told what it records.
     let context: RecordingContext?
+    /// Microphone minus app. Nil until both tracks have begun, and for a
+    /// recording with one track.
+    let micDelaySeconds: TimeInterval?
 
     /// Replaces the marker in one step, owner-only: it holds the meeting's
     /// title and participants. A failed write leaves the marker as it was, and
