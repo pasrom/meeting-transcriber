@@ -43,7 +43,8 @@ final class SettingsWarningsInViewTests: XCTestCase {
         let settings = controller.settings
         settings.protocolProvider = .openAICompatible
         settings.openAIEndpoint = ""
-        let generator = try XCTUnwrap(controller.makeProtocolGenerator() as? OpenAIProtocolGenerator)
+        let stored = try XCTUnwrap(controller.makeProtocolGenerator() as? StoredKeyProtocolGenerator)
+        let generator = try XCTUnwrap(stored.generator(nil) as? OpenAIProtocolGenerator)
         XCTAssertEqual(generator.endpoint.host(), "localhost")
         XCTAssertEqual(destination(settings), "Meeting transcripts are sent to localhost, a server on this Mac.")
     }

@@ -287,7 +287,7 @@ final class MeetingNotesRetryTests: XCTestCase {
     func testARetryKeepsTheSpeakerNamesOfTheFailedNotes() async throws {
         let generator = throwingGenerator()
         let configuration = NotionExportConfiguration(exporter: NamesNotionExporter(), databaseID: "db", speakerTagsEnabled: true)
-        let provider: () -> NotionExportResolution = { .ready(configuration) }
+        let provider: @MainActor () -> NotionExportResolution = { .ready(configuration) }
         let queue = PipelineQueue(
             engine: MockEngine(), diarizationFactory: { MockDiarization() }, protocolGeneratorFactory: { generator },
             outputDir: dir, logDir: dir, notionExportConfigurationProvider: provider,

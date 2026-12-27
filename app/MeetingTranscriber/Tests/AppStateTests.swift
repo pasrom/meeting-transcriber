@@ -795,17 +795,22 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         let queue = try XCTUnwrap(state.pipeline.makeQueue())
         let factory = try XCTUnwrap(queue.protocolGeneratorFactory)
         settings.protocolProvider = .openAICompatible
-        XCTAssertTrue(factory() is OpenAIProtocolGenerator)
+        XCTAssertTrue(provider(of: factory()) is OpenAIProtocolGenerator)
         settings.protocolProvider = .none
         XCTAssertNil(factory(), "no provider must mean no protocol generation")
     }
 
     // MARK: - makeProtocolGenerator
 
+    /// The generator behind the one that reads its key from the Keychain.
+    private func provider(of generator: (any ProtocolGenerating)?) -> (any ProtocolGenerating)? {
+        (generator as? StoredKeyProtocolGenerator)?.generator(nil)
+    }
+
     func testMakeProtocolGeneratorOpenAI() {
         settings.protocolProvider = .openAICompatible
         let state = makeAppState()
-        XCTAssertTrue(state.pipeline.makeProtocolGenerator() is OpenAIProtocolGenerator)
+        XCTAssertTrue(provider(of: state.pipeline.makeProtocolGenerator()) is OpenAIProtocolGenerator)
     }
 
     func testMakeProtocolGeneratorOpenAIPassesAPIKeyPlacementFromSettings() throws {
@@ -814,7 +819,7 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         settings.openAIAPIKeyHeaderName = "x-api-key"
         let state = makeAppState()
 
-        let generator = try XCTUnwrap(state.pipeline.makeProtocolGenerator() as? OpenAIProtocolGenerator)
+        let generator = try XCTUnwrap(provider(of: state.pipeline.makeProtocolGenerator()) as? OpenAIProtocolGenerator)
         XCTAssertEqual(generator.apiKeyPlacement, .customHeader)
         XCTAssertEqual(generator.apiKeyHeaderName, "x-api-key")
     }
@@ -824,7 +829,7 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         settings.openAITemperature = 0.3
         let state = makeAppState()
 
-        let generator = try XCTUnwrap(state.pipeline.makeProtocolGenerator() as? OpenAIProtocolGenerator)
+        let generator = try XCTUnwrap(provider(of: state.pipeline.makeProtocolGenerator()) as? OpenAIProtocolGenerator)
         XCTAssertEqual(generator.temperature, 0.3)
         XCTAssertNil(generator.topP, "an unset override must reach the generator as nil")
     }
@@ -833,7 +838,7 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         func testMakeProtocolGeneratorClaudeCLI() {
             settings.protocolProvider = .claudeCLI
             let state = makeAppState()
-            XCTAssertTrue(state.pipeline.makeProtocolGenerator() is ClaudeCLIProtocolGenerator)
+            XCTAssertTrue(provider(of: state.pipeline.makeProtocolGenerator()) is ClaudeCLIProtocolGenerator)
         }
     #endif
 

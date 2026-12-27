@@ -1151,8 +1151,10 @@ extension PipelineQueue {
         guard let protocolGeneratorFactory, let generator = protocolGeneratorFactory() else {
             // No protocol, so no export, but an export that is switched on and
             // cannot run is still worth a reason on the job.
-            resolveNotionExport(jobID: jobID)
             if transcriptIsTheOutputWithoutAProvider { markOutputWritten(jobID: jobID, output: job.transcriptPath) }
+            await resolveNotionExport(jobID: jobID)
+            // The token's read is a suspension: the job may have been cancelled.
+            try ensureStillQueued(jobID)
             return .noProvider
         }
         let shortID = PipelineJob.shortID(for: jobID)
@@ -1208,7 +1210,8 @@ extension PipelineQueue {
             // Matched by /v1 clients and persisted jobs; keep the text stable.
             addWarning(id: jobID, Self.protocolGenerationFailedWarning)
             recordNotesFailure(id: jobID, MeetingNotesFailure(error))
-            resolveNotionExport(jobID: jobID)
+            await resolveNotionExport(jobID: jobID)
+            try ensureStillQueued(jobID)
             return .attempted
         }
 
@@ -1229,7 +1232,7 @@ extension PipelineQueue {
         // Checked again after the model call, which can take many minutes.
         if notesAppearedDuringTheCall(of: job, basename: basename, protocolsDir: protocolsDir) { return .attempted }
 
-        saveGeneratedNotes(
+        try await saveGeneratedNotes(
             protocolMD, transcript: outputOptions.includeFullTranscriptInProtocol ? transcript : nil,
             basename: basename, jobID: jobID, protocolsDir: protocolsDir, speakerNames: speakerNames,
             template: template, frontmatter: frontmatter,
@@ -1247,14 +1250,15 @@ extension PipelineQueue {
     private func saveGeneratedNotes( // swiftlint:disable:this function_parameter_count
         _ protocolMD: String, transcript: String?, basename: String, jobID: UUID, protocolsDir: URL,
         speakerNames: [String], template: (id: ProtocolTemplateID, fellBack: Bool), frontmatter: String?,
-    ) {
+    ) async throws(CancellationError) {
         let notes = transcript.map { protocolMD + "\n\n---\n\n\(MarkdownToNotionBlocks.transcriptHeading)\n\n" + $0 } ?? protocolMD
         let markdown = (frontmatter ?? "") + notes
 
-        let configuration = resolveNotionExport(jobID: jobID).configuration
         // Saved first, even for a Notion-only export: the job reaches `.done` and
         // the queue moves on while the export runs, so this is what a quit or a
         // failed export falls back on. A successful Notion-only export removes it.
+        // Before the export's token is read, too: macOS may ask the user about
+        // that, and a quit meanwhile would lose the notes.
         let savedLocally = saveProtocolLocally(markdown, basename: basename, jobID: jobID, protocolsDir: protocolsDir)
         if savedLocally {
             if let index = jobs.firstIndex(where: { $0.id == jobID }) {
@@ -1262,6 +1266,9 @@ extension PipelineQueue {
             }
             markOutputWritten(jobID: jobID, output: job(withID: jobID)?.protocolPath)
         }
+        let configuration = await resolveNotionExport(jobID: jobID).configuration
+        // Cancelled during the read, the job exports nothing.
+        try ensureStillQueued(jobID)
         let fallback = ProtocolTemplateStore.fallbackWarning(for: template.id)
         if template.fellBack, savedLocally || configuration != nil {
             addWarning(id: jobID, fallback)
@@ -1313,8 +1320,8 @@ extension PipelineQueue {
     /// `generateProtocol` asks, not only the one that produced a protocol,
     /// because the user who switched the export on wants the reason in each.
     @discardableResult
-    private func resolveNotionExport(jobID: UUID) -> NotionExportResolution {
-        let resolution = notionExportConfigurationProvider?() ?? .disabled
+    private func resolveNotionExport(jobID: UUID) async -> NotionExportResolution {
+        let resolution = await notionExportConfigurationProvider?() ?? .disabled
         if case .unconfigured = resolution {
             addWarning(id: jobID, Self.notionExportUnconfiguredWarning)
         }

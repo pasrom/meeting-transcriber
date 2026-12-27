@@ -112,7 +112,7 @@ final class WorkflowIntegrationTests: XCTestCase {
         echoCancellerFactory: (() -> (any EchoCancelling)?)? = nil,
         notionExportConfiguration: NotionExportConfiguration? = nil,
         notionExportResolution: NotionExportResolution? = nil,
-        notionExportResolutionProvider: (() -> NotionExportResolution)? = nil,
+        notionExportResolutionProvider: (@MainActor () -> NotionExportResolution)? = nil,
         speakerMatcherFactory: @escaping () -> SpeakerMatcher = PipelineQueue.throwawayMatcherFactory(),
     ) throws -> (Harness, TransitionCollector) {
         let engine = MockEngine()
@@ -134,7 +134,7 @@ final class WorkflowIntegrationTests: XCTestCase {
 
         let protocolGen = MockProtocolGen()
         let collector = TransitionCollector()
-        let exportConfigurationProvider: () -> NotionExportResolution = notionExportResolutionProvider ?? {
+        let exportConfigurationProvider: @MainActor () -> NotionExportResolution = notionExportResolutionProvider ?? {
             notionExportResolution ?? notionExportConfiguration.map(NotionExportResolution.ready) ?? .disabled
         }
 
@@ -994,7 +994,7 @@ final class WorkflowIntegrationTests: XCTestCase {
     func testSuccessfulExportAfterTheConfigurationIsFixedDropsTheSkippedWarning() async throws {
         let exporter = StubNotionExporter(result: NotionPageResult(pageID: "page-1"))
         var resolution = NotionExportResolution.unconfigured
-        let provider = { resolution }
+        let provider: @MainActor () -> NotionExportResolution = { resolution }
         let (harness, _) = try makeHarness(notionExportResolutionProvider: provider)
         var job = makeJob(audioPath: harness.audioPath)
         job.warnings = ["Unrelated warning"]
