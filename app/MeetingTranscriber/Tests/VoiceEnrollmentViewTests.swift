@@ -111,6 +111,16 @@ final class VoiceEnrollmentViewTests: XCTestCase { // swiftlint:disable:this bal
         XCTAssertTrue(hasCount, "Naming body should show speaker count")
     }
 
+    func testRendersNamingBodyOneSpeakerInTheSingular() throws {
+        let one = DiarizationResult(
+            segments: [.init(start: 0, end: 5, speaker: "SPEAKER_00")],
+            speakingTimes: ["SPEAKER_00": 5], autoNames: [:], embeddings: ["SPEAKER_00": [1, 0, 0]],
+        )
+        let payload = makeNamingPayload(url: URL(fileURLWithPath: "/tmp/voice.wav"), diarization: one)
+        let body = try makeView(initialStage: .naming(payload)).inspect()
+        XCTAssertNoThrow(try body.find(text: "Found 1 speaker in voice.wav"))
+    }
+
     // MARK: - Render: done
 
     func testRendersDoneBodyWithMultipleSpeakers() throws {

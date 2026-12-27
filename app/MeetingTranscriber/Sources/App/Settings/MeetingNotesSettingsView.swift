@@ -267,10 +267,8 @@ struct MeetingNotesSettingsView: View {
                 if !Self.lists(models, saved), saved.isEmpty || saved == AppSettings.defaultOpenAIModel {
                     settings.openAIModel = first
                 }
-                connectionTestResult = .success("Connected (\(models.count) models)")
-            } else {
-                connectionTestResult = .success("Connected")
             }
+            connectionTestResult = .connected(modelCount: models.count)
 
         case let .failure(error):
             availableModels = []
