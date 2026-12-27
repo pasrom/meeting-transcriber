@@ -94,9 +94,8 @@ struct VoiceEnrollmentView: View {
                 }
             }
             Text(
-                "The file is diarized to find speakers, then you name them. "
-                    + "Embeddings + centroid land in your speaker DB exactly as if "
-                    + "the meeting had just happened.",
+                "The app finds the speakers in the file and you name them. "
+                    + "Their voices are then recognized in later meetings.",
             )
             .font(.caption)
             .foregroundStyle(.secondary)
