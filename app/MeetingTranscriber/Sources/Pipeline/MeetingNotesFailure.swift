@@ -49,7 +49,7 @@ enum MeetingNotesFailure: String, Codable, Equatable {
 
         case .emptyProtocol: self = .empty
 
-        case .protocolTruncated: self = .truncated
+        case .protocolTruncated, .generationInterrupted: self = .truncated
 
         case .promptCut: self = .transcriptCut
 
