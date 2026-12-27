@@ -260,7 +260,7 @@ jobs:
       # It reroutes the machine's default OUTPUT into the loopback device that is
       # the default INPUT, for its own duration, because nothing else feeds that
       # input. The mechanism, its failure modes and the measurement behind it are
-      # documented at the routing block in scripts/e2e-app.sh; note the script
+      # documented in scripts/lib/loopback-output.sh; note the script
       # restores the device only after verifying the switch, and heals a dead
       # run's marker at startup — but only for its own lanes, not for the other
       # e2e-*.sh drivers in this workflow.
