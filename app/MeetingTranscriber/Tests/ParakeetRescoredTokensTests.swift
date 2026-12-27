@@ -34,6 +34,27 @@ final class ParakeetRescoredTokensTests: XCTestCase {
         XCTAssertEqual(segments.map(\.end), [1.0, 2.0])
     }
 
+    /// The space before "Ö" is a token of its own, which FluidAudio leaves out
+    /// of the word's token range.
+    func testReplacementKeepsTheSpaceOfAStandaloneSpaceToken() async throws {
+        let engine = Self.engine(decoding: "Wir nutzen Ölix.", [
+            Self.timing(" Wir", 0.0, 0.2),
+            Self.timing(" nutzen", 0.2, 0.4),
+            Self.timing(" ", 0.4, 0.5),
+            Self.timing("Ö", 0.5, 0.6),
+            Self.timing("lix.", 0.6, 1.0),
+        ])
+        engine.installVocabularyRescoringForTesting { _, _ in
+            try ("Wir nutzen Oelix.", [
+                Self.rescoringResult("Ölix.", "Oelix", wordRange: 2 ..< 3, tokenRange: 3 ..< 5),
+            ])
+        }
+
+        let segments = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/input.wav"))
+
+        XCTAssertEqual(segments.map(\.text), ["Wir nutzen Oelix."])
+    }
+
     func testReplacementOfTwoWordsReachesTheSegments() async throws {
         let engine = Self.engine(decoding: "Record with Speak Mac. It works.", [
             Self.timing(" Re", 0.0, 0.2),

@@ -19,19 +19,22 @@ enum ParakeetTokenGrouping {
     ///
     /// Ends a segment at sentence-terminating punctuation (`. ! ?`) or
     /// after `maxTokensPerSegment` tokens once a word boundary is reached.
-    /// Tokens that are blank after whitespace-trimming are skipped entirely.
+    /// A whitespace-only token separates two words, since the v3 vocabulary has
+    /// no token such as " 1" or " Ö", but does not count toward the cap.
     static func groupIntoSegments(_ timings: [TokenTiming]) -> [TimestampedSegment] {
         var segments: [TimestampedSegment] = []
         var group: [TokenTiming] = []
+        var tokensInGroup = 0
 
         for (index, timing) in timings.enumerated() {
             let token = timing.token
-            guard !isBlank(token) else { continue }
             group.append(timing)
+            guard !isBlank(token) else { continue }
+            tokensInGroup += 1
 
             let endsWithPunct = token.hasSuffix(".") || token.hasSuffix("!") || token.hasSuffix("?")
             let nextBoundary = nextTokenBoundary(after: index, in: timings)
-            let canSplitAtTokenCap = group.count >= maxTokensPerSegment
+            let canSplitAtTokenCap = tokensInGroup >= maxTokensPerSegment
                 && isWordBoundary(
                     after: token,
                     before: nextBoundary.token,
@@ -40,6 +43,7 @@ enum ParakeetTokenGrouping {
             if endsWithPunct || canSplitAtTokenCap {
                 if let seg = makeSegment(from: group) { segments.append(seg) }
                 group = []
+                tokensInGroup = 0
             }
         }
         if let seg = makeSegment(from: group) { segments.append(seg) }
@@ -48,13 +52,14 @@ enum ParakeetTokenGrouping {
     }
 
     /// Build a `TimestampedSegment` from a contiguous group of token timings.
+    /// Whitespace runs become one space, and whitespace-only tokens at either
+    /// end do not stretch the segment's times.
     /// Returns nil if `timings` is empty or yields an all-whitespace text.
     static func makeSegment(from timings: [TokenTiming]) -> TimestampedSegment? {
-        guard !timings.isEmpty else { return nil }
-        let text = timings.map(\.token).joined().trimmingCharacters(in: whitespace)
-        guard !text.isEmpty else { return nil }
-        // swiftlint:disable:next force_unwrapping
-        return TimestampedSegment(start: timings.first!.startTime, end: timings.last!.endTime, text: text)
+        guard let first = timings.first(where: { !isBlank($0.token) }),
+              let last = timings.last(where: { !isBlank($0.token) }) else { return nil }
+        let text = timings.map(\.token).joined().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return TimestampedSegment(start: first.startTime, end: last.endTime, text: text)
     }
 
     private static func isBlank(_ token: String) -> Bool {
