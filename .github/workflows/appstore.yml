@@ -23,6 +23,7 @@ on:
       - '.github/workflows/appstore.yml'
       - 'scripts/build_release.sh'
       - 'scripts/appstore-bundle-check.sh'
+      - 'scripts/lib/launch-app.sh'
       # The entitlement check compares against this file, so an edit to it
       # has to prove the signed bundle still matches.
       - 'app/MeetingTranscriber/Entitlements/AppStore.entitlements'
@@ -46,6 +47,7 @@ on:
       - 'tools/audiotap/**'
       - 'scripts/build_release.sh'
       - 'scripts/appstore-bundle-check.sh'
+      - 'scripts/lib/launch-app.sh'
       # A model-pin bump edits only these and changes what the bundle
       # contains, so filtering on build_release.sh alone would let a
       # broken revision or checksum reach a release untested.
