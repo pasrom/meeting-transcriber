@@ -207,6 +207,9 @@ package class SpeakerMatcher {
         /// The threshold and margin checks passed, but a closer voice of the
         /// same recording got the name, so `assignedName` is the label.
         var lostToCloserVoice = false
+        /// False for a speaker without an embedding, whose voice nothing
+        /// compared (`includingSpeakersWithoutEmbedding`).
+        var wasCompared = true
     }
 
     /// Match each label against the stored DB, returning the top candidates
@@ -554,7 +557,10 @@ package class SpeakerMatcher {
     /// The pre-fill below on the names `matchVerbose` gave. Fills nothing when
     /// a voice with at least `minSpeakingTimeForCentroid` of speech lost its
     /// name to a closer one: it matched a stored speaker, so it is more likely
-    /// that person again (a split voice, or echo) than the one name left.
+    /// that person again (a split voice, or echo) than the one name left. Nor
+    /// when a speaker with that much speech has no embedding: the name could be
+    /// theirs, so nobody else gets it, and they do not either, because nothing
+    /// compared their voice.
     package static func preMatchParticipants(
         matches: [String: VerboseMatch],
         speakingTimes: [String: TimeInterval],
@@ -562,7 +568,7 @@ package class SpeakerMatcher {
     ) -> [String: String] {
         let mapping = matches.mapValues(\.assignedName)
         let blocked = matches.contains { label, match in
-            match.lostToCloserVoice && (speakingTimes[label] ?? 0) >= minSpeakingTimeForCentroid
+            (match.lostToCloserVoice || !match.wasCompared) && (speakingTimes[label] ?? 0) >= minSpeakingTimeForCentroid
         }
         return blocked ? mapping : preMatchParticipants(
             mapping: mapping, speakingTimes: speakingTimes, participants: participants,
@@ -629,6 +635,24 @@ package class SpeakerMatcher {
         let denom = sqrt(normA) * sqrt(normB)
         guard denom > 0 else { return 2 }
         return 1 - dot / denom
+    }
+}
+
+package extension SpeakerMatcher {
+    /// `matches` plus every speaker of `diarization` that got no embedding,
+    /// unnamed (the label itself). Sortformer and Nemotron 3 mode embed only
+    /// the frames in which a speaker talks alone, and need about 0.2 s of them,
+    /// so somebody who says one short thing into another's sentence has
+    /// segments and no voice to match. Without an entry they have no row in the
+    /// naming dialog, and in a dual-track transcript they lose their track
+    /// prefix, which merges two such people into one.
+    static func includingSpeakersWithoutEmbedding(
+        _ matches: [String: VerboseMatch], in diarization: DiarizationResult,
+    ) -> [String: VerboseMatch] {
+        diarization.segments.reduce(into: matches) { result, segment in
+            guard result[segment.speaker] == nil else { return }
+            result[segment.speaker] = VerboseMatch(assignedName: segment.speaker, topCandidates: [], wasCompared: false)
+        }
     }
 }
 

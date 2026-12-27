@@ -515,7 +515,9 @@ extension SpeakerNamingSession {
         guard let embeddings = diarization.embeddings else { return nil }
 
         let matcher = speakerMatcherFactory()
-        let matches = matcher.matchVerbose(embeddings: embeddings)
+        let matches = SpeakerMatcher.includingSpeakersWithoutEmbedding(
+            matcher.matchVerbose(embeddings: embeddings), in: diarization,
+        )
         var autoNames = matches.mapValues(\.assignedName)
         if !prior.participants.isEmpty {
             autoNames = SpeakerMatcher.preMatchParticipants(

@@ -242,14 +242,17 @@ final class SpeakerNamingSession {
 
         let matcher = speakerMatcherFactory()
         let verbose = matcher.matchVerbose(embeddings: embeddings)
-        let matched = verbose.mapValues(\.assignedName)
+        let matches = SpeakerMatcher.includingSpeakersWithoutEmbedding(verbose, in: diarization)
+        let matched = matches.mapValues(\.assignedName)
         var autoNames = matched
+        // Only for the voices that were compared: a logged speaker without
+        // candidates had no voice, one with an empty list met an empty DB.
         let topCandidates = verbose.mapValues(\.topCandidates)
 
         // Pre-match participants to remaining speakers.
         if !participants.isEmpty {
             autoNames = SpeakerMatcher.preMatchParticipants(
-                matches: verbose,
+                matches: matches,
                 speakingTimes: diarization.speakingTimes,
                 participants: participants,
             )
