@@ -248,15 +248,8 @@ import Core
                 return nil
             }
 
-            // content_block_delta carries streaming text chunks
-            if obj["type"] as? String == "content_block_delta",
-               let delta = obj["delta"] as? [String: Any],
-               delta["type"] as? String == "text_delta",
-               let text = delta["text"] as? String {
-                return text
-            }
-
-            // assistant message carries the final full text
+            // One message per content block, whole: text in pieces comes only with
+            // `--include-partial-messages`, as a `stream_event`.
             if obj["type"] as? String == "assistant",
                let message = obj["message"] as? [String: Any],
                let content = message["content"] as? [[String: Any]] {

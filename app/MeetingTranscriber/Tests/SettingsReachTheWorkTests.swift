@@ -109,7 +109,7 @@ final class SettingsReachTheWorkTests: XCTestCase {
             printf '%s\\n' "$@" > '\(folder.path)/arguments'
             printf '%s' "$ANTHROPIC_API_KEY" > '\(folder.path)/key'
             cat > '\(folder.path)/prompt'
-            printf '{"type":"content_block_delta","delta":{"type":"text_delta","text":"notes"}}\\n'
+            \(FakeClaudeOutput.lines("notes"))
             """)
             settings.claudeAPIKey = "test-key"
             settings.protocolLanguage = "Spanish"

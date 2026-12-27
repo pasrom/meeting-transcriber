@@ -193,7 +193,7 @@
             \(checks)
             out=''
             for arg in "$@"; do out="$out[$arg]"; done
-            printf '{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s"}}\\n' "$out"
+            \(FakeClaudeOutput.lines("$out"))
             """)
         }
     }

@@ -6,11 +6,6 @@
     final class ClaudeCLIProtocolGeneratorTests: XCTestCase {
         // MARK: - parseStreamJSONLine
 
-        func testParseStreamJSONLineExtractsContentBlockDeltaText() {
-            let line = #"{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello"}}"#
-            XCTAssertEqual(ClaudeCLIProtocolGenerator.parseStreamJSONLine(line), "Hello")
-        }
-
         func testParseStreamJSONLineExtractsAssistantText() {
             let line = #"""
             {"type":"assistant","message":{"content":[{"type":"text","text":"Final"}]}}
@@ -31,18 +26,6 @@
             let line = #"""
             {"type":"assistant","message":{"content":[{"type":"tool_use","id":"x"}]}}
             """#
-            XCTAssertNil(ClaudeCLIProtocolGenerator.parseStreamJSONLine(line))
-        }
-
-        func testParseStreamJSONLineContentBlockDeltaWrongDeltaTypeReturnsNil() {
-            // Anthropic stream-json carries `input_json_delta` for tool inputs;
-            // those must not be confused with text content.
-            let line = #"{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{"}}"#
-            XCTAssertNil(ClaudeCLIProtocolGenerator.parseStreamJSONLine(line))
-        }
-
-        func testParseStreamJSONLineContentBlockDeltaMissingDeltaReturnsNil() {
-            let line = #"{"type":"content_block_delta"}"#
             XCTAssertNil(ClaudeCLIProtocolGenerator.parseStreamJSONLine(line))
         }
 
@@ -238,7 +221,7 @@
         func testDrainStreamJSONLinesPartialLineRemainsInBuffer() {
             // Single line without trailing newline — must stay in the buffer
             // for the next chunk to complete it.
-            let original = Data(#"{"type":"content_block_delta""#.utf8)
+            let original = Data(#"{"type":"assistant""#.utf8)
             var buffer = original
             var resultEvent = ignoredResultEvent()
             let fragments = ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent)
@@ -261,7 +244,7 @@
 
         func testDrainStreamJSONLinesSingleCompleteLineDrains() {
             var buffer = makeBuffer(
-                [#"{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}"#],
+                [FakeClaudeOutput.assistant("Hi")],
                 trailingNewline: true,
             )
             var resultEvent = ignoredResultEvent()
@@ -273,8 +256,8 @@
         func testDrainStreamJSONLinesMultipleCompleteLinesPreserveOrder() {
             var buffer = makeBuffer(
                 [
-                    #"{"type":"content_block_delta","delta":{"type":"text_delta","text":"A"}}"#,
-                    #"{"type":"content_block_delta","delta":{"type":"text_delta","text":"B"}}"#,
+                    FakeClaudeOutput.assistant("A"),
+                    FakeClaudeOutput.assistant("B"),
                 ],
                 trailingNewline: true,
             )
@@ -287,9 +270,9 @@
         }
 
         func testDrainStreamJSONLinesMixOfCompleteAndPartialLeavesTailInBuffer() {
-            let partial = #"{"type":"content_block_delta","del"#
+            let partial = #"{"type":"assistant","mess"#
             var buffer = makeBuffer(
-                [#"{"type":"content_block_delta","delta":{"type":"text_delta","text":"Done"}}"#, partial],
+                [FakeClaudeOutput.assistant("Done"), partial],
                 trailingNewline: false,
             )
             var resultEvent = ignoredResultEvent()
@@ -305,7 +288,7 @@
                 [
                     "",
                     "   ",
-                    #"{"type":"content_block_delta","delta":{"type":"text_delta","text":"OK"}}"#,
+                    FakeClaudeOutput.assistant("OK"),
                 ],
                 trailingNewline: true,
             )
@@ -322,7 +305,7 @@
             var buffer = makeBuffer(
                 [
                     #"{"type":"message_stop"}"#,
-                    #"{"type":"content_block_delta","delta":{"type":"text_delta","text":"After"}}"#,
+                    FakeClaudeOutput.assistant("After"),
                 ],
                 trailingNewline: true,
             )
@@ -337,13 +320,13 @@
             // Simulate readStreamJSON: drain after the first chunk leaves
             // a partial line; the second chunk supplies the rest plus a
             // following complete line.
-            var buffer = Data(#"{"type":"content_block_delta","delta":{"type":"text_delta","tex"#.utf8)
+            var buffer = Data(#"{"type":"assistant","message":{"content":[{"type":"text","tex"#.utf8)
             var resultEvent = ignoredResultEvent()
             XCTAssertEqual(
                 ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent), [],
             )
 
-            buffer.append(contentsOf: #"t":"Hello"}}"#.utf8)
+            buffer.append(contentsOf: #"t":"Hello"}]}}"#.utf8)
             buffer.append(0x0A)
             XCTAssertEqual(
                 ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent),
@@ -409,7 +392,7 @@
             let script = try Self.makeFakeClaudeScript(
                 body: """
                 cat > /dev/null
-                printf '%s\\n' '{"type":"content_block_delta","delta":{"type":"text_delta","text":"Protocol body"}}'
+                \(FakeClaudeOutput.lines("Protocol body"))
                 """,
             )
             defer { try? FileManager.default.removeItem(atPath: script) }
@@ -430,7 +413,7 @@
             let script = try Self.makeFakeClaudeScript(
                 body: """
                 cat > /dev/null
-                printf '{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s"}}\\n' "$ANTHROPIC_API_KEY"
+                \(FakeClaudeOutput.lines("$ANTHROPIC_API_KEY"))
                 """,
             )
             defer { try? FileManager.default.removeItem(atPath: script) }
@@ -451,11 +434,8 @@
             let script = try Self.makeFakeClaudeScript(
                 body: """
                 cat > /dev/null
-                if [ -z "${ANTHROPIC_API_KEY+x}" ]; then
-                    printf '{"type":"content_block_delta","delta":{"type":"text_delta","text":"unset"}}\\n'
-                else
-                    printf '{"type":"content_block_delta","delta":{"type":"text_delta","text":"set"}}\\n'
-                fi
+                if [ -z "${ANTHROPIC_API_KEY+x}" ]; then reply=unset; else reply=set; fi
+                \(FakeClaudeOutput.lines("$reply"))
                 """,
             )
             defer { try? FileManager.default.removeItem(atPath: script) }
@@ -493,8 +473,7 @@
             let script = try Self.makeFakeClaudeScript(
                 body: """
                 cat > /dev/null
-                printf '{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s|%s"}}\\n' \
-                    "$(pwd -P)" "$(ls -A | wc -l | tr -d ' ')"
+                \(FakeClaudeOutput.lines("$(pwd -P)|$(ls -A | wc -l | tr -d ' ')"))
                 """,
             )
             defer { try? FileManager.default.removeItem(atPath: script) }
@@ -525,8 +504,7 @@
                 cat > /dev/null
                 found=$(ls -A | wc -l | tr -d ' ')
                 touch left-by-previous-run
-                printf '{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s|%s"}}\\n' \
-                    "$(pwd -P)" "$found"
+                \(FakeClaudeOutput.lines("$(pwd -P)|$found"))
                 """,
             )
             defer { try? FileManager.default.removeItem(atPath: script) }

@@ -14,7 +14,7 @@
                 exit 0
             fi
             cat > '\(received.path)'
-            printf '%s\\n' '{"type":"content_block_delta","delta":{"type":"text_delta","text":"Notes body"}}'
+            \(FakeClaudeOutput.lines("Notes body"))
             """)
 
             // A clock that never moves, so the `--help` probe cannot run out on a slow runner.

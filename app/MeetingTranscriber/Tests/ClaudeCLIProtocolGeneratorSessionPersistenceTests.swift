@@ -305,7 +305,7 @@
             \(help)
             fi
             cat > /dev/null
-            printf '{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s"}}\\n' "\(reply)"
+            \(FakeClaudeOutput.lines(reply))
             """)
         }
 
