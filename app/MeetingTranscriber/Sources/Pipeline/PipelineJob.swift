@@ -405,6 +405,17 @@ package struct PipelineJob: Identifiable, Codable {
         return recorded.isEmpty ? [current].compactMap(\.self) : recorded
     }
 
+    /// The folders without which a snapshot restore gives this job up: a job
+    /// waiting for names is finished without its naming data, a failed one is
+    /// discarded without its audio. An upload's file may be gone on purpose.
+    package var foldersNeededByRestore: [URL] {
+        switch state {
+        case .speakerNamingPending: sidecarOutputDirs
+        case .error where uploadID == nil: [mixPath?.deletingLastPathComponent()].compactMap(\.self)
+        default: []
+        }
+    }
+
     /// Record that sidecars were written under `dir`, keeping any folder a
     /// previous write recorded.
     ///
