@@ -18,6 +18,36 @@
         /// the action found nothing to act on among them. Not `notFound`
         /// either: the name may well be in the set-aside copy.
         case dbReset
+
+        /// `notFound` is a 404, `invalid` a 400, `notSaved` a 503, `dbReset` a
+        /// 409, everything else a 200 with the outcome in the body.
+        var response: HTTPResponse {
+            switch self {
+            case .notFound:
+                HTTPResponse.notFound()
+
+            case .invalid:
+                HTTPResponse.badRequest()
+
+            case .notSaved:
+                HTTPResponse.serviceUnavailable(
+                    "speaker database could not be read or written; nothing was changed\n",
+                )
+
+            case .dbReset:
+                HTTPResponse(
+                    status: 409, reason: "Conflict",
+                    body: Data(
+                        ("speaker database was damaged and set aside; only the profiles that could "
+                            + "still be read were kept, and the action found nothing to act on among them\n").utf8,
+                    ),
+                    contentType: "text/plain",
+                )
+
+            case .ok, .noop, .merged:
+                HTTPResponse.ok(body: Data(#"{"outcome":"\#(rawValue)"}"#.utf8), contentType: "application/json")
+            }
+        }
     }
 
     /// Default `.noop` rejects every request so tests and dry-launches can't

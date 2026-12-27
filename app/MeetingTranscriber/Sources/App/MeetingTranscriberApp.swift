@@ -306,6 +306,7 @@ struct MeetingTranscriberApp: App {
             )
             #if !APPSTORE
             .hooks(appState.pipeline.hooksSettings)
+            .automationServer(appState.rpcController.status)
             #endif
             .environment(appState.standaloneCaptions)
         }
