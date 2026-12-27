@@ -204,6 +204,6 @@ final class StopRecordingOffMainTests: XCTestCase {
         recorder.gate.release()
         await quitting.value
 
-        XCTAssertEqual(notifier.calls.filter { $0.title == "Error" }.count, 0, "an empty recording was reported mid-quit")
+        XCTAssertEqual(notifier.calls.filter { $0.title == "Recording Failed" }.count, 0, "an empty recording was reported mid-quit")
     }
 }

@@ -684,6 +684,13 @@ package class PipelineQueue {
         return ("Meeting Notes Failed", failure.hint.map { "\(body) \($0)" } ?? body)
     }
 
+    /// Notification text for a job that failed: which meeting and why, or only
+    /// why for one without a title. Nil without a reason.
+    package static func failureMessage(for job: PipelineJob) -> String? {
+        let title = job.meetingTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return job.error.map { title.isEmpty ? $0 : "\"\(title)\": \($0)" }
+    }
+
     /// Notification text for `onUnusableVoices`.
     package static func unusableVoicesMessage(_ names: [String], in job: PipelineJob) -> String {
         "No usable voice sample for \(names.joined(separator: ", ")) in \"\(job.meetingTitle)\": too short "

@@ -1077,8 +1077,13 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         state.pipeline.queue.onJobStateChange?(errorJob, .transcribing, .error)
 
         XCTAssertEqual(notifier.calls.count, 1)
-        XCTAssertEqual(notifier.calls[0].title, "Error")
-        XCTAssertEqual(notifier.calls[0].body, "Transcription failed")
+        XCTAssertEqual(notifier.calls[0].title, "Processing Failed")
+        XCTAssertEqual(notifier.calls[0].body, "\"Sprint Review\": Transcription failed")
+    }
+
+    func testAFailedJobWithoutATitleIsReportedWithTheReasonAlone() {
+        let job = jobWithError(makeJob(title: " "), message: "Transcription failed")
+        XCTAssertEqual(PipelineQueue.failureMessage(for: job), "Transcription failed")
     }
 
     func testConfigureCallbacksTranscribingNoNotification() throws {

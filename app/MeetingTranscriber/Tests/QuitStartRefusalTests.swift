@@ -98,7 +98,7 @@ final class QuitStartRefusalTests: XCTestCase {
     /// A meeting whose recording had only just started when the quit came
     /// has no audio, and its stop throws `noAudioData`. During a quit that is
     /// nothing recorded, not an error: the loop used to report it as one, and
-    /// the user got an "Error" notification in the middle of quitting.
+    /// the user got a "Recording Failed" notification in the middle of quitting.
     func testAnAutoRecordingEmptyAtQuitIsNotReportedAsAnError() async throws {
         let queue = try PipelineQueue(logDir: makeTempDirectory(prefix: "quit_empty_auto"))
         let recorder = MockRecorder() // no mix path: its stop throws noAudioData
