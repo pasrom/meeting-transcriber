@@ -46,6 +46,8 @@ struct MenuBarView: View {
     var pendingConsentApp: String?
     /// Answers the open prompt: true records, false declines.
     var onAnswerPendingConsent: (Bool) -> Void = { _ in }
+    /// Set while a disk is too short for much more of the running recording.
+    var lowDiskSpaceLine: String?
     /// When the running recording stops by itself, set only shortly before.
     /// Mirrors the notification that offers to keep it going.
     var recordingStopsAt: Date?
@@ -134,6 +136,8 @@ struct MenuBarView: View {
                     .foregroundStyle(.secondary)
             }
 
+            lowDiskSpace
+
             if captionsPreparing {
                 Text(LiveCaptionsWarmup.preparingMenuText)
                     .font(.caption)
@@ -160,6 +164,14 @@ struct MenuBarView: View {
             }
         }
         .padding(.horizontal, 4)
+    }
+
+    @ViewBuilder private var lowDiskSpace: some View {
+        if let lowDiskSpaceLine {
+            Text(lowDiskSpaceLine)
+                .font(.caption)
+                .foregroundStyle(Color.red)
+        }
     }
 
     @ViewBuilder private var speechModel: some View {

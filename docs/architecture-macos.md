@@ -524,6 +524,9 @@ belongs lower, or the part that needs it belongs higher.
 | `SilentRecordingMonitor.swift` | Pure state machine detecting fully-silent recordings (both channels below threshold) |
 | `ChannelHealthMonitor.swift` | Pure state machine for per-channel asymmetric silence detection (one channel live, other dead) — levels + hysteresis, drives the menu-bar tint |
 | `ChannelHealthController.swift` | `@Observable` controller polling channel dBFS levels and driving `ChannelHealthMonitor` |
+| `RecordingSpaceMonitor.swift` | Warns while a recording runs when the Mac's disk or the output folder's will not hold much more of it, without blocking on a slow volume |
+| `RecordingSpaceNeed.swift` | How much disk space a recording takes per second up to the end of its processing, and how long it can go on with what is free |
+| `VolumeSpace.swift` | The free space of the volume holding a folder, as macOS reports it for important usage |
 | `ChannelHealthController+Alerts.swift` | Notification copy for each capture fault and for a recording that stayed silent, as pure static builders split out of the controller (line cap) |
 | `ChannelHealthController+LogLines.swift` | The diagnostics lines `ChannelHealthController` writes, built as pure testable strings, split out of the controller (line cap) |
 | `ChannelFaultMonitor.swift` | Pure state machine deciding whether a channel has stopped delivering, from per-buffer ages rather than levels (issue #614) — drives the "Capture Channel Silent" notification, deliberately separate from the level-based tint |

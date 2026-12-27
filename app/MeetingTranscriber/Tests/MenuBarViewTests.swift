@@ -159,6 +159,15 @@ final class MenuBarViewTests: XCTestCase {
         XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.menuRecordPendingConsent))
     }
 
+    // MARK: - A disk that fills up
+
+    func testLowDiskSpaceLineIsShownOnlyWhileSet() throws {
+        var sut = try makeView(status: makeStatus(state: .recording))
+        XCTAssertThrowsError(try sut.inspect().find(text: "Disk almost full"))
+        sut.lowDiskSpaceLine = "Disk almost full"
+        XCTAssertNoThrow(try sut.inspect().find(text: "Disk almost full"))
+    }
+
     // MARK: - A recording about to stop by itself
 
     func testKeepRecordingItemIsShownOnlyWhileTheRecordingIsAboutToStop() throws {

@@ -114,6 +114,9 @@ final class PipelineController {
         /// Finds out at launch whether FLAC can be written here; runs off the
         /// main actor. A test passes a fixed answer.
         var probeKeptRecordingCodec: @Sendable () -> KeptRecordingCodecStatus = { KeptRecordingCodecProbe.run() }
+        /// Reads the free space for `RecordingSpaceMonitor`. Here, so that a test
+        /// on isolated folders does not judge the disk of its host.
+        var readDiskSpace: RecordingSpaceMonitor.Read = { RecordingSpaceMonitor.readDisk($0, outputFolder: $1) }
         /// The file steps of the compactor this controller owns.
         var compactionWorker = RecordingCompactionWorker()
         /// The queue the controller starts with; nil builds a bare one on this
