@@ -98,7 +98,9 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         )
         while true {
             do {
-                return try await finishedText(of: send(messages: messages, shape: shape), to: messages)
+                let answer = try await send(messages: messages, shape: shape)
+                try await refuseIfOllamaDroppedPart(of: answer)
+                return try finishedText(of: answer, to: messages)
             } catch let refusal as HTTPRefusal {
                 guard let next = shape.fallback(status: refusal.status, after: refusal.body) else {
                     throw ProtocolError.httpError(refusal.status, refusal.shownBody)
@@ -432,7 +434,7 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
     /// token grammar and must not be one of `reservedAPIKeyHeaderNames`.
     /// Returns the task delegate that must accompany a custom header, nil when
     /// none is needed.
-    private static func setAPIKeyHeader(
+    static func setAPIKeyHeader(
         _ apiKey: String?,
         placement: OpenAIAPIKeyPlacement,
         headerName: String,
