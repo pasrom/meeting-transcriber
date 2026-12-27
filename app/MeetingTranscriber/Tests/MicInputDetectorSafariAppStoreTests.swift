@@ -5,25 +5,12 @@ import XCTest
 
 #if APPSTORE
     /// The App Store build cannot resolve responsibility, so Safari can never
-    /// be detected there: the browser toggle must not switch on the mic
-    /// channel for it, and Settings must not promise it.
+    /// be detected there: the browser toggle must not watch WebKit's GPU
+    /// process, and Settings must not promise Safari.
     final class MicInputDetectorSafariAppStoreTests: XCTestCase {
         func testBrowserToggleAddsNoSafariPatterns() {
-            XCTAssertTrue(MicInputDetector.patterns(watching: [AppMeetingPattern.browserMeetings.appName]).isEmpty)
-        }
-
-        func testBrowserToggleAloneDoesNotEnumerateAudioProcesses() {
-            let detector = MicInputDetector(
-                patterns: MicInputDetector.patterns(watching: [AppMeetingPattern.browserMeetings.appName]),
-                confirmationCount: 1,
-            )
-            var providerCalls = 0
-            detector.processProvider = {
-                providerCalls += 1
-                return []
-            }
-            XCTAssertNil(detector.checkOnce())
-            XCTAssertEqual(providerCalls, 0)
+            let watched = MicInputDetector.patterns(watching: [AppMeetingPattern.browserMeetings.appName])
+            XCTAssertFalse(watched.contains { $0.matches(bundleID: "com.apple.WebKit.GPU") })
         }
 
         func testCaptionDoesNotPromiseSafari() {

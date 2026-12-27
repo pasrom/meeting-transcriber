@@ -31,9 +31,9 @@ package extension SettingID {
         case .watchCustomApps: ["custom app", "other app", "own app"]
 
         #if APPSTORE
-            case .watchBrowserMeetings: ["browser web meetings", "Google Meet", "Chrome"]
+            case .watchBrowserMeetings: ["browser web meetings", "Google Meet", "Chrome", "Firefox"]
         #else
-            case .watchBrowserMeetings: ["browser web meetings", "Google Meet", "Chrome", "Safari"]
+            case .watchBrowserMeetings: ["browser web meetings", "Google Meet", "Chrome", "Firefox", "Safari"]
         #endif
 
         case .consentDeniedApps: ["never record", "block", "exclude", "ignore", "deny list"]

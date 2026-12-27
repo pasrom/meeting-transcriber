@@ -116,17 +116,16 @@ final class PowerAssertionDetectorOpenMatchingTests: XCTestCase {
         ))
     }
 
-    // MARK: - Firefox, deliberately flipped
+    // MARK: - Unknown processes
 
-    func testNonChromiumBrowserNowDetectsToo() throws {
-        // This inverts a test that pinned "firefox" holding a WebRTC-named
-        // assertion as NOT detected, which was true only because the allowlist
-        // happened to exclude it. Matching is now by the assertion name, so any
-        // process claiming an active PeerConnection is a candidate and the
-        // consent prompt (with its "Never for this app" action) is the filter.
+    func testAnUnknownProcessNamingAPeerConnectionIsDetected() throws {
+        // Matching is by the assertion name, so any process claiming an active
+        // PeerConnection is a candidate, and the consent prompt (with its
+        // "Never for this app" action) is the filter. Firefox is the exception:
+        // it belongs to the mic channel (`MicInputDetectorFirefoxTests`).
         XCTAssertTrue(try PowerAssertionDetector.matches(
             pattern: PowerAssertionFixture.browserPattern(),
-            processName: "firefox",
+            processName: "examplebrowser",
             assertName: PowerAssertionFixture.webRTC,
             assertType: "PreventUserIdleDisplaySleep",
         ))

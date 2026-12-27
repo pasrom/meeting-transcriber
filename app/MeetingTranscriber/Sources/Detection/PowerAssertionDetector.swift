@@ -473,19 +473,21 @@ package class PowerAssertionDetector: MeetingDetecting {
     /// process-open pattern can never take one of these, so a native client is
     /// never also seen as a browser meeting.
     ///
-    /// Two sources, because an app can be known to this detector, to
+    /// Three sources. Two, because an app can be known to this detector, to
     /// `MicInputDetector`, or to both: the bound assertion patterns here, plus
     /// every `AppMeetingPattern.ownerNames`, which is where the mic-detected
     /// call apps (WeChat, WhatsApp, FaceTime, Tencent Meeting, Slack, Discord) are declared.
     /// WhatsApp in particular is Electron and so a plausible holder of the very
-    /// assertion the open pattern keys on.
+    /// assertion the open pattern keys on. The third is Firefox, whose browser
+    /// meetings `MicInputDetector` detects.
     ///
     /// Always from ALL known apps, never from the watched subset. Otherwise
     /// switching an app's toggle off would hand it to the browser path and
     /// record it anyway, against the user's explicit opt-out, which is the one
     /// thing this exclusion exists to prevent.
     static let claimedProcesses: Set<String> = Set(
-        defaultPatterns.flatMap(\.processNames) + AppMeetingPattern.all.flatMap(\.ownerNames),
+        defaultPatterns.flatMap(\.processNames) + AppMeetingPattern.all.flatMap(\.ownerNames)
+            + [MicInputDetector.firefoxExecutable],
     )
 
     /// Whether one assertion matches one pattern.

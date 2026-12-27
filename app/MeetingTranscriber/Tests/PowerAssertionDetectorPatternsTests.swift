@@ -82,10 +82,10 @@ final class PowerAssertionDetectorPatternsTests: XCTestCase {
         )
         detector.windowListProvider = { [] }
         detector.assertionProvider = {
-            PowerAssertionFixture.assertionDict(processName: "firefox", assertName: "WebRTC has active PeerConnections")
+            PowerAssertionFixture.assertionDict(processName: "examplebrowser", assertName: "WebRTC has active PeerConnections")
         }
         let meeting = detector.checkOnce()
-        XCTAssertEqual(meeting?.pattern.appName, "firefox")
+        XCTAssertEqual(meeting?.pattern.appName, "examplebrowser")
         XCTAssertTrue(meeting?.pattern.requiresRecordingConsent ?? false)
     }
 
