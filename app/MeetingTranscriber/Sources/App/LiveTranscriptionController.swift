@@ -211,6 +211,13 @@ final class LiveTranscriptionController {
         captions.setDetectingLanguage(false)
     }
 
+    /// Whether a capture may still feed the pipelines: from the end of a reset until
+    /// the next `beginFlush()`. True at a recording's start after a call split or a
+    /// failed start, neither of which flushes.
+    var isCaptureOpen = false
+    /// Whether `pendingFlush` still runs: it stays set once done, until the next reset.
+    var isFlushing = false
+
     /// The most recent stop-time flush, kept so the NEXT recording's reset can
     /// await it before reusing a kept EOU session. `flush()` is dispatched
     /// fire-and-forget from `WatchingController`, and a slow `asr.finish()` can
@@ -406,6 +413,9 @@ final class LiveTranscriptionController {
     /// recording's ingests interleave on the same actor. Keeps engine + VAD
     /// models loaded; re-creating the re-transcribe actors + feeds is cheap.
     ///
+    /// Waits for as long as a decode runs, which can be many seconds or forever, so
+    /// no recorder start may await it while one can run: the coordinator then defers it.
+    ///
     /// Construction is single-owner and branches on the CONFIG flag, not the
     /// resolved strategy, so a reset-before-`prepare()` ordering doesn't build
     /// the wrong pipelines:
@@ -425,6 +435,7 @@ final class LiveTranscriptionController {
     /// feed gets a fresh `LiveAudioResampler`, replacing the old per-recording
     /// reset of a shared instance).
     func prepareForNextRecording() async {
+        defer { isCaptureOpen = true }
         await pendingFlush?.value
         pendingFlush = nil
         await probeArmingTask?.value
@@ -432,8 +443,8 @@ final class LiveTranscriptionController {
         // this start. The generation bump below drops its result; `eouLoad` keeps the models.
         switchTask?.cancel()
         switchTask = nil
-        // A call split starts the next recording without a flush. What the last
-        // recording's feeds still hold is drained first, so its finals reach its file;
+        // For a caller that did not flush: what the last capture's feeds still hold is
+        // drained first, so its finals reach its file;
         // `.stopping` keeps a language switch from installing pipelines meanwhile.
         runtimeState = .stopping
         await retireFeeds()

@@ -32,7 +32,9 @@ extension LiveTranscriptionController {
     /// Close capture acceptance in the caller's actor turn, before cleanup
     /// suspends, so no post-stop audio reaches a held or bound feed.
     func beginFlush() -> Task<Void, Never> {
+        isCaptureOpen = false
         if let pendingFlush { return pendingFlush }
+        isFlushing = true
         runtimeState = .stopping
         switchTask?.cancel()
         probeArmingTask?.cancel()
@@ -56,6 +58,7 @@ extension LiveTranscriptionController {
             self.micCaptionChain = nil
             self.echoReference.clear(collecting: false)
             self.endTranscriptFile()
+            self.isFlushing = false
         }
         pendingFlush = task
         return task

@@ -11,8 +11,8 @@ import XCTest
 /// `WatchLoopTimingTests` proves the loop enters `.recording` once per call.
 /// What it cannot show is what hangs on that transition in the controller: the
 /// "Meeting Detected" notification and channel-health monitoring with fresh
-/// fault latches, and that the split, unlike a real stop, starts no
-/// live-caption flush.
+/// fault latches, and that the transition of a split, unlike a real stop,
+/// starts no live-caption flush.
 ///
 /// Real time, because the controller builds its loop from `AppSettings`. The
 /// poll interval is set to its one-second floor, so a split takes about one
@@ -82,12 +82,10 @@ final class WatchingControllerCallSplitTests: XCTestCase {
     /// The split gives the second call what entering `.recording` brings (it
     /// is announced, and channel health restarts with fresh latches) but starts
     /// no live-caption flush. The second call starts in the same main-actor
-    /// stretch that ended the first, so a flush started by the split would run
-    /// after the second call's caption feeds were bound and retire them.
-    ///
-    /// This pins today's live-caption behaviour on a split, which leaves the
-    /// first call's last pending caption unflushed. It is expected to change if
-    /// the flush is later ordered before the next call's caption rebind.
+    /// stretch that ended the first, so a flush started by the transition would
+    /// run after the second call attached and retire its caption feeds. The
+    /// first call's flush is begun by that attach instead
+    /// (`RecordingStartCaptionBacklogTests`).
     ///
     /// The flush is counted synchronously when it is started and read when each
     /// recorder is built, so the order is pinned without timing. The stop at the

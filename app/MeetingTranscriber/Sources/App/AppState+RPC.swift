@@ -384,6 +384,7 @@
                 warmupFailure: liveTranscription.warmup.failureReason,
                 detectingLanguage: liveCaptions.isDetectingLanguage,
                 paused: liveTranscription.captionsPaused,
+                waiting: liveTranscription.captionsWaiting,
                 standalone: standaloneCaptions.status,
             )
         }

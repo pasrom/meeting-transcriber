@@ -87,6 +87,9 @@ struct StandaloneCaptionsMenuItem: Equatable {
     /// Also what the menu shows for a recording paused the same way.
     static let pausedLine = "Live captions paused (overlay hidden)"
 
+    /// What the menu shows while a recording's captions wait (`LiveTranscriptionCoordinator.captionsWaiting`).
+    static let waitingLine = "Live captions start once the previous ones are done"
+
     /// Why the item is disabled, nil when it is enabled. Running captions can always
     /// stop, and a recording's stopped ones resume without a source app.
     var disabledReason: String? {

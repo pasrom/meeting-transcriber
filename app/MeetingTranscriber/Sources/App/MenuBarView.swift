@@ -56,6 +56,8 @@ struct MenuBarView: View {
     var captionsPreparing: Bool = false
     /// Whether the active recording's captions are paused (bar hidden, no transcript file).
     var captionsPaused: Bool = false
+    /// Whether the active recording's captions wait for the last ones to finish decoding.
+    var captionsWaiting: Bool = false
     /// The live captions item: the current recording's captions, else captions without a recording.
     var standaloneCaptions = StandaloneCaptionsMenuItem()
     var onToggleLiveCaptions: () -> Void = {}
@@ -135,6 +137,12 @@ struct MenuBarView: View {
 
             if captionsPaused {
                 Text(StandaloneCaptionsMenuItem.pausedLine)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if captionsWaiting {
+                Text(StandaloneCaptionsMenuItem.waitingLine)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

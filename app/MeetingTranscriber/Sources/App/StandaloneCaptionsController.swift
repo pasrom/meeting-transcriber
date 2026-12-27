@@ -147,7 +147,7 @@ final class StandaloneCaptionsController {
         self.silenceHintDelay = silenceHintDelay
         self.healthCheckInterval = healthCheckInterval
         self.applyTimeout = applyTimeout
-        coordinator.yieldStandaloneCapture = { [weak self] in await self?.yieldToRecording($0) ?? false }
+        coordinator.yieldStandaloneCapture = { [weak self] in await self?.yieldToRecording($0) }
         coordinator.recordingCaptionsEnded = { [weak self] in self?.recordingEnded($0) }
         coordinator.settingsChangeDeferred = { [weak self] in self?.restartIfCapturing() }
         observeAvailability()
@@ -244,16 +244,13 @@ final class StandaloneCaptionsController {
     }
 
     /// Called by the coordinator before recording `generation` attaches its sinks.
-    /// Also when off, so a stop still queued is done and a toggle on waits.
-    /// Returns whether the caption flush of the stopped capture still runs, which
-    /// the recording does not wait for.
-    @discardableResult
-    func yieldToRecording(_ generation: Int) async -> Bool {
+    /// Also when off, so a stop still queued is done and a toggle on waits. The
+    /// stopped capture's caption flush may still run when this returns.
+    func yieldToRecording(_ generation: Int) async {
         yieldedTo = generation
         let applied = reconcile()
         // The device is already stopped and the flush is the recording's to order.
         if !awaitingFlush { await applied.value }
-        return isFlushing
     }
 
     /// Called by the coordinator once recording `generation`'s captions ended. An

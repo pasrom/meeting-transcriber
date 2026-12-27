@@ -32,7 +32,10 @@ open, but gets no caption lines until **Start Live Captions** resumes it.
 ## Where the files are
 
 One file per recording, named `<yyyyMMdd_HHmmss>_live.jsonl` after the local
-time the recording started. Live captions started without a recording (Start
+time its captions started. That is normally the start of the recording. When the
+captions of the call before are still being worked out, it is a little later, and
+the first words of the new recording are missing from this file, not from the
+recording. Live captions started without a recording (Start
 Live Captions in the menu) get a file of their own the same way, from start to
 stop; a recording that takes them over ends that file and opens its own. A second recording in the same second gets a `-2`
 suffix (`20261127_143005-2_live.jsonl`).
