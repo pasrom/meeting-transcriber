@@ -41,6 +41,14 @@ legitimately runs ahead (0.8.0-rc1 must survive a 0.7.1 hotfix), and `sort -V` a
 orders `0.8.0-rc1` *after* `0.8.0`, which would strand users at exactly the RC-to-stable
 step the rule is for.
 
+**The finished DMG is checked before anything is published:** `scripts/shipped-app-check.sh`
+mounts it, checks the architecture, the minimum macOS and the version, starts the app and expects
+it to be alive after 20 s with its start recorded; on a tag also that Gatekeeper calls the app and
+the DMG notarized Developer ID software. A failure stops the job before the GitHub Release and the cask. It
+runs on every pull request and push that builds the Homebrew DMG, where Gatekeeper's answer is
+only printed.
+It records nothing and runs on the runner's macOS only.
+
 The build takes its version from the tag, so `VERSION` on main is not touched by a release
 and is bumped by hand once the release is confirmed shipped (`chore: bump VERSION to X.Y.Z`,
 the one commit allowed straight onto main). After a stable tag, the `version-bump-reminder`
