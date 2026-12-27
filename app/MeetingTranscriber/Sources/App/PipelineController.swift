@@ -237,12 +237,11 @@ final class PipelineController {
     /// `isProcessing` is false and nothing is parked for naming. A fresh queue
     /// would pick that job up from the snapshot and run it a second time.
     ///
-    /// So the queue is replaced only when every job it holds is finished. Note
-    /// this defers queue-captured settings (engine choice, diarization, VAD,
-    /// speaker range) to the next idle watch-start rather than refreshing them
-    /// automatically; live engine language/vocabulary still sync separately onto
-    /// the shared engine instances meanwhile. The output folder is the
-    /// exception, see `rebuildIfOutputFolderChanged()`.
+    /// So the queue is replaced only when every job it holds is finished. The
+    /// engine, diarization, VAD and speaker range do not wait for that: each job
+    /// reads them when its run starts (`JobProcessingSettings`). The output
+    /// folder does, see `rebuildIfOutputFolderChanged()`, and the microphone
+    /// speaker's name waits for the next rebuild.
     ///
     /// `recoversStagedRecordings: false` skips the staging-folder recovery; the
     /// reason is at its one caller, `rebuildIfOutputFolderChanged()`.
@@ -383,12 +382,10 @@ final class PipelineController {
             outputDir: queueEnvironment.resolveOutputDir(outputDirectory),
             logDir: queueEnvironment.logDir,
             stagingDir: queueEnvironment.stagingDir,
-            diarizeEnabled: settings.diarize,
             staleNamingMaxAge: { [settings] in settings.staleNamingTimeout.maxAge },
             echoDedupEnabled: { [settings] in settings.echoDedupEnabled },
             echoCancellationEnabled: { [settings] in settings.echoCancellationEnabled },
             autoOpenSpeakerNaming: { [settings] in settings.autoOpenSpeakerNaming },
-            speakerRange: settings.speakerRange,
             micLabel: settings.micName,
             includeFullTranscriptInProtocol: settings.includeFullTranscriptInProtocol,
             saveRawTranscriptSeparately: settings.saveRawTranscriptSeparately,
@@ -407,7 +404,14 @@ final class PipelineController {
             defaultProtocolTemplateProvider: { [settings] in settings.defaultProtocolTemplate },
             protocolTemplateStore: queueEnvironment.protocolTemplateStore,
             speakerMatcherFactory: SpeakerMatcher.factory(dbPath: speakersDB, notifier: notifier),
-            vadConfig: settings.vadEnabled ? VADConfig(threshold: settings.vadThreshold) : nil,
+            processingSettings: { [weak self, settings] in
+                JobProcessingSettings(
+                    engine: self?.engineProvider?() ?? engine,
+                    diarizeEnabled: settings.diarize,
+                    speakerRange: settings.speakerRange,
+                    vadConfig: settings.vadEnabled ? VADConfig(threshold: settings.vadThreshold) : nil,
+                )
+            },
             recognitionStatsLog: RecognitionStatsLog(path: queueEnvironment.recognitionStatsLog),
             terminologyNormalizer: { [weak settings] in
                 settings?.terminologyNormalizerForJob() ?? TerminologyNormalizer()

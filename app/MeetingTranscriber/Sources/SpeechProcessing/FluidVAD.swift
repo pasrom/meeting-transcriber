@@ -107,7 +107,7 @@ package final class FluidVAD: @unchecked Sendable {
     private static let mergeGapSeconds: TimeInterval = 0.3
     private static let minRegionSeconds: TimeInterval = 0.15
 
-    private let threshold: Float
+    package let threshold: Float
     private let loadLock = NSLock()
     private var manager: VadManager?
     private var loadingTask: Task<VadManager, any Error>?
