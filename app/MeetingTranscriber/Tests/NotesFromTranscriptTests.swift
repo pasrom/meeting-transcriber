@@ -411,7 +411,7 @@ final class NotesFromTranscriptTests: XCTestCase {
                 ).settings, notifier: RecordingNotifier(),
             )
             let url = try transcript("20261030_0900_standup")
-            let outcome = state.meetingNotesRPCActions().generate([url])
+            let outcome = state.meetingNotesRPCActions().generate([url], false)
             XCTAssertEqual(outcome?.queued.count, 1, "test premise")
             XCTAssertEqual(state.pipeline.queue.knownFiles, [:])
         }
@@ -438,7 +438,7 @@ final class NotesFromTranscriptTests: XCTestCase {
             let queue = makeQueue()
             let url = try transcript("20261030_0900_standup")
             var actions = MeetingNotesActions()
-            actions.generate = { queue.enqueueNotes(fromTranscripts: $0) }
+            actions.generate = { queue.enqueueNotes(fromTranscripts: $0, again: $1) }
             let server = DebugRPCServer(port: 0, token: "t", snapshot: { try RPCStateSnapshot.empty.jsonData() }, meetingNotes: actions)
             func post(_ body: String) async -> HTTPResponse {
                 await server.route(HTTPRequest(

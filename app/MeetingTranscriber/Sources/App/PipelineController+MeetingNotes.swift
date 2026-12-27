@@ -15,14 +15,31 @@ extension PipelineController {
     /// provider is None: the jobs would finish without notes.
     /// `pickedByUser: false` for `/v1`: its caller has the answer in the
     /// response, and naming a path is not the user picking the file.
+    ///
+    /// Notes that exist are never replaced, and another set is made only on
+    /// purpose: with `again`, or when `askToMakeAgain`, given the transcripts
+    /// that have notes and whether others were queued, says yes. The other transcripts are queued before the
+    /// question and do not depend on the answer.
     @discardableResult
-    func generateNotes(fromTranscripts urls: [URL], pickedByUser: Bool = true) -> NotesFromTranscriptOutcome? {
+    func generateNotes(
+        fromTranscripts urls: [URL], pickedByUser: Bool = true, again: Bool = false,
+        askToMakeAgain: ((_ withNotes: [URL], _ othersGoOn: Bool) -> Bool)? = nil,
+    ) -> NotesFromTranscriptOutcome? {
         guard settings.protocolProvider != .none else {
             if pickedByUser { notifier.notify(title: Self.notesProviderNoneNotice.title, body: Self.notesProviderNoneNotice.body) }
             return nil
         }
         ensureQueue()
-        let outcome = queue.enqueueNotes(fromTranscripts: urls, pickedByUser: pickedByUser)
+        var outcome = queue.enqueueNotes(fromTranscripts: urls, pickedByUser: pickedByUser, again: again)
+        if let askToMakeAgain, !outcome.notesExist.isEmpty {
+            // A file given twice is one transcript to ask about.
+            var seen: Set<String> = []
+            let withNotes = outcome.notesExist.filter { seen.insert($0.standardizedFileURL.path).inserted }
+            outcome = outcome.answered(
+                again: askToMakeAgain(withNotes, !outcome.queued.isEmpty)
+                    ? queue.enqueueNotes(fromTranscripts: withNotes, pickedByUser: pickedByUser, again: true) : nil,
+            )
+        }
         if pickedByUser, let notice = outcome.skippedNotice {
             notifier.notify(title: notice.title, body: notice.body)
         }

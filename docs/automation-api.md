@@ -517,7 +517,8 @@ Generate meeting notes for transcripts already on disk, such as meetings from
 before the notes were set up, or whose notes failed and whose job is gone. The
 counterpart of the menu's **Generate Meeting Notes from Transcript…**. One job
 per file, run in turn with the rest of the queue: notes only, no transcription.
-The notes are saved next to each transcript as `<name>.md`. The transcript
+The notes are saved next to each transcript as `<name>.md`, or, for another set
+(`again`), as `<name>_notes_2.md` with the next free number. The transcript
 itself is never moved, renamed or removed. The
 meeting's date and time come from the app's own recording when the
 metadata file is still there: `<name>_recording.json` in the `recordings`
@@ -529,15 +530,22 @@ frontmatter and the Notion page then get no date.
 Request body:
 
 ```json
-{ "paths": ["/abs/20261030_0900_standup.txt", "/abs/20261031_1400_review.txt"] }
+{ "paths": ["/abs/20261030_0900_standup.txt", "/abs/20261031_1400_review.txt"], "again": false }
 ```
+
+`again` is optional. Without it, or with `false`, a transcript that has notes is
+left out. With `true` it gets another set in a file of its own, made from the
+transcript as it is on disk now; the notes that exist are not touched. That is a
+new job, so it runs hooks and creates a Notion page of its own when those are set
+up. A further request makes one more file once that job is finished; while it
+waits or runs, the transcript is answered as `alreadyQueued`.
 
 Responses:
 
 - `200 OK` with `{ "jobIDs": [...], "notesExist": [...], "unreadable": [...], "alreadyQueued": [...], "inUse": [...] }`:
   the jobs created, in the order given, and the paths left out. `notesExist`
   are transcripts with a `.md` of the same name next to them (never
-  overwritten); `unreadable` are paths that are not a `.txt`, missing, empty or
+  overwritten), and always empty with `again`; `unreadable` are paths that are not a `.txt`, missing, empty or
   larger than 16 MiB; `alreadyQueued` are paths given twice, or already waiting
   in a notes-only job; `inUse` are transcripts of a meeting in the queue that is
   not finished: queued or running, waiting for speaker names, or failed and

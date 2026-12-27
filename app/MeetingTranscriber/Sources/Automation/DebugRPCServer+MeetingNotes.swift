@@ -11,18 +11,27 @@
         /// `POST /v1/jobs/notes/retry`: the jobs whose retry started.
         var retryAll: () -> [UUID]
         /// `POST /v1/jobs/notes/generate`: what was queued and left out, nil
-        /// when nothing could be (no notes provider).
-        var generate: ([URL]) -> NotesFromTranscriptOutcome?
+        /// when nothing could be (no notes provider). The flag asks for
+        /// another set for transcripts that have notes.
+        var generate: ([URL], _ again: Bool) -> NotesFromTranscriptOutcome?
 
         package init(
             retry: @escaping (UUID) -> Bool = { _ in false },
             retryAll: @escaping () -> [UUID] = { [] },
-            generate: @escaping ([URL]) -> NotesFromTranscriptOutcome? = { _ in nil },
+            generate: @escaping ([URL], _ again: Bool) -> NotesFromTranscriptOutcome? = { _, _ in nil },
         ) {
             self.retry = retry
             self.retryAll = retryAll
             self.generate = generate
         }
+    }
+
+    /// Body of `POST /v1/jobs/notes/generate`.
+    private struct GenerateNotesPayload: Decodable {
+        let paths: [String]
+        /// Missing in a request from before it existed: transcripts that have
+        /// notes are left out.
+        let again: Bool? // swiftlint:disable:this discouraged_optional_boolean
     }
 
     /// Response of `POST /v1/jobs/notes/generate`.
@@ -58,7 +67,7 @@
         ///   job's warnings say which); 404 for an unknown id.
         /// - `POST /v1/jobs/notes/retry` — the same for every such job, 200 with
         ///   `{"jobIDs": [...]}` of the ones queued (empty when there were none).
-        /// - `POST /v1/jobs/notes/generate` `{"paths": [...]}` — one notes-only
+        /// - `POST /v1/jobs/notes/generate` `{"paths": [...], "again": false}` — one notes-only
         ///   job per transcript (`PipelineQueue.enqueueNotes(fromTranscripts:)`).
         ///   200 with `NotesFromTranscriptResponse`; 400 for a body without
         ///   paths; 409 while the notes provider is None.
@@ -85,9 +94,11 @@
         }
 
         private func generateMeetingNotesResponse(body: Data) -> HTTPResponse {
-            guard let payload = try? JSONDecoder().decode(EnqueueFilesPayload.self, from: body),
+            guard let payload = try? JSONDecoder().decode(GenerateNotesPayload.self, from: body),
                   !payload.paths.isEmpty else { return HTTPResponse.badRequest() }
-            guard let outcome = meetingNotes.generate(payload.paths.map { URL(fileURLWithPath: $0) }) else {
+            guard let outcome = meetingNotes.generate(
+                payload.paths.map { URL(fileURLWithPath: $0) }, payload.again ?? false,
+            ) else {
                 return HTTPResponse.conflict()
             }
             return Self.json(NotesFromTranscriptResponse(outcome))

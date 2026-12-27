@@ -290,7 +290,8 @@ package struct PipelineJob: Identifiable, Codable {
     /// saved: a retry and a run resumed after a crash have no other source for
     /// them. Nil once the notes are saved.
     var notesSpeakerNames: [String]? // swiftlint:disable:this discouraged_optional_collection
-    /// The name notes from a picked transcript are saved under: the file's own.
+    /// The name notes from a picked transcript are saved under: the file's own,
+    /// or `<name>_notes_2` and up for notes made again.
     /// Kept apart from `namingSlug`, which names the speaker-naming sidecars
     /// and is what removing a job deletes by, so a picked transcript that
     /// shares a waiting meeting's name cannot take that meeting's data along.
