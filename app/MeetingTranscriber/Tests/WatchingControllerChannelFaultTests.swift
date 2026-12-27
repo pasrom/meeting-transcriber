@@ -188,8 +188,8 @@ final class WatchingControllerChannelFaultTests: XCTestCase {
         XCTAssertEqual(controller.watchLoop?.state, .recording, "precondition: the manual recording must have started")
 
         stopped.gate.release()
-        await waitFor({ notifier.calls.contains { $0.title == "Error" } }, timeout: .seconds(3))
-        XCTAssertTrue(notifier.calls.contains { $0.title == "Error" }, "the stopped loop's failed mix was not reported")
+        await waitFor({ notifier.calls.contains { $0.title == "Recording Failed" } }, timeout: .seconds(3))
+        XCTAssertTrue(notifier.calls.contains { $0.title == "Recording Failed" }, "the stopped loop's failed mix was not reported")
         XCTAssertNil(micFaultDate(notifier), "precondition: the old loop must fail before the report is due")
 
         await waitFor({ self.micFaultDate(notifier) != nil }, timeout: .seconds(6))

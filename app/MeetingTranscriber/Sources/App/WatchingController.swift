@@ -609,7 +609,7 @@ final class WatchingController {
             watchLoop = nil // a quit began while the recorder was built: not an error
             return .failed
         } catch {
-            notifier.notify(title: "Error", body: error.localizedDescription)
+            notifier.notify(title: "Recording Not Started", body: error.localizedDescription)
             watchLoop = nil
             // The permission arm is told apart by the error the gate raises, not
             // by re-asking the health check here: only the loop knows which
@@ -654,7 +654,7 @@ final class WatchingController {
                 self?.startCaptionFlush()
             }
             if newState == .error, let err = loop?.lastError {
-                notifier.notify(title: "Error", body: err)
+                notifier.notify(title: "Recording Failed", body: err)
             }
             // A loop Stop Watching let go of still changes state when its mix
             // ends, maybe during a newer recording: the monitor is not its own.

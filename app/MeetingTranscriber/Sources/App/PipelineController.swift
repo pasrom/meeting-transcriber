@@ -495,8 +495,8 @@ final class PipelineController {
                 notifier.notify(title: note.title, body: note.body)
 
             case .error:
-                if let err = job.error {
-                    notifier.notify(title: "Error", body: err)
+                if let body = PipelineQueue.failureMessage(for: job) {
+                    notifier.notify(title: "Processing Failed", body: body)
                 }
 
             default:

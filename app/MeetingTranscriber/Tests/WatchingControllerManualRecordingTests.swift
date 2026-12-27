@@ -183,7 +183,7 @@ final class WatchingControllerManualRecordingTests: XCTestCase {
         controller.startManualRecording(pid: 1234, appName: "Chrome", title: "Standup")
         await waitFor(!notifier.calls.isEmpty, timeout: .seconds(2))
 
-        XCTAssertEqual(notifier.calls.first?.title, "Error")
+        XCTAssertEqual(notifier.calls.first?.title, "Recording Not Started")
         XCTAssertFalse(controller.isManualRecording, "a start that failed is not a recording")
     }
 
@@ -265,7 +265,7 @@ final class WatchingControllerManualRecordingTests: XCTestCase {
         await waitFor(!controller.isManualRecording && controller.isWatching)
 
         XCTAssertTrue(controller.isWatching)
-        XCTAssertEqual(notifier.calls.map(\.title), ["Error"])
+        XCTAssertEqual(notifier.calls.map(\.title), ["Recording Not Started"])
     }
 
     /// The app-picker half of the #624 ownership rule, which the two guards in

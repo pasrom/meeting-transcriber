@@ -201,13 +201,13 @@ fi
 # problems; a microphone-only source is blocked by the microphone alone
 # (PermissionProblem.blocksRecording, PermissionHealthCheck.swift 102-108), not
 # by Screen Recording. WatchingController (530-540) posts the error as an
-# "Error" notification, "Permission problem: <reason>" (RecorderError.swift).
+# "Recording Not Started" notification, "Permission problem: <reason>" (RecorderError.swift).
 # POST /v1/record answers the same refusal with 412 (docs/automation-api.md).
 
 step "Record Microphone from the menu"
 gd pick --title 'Record Microphone' >/dev/null
 if denied microphone; then
-    await_pred "$(notification_bodies Error) | any(contains(\"Permission problem: Microphone permission denied\"))" 10 \
+    await_pred "$(notification_bodies "Recording Not Started") | any(contains(\"Permission problem: Microphone permission denied\"))" 10 \
         && pass "refused: 'Permission problem: Microphone permission denied'" || fail "no refusal notification"
     [ "$(jstate .isManualRecording)" = false ] && [ "$(jstate .watchState)" != recording ] \
         && pass "no recording running" || fail "a recording is running"
@@ -226,7 +226,7 @@ else
         rpc_json POST /v1/record '{"action":"stop"}' >/dev/null
         await_state .isManualRecording false 30 && pass "stopped" || fail "did not stop"
     else
-        fail "no recording started; notifications: $(jstate "$(notification_bodies Error) | last")"
+        fail "no recording started; notifications: $(jstate "$(notification_bodies "Recording Not Started") | last")"
     fi
 fi
 rpc POST /action/closeSettings >/dev/null
