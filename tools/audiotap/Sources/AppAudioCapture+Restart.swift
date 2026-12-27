@@ -39,11 +39,14 @@ extension AppAudioCapture {
     /// Run one attempt off the main queue under a deadline, then feed the result
     /// into the coordinator. A result that arrives after the deadline is dropped:
     /// the tap it built, if any, is not adopted.
-    func completeRestart() {
+    ///
+    /// `due` is `.settledStartDue` for a first tap that `start()` did not wait
+    /// for. Nothing passes it yet.
+    func completeRestart(due: RestartArbiter.Event = .retryDue) {
         // `.retryDue`, not `.deviceChanged`: every launch on this path arrives
         // through scheduleRetry, and after a failed attempt the phase is
         // `.backingOff`, where a device change is deliberately ignored.
-        guard case let .launchAttempt(generation) = restartArbiter.withLock({ $0.handle(.retryDue) })
+        guard case let .launchAttempt(generation) = restartArbiter.withLock({ $0.handle(due) })
         else { return }
         // Read here: the coordinator is main queue state.
         let fallback = callAudioFallbackForRestart()
@@ -79,8 +82,14 @@ extension AppAudioCapture {
                 silentTrackDiagnostics.cancelNoBufferProbes()
                 return
             }
+            if succeeded, outcome == .retry {
+                logger.info("App audio: the first tap came back after its deadline, building a new one")
+                built?.destroy()
+                silentTrackDiagnostics.cancelNoBufferProbes()
+                built = nil
+            }
             DispatchQueue.main.async { [built, failure] in
-                self.finishRestart(generation: generation, succeeded: succeeded, built: built, failure: failure)
+                self.finishRestart(generation: generation, succeeded: outcome == .commit, built: built, failure: failure)
             }
         }
     }
@@ -119,15 +128,32 @@ extension AppAudioCapture {
     /// The attempt for `generation` never came back. Abandon app-audio capture
     /// without touching the HAL resources it is stuck inside: any teardown here
     /// would block behind the same call.
+    ///
+    /// A first tap (`.settledStartDue`) is given until `lateFirstTapWindow` first.
     private func handleRestartTimeout(generation: Int) {
-        guard case .giveUp = restartArbiter.withLock({ $0.handle(.attemptTimedOut(generation: generation)) })
-        else { return }
+        let action = restartArbiter.withLock { $0.handle(.attemptTimedOut(generation: generation)) }
+        switch action {
+        case .awaitLateReturn:
+            logger.warning("App audio: the first tap is not built after \(RestartArbiter.attemptTimeout, privacy: .public)s, still waiting for it")
+            DispatchQueue.main.asyncAfter(deadline: .now() + lateFirstTapWindow) { [weak self] in
+                guard let self,
+                      case .giveUp = restartArbiter.withLock({ $0.handle(.lateReturnWindowElapsed(generation: generation)) })
+                else { return }
+                abandonWedgedAttempt(after: RestartArbiter.attemptTimeout + lateFirstTapWindow)
+            }
 
+        case .giveUp:
+            abandonWedgedAttempt(after: RestartArbiter.attemptTimeout)
+
+        default:
+            break
+        }
+    }
+
+    private func abandonWedgedAttempt(after seconds: TimeInterval) {
         // An earlier attempt's error is not why this one is given up.
         if startFailure != nil { startFailure = .noAnswer }
-        logger.error(
-            "App audio: restart attempt did not return within \(RestartArbiter.attemptTimeout, privacy: .public)s — giving up on the app track",
-        )
+        logger.error("App audio: restart attempt did not return within \(seconds, privacy: .public)s, giving up on the app track")
         markStoppedAfterGiveUp()
         noteRestartGaveUpForWatchdog()
         eventLog.record(.app, .giveUp)

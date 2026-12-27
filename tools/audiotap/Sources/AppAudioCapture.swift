@@ -74,6 +74,9 @@ public class AppAudioCapture: @unchecked Sendable {
     /// What a give-up would mean while the recording never had a tap; nil once it had one. Main queue.
     /// Always nil so far: a first tap that cannot be built throws from `start()`.
     var startFailure: AppStartFailure?
+    /// How long the first tap may stay out after its deadline (`RestartArbiter.mayBeLate`).
+    /// Time to answer a question, chosen and not measured.
+    var lateFirstTapWindow: TimeInterval = 60
     private let writeQueue = DispatchQueue(label: "audiotap.writer", qos: .userInteractive)
 
     /// `internal` (not `private`) so the cross-file `+DebugLogging` extension
