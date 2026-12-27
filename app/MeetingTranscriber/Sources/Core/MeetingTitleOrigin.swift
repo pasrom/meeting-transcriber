@@ -15,12 +15,11 @@ package enum MeetingTitleOrigin: String, Codable {
     /// pattern, or typed by the user.
     case meeting
     /// Not known to name the meeting. Made up by the app: the "<App> Call"
-    /// placeholder, the name of the app or microphone recorded, a recovered
-    /// recording's name, or the name of an imported, uploaded or picked file.
-    /// Or a real title nothing vouches for: a window title the matcher only
-    /// fell back to or could not tell from another matching one, and a
-    /// re-imported recording's title, whose sidecar does not say where it came
-    /// from.
+    /// placeholder, the name of the app or microphone recorded, the name of a
+    /// recovered recording whose title is lost, or the name of an imported,
+    /// uploaded or picked file. Or a real title nothing vouches for: a window
+    /// title the matcher only fell back to or could not tell from another
+    /// matching one, and a re-imported recording's title.
     case placeholder
 
     /// A value a later build added decodes as `.placeholder`, so a snapshot

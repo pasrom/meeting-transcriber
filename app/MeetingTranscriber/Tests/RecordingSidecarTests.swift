@@ -17,6 +17,7 @@ final class RecordingSidecarTests: XCTestCase {
             appFilename: "20260503_083000_app.wav",
             micFilename: "20260503_083000_mic.wav",
             micMuteIntervals: [MicMuteInterval(start: 12.5, end: 30)],
+            titleOrigin: .meeting,
         )
     }
 
@@ -43,7 +44,8 @@ final class RecordingSidecarTests: XCTestCase {
         let sidecar = makeFullSidecar()
         let dict = try encodeAsDict(sidecar)
 
-        XCTAssertEqual(dict["version"] as? Int, 3)
+        XCTAssertEqual(dict["version"] as? Int, 4)
+        XCTAssertEqual(dict["titleOrigin"] as? String, "meeting")
         XCTAssertEqual(dict["title"] as? String, "Standup")
         XCTAssertEqual(dict["appName"] as? String, "Microsoft Teams")
         XCTAssertEqual(dict["participants"] as? [String], ["Alice", "Bob"])

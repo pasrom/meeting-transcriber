@@ -1,5 +1,6 @@
 @testable import Audio
 import AudioTapLib
+@testable import Core
 @testable import MeetingTranscriber
 @testable import Pipeline
 import XCTest
@@ -157,7 +158,7 @@ final class CombinedRecordingRebuildTests: XCTestCase {
     /// one it writes none for.
     private func sidecarURL(writtenFor result: RecordingResult) -> URL? {
         RecordingSidecar.writeRecordingSidecar(
-            for: result, title: "Weekly Sync", appName: "Teams", trigger: .auto, participants: [],
+            for: result, title: MeetingTitle(text: "Weekly Sync", origin: .meeting), appName: "Teams", trigger: .auto, participants: [],
         )
         let url = RecordingSidecar.recordingSidecarURL(besideMix: result.mixPath)
         return url.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }

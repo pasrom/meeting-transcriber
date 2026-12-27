@@ -76,7 +76,7 @@ final class NotesFromTranscriptTests: XCTestCase {
                 mixPath: XCTUnwrap(recorded.mixPath), appPath: recorded.appPath, micPath: recorded.micPath,
                 micDelay: 0, recordingStartDate: started, recordingStopDate: started.addingTimeInterval(60),
             ),
-            title: "Weekly Sync", appName: "Teams", trigger: .auto, participants: [],
+            title: MeetingTitle(text: "Weekly Sync", origin: .meeting), appName: "Teams", trigger: .auto, participants: [],
         )
         let firstRun = fixture.makeQueue(protocolGen: nil)
         firstRun.enqueue(recorded)

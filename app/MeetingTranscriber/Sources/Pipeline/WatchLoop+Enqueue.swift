@@ -33,7 +33,7 @@ extension WatchLoop {
         let outcome: FinishedRecording.Outcome
         if recordOnly() {
             guard let output = await writeRecordOnlyOffMain(
-                title: title.text, appName: appName, recording: recording, trigger: trigger, participants: participants,
+                title: title, appName: appName, recording: recording, trigger: trigger, participants: participants,
             ) else { return }
             outcome = .recordOnly(output)
         } else {
@@ -57,7 +57,7 @@ extension WatchLoop {
     ) -> UUID? {
         // Kept with the tracks for a later re-import; stage 3 moves it with them.
         RecordingSidecar.writeRecordingSidecar(
-            for: recording, title: title.text, appName: appName, trigger: trigger, participants: participants,
+            for: recording, title: title, appName: appName, trigger: trigger, participants: participants,
         )
         let job = PipelineJob(
             meetingTitle: title.text,

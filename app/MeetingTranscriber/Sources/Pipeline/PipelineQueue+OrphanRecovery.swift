@@ -15,13 +15,24 @@ extension PipelineQueue {
     /// A recording the staging scan will recover, with what it read beside it.
     struct OrphanedRecording {
         let group: PairedRecordingResolver.Group
-        /// From the mute log, for a group with a mic track (`MicMuteLog.forRecovery`).
+        /// For a group with a mic track: from the mute log of a recording that
+        /// never stopped (`MicMuteLog.forRecovery`), else from the sidecar.
         let micMuted: [MicMuteInterval]
-        /// From the recording sidecar the watch loop wrote beside the mix
-        /// before enqueueing, so a recording whose job was lost keeps the
-        /// offset its mix was built with. Zero without a readable one, as
-        /// before the sidecar existed.
+        /// The recording sidecar written beside the mix before the recording
+        /// was enqueued, so one whose job was lost keeps its title, app,
+        /// participants and start. Nil without a readable one of its own.
+        let sidecar: RecordingSidecar?
+        /// The offset the mix was built with, from the sidecar. Zero without
+        /// one, and for one the recording has no room for.
         let micDelay: TimeInterval
+
+        init(group: PairedRecordingResolver.Group, loggedMutes: [MicMuteInterval]) {
+            let sidecar = group.mix.flatMap(RecordingSidecar.recorded(besideMix:))
+            self.group = group
+            self.sidecar = sidecar
+            micMuted = loggedMutes.isEmpty ? sidecar?.micMuteIntervals(app: group.app, mic: group.mic) ?? [] : loggedMutes
+            micDelay = sidecar?.usableMicDelay(app: group.app, mic: group.mic) ?? 0
+        }
     }
 
     /// Scan `recordingsDir` for `*_mix.wav` files not tracked by any loaded job.
@@ -81,12 +92,7 @@ extension PipelineQueue {
                 return true
             }
             return MicMuteLog.forRecovery(recoverable, among: entries, in: recordingsDir, keepingLogsOf: accountedFor)
-                .map { group, micMuted in
-                    OrphanedRecording(
-                        group: group, micMuted: micMuted,
-                        micDelay: group.mix.flatMap(RecordingSidecar.recordedMicDelay(besideMix:)) ?? 0,
-                    )
-                }
+                .map { OrphanedRecording(group: $0.group, loggedMutes: $0.micMuted) }
         }.value
     }
 
@@ -122,11 +128,17 @@ extension PipelineQueue {
         for candidate in candidates {
             let group = candidate.group
             guard let mixURL = group.mix else { continue }
+            let title = candidate.sidecar?.recordedTitle
+                ?? MeetingTitle(text: "Recovered Recording (\(group.stem))", origin: .placeholder)
+            // No `capture`: a consumer that matches its own observations by
+            // that window may have had this recording's before the job was lost.
             var job = PipelineJob(
-                meetingTitle: "Recovered Recording (\(group.stem))",
-                appName: "Unknown",
+                meetingTitle: title.text,
+                appName: candidate.sidecar?.appName ?? "Unknown",
                 mixPath: mixURL, appPath: group.app, micPath: group.mic,
-                micDelay: candidate.micDelay, titleOrigin: .placeholder, micMuteIntervals: candidate.micMuted,
+                micDelay: candidate.micDelay, titleOrigin: title.origin, micMuteIntervals: candidate.micMuted,
+                participants: candidate.sidecar?.participants ?? [],
+                meetingStartTime: candidate.sidecar?.startedAt,
             )
             // The mute log stays beside the recording. This job is not on
             // disk yet (`saveSnapshot()` only schedules the write), so a
@@ -135,7 +147,7 @@ extension PipelineQueue {
             // (`persistAudioToOutput`).
             stampTranscriptOutputOptions(on: &job)
             jobs.append(job)
-            eventLog.append(jobID: job.id, event: "recovered", from: nil, to: .waiting)
+            eventLog.append(jobID: job.id, event: "recovered", from: nil, to: .waiting, recording: group.stem)
         }
         saveSnapshot()
         logger.info("Recovered \(candidates.count) orphaned recording(s)")

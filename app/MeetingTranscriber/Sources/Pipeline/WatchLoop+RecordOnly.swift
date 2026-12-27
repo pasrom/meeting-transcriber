@@ -18,7 +18,7 @@ extension WatchLoop {
     /// the main actor. Returns the files once the sidecar is committed. A
     /// failure is reported, not thrown, and returns nil.
     func writeRecordOnlyOffMain(
-        title: String,
+        title: MeetingTitle,
         appName: String,
         recording: RecordingResult,
         trigger: RecordingSidecar.Trigger,
@@ -70,7 +70,7 @@ extension WatchLoop {
     /// Everything the write needs, taken here on the main actor, where the
     /// destination is resolved from settings.
     private func makeRecordOnlyWrite(
-        title: String,
+        title: MeetingTitle,
         appName: String,
         recording: RecordingResult,
         trigger: RecordingSidecar.Trigger,
@@ -129,7 +129,7 @@ package struct RecordOnlyWrite: Sendable {
         try FileManager.default.copyItem(at: source, to: target)
     }
 
-    let title: String
+    let title: MeetingTitle
     let appName: String
     let recording: RecordingResult
     let trigger: RecordingSidecar.Trigger
@@ -198,7 +198,7 @@ package struct RecordOnlyWrite: Sendable {
             try Self.placeCopies(of: Array(zip(sources, finalNames)), in: destDir, using: transfer, placed: &placed)
 
             let sidecar = RecordingSidecar(
-                title: title,
+                title: title.text,
                 appName: appName,
                 startedAt: recording.recordingStartDate,
                 stoppedAt: recording.recordingStopDate,
@@ -209,6 +209,7 @@ package struct RecordOnlyWrite: Sendable {
                 appFilename: output.app?.lastPathComponent,
                 micFilename: output.mic?.lastPathComponent,
                 micMuteIntervals: recording.micMuteIntervals,
+                titleOrigin: title.origin,
             )
             try commitSidecar(sidecar, at: sidecarURL)
         } catch {
@@ -218,7 +219,7 @@ package struct RecordOnlyWrite: Sendable {
             throw error
         }
         let notRemoved = Self.removeSources(sources)
-        logger.info("Record-only: wrote sidecar + WAVs to \(destDir.path) for \(title, privacy: .private)")
+        logger.info("Record-only: wrote sidecar + WAVs to \(destDir.path) for \(title.text, privacy: .private)")
         return Result(output: output, stagingFilesKept: notRemoved)
     }
 

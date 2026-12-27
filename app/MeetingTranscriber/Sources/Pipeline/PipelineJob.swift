@@ -104,9 +104,9 @@ package struct PipelineJob: Identifiable, Codable {
     /// by the recorder at start (`RecordingResult.recordingStartDate`), not
     /// derived from `systemUptime` (which freezes during sleep). Used to anchor
     /// the output-file basename so the filename reflects when the meeting happened,
-    /// not when the pipeline processed it. `nil` for reimport/orphan-recovery
-    /// jobs (no live recording) and for legacy snapshots persisted before this
-    /// field existed. Output artifact names fall back to `enqueuedAt`, but
+    /// not when the pipeline processed it. A re-import and a recovered recording
+    /// take it from their sidecar. `nil` without one, and for legacy snapshots
+    /// persisted before this field existed. Output artifact names fall back to `enqueuedAt`, but
     /// protocol prompts must preserve `nil` so they never treat processing time
     /// as authoritative meeting context.
     var meetingStartTime: Date?
@@ -119,8 +119,9 @@ package struct PipelineJob: Identifiable, Codable {
     /// match one recording twice.
     let capture: CaptureWindow?
 
-    /// Timestamp used only for output artifact names. Reimports and recovery
-    /// have no real meeting start, so their filenames use enqueue time.
+    /// Timestamp used only for output artifact names. Imports and
+    /// recordings recovered without a sidecar have no meeting start, so their
+    /// filenames use enqueue time.
     /// Record where stage 3 left this job's audio.
     ///
     /// Until this existed, a relocated job kept naming the staging path the

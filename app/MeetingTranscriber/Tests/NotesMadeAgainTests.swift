@@ -60,7 +60,7 @@ final class NotesMadeAgainTests: XCTestCase {
                 mixPath: file("\(recording)_mix.wav"), appPath: file("\(recording)_app.wav"), micPath: file("\(recording)_mic.wav"),
                 micDelay: 0, recordingStartDate: started, recordingStopDate: started.addingTimeInterval(60),
             ),
-            title: "Sync", appName: "Teams", trigger: .auto, participants: [],
+            title: MeetingTitle(text: "Sync", origin: .meeting), appName: "Teams", trigger: .auto, participants: [],
         )
         let queue = makeQueue()
 

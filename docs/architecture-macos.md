@@ -1052,7 +1052,7 @@ the meeting; what it leaves out and what Notion gets are in
 
 The prompt is the job's meeting-notes template (built-in, or a Markdown file managed in Settings → Meeting Notes); the rules, the title, the fallback warning and the migration of `protocol_prompt.md` are in [pipeline.md](architecture/pipeline.md).
 
-`AppSettings.protocolLanguage` (default `"German"`; a new install stores the language of the Mac instead, see [permissions-lifecycle.md](architecture/permissions-lifecycle.md), New install) is substituted into the prompt as `{LANGUAGE}`. Every template can also use `{MEETING_DATE}` (`YYYY-MM-DD`) and `{MEETING_TIME}` (`HH:mm`), derived from the captured recording start time. Imports and recovery jobs resolve those time placeholders to `Unknown` rather than their enqueue or processing time. Only recordings with a captured start receive the authoritative meeting-metadata block, so existing templates receive reliable temporal context without needing to add the placeholders.
+`AppSettings.protocolLanguage` (default `"German"`; a new install stores the language of the Mac instead, see [permissions-lifecycle.md](architecture/permissions-lifecycle.md), New install) is substituted into the prompt as `{LANGUAGE}`. Every template can also use `{MEETING_DATE}` (`YYYY-MM-DD`) and `{MEETING_TIME}` (`HH:mm`), derived from the captured recording start time. Imports and recovered recordings without a sidecar resolve those time placeholders to `Unknown` rather than their enqueue or processing time. Only recordings with a captured start receive the authoritative meeting-metadata block, so existing templates receive reliable temporal context without needing to add the placeholders.
 
 ### Notion Export
 

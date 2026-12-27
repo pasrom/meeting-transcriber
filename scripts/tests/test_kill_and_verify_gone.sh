@@ -317,7 +317,7 @@ esac
 # both the queue count and the terminal check, so the lane can report success on
 # a recording it never crashed. That is the same hollowness as an unverified
 # kill, one step further down the lane.
-case "$(grep -c 'Recovered Recording (\${stem})' "$LANE" || true)" in
+case "$(grep -c 'recovered_job_id "\$_APP_EVENT_LOG" "\$stem"' "$LANE" || true)" in
     0) bad lane_names_its_own_recording "the lane does not tie the finished job to its own stem" ;;
     *) ok lane_names_its_own_recording ;;
 esac

@@ -564,8 +564,8 @@ final class PipelineController {
                 meetingTitle: title, appName: appName,
                 mixPath: group.mix, appPath: group.app, micPath: group.mic,
                 micDelay: micDelay,
-                // The sidecar does not record whether its title was the
-                // meeting's own, so a re-import sends no title to the prompt.
+                // An older sidecar does not say whether its title was the
+                // meeting's own, and a re-import never sends one to the prompt.
                 titleOrigin: .placeholder,
                 micMuteIntervals: sidecar?.micMuteIntervals(app: group.app, mic: group.mic) ?? [], participants: participants,
                 // Record-only fleet flow: a separate host reprocesses recordings

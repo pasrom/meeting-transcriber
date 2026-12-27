@@ -1,5 +1,6 @@
 @testable import Audio
 import AudioTapLib
+@testable import Core
 @testable import MeetingTranscriber
 @testable import Pipeline
 import XCTest
@@ -47,7 +48,7 @@ final class KeptMixProductionPathTests: XCTestCase {
         XCTAssertEqual(recording.micDelay, reported, "test premise: the delay the recorder reports")
         // As `WatchLoop.enqueueRecording` does.
         RecordingSidecar.writeRecordingSidecar(
-            for: recording, title: "Weekly Sync", appName: "Teams", trigger: .auto, participants: [],
+            for: recording, title: MeetingTitle(text: "Weekly Sync", origin: .meeting), appName: "Teams", trigger: .auto, participants: [],
         )
         let compaction = fixture.makeCompaction(isEnabled: { false }, dropsMix: { true })
         let queue = fixture.makeQueue(compaction: compaction)
