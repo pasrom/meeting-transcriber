@@ -171,9 +171,12 @@
             let controller = makeController(IsolatedQueueEnvironment.make(logDir: dir))
 
             controller.rebuild()
-            await waitFor { controller.hooks.counts.running == 1 }
-            await waitFor { controller.hooks.counts.running == 0 }
+            // The file shows that the program was started, however briefly it ran.
+            await waitFor({
+                FileManager.default.fileExists(atPath: copy.path) && controller.hooks.counts.running == 0
+            }, timeout: .seconds(HeldFake.noLimit))
 
+            XCTAssertEqual(controller.hooks.counts.running, 0, "the program never ended")
             XCTAssertEqual(controller.hooks.counts.failed, 0)
             let received = try JSONSerialization.jsonObject(with: Data(contentsOf: copy)) as? [String: Any]
             XCTAssertEqual(received?["job_id"] as? String, job.id.uuidString)

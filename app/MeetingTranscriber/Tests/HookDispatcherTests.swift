@@ -373,8 +373,9 @@
 
             dispatcher.send(payload)
             XCTAssertEqual(dispatcher.counts.running, 1)
-            await waitFor { dispatcher.counts.running == 0 }
+            await waitFor({ dispatcher.counts.running == 0 }, timeout: .seconds(HeldFake.noLimit))
 
+            XCTAssertEqual(dispatcher.counts.running, 0, "the program never ended")
             XCTAssertEqual(dispatcher.counts.failed, 0)
             XCTAssertEqual(try Data(contentsOf: copy), try payload.line())
         }
