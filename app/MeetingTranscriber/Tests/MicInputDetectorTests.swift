@@ -78,6 +78,20 @@ final class MicInputDetectorTests: XCTestCase {
         XCTAssertEqual(result?.windowPID, 77, "the daemon is what the recorder taps")
     }
 
+    /// The daemon carries phone calls too and does not say which kind this is,
+    /// so the title, which is also the notification and the file name, must not
+    /// claim FaceTime. The app's own process holding the microphone would settle it.
+    func testACallOfTheSharedDaemonIsNamedForBothApps() {
+        for (bundleID, title) in [
+            ("com.apple.avconferenced", "Phone or FaceTime Call"), ("com.apple.FaceTime", "FaceTime Call"),
+        ] {
+            let detector = makeDetector()
+            detector.windowListProvider = { [] }
+            detector.processProvider = { [snapshot(bundleID, pid: 77)] }
+            XCTAssertEqual(detector.checkOnce()?.windowTitle, title, bundleID)
+        }
+    }
+
     /// The default install watches none of these apps, and then this channel
     /// must cost nothing: no Core Audio enumeration per poll, and no diagnostic
     /// naming the bundle of every app that touches the mic.
