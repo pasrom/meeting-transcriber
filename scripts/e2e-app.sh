@@ -1608,7 +1608,9 @@ fi
 # `autoWatch` triggers the same `.autoWatchStart` notification an
 # explicit "Start Watching" menu click would — necessary because that
 # menu isn't reachable over SSH. `debugRPCEnabled` brings the RPC up at
-# launch instead of after a Settings toggle.
+# launch instead of after a Settings toggle. Every launch below also sets
+# MEETINGTRANSCRIBER_DEBUG_RPC, without which a release build does not count the
+# meeting simulator.
 write_dev_default "$DEV_BUNDLE_ID" debugRPCEnabled true bool
 write_dev_default "$DEV_BUNDLE_ID" autoWatch true bool
 # The echo dedup ships off, so the lane has to ask for it. Set unconditionally
@@ -2070,7 +2072,7 @@ if [ -n "$MIC_STALL" ]; then
     # `open --env`, not a leading `env`: only the former reaches a process
     # LaunchServices starts (see the e2e-architecture skill).
     log "[mic-stall] app home $APP_HOME, microphone fault '$MIC_STALL'"
-    open --env CFFIXED_USER_HOME="$APP_HOME" --env MEETINGTRANSCRIBER_E2E_MIC_FAULT="$MIC_STALL" "$DEV_BUNDLE_DEPLOY" \
+    open --env MEETINGTRANSCRIBER_DEBUG_RPC=1 --env CFFIXED_USER_HOME="$APP_HOME" --env MEETINGTRANSCRIBER_E2E_MIC_FAULT="$MIC_STALL" "$DEV_BUNDLE_DEPLOY" \
         ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"}
 elif [ "$UPGRADE" = true ]; then
     log "[upgrade] app home $APP_HOME, network closed but for localhost"
@@ -2078,11 +2080,11 @@ elif [ "$UPGRADE" = true ]; then
 elif [ "$MIC_DEVICE_CHANGE" = true ]; then
     # The fault build injects nothing unless asked, so a leftover fault bundle
     # cannot inject into a later, unrelated launch.
-    open --env MEETINGTRANSCRIBER_E2E_MIC_FAULT=device-change "$DEV_BUNDLE_DEPLOY" \
+    open --env MEETINGTRANSCRIBER_DEBUG_RPC=1 --env MEETINGTRANSCRIBER_E2E_MIC_FAULT=device-change "$DEV_BUNDLE_DEPLOY" \
         ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"}
 else
     # `${a[@]+...}`: bash 3.2 under `set -u` calls an empty array unbound.
-    open "$DEV_BUNDLE_DEPLOY" ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"}
+    open --env MEETINGTRANSCRIBER_DEBUG_RPC=1 "$DEV_BUNDLE_DEPLOY" ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"}
 fi
 
 # A failed lane's diagnostics, written before on_exit changes anything (the
@@ -3249,7 +3251,7 @@ run_crash_recovery() {
 
     # 6. Relaunch — recovery runs at the launch queue-build.
     log "$label: relaunching $DEV_BUNDLE_DEPLOY"
-    open "$DEV_BUNDLE_DEPLOY"
+    open --env MEETINGTRANSCRIBER_DEBUG_RPC=1 "$DEV_BUNDLE_DEPLOY"
     poll_until "$RPC_READY_TIMEOUT_S" 1 rpc_ready || fail "$label: RPC did not come back after relaunch"
     log "$label: RPC back up after relaunch"
 
@@ -5492,12 +5494,12 @@ _qf_relaunch() {
     # proven gone above, so -n cannot start a second copy.
     local opened=""
     for i in 1 2 3; do
-        if open "$DEV_BUNDLE_DEPLOY" ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"}; then opened=yes; break; fi
+        if open --env MEETINGTRANSCRIBER_DEBUG_RPC=1 "$DEV_BUNDLE_DEPLOY" ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"}; then opened=yes; break; fi
         log "$label: open failed (attempt $i), retrying"
         sleep 1
     done
     if [ -z "$opened" ]; then
-        open -n "$DEV_BUNDLE_DEPLOY" ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"} \
+        open -n --env MEETINGTRANSCRIBER_DEBUG_RPC=1 "$DEV_BUNDLE_DEPLOY" ${_LAUNCH_ARGS[@]+"${_LAUNCH_ARGS[@]}"} \
             || fail "$label: could not relaunch $DEV_BUNDLE_DEPLOY"
     fi
     poll_until "$RPC_READY_TIMEOUT_S" 1 rpc_ready || fail "$label: RPC did not come back after the relaunch"

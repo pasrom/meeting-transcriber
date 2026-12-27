@@ -12,7 +12,9 @@ final class PowerAssertionDetectorPatternsTests: XCTestCase {
     func testPatternsWatchingAllKeepsEveryPattern() {
         // Every user-facing app watched (natives + browser) → every default pattern.
         let names = PowerAssertionDetector
-            .patterns(watching: ["Microsoft Teams", "Zoom", "Webex", AppMeetingPattern.browserMeetings.appName])
+            .patterns(
+                watching: ["Microsoft Teams", "Zoom", "Webex", AppMeetingPattern.browserMeetings.appName], includingSimulator: true,
+            )
             .map(\.appName)
         XCTAssertEqual(Set(names), Set(PowerAssertionDetector.defaultPatterns.map(\.appName)))
     }
@@ -194,13 +196,14 @@ final class PowerAssertionDetectorPatternsTests: XCTestCase {
         XCTAssertFalse(names.contains("Webex"))
     }
 
-    func testPatternsWatchingAlwaysKeepsSimulator() {
-        // The e2e/test meeting-simulator hook is never user-toggleable, so it
-        // survives even when no meeting app is selected.
+    func testTheSimulatorIsWatchedOnlyWhereAskedForWhateverAppsAreChosen() {
         let simulator = AppMeetingPattern.simulator.appName
-        XCTAssertEqual(PowerAssertionDetector.patterns(watching: []).map(\.appName), [simulator])
-        XCTAssertTrue(
-            PowerAssertionDetector.patterns(watching: ["Microsoft Teams"]).map(\.appName).contains(simulator),
+        XCTAssertEqual(
+            PowerAssertionDetector.patterns(watching: [], includingSimulator: true).map(\.appName), [simulator],
+        )
+        XCTAssertEqual(PowerAssertionDetector.patterns(watching: []).map(\.appName), [])
+        XCTAssertEqual(
+            PowerAssertionDetector.patterns(watching: ["Microsoft Teams", simulator]).map(\.appName), ["Microsoft Teams"],
         )
     }
 

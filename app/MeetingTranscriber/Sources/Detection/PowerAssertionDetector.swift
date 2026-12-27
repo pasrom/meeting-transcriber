@@ -175,16 +175,13 @@ package class PowerAssertionDetector: MeetingDetecting {
 
     /// The `defaultPatterns` subset to watch given the user's "Apps to Watch"
     /// toggles (`AppSettings.watchApps`). A user-facing meeting app is kept only
-    /// when its name is in `watchedAppNames`; the internal meeting-simulator
-    /// pattern is always retained (it is an e2e/test hook, never user-toggleable,
-    /// so automated detection keeps working regardless of the toggles). With all
-    /// toggles on — the default — this returns every pattern, i.e. unchanged
-    /// behaviour; with an empty selection only the simulator remains, so no
-    /// user-facing app auto-detects (the user opted them all out).
-    package static func patterns(watching watchedAppNames: [String]) -> [AssertionPattern] {
+    /// when its name is in `watchedAppNames`. The meeting-simulator pattern is an
+    /// e2e/test hook that records without asking and is nobody's choice in
+    /// Settings, so it depends on `includingSimulator` alone.
+    package static func patterns(watching watchedAppNames: [String], includingSimulator: Bool = false) -> [AssertionPattern] {
         let watched = Set(watchedAppNames)
         return defaultPatterns.filter { pattern in
-            pattern.appName == AppMeetingPattern.simulator.appName || watched.contains(pattern.appName)
+            pattern.appName == AppMeetingPattern.simulator.appName ? includingSimulator : watched.contains(pattern.appName)
         }
     }
 

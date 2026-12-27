@@ -252,7 +252,8 @@ write_dev_default "$BUNDLE_ID" recordOnly true bool
 
 mkdir -p "$REC_DIR"
 log "Launching $DEV_BUNDLE_DEPLOY"
-open "$DEV_BUNDLE_DEPLOY"
+# The variable, because without it a release build does not count the simulator.
+open --env MEETINGTRANSCRIBER_DEBUG_RPC=1 "$DEV_BUNDLE_DEPLOY"
 
 poll_until "$RPC_READY_TIMEOUT_S" 1 rpc_ready \
     || fail "RPC /healthz did not respond within ${RPC_READY_TIMEOUT_S}s"
