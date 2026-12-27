@@ -124,6 +124,7 @@ final class LogRedactionTests: XCTestCase {
     /// The reason can name a model folder the user chose.
     func test_logText_ofAModelThatDidNotLoad_leavesTheReasonOut() {
         XCTAssertEqual(TranscriptionError.modelNotLoaded(reason: "folder x").logText, "WhisperKit model not loaded")
+        XCTAssertEqual(ParakeetEngineError.modelNotLoaded(reason: "folder x").logText, "Parakeet model not loaded")
         XCTAssertEqual(CohereEngineError.modelNotLoaded(reason: "folder x").logText, "Cohere Transcribe model not loaded")
     }
 }

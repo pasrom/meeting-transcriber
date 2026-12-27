@@ -195,7 +195,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         try await loadModel(untilCancelled: true)
         guard asrManager != nil else {
             logger.error("Parakeet: model load FAILED, state=\(String(describing: self.modelState), privacy: .public)")
-            throw TranscriptionError.modelNotLoaded()
+            throw ParakeetEngineError.modelNotLoaded(reason: loadFailureReason)
         }
         logger.info("Parakeet: model loaded successfully")
     }
@@ -246,7 +246,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
                 return try await fileTranscriptionOverride(audioPath)
             }
         #endif
-        guard let manager = asrManager else { throw TranscriptionError.modelNotLoaded() }
+        guard let manager = asrManager else { throw ParakeetEngineError.modelNotLoaded(reason: nil) }
         var decoderState = await TdtDecoderState.make(decoderLayers: manager.decoderLayerCount)
         return try await manager.transcribe(
             audioPath, decoderState: &decoderState, language: fluidLanguageHint,
@@ -259,7 +259,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
                 return try await sampleTranscriptionOverride(samples)
             }
         #endif
-        guard let manager = asrManager else { throw TranscriptionError.modelNotLoaded() }
+        guard let manager = asrManager else { throw ParakeetEngineError.modelNotLoaded(reason: nil) }
         var decoderState = await TdtDecoderState.make(decoderLayers: manager.decoderLayerCount)
         return try await manager.transcribe(
             samples, decoderState: &decoderState, language: fluidLanguageHint,
@@ -304,7 +304,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
 
         func installModelManagerForTesting(_ load: @escaping @MainActor () async -> AsrManager?) {
             modelSource.load = { _, _, _ in
-                guard let manager = await load() else { throw TranscriptionError.modelNotLoaded() }
+                guard let manager = await load() else { throw ParakeetEngineError.modelNotLoaded(reason: nil) }
                 return manager
             }
         }

@@ -39,6 +39,7 @@ final class DualTrackTranscriptionTests: XCTestCase {
             WhisperError.segmentingFailed("x"),
             WhisperError.audioProcessingFailed("AudioEncoder input must be MLMultiArray"),
             TranscriptionError.modelNotLoaded(reason: "download failed"),
+            ParakeetEngineError.modelNotLoaded(reason: "download failed"),
             ASRError.modelLoadFailed,
             ASRError.modelCompilationFailed,
             ASRError.notInitialized,
