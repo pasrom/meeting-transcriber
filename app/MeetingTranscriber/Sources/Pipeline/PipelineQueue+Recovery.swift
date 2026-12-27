@@ -36,7 +36,8 @@ extension PipelineQueue {
     /// folder the user navigated away from, and offer the menu an "open" that
     /// reaches into a folder whose security scope died with the old queue.
     /// Failed jobs are kept, because the restore keeps them and a retry is
-    /// what cleans up after them.
+    /// what cleans up after them. Jobs that wait to be started
+    /// (`isHoldingJobs`) are kept and start here.
     package func adoptJobs(of replaced: PipelineQueue) {
         // A write the replaced queue still owes is left to land. Both queues
         // write through the one `PipelineSnapshotStore` for this file, so it
@@ -51,10 +52,13 @@ extension PipelineQueue {
         let handedOver = replaced.handOverRunningNotionExports()
         let recoveredNotionExports = recoverInterruptedNotionExports(in: &adopted, keeping: Set(handedOver.keys))
         discardFinishedJobs(from: &adopted)
-        discardJobsWithMissingAudio(&adopted, interruptedIn: [:])
-        // Discards change the count; interrupted-export normalization is
-        // tracked separately, without comparing every field on PipelineJob.
-        let changed = adopted.count != replaced.jobs.count || recoveredNotionExports
+        // First, since a job that owes only its notes needs no audio.
+        protocolResumeDispositions = replaced.protocolResumeDispositions
+        discardJobsWithMissingAudio(&adopted, interruptedIn: [:], keepingUnstarted: true)
+        // A discard drops a job or, for an upload, ends it; interrupted-export
+        // normalization is tracked separately, without comparing every field
+        // on PipelineJob.
+        let changed = adopted.map(\.state) != replaced.jobs.map(\.state) || recoveredNotionExports
         jobs = adopted
         knownFiles = replaced.knownFiles
         for job in jobs where job.state == .done && job.hasPendingNotionExport {
@@ -67,6 +71,7 @@ extension PipelineQueue {
         if changed { saveSnapshot() }
         // Tasks, so they start after the caller has installed this queue's callbacks.
         resumeHandedOverNotionExports(handedOver)
+        triggerProcessing()
     }
 
     /// Drop finished jobs and let their sidecars go with them.
@@ -384,8 +389,12 @@ extension PipelineQueue {
     /// ended mid-run. A job that reaches this rule now leaves a record naming
     /// it, whether its audio was deleted, its relocation failed, or its
     /// snapshot predates the job carrying its relocated paths.
+    ///
+    /// `keepingUnstarted` spares a `.waiting` job, which says itself what is
+    /// missing once it runs. Not an upload's: it ends here, with the advice to
+    /// upload the file again.
     private func discardJobsWithMissingAudio(
-        _ loaded: inout [PipelineJob], interruptedIn: [UUID: JobState],
+        _ loaded: inout [PipelineJob], interruptedIn: [UUID: JobState], keepingUnstarted: Bool = false,
     ) {
         let missing = loaded.filter { job in
             // Export-only retries read the complete Markdown backup, and notes
@@ -396,6 +405,7 @@ extension PipelineQueue {
             // A failed upload job deleted its file on purpose
             // (`deleteUploadIfUnused`); its error stays listed like any other.
             if job.state == .error, uploadedAudio(of: job) != nil { return false }
+            if keepingUnstarted, job.state == .waiting, uploadedAudio(of: job) == nil { return false }
             guard let mixPath = job.mixPath else { return false }
             // Exempt, like `.speakerNamingPending`: a job the resume can finish
             // reads its transcript and nothing else, so discarding it for a

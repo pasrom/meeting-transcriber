@@ -55,6 +55,25 @@ final class AppStateIdleSleepTests: XCTestCase {
         await expect(false, state, "the queue stopped")
     }
 
+    /// Asleep, the Mac would neither find the folder nor start the job.
+    func testAJobHeldUntilItsOutputFolderIsFoundCounts() async throws {
+        let (state, queue) = try makeState()
+        let (held, release) = AsyncStream.makeStream(of: Void.self)
+        defer { release.finish() }
+        queue.beforeNextJob = { Task { for await _ in held {} } }
+        queue.jobs = [makeJob()]
+        await expect(false, state, "a queue that runs nothing")
+
+        queue.triggerProcessing()
+
+        XCTAssertTrue(queue.isHoldingJobs, "test premise")
+        XCTAssertFalse(queue.isProcessing, "test premise")
+        await expect(true, state, "held before its start")
+        XCTAssertEqual(state.macAwakeNeed, .whileProgressing)
+        queue.jobs = []
+        await expect(false, state, "removed while held")
+    }
+
     /// `isProcessing` stays set until the model call of a cancelled job returns.
     func testCancellingTheOnlyJobLetsTheMacSleep() async throws {
         let (state, queue) = try makeState()

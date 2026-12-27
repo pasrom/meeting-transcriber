@@ -98,6 +98,14 @@ extension PipelineQueue {
 
     /// Give each scanned orphan a job of its own.
     func adoptOrphanedRecordings(_ scanned: [OrphanedRecording]) {
+        // Taking them on here would process each one on a queue nobody sees,
+        // and a second time on the active one. With no successor left they
+        // stay in staging for the next watch start or launch.
+        if isRetired {
+            successor?.adoptOrphanedRecordings(scanned)
+            return
+        }
+
         // Asked again, because the scan was out on another task: a recording
         // the watch loop enqueued, or another queue started, meanwhile was in
         // neither set the scan checked, and a second job for it would end in
@@ -109,11 +117,7 @@ extension PipelineQueue {
             candidate.group.mix.map { !accountedFor.contains($0.standardizedFileURL.path) } ?? false
         }
 
-        // Left in staging for the active queue's next recovery: the one its
-        // build ran, or after a folder-change rebuild (which runs none), the
-        // next watch start or launch. Taking them on here would process each
-        // one on a queue nobody sees, and a second time on the active one.
-        guard !candidates.isEmpty, !isRetired else { return }
+        guard !candidates.isEmpty else { return }
 
         for candidate in candidates {
             let group = candidate.group

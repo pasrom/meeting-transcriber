@@ -63,6 +63,24 @@
             try await super.tearDown()
         }
 
+        // MARK: - Queue status
+
+        /// The scripts that wait for a drained queue read this flag.
+        func testAJobHeldBeforeItsStartReadsAsWork() {
+            let queue = state.pipeline.queue
+            let (held, release) = AsyncStream.makeStream(of: Void.self)
+            defer { release.finish() }
+            queue.beforeNextJob = { Task { for await _ in held {} } }
+            queue.insertJobForTesting(mixPath: tmpDir.appendingPathComponent("a.wav"), state: .waiting)
+            XCTAssertFalse(queue.rpcQueueStatus(pendingNamingCount: 0).isProcessing, "test premise")
+
+            queue.triggerProcessing()
+
+            XCTAssertFalse(queue.isProcessing, "test premise")
+            XCTAssertTrue(queue.rpcQueueStatus(pendingNamingCount: 0).isProcessing)
+            queue.jobs = []
+        }
+
         // MARK: - rename
 
         func test_rename_renamedOutcome_persistsNewName() {

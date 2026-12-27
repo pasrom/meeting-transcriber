@@ -301,6 +301,12 @@ package class PipelineQueue {
     /// Internal setter (not `private(set)`) because `processNext` in
     /// PipelineQueue+Stages.swift clears this flag across the file boundary.
     package internal(set) var isProcessing = false
+    /// The next job is waiting for `beforeNextJob`; none is running.
+    package private(set) var isHoldingJobs = false
+    /// Asked before each job starts: what it has to wait for, nil to start at
+    /// once. `PipelineController` looks here whether the queue still writes
+    /// where the chosen output folder is, and replaces the queue if not.
+    @ObservationIgnored package var beforeNextJob: () -> Task<Void, Never>? = { nil }
 
     /// Durable drain signal: an observer may miss a busy→idle transition that
     /// fits in one actor turn. Internal setter for PipelineQueue+Stages.
@@ -775,7 +781,8 @@ package class PipelineQueue {
         jobs.filter { $0.state == .waiting }
     }
 
-    /// Whether a job is being worked on, or is next in a queue that is running.
+    /// Whether a job is being worked on, or is next in a queue that is running
+    /// or holds it before its start (`isHoldingJobs`).
     /// Not a job waiting for its speakers to be named, however long that takes,
     /// nor one waiting in a queue that cannot run it. Read from the jobs and not
     /// from `isProcessing` alone, which stays set for a cancelled job until its
@@ -784,7 +791,7 @@ package class PipelineQueue {
         jobs.contains { job in
             switch job.state {
             case .transcribing, .diarizing, .generatingProtocol: true
-            case .waiting: isProcessing
+            case .waiting: isProcessing || isHoldingJobs
             case .done: job.notionExportStatus == .inProgress
             case .speakerNamingPending, .error: false
             }
@@ -1379,9 +1386,29 @@ package class PipelineQueue {
     /// the queue: `processNext` (PipelineQueue+Stages.swift) after finishing a
     /// job, and `loadSnapshot` / `recoverOrphanedRecordings`
     /// (PipelineQueue+Recovery.swift) after restoring or recovering jobs.
+    ///
+    /// The job first waits for `beforeNextJob`, if that has something to wait
+    /// for. It stays `.waiting` meanwhile, and the queue can be replaced.
     func triggerProcessing() {
-        guard !isProcessing else { return }
-        guard pendingJobs.first != nil else { return }
+        guard !isProcessing, !isHoldingJobs, let next = pendingJobs.first else { return }
+        // Notes go beside their transcript, so they need no output folder.
+        guard next.generatesNotesOnly != true, let preparation = beforeNextJob() else {
+            startProcessing()
+            return
+        }
+        isHoldingJobs = true
+        Task { [weak self] in
+            await preparation.value
+            guard let self else { return }
+            isHoldingJobs = false
+            startProcessing()
+        }
+    }
+
+    /// Not on a retired queue: its successor has the jobs, and would run them
+    /// a second time.
+    private func startProcessing() {
+        guard !isRetired, !isProcessing, pendingJobs.first != nil else { return }
         isProcessing = true
         processTask = Task { [weak self] in
             await self?.processNext()
@@ -1437,11 +1464,16 @@ package class PipelineQueue {
     /// when they were saved, not by which queue is current. Work that
     /// outlives the swap still runs on it (the staging recovery it started
     /// when it was built holds it until its scan returns); it just no longer
-    /// writes the snapshot or takes on recovered recordings.
+    /// writes the snapshot, starts a job or takes on recovered recordings.
     private(set) var isRetired = false
 
-    package func retire() {
+    /// The queue that took this one's place, for recordings its staging scan
+    /// finds after the swap.
+    @ObservationIgnored private(set) weak var successor: PipelineQueue?
+
+    package func retire(handingOverTo successor: PipelineQueue? = nil) {
         isRetired = true
+        self.successor = successor
     }
 
     /// Wait until every snapshot write into this queue's `logDir` has landed,
