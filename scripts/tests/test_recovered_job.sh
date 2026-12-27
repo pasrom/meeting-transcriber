@@ -48,6 +48,23 @@ done
 status=0; is_recovered_job "$LOG.missing" JOB-LIVE || status=$?
 [ "$status" -eq 2 ] && ok missing_log_is_no_answer || bad missing_log_is_no_answer "status $status"
 
+# --- the menu row of a recovered job ---------------------------------------
+
+IDLE="$(printf 'item=Idle disabled\nitem=Record Microphone Recording\nitem=Quit')"
+SEEDED="$(printf 'item=Idle disabled\nitem=Seeded disabled\nitem=Done disabled\nitem=Quit')"
+ONE="$(printf 'item=Idle disabled\nitem=Microphone Recording disabled\nitem=Waiting disabled\nitem=Quit')"
+TWO="$(printf 'item=Microphone Recording disabled\nitem=Done disabled\nitem=Microphone Recording disabled\nitem=Quit')"
+gained() { menu_gained_job "Microphone Recording" "$1" "$2"; }
+lacks()  { if gained "$2" "$3"; then bad "$1" "passed"; else ok "$1"; fi; }
+gained "$IDLE" "$ONE" && ok menu_shows_the_recovered_job || bad menu_shows_the_recovered_job "not seen"
+gained "$SEEDED" "$ONE" && ok menu_other_jobs_do_not_matter || bad menu_other_jobs_do_not_matter "not seen"
+gained "$ONE" "$TWO" && ok menu_shows_it_beside_an_earlier_job || bad menu_shows_it_beside_an_earlier_job "not seen"
+lacks menu_without_the_recovered_job "$IDLE" "$IDLE"
+# The job that finished cleanly before it carries the same title.
+lacks menu_with_only_the_earlier_job "$ONE" "$ONE"
+lacks menu_listing_it_twice "$IDLE" "$TWO"
+lacks menu_that_could_not_be_read_before "" "$ONE"
+
 # --- the lanes that ask ----------------------------------------------------
 #
 # Their own functions, cut out of e2e-app.sh and run against a finished job:
@@ -65,6 +82,7 @@ records_verdict() (
     eval "$(lane_function _ug_assert_records)"
     _ug_assert_records test 1 && echo pass
 )
+# shellcheck disable=SC2034,SC2209  # read by the function cut out of the lane
 tick_verdict() (
     _APP_EVENT_LOG="$1"; PRE_LAST_JOB_ID=""; label=test; ignore_recovered="$3"
     last_state=""; last_id=""; noted_recovered=""

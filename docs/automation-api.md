@@ -1419,9 +1419,6 @@ side.
   keeps watching off. A call still running at the `stop` is not recorded again;
   the next one is. All of this holds for a recording started from the menu bar
   too.
-- **A crash during a microphone recording loses the track.** Recovery on the
-  next launch keys on artefacts an app-audio tap leaves behind, and a
-  microphone-only recording leaves none. Known limitation, not a regression.
 - **`mt-cli` covers inspection plus watch and record control.** The bundled
   `tools/mt-cli` client wraps debug endpoints (`state`, `healthz`,
   `screenshot`, `ui-tree`, `ui-press`, `open-settings`, `close-settings`,

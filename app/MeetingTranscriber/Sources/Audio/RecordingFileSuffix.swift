@@ -17,7 +17,8 @@ package enum RecordingFileSuffix {
     static let mixStaging = "_mix.partial.wav"
 
     /// Written when a recording starts and removed when it stops, so a
-    /// surviving one means the process died mid-recording.
+    /// surviving one means the process died mid-recording. It holds what crash
+    /// recovery cannot read off the tracks (`InProgressRecording`).
     ///
     /// The raw app temp below carries the same meaning for a recording that
     /// taps an app, but only for those: a microphone-only recording (issue

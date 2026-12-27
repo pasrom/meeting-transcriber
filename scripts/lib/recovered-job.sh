@@ -22,6 +22,19 @@ recovered_job_id() {
     echo "$id"
 }
 
+# menu_title_rows <title> <menu>: how many rows of `gui-drive menu` output are a
+# job's title row. The whole row, so a button that contains the title is none.
+menu_title_rows() {
+    awk -v row="item=$1" '$0 == row || $0 == row " disabled" { n++ } END { print n + 0 }' <<<"$2"
+}
+
+# menu_gained_job <title> <menu before> <menu after>: the menu lists exactly one
+# more job of that title than before. Titles repeat and a row names no job, so
+# a row alone proves nothing. An empty menu before is one that could not be read.
+menu_gained_job() {
+    [ -n "$2" ] && [ "$(menu_title_rows "$1" "$3")" -eq $(( $(menu_title_rows "$1" "$2") + 1 )) ]
+}
+
 # is_recovered_job <pipeline_log.jsonl> <job id>: 0 for a job the app made for
 # a recovered recording, whichever one, 1 for any other. 2 when the log is not
 # there: that is no answer, and a caller must not take it for "not recovered".

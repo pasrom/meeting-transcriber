@@ -122,7 +122,9 @@ extension DualSourceRecorder {
     /// Convert a finished `AudioCaptureResult` (raw app `.tmp` + optional mic
     /// WAV) into a mixed 16 kHz `RecordingResult`: cross-check the rate, downmix
     /// + resample the app track, load the mic track, then mix or fall back to a
-    /// single track. Pure file processing, with no capture session and no
+    /// single track. `beforeMixIsPlaced` gets the result once the mix is written
+    /// and before it takes its name: a stem with a mix counts as finished, so
+    /// what has to survive with it goes there. Pure file processing, with no capture session and no
     /// `@available` gate, so it is unit-testable with fixture files.
     nonisolated static func buildRecording( // swiftlint:disable:this function_body_length function_parameter_count
         from captureResult: AudioCaptureResult,
@@ -131,6 +133,7 @@ extension DualSourceRecorder {
         recordingStartDate: Date,
         recordingStopDate: Date,
         format: CaptureFormat,
+        beforeMixIsPlaced: (RecordingResult) -> Void = { _ in },
     ) throws -> RecordingResult {
         let measuredDelay = captureResult.micDelay
         let actualChannels = captureResult.actualChannels
@@ -281,6 +284,14 @@ extension DualSourceRecorder {
         if appPath != nil, micPath != nil {
             appSamples16k = []
         }
+        let recording = RecordingResult(
+            mixPath: mixPath,
+            appPath: appPath,
+            micPath: micPath,
+            micDelay: normalisation.reportedDelay,
+            recordingStartDate: recordingStartDate,
+            recordingStopDate: recordingStopDate,
+        )
         try writeMixAtomically(to: mixPath) { staging in
             if let app = appPath, let mic = micPath {
                 // Delegate mute masking, echo suppression, delay alignment, and mixing
@@ -296,6 +307,7 @@ extension DualSourceRecorder {
             } else {
                 try AudioMixer.saveWAV(samples: micSamples, sampleRate: mixRate, url: staging)
             }
+            beforeMixIsPlaced(recording)
         }
 
         logger.info("Mix saved: \(mixPath.lastPathComponent)")
@@ -307,14 +319,7 @@ extension DualSourceRecorder {
             try? FileManager.default.removeItem(at: tempURL)
         }
 
-        return RecordingResult(
-            mixPath: mixPath,
-            appPath: appPath,
-            micPath: micPath,
-            micDelay: normalisation.reportedDelay,
-            recordingStartDate: recordingStartDate,
-            recordingStopDate: recordingStopDate,
-        )
+        return recording
     }
 
     /// Delete mix staging files a write cut off by the process exit left

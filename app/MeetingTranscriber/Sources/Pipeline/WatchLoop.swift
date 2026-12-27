@@ -60,6 +60,7 @@ package class WatchLoop {
     let recorderFactory: @MainActor () async -> any RecordingProvider
     package var pipelineQueue: PipelineQueue?
     package var permissionChecker: () async -> HealthCheckResult = { await PermissionHealthCheck.runLive() }
+    var readParticipants = { (pid: pid_t) in ParticipantReader.readParticipants(pid: pid) }
 
     // Settings
     let pollInterval: TimeInterval
@@ -252,7 +253,7 @@ package class WatchLoop {
     /// actor, so the quit's budget (a main-actor timer) can fire while the mix
     /// runs (see `TerminationFlush.recordingBudget` for what it does not
     /// bound). A mix the exit cuts off is re-mixed by the next launch's crash
-    /// recovery, without the title, app and participants.
+    /// recovery.
     package func finishForQuit() async {
         finishingForQuit = true
         await stopManualRecording()
@@ -317,6 +318,7 @@ package class WatchLoop {
         let recorder = await recorderFactory()
         // The quit may have begun while the recorder was being built.
         guard !finishingForQuit else { throw CancellationError() }
+        recorder.noteContext(RecordingContext(title: title, appName: appName, trigger: .manual))
         try recorder.start(
             source: source, micDeviceUID: micDeviceUID,
             debugLogging: verboseDiagnostics(),
@@ -507,6 +509,10 @@ package class WatchLoop {
         // A quit or a stop that came while the recorder was being built: a
         // recording started now would end at once, empty, as an error.
         try Task.checkCancellation()
+        let appName = meeting.pattern.appName
+        let meetingTitle = MeetingTitle(text: title, origin: meeting.titleOrigin)
+        var context = RecordingContext(title: meetingTitle, appName: appName, trigger: .auto)
+        recorder.noteContext(context)
         if continuesMutedCall(meeting) { recorder.muteMicFromStart() }
         try recorder.start(
             source: source,
@@ -518,23 +524,20 @@ package class WatchLoop {
         activeRecorder = recorder
         defer { activeRecorder = nil }
 
-        // Read participants (Teams)
-        var participants: [String] = []
-        if meeting.pattern.appName == "Microsoft Teams",
-           let names = ParticipantReader.readParticipants(pid: meeting.windowPID),
+        if appName == "Microsoft Teams",
+           let names = readParticipants(meeting.windowPID),
            !names.isEmpty {
             logger.info("Detected \(names.count) participants")
-            participants = names
+            context.participants = names
+            recorder.noteContext(context)
         }
 
         // Wait for meeting to end. If the watch task is cancelled mid-recording
         // — the user clicked Stop Watching, or started a manual recording, both
         // of which call `stop()` → `watchTask.cancel()` — treat it like a
         // natural meeting end: fall through and finalize the recording rather
-        // than letting `CancellationError` discard it. The original bug lost
-        // the entire recording here (no WAV finalization, no PipelineJob, no
-        // naming dialog) because the cancellation propagated past `stop()` and
-        // `enqueueRecording()`. The stop and enqueue below run in a task of
+        // than letting `CancellationError` discard it, with no finished WAV and
+        // no job. The stop and enqueue below run in a task of
         // their own, which the cancellation of this one does not reach, and
         // this task waits for it, so they still run to completion.
         var endReason = MeetingEndReason.ended
@@ -553,11 +556,9 @@ package class WatchLoop {
         activeRecorder = nil
         // On a split the next call starts only once this one is enqueued, so
         // the queue keeps the order the calls happened in.
-        let appName = meeting.pattern.appName
-        try await Task {
+        try await Task { [participants = context.participants] in
             try await stopAndEnqueue(
-                recorder, title: MeetingTitle(text: title, origin: meeting.titleOrigin), appName: appName,
-                trigger: .auto, participants: participants,
+                recorder, title: meetingTitle, appName: appName, trigger: .auto, participants: participants,
             )
         }.value
         return endReason

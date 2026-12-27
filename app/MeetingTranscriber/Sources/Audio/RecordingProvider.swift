@@ -121,6 +121,11 @@ package protocol RecordingProvider: AnyObject {
     /// it would let the first buffers through. Default: nothing, like
     /// `setMicMuted`.
     func muteMicFromStart()
+
+    /// What the recording is about, kept on disk while it runs so a crash does
+    /// not lose it. Call before `start`, and again when more is known. Default:
+    /// nothing, for a double that keeps nothing on disk.
+    func noteContext(_ context: RecordingContext)
 }
 
 extension ChannelSignalAges {
@@ -230,6 +235,8 @@ extension RecordingProvider {
     func setMicMuted(_: Bool) {}
 
     func muteMicFromStart() {}
+
+    func noteContext(_: RecordingContext) {}
 }
 
 /// What a recording's capture reported that `/state` serves past its stop:

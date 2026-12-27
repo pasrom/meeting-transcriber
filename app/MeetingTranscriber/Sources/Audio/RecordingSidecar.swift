@@ -166,16 +166,18 @@ package struct RecordingSidecar: Codable {
     /// dual-source recording the pipeline is about to process. Stage 3 moves
     /// it out of staging with the mix. Without it a later re-import of the
     /// tracks would take the mic offset as zero and lose the mute times. A
-    /// recording with one track has no offset to keep and gets none. A failed
-    /// write is logged and costs only that re-import.
+    /// recording with one track has no offset to keep and gets none, unless
+    /// `needsBothTracks` is off: crash recovery has no other way to hand on its
+    /// title. A failed write is logged and costs only what the file would say.
     package static func writeRecordingSidecar(
         for recording: RecordingResult,
         title: MeetingTitle,
         appName: String,
         trigger: Trigger,
         participants: [String],
+        needsBothTracks: Bool = true,
     ) {
-        guard let app = recording.appPath, let mic = recording.micPath,
+        guard !needsBothTracks || (recording.appPath != nil && recording.micPath != nil),
               let url = recordingSidecarURL(besideMix: recording.mixPath) else { return }
         let sidecar = Self(
             title: title.text,
@@ -186,8 +188,8 @@ package struct RecordingSidecar: Codable {
             micDelaySeconds: recording.micDelay,
             trigger: trigger,
             mixFilename: recording.mixPath.lastPathComponent,
-            appFilename: app.lastPathComponent,
-            micFilename: mic.lastPathComponent,
+            appFilename: recording.appPath?.lastPathComponent,
+            micFilename: recording.micPath?.lastPathComponent,
             micMuteIntervals: recording.micMuteIntervals,
             titleOrigin: title.origin,
         )
