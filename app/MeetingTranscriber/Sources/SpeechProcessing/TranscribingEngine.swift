@@ -38,6 +38,10 @@ package protocol TranscribingEngine: AnyObject {
     /// nil when it did not.
     var loadFailureReason: String? { get }
     func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment]
+    /// In how many passages the last `transcribeSegments` ran out of output
+    /// length, so that the end of what was said there may be missing. Default
+    /// 0, for engines that cannot tell or have no such limit.
+    var truncatedPassages: Int { get }
 }
 
 package extension TranscribingEngine {
@@ -45,6 +49,10 @@ package extension TranscribingEngine {
 
     var loadFailureReason: String? {
         nil
+    }
+
+    var truncatedPassages: Int {
+        0
     }
 
     var supportsCaptionLanguageDetection: Bool {

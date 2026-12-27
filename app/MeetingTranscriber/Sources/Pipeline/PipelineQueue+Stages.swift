@@ -411,13 +411,13 @@ extension PipelineQueue {
         let canDropTrack = viability == .both
         let appAttempt = viability == .micOnly
             ? nil
-            : try await transcribeTrack(tracks.app, canDrop: canDropTrack, ctx: ctx, engine: engine)
+            : try await transcribeTrack(tracks.app, track: "app-audio track", canDrop: canDropTrack, ctx: ctx, engine: engine)
         // An engine that ignores cancellation still returns; the second track
         // is not transcribed for a job that is gone.
         try ensureStillQueued(ctx.jobID)
         let micAttempt = viability == .appOnly || viability == .appOnlyMicMuted
             ? nil
-            : try await transcribeTrack(tracks.mic, canDrop: canDropTrack, ctx: ctx, engine: engine)
+            : try await transcribeTrack(tracks.mic, track: "microphone track", canDrop: canDropTrack, ctx: ctx, engine: engine)
         let kept = try DualTrackTranscription.resolve(app: appAttempt, mic: micAttempt, viability: viability)
         if kept.viability != viability {
             setTrackViability(id: ctx.jobID, kept.viability)
@@ -442,6 +442,24 @@ extension PipelineQueue {
         return kept
     }
 
+    /// Transcribe one file, with a warning on the job when the engine ran out
+    /// of output length: the transcript itself shows no gap there. Only a "may",
+    /// since an engine caught in a repetition reaches the limit too.
+    private func segments(
+        of url: URL, track: String, ctx: JobContext, engine: any TranscribingEngine,
+    ) async throws -> [TimestampedSegment] {
+        let segments = try await engine.transcribeSegments(audioPath: url)
+        let passages = engine.truncatedPassages
+        if passages > 0 {
+            addWarning(
+                id: ctx.jobID,
+                "Some speech may be missing from the transcript: the engine reached its length limit in "
+                    + (passages == 1 ? "one passage" : "\(passages) passages") + " of the \(track)",
+            )
+        }
+        return segments
+    }
+
     /// Transcribe one track of a dual-source pair. With `canDrop`, a failure
     /// on the track's own file is returned instead of thrown, so
     /// `DualTrackTranscription` can keep the other track. Everything else
@@ -450,10 +468,10 @@ extension PipelineQueue {
     /// only repeat on the other track after loading the same model a second
     /// time.
     private func transcribeTrack(
-        _ url: URL, canDrop: Bool, ctx: JobContext, engine: any TranscribingEngine,
+        _ url: URL, track: String, canDrop: Bool, ctx: JobContext, engine: any TranscribingEngine,
     ) async throws -> DualTrackTranscription.Attempt {
         do {
-            return try await .success(engine.transcribeSegments(audioPath: url))
+            return try await .success(segments(of: url, track: track, ctx: ctx, engine: engine))
         } catch let cancellation as CancellationError {
             throw cancellation
         } catch {
@@ -643,7 +661,7 @@ extension PipelineQueue {
             }
 
             // Use transcribeSegments to cache results for diarization
-            var segments = try await engine.transcribeSegments(audioPath: transcriptionPath)
+            var segments = try await segments(of: transcriptionPath, track: "recording", ctx: ctx, engine: engine)
 
             // Remap timestamps back to original timeline if VAD was used
             if let map = vadMap {
