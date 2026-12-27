@@ -653,7 +653,7 @@ extension PipelineQueue {
             // Optional VAD preprocessing: trim silence before transcription
             var vadMap: VadSegmentMap?
             let transcriptionPath: URL
-            if vadConfig != nil, let vadResult = try await preprocessWithVAD(audioPath: mix16k, workDir: workDir) {
+            if vadConfig != nil, let vadResult = try await trimmedSpeech(audioPath: mix16k, workDir: workDir, ctx: ctx) {
                 transcriptionPath = vadResult.trimmedPath
                 vadMap = vadResult.map
             } else {
@@ -1489,6 +1489,24 @@ extension PipelineQueue {
     }
 
     // MARK: - VAD Preprocessing
+
+    /// `preprocessWithVAD`, or nil with a warning when it fails. It only saves
+    /// the engine the silence, so a model that is missing offline must not cost
+    /// the transcript.
+    private func trimmedSpeech(
+        audioPath: URL, workDir: URL, ctx: JobContext,
+    ) async throws -> (trimmedPath: URL, map: VadSegmentMap)? {
+        do {
+            return try await preprocessWithVAD(audioPath: audioPath, workDir: workDir)
+        } catch {
+            // The error's type does not tell a cancelled job from a failure:
+            // see `runPipeline`.
+            try ensureStillQueued(ctx.jobID)
+            logger.warning("[\(ctx.shortID, privacy: .public)] vad_failed error=\(error.logText, privacy: .public)")
+            addWarning(id: ctx.jobID, "Voice activity detection could not run, so silence was not trimmed")
+            return nil
+        }
+    }
 
     /// Run VAD on a 16kHz audio file. Returns trimmed audio path and segment map,
     /// or nil if no speech regions are detected.
