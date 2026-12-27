@@ -169,6 +169,7 @@ belongs lower, or the part that needs it belongs higher.
 | `AppState+MicMute.swift` | Mic-mute state and actions, hoisted out of the menu-bar body to stay under its type-check budget |
 | `AppState+LiveCaptions.swift` | Caption overlay visibility, what defers a caption re-warm or keeps the engine loaded, and the menu's live captions item with what pressing it does |
 | `AppState+Termination.swift` | What a quit waits for (see `TerminationFlush`), reading `watching` and `pipeline` at quit time |
+| `IdleSleepGuard.swift`, `AppState+IdleSleep.swift` | Keeps the Mac from idle sleep while a recording or a job is under way, and what counts as that |
 | `LivenessMarker.swift` | Process-lifetime marker (issue #703): written at launch, touched once a minute, removed by a clean AppKit quit; the next launch reads it as `PreviousExit` to tell a crash, kill or power loss from a quit, which the per-recording marker cannot do for an idle app |
 | `PreviousExitNotice.swift` | Wording of the launch-time notification for a run that ended without a quit: the window in which nothing was watching for meetings |
 | `MenuBarView.swift` | Menu bar dropdown (state, actions, meeting info) |

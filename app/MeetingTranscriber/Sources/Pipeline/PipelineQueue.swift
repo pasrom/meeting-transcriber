@@ -770,6 +770,22 @@ package class PipelineQueue {
         jobs.filter { $0.state == .waiting }
     }
 
+    /// Whether a job is being worked on, or is next in a queue that is running.
+    /// Not a job waiting for its speakers to be named, however long that takes,
+    /// nor one waiting in a queue that cannot run it. Read from the jobs and not
+    /// from `isProcessing` alone, which stays set for a cancelled job until its
+    /// model call returns.
+    package var isWorkingOnAJob: Bool {
+        jobs.contains { job in
+            switch job.state {
+            case .transcribing, .diarizing, .generatingProtocol: true
+            case .waiting: isProcessing
+            case .done: job.notionExportStatus == .inProgress
+            case .speakerNamingPending, .error: false
+            }
+        }
+    }
+
     package var completedJobs: [PipelineJob] {
         jobs.filter { $0.state == .done }
     }
