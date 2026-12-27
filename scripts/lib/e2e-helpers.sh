@@ -2730,6 +2730,17 @@ mtcli_stale() {
         || [ -n "$(find "$MTCLI_PKG/Sources" "$MTCLI_PKG/Package.swift" "$MTCLI_PKG/Package.resolved" -newer "$MTCLI" -print -quit 2>/dev/null)" ]
 }
 
+# track_holds_seconds FILE SECONDS: whether a track the app is still recording
+# holds that much audio. Its length has to come from the file size: the header
+# of an open WAV still says 0, and the app's raw track has none. Both are 16 kHz
+# mono, the microphone 16-bit after a header of 4096 bytes, the app 32-bit.
+track_holds_seconds() {
+    local header=4096 rate=32000 size
+    case "$1" in *_app16k_raw.tmp) header=0 rate=64000 ;; esac
+    size="$(wc -c 2>/dev/null <"$1")" || return 1
+    [ "$size" -ge $((header + $2 * rate)) ]
+}
+
 # recordings_started_since DIR MARKER: the record-only sidecars of recordings
 # that started no earlier than MARKER was made, one path per line. The sidecar's
 # own start time decides. Its file date only narrows the search: an older
@@ -2763,4 +2774,43 @@ assert_sidecar_track_has_signal() {
     else
         fail "$label: $key track $name is silent/too quiet (reason above). $hint"
     fi
+}
+
+# --- a job's warnings ---------------------------------------------------------
+
+# The warnings a healthy run carries, word for word as the app writes them
+# (test_unexpected_warnings.sh compares the two). The first two come from the
+# CI host.
+#
+# No provider can answer there: the default is the Claude CLI, and the host has
+# no login for it. On a host with one, the warning is absent, and that is fine.
+E2E_WARNING_NO_PROTOCOL="Protocol generation failed — transcript saved"
+# The host has no microphone, only a loopback input nothing plays into, so the
+# track is near-silent and there is no voice in it to tell apart. Allow it only
+# in a lane that plays nothing into the microphone: anywhere else it says that
+# the diarizer lost a track with speech on it.
+E2E_WARNING_SILENT_MIC="Mic track diarization failed — speaker labels reflect remote audio only"
+
+# Not about the host: a job of v0.8.1 that was told not to keep its transcript,
+# in a lane that writes no protocol. The app then keeps it and says so.
+E2E_WARNING_TRANSCRIPT_KEPT="Raw transcript retained because no protocol was saved"
+
+# unexpected_warnings <job JSON> [allowed...]: prints every warning of the job
+# that is not one of the allowed texts, one per line. A job without a list of
+# warnings is one too: a renamed field must not read as a clean job.
+unexpected_warnings() {
+    local job="$1"; shift
+    # jq answers nothing to an empty input, which would read as a clean job.
+    [ -n "$job" ] || { echo "the job could not be read"; return 0; }
+    jq -r 'if (.warnings | type) != "array" then "the job carries no list of warnings"
+        else .warnings[] | select(IN($ARGS.positional[]) | not) end' --args "$@" <<<"$job" 2>/dev/null \
+        || echo "the job could not be read"
+}
+
+# assert_no_unexpected_warnings <label> <job JSON> [allowed...]
+assert_no_unexpected_warnings() {
+    local label="$1" job="$2" unexpected; shift 2
+    unexpected="$(unexpected_warnings "$job" "$@")"
+    [ -z "$unexpected" ] || fail "$label: the job finished with a warning this lane does not expect: $unexpected"
+    log "$label: no warning on the job beyond the ones expected on this host"
 }
