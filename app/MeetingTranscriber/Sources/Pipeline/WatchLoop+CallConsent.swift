@@ -41,11 +41,11 @@ extension WatchLoop {
             case unanswered
         }
 
-        let meeting: DetectedMeeting
+        private(set) var meeting: DetectedMeeting
         /// The detector that found the call says whether it goes on, also in a
         /// loop that took the call over: a new one judges it by the choice of
         /// now, and to that a call whose app was turned off meanwhile is over.
-        let detector: any MeetingDetecting
+        private(set) var detector: any MeetingDetecting
         var callIDsSeen: Set<String>
         var answer = Answer.pending
         var graceStart: Date?
@@ -63,6 +63,13 @@ extension WatchLoop {
             meeting.pattern.requiresRecordingConsent && answer != .granted ? WatchLoop.browserCallGap : grace
         }
 
+        func found(again meeting: DetectedMeeting, by detector: any MeetingDetecting) -> Self {
+            var call = self
+            call.meeting = meeting
+            call.detector = detector
+            return call
+        }
+
         func isDueAgain(at now: Date) -> Bool {
             askAgainAt.map { now >= $0 } ?? false
         }
@@ -72,8 +79,13 @@ extension WatchLoop {
         /// which can be the name of a native app: the page settles nothing
         /// about that app's calls, while a "no" to the call also covers the page.
         func covers(_ app: AppMeetingPattern) -> Bool {
-            guard meeting.pattern.requiresRecordingConsent else { return meeting.pattern.isSameApp(as: app) }
-            return app.requiresRecordingConsent && meeting.pattern.identity == app.identity
+            let own = meeting.pattern
+            guard own.requiresRecordingConsent else {
+                // Nor does the call of a process that only has the app's name.
+                return own.isSameApp(as: app)
+                    && (own.identity != app.identity || own.isFromUnknownProcess == app.isFromUnknownProcess)
+            }
+            return app.requiresRecordingConsent && own.identity == app.identity
         }
     }
 
@@ -82,6 +94,7 @@ extension WatchLoop {
     /// is kept apart from a native app of the same name.
     func consentKey(of app: AppMeetingPattern) -> String {
         if app.requiresRecordingConsent { return Self.browserKey(of: app) }
+        if app.isFromUnknownProcess { return "unknown \(app.identity)" }
         if consentCalls[app.identity] != nil { return app.identity }
         return consentCalls.first { $0.value.covers(app) }?.key ?? app.identity
     }
@@ -132,6 +145,26 @@ extension WatchLoop {
                 askAgainAt: now.addingTimeInterval(WatchLoop.browserAnswerLasts),
             )
         }
+    }
+
+    /// What the detector finds on this poll. The detector of a loop that took
+    /// calls over checks who signed a process anew, and can take an app for
+    /// unknown that was known, or the other way round. The answer about the
+    /// call its process holds stays with it then, or a call just declined would
+    /// be recorded, or asked about again, as another one.
+    func findMeeting() -> DetectedMeeting? {
+        guard let found = detector.checkOnce() else { return nil }
+        let asked = consentCalls.first { _, call in
+            [.refused, .unanswered].contains(call.answer) && call.meeting.windowPID == found.windowPID
+                && call.meeting.pattern.identity == found.pattern.identity && !call.meeting.pattern.requiresRecordingConsent
+                && call.meeting.pattern.isFromUnknownProcess != found.pattern.isFromUnknownProcess
+        }
+        guard let asked, !found.pattern.requiresRecordingConsent, consentCalls[consentKey(of: found.pattern)] == nil else { return found }
+
+        consentCalls[asked.key] = nil
+        consentCalls[consentKey(of: found.pattern)] = asked.value.found(again: found, by: detector)
+        logger.info("The check of who signed \(found.pattern.appName, privacy: .public) came out differently; the answer about its call stays")
+        return found
     }
 
     /// Start following the call a question is about to be asked about. False,
@@ -302,7 +335,8 @@ extension WatchLoop {
         let waiting = consentCalls.values.filter { !(canAsk && $0.isDueAgain(at: now)) }
         detector.holdBack { [denyListStore] app in
             waiting.contains { $0.covers(app) }
-                || (!canAskAboutNewCall && !app.requiresRecordingConsent && denyListStore.asksFirst(app))
+                || (!canAskAboutNewCall && !app.requiresRecordingConsent
+                    && (app.isFromUnknownProcess || denyListStore.asksFirst(app)))
         }
     }
 

@@ -35,6 +35,11 @@ struct AppsToWatchSection<AddApp: View>: View {
             Text("\"\(WatchChoice.askFirst.name)\" sends a notification when a call starts. Without an answer, nothing is recorded.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if PowerAssertionDetector.checksWhoSigned {
+                Text("Teams, Zoom and Webex also ask when set to \"\(WatchChoice.automatic.name)\", if the app is not signed by its maker.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .settingRow(.askBeforeRecordingApps)
     }

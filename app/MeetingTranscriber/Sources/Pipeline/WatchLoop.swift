@@ -391,7 +391,7 @@ package class WatchLoop {
             // duration, and by now that call can be long over.
             if let approved = approvedCall() {
                 if await runMeeting(approved, approved: true) { return }
-            } else if let meeting = detector.checkOnce() {
+            } else if let meeting = findMeeting() {
                 // Browser meetings (issue #503) and native apps set to ask first
                 // wait for a yes. See WatchLoop+Consent.swift.
                 // Asking does NOT block this loop — that is the whole point:
@@ -447,7 +447,7 @@ package class WatchLoop {
         // confirms the new call at once instead of `confirmationCount` polls
         // later, which would cut its first seconds.
         if endReason == .replacedByNewCall {
-            let next = Task.isCancelled ? nil : detector.checkOnce()
+            let next = Task.isCancelled ? nil : findMeeting()
             // Only the same app's next call goes on here. With its app turned
             // off meanwhile, the poll can report another app's.
             if let next, next.pattern == meeting.pattern, recordsWithoutAsking(next) {

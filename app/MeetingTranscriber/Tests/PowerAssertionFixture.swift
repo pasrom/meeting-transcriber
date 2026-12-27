@@ -22,6 +22,22 @@ enum PowerAssertionFixture {
     static let displaySleep = "PreventUserIdleDisplaySleep"
     static let systemSleep = "PreventUserIdleSystemSleep"
 
+    /// The teams the real apps are signed with.
+    static let microsoft = "UBF8T346G9"
+    static let zoom = "BJ4HAAB9B3"
+
+    /// Stands in for the real one, which would read whatever process has the
+    /// ID a test made up.
+    static func reader(
+        startTime: @escaping (pid_t) -> TimeInterval? = { _ in 1 }, _ signer: @escaping (pid_t) -> ProcessSigner,
+    ) -> ProcessReader {
+        ProcessReader(signer: signer, startTime: startTime)
+    }
+
+    static func signed(by team: String = microsoft) -> ProcessReader {
+        reader { _ in .team(team) }
+    }
+
     /// Assertions from one or more processes in a single poll. Variadic so a
     /// test can pin which browser a shared-keying implementation would have
     /// picked arbitrarily.
@@ -87,6 +103,7 @@ enum PowerAssertionFixture {
             confirmationCount: confirmationCount,
         )
         detector.windowListProvider = { [] }
+        detector.knownProcesses.reader = signed()
         return detector
     }
 

@@ -54,6 +54,7 @@ final class AskBeforeRecordingSettingsTests: XCTestCase {
     func testAHeldBackAssertionAppIsNotReturnedButStaysActive() throws {
         let detector = PowerAssertionDetector(confirmationCount: 1)
         detector.windowListProvider = { [] }
+        detector.knownProcesses.reader = PowerAssertionFixture.signed()
         detector.assertionProvider = {
             PowerAssertionFixture.assertions((pid: 700, processName: "MSTeams", assertName: "Microsoft Teams Call in progress"))
         }
@@ -152,6 +153,17 @@ final class AskBeforeRecordingSettingsTests: XCTestCase {
         let view = try MeetingsSettingsView(settings: makeIsolatedSettings(), notificationVisibility: nil)
         let texts = try XCTUnwrap(SettingsCatalogPane(.meetings, view).texts[.appsToWatch])
         XCTAssertTrue(texts.contains("\"Ask first\" sends a notification when a call starts. Without an answer, nothing is recorded."))
+    }
+
+    func testThePaneSaysThatAnAppRecordedAutomaticallyCanAskToo() throws {
+        let view = try MeetingsSettingsView(settings: makeIsolatedSettings(), notificationVisibility: nil)
+        let texts = try XCTUnwrap(SettingsCatalogPane(.meetings, view).texts[.appsToWatch])
+        let text = "Teams, Zoom and Webex also ask when set to \"Record automatically\", if the app is not signed by its maker."
+        #if APPSTORE
+            XCTAssertFalse(texts.contains(text))
+        #else
+            XCTAssertTrue(texts.contains(text))
+        #endif
     }
 
     func testTheSearchLeadsToTheChoice() {

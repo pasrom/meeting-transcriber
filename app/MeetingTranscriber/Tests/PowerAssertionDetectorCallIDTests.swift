@@ -12,6 +12,7 @@ final class PowerAssertionDetectorCallIDTests: XCTestCase {
 
     func testTeamsReportsTheIDsOfItsCallAssertions() {
         let detector = PowerAssertionDetector()
+        detector.knownProcesses.reader = PowerAssertionFixture.signed()
         // The WebView's audio assertion is not a call and must not count.
         let webViewAudio = PowerAssertionFixture.identified(
             PowerAssertionFixture.typedAssertions([
@@ -33,6 +34,7 @@ final class PowerAssertionDetectorCallIDTests: XCTestCase {
 
     func testAnAssertionWithoutAnIDMakesTheAnswerUnknown() {
         let detector = PowerAssertionDetector()
+        detector.knownProcesses.reader = PowerAssertionFixture.signed()
         detector.assertionProvider = { PowerAssertionFixture.teamsCall(101, nil) }
         XCTAssertEqual(detector.activeCalls(meeting(.teams)), .unidentified)
     }

@@ -215,6 +215,7 @@ final class PowerAssertionDetectorPatternsTests: XCTestCase {
             confirmationCount: 1,
         )
         detector.windowListProvider = { [] }
+        detector.knownProcesses.reader = PowerAssertionFixture.signed(by: PowerAssertionFixture.zoom)
 
         detector.assertionProvider = {
             PowerAssertionFixture.assertionDict(processName: "MSTeams", assertName: "Microsoft Teams Call in progress")
@@ -244,6 +245,7 @@ final class PowerAssertionDetectorPatternsTests: XCTestCase {
                 .compactMap { $0 as? PowerAssertionDetector }.first,
         )
         detector.windowListProvider = { [] }
+        detector.knownProcesses.reader = PowerAssertionFixture.signed(by: PowerAssertionFixture.zoom)
 
         // The default confirmationCount is 2, so a matched app fires on the
         // second poll; poll twice each so the assertions actually distinguish
@@ -312,6 +314,7 @@ final class PowerAssertionDetectorPatternsTests: XCTestCase {
             confirmationCount: 1,
         )
         detector.windowListProvider = { [] }
+        detector.knownProcesses.reader = PowerAssertionFixture.signed(by: "DE8Y96K9QP")
         detector.assertionProvider = {
             PowerAssertionFixture.assertionDict(processName: "Webex", assertName: "On a call")
         }
@@ -347,6 +350,7 @@ final class PowerAssertionDetectorPatternsTests: XCTestCase {
             confirmationCount: 1,
         )
         detector.windowListProvider = { [] }
+        detector.knownProcesses.reader = PowerAssertionFixture.signed(by: "DE8Y96K9QP")
         detector.assertionProvider = { measured }
         XCTAssertEqual(
             detector.checkOnce()?.pattern.appName, "Webex",

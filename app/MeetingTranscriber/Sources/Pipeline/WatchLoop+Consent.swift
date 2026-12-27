@@ -28,7 +28,7 @@ extension WatchLoop {
     func recordsWithoutAsking(_ meeting: DetectedMeeting) -> Bool {
         // A call that was asked about keeps to that, even if the app's switch
         // is turned off while it goes on.
-        !meeting.pattern.requiresRecordingConsent
+        !meeting.pattern.alwaysAsks
             && consentCall(in: meeting.pattern) == nil
             && !denyListStore.asksFirst(meeting.pattern)
     }
@@ -75,7 +75,7 @@ extension WatchLoop {
             guard let self else { return }
             let answer = await notifier.askToRecord(
                 title: isBrowser ? "Record browser meeting?" : "Record this call?",
-                body: isBrowser ? "A meeting is active in \(browserName)." : "A call is active in \(meeting.pattern.nameInSettings).",
+                body: isBrowser ? "A meeting is active in \(browserName)." : callQuestion(for: meeting.pattern),
                 offersNever: isBrowser,
             )
             // Cancelled: the call ended and the question was taken back.
@@ -83,6 +83,13 @@ extension WatchLoop {
             finishConsent(for: meeting, answer: answer)
         }
         return true
+    }
+
+    private func callQuestion(for app: AppMeetingPattern) -> String {
+        // Else a user who chose "Record automatically" would wonder at the question.
+        app.isFromUnknownProcess
+            ? "A call is active in an app that goes by the name \(app.nameInSettings)."
+            : "A call is active in \(app.nameInSettings)."
     }
 
     /// Answer the parked prompt from the menu-bar items that mirror it. They

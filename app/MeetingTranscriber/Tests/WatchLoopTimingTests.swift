@@ -24,6 +24,7 @@ final class WatchLoopTimingTests: XCTestCase {
 
     func testWaitForMeetingEndGracePeriod() async throws {
         let detector = PowerAssertionDetector()
+        detector.knownProcesses.reader = PowerAssertionFixture.signed()
         detector.assertionProvider = { [:] }
 
         let clock = TestClock()
@@ -49,6 +50,7 @@ final class WatchLoopTimingTests: XCTestCase {
 
     func testWaitForMeetingEndMaxDuration() async throws {
         let detector = PowerAssertionDetector()
+        detector.knownProcesses.reader = PowerAssertionFixture.signed()
         detector.assertionProvider = {
             [1234: [["Process Name": "MSTeams", "AssertName": "Microsoft Teams Call in progress"]]]
         }
@@ -83,6 +85,7 @@ final class WatchLoopTimingTests: XCTestCase {
     /// `Task.sleep` jitter cannot expire the grace window prematurely.
     func testWaitForMeetingEndResetsGraceWhenMeetingResumes() async throws {
         let detector = PowerAssertionDetector()
+        detector.knownProcesses.reader = PowerAssertionFixture.signed()
         let activeAssertions: [Int32: [[String: Any]]] = [
             1234: [["Process Name": "MSTeams", "AssertName": "Microsoft Teams Call in progress"]],
         ]
@@ -130,6 +133,7 @@ final class WatchLoopTimingTests: XCTestCase {
     ) -> PowerAssertionDetector {
         let start = clock.now
         let detector = PowerAssertionDetector()
+        detector.knownProcesses.reader = PowerAssertionFixture.signed()
         detector.windowListProvider = { [] }
         detector.assertionProvider = {
             let elapsed = clock.now.timeIntervalSince(start)

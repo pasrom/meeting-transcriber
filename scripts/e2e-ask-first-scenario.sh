@@ -4,7 +4,8 @@
 # Unattended scenario against the RUNNING dev app: what each choice under
 # Settings > Meetings > Apps to Watch does when a call comes in. The call is a
 # simulated Microsoft Teams call (scripts/simulate-teams-call.swift, run under
-# the process name Teams has), the choice is made in the Settings window, and
+# the process name Teams has, but not signed by Microsoft, so the app does not
+# know it as Teams and asks about it even without "Ask first"), the choice is made in the Settings window, and
 # the question is answered over the debug RPC.
 #
 #   relaunch              "Ask first" chosen in the list is still chosen after a
@@ -12,7 +13,8 @@
 #   Ask first, no         nothing is recorded while the question is open, nor
 #                         after the no, and the same call is not asked about again
 #   Ask first, yes        the next call asks again; a yes makes one recording
-#   Record automatically  one recording, no question
+#   Record automatically  asked about all the same, since the process is not
+#                         known; a yes makes one recording
 #   Off                   no question and no recording
 #   Ask first, no answer  the same call, so it was there to be found all along:
 #                         the question closes after five minutes, is asked again
@@ -236,8 +238,8 @@ start_watching
 new_mark
 begin_call
 asks && pass "the app asks" || fail "no question about the call"
-state_matches "$(notification_bodies "Record this call?") | last == \"A call is active in $APP_NAME.\"" \
-    && pass "the notification names the app" || fail "notification: $(jstate "$(notification_bodies "Record this call?") | last")"
+state_matches "$(notification_bodies "Record this call?") | last == \"A call is active in an app that goes by the name $APP_NAME.\"" \
+    && pass "the notification names the app and that it is not known" || fail "notification: $(jstate "$(notification_bodies "Record this call?") | last")"
 holds 12 "$APP_NAME" && pass "nothing recorded while the question is open" || fail "the app did not wait for the answer"
 answer false && pass "answered: no" || fail "no question took the answer"
 await_state .pendingConsentApp null 5
@@ -258,11 +260,12 @@ stop_watching
 step "Record automatically"
 choose "Record automatically" true false
 new_mark
-mark="$(log_mark)"
 start_watching
 begin_call
-await_state .watchState recording 45 && pass "recording" || fail "the call was not recorded"
-log_lacks "detected, asking for consent" "$mark" && pass "without a question" || fail "it asked, or the log did not answer"
+asks && pass "the app asks, since the process is not signed by Microsoft" || fail "no question about the call"
+nothing_recorded && pass "nothing recorded so far" || fail "recorded: $(staged) $(sidecars)"
+answer true && pass "answered: yes" || fail "no question took the answer"
+await_state .watchState recording 30 && pass "recording" || fail "the yes started no recording"
 expect_one_recording
 stop_watching
 

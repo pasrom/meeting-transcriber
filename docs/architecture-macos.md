@@ -309,6 +309,7 @@ belongs lower, or the part that needs it belongs higher.
 | `PowerAssertionDetector.swift` | IOKit power assertion–based meeting detection (sandbox-safe); carries the Chrome WebRTC pattern for browser meetings (issue #503) |
 | `PowerAssertionDetector+Diagnostics.swift` | "Saw something that looks like a meeting and did not act on it" diagnostic, split out of `PowerAssertionDetector` (line-cap) |
 | `PowerAssertionDetector+SystemAssertions.swift` | The IOKit read of the power assertions, split out of `PowerAssertionDetector` (line-cap) |
+| `ProcessSigner.swift` | The Apple team that signed a running process, and which processes are known as the app their name says, and for how long (`PowerAssertionDetector`) |
 | `WatchedPatterns.swift` | The patterns a detector goes by: the current "Apps to Watch" choice for finding a meeting, the set it was found with for judging one already found |
 | `MicInputDetector.swift` | Third `MeetingDetecting` strategy: watches which processes hold `kAudioProcessPropertyIsRunningInput` via the Core Audio process-object API — covers call apps (WeChat, Tencent Meeting, FaceTime, WhatsApp, Slack Huddles, Discord) with no reliable power-assertion signal; each app opt-in and off by default. Also carries Safari browser meetings (WebKit GPU process attributed to Safari) and Firefox browser meetings (its main process), selected by "Detect meetings in browsers" and consent-gated |
 | `MeetingPatterns.swift` | Regex patterns for Teams, Zoom, Webex, browser (Chrome WebRTC) |
