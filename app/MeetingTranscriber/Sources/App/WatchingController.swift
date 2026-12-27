@@ -125,7 +125,8 @@ final class WatchingController {
     ///
     /// Narrower than its two siblings on three axes, because full computer
     /// control is the most invasive grant on macOS and this one only enriches a
-    /// recording. It fires only from a user-initiated toggle, since auto-watch
+    /// recording. It fires only from something the user did, a start or turning
+    /// Teams on while watching runs (`observeTeamsChoice`), since auto-watch
     /// otherwise raises a system alert three seconds after every launch with no
     /// click of any kind; only when `watchTeams` is on, since the roster read is
     /// the grant's sole consumer and is itself Teams-gated; and the production
@@ -207,6 +208,7 @@ final class WatchingController {
         self.makeDetector = makeDetector ?? { [settings] in
             Self.defaultDetector(settings: settings)
         }
+        observeTeamsChoice(wasOn: settings.watchTeams)
         // See `PipelineController.onQueueReplaced`.
         pipeline.onQueueReplaced = { [weak self] queue in
             self?.builtLoops.allObjects.forEach { $0.pipelineQueue = queue }
@@ -321,6 +323,21 @@ final class WatchingController {
         requestScreenRecording()
         if userInitiated, settings.watchTeams {
             requestAccessibility()
+        }
+    }
+
+    /// Turning Teams on while watching runs, or is about to, asks for
+    /// Accessibility as a start with Teams on does.
+    private func observeTeamsChoice(wasOn: Bool) {
+        withObservationTracking {
+            _ = settings.watchTeams
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let isOn = settings.watchTeams
+                if isOn, !wasOn, isWatching || startTask != nil { requestAccessibility() }
+                observeTeamsChoice(wasOn: isOn)
+            }
         }
     }
 
