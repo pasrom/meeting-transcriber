@@ -17,7 +17,7 @@ final class NemotronAsrManagerTests: XCTestCase {
             "tr": "tr", "hi": "hi", "th": "th-TH", "vi": "vi-VN", "sv": "sv", "da": "da",
             "fi": "fi", "pl": "pl", "cs": "cs", "el": "el", "hu": "hu", "ro": "ro",
             "sk": "sk", "sl": "sl", "hr": "hr", "bg": "bg",
-            "id": nil, "ms": nil, "fa": nil, "fil": nil, "mk": nil, "yue": nil,
+            "id": nil, "ms": nil, "fa": nil, "tl": nil, "mk": nil, "yue": nil,
             "bs": nil, "be": nil, "sr": nil,
         ]
         let codes = Set((PickerLanguages.whisperKit + PickerLanguages.parakeet).map(\.code)).subtracting(["", "en"])

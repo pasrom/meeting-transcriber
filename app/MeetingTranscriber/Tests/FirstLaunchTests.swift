@@ -122,9 +122,9 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(languages(), ["", "English"])
     }
 
-    /// Told "fil", WhisperKit would transcribe in English.
-    func testFilipinoIsDetected() {
-        XCTAssertEqual(languages("fil-PH"), ["", "English"])
+    /// macOS calls it "fil", Whisper "tl".
+    func testFilipinoGetsWhispersCode() {
+        XCTAssertEqual(languages("fil-PH"), ["tl", "English"])
     }
 
     /// The name of a language comes from macOS and has to match the list.
