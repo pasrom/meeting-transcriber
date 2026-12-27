@@ -1,6 +1,9 @@
 @preconcurrency import AVFoundation
 import CoreAudio
 import Foundation
+import os
+
+private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", category: "AppAudioCapture")
 
 /// Capture-time resampling for `AppAudioCapture`. Folds each CATap buffer to
 /// 16 kHz mono before the file write (issue #379 follow-up) so a mid-recording
@@ -86,31 +89,43 @@ public extension AppAudioCapture {
         forwardToLiveSink(monoSamples: mono16k)
     }
 
-    /// Write silence for a device-restart gap before this buffer's audio, so the
-    /// app track stays aligned to wall-clock (issue #379 follow-up). Mirrors
+    /// Leave silence for a restart gap or a pause of the tap before this
+    /// buffer's audio, so the app track stays aligned to wall-clock (issue #379
+    /// follow-up). Skipped, not written: a pause can last an hour. Otherwise
     /// `MicCaptureHandler.fillTimelineGap`; the `TimelineAnchor` self-anchors on
     /// the first buffer and is never reset, so only a real gap produces silence.
     private func fillTimelineGap(fd: Int32?, hostTicks: UInt64, outputFrames: Int) {
         guard let fd else { return }
         let silence = timelineAnchor.silenceFramesBefore(
             hostSeconds: machTicksToSeconds(hostTicks), frameCount: outputFrames,
+            arrivedAt: watchdogNow,
         )
         guard silence > 0 else { return }
         ioTiming.noteGap(seconds: Double(silence) / speechSampleRate)
-        writeFloats([Float](repeating: 0, count: silence), to: fd, isGapFill: true)
+        trackWriter.skip(bytes: silence * MemoryLayout<Float>.size, in: fd)
+        if let line = Self.longPauseLine(silentFrames: silence) { logger.info("\(line, privacy: .public)") }
+    }
+
+    /// The log line for a gap of 10 s or more, nil for a shorter one: most
+    /// restarts take about a second and have lines of their own. At most one line every
+    /// 10 s that way.
+    internal static func longPauseLine(silentFrames frames: Int) -> String? {
+        let seconds = Double(frames) / speechSampleRate
+        guard seconds >= 10 else { return nil }
+        return "App audio: nothing arrived for \(String(format: "%.1f", seconds)) s, kept as silence so that the track stays aligned"
     }
 
     /// Hand bytes in the format of the written file to the track writer.
-    private func writeToTrack(_ data: UnsafeRawPointer, count: Int, fd: Int32, isGapFill: Bool = false) {
+    private func writeToTrack(_ data: UnsafeRawPointer, count: Int, fd: Int32) {
         let bytesPerSecond = outputSampleRate * max(outputChannels, 1) * MemoryLayout<Float>.size
-        trackWriter.write(data, count: count, bytesPerSecond: bytesPerSecond, isGapFill: isGapFill, to: fd)
+        trackWriter.write(data, count: count, bytesPerSecond: bytesPerSecond, to: fd)
     }
 
     /// Write a float buffer's raw bytes to `fd` through the track writer.
-    private func writeFloats(_ samples: [Float], to fd: Int32, isGapFill: Bool = false) {
+    private func writeFloats(_ samples: [Float], to fd: Int32) {
         samples.withUnsafeBytes { raw in
             if let base = raw.baseAddress {
-                writeToTrack(base, count: raw.count, fd: fd, isGapFill: isGapFill)
+                writeToTrack(base, count: raw.count, fd: fd)
             }
         }
     }

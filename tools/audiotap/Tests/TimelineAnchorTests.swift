@@ -33,16 +33,47 @@ final class TimelineAnchorTests: XCTestCase {
     /// past UInt32.max). Treated as an anomaly: nothing inserted, and the next
     /// sane buffer self-heals against the absolute anchor.
     func testAnomalousTimestampJumpIsNotFilled() {
-        var anchor = TimelineAnchor(rate: 16000)
-        _ = anchor.silenceFramesBefore(hostSeconds: 100.0, frameCount: 1600)
+        var anchor = TimelineAnchor(rate: 16000, fillsConfirmedLongGaps: true)
+        _ = anchor.silenceFramesBefore(hostSeconds: 100.0, frameCount: 1600, arrivedAt: 100.1)
         XCTAssertEqual(
-            anchor.silenceFramesBefore(hostSeconds: 100.0 + 7200, frameCount: 1600), 0,
+            anchor.silenceFramesBefore(hostSeconds: 100.0 + 7200, frameCount: 1600, arrivedAt: 100.2), 0,
             "a 2 h timestamp jump is a corrupt clock, not a real gap",
         )
         XCTAssertEqual(
-            anchor.silenceFramesBefore(hostSeconds: 100.2, frameCount: 1600), 0,
+            anchor.silenceFramesBefore(hostSeconds: 100.2, frameCount: 1600, arrivedAt: 100.3), 0,
             "the next sane buffer must resume normally",
         )
+    }
+
+    /// A gap as long as the anomaly in the test above, but the buffer arrives
+    /// when its stamp says: the time did pass, so the gap is real.
+    func testALongGapThatTheArrivalTimeConfirmsIsFilled() {
+        var anchor = TimelineAnchor(rate: 16000, fillsConfirmedLongGaps: true)
+        _ = anchor.silenceFramesBefore(hostSeconds: 100, frameCount: 1600, arrivedAt: 100.1)
+        XCTAssertEqual(
+            anchor.silenceFramesBefore(hostSeconds: 7300, frameCount: 1600, arrivedAt: 7300.1), 7200 * 16000 - 1600,
+        )
+        XCTAssertEqual(anchor.silenceFramesBefore(hostSeconds: 7300.1, frameCount: 1600, arrivedAt: 7300.2), 0, "aligned again")
+    }
+
+    /// A corrupt stamp on the first buffer after a real pause: nothing for that
+    /// one, and the buffer after it still gets the whole pause.
+    func testACorruptStampAfterALongPauseDoesNotCostThePause() {
+        var anchor = TimelineAnchor(rate: 16000, fillsConfirmedLongGaps: true)
+        _ = anchor.silenceFramesBefore(hostSeconds: 100, frameCount: 1600, arrivedAt: 100.1)
+        XCTAssertEqual(anchor.silenceFramesBefore(hostSeconds: 90000, frameCount: 1600, arrivedAt: 1100.1), 0)
+        XCTAssertEqual(
+            anchor.silenceFramesBefore(hostSeconds: 1100.1, frameCount: 1600, arrivedAt: 1100.2),
+            Int(1000.1 * 16000) - 3200,
+        )
+    }
+
+    /// A corrupt stamp on the very first buffer puts the anchor hours too
+    /// early. Every later stamp is then hours after it, and none of it passed.
+    func testACorruptFirstStampIsNotTakenForALongPause() {
+        var anchor = TimelineAnchor(rate: 16000, fillsConfirmedLongGaps: true)
+        _ = anchor.silenceFramesBefore(hostSeconds: 0, frameCount: 1600, arrivedAt: 90000.1)
+        XCTAssertEqual(anchor.silenceFramesBefore(hostSeconds: 90000.1, frameCount: 1600, arrivedAt: 90000.2), 0)
     }
 
     /// A timestamp slightly behind the write head (clock jitter / converter

@@ -46,7 +46,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// the file instead of an under-run that drifts against the mic track (issue
     /// #379 follow-up — see `writeCapturedBuffer` in `+Resampling`). `internal`
     /// for that cross-file extension; touched only on `writeQueue`.
-    var timelineAnchor = TimelineAnchor(rate: Int(speechSampleRate))
+    var timelineAnchor = TimelineAnchor(rate: Int(speechSampleRate), fillsConfirmedLongGaps: true)
     /// Writes the file and keeps it aligned across failed writes. `writeQueue`, too.
     let trackWriter: AppTrackWriter
     /// Measures the rate the tap is actually delivering, so a device that

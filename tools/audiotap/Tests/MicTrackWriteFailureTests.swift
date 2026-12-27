@@ -100,6 +100,19 @@ final class MicTrackWriteFailureTests: XCTestCase {
         XCTAssertTrue(middle(of: 5, in: track).allSatisfy { abs($0 - 0.75) < 0.01 })
     }
 
+    /// The input fell silent for that long and no restart announced it. The
+    /// app track keeps such a gap; here it would be written in one piece while
+    /// the input's ring fills up, so it is left out.
+    func testALongGapNobodyAnnouncedIsNotWritten() throws {
+        record(1, level: 0.25)
+        recording.clock.advance(TimelineAnchor.maxGapSeconds + 10)
+        record(1, level: 0.75)
+        recording.handler.stop()
+
+        XCTAssertEqual(try Double(recording.track().count) / 16000, 2, accuracy: 0.05)
+        XCTAssertEqual(outageKinds, [])
+    }
+
     /// Longer than a gap may be that nothing but a timestamp speaks for.
     func testAnOutageOfAnyLengthIsMadeUpFor() throws {
         let long = TimelineAnchor.maxGapSeconds + 10

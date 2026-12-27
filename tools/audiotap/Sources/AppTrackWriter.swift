@@ -30,8 +30,6 @@ struct FileWriteOutcome: Equatable {
 /// always as long as the recording. Used only on the capture's write queue, and
 /// by the stop once that queue has been drained.
 final class AppTrackWriter: @unchecked Sendable {
-    /// Silence for a restart gap that could not be written counts as lost too:
-    /// it is part of the track that is not in the file.
     let outages: TrackOutageLog
     private var reportedSeekFailure = false
     /// The write call. A test replaces it, before the capture starts, with one
@@ -43,20 +41,27 @@ final class AppTrackWriter: @unchecked Sendable {
     }
 
     /// Write `count` bytes to `fd`, or move past what did not fit.
-    /// `bytesPerSecond` says how much audio that is, `isGapFill` that it is
-    /// silence for a gap rather than something captured.
-    func write(_ data: UnsafeRawPointer, count: Int, bytesPerSecond: Int, isGapFill: Bool, to fd: Int32) {
+    /// `bytesPerSecond` says how much audio that is.
+    func write(_ data: UnsafeRawPointer, count: Int, bytesPerSecond: Int, to fd: Int32) {
         let outcome = writeAllToFileHandle(fd, data, count: count, using: writeBytes)
         let missing = count - outcome.written
         guard let errorCode = outcome.errorCode else {
-            if !isGapFill { outages.noteWritten(seconds: Double(count) / Double(max(bytesPerSecond, 1))) }
+            outages.noteWritten(seconds: Double(count) / Double(max(bytesPerSecond, 1)))
             return
         }
-        if lseek(fd, off_t(missing), SEEK_CUR) < 0 { reportFailedSeek(errno) }
+        skip(bytes: missing, in: fd)
         outages.noteLost(
             seconds: Double(missing) / Double(max(bytesPerSecond, 1)), errorCode: errorCode,
             cause: "errno=\(errorCode) (\(String(cString: strerror(errorCode))))",
         ) { TrackWriteFailure(errorCode: errorCode) }
+    }
+
+    /// Move past `count` bytes, which then read as silence: what a failed write
+    /// lost, or a gap in which nothing was captured. Takes no time however long
+    /// the gap is. The file grows only with the next write, so a crash in
+    /// between leaves it as it was before the gap.
+    func skip(bytes count: Int, in fd: Int32) {
+        if lseek(fd, off_t(count), SEEK_CUR) < 0 { reportFailedSeek(errno) }
     }
 
     /// At the stop: give a file that ends in an outage its full length, which
