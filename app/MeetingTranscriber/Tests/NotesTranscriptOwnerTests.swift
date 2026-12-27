@@ -117,7 +117,7 @@ final class NotesTranscriptOwnerTests: XCTestCase {
         func testV1NamesTheTranscriptInUse() async throws {
             let (queue, _, transcript) = try await meetingWaitingForNames()
             var actions = MeetingNotesActions()
-            actions.generate = { queue.enqueueNotes(fromTranscripts: $0) }
+            actions.generate = { queue.enqueueNotes(fromTranscripts: $0, again: $1) }
             let server = DebugRPCServer(
                 port: 0, token: "t", snapshot: { try RPCStateSnapshot.empty.jsonData() }, meetingNotes: actions,
             )

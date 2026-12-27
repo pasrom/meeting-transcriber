@@ -433,7 +433,7 @@ struct MeetingTranscriberApp: App {
     private func generateNotesFromTranscripts() {
         let panel = NSOpenPanel()
         panel.title = "Select Transcripts"
-        panel.message = "Meeting notes are saved next to each transcript. Transcripts that already have notes are skipped."
+        panel.message = "Meeting notes are saved next to each transcript. For a transcript that already has notes, the app asks first."
         panel.allowedContentTypes = [.plainText]
         let filter = TranscriptPanelDelegate()
         panel.delegate = filter
@@ -442,7 +442,7 @@ struct MeetingTranscriberApp: App {
         panel.directoryURL = appState.settings.effectiveOutputDir
         // The panel holds its delegate weakly.
         guard withExtendedLifetime(filter, { panel.runModal() }) == .OK, !panel.urls.isEmpty else { return }
-        appState.pipeline.generateNotes(fromTranscripts: panel.urls)
+        appState.pipeline.generateNotes(fromTranscripts: panel.urls) { ExistingNotesQuestion(transcripts: $0, othersGoOn: $1).ask() }
     }
 
     private func bringWindowToFront(id: String) {

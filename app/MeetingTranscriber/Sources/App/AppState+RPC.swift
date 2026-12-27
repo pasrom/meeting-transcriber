@@ -292,7 +292,9 @@
             MeetingNotesActions(
                 retry: { [weak self] id in self?.pipeline.queue.retryMeetingNotes(id: id) ?? false },
                 retryAll: { [weak self] in self?.pipeline.queue.retryAllMeetingNotes() ?? [] },
-                generate: { [weak self] urls in self?.pipeline.generateNotes(fromTranscripts: urls, pickedByUser: false) },
+                generate: { [weak self] urls, again in
+                    self?.pipeline.generateNotes(fromTranscripts: urls, pickedByUser: false, again: again)
+                },
             )
         }
 

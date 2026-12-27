@@ -276,8 +276,11 @@ record-only recording. For a job it knows, it can ask
 A hook that gives the app new work gets events for that work too. Sending
 `transcript.path` or a recording back through the automation API or a watched
 script starts a job, that job sends `notes.finished`, and the hook runs again,
-without end. Keep a list of what the hook has sent, or check `capture`: it is null
-for everything the app did not record itself.
+without end. `POST /v1/jobs/notes/generate` stops at a transcript that has a
+notes file next to it (notes that are only in Notion do not count), but not with
+`"again": true`, where every round leaves another file. Keep a list of what the
+hook has sent, or check `capture`: it is null for everything the app did not
+record itself.
 
 ## Versions
 
