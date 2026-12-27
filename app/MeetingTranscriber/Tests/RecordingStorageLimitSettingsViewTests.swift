@@ -68,6 +68,26 @@ final class RecordingStorageLimitSettingsViewTests: XCTestCase {
         )
     }
 
+    /// A chosen folder that is gone for good would otherwise fill the disk
+    /// without a word, as neither rule deletes anything meanwhile.
+    func testSettingsSaysThatNothingIsDeletedWhileTheChosenFolderIsAway() throws {
+        let settings = try makeSettings()
+        func note() -> String? {
+            try? RecordingsSettingsView(settings: settings).inspect()
+                .find(viewWithAccessibilityIdentifier: A11yID.recordingRetentionPausedNote).text().string()
+        }
+        for (byAge, bySize) in [(true, false), (false, true)] {
+            settings.recordingRetentionEnabled = byAge
+            settings.recordingStorageLimitEnabled = bySize
+            settings.customOutputDirBookmark = nil
+            XCTAssertNil(note(), "the default folder by choice")
+            settings.customOutputDirBookmark = Data([0xDE, 0xAD, 0xBE, 0xEF]) // never resolves
+            XCTAssertEqual(note()?.contains("old recordings are not deleted right now"), true, "by age: \(byAge)")
+        }
+        settings.recordingStorageLimitEnabled = false
+        XCTAssertNil(note(), "nothing would be deleted anyway")
+    }
+
     /// The view words the pending deletion against the current time.
     func testStatusSaysDeletingOnceTheDeleteTimeHasPassed() throws {
         let settings = try makeSettings()

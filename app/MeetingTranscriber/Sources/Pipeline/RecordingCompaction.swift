@@ -63,6 +63,10 @@ package final class RecordingCompaction {
     /// by the controller, as for `RecordingRetention.heldPaths`.
     @ObservationIgnored package var heldPaths: () -> Set<String> = { [] }
 
+    /// Whether an output folder only stands in for the chosen one, as for
+    /// `RecordingRetention.isStandIn`. The run the user asks for skips it.
+    @ObservationIgnored package var isStandIn: (URL) -> Bool = { _ in false }
+
     // Not private where `RecordingCompaction+MixDrop.swift` and
     // `RecordingCompaction+Track.swift` read them.
     @ObservationIgnored private let isEnabled: () -> Bool
@@ -338,6 +342,13 @@ package final class RecordingCompaction {
                 if summary.skippedTracks[.cancelled] != nil { summary.cancelled = true }
                 lastRequestedRun = summary
             }
+        }
+        // Only the user's run: it takes recordings from any time, while an
+        // automatic one takes those marked under the user's own setting.
+        guard !explicit || !isStandIn(context.outputRoot) else {
+            summary.notRun = .outputFolderAway
+            logger.info("Compaction run skipped: the chosen output folder cannot be used right now")
+            return
         }
         // One scope for the whole run, on the object the caller resolved: a
         // queue rebuild can release the queue's own while the run is going.

@@ -177,6 +177,7 @@ extension PipelineController {
             guard let self else { return [] }
             return queue.retentionExcludedPaths.union(recordingCompaction.inWorkPaths)
         }
+        recordingRetention.isStandIn = { [outputDirectory] in outputDirectory.isStandIn($0) }
         // Whether a run will remove a track's WAV beside its FLAC, so the
         // storage limit counts the pair once. The folder the next run would
         // use is read once per call, not per entry.
@@ -214,6 +215,7 @@ extension PipelineController {
     /// the task it returns as `compactionLaunch`.
     func startRecordingCompaction() -> Task<Void, Never> {
         recordingCompaction.heldPaths = { [weak self] in self?.queue.retentionExcludedPaths ?? [] }
+        recordingCompaction.isStandIn = { [outputDirectory] in outputDirectory.isStandIn($0) }
         let probe = queueEnvironment.probeKeptRecordingCodec
         return Task { [weak self] in
             let status = await Task.detached(priority: .utility) { probe() }.value

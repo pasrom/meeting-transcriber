@@ -243,6 +243,7 @@ package enum A11yID {
     package static let recordingRetentionDaysField = "recordingRetentionDaysField"
     package static let recordingRetentionRefusal = "recordingRetentionRefusal"
     package static let recordingRetentionDaysStepper = "recordingRetentionDaysStepper"
+    package static let recordingRetentionPausedNote = "recordingRetentionPausedNote"
     package static let recordingStorageLimitToggle = "recordingStorageLimitToggle"
     package static let recordingStorageLimitStepper = "recordingStorageLimitStepper"
     package static let recordingStorageStatus = "recordingStorageStatus"
