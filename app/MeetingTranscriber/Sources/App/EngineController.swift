@@ -214,9 +214,29 @@ final class EngineController {
     private func fetchTokenizer(afterDownload downloaded: Bool) async {
         guard downloaded else { return }
         if whisperKit.modelState != .loaded { await whisperKit.loadModel() }
+        releaseIfIdle(.whisperKit)
+    }
+
+    /// Release a model loaded for nothing that is running now, as the setting asks.
+    private func releaseIfIdle(_ setting: TranscriptionEngineSetting) {
         let state = lifetimeState
-        if state.unloadWhenIdle, state.engine == .whisperKit, !state.busy, !state.captionsUseEngine {
-            whisperKit.releaseModel()
+        if state.unloadWhenIdle, state.engine == setting, !state.busy, !state.captionsUseEngine {
+            engine(for: setting).releaseModel()
+        }
+    }
+
+    /// The menu's retry after a failed download or load. Always a whole load,
+    /// also with idle unloading on: it fetches what is missing and shows that the
+    /// model works, and a picked model folder has nothing to download.
+    func retryModelLoad() async {
+        syncEngineSettings()
+        await warmupQueue.run("ASR retry") { [self] in
+            let setting = settings.transcriptionEngine
+            // The failure may be gone since the menu was drawn: a load running, or
+            // done and, with idle unloading on, released again.
+            guard engine(for: setting).modelState == .unloaded, engine(for: setting).loadFailureReason != nil else { return }
+            await engine(for: setting).loadModel()
+            releaseIfIdle(setting)
         }
     }
 

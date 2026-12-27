@@ -1,6 +1,7 @@
 import Audio
 import Core
 import Pipeline
+import SpeechProcessing
 import SwiftUI
 
 struct MenuBarView: View {
@@ -58,6 +59,9 @@ struct MenuBarView: View {
     /// The live captions item: the current recording's captions, else captions without a recording.
     var standaloneCaptions = StandaloneCaptionsMenuItem()
     var onToggleLiveCaptions: () -> Void = {}
+    /// The selected engine, for the rows about its model.
+    var speechEngine: (any TranscribingEngine)?
+    var onRetrySpeechModel: () -> Void = {}
 
     private var state: TranscriberState {
         status?.state ?? .idle
@@ -87,6 +91,7 @@ struct MenuBarView: View {
     // order, dividers, and conditionals are unchanged.
     var body: some View {
         statusHeader
+        speechModel
         meetingInfo
         errorInfo
         consentPrompt
@@ -143,6 +148,12 @@ struct MenuBarView: View {
             }
         }
         .padding(.horizontal, 4)
+    }
+
+    @ViewBuilder private var speechModel: some View {
+        if let speechEngine {
+            SpeechModelMenuSection(engine: speechEngine, onRetry: onRetrySpeechModel)
+        }
     }
 
     @ViewBuilder private var meetingInfo: some View {

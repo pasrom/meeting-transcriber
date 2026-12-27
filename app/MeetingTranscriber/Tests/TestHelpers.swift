@@ -419,6 +419,7 @@ final class MockDiarization: DiarizationProvider, @unchecked Sendable {
 @MainActor
 class MockEngine: TranscribingEngine {
     var modelState: EngineModelState = .loaded
+    var loadFailureReason: String?
     var downloadProgress: Double = 1.0
     var transcriptionProgress: Double = 1.0
     var providesTimestamps = true

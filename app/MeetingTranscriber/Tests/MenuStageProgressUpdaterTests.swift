@@ -82,7 +82,7 @@ final class MenuStageProgressUpdaterTests: XCTestCase {
         let updater = MenuStageProgressUpdater()
         updater.refresh(menu: menu, queue: queue)
         let initialProgress = progress.title
-        updater.observe { queue }
+        updater.observe(queueProvider: { queue }, engineProvider: { nil })
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
         defer { NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu) }
         await letUpdaterHandlePostedNotifications()
@@ -122,7 +122,7 @@ final class MenuStageProgressUpdaterTests: XCTestCase {
         let trackedMenu = NSMenu()
         let unrelatedMenu = NSMenu()
         let updater = MenuStageProgressUpdater()
-        updater.observe { queue }
+        updater.observe(queueProvider: { queue }, engineProvider: { nil })
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: trackedMenu)
         await letUpdaterHandlePostedNotifications()
         // Done only once the menu counts as open: the lifetime is short, and a
@@ -154,7 +154,7 @@ final class MenuStageProgressUpdaterTests: XCTestCase {
 
         let trackedMenu = NSMenu()
         let updater = MenuStageProgressUpdater()
-        updater.observe { queue }
+        updater.observe(queueProvider: { queue }, engineProvider: { nil })
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: trackedMenu)
         await letUpdaterHandlePostedNotifications()
 
@@ -219,7 +219,7 @@ final class MenuStageProgressUpdaterTests: XCTestCase {
         let menu = Self.menu(for: [job], in: queue)
         let progress = menu.items[1]
         let updater = MenuStageProgressUpdater()
-        updater.observe { queue }
+        updater.observe(queueProvider: { queue }, engineProvider: { nil })
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
         defer { NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu) }
         await waitForTitleChange(progress, from: JobState.diarizing.label)
@@ -387,7 +387,7 @@ final class MenuStageProgressUpdaterTests: XCTestCase {
         newQueue.updateJobState(id: job.id, to: .diarizing)
         let source = MenuProgressQueueSource(oldQueue)
         let updater = MenuStageProgressUpdater()
-        updater.observe { source.queue }
+        updater.observe(queueProvider: { source.queue }, engineProvider: { nil })
 
         let firstMenu = NSMenu()
         let firstTitle = NSMenuItem(title: job.meetingTitle, action: nil, keyEquivalent: "")

@@ -135,7 +135,7 @@ flowchart TD
   - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) — installed and logged in (`claude --version`)
   - An OpenAI-compatible API endpoint (e.g. [Ollama](https://ollama.com), LM Studio, llama.cpp) — configure in Settings
 
-No HuggingFace token needed — FluidAudio and WhisperKit download their models automatically on first run.
+No HuggingFace token needed — FluidAudio and WhisperKit download their models automatically on first run. The menu shows how far the speech model is, and offers a retry if its download fails.
 
 ### Optional: ffmpeg for extra formats
 
