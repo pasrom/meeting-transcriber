@@ -9,8 +9,9 @@ final class MockURLProtocol: URLProtocol {
     nonisolated(unsafe) static var handler: ((URLRequest) -> (HTTPURLResponse, Data))?
     // When set, the request fails at the transport layer with this error
     // (mirrors a connection refused / DNS failure / dropped socket). Takes
-    // precedence over `handler` so the generator's catch path is exercised.
-    nonisolated(unsafe) static var errorHandler: ((URLRequest) -> any Error)?
+    // precedence over `handler` so the generator's catch path is exercised; nil
+    // for a request passes that one on.
+    nonisolated(unsafe) static var errorHandler: ((URLRequest) -> (any Error)?)?
     // When set, delivers a NON-HTTP `URLResponse` (takes precedence over
     // `handler`) so the generator's `response as? HTTPURLResponse` guard fails.
     nonisolated(unsafe) static var rawResponseHandler: ((URLRequest) -> (URLResponse, Data))?
@@ -62,8 +63,8 @@ final class MockURLProtocol: URLProtocol {
             redirect(to: location, status: status)
             return
         }
-        if let errorHandler = Self.errorHandler {
-            client?.urlProtocol(self, didFailWithError: errorHandler(request))
+        if let error = Self.errorHandler?(request) {
+            client?.urlProtocol(self, didFailWithError: error)
             return
         }
         if let rawResponseHandler = Self.rawResponseHandler {

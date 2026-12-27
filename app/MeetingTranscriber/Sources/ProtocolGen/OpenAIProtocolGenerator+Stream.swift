@@ -10,6 +10,9 @@ extension OpenAIProtocolGenerator {
         let content: String?
         let finishReason: String?
         let promptTokens: Int?
+        let completionTokens: Int?
+        /// Ollama signs every chunk with this fingerprint.
+        let isOllama: Bool
         /// Set for an `error` event, which a server sends when it fails after the
         /// 200 is out, with choices or without: what the public log may say of it.
         let errorKind: String?
@@ -21,6 +24,8 @@ extension OpenAIProtocolGenerator {
         private(set) var text = ""
         private(set) var finishReason: String?
         private(set) var promptTokens: Int?
+        private(set) var completionTokens: Int?
+        private(set) var isOllama = false
         private(set) var errorKind: String?
         private(set) var sawEndMarker = false
 
@@ -44,6 +49,8 @@ extension OpenAIProtocolGenerator {
             text += chunk.content ?? ""
             finishReason = chunk.finishReason ?? finishReason
             promptTokens = chunk.promptTokens ?? promptTokens
+            completionTokens = chunk.completionTokens ?? completionTokens
+            isOllama = isOllama || chunk.isOllama
             errorKind = chunk.errorKind ?? errorKind
         }
     }
@@ -66,11 +73,14 @@ extension OpenAIProtocolGenerator {
         let first = (obj["choices"] as? [[String: Any]])?.first
         let content = (first?["delta"] as? [String: Any])?["content"] as? String
         let finishReason = first?["finish_reason"] as? String
-        let promptTokens = (obj["usage"] as? [String: Any]).flatMap(promptTokens(in:))
+        let usage = obj["usage"] as? [String: Any]
+        let promptTokens = usage.flatMap(promptTokens(in:))
         let failed = obj["error"].map { !($0 is NSNull) } ?? false
         if content == nil, finishReason == nil, promptTokens == nil, !failed { return nil }
         return SSEChunk(
             content: content, finishReason: finishReason, promptTokens: promptTokens,
+            completionTokens: usage?["completion_tokens"] as? Int,
+            isOllama: obj["system_fingerprint"] as? String == "fp_ollama",
             errorKind: failed ? errorKind(in: [payload]) : nil,
         )
     }
