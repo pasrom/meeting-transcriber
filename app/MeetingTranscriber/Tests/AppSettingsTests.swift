@@ -255,6 +255,11 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.watchApps, [])
     }
 
+    func testWatchTencentMeetingAppendsItsApp() {
+        settings.watchTencentMeeting = true
+        XCTAssertEqual(settings.watchApps.last, AppMeetingPattern.tencentMeeting.appName)
+    }
+
     // MARK: - watchBrowserMeetings (issue #503)
 
     func testWatchBrowserMeetingsDefaultsOff() {
