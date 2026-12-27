@@ -12,7 +12,15 @@
 # `GET /metrics` throughout, and reports how memory moved across the run. It
 # then asserts the meeting still lands as a recording at the end — a soak that
 # leaks and a soak that quietly stops working are different failures, and both
-# matter.
+# matter. Both tracks of that recording have to hold sound for most of its
+# length: a tap or a microphone that went silent after some minutes leaves a
+# sidecar and full-sized files all the same.
+#
+# The fixture is played aloud, into the loopback device: the default output is
+# switched to it for the run (scripts/lib/loopback-output.sh), so nothing comes
+# out of the runner's speakers and the microphone hears it too. That needs
+# "BlackHole 2ch" as the default input, and SwitchAudioSource; the lane refuses
+# to start without them.
 #
 # Measurement: `/metrics` self-reports `physFootprintBytes` (Activity Monitor's
 # "Memory" column) via proc_pid_rusage. Growth is a least-squares slope over all
@@ -54,6 +62,9 @@ while [ $# -gt 0 ]; do
             cat <<'USAGE'
 Usage: ./scripts/e2e-soak.sh [options]
 
+Needs "BlackHole 2ch" as the default audio input, and SwitchAudioSource. The
+default output is switched to BlackHole for the run and back at its end.
+
   --minutes N        Hold the meeting open for N minutes (default 60).
   --sample-every N   Sample /metrics every N minutes (default 5).
   --max-growth N     Catastrophe gate: max MB/hour of footprint growth
@@ -87,6 +98,8 @@ RPC_BASE="http://127.0.0.1:9876"
 # shellcheck source=lib/bundle-ids.sh
 source "$ROOT/scripts/lib/bundle-ids.sh"
 BUNDLE_ID="$DEV_BUNDLE_ID"
+MTCLI_PKG="$ROOT/tools/mt-cli"
+MTCLI="$MTCLI_PKG/.build/release/mt-cli"
 
 [ -n "$SIMULATOR_FIXTURE" ] || SIMULATOR_FIXTURE="$DEFAULT_FIXTURE"
 
@@ -103,6 +116,13 @@ RECORDING_SETTLE_S=${SOAK_RECORDING_SETTLE_S:-120}
 # WAV finalisation, sidecar write). Generous on purpose: the lane asserts that
 # capture still completes, not that it completes quickly.
 CAPTURE_DEADLINE_S=300
+# How much of the meeting each track has to hold as sound, in percent. The
+# default fixture carries 37.5 s above the threshold in its 49.8 s, so a whole
+# recording of it in a loop holds 75; the rest is room for a late start. A
+# track that goes silent before about 85 % of the meeting stays below. Another
+# fixture has another share, so there only a silent track is caught.
+ACTIVE_PERCENT=65
+[ "$SIMULATOR_FIXTURE" = "$DEFAULT_FIXTURE" ] || ACTIVE_PERCENT=1
 
 # --- helpers --------------------------------------------------------------
 
@@ -114,6 +134,9 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/e2e-helpers.sh"
 # Ends what a timed-out earlier step left running, then records this
 # driver for the next (see e2e_register_driver).
 e2e_register_driver
+# shellcheck source=scripts/lib/loopback-output.sh
+source "$ROOT/scripts/lib/loopback-output.sh"
+loopback_output_self_heal
 
 require_command() {
     command -v "$1" >/dev/null || fail "missing command: $1"
@@ -152,6 +175,7 @@ growth_summary() {
 
 require_command jq
 require_command curl
+loopback_output_preflight "The soak"
 [ -f "$SIMULATOR_FIXTURE" ] || fail "simulator fixture not found: $SIMULATOR_FIXTURE"
 case "$SOAK_MINUTES" in ''|*[!0-9]*) fail "--minutes must be a positive integer" ;; esac
 case "$SAMPLE_EVERY_MIN" in ''|*[!0-9]*) fail "--sample-every must be a positive integer" ;; esac
@@ -173,7 +197,12 @@ RUN_START_MARKER="$(mktemp "${TMPDIR:-/tmp}/e2e-soak-start.XXXXXX")"
 SIM_PID=""
 
 on_exit() {
-    [ -n "${SIM_PID:-}" ] && kill "$SIM_PID" 2>/dev/null || true
+    if [ -n "${SIM_PID:-}" ]; then
+        # Gone before the output goes back, or its last sound is on the speakers.
+        kill "$SIM_PID" 2>/dev/null || true
+        wait "$SIM_PID" 2>/dev/null || true
+    fi
+    loopback_output_restore
     if [ "$APP_AFTER" = quit ]; then
         quit_running_app || true
         sweep_run_artifacts "$REC_DIR" "$RUN_START_MARKER"
@@ -202,6 +231,10 @@ if [ ! -x "$SIMULATOR_BIN" ]; then
     log "Building meeting-simulator"
     (cd "$SIMULATOR_PKG" && swift build -c release >/dev/null) \
         || fail "meeting-simulator build failed"
+fi
+if mtcli_stale; then
+    log "Building mt-cli (track silence guard)"
+    (cd "$MTCLI_PKG" && swift build -c release >/dev/null) || fail "mt-cli build failed"
 fi
 
 # Quit first, then write: a running app holds its settings in memory and may
@@ -233,10 +266,6 @@ sleep "$SETTLE_TIMEOUT_S"
 
 # --- soak -----------------------------------------------------------------
 
-# --silent loops the fixture at volume 0: it keeps the audio device active and
-# the meeting window open for the full duration without an hour of sound coming
-# out of the runner. The soak measures the resident process, not transcription
-# quality, so silence costs nothing here.
 # `--minutes` means minutes of MEASURED soak, so the meeting has to outlast the
 # ramp settle too. Without that the sampling window runs past the meeting's end
 # and the closing samples measure an idle app: the footprint drops once
@@ -244,7 +273,8 @@ sleep "$SETTLE_TIMEOUT_S"
 # this lane exists to find.
 MEETING_SECONDS=$((RECORDING_SETTLE_S + SOAK_MINUTES * 60))
 log "Starting meeting-simulator for ${MEETING_SECONDS}s (${SOAK_MINUTES}min measured + ${RECORDING_SETTLE_S}s ramp)"
-"$SIMULATOR_BIN" "$SIMULATOR_FIXTURE" --silent --duration "$MEETING_SECONDS" >/dev/null 2>&1 &
+loopback_output_switch
+"$SIMULATOR_BIN" "$SIMULATOR_FIXTURE" --loop --duration "$MEETING_SECONDS" >/dev/null 2>&1 &
 SIM_PID=$!
 
 poll_state "$RECORDING_DEADLINE_S" 2 state_is '.watchState == "recording"' \
@@ -296,12 +326,21 @@ SIM_PID=""
 # writes next to the WAVs when it closes the meeting. Polling `/state.lastJob`
 # here would wait out the full deadline and then fail on a healthy run.
 _recording_landed() {
-    find "$REC_DIR" -name '*_meta.json' -newer "$RUN_START_MARKER" -print -quit 2>/dev/null \
-        | grep -q .
+    [ -n "$(recordings_started_since "$REC_DIR" "$RUN_START_MARKER")" ]
 }
 poll_until "$CAPTURE_DEADLINE_S" 5 _recording_landed \
     || fail "no recording sidecar after a ${SOAK_MINUTES}min meeting => capture stopped working during the soak"
-log "Recording landed after the soak: capture survived the full session"
+# One meeting, one recording. Several mean that the app ended it on the way and
+# started again, and a check of just one of them would miss that.
+SIDECAR="$(recordings_started_since "$REC_DIR" "$RUN_START_MARKER")"
+[ "$(wc -l <<<"$SIDECAR")" -eq 1 ] \
+    || fail "the meeting was recorded in several pieces instead of one:"$'\n'"$SIDECAR"
+MIN_ACTIVE_S=$((MEETING_SECONDS * ACTIVE_PERCENT / 100))
+assert_sidecar_track_has_signal "soak" "$SIDECAR" app "$MIN_ACTIVE_S" \
+    "The app audio went silent during the meeting, or never arrived."
+assert_sidecar_track_has_signal "soak" "$SIDECAR" mic "$MIN_ACTIVE_S" \
+    "The microphone track went silent during the meeting, or the output no longer reaches the loopback input."
+log "Recording landed after the soak: capture survived the full session, with sound on both tracks"
 
 # --- verdict --------------------------------------------------------------
 

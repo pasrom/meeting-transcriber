@@ -7,8 +7,9 @@ name: E2E (Soak)
 # Why this exists: every other lane records for seconds, while real meetings run
 # 30-120 minutes and the menu-bar app stays resident for weeks. A steady leak in
 # the recording buffers or the pipeline snapshots is invisible to all of them.
-# The lane also asserts the pipeline still produces a job afterwards — leaking
-# and quietly stopping are different failures.
+# The lane also asserts that the recording lands afterwards and that both its
+# tracks hold sound for most of the hour: leaking and quietly stopping are
+# different failures.
 #
 # Weekly, not nightly, on purpose: the run occupies the shared `audio` runner for
 # well over an hour, which would delay every PR-triggered lane behind it. Leaks
@@ -47,8 +48,8 @@ jobs:
     # `audio` label: the runner with exclusive access to the BlackHole virtual
     # input device (same as e2e-app.yml and e2e-cpu-load.yml).
     runs-on: [self-hosted, macOS, ARM64, audio]
-    # Budget: build+deploy ~2 min, settle 2 min, 60 min soak, then up to 30 min
-    # for the pipeline to finish an hour of audio.
+    # Budget: build+deploy ~2 min, settle 2 min, 60 min soak, then up to 5 min
+    # for the recording to land. The rest is margin.
     timeout-minutes: 120
 
     steps:

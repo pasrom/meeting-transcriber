@@ -2730,6 +2730,22 @@ mtcli_stale() {
         || [ -n "$(find "$MTCLI_PKG/Sources" "$MTCLI_PKG/Package.swift" "$MTCLI_PKG/Package.resolved" -newer "$MTCLI" -print -quit 2>/dev/null)" ]
 }
 
+# recordings_started_since DIR MARKER: the record-only sidecars of recordings
+# that started no earlier than MARKER was made, one path per line. The sidecar's
+# own start time decides. Its file date only narrows the search: an older
+# recording's sidecar written again since has a fresh one.
+recordings_started_since() {
+    local since file
+    since="$(date -r "$2" +%s)" || return 1
+    while IFS= read -r file; do
+        # startedAt holds whole seconds, as does `since`. UTC, because jq 1.6
+        # on macOS adds an hour in summer where the host's zone has one.
+        if TZ=UTC jq -e --argjson since "$since" '(.startedAt | fromdateiso8601) >= $since' "$file" >/dev/null 2>&1; then
+            printf '%s\n' "$file"
+        fi
+    done < <(find "$1" -name '*_meta.json' -newer "$2" 2>/dev/null)
+}
+
 # Assert one track named in the sidecar exists and carries audio.
 # $4 is the active-seconds floor: pass the fixture-calibrated one where the
 # lane controls what is played, so a capture that dies partway is caught.
