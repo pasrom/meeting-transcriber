@@ -12,12 +12,12 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "WatchLo
 /// `manualRecordingTask` and `watchTask`, all of which are private to the class
 /// on purpose, and moving them here would mean widening those to internal for a
 /// line count. The monitor reads nothing but injected dependencies.
-extension WatchLoop {
-    package var isManualRecording: Bool {
+package extension WatchLoop {
+    var isManualRecording: Bool {
         manualRecordingInfo != nil
     }
 
-    func monitorManualRecording(pid: pid_t?) async {
+    internal func monitorManualRecording(pid: pid_t?) async {
         let startTime = nowProvider()
         let limit = ManualRecordingLimit(maxDuration) { [nowProvider] in nowProvider().timeIntervalSince(startTime) }
         manualRecordingLimit = limit
@@ -60,5 +60,12 @@ extension WatchLoop {
             }
             try? await sleepProvider(pollInterval)
         }
+    }
+
+    /// Only "no such process" means it has exited. The sandbox of the App Store
+    /// build lets no signal through to another app and answers EPERM, also for
+    /// signal 0, so a process that may not be signalled is there.
+    nonisolated static func isRunning(_ pid: pid_t) -> Bool {
+        kill(pid, 0) == 0 || errno != ESRCH
     }
 }

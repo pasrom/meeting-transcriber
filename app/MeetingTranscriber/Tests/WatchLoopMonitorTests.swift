@@ -36,6 +36,20 @@ final class WatchLoopMonitorTests: XCTestCase {
         XCTAssertTrue(recorder.stopCalled, "Recorder.stop must be called when pid dies")
     }
 
+    /// The process every other app is to the sandboxed build: there, and not to
+    /// be signalled. launchd is that for every user but root.
+    func testAProcessThatMayNotBeSignalledCountsAsRunning() throws {
+        try XCTSkipIf(geteuid() == 0, "root may signal every process")
+        let result = kill(1, 0)
+        let reason = errno // before an assertion can change it
+        XCTAssertEqual(result, -1, "test premise")
+        XCTAssertEqual(reason, EPERM, "test premise")
+        let loop = WatchLoop()
+
+        XCTAssertTrue(loop.pidAliveCheck(1))
+        XCTAssertFalse(loop.pidAliveCheck(.max), "no process has this one")
+    }
+
     /// When the process stays alive past `maxDuration` virtual time, the
     /// next poll returns `.stopMaxDurationExceeded` and the same stop
     /// path runs.

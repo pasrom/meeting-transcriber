@@ -99,7 +99,7 @@ package class WatchLoop {
     /// Sleep primitive. Defaults to `Task.sleep`; tests inject the
     /// matching `TestClock.sleep` so virtual time advances synchronously.
     let sleepProvider: (TimeInterval) async throws -> Void
-    /// Process-alive probe. Defaults to `kill(pid, 0) == 0`; tests inject
+    /// Process-alive probe. Defaults to `isRunning`; tests inject
     /// a closure with a deterministic answer so the
     /// `monitorManualRecording` switch arms can be exercised without
     /// spawning a real subprocess.
@@ -168,7 +168,7 @@ package class WatchLoop {
         sleepProvider: @escaping (TimeInterval) async throws -> Void = { interval in
             try await Task.sleep(for: .seconds(interval))
         },
-        pidAliveCheck: @escaping (pid_t) -> Bool = { kill($0, 0) == 0 },
+        pidAliveCheck: @escaping (pid_t) -> Bool = WatchLoop.isRunning,
         consentPolicy: BrowserConsentPolicy = BrowserConsentPolicy(),
         denyListStore: any ConsentDenyListStoring = InMemoryConsentDenyListStore(),
         unfinishedWork: UnfinishedWork = UnfinishedWork(),

@@ -52,7 +52,7 @@ package enum ManualRecordingMonitorPolicy {
     /// - Parameters:
     ///   - target: What the monitor found when it looked for the process the
     ///     recording is tied to. Production reads `.alive`/`.exited` from
-    ///     `kill(pid, 0) == 0`; `.untargeted` is the microphone-only case.
+    ///     `WatchLoop.isRunning`; `.untargeted` is the microphone-only case.
     ///   - elapsed: Time elapsed since the monitor started.
     ///   - maxDuration: Absolute cap on recording duration.
     /// - Returns: `.stopPidExited` first if the process died, otherwise
