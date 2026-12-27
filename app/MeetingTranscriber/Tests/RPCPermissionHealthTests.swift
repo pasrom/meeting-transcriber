@@ -15,6 +15,7 @@
             XCTAssertEqual(PermissionStatus.denied.rpcValue, "denied")
             XCTAssertEqual(PermissionStatus.broken.rpcValue, "broken")
             XCTAssertEqual(PermissionStatus.notDetermined.rpcValue, "notDetermined")
+            XCTAssertEqual(PermissionStatus.noInputDevice.rpcValue, "noInputDevice")
             XCTAssertEqual(PermissionStatus.notApplicable.rpcValue, "notApplicable")
         }
 

@@ -18,9 +18,21 @@ import UserNotifications
 @Observable
 @MainActor
 final class PermissionsController {
-    /// Latest health result from `check()` / `handle(_:)`. Drives the menu-bar
-    /// permission-problem overlay and the `currentBadge` `.error` state.
+    /// Latest health result from `check()` / `handle(_:)`, as macOS answered.
+    /// Whether a recording may start is judged by it.
     private(set) var health: HealthCheckResult?
+
+    /// `health` without the permissions the settings make no use of. Drives the
+    /// menu-bar permission-problem overlay, the `currentBadge` `.error` state
+    /// and the notification. Worked out on reading, so the badge follows a
+    /// change in Settings without a new check.
+    var reportedHealth: HealthCheckResult? {
+        health?.limited(to: needs())
+    }
+
+    /// What the user has been told, or was told by a start. Apart from `health`,
+    /// so that a permission a changed setting makes use of again counts as news.
+    @ObservationIgnored private var knownHealth: HealthCheckResult?
 
     /// Timestamp of the last completed `check()` run. Used to debounce repeated
     /// calls triggered by `NSApplication.didBecomeActiveNotification`; once the
@@ -39,6 +51,7 @@ final class PermissionsController {
 
     private let notifier: any AppNotifying
     private let probe: (_ probeHealthyMicrophone: Bool) async -> HealthCheckResult
+    private let needs: () -> PermissionNeeds
 
     /// A second `check()` joins the check that is out rather than opening
     /// the same microphone a second time. The debounce below cannot do
@@ -55,27 +68,34 @@ final class PermissionsController {
         probe: @escaping (_ probeHealthyMicrophone: Bool) async -> HealthCheckResult = { probeHealthyMicrophone in
             await PermissionHealthCheck.runLive(probeHealthyMicrophone: probeHealthyMicrophone)
         },
+        needs: @escaping () -> PermissionNeeds = { .all },
     ) {
         self.notifier = notifier
         self.probe = probe
+        self.needs = needs
     }
 
     /// Store the latest health result and notify on a newly-appeared problem
     /// set. A repeated identical problem set is deduped (no re-notify); a
     /// recovery to healthy clears the dedup memory so the next problem notifies.
+    /// Both sets leave out what the settings make no use of now, so taking a
+    /// use away does not announce the rest a second time.
     func handle(_ result: HealthCheckResult) {
-        let previousProblems = health?.problems ?? []
+        let needs = needs()
+        let previousProblems = knownHealth?.limited(to: needs).problems ?? []
         health = result
+        let reported = result.limited(to: needs)
+        knownHealth = reported
         let line = "[PermissionHealthCheck] screen=\(result.screenRecording) mic=\(result.microphone) " +
             "ax=\(result.accessibility) healthy=\(result.isHealthy) problems=\(result.problems)"
         PermissionHealthCheck.debugLog(line)
 
-        let problems = result.problems
+        let problems = reported.problems
         if !problems.isEmpty, problems != previousProblems {
-            PermissionHealthCheck.debugLog("[PermissionHealthCheck] Sending notification: \(result.notificationBody)")
+            PermissionHealthCheck.debugLog("[PermissionHealthCheck] Sending notification: \(reported.notificationBody)")
             notifier.notify(
                 title: "Permission Problem",
-                body: result.notificationBody,
+                body: reported.notificationBody,
             )
         }
     }
@@ -132,6 +152,7 @@ final class PermissionsController {
         guard let health else { return !granted }
         guard granted == (health.microphone == .denied) else { return false }
         self.health = health.withMicrophone(granted ? .healthy : .denied)
+        knownHealth = knownHealth?.withMicrophone(granted ? .healthy : .denied)
         PermissionHealthCheck.debugLog("[PermissionHealthCheck] microphone \(granted ? "allowed" : "refused") at a start")
         return !granted
     }
