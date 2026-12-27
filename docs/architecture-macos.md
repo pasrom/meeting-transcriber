@@ -520,6 +520,7 @@ belongs lower, or the part that needs it belongs higher.
 | `OpenAIProtocolGenerator+Ollama.swift` | Asks Ollama for the context window it loaded the model with, to notice a transcript it dropped part of |
 | `CrossOriginRedirectRefuser.swift` | Keeps a custom API key header, and the transcript with it, from following a redirect to another origin |
 | `PromptTokenFloor.swift` | The fewest tokens a text can take, to tell from a server's count that it cut the prompt to its context window |
+| `StoredKeyProtocolGenerator.swift` | Writes notes with a provider whose API key it reads from the Keychain first, in the background and once per run |
 | `OpenAIConnection.swift` | One saved OpenAI-compatible connection (key in the Keychain) |
 | `RecordingSidecar.swift` | Metadata sidecar written next to recordings in record-only mode |
 | `RecordingFileSuffix.swift` | Filename suffix constants for dual-source recordings (`_app.wav`, `_mic.wav`, `_mix.wav`) |

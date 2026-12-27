@@ -413,7 +413,7 @@ final class PipelineController {
                 settings?.terminologyNormalizerForJob() ?? TerminologyNormalizer()
             },
             stageTimingLog: StageTimingLog(path: queueEnvironment.stageTimingLog),
-            notionExportConfigurationProvider: { [settings] in NotionExportConfiguration.resolve(settings: settings) },
+            notionExportConfigurationProvider: { [settings] in await NotionExportConfiguration.resolve(settings: settings) },
             terminalJobStore: terminalJobStore,
             securityScope: queueEnvironment.securityScope,
             recordingRetention: recordingRetention,
@@ -444,30 +444,30 @@ final class PipelineController {
     // routing) that is unit-tested directly, same altitude as the other wiring
     // methods above.
     func makeProtocolGenerator() -> (any ProtocolGenerating)? {
+        let language = settings.protocolLanguage
         switch settings.protocolProvider {
         #if !APPSTORE
             case .claudeCLI:
-                ClaudeCLIProtocolGenerator(
-                    claudeBin: settings.claudeBin,
-                    language: settings.protocolLanguage,
-                    anthropicAPIKey: settings.claudeAPIKey.isEmpty ? nil : settings.claudeAPIKey,
-                )
+                let claudeBin = settings.claudeBin
+                return StoredKeyProtocolGenerator(key: settings.storedClaudeKey) { key in
+                    ClaudeCLIProtocolGenerator(claudeBin: claudeBin, language: language, anthropicAPIKey: key)
+                }
         #endif
 
         case .openAICompatible:
-            OpenAIProtocolGenerator(
-                endpoint: settings.usedOpenAIEndpoint,
-                model: settings.openAIModel,
-                language: settings.protocolLanguage,
-                apiKey: settings.openAIAPIKey.isEmpty ? nil : settings.openAIAPIKey,
-                apiKeyPlacement: settings.openAIAPIKeyPlacement,
-                apiKeyHeaderName: settings.openAIAPIKeyHeaderName,
-                temperature: settings.openAITemperature,
-                topP: settings.openAITopP,
-            )
+            let (endpoint, model) = (settings.usedOpenAIEndpoint, settings.openAIModel)
+            let (placement, headerName) = (settings.openAIAPIKeyPlacement, settings.openAIAPIKeyHeaderName)
+            let (temperature, topP) = (settings.openAITemperature, settings.openAITopP)
+            return StoredKeyProtocolGenerator(key: settings.storedOpenAIKey) { key in
+                OpenAIProtocolGenerator(
+                    endpoint: endpoint, model: model, language: language,
+                    apiKey: key, apiKeyPlacement: placement, apiKeyHeaderName: headerName,
+                    temperature: temperature, topP: topP,
+                )
+            }
 
         case .none:
-            nil
+            return nil
         }
     }
 

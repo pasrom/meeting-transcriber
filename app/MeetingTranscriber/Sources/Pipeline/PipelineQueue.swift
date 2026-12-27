@@ -228,7 +228,7 @@ package class PipelineQueue {
     let completedJobLifetime: TimeInterval
 
     /// Resolve the exporter and its destination/output policy together for each export.
-    let notionExportConfigurationProvider: (() -> NotionExportResolution)?
+    let notionExportConfigurationProvider: (@MainActor () async -> NotionExportResolution)?
 
     /// Process-wide claim on the runs currently executing, so a replacement
     /// queue cannot start a job the queue it replaced is still working on.
@@ -477,7 +477,7 @@ package class PipelineQueue {
         snapshotWriter: @escaping @Sendable ([PipelineJob], URL) throws -> Void = PipelineSnapshot.save,
         stageTimingLog: StageTimingLog? = nil,
         completedJobLifetime: TimeInterval = 60,
-        notionExportConfigurationProvider: (() -> NotionExportResolution)? = nil,
+        notionExportConfigurationProvider: (@MainActor () async -> NotionExportResolution)? = nil,
         terminalJobStore: TerminalJobStore? = nil,
         staleNamingMaxAge: @escaping () -> TimeInterval? = { StaleNamingTimeout.oneDay.maxAge },
         inFlightRuns: InFlightRunRegistry? = nil,
@@ -676,7 +676,7 @@ package class PipelineQueue {
         terminologyNormalizer: @escaping () -> TerminologyNormalizer = { TerminologyNormalizer() },
         stageTimingLog: StageTimingLog? = nil,
         completedJobLifetime: TimeInterval = 60,
-        notionExportConfigurationProvider: (() -> NotionExportResolution)? = nil,
+        notionExportConfigurationProvider: (@MainActor () async -> NotionExportResolution)? = nil,
         terminalJobStore: TerminalJobStore? = nil,
         inFlightRuns: InFlightRunRegistry? = nil,
         securityScope: SecurityScopeAccess = .live,

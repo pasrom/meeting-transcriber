@@ -59,7 +59,7 @@ final class NotionExportUnconfiguredTests: XCTestCase {
     ) -> PipelineQueue {
         let engine = MockEngine()
         engine.segmentsToReturn = [TimestampedSegment(start: 0, end: 5, text: "Hello world")]
-        let resolve: () -> NotionExportResolution = { NotionExportConfiguration.resolve(settings: settings) }
+        let resolve: @MainActor () async -> NotionExportResolution = { await NotionExportConfiguration.resolve(settings: settings) }
         return PipelineQueue(
             engine: engine,
             diarizationFactory: { MockDiarization() },
@@ -85,32 +85,36 @@ final class NotionExportUnconfiguredTests: XCTestCase {
 
     // MARK: - resolve(settings:)
 
-    func testResolveIsDisabledWhenTheExportIsOff() throws {
+    func testResolveIsDisabledWhenTheExportIsOff() async throws {
         let settings = try makeSettings(enabled: false, key: .present, databaseID: "database-1")
-        XCTAssertEqual(NotionExportConfiguration.resolve(settings: settings).label, "disabled", "a switched-off export is disabled, not unconfigured")
+        let label = await NotionExportConfiguration.resolve(settings: settings).label
+        XCTAssertEqual(label, "disabled", "a switched-off export is disabled, not unconfigured")
     }
 
-    func testResolveIsUnconfiguredWithoutAToken() throws {
+    func testResolveIsUnconfiguredWithoutAToken() async throws {
         let settings = try makeSettings(key: .absent, databaseID: "database-1")
-        XCTAssertEqual(NotionExportConfiguration.resolve(settings: settings).label, "unconfigured", "an export that is on without a token is unconfigured")
+        let label = await NotionExportConfiguration.resolve(settings: settings).label
+        XCTAssertEqual(label, "unconfigured", "an export that is on without a token is unconfigured")
     }
 
-    func testResolveTreatsAWhitespaceOnlyTokenAsNoToken() throws {
+    func testResolveTreatsAWhitespaceOnlyTokenAsNoToken() async throws {
         let settings = try makeSettings(key: .absent, databaseID: "database-1")
         settings.notionAPIKey = "  \n "
-        XCTAssertEqual(NotionExportConfiguration.resolve(settings: settings).label, "unconfigured")
+        let label = await NotionExportConfiguration.resolve(settings: settings).label
+        XCTAssertEqual(label, "unconfigured")
     }
 
-    func testResolveIsUnconfiguredWithoutADatabase() throws {
+    func testResolveIsUnconfiguredWithoutADatabase() async throws {
         let settings = try makeSettings(key: .present, databaseID: "")
-        XCTAssertEqual(NotionExportConfiguration.resolve(settings: settings).label, "unconfigured", "an export that is on without a database is unconfigured")
+        let label = await NotionExportConfiguration.resolve(settings: settings).label
+        XCTAssertEqual(label, "unconfigured", "an export that is on without a database is unconfigured")
     }
 
-    func testResolveIsReadyWithTokenAndDatabaseAndCarriesTheOutputPolicy() throws {
+    func testResolveIsReadyWithTokenAndDatabaseAndCarriesTheOutputPolicy() async throws {
         let settings = try makeSettings(key: .present, databaseID: "database-1")
         settings.notionSkipLocalMarkdownOnSuccess = true
         settings.notionSpeakerTagsEnabled = true
-        let resolution = NotionExportConfiguration.resolve(settings: settings)
+        let resolution = await NotionExportConfiguration.resolve(settings: settings)
         XCTAssertEqual(resolution.label, "ready", "token and database make the export ready")
         let configuration = try XCTUnwrap(resolution.configuration)
         XCTAssertEqual(configuration.databaseID, "database-1")
@@ -179,19 +183,20 @@ final class NotionExportUnconfiguredTests: XCTestCase {
         return controller
     }
 
-    func testTheControllerHandsTheQueueTheResolutionOfTheCurrentSettings() throws {
+    func testTheControllerHandsTheQueueTheResolutionOfTheCurrentSettings() async throws {
         let settings = try makeSettings(enabled: false, key: .present, databaseID: "database-1")
         let queue = try XCTUnwrap(makeController(settings: settings).makeQueue())
         let provider = try XCTUnwrap(queue.notionExportConfigurationProvider)
 
-        XCTAssertEqual(provider().label, "disabled", "switched off")
+        var labels = await [provider().label]
         settings.notionExportEnabled = true
-        XCTAssertEqual(provider().label, "ready", "token and database")
+        await labels.append(provider().label)
         settings.notionDatabaseID = ""
-        XCTAssertEqual(provider().label, "unconfigured", "no database")
+        await labels.append(provider().label)
         settings.notionDatabaseID = "database-1"
         settings.notionAPIKey = ""
-        XCTAssertEqual(provider().label, "unconfigured", "no token")
+        await labels.append(provider().label)
+        XCTAssertEqual(labels, ["disabled", "ready", "unconfigured", "unconfigured"], "off, complete, no database, no token")
     }
 
     func testAJobRunThroughTheControllerWithProviderNoneWarnsAboutTheMissingToken() async throws {

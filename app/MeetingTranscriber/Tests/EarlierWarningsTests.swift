@@ -13,7 +13,7 @@ final class EarlierWarningsTests: XCTestCase {
 
     /// A finished job as the earlier version left it: notes still to be made.
     private func restoredQueue(
-        warnings: [String], notion: @escaping () -> NotionExportResolution = { .disabled },
+        warnings: [String], notion: @escaping @MainActor () -> NotionExportResolution = { .disabled },
     ) throws -> (PipelineQueue, UUID) {
         let dir = try makeTempDirectory(prefix: "earlier-warnings")
         let audio = dir.appendingPathComponent("20261030_0900_standup_mix.wav")

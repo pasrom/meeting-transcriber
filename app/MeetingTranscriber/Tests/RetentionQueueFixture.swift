@@ -67,7 +67,7 @@ final class RetentionQueueFixture {
             logDir: logDir,
             stagingDir: staging,
             diarizeEnabled: true,
-            notionExportConfigurationProvider: notion.map { configuration in { .ready(configuration) } },
+            notionExportConfigurationProvider: notion.map { configuration in { @MainActor in .ready(configuration) } },
             inFlightRuns: InFlightRunRegistry(),
             securityScope: securityScope,
             recordingRetention: retention,

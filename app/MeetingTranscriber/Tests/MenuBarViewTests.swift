@@ -1292,7 +1292,7 @@ final class MenuBarViewTests: XCTestCase {
         try "# Meeting Protocol - Sprint".write(to: markdown, atomically: true, encoding: .utf8)
         let exporter = RetryNotionExporter()
         let configuration = NotionExportConfiguration(exporter: exporter, databaseID: "database-1")
-        let configurationProvider: () -> NotionExportResolution = { .ready(configuration) }
+        let configurationProvider: @MainActor () -> NotionExportResolution = { .ready(configuration) }
         let queue = PipelineQueue(
             engine: MockEngine(), diarizationFactory: { MockDiarization() },
             protocolGeneratorFactory: { MockProtocolGen() },
