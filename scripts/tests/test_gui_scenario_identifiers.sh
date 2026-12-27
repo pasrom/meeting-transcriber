@@ -19,8 +19,8 @@ known="$(
         | tr ',' '\n' | sed -E 's/^ */settings-tab-/'
 )"
 
-# Whether the app has IDENTIFIER; a row number is dropped first.
-has() { grep -qxF "$(printf '%s' "$1" | sed -E 's/\.[0-9]+$//')" <<<"$known"; }
+# Whether the app has IDENTIFIER; a row number, or a track and its pane, is dropped first.
+has() { grep -qxF "$(printf '%s' "$1" | sed -E 's/\.([0-9]+|(app|microphone)(\.audioPermissions)?)$//')" <<<"$known"; }
 
 # Prints the identifiers SCRIPT looks for: after --id, and in the tables that
 # feed --id "$id" and --id "$what". Without those of macOS's own open panel.
@@ -32,7 +32,7 @@ used_by() {
     } | grep -vxE 'OKButton|PathTextField' | sort -u
 }
 
-for script in gui permission settings-persist watch-switches firefox naming-return ask-first; do
+for script in gui permission settings-persist watch-switches firefox naming-return ask-first first-start; do
     file="$ROOT/scripts/e2e-$script-scenario.sh"
     used="$(used_by "$file" || true)"
     if [ -z "$used" ]; then

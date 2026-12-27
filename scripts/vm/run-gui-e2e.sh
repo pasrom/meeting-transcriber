@@ -9,7 +9,8 @@
 #                       [--out DIR] [--keep]
 #                       [--lane gui|live|permissions|device-change|crash-recovery|
 #                               settings-persist|import-formats|watch-switches|
-#                               menu-icon|naming-return|firefox|ask-first]
+#                               menu-icon|naming-return|firefox|ask-first|
+#                               first-start]
 #                       [--deny SERVICE[,SERVICE...]]
 #                       [--firefox-dmg PATH]
 #                       [--models-out DIR] [-- LANE_ARGS...]
@@ -52,6 +53,9 @@
 #            and after a change of the front app, with real events
 #            firefox: scripts/e2e-firefox-scenario.sh, a call in a real
 #            Firefox on the guest's own input device; needs --firefox-dmg
+#            first-start: scripts/e2e-first-start-scenario.sh, a new account
+#            and an existing one, and the welcome window's test recording; with
+#            --deny audio-capture,screen-capture pass -- --expect-app Silent
 #   --firefox-dmg PATH
 #            the Mozilla release pinned in firefox-release.sh, as
 #            fetch-firefox.sh puts it on this Mac, installed in
