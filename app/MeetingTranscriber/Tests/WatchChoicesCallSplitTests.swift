@@ -76,8 +76,7 @@ final class WatchChoicesCallSplitTests: XCTestCase {
         turnTeamsOff: Bool,
         besides others: [Int32: [[String: Any]]] = [:],
         firstCallAt first: TimeInterval = 0,
-        declined: String? = nil,
-        prompt: OpenPrompt = OpenPrompt(),
+        prompt: any AppNotifying = OpenPrompt(),
     ) async -> SplitRun {
         let clock = TestClock()
         let start = clock.now
@@ -93,8 +92,6 @@ final class WatchChoicesCallSplitTests: XCTestCase {
             }
             return teams.merging(others) { first, _ in first }
         }
-        var consentPolicy = BrowserConsentPolicy()
-        if let declined { consentPolicy.recordDecline(app: declined, now: start) }
         var run = SplitRun()
         var firstEnded: TimeInterval?
         let loop = WatchLoop(
@@ -109,7 +106,6 @@ final class WatchChoicesCallSplitTests: XCTestCase {
                 await clock.sleep(for: interval)
                 if turnTeamsOff, elapsed >= first + 1 { rig.settings.watchTeams = false }
             },
-            consentPolicy: consentPolicy,
         )
         loop.permissionChecker = { .allHealthy }
         loop.onStateChange = { [weak loop] old, new, cause in
@@ -119,7 +115,7 @@ final class WatchChoicesCallSplitTests: XCTestCase {
             if new == .recording { run.recorded.append(loop?.currentMeeting?.windowPID) }
         }
         loop.start()
-        await waitFor(elapsed > first + 5, timeout: .seconds(10))
+        await waitUntil(elapsed > first + 5)
         loop.stop()
         return run
     }
@@ -139,7 +135,7 @@ final class WatchChoicesCallSplitTests: XCTestCase {
     func testABrowserCallAnsweredWithNoIsNotRecordedInPlaceOfTheNextTeamsCall() async throws {
         let rig = try makeWatchChoicesRig { $0.watchBrowserMeetings = true }
 
-        let run = await runTwoTeamsCalls(on: rig, turnTeamsOff: true, besides: WatchChoicesRig.chromeCall, declined: "Google Chrome")
+        let run = await runTwoTeamsCalls(on: rig, turnTeamsOff: true, besides: WatchChoicesRig.chromeCall, firstCallAt: 1, prompt: SilentNotifier())
 
         XCTAssertEqual(run.recorded, [1234], "only the first Teams call may be recorded")
     }
@@ -174,7 +170,9 @@ final class WatchChoicesCallSplitTests: XCTestCase {
 
         XCTAssertEqual(run.recorded, [1234, 1234])
         XCTAssertTrue(run.causes.contains(.callSplit))
-        XCTAssertLessThan(try XCTUnwrap(run.secondStart), 0.1)
+        // Two loops sleep on this clock, the recording and the one that follows
+        // the browser call, so each poll counts twice.
+        XCTAssertLessThan(try XCTUnwrap(run.secondStart), 0.3)
     }
 
     /// A detector that tells calls apart for an app that asks: the yes was for

@@ -245,19 +245,6 @@ final class AskBeforeRecordingStartTests: XCTestCase {
         XCTAssertEqual(rig.recorded, [])
     }
 
-    /// The added app and the browser of one name share the policy's key.
-    func testABrowsersQuietPeriodDoesNotSilenceANativeCall() async throws {
-        let rig = AskFirstRig()
-        rig.microphone = [AskFirstRig.whatsAppID]
-        let loop = try makeAskFirstLoop(rig, watching: [\.watchWhatsApp], askingFirst: ["WhatsApp"])
-        loop.consentPolicy.recordDecline(app: "WhatsApp", now: rig.now)
-        loop.start()
-        defer { loop.stop() }
-
-        await waitUntil(rig.prompt.count == 1)
-        XCTAssertEqual(rig.prompt.count, 1)
-    }
-
     func testAYesDoesNotCarryIntoTheNextWatchSession() async throws {
         let rig = AskFirstRig()
         rig.microphone = [AskFirstRig.whatsAppID]

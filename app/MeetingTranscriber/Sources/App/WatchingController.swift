@@ -290,7 +290,6 @@ final class WatchingController {
                     unfinishedWork: unfinishedRecordingWork,
                 )
 
-                handOverWatchingToRestore(to: loop)
                 attachStateChangeHandler(to: loop, isManual: false)
 
                 if let health = permissions.health {
@@ -298,7 +297,7 @@ final class WatchingController {
                 }
 
                 watchLoop = loop
-                loop.start()
+                loop.start(knowing: handOverWatchingToRestore(to: loop))
             }
         }
     }
@@ -541,8 +540,8 @@ final class WatchingController {
                 )
                 return .blockedByActiveRecording
             }
-            // Read before the stop, which answers an open prompt with no.
-            watchingToRestore = WatchingToRestore(consentPolicy: loop.consentPolicy, callsLeftAlone: loop.callsLeftAlone)
+            // Read before the stop, which forgets them.
+            watchingToRestore = WatchingToRestore(answeredCalls: loop.answeredBrowserCalls, callsLeftAlone: loop.callsLeftAlone)
             loop.stop()
             watchLoop = nil
         }

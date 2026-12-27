@@ -56,7 +56,7 @@ final class AskBeforeRecordingBrowserTests: XCTestCase {
             XCTAssertTrue(rig.prompt.isOpen)
             XCTAssertEqual(loop.pendingQuestion, open)
             XCTAssertEqual(loop.consentCalls["WhatsApp"]?.answer, .pending)
-            XCTAssertEqual(loop.consentPolicy.decision(app: "Google Chrome", now: rig.now), .ask, "nor is the browser refused")
+            XCTAssertEqual(loop.consentCalls.count, 1, "nor is the browser refused")
             XCTAssertEqual(rig.recorded, [])
 
             XCTAssertTrue(loop.answerParkedConsent(granted: true, to: open.id))
@@ -116,6 +116,12 @@ final class AskBeforeRecordingBrowserTests: XCTestCase {
 
         _ = loop.takeStartedCall(page)
         XCTAssertEqual(loop.consentCalls["WhatsApp"]?.answer, .refused)
+
+        _ = loop.takeStartedCall(call)
+        loop.followCall(of: page)
+        loop.keepUnrecorded(page, answer: .declined)
+        XCTAssertNil(loop.consentCall(in: .whatsApp), "nor does a no to the page answer for the call")
+        XCTAssertNotNil(loop.consentCall(in: page.pattern))
     }
 
     /// The yes was given a moment before the poll that finds the call.
@@ -128,7 +134,7 @@ final class AskBeforeRecordingBrowserTests: XCTestCase {
         rig.prompt.answer(.granted)
         let call = DetectedMeeting(pattern: .whatsApp, windowTitle: "Call", ownerName: "WhatsApp", windowPID: 100)
         XCTAssertTrue(loop.requestConsentIfNeeded(for: call))
-        XCTAssertTrue(loop.consentCalls.isEmpty)
+        XCTAssertNil(loop.consentCalls["WhatsApp"])
 
         await waitUntil(rig.recorded == ["Google Chrome"])
         XCTAssertEqual(rig.recorded, ["Google Chrome"])
