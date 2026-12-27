@@ -508,10 +508,11 @@ extension SpeakerNamingSession {
         guard let embeddings = diarization.embeddings else { return nil }
 
         let matcher = speakerMatcherFactory()
-        var autoNames = matcher.match(embeddings: embeddings)
+        let matches = matcher.matchVerbose(embeddings: embeddings)
+        var autoNames = matches.mapValues(\.assignedName)
         if !prior.participants.isEmpty {
             autoNames = SpeakerMatcher.preMatchParticipants(
-                mapping: autoNames,
+                matches: matches,
                 speakingTimes: diarization.speakingTimes,
                 participants: prior.participants,
             )

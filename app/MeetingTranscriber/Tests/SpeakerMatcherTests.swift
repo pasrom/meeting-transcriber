@@ -911,24 +911,6 @@ final class SpeakerMatcherTests: XCTestCase {
         XCTAssertEqual(result["SPEAKER_2"], "SPEAKER_2", "Third speaker should stay unmatched")
     }
 
-    func testMatchIsDeterministicByKey() {
-        // Two speakers both close to the same stored speaker.
-        // Sorted by key, SPEAKER_0 < SPEAKER_1, so SPEAKER_0 claims the match first.
-        let matcher = SpeakerMatcher(dbPath: dbPath, threshold: 0.40, confidenceMargin: 0.0)
-        let stored = [StoredSpeaker(name: "Speaker A", embeddings: [[1, 0, 0]])]
-        matcher.saveDB(stored)
-
-        let embeddings: [String: [Float]] = [
-            "SPEAKER_0": [0.95, 0.1, 0], // close to Speaker A
-            "SPEAKER_1": [0.96, 0.08, 0], // also close to Speaker A (even closer)
-        ]
-        let result = matcher.match(embeddings: embeddings)
-
-        // SPEAKER_0 is processed first (alphabetical) and claims "Speaker A"
-        XCTAssertEqual(result["SPEAKER_0"], "Speaker A", "First key alphabetically should win the match")
-        XCTAssertEqual(result["SPEAKER_1"], "SPEAKER_1", "Second speaker left unmatched")
-    }
-
     // MARK: - matchVerbose
 
     func testMatchVerboseReturnsRankedCandidates() {

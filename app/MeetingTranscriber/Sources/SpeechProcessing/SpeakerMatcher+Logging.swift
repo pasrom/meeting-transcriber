@@ -13,7 +13,7 @@ extension SpeakerMatcher {
         label: String,
         best: TopCandidate?,
         second: TopCandidate?,
-        assigned: String,
+        match: VerboseMatch,
         thresholds: (distance: Float, margin: Float),
     ) {
         guard let best else {
@@ -27,9 +27,13 @@ extension SpeakerMatcher {
         let secondDist = second?.hybrid ?? .greatestFiniteMagnitude
         let actualMargin = secondDist - best.hybrid
 
-        if assigned == best.name {
+        if match.assignedName == best.name {
             logger.info(
                 "speaker_match_assigned label=\(label, privacy: .public) speaker=\(bestPseudo, privacy: .public) bestDist=\(best.hybrid, privacy: .public) secondDist=\(secondDist, privacy: .public) margin=\(actualMargin, privacy: .public)",
+            )
+        } else if match.lostToCloserVoice {
+            logger.info(
+                "speaker_match_rejected label=\(label, privacy: .public) reason=closer_voice dist=\(best.hybrid, privacy: .public) candidate=\(bestPseudo, privacy: .public)",
             )
         } else if best.hybrid >= thresholds.distance {
             logger.info(

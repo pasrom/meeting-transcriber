@@ -4480,9 +4480,11 @@ final class PipelineQueueTests: XCTestCase {
     /// `.speakerNamingPending`. Each track yields one 10 s cluster; the speaker
     /// database knows the mic voice as Speaker B, so the app cluster is the
     /// one unnamed cluster and Speaker A the one name left.
-    private func makeRosterJobAtNamingPending() async throws -> (PipelineQueue, UUID) {
+    private func makeRosterJobAtNamingPending(
+        speakerB: [Float] = [0, 1, 0],
+    ) async throws -> (PipelineQueue, UUID) {
         let dbPath = tmpDir.appendingPathComponent("prematch-speakers.json")
-        SpeakerMatcher(dbPath: dbPath).saveDB([StoredSpeaker(name: "Speaker B", embeddings: [[0, 1, 0]])])
+        SpeakerMatcher(dbPath: dbPath).saveDB([StoredSpeaker(name: "Speaker B", embeddings: [speakerB])])
         let matcherFactory = { SpeakerMatcher(dbPath: dbPath) }
         let engine = MockEngine()
         engine.segmentsToReturn = [TimestampedSegment(start: 0, end: 10, text: "Hello")]
@@ -4515,11 +4517,39 @@ final class PipelineQueueTests: XCTestCase {
         XCTAssertEqual(mapping, ["M_SPEAKER_0": "Speaker B", "R_SPEAKER_0": "Speaker A"])
     }
 
+    /// A stored Speaker B within the threshold of both tracks' voices and closer to the
+    /// microphone's (0.24 against 0.35).
+    private static let speakerBNearBothTracks: [Float] = [0.65, 0.76, 0]
+
+    /// First pass: the app cluster matched Speaker B too and lost the name to the closer mic
+    /// cluster, so it does not get the left-over Speaker A.
+    func testFirstNamingPassLeavesAVoiceThatLostItsNameUnnamed() async throws {
+        let (pQueue, jobID) = try await makeRosterJobAtNamingPending(speakerB: Self.speakerBNearBothTracks)
+
+        let mapping = try XCTUnwrap(pQueue.speakerNamingDataByJob[jobID]?.mapping)
+        XCTAssertEqual(mapping, ["M_SPEAKER_0": "Speaker B", "R_SPEAKER_0": "R_SPEAKER_0"])
+    }
+
     /// Late re-run (`buildNamingData`): the naming data rebuilt from a fresh
     /// diarization gets the same pre-fill.
     func testLateRerunPreFillsTheLeftOverParticipant() async throws {
         let (pQueue, jobID) = try await makeRosterJobAtNamingPending()
 
+        let rerunMapping = await mappingAfterRerun(pQueue, jobID: jobID)
+
+        XCTAssertEqual(rerunMapping, ["M_SPEAKER_0": "Speaker B", "R_SPEAKER_0": "Speaker A"])
+    }
+
+    func testLateRerunLeavesAVoiceThatLostItsNameUnnamed() async throws {
+        let (pQueue, jobID) = try await makeRosterJobAtNamingPending(speakerB: Self.speakerBNearBothTracks)
+
+        let rerunMapping = await mappingAfterRerun(pQueue, jobID: jobID)
+
+        XCTAssertEqual(rerunMapping, ["M_SPEAKER_0": "Speaker B", "R_SPEAKER_0": "R_SPEAKER_0"])
+    }
+
+    /// The names the dialog is offered after a late re-run.
+    private func mappingAfterRerun(_ pQueue: PipelineQueue, jobID: UUID) async -> [String: String] {
         var rerunMapping: [String: String] = [:]
         pQueue.speakerNamingHandler = { data in
             rerunMapping = data.mapping
@@ -4531,8 +4561,7 @@ final class PipelineQueueTests: XCTestCase {
         }
         pQueue.completeSpeakerNaming(jobID: jobID, result: .rerun(.exactly(2)))
         await fulfillment(of: [done], timeout: 60)
-
-        XCTAssertEqual(rerunMapping, ["M_SPEAKER_0": "Speaker B", "R_SPEAKER_0": "Speaker A"])
+        return rerunMapping
     }
 
     /// The re-run rewrite happens before the dialog result is known, so a
