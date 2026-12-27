@@ -476,6 +476,21 @@ final class CohereEngineTests: XCTestCase {
         XCTAssertEqual(engine.downloadProgress, 0)
     }
 
+    /// The pipeline reads the count after each file, so one file's must not
+    /// stay for the next.
+    func testTheEngineReportsHowManyPassagesTheLastFileLost() async throws {
+        let engine = makeEngine()
+        let audio = try writeWAV(seconds: 1, rate: 16000)
+
+        engine.installTranscriptionForTesting { _, _ in Self.result(text: "Hello.", cappedWindows: 2) }
+        _ = try await engine.transcribeSegments(audioPath: audio)
+        XCTAssertEqual(engine.truncatedPassages, 2)
+
+        engine.installTranscriptionForTesting { _, _ in Self.result(text: "Hello.") }
+        _ = try await engine.transcribeSegments(audioPath: audio)
+        XCTAssertEqual(engine.truncatedPassages, 0)
+    }
+
     /// A release without a variant change keeps the launch download's status.
     func testAReleaseDuringALaunchDownloadKeepsItsProgress() async {
         let gate = MainActorGate()
@@ -517,9 +532,10 @@ final class CohereEngineTests: XCTestCase {
         // swiftlint:disable:next discouraged_optional_collection
         words: [(String, Double, Double)]? = [],
         alignmentError: String? = nil,
+        cappedWindows: Int = 0,
     ) -> CoherePipeline.TranscriptionResult {
         CoherePipeline.TranscriptionResult(
-            text: text, tokenIds: [], encoderSeconds: 0, decoderSeconds: 0, totalSeconds: 0, cappedWindows: 0,
+            text: text, tokenIds: [], encoderSeconds: 0, decoderSeconds: 0, totalSeconds: 0, cappedWindows: cappedWindows,
             wordTimings: words.map { $0.map { WordTiming(word: $0.0, startTime: $0.1, endTime: $0.2) } },
             alignmentError: alignmentError,
         )

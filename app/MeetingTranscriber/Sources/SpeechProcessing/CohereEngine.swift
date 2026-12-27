@@ -34,6 +34,7 @@ package final class CohereEngine: TranscribingEngine {
     package private(set) var modelState: EngineModelState = .unloaded
     package private(set) var downloadProgress: Double = 0
     package private(set) var transcriptionProgress: Double = 0
+    package private(set) var truncatedPassages = 0
 
     /// The checkpoint to load. Set through `applyVariant`, which drops a model
     /// of the other variant.
@@ -234,8 +235,10 @@ package final class CohereEngine: TranscribingEngine {
         try await ensureModel()
         let options = decodeOptions
         transcriptionProgress = 0
+        truncatedPassages = 0
         let result = try await decode(samples, options: options)
         transcriptionProgress = 1
+        truncatedPassages = result.cappedWindows
 
         let duration = Double(samples.count) / Double(AudioConstants.targetSampleRate)
         let grouped = CohereWordGrouping.segments(
