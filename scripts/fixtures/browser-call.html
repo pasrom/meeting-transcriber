@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Browser call fixture</title>
+</head>
+<body style="font-family: -apple-system, system-ui, sans-serif; padding: 2rem; font-size: 1.4rem">
+  <h1 id="status">starting</h1>
+  <script>
+    // A call in one page, steered from outside: the page polls browser-call-
+    // server.py for commands and posts back its state after each. Unlike
+    // webrtc-tone.html it opens the real microphone, which is what a browser
+    // without a WebRTC power assertion (Firefox) is detected by.
+    //
+    //   join       getUserMedia, then a loopback WebRTC connection: the
+    //              microphone goes one way, a 440 Hz tone comes back and is
+    //              played, as the far end of a call would be
+    //   listen     the same far end without a microphone: a page that only plays
+    //   mute       track.enabled = false, the microphone stays open
+    //   unmute     track.enabled = true
+    //   stop-mic   track.stop(), what a page does that releases the microphone
+    //              while muted
+    //   start-mic  getUserMedia again, back into the running connection
+    //   leave      everything closed, the page stays open
+    let mic = null, near = null, far = null, sender = null, tone = null, player = null;
+
+    async function openMic() {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mic = stream.getAudioTracks()[0];
+    }
+
+    async function connect() {
+      tone = new AudioContext();
+      await tone.resume();
+      const osc = tone.createOscillator();
+      osc.frequency.value = 440;
+      const gain = tone.createGain();
+      gain.gain.value = 0.3;
+      const out = tone.createMediaStreamDestination();
+      osc.connect(gain).connect(out);
+      osc.start();
+
+      near = new RTCPeerConnection();
+      far = new RTCPeerConnection();
+      near.onicecandidate = (e) => far.addIceCandidate(e.candidate);
+      far.onicecandidate = (e) => near.addIceCandidate(e.candidate);
+      // Played from what arrived over the connection, not from the oscillator.
+      near.ontrack = (e) => {
+        player = new Audio();
+        player.srcObject = new MediaStream([e.track]);
+        player.play();
+      };
+      sender = near.addTransceiver(mic || 'audio').sender;
+      await near.setLocalDescription(await near.createOffer());
+      await far.setRemoteDescription(near.localDescription);
+      far.addTrack(out.stream.getAudioTracks()[0], out.stream);
+      await far.setLocalDescription(await far.createAnswer());
+      await near.setRemoteDescription(far.localDescription);
+      const deadline = Date.now() + 15000;
+      while (near.connectionState !== 'connected') {
+        if (Date.now() > deadline) throw new Error('connection is ' + near.connectionState);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+
+    async function leave() {
+      if (mic) mic.stop();
+      if (player) { player.pause(); player.srcObject = null; }
+      if (near) near.close();
+      if (far) far.close();
+      if (tone) await tone.close();
+      mic = near = far = sender = tone = player = null;
+    }
+
+    const commands = {
+      join: async () => { await openMic(); await connect(); },
+      listen: connect,
+      mute: async () => { mic.enabled = false; },
+      unmute: async () => { mic.enabled = true; },
+      'stop-mic': async () => { mic.stop(); },
+      'start-mic': async () => { await openMic(); await sender.replaceTrack(mic); },
+      leave,
+    };
+
+    async function report(n, error) {
+      const state = {
+        n, error,
+        mic: mic ? { label: mic.label, enabled: mic.enabled, readyState: mic.readyState } : null,
+        connection: near ? near.connectionState : null,
+        playing: !!player && !player.paused,
+      };
+      document.getElementById('status').textContent = JSON.stringify(state);
+      await fetch('/status', { method: 'POST', body: JSON.stringify(state) });
+    }
+
+    async function run() {
+      let done = 0;
+      await report(done, null);
+      for (;;) {
+        const next = await (await fetch('/command', { cache: 'no-store' })).json();
+        if (next.n > done) {
+          let error = null;
+          try { await commands[next.name](); } catch (e) { error = String(e); }
+          done = next.n;
+          await report(done, error);
+        }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    }
+    run();
+  </script>
+</body>
+</html>

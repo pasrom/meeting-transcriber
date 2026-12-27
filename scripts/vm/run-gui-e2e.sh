@@ -9,8 +9,9 @@
 #                       [--out DIR] [--keep]
 #                       [--lane gui|live|permissions|device-change|crash-recovery|
 #                               settings-persist|import-formats|watch-switches|
-#                               menu-icon]
+#                               menu-icon|firefox]
 #                       [--deny SERVICE[,SERVICE...]]
+#                       [--firefox-dmg PATH]
 #                       [--models-out DIR] [-- LANE_ARGS...]
 #   --app    the dev app to test; it must satisfy the requirement the golden
 #            image was seeded with (any signature by default, the same
@@ -42,6 +43,11 @@
 #            Apps to Watch switch and an added app, followed on /state
 #            menu-icon: scripts/e2e-menu-icon-scenario.sh, the menu bar icon
 #            captured with the app's menu closed and open during a recording
+#            firefox: scripts/e2e-firefox-scenario.sh, a call in a real
+#            Firefox on the guest's own input device; needs --firefox-dmg
+#   --firefox-dmg PATH
+#            the Mozilla release pinned in firefox-release.sh, installed in
+#            this clone only; a file with another checksum is refused
 #   --deny   start the app with these permissions denied, in this clone only:
 #            microphone, screen-capture, audio-capture (TCC rows rewritten with
 #            auth_value 0 over the golden image's grants) and notifications
@@ -58,7 +64,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$HERE/lib.sh"
 
-APP="" REPO="" OUT="$PWD/vm-e2e-out" KEEP=false LANE=gui MODELS_OUT="" DENY=""
+APP="" REPO="" OUT="$PWD/vm-e2e-out" KEEP=false LANE=gui MODELS_OUT="" DENY="" FIREFOX_DMG=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --app) APP="$2"; shift 2 ;;
@@ -68,6 +74,7 @@ while [ $# -gt 0 ]; do
         --lane) LANE="$2"; shift 2 ;;
         --models-out) MODELS_OUT="$2"; shift 2 ;;
         --deny) DENY="$2"; shift 2 ;;
+        --firefox-dmg) FIREFOX_DMG="$2"; shift 2 ;;
         --) shift; break ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
@@ -103,6 +110,11 @@ if [ -n "$SCENARIO" ] && [ ! -f "$REPO/$SCENARIO" ]; then
     echo "unknown lane: $LANE ($lanes)" >&2
     exit 2
 fi
+if [ "$LANE" = firefox ] || [ -n "$FIREFOX_DMG" ]; then
+    # shellcheck source-path=SCRIPTDIR source=firefox-release.sh
+    source "$HERE/firefox-release.sh"
+    [ -f "$FIREFOX_DMG" ] || { echo "the firefox lane needs --firefox-dmg PATH; fetch it from $FIREFOX_URL" >&2; exit 2; }
+fi
 # --deny names, mapped to the TCC services they rewrite; notifications is not a
 # TCC service and goes through the notification seed instead.
 DENY_TCC=() DENY_NOTIFICATIONS=false
@@ -133,6 +145,13 @@ trap 'rm -rf "$STAGE"' EXIT
 ditto "$APP" "$STAGE/MeetingTranscriber-Dev.app"
 # This script's own copy, not the one in --repo, which may be an older checkout.
 cp "$HERE/guest-seed-notifications.sh" "$HERE/guest-seed-tcc.sh" "$STAGE/"
+if [ -n "$FIREFOX_DMG" ]; then
+    # The copy is what gets checked, since the copy is what gets installed.
+    cp "$HERE/guest-install-firefox.sh" "$STAGE/"
+    cp "$FIREFOX_DMG" "$STAGE/Firefox.dmg"
+    echo "$FIREFOX_SHA256  $STAGE/Firefox.dmg" | shasum -a 256 -c - >/dev/null 2>&1 \
+        || { echo "$FIREFOX_DMG is not Firefox $FIREFOX_VERSION from $FIREFOX_URL (checksum differs)" >&2; exit 2; }
+fi
 rsync -a --copy-links --exclude .git --exclude .build --exclude node_modules \
     --exclude .claude --exclude docs/plans/.local "$REPO/" "$STAGE/repo/"
 
@@ -177,6 +196,10 @@ if [ ${#DENY_TCC[@]} -gt 0 ]; then
     G /bin/bash -c 'sudo bash "$0" --user "$(stat -f %Su /dev/console)" "$@"' "$SHARE/guest-seed-tcc.sh" \
         --client "$BUNDLE_ID" --type bundle --req "$APP_REQ" --auth denied "${DENY_TCC[@]}" \
         | tee "$OUT/tcc-denied.txt"
+fi
+
+if [ -n "$FIREFOX_DMG" ]; then
+    G /bin/bash "$SHARE/guest-install-firefox.sh" "$SHARE/Firefox.dmg" | tee "$OUT/firefox.txt"
 fi
 
 log "launching the dev app with the debug RPC server"
