@@ -109,7 +109,7 @@ enum ParakeetRescoredTokens {
                 token: renderedToken(term: replacement.term, replacing: span.map(\.token).joined()),
                 tokenId: first.tokenId,
                 startTime: first.startTime,
-                endTime: last.endTime,
+                endTime: ParakeetTokenGrouping.endTime(of: span) ?? last.endTime,
                 confidence: span.map(\.confidence).min() ?? first.confidence,
             )
             patched.replaceSubrange(range, with: [merged])

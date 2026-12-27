@@ -81,6 +81,13 @@ package extension [TimestampedSegment] {
 }
 
 extension TimestampedSegment {
+    /// A silence this long between two words ends a segment even without
+    /// punctuation, and a phrase the spelling rules look for: the other side may
+    /// have spoken in it, or somebody else goes on after it. A segment that
+    /// spans one is sorted before what was said in it. One value for both, or a
+    /// cut made at a pause would be joined again.
+    static let pauseSplitSeconds: TimeInterval = 1.0
+
     /// A copy moved by `offset` seconds. The one sanctioned way to put a
     /// segment on a different timeline: it touches nothing but the two
     /// timestamps, so a field added to the type later travels along instead

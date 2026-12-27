@@ -182,18 +182,19 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         let booster = try await vocabularyBooster(for: choices)
 
         transcriptionProgress = 0
-        var result = try await decodeFile(audioPath, language: Self.fluidLanguageHint(choices.language))
+        let result = try await decodeFile(audioPath, language: Self.fluidLanguageHint(choices.language))
         transcriptionProgress = 1.0
 
+        var timings = ParakeetTokenGrouping.trimmingPaddedEnds(result.tokenTimings ?? [])
         // Apply CTC vocabulary rescoring if configured
-        if let booster, let timings = result.tokenTimings, !timings.isEmpty {
-            result = try await applyVocabularyRescoring(
+        if let booster, !timings.isEmpty {
+            timings = try await applyVocabularyRescoring(
                 result: result, timings: ParakeetRescoredTokens.joiningSpaceTokens(timings), audioPath: audioPath,
                 booster: booster,
-            )
+            )?.tokenTimings ?? timings
         }
 
-        guard let timings = result.tokenTimings, !timings.isEmpty else {
+        guard !timings.isEmpty else {
             // No per-token timestamps: emit single segment spanning full duration
             return result.text.isEmpty ? [] : [
                 TimestampedSegment(start: 0, end: result.duration, text: result.text.trimmingCharacters(in: .whitespaces)),
@@ -243,14 +244,15 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     }
 
     /// Run CTC keyword spotting on the audio and rescore the TDT transcript.
+    /// Nil when that changes nothing.
     private func applyVocabularyRescoring(
         result: ASRResult,
         timings: [TokenTiming],
         audioPath: URL,
         booster: ParakeetVocabularyBooster,
-    ) async throws -> ASRResult {
+    ) async throws -> ASRResult? {
         guard let output = try await booster.rescore(result.text, timings, audioPath)
-        else { return result }
+        else { return nil }
 
         let pass = ParakeetRescoredTokens.Pass(output)
         logger.info("Parakeet: vocabulary rescoring \(pass.logSummary, privacy: .public)")

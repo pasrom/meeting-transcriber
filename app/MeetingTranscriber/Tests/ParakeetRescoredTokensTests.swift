@@ -84,6 +84,65 @@ final class ParakeetRescoredTokensTests: XCTestCase {
         XCTAssertEqual(segments.map(\.end), [1.0])
     }
 
+    /// FluidAudio ends a token it has no duration for where the next one
+    /// starts, which hides the silence between them. A long replaced span is
+    /// no such token.
+    func testATokenPaddedToTheNextOneDoesNotHideThePause() async throws {
+        let engine = Self.engine(decoding: "so I use Speak Mac daily", [
+            Self.timing(" so", 1.7, 2.0),
+            Self.timing(" I", 2.0, 40.0),
+            Self.timing(" use", 40.0, 40.3),
+            Self.timing(" Speak", 40.3, 40.6),
+            Self.timing(" Mac", 41.5, 41.8),
+            Self.timing(" daily", 41.8, 42.0),
+        ])
+        engine.installVocabularyRescoringForTesting { _, _ in
+            try ("so I use Speakmac daily", [
+                Self.rescoringResult("Speak Mac", "Speakmac", wordRange: 3 ..< 5, tokenRange: 3 ..< 5),
+            ])
+        }
+
+        let segments = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/input.wav"))
+
+        XCTAssertEqual(segments.map(\.text), ["so I", "use Speakmac daily"])
+        XCTAssertEqual(try XCTUnwrap(segments.first).end, 2.32, accuracy: 0.001)
+    }
+
+    /// The replaced span can close with punctuation the model timed after a
+    /// silence. The term was not spoken until then.
+    func testAReplacedTermBeforeAPauseDoesNotReachOverIt() async throws {
+        for mark in [",", "."] {
+            let engine = Self.engine(decoding: "Speak Mac\(mark) and", [
+                Self.timing(" Speak", 1.0, 1.3),
+                Self.timing(" Mac", 1.3, 1.6),
+                Self.timing(mark, 9.0, 9.1),
+                Self.timing(" and", 9.1, 9.3),
+            ])
+            engine.installVocabularyRescoringForTesting { _, _ in
+                try ("Speakmac\(mark) and", [
+                    Self.rescoringResult("Speak Mac\(mark)", "Speakmac", wordRange: 0 ..< 2, tokenRange: 0 ..< 3),
+                ])
+            }
+
+            let segments = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/input.wav"))
+
+            XCTAssertEqual(segments.map(\.text), ["Speakmac\(mark)", "and"])
+            XCTAssertEqual(segments.map(\.end), [1.6, 9.3])
+        }
+    }
+
+    /// The same when the vocabulary pass changes nothing.
+    func testAPaddedTokenDoesNotHideThePauseWithoutAReplacement() async throws {
+        let engine = Self.engine(decoding: "so I agree", [
+            Self.timing(" so", 1.7, 2.0), Self.timing(" I", 2.0, 40.0), Self.timing(" agree", 40.0, 40.3),
+        ])
+        engine.installVocabularyRescoringForTesting { _, _ in nil }
+
+        let segments = try await engine.transcribeSegments(audioPath: URL(fileURLWithPath: "/tmp/input.wav"))
+
+        XCTAssertEqual(segments.map(\.text), ["so I", "agree"])
+    }
+
     func testReplacementOfTwoWordsReachesTheSegments() async throws {
         let engine = Self.engine(decoding: "Record with Speak Mac. It works.", [
             Self.timing(" Re", 0.0, 0.2),

@@ -891,7 +891,7 @@ Full design rationale (why the two remedies can't compose, the model provisionin
 
 - **Model:** NVIDIA Parakeet TDT v3 via FluidAudio (CoreML/ANE), or Parakeet Ultra (`AppSettings.parakeetModel`, see `docs/architecture/transcription.md`)
 - **Pre-loading:** Model downloaded and loaded at app launch (when selected)
-- **Token grouping:** `groupTokensIntoSegments` groups per-token timings into sentence-level segments (split at a sentence end or 20 tokens; a period inside a number or after an abbreviation is none)
+- **Token grouping:** `groupTokensIntoSegments` groups per-token timings into sentence-level segments (split at a sentence end, before a pause of a second or at 20 tokens; a period inside a number or after an abbreviation is none)
 
 ### Cohere Engine
 
