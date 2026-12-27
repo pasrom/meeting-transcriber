@@ -721,7 +721,7 @@ belongs lower, or the part that needs it belongs higher.
 | `DiagnosticsLogging.swift` | Seam for where a component writes the diagnostics lines a field report is triaged from, so a test can assert a line was written at its claimed call site |
 | `Error+LogText.swift` | `error.logText`, what a public log line may say about an error, and `LogSafeError`, the promise that lets a type show its own text there |
 | `String+LogRedaction.swift` | String extensions: `.pseudonymized` (SHA-256 4-hex prefix) and `.redactedName` for log privacy |
-| `FileManager+OwnerOnly.swift` | `FileManager` extension: owner-only file permission constant (`rw-------`) as single source of truth |
+| `FileManager+OwnerOnly.swift` | `FileManager` extension: owner-only file permission constant (`rw-------`) as single source of truth, and the write that gives a file this mode from its creation on |
 | `UserDefaults+Bool.swift` | Reads a stored flag tolerantly (`defaults write`'s untyped "1"/"yes"/"true" strings count), unlike a plain `object(forKey:) as? Bool` cast (issue #814) |
 | `SecurityScopeAccess.swift` | Opens and closes security-scoped access to a user-picked folder, always on the bookmark-resolved root URL, never on a URL derived or rebuilt from it |
 | `InFlightCounter.swift` | Counts work handed to tasks of its own and waits, with a deadline, until none is left |

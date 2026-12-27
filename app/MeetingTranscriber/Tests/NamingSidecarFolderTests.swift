@@ -116,26 +116,6 @@ final class NamingSidecarFolderTests: XCTestCase {
         )
     }
 
-    /// A transcript that was written counts, even if its permissions could not
-    /// be tightened: it carries the re-run's labels, so the dialog has to too.
-    func testALateRerunCountsWhenOnlyThePermissionsCouldNotBeSet() async throws {
-        let arrangement = try makeRerunArrangement { _ in throw CocoaError(.fileWriteNoPermission) }
-        try writeMixAndSegments(in: arrangement.older)
-
-        arrangement.session.completeSpeakerNaming(
-            jobID: arrangement.job.id, result: .rerun(.exactly(2)), source: .dialog,
-        )
-        await waitForRerun(arrangement)
-
-        let transcript = try XCTUnwrap(arrangement.job.transcriptPath)
-        XCTAssertEqual(try String(contentsOf: transcript, encoding: .utf8), "rendered again", "test premise")
-        XCTAssertNil(arrangement.session.lateRerunFailures[arrangement.job.id], "the re-run should count as done")
-        XCTAssertEqual(
-            arrangement.session.speakerNamingDataByJob[arrangement.job.id]?.segments.count, 1,
-            "the dialog should show the re-run's speakers",
-        )
-    }
-
     /// A dual-source re-run opens the two tracks, so it probes for those and
     /// not for the mix: stage 3 moves the mix and the tracks independently, and
     /// a folder holding only the mix has nothing this run can diarize.
@@ -228,7 +208,6 @@ final class NamingSidecarFolderTests: XCTestCase {
 
     private func makeRerunArrangement(
         isDualSource: Bool = false,
-        restrictToOwner: @escaping (URL) throws -> Void = { try FileManager.default.restrictToOwner($0) },
     ) throws -> RerunArrangement {
         let older = try makeTempDirectory(prefix: "RerunOlder")
         let newest = try makeTempDirectory(prefix: "RerunNewest")
@@ -239,9 +218,7 @@ final class NamingSidecarFolderTests: XCTestCase {
 
         let diarizer = MockDiarization()
         diarizer.resultToReturn = Self.oneSpeaker
-        let session = NamingSessionFixture.session(
-            outputDir: current, diarizer: diarizer, restrictToOwner: restrictToOwner,
-        )
+        let session = NamingSessionFixture.session(outputDir: current, diarizer: diarizer)
         let delegate = NamingSessionMockDelegate()
         session.delegate = delegate
 

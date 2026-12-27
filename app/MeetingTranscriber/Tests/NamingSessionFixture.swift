@@ -107,7 +107,6 @@ enum NamingSessionFixture {
         outputDir: URL?,
         diarizer: (any DiarizationProvider)? = nil,
         protocolGenerator: (() -> (any ProtocolGenerating)?)? = nil,
-        restrictToOwner: @escaping (URL) throws -> Void = { try FileManager.default.restrictToOwner($0) },
     ) -> SpeakerNamingSession {
         SpeakerNamingSession(
             namingStore: SpeakerNamingStore(outputDir: nil),
@@ -115,7 +114,6 @@ enum NamingSessionFixture {
             diarizationFactory: diarizer.map { diarizer in { diarizer } },
             protocolGeneratorFactory: protocolGenerator,
             outputDir: outputDir,
-            restrictToOwner: restrictToOwner,
         )
     }
 

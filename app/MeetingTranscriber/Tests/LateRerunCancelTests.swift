@@ -191,6 +191,33 @@ final class LateRerunCancelTests: XCTestCase {
         XCTAssertEqual(namingSidecars(), [], "re-run wrote a naming sidecar for a cancelled job")
     }
 
+    /// One that is not cancelled writes the transcript again, for its owner
+    /// only like the first one, and restricts the segments it reads.
+    func testALateRerunWritesTheTranscriptForItsOwnerOnly() async throws {
+        let fixture = try await makeJobAwaitingNaming()
+        let queue = fixture.queue
+        let transcript = try XCTUnwrap(queue.jobs.first?.transcriptPath)
+        try Data("earlier".utf8).write(to: transcript)
+        // A plain rewrite keeps the mode of the file it replaces.
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: transcript.path)
+
+        // The segments an earlier version wrote, readable by others.
+        let slug = try XCTUnwrap(queue.jobs.first?.namingSlug)
+        let segments = tmpDir.appendingPathComponent("recordings/\(slug)_segments.json")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: segments.path)
+
+        queue.completeSpeakerNaming(jobID: fixture.jobA, result: .rerun(.exactly(2)))
+        for task in try XCTUnwrap(queue.naming.lateWork[fixture.jobA]?.values, "test premise: re-run is tracked") {
+            await task.value
+        }
+
+        XCTAssertTrue(try String(contentsOf: transcript, encoding: .utf8).contains("Hello"), "the re-run did not write")
+        for file in [transcript, segments] {
+            let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+            XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o600, file.lastPathComponent)
+        }
+    }
+
     /// A cancelled dual-track diarization stops after the app track instead of
     /// diarizing the mic track in full for a job that is gone. Cancelled before
     /// it starts, so the app track runs while the cancellation is already

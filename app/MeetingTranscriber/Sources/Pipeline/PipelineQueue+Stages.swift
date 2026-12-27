@@ -1083,7 +1083,10 @@ extension PipelineQueue {
             let suffix = "_segments.json"
             do {
                 let data = try JSONEncoder().encode(cachedSegments)
-                try data.write(to: recordingsDir.appendingPathComponent("\(ctx.slug)\(suffix)"), options: .atomic)
+                // The words of the meeting, like the transcript.
+                try FileManager.default.writeForOwnerOnly(
+                    data, to: recordingsDir.appendingPathComponent("\(ctx.slug)\(suffix)"),
+                )
             } catch {
                 noteNamingFileNotStored(suffix, error: error, ctx: ctx)
             }

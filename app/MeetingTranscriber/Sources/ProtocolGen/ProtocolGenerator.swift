@@ -213,9 +213,8 @@ package enum ProtocolGenerator {
     package static func saveTranscript(_ text: String, basename: String, dir: URL) throws -> URL {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("\(basename).txt")
-        try text.write(to: url, atomically: true, encoding: .utf8)
-        // Transcripts contain verbatim meeting speech — restrict to owner-only.
-        try FileManager.default.restrictToOwner(url)
+        // Transcripts contain verbatim meeting speech.
+        try FileManager.default.writeForOwnerOnly(text, to: url)
         logger.info("Transcript saved: \(url.lastPathComponent, privacy: .private)")
         return url
     }
@@ -231,9 +230,8 @@ package enum ProtocolGenerator {
     package static func saveProtocol(_ markdown: String, basename: String, dir: URL) throws -> URL {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("\(basename).md")
-        try markdown.write(to: url, atomically: true, encoding: .utf8)
-        // Protocol markdown summarises the meeting — restrict to owner-only.
-        try FileManager.default.restrictToOwner(url)
+        // Protocol markdown summarises the meeting.
+        try FileManager.default.writeForOwnerOnly(markdown, to: url)
         logger.info("Protocol saved: \(url.lastPathComponent, privacy: .private)")
         return url
     }

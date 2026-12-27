@@ -17,7 +17,8 @@
         }
 
         func testWriteTokenReplacesTheFileWithMode600() throws {
-            let url = makeTempFile(suffix: "-rpc-token")
+            let dir = try makeTempDirectory(prefix: "rpc-token")
+            let url = dir.appendingPathComponent(".rpc-token")
             // An earlier token under a looser mode: the write must leave neither.
             FileManager.default.createFile(
                 atPath: url.path, contents: Data("seed-token-1234".utf8),
@@ -29,10 +30,8 @@
             XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "fresh")
             let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
             XCTAssertEqual((attrs[.posixPermissions] as? Int) ?? -1, 0o600)
-            let leftovers = try FileManager.default
-                .contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
-                .filter { $0.hasPrefix(".\(url.lastPathComponent).") }
-            XCTAssertEqual(leftovers, [], "the temporary file must be renamed away, not left behind")
+            let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            XCTAssertEqual(files, [".rpc-token"], "the temporary file must be renamed away, not left behind")
         }
 
         /// The production server publishes to the data-folder file, which is

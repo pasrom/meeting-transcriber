@@ -55,6 +55,9 @@ final class SpeakerNamingSessionTests: XCTestCase {
             [1, 0, 0],
             "The app track is upstream of the bleed, so a remote participant named here is still learned",
         )
+        // The rewritten transcript belongs to its owner only, like the first one.
+        let attributes = try FileManager.default.attributesOfItem(atPath: transcriptPath.path)
+        XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o600)
     }
 
     /// The protocol belongs beside the transcript it was made from, which sits
