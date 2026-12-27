@@ -401,37 +401,6 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         return result
     }
 
-    /// One parsed SSE chunk: the content delta (if any) and the finish reason,
-    /// which is set only on the terminating chunk ("stop" = clean completion,
-    /// "length" = truncated at the output/context limit).
-    struct SSEChunk: Equatable {
-        let content: String?
-        let finishReason: String?
-    }
-
-    /// Parse a single SSE line into its content delta + finish reason. Returns
-    /// `nil` for non-data lines (`data: [DONE]`, comments, empty, unparseable)
-    /// and for chunks carrying neither a content delta nor a finish reason.
-    static func parseSSELine(_ line: String) -> SSEChunk? {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-
-        guard trimmed.hasPrefix("data: ") else { return nil }
-        let payload = String(trimmed.dropFirst(6))
-
-        if payload == "[DONE]" { return nil }
-
-        guard let data = payload.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let choices = obj["choices"] as? [[String: Any]],
-              let first = choices.first
-        else { return nil }
-
-        let content = (first["delta"] as? [String: Any])?["content"] as? String
-        let finishReason = first["finish_reason"] as? String
-        if content == nil, finishReason == nil { return nil }
-        return SSEChunk(content: content, finishReason: finishReason)
-    }
-
     /// Configure the key's HTTP header. Custom header names follow the HTTP
     /// token grammar and must not be one of `reservedAPIKeyHeaderNames`.
     /// Returns the task delegate that must accompany a custom header, nil when
@@ -552,45 +521,5 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
         } catch {
             return .failure(ProtocolError.connectionFailed(error.localizedDescription))
         }
-    }
-}
-
-/// Refuses a redirect that leaves the origin while a custom API key header is
-/// in use. URLSession drops `Authorization` when it follows a redirect but
-/// replays every other header, so a custom header would follow the hop to
-/// another host, port or scheme. Stripping it and following anyway would still
-/// send the request body there, because a 307 or 308 replays the POST and with
-/// it the transcript, in every mode. Such a hop is therefore not followed at
-/// all: URLSession then returns the 3xx response itself and nothing is sent
-/// there. Hops within the origin are followed unchanged. A request without a
-/// custom header keeps URLSession's default redirect handling.
-private final class CrossOriginRedirectRefuser: NSObject, URLSessionTaskDelegate, Sendable {
-    func urlSession(
-        _: URLSession,
-        task _: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        // The protocol requirement declares the handler escaping; without the
-        // attribute this method would no longer satisfy it and never be called.
-        // swiftlint:disable:next unneeded_escaping
-        completionHandler: @escaping @Sendable (URLRequest?) -> Void,
-    ) {
-        // An unknown source or target cannot be shown to be the same origin.
-        guard let from = response.url, let to = request.url, Self.origin(from) == Self.origin(to) else {
-            logger.error(
-                "openai_redirect_refused status=\(response.statusCode) from=\(response.url?.host ?? "?", privacy: .public) to=\(request.url?.host ?? "?", privacy: .public)",
-            )
-            completionHandler(nil)
-            return
-        }
-        completionHandler(request)
-    }
-
-    /// Scheme and host compare case-insensitively and an omitted port is the
-    /// scheme's default, so `https://h` and `https://H:443` are one origin.
-    private static func origin(_ url: URL) -> String {
-        let scheme = url.scheme?.lowercased() ?? ""
-        let port = url.port ?? (scheme == "https" ? 443 : 80)
-        return "\(scheme)://\(url.host?.lowercased() ?? ""):\(port)"
     }
 }
