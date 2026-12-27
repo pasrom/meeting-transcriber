@@ -1486,6 +1486,11 @@ extension PipelineQueue: SpeakerNamingSessionDelegate {
         if let wroteSidecarsIn { jobs[idx].recordSidecarOutputDir(wroteSidecarsIn) }
     }
 
+    func recordTranscriptHasSpeakers(jobID: UUID) {
+        guard let idx = jobs.firstIndex(where: { $0.id == jobID }) else { return }
+        jobs[idx].transcriptHasSpeakers = true
+    }
+
     /// How long a late confirm or skip waits for its names to be on disk: the
     /// time a quit gives the same write.
     private static let speakerNamesSaveLimit: Duration = .seconds(2)

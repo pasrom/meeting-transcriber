@@ -64,6 +64,8 @@ final class AccidentalNamingAcceptTests: XCTestCase {
             updateSpeakerDBCalls.append(mapping)
         }
 
+        func recordTranscriptHasSpeakers(jobID _: UUID) {}
+
         /// Mirrors the real `PipelineQueue.generateProtocol`, which flips the job
         /// to `.generatingProtocol` *before* awaiting the LLM
         /// (`PipelineQueue+Stages.swift:664`). That ordering is load-bearing

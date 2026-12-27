@@ -78,8 +78,11 @@ final class OpenAIProtocolGeneratorTests: XCTestCase { // swiftlint:disable:this
 
     func testPromptIncludesDiarizationNote() {
         let note = ProtocolGenerator.diarizationNote
-        XCTAssertTrue(note.contains("speaker labels"))
-        XCTAssertTrue(note.contains("SPEAKER_00"))
+        XCTAssertTrue(note.contains(#""[MM:SS] Speaker: text""#))
+        for label in ["SPEAKER_0", "R_", "M_", "Me", "Remote", "UNKNOWN"] {
+            XCTAssertTrue(note.contains(label), "the note does not explain \(label)")
+        }
+        XCTAssertTrue(note.hasSuffix("\n"), "the transcript must start on a line of its own")
     }
 
     // MARK: - Initializer

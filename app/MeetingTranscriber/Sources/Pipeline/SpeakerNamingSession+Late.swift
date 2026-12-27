@@ -534,9 +534,8 @@ extension SpeakerNamingSession {
     /// Rewrite the persisted transcript so its speaker segmentation reflects a
     /// fresh late re-diarization. Re-labels the cached transcript segments
     /// (persisted as `<slug>_segments.json`) against the new run with the new
-    /// auto-names. A no-op when the cached segments are missing (older
-    /// recordings predating segment persistence) — the late-confirm rename then
-    /// falls back to the prior behaviour rather than wiping the transcript.
+    /// auto-names. A no-op when the cached segments are missing (recordings from
+    /// before they were kept): the late confirm then only renames the old labels.
     private func rewriteTranscriptFromLateRun(
         run: DiarizationRun, autoNames: [String: String],
         isDualSource: Bool, slug: String, jobID: UUID,
@@ -576,6 +575,7 @@ extension SpeakerNamingSession {
         ) else { return }
         do {
             try rebuilt.write(to: transcriptPath, atomically: true, encoding: .utf8)
+            delegate.recordTranscriptHasSpeakers(jobID: jobID)
             // Keep the rewritten transcript owner-only, matching the original save.
             try FileManager.default.restrictToOwner(transcriptPath)
         } catch {

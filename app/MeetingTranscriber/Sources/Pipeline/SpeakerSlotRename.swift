@@ -42,6 +42,25 @@ enum SpeakerSlotRename {
             .joined(separator: "\n")
     }
 
+    /// Whether every stamped line opens with a speaker slot, for a transcript
+    /// that comes without its segments. Every line, not any: a transcript with
+    /// speakers has them throughout, while spoken text can hold a colon of its own.
+    /// Still a guess: a lone line "Agenda: the budget" reads like a name.
+    static func everyLineNamesASpeaker(in transcript: String) -> Bool {
+        // `isNewline`, since "\r\n" is one character and not equal to "\n".
+        let spoken = transcript.split(whereSeparator: \.isNewline).compactMap { line in
+            timestampEnd(of: line).map { line[$0...] }
+        }
+        return !spoken.isEmpty && spoken.allSatisfy { line in
+            line.range(of: ": ").map { couldBeLabel(line[..<$0.lowerBound]) } ?? false
+        }
+    }
+
+    /// A label is a name of a few words at most, not the first half of a sentence.
+    private static func couldBeLabel(_ text: Substring) -> Bool {
+        (1 ... 40).contains(text.count) && (1 ... 4).contains(text.split(separator: " ").count)
+    }
+
     /// End of a leading `[MM:SS] ` or `[H:MM:SS] ` stamp, the only shapes
     /// `TimestampedSegment.formattedTimestamp` writes. Nil for any other line:
     /// the bracketed recording note, or a continuation line of a multi-line

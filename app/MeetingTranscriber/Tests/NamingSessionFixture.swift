@@ -72,6 +72,8 @@ final class NamingSessionMockDelegate: SpeakerNamingSessionDelegate {
         updateSpeakerDBEmbeddings.append(embeddings)
     }
 
+    func recordTranscriptHasSpeakers(jobID _: UUID) {}
+
     func saveNotesSpeakerNames(id _: UUID, _: [String]) {}
 
     func generateProtocol(jobID: UUID, transcript _: String, title: String, protocolsDir: URL, speakerNames _: [String]) {
