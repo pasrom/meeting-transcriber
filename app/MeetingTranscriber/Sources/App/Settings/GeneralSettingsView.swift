@@ -37,6 +37,9 @@ struct GeneralSettingsView: View {
                     launchAtLogin(loginItem)
                 }
                 SettingToggle(.autoWatch, isOn: $settings.autoWatch)
+                SettingButton(.showWelcomeWindow) {
+                    NotificationCenter.default.post(name: .showFirstStart, object: nil)
+                }
             }
 
             Section(.mode) {

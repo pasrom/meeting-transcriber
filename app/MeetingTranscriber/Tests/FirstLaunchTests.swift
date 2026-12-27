@@ -58,6 +58,11 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(settings().protocolLanguage, "French")
     }
 
+    func testANewInstallGetsTheWelcomeWindow() {
+        launch(macLanguages: ["en-US"])
+        XCTAssertTrue(FirstStartWindow(defaults: defaults) {}.opensAtLaunch)
+    }
+
     /// The lock is taken between the two in `AppLauncher.main()`, whose order
     /// `InstanceLockTests` pins, and it creates the data folder.
     func testTheLockDoesNotMakeANewInstallAnExistingOne() {
@@ -71,6 +76,12 @@ final class FirstLaunchTests: XCTestCase {
     }
 
     // MARK: - Existing users
+
+    func testAnExistingUserGetsNoWelcomeWindow() {
+        defaults.set(true, forKey: "autoWatch")
+        launch(macLanguages: ["en-US"])
+        XCTAssertFalse(FirstStartWindow(defaults: defaults) {}.opensAtLaunch)
+    }
 
     func testAUserWhoNeverStoredALanguageKeepsGerman() {
         defaults.set(true, forKey: "customVocabularyEnabled")

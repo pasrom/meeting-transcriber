@@ -6,7 +6,8 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "FirstLa
 
 /// The first step of a launch that goes on, once `InstanceLock` has let it.
 enum FirstLaunch {
-    /// Gives a new install its languages, then takes over the liveness marker.
+    /// Gives a new install its languages and the welcome window, then takes over
+    /// the liveness marker.
     ///
     /// The traces are handed in and have no default: the lock and the marker both
     /// create the data folder, and a folder that is there means an existing
@@ -26,6 +27,7 @@ enum FirstLaunch {
             let isNew = traces.isNewInstall
             if isNew {
                 InitialLanguages(preferredLanguages: preferredLanguages).store(in: defaults)
+                defaults.set(true, forKey: FirstStartWindow.pendingKey)
             }
             // What is stored: "none" follows the default, an empty transcript language is detected.
             let transcript = defaults.string(forKey: "whisperLanguage") ?? "none"

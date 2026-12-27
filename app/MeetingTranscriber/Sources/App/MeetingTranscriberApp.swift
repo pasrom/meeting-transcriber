@@ -51,6 +51,9 @@ struct MeetingTranscriberApp: App {
     @State private var loginItem = LoginItemController()
     @State private var settingsNavigator = SettingsNavigator()
     @State private var iconAnimator = MenuBarIconAnimator()
+    @State private var firstStart: FirstStartWindow
+    @State private var recordingTest: RecordingTest
+    @State private var notesProviderCheck: NotesProviderCheck
     // Keeps the progress updater alive for the app's lifetime; it is seeded in
     // `init` and observes menu tracking on its own, so nothing reads it back and
     // the analyzer cannot see that use.
@@ -82,6 +85,10 @@ struct MeetingTranscriberApp: App {
         #endif
         state.startPersistentLogStreamer()
         _appState = State(initialValue: state)
+        let recordingTest = state.makeRecordingTest()
+        _recordingTest = State(initialValue: recordingTest)
+        _firstStart = State(initialValue: FirstStartWindow { recordingTest.reset() })
+        _notesProviderCheck = State(initialValue: NotesProviderCheck(settings: state.settings))
         AppDelegate.install(state)
         _menuProgressUpdater = State(initialValue: state.makeMenuProgressUpdater())
         AppPaths.migrateIfNeeded()
@@ -121,6 +128,7 @@ struct MeetingTranscriberApp: App {
         speakerNamingWindow
         settingsWindow
         recordAppWindow
+        firstStartWindow
     }
 
     // MARK: - Menu Bar
@@ -208,6 +216,20 @@ struct MeetingTranscriberApp: App {
         // The output folder can be on a drive that comes later.
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
             Task { await appState.pipeline.volumeWasMounted() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .showFirstStart)) { _ in
+            firstStart.request()
+            bringWindowToFront(id: FirstStartWindow.id)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .appWillQuit)) { _ in
+            firstStart.appWillQuit()
+        }
+        // Here and not in the window: closing one only hides it, and with it its view.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
+            firstStart.windowWillClose(notification)
+        }
+        .task {
+            if firstStart.opensAtLaunch { bringWindowToFront(id: FirstStartWindow.id) }
         }
         .task {
             await appState.engines.preloadActiveModel()
@@ -537,5 +559,29 @@ struct MeetingTranscriberApp: App {
     ) -> Bool {
         (commandLineArgs.contains("--auto-watch") || autoWatchSetting)
             && environment["MEETINGTRANSCRIBER_DEBUG_SUPPRESS_AUTOWATCH"] != "1"
+    }
+}
+
+// MARK: - Welcome Window
+
+extension MeetingTranscriberApp {
+    private var firstStartWindow: some Scene {
+        Window("Welcome", id: FirstStartWindow.id) {
+            FirstStartView(
+                settings: appState.settings,
+                test: recordingTest,
+                notes: notesProviderCheck,
+                watching: appState.watching.forFirstStart,
+                openSettings: { tab in
+                    appState.settings.settingsPane = tab
+                    bringWindowToFront(id: "settings")
+                },
+                onDone: { closeWindow(id: FirstStartWindow.id) },
+            )
+            .onAppear {
+                if !firstStart.mayStayOpen { closeWindow(id: FirstStartWindow.id) }
+            }
+        }
+        .windowResizability(.contentSize)
     }
 }

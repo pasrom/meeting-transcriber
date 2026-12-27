@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Scrolls a Settings pane to a row. `ScrollViewReader.scrollTo` left the
+/// Scrolls a grouped `Form` to a row. `ScrollViewReader.scrollTo` left the
 /// grouped `Form` unscrolled on macOS 27, so this drives AppKit directly.
 @MainActor
 enum PaneScrolling {
@@ -87,5 +87,53 @@ struct ScrollsOpenedRowsIntoView: NSViewRepresentable {
 
     final class Coordinator {
         var scheduled = false
+    }
+}
+
+/// Behind a row: brings the whole row into view while `isPending`, then reports
+/// that it has.
+///
+/// The owner keeps the request, not the row's view: a `Form` can give a row whose
+/// content changes a new view, and the one that was asked is out of the page by the
+/// time it would scroll (measured on macOS 27).
+struct ScrollsRowIntoView: NSViewRepresentable {
+    let isPending: Bool
+    let animated: Bool
+    let onScrolled: () -> Void
+
+    func makeNSView(context _: Context) -> Row {
+        Row()
+    }
+
+    func updateNSView(_ row: Row, context _: Context) {
+        row.request = isPending ? self : nil
+    }
+
+    final class Row: NSView {
+        var request: ScrollsRowIntoView? {
+            didSet { scrollSoon() }
+        }
+
+        private var isScheduled = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            scrollSoon()
+        }
+
+        /// On the next pass, after the row has its new height.
+        private func scrollSoon() {
+            guard request != nil, !isScheduled else { return }
+            isScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                isScheduled = false
+                guard let request, let document = enclosingScrollView?.documentView else { return }
+                self.request = nil
+                document.layoutSubtreeIfNeeded()
+                PaneScrolling.reveal(bounds, of: self, animated: request.animated)
+                request.onScrolled()
+            }
+        }
     }
 }

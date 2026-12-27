@@ -8,6 +8,8 @@ package extension SettingID {
 
         case .autoWatch: ["automatic recording", "auto record", "detection", "autostart"]
 
+        case .showWelcomeWindow: ["first start", "setup", "onboarding", "test recording", "microphone test", "sound check"]
+
         case .recordOnly: ["no transcription", "audio only"]
 
         case .watchTeams: ["meeting app"]
