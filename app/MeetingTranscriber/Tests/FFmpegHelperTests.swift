@@ -188,6 +188,8 @@ final class FFmpegHelperTests: XCTestCase {
         let output = URL(fileURLWithPath: "/tmp/out.wav")
         let args = FFmpegHelper.buildConversionArguments(input: input, output: output, sampleRate: 48000)
         XCTAssertEqual(args, [
+            "-nostdin",
+            "-protocol_whitelist", "file",
             "-i", "/tmp/in.mkv",
             "-map", "0:a:0",
             "-ac", "1",
@@ -304,6 +306,64 @@ final class FFmpegHelperTests: XCTestCase {
         let (samples, sampleRate) = try await FFmpegHelper.loadAudioWithFFmpeg(url: fixtureURL("two_speakers_de.ogg"))
         XCTAssertEqual(sampleRate, 16000)
         XCTAssertGreaterThan(samples.count, 200_000)
+    }
+
+    /// Every kind of file the import offers, read by ffmpeg itself: MKV and
+    /// WebM only it can read, the others reach it when both native tiers fail.
+    /// None of them needs more than the file.
+    func testEveryImportedKindIsReadFromTheFileAlone() async throws {
+        try requireFFmpeg()
+
+        for name in [
+            "two_speakers_de.wav", "two_speakers_de.mp3", "two_speakers_de.m4a", "two_speakers_de.mp4",
+            "two_speakers_de.mkv", "two_speakers_de.webm", "two_speakers_de.ogg", "two_speakers_de.opus",
+            "two_speakers_de.3gp", "synthetic_amrnb.amr",
+        ] {
+            let (samples, _) = try await FFmpegHelper.loadAudioWithFFmpeg(url: fixtureURL(name))
+            XCTAssertGreaterThan(samples.count, 16000, name)
+        }
+    }
+
+    /// A list whose part is a file is read, one whose part is an address is
+    /// not. That the protocol list itself is passed is pinned by
+    /// `testBuildConversionArgumentsHasCorrectShape`.
+    func testAPlaylistLeadsToFilesOnly() async throws {
+        try requireFFmpeg()
+        let dir = try makeTempDirectory(prefix: "playlist")
+        try FileManager.default.copyItem(at: fixtureURL("sine_440hz_44k.mp3"), to: dir.appendingPathComponent("part.mp3"))
+        func list(_ part: String) throws -> URL {
+            let url = dir.appendingPathComponent("list.m3u8")
+            try Data("#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:5,\n\(part)\n#EXT-X-ENDLIST\n".utf8).write(to: url)
+            return url
+        }
+
+        let (samples, _) = try await FFmpegHelper.loadAudioWithFFmpeg(url: list("part.mp3"))
+        XCTAssertFalse(samples.isEmpty)
+
+        do {
+            _ = try await FFmpegHelper.loadAudioWithFFmpeg(url: list("data:text/plain,x.ts"))
+            XCTFail("Expected ffmpeg to refuse the list")
+        } catch AudioMixerError.ffmpegFailed {}
+    }
+
+    /// Counting the tracks opens the same file as reading it does.
+    func testCountingTracksOpensFilesOnly() async throws {
+        let dir = try makeTempDirectory(prefix: "track-count")
+        let binary = dir.appendingPathComponent("ffmpeg")
+        try Data("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\n".utf8).write(to: binary)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
+
+        _ = await FFmpegHelper.audioTrackCount(url: URL(fileURLWithPath: "/tmp/in.mkv"), binary: binary.path)
+
+        let arguments = try String(contentsOf: dir.appendingPathComponent("ffmpeg.args"), encoding: .utf8)
+        XCTAssertEqual(
+            arguments.split(separator: "\n"),
+            ["-hide_banner", "-nostdin", "-protocol_whitelist", "file", "-i", "/tmp/in.mkv"],
+        )
+    }
+
+    func testMacPortsIsSearched() throws {
+        XCTAssertTrue(try appSourceText("Audio/FFmpegHelper.swift").contains("\"/opt/local/bin\","))
     }
 
     // MARK: - Full Fallback Chain (AVAudioFile → AVAsset → ffmpeg)
