@@ -25,7 +25,9 @@ package extension SettingRequirement {
         case .meetingNotes: SettingRemedy(setting: .notesProvider, text: "Needs a \(SettingID.notesProvider.name.lowercased())")
         case let .provider(provider): Self.needs(.notesProvider, provider.label)
         case .customAPIKeyHeader: Self.needs(.openAIAuthentication, OpenAIAPIKeyPlacement.customHeader.label)
-        case .updateChecks: Self.needs(.checkForUpdates, "on")
+        #if !APPSTORE // swiftlint:disable:this vertical_whitespace_between_cases
+            case .updateChecks: Self.needs(.checkForUpdates, "on")
+        #endif
         }
     }
 
@@ -74,7 +76,9 @@ package struct SettingConditions {
         case .meetingNotes: settings.protocolProvider != .none
         case let .provider(provider): settings.protocolProvider == provider
         case .customAPIKeyHeader: settings.openAIAPIKeyPlacement == .customHeader
-        case .updateChecks: settings.checkForUpdates
+        #if !APPSTORE // swiftlint:disable:this vertical_whitespace_between_cases
+            case .updateChecks: settings.checkForUpdates
+        #endif
         }
     }
 }

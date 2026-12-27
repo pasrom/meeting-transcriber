@@ -69,80 +69,82 @@ final class AboutSettingsViewTests: XCTestCase {
         XCTAssertNoThrow(try body.find(text: "GitHub"))
     }
 
-    func testUpdatesSectionShownWhenUpdateCheckerPresent() throws {
-        let checker = UpdateChecker(provider: MockUpdateProvider())
-        let body = try makeAbout(updateChecker: checker).inspect()
-        XCTAssertNoThrow(try body.find(text: "Check for updates"))
-    }
-
-    func testCheckNowButtonStartsAnUpdateCheck() throws {
-        let provider = MockUpdateProvider()
-        provider.delay = .seconds(1)
-        let checker = UpdateChecker(provider: provider)
-        let view = makeAbout(updateChecker: checker)
-
-        try view.inspect().find(button: "Check Now").tap()
-
-        XCTAssertTrue(checker.isChecking)
-    }
-
-    private func checkerWithUpdate(installedCask: HomebrewCask?) throws -> UpdateChecker {
-        let checker = UpdateChecker(provider: MockUpdateProvider(), installedCask: installedCask)
-        checker.availableUpdate = try ReleaseInfo(
-            tagName: "v1.0.0",
-            name: "Release v1.0.0",
-            prerelease: false,
-            htmlURL: XCTUnwrap(URL(string: "https://github.com/pasrom/meeting-transcriber/releases/tag/v1.0.0")),
-            dmgURL: URL(string: "https://example.com/app.dmg"),
-        )
-        return checker
-    }
-
-    func testHomebrewInstallShowsBrewCommandInsteadOfDownload() throws {
-        let body = try makeAbout(updateChecker: checkerWithUpdate(installedCask: .stable)).inspect()
-        XCTAssertNoThrow(try body.find(text: "brew update && brew upgrade --cask pasrom/meeting-transcriber/meeting-transcriber"))
-        XCTAssertNoThrow(try body.find(viewWithAccessibilityIdentifier: A11yID.updateCopyBrewCommand))
-        XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.updateDownload))
-    }
-
-    func testCopyCommandButtonCopiesTheBrewCommand() throws {
-        let pasteboard = NSPasteboard(name: NSPasteboard.Name("AboutSettingsViewTests-\(UUID().uuidString)"))
-        defer { pasteboard.releaseGlobally() }
-        var view = try makeAbout(updateChecker: checkerWithUpdate(installedCask: .stable))
-        view.pasteboard = pasteboard
-
-        try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.updateCopyBrewCommand).button().tap()
-
-        XCTAssertEqual(
-            pasteboard.string(forType: .string),
-            "brew update && brew upgrade --cask pasrom/meeting-transcriber/meeting-transcriber",
-        )
-    }
-
-    func testDMGInstallShowsDownload() throws {
-        let body = try makeAbout(updateChecker: checkerWithUpdate(installedCask: nil)).inspect()
-        XCTAssertNoThrow(try body.find(viewWithAccessibilityIdentifier: A11yID.updateDownload))
-        XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.updateCopyBrewCommand))
-    }
-
     func testUpdatesSectionHiddenWhenNoChecker() throws {
         let body = try makeAbout().inspect()
         XCTAssertThrowsError(try body.find(text: "Check for updates"))
     }
 
-    func testPreReleaseToggleShownWhenCheckEnabled() throws {
-        let settings = AppSettings(defaults: defaults)
-        settings.checkForUpdates = true
-        let checker = UpdateChecker(provider: MockUpdateProvider())
-        let body = try makeAbout(settings: settings, updateChecker: checker).inspect()
-        XCTAssertNoThrow(try body.find(text: "Include pre-releases"))
-    }
+    #if !APPSTORE
+        func testUpdatesSectionShownWhenUpdateCheckerPresent() throws {
+            let checker = UpdateChecker(provider: MockUpdateProvider())
+            let body = try makeAbout(updateChecker: checker).inspect()
+            XCTAssertNoThrow(try body.find(text: "Check for updates"))
+        }
 
-    func testPreReleaseToggleHiddenWhenCheckDisabled() throws {
-        let settings = AppSettings(defaults: defaults)
-        settings.checkForUpdates = false
-        let checker = UpdateChecker(provider: MockUpdateProvider())
-        let body = try makeAbout(settings: settings, updateChecker: checker).inspect()
-        XCTAssertThrowsError(try body.find(text: "Include pre-releases"))
-    }
+        func testCheckNowButtonStartsAnUpdateCheck() throws {
+            let provider = MockUpdateProvider()
+            provider.delay = .seconds(1)
+            let checker = UpdateChecker(provider: provider)
+            let view = makeAbout(updateChecker: checker)
+
+            try view.inspect().find(button: "Check Now").tap()
+
+            XCTAssertTrue(checker.isChecking)
+        }
+
+        private func checkerWithUpdate(installedCask: HomebrewCask?) throws -> UpdateChecker {
+            let checker = UpdateChecker(provider: MockUpdateProvider(), installedCask: installedCask)
+            checker.availableUpdate = try ReleaseInfo(
+                tagName: "v1.0.0",
+                name: "Release v1.0.0",
+                prerelease: false,
+                htmlURL: XCTUnwrap(URL(string: "https://github.com/pasrom/meeting-transcriber/releases/tag/v1.0.0")),
+                dmgURL: URL(string: "https://example.com/app.dmg"),
+            )
+            return checker
+        }
+
+        func testHomebrewInstallShowsBrewCommandInsteadOfDownload() throws {
+            let body = try makeAbout(updateChecker: checkerWithUpdate(installedCask: .stable)).inspect()
+            XCTAssertNoThrow(try body.find(text: "brew update && brew upgrade --cask pasrom/meeting-transcriber/meeting-transcriber"))
+            XCTAssertNoThrow(try body.find(viewWithAccessibilityIdentifier: A11yID.updateCopyBrewCommand))
+            XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.updateDownload))
+        }
+
+        func testCopyCommandButtonCopiesTheBrewCommand() throws {
+            let pasteboard = NSPasteboard(name: NSPasteboard.Name("AboutSettingsViewTests-\(UUID().uuidString)"))
+            defer { pasteboard.releaseGlobally() }
+            var view = try makeAbout(updateChecker: checkerWithUpdate(installedCask: .stable))
+            view.pasteboard = pasteboard
+
+            try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.updateCopyBrewCommand).button().tap()
+
+            XCTAssertEqual(
+                pasteboard.string(forType: .string),
+                "brew update && brew upgrade --cask pasrom/meeting-transcriber/meeting-transcriber",
+            )
+        }
+
+        func testDMGInstallShowsDownload() throws {
+            let body = try makeAbout(updateChecker: checkerWithUpdate(installedCask: nil)).inspect()
+            XCTAssertNoThrow(try body.find(viewWithAccessibilityIdentifier: A11yID.updateDownload))
+            XCTAssertThrowsError(try body.find(viewWithAccessibilityIdentifier: A11yID.updateCopyBrewCommand))
+        }
+
+        func testPreReleaseToggleShownWhenCheckEnabled() throws {
+            let settings = AppSettings(defaults: defaults)
+            settings.checkForUpdates = true
+            let checker = UpdateChecker(provider: MockUpdateProvider())
+            let body = try makeAbout(settings: settings, updateChecker: checker).inspect()
+            XCTAssertNoThrow(try body.find(text: "Include pre-releases"))
+        }
+
+        func testPreReleaseToggleHiddenWhenCheckDisabled() throws {
+            let settings = AppSettings(defaults: defaults)
+            settings.checkForUpdates = false
+            let checker = UpdateChecker(provider: MockUpdateProvider())
+            let body = try makeAbout(settings: settings, updateChecker: checker).inspect()
+            XCTAssertThrowsError(try body.find(text: "Include pre-releases"))
+        }
+    #endif
 }

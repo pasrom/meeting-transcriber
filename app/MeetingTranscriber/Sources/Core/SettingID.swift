@@ -151,9 +151,11 @@ package enum SettingID: CaseIterable {
     case processingStats
 
     // About
-    case checkForUpdates
-    case includePreReleases
-    case checkNow
+    #if !APPSTORE
+        case checkForUpdates
+        case includePreReleases
+        case checkNow
+    #endif
 }
 
 /// One setting's entry in the catalog.

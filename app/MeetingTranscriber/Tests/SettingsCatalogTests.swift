@@ -237,7 +237,7 @@ final class SettingsCatalogTests: XCTestCase {
     #if APPSTORE
         func testNoSearchWordNamesWhatThisBuildLacks() {
             let words = Set(SettingID.allCases.flatMap(\.searchWords))
-            for missing in ["Claude", "Homebrew", "Safari"] {
+            for missing in ["Claude", "Homebrew", "Safari", "update"] {
                 XCTAssertFalse(words.contains { $0.localizedCaseInsensitiveContains(missing) }, missing)
             }
         }

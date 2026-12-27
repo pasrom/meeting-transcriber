@@ -17,7 +17,10 @@ package enum SettingsSection: CaseIterable {
         case hooks, automation
     #endif
     case logging, recognitionStats, processingStats, tools
-    case about, updates
+    case about
+    #if !APPSTORE
+        case updates
+    #endif
 
     package var tab: SettingsTab {
         switch self {
@@ -56,8 +59,13 @@ package enum SettingsSection: CaseIterable {
         case .logging, .recognitionStats, .processingStats, .tools:
             .diagnostics
 
-        case .about, .updates:
+        case .about:
             .about
+
+        #if !APPSTORE
+            case .updates:
+                .about
+        #endif
         }
     }
 
@@ -99,10 +107,10 @@ package enum SettingsSection: CaseIterable {
         case .logging: "Logging"
         case .tools: "Tools"
         case .about: "About"
-        case .updates: "Updates"
         #if !APPSTORE // swiftlint:disable:this vertical_whitespace_between_cases
             case .hooks: "Hooks"
             case .automation: "Automation"
+            case .updates: "Updates"
         #endif
         }
     }
