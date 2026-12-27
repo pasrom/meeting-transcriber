@@ -71,8 +71,11 @@ public class AppAudioCapture: @unchecked Sendable {
     /// Removes the listener for default output changes; nil while none is
     /// registered.
     var removeOutputDeviceChangeListener: (@Sendable () -> Void)?
+    /// What the first start beside a Bluetooth microphone waits on, nil for a
+    /// capture on a stand-in tap (`+SettledStart`), and that wait while it runs. Main queue.
+    let outputRoute: OutputRouteSource?
+    var outputRouteWait: OutputRouteWait?
     /// What a give-up would mean while the recording never had a tap; nil once it had one. Main queue.
-    /// Always nil so far: a first tap that cannot be built throws from `start()`.
     var startFailure: AppStartFailure?
     /// How long the first tap may stay out after its deadline (`RestartArbiter.mayBeLate`).
     /// Time to answer a question, chosen and not measured.
@@ -227,7 +230,9 @@ public class AppAudioCapture: @unchecked Sendable {
         eventLog: CaptureEventLog = CaptureEventLog(),
         readDefaultOutputUID: @escaping @Sendable () -> String? = getDefaultOutputDeviceUID,
         followsDefaultOutput: Bool = false,
+        outputRoute: OutputRouteSource? = nil,
     ) {
+        self.outputRoute = outputRoute ?? (attemptBody == nil ? .real : nil)
         self.followsDefaultOutput = followsDefaultOutput || attemptBody == nil
         self.eventLog = eventLog
         trackWriter = AppTrackWriter(eventLog: eventLog)
@@ -262,6 +267,12 @@ public class AppAudioCapture: @unchecked Sendable {
             return try attemptBody()
         }
         return try startCapture(fallback: fallback)
+    }
+
+    /// Throws when there is no process to tap, which no wait and no retry of a
+    /// first start should hide. A stand-in tap has none to look for.
+    func checkThereIsAProcessToTap() throws {
+        if attemptBody == nil { _ = try translatePIDs() }
     }
 
     /// Install what an attempt built and publish its rate. The only two callers
@@ -325,6 +336,13 @@ public class AppAudioCapture: @unchecked Sendable {
         // running belongs to start() and to the restart adoption, so an attempt
         // that returns after a give-up cannot do it.
         isRunning = true
+        noteStarted()
+    }
+
+    /// The recording is on, with its tap or, for a settled start, before it.
+    /// That one leaves `isRunning` to the adoption, like a restart: set
+    /// earlier, it would let the callbacks of a tap not yet installed through.
+    func noteStarted() {
         _ = restartArbiter.withLock { $0.handle(.startSucceeded) }
         installOutputDeviceChangeListener()
         followCallAudioProcesses()
@@ -498,7 +516,8 @@ public class AppAudioCapture: @unchecked Sendable {
         // started and never cycling, and nothing reports that. Anything under
         // our control that can change the route belongs outside that window,
         // which is why `AudioCaptureSession.start()` opens the microphone before
-        // it reaches this function rather than after.
+        // it reaches this function, and beside a Bluetooth one waits for the
+        // output to settle (`+SettledStart`).
         let startStatus = buildHAL.startDevice(newAggregateID, validProcID)
         guard startStatus == noErr else {
             session.destroy()
@@ -549,6 +568,8 @@ public class AppAudioCapture: @unchecked Sendable {
     }
 
     public func stop() {
+        outputRouteWait?.cancel()
+        outputRouteWait = nil
         // Before the summary, so a check still in flight cannot move a counter
         // or write a line after it.
         silentTrackDiagnostics.stopWatchdog()

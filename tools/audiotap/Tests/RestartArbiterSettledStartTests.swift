@@ -1,7 +1,7 @@
 @testable import AudioTapLib
 import XCTest
 
-/// The first app tap when `start()` does not wait for it (issue #693), as
+/// The first app tap after the wait for a Bluetooth output (issue #693), as
 /// the arbiter sees it: a restart's attempt that may miss its deadline once.
 final class RestartArbiterSettledStartTests: XCTestCase {
     private func launched() -> RestartArbiter {

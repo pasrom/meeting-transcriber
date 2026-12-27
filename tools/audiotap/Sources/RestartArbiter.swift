@@ -30,9 +30,10 @@ struct RestartArbiter: Equatable {
     /// It bounds the microphone's first start too (issue #778), which also
     /// shows its number to the user (`MicStartLimits`).
     ///
-    /// A healthy restart completes in roughly 300 ms (measured). How long a
-    /// healthy first start takes is not measured; a Bluetooth profile switch
-    /// or a first permission prompt may make it slower. The timeout only
+    /// A healthy restart completes in roughly 300 ms (measured), a healthy
+    /// first start of the microphone in 25 to 54 ms (74 starts, built-in and on
+    /// a simulated headset). Another headset or a first permission prompt may
+    /// make it slower. The timeout only
     /// has to separate "never returns" from "slow", so it sits far above the
     /// healthy case: the cost of firing too early is a sacrificed microphone
     /// track on a Bluetooth renegotiation that would have succeeded.
@@ -119,9 +120,8 @@ struct RestartArbiter: Equatable {
         /// The overdue first start for `generation` still has not come back
         /// after the window it was given to. Gives the microphone up for good.
         case lateReturnWindowElapsed(generation: Int)
-        /// A recording's first app tap is due and `start()` has already
-        /// returned (issue #693): `.retryDue`, but its attempts may miss the
-        /// deadline once. Nothing sends it yet.
+        /// The app tap that waited for a Bluetooth output is due (issue #693):
+        /// `.retryDue`, but its attempts may miss the deadline once.
         case settledStartDue
         /// The recovery of an overdue first start may launch now.
         case recoveryDue
