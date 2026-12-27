@@ -26,7 +26,7 @@ quit a running dev app, and use the real app data unless a lane says it has a ho
 | `e2e-vm.yml` | menus, dialogs, sheets and recording in a throwaway VM | `run-e2e-vm` | below |
 | `e2e-bt-headset.yml` | recording from a real Bluetooth microphone | `run-e2e-bt` | [bt-headset.md](references/bt-headset.md) |
 | `e2e-mic-device-change.yml` | the app survives a bad tap format on a device change (fault build) | nightly | workflow header |
-| `e2e-cpu-load.yml`, `e2e-soak.yml` | CPU per phase; memory over a one-hour recording | nightly; weekly | workflow header |
+| `e2e-cpu-load.yml`, `e2e-soak.yml` | CPU per phase; memory over a one-hour recording whose two tracks must hold sound throughout | nightly; weekly | workflow header |
 | `e2e-ui-smoke.yml` | the in-process `/ui/*` harness, on a GitHub-hosted runner | nightly, PRs and pushes to `main` that touch the harness | `docs/architecture/gui-testing.md` |
 
 Every one of them also has `workflow_dispatch`. For the Mac mini itself, its grants and what breaks
