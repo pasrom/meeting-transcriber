@@ -72,13 +72,13 @@
         /// Puts a copy of each file into the folder, for the user to read only:
         /// the program may not be let into the folder the file is in, and the app
         /// is. Throws a `CopyError` for the first that could not be made, and
-        /// `CancellationError` when the run was stopped meanwhile.
-        func add(_ copies: [HookFileCopy]) throws {
+        /// `CancellationError` when `isAbandoned` says that nobody waits for them.
+        func add(_ copies: [HookFileCopy], isAbandoned: () -> Bool = { false }) throws {
             // The files can be on a slow volume.
             assert(!Thread.isMainThread, "files are copied off the main thread")
             for copy in copies {
                 do {
-                    try add(copy)
+                    try add(copy, isAbandoned: isAbandoned)
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
@@ -98,7 +98,8 @@
         /// From a regular file only, as the app writes them, and with no link on
         /// the way: `HookFileCopy.source` has none, so one that is there now was
         /// put there since, and can lead to a file only the app may read.
-        private func add(_ copy: HookFileCopy) throws {
+        private func add(_ copy: HookFileCopy, isAbandoned: () -> Bool) throws {
+            if isAbandoned() { throw CancellationError() }
             let target = folder.appendingPathComponent(copy.path)
             try FileManager.default.createDirectory(
                 at: target.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700],
@@ -118,7 +119,7 @@
             )
             var left = Self.maxCopyBytes
             while let data = try source.read(upToCount: Self.chunk), !data.isEmpty {
-                try Task.checkCancellation()
+                if isAbandoned() { throw CancellationError() }
                 left -= data.count
                 // It can have grown since the look at its size.
                 guard left >= 0 else { throw POSIXError(.EFBIG) }
