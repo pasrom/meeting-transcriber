@@ -12,7 +12,9 @@ extension TranscriptionSettingsView {
         switch engine {
         case .parakeet:
             "Text file with one term per line. Parakeet uses CTC rescoring for saved transcription. "
-                + "Live captions do not use CTC vocabulary rescoring."
+                + "Live captions do not use CTC vocabulary rescoring. "
+                + "The rescoring corrects words in Latin letters only; for others, such as Cyrillic or Greek, "
+                + "use \(SettingID.terminologyRules.name) below."
 
         case .whisperKit:
             "Text file with one term per line. WhisperKit gets the terms as an experimental, "

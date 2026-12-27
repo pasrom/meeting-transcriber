@@ -14,6 +14,14 @@ final class TerminologyNormalizerTests: XCTestCase {
         )
     }
 
+    /// Parakeet's vocabulary help sends users of these scripts to the rules.
+    func testRulesApplyToCyrillicAndGreekText() {
+        let normalizer = TerminologyNormalizer(rulesText: "Кубернетес => кубернетис\nΒόρειο Αστέρι => βόρειο αστέρι")
+
+        XCTAssertEqual(normalizer.normalize("Кубернетис работает, кубернетиса нет."), "Кубернетес работает, кубернетиса нет.")
+        XCTAssertEqual(normalizer.normalize("το έργο βόρειο αστέρι."), "το έργο Βόρειο Αστέρι.")
+    }
+
     func testRulesSupportMultiWordVariantsCaseInsensitively() {
         let normalizer = TerminologyNormalizer(rulesText: "Northstar Suite => north star suite")
 
