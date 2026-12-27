@@ -1227,7 +1227,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         whisperKitCustomModelFolderPath = defaults.string(forKey: "whisperKitCustomModelFolderPath") ?? ""
         whisperKitCustomModelFolderBookmark = defaults.data(forKey: "whisperKitCustomModelFolderBookmark")
         whisperKitCustomModelValidation = .notConfigured
-        let storedWhisperLanguage = defaults.object(forKey: "whisperLanguage") as? String ?? "de"
+        let storedWhisperLanguage = Self.whisperLanguage(stored: defaults.object(forKey: "whisperLanguage") as? String)
         whisperLanguage = storedWhisperLanguage
         parakeetLanguage = defaults.object(forKey: "parakeetLanguage") as? String ?? ""
         parakeetModel = defaults.string(forKey: "parakeetModel").flatMap(ParakeetModelSetting.init(rawValue:)) ?? .v3

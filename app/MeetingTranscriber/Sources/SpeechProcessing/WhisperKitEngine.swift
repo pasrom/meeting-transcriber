@@ -44,6 +44,8 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
     }
 
     package var language: String?
+    /// Model and code pairs already logged, see `isNewLanguageGap`.
+    var reportedLanguageGaps: Set<[String]> = []
     /// Path to the shared one-term-per-line vocabulary file. Whisper uses the
     /// terms as a soft decoder hint; unlike Parakeet CTC rescoring, it cannot
     /// guarantee a replacement in the resulting transcript.
@@ -374,7 +376,7 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
         // Snapshot all settings-derived decoding options before the asynchronous
         // decode starts. A later settings change only affects a subsequent run.
         let options = Self.decodingOptions(
-            language: language,
+            language: modelLanguage(for: decodingClient),
             promptTokens: vocabularyPromptTokens(for: decodingClient),
         )
 
@@ -410,7 +412,7 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
         // The explicit experimental prompt choice applies to both saved and
         // live WhisperKit transcription while retaining an immutable snapshot.
         let options = Self.decodingOptions(
-            language: language,
+            language: modelLanguage(for: decodingClient),
             promptTokens: vocabularyPromptTokens(for: decodingClient),
         )
         let results = try await decodingClient.transcribeSamples(

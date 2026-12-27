@@ -29,6 +29,12 @@ package extension AppSettings {
         return code
     }
 
+    /// The WhisperKit language to start with. The picker once stored Filipino
+    /// as "fil", a code Whisper does not have.
+    internal static func whisperLanguage(stored: String?) -> String {
+        stored == "fil" ? "tl" : stored ?? "de"
+    }
+
     /// Cohere's language before the user has set one: the WhisperKit language
     /// when Cohere supports it, so someone switching engines keeps the language
     /// they had, and detection otherwise rather than a language Cohere lacks.

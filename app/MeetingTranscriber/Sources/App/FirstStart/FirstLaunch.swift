@@ -55,15 +55,15 @@ struct InitialLanguages: Equatable {
 
     init(preferredLanguages: [String]) {
         let code = preferredLanguages.first.flatMap { Locale.Language(identifier: $0).languageCode?.identifier } ?? ""
-        transcription = Self.transcribed.contains(code) ? code : ""
+        // macOS says "fil" where Whisper, and so the picker, says "tl".
+        let whisperCode = code == "fil" ? "tl" : code
+        transcription = Self.transcribed.contains(whisperCode) ? whisperCode : ""
         let name = Locale(identifier: "en").localizedString(forLanguageCode: code) ?? ""
         notes = AppSettings.protocolLanguages.contains(name) ? name : "English"
     }
 
-    /// What Settings offers, so that the picker shows the choice, without
-    /// Filipino: it is stored as "fil", Whisper calls it "tl", and WhisperKit
-    /// transcribes a code it does not know as English.
-    private static let transcribed = Set(PickerLanguages.whisperKit.map(\.code)).subtracting(["fil"])
+    /// What Settings offers, so that the picker shows the choice.
+    private static let transcribed = Set(PickerLanguages.whisperKit.map(\.code))
 
     /// Fills in what is missing only: a language somebody stored stays, whatever
     /// the look for traces made of the install.
