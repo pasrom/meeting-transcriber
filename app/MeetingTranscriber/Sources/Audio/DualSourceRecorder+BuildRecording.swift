@@ -339,20 +339,31 @@ extension DualSourceRecorder {
         let timestamp: String
         let recordingStartDate: Date
         let recordingStopDate: Date
+        /// What the recording is about, nil when the recorder was not told.
+        let context: RecordingContext?
         let format: CaptureFormat
     }
 
     /// The file half of a stop: build the tracks and the mix, then drop the
     /// in-progress marker. Touches no recorder state, so it runs anywhere.
+    /// What the marker says the recording is about goes into a recording
+    /// sidecar before the mix takes its name, as in crash recovery: whoever
+    /// stopped the recorder names it only after this returns, and a process
+    /// that ends before that leaves the mix to the orphan scan.
     nonisolated static func finish(_ stopped: StoppedCapture) throws -> RecordingResult {
-        var recording = try buildRecording(
+        func withMutes(_ built: RecordingResult) -> RecordingResult {
+            var recording = built
+            recording.micMuteIntervals = built.micPath != nil ? stopped.captureResult.micMuteIntervals : []
+            return recording
+        }
+        let recording = try withMutes(buildRecording(
             from: stopped.captureResult,
             recordingsDir: stopped.recordingsDir,
             timestamp: stopped.timestamp,
             recordingStartDate: stopped.recordingStartDate,
             recordingStopDate: stopped.recordingStopDate,
             format: stopped.format,
-        )
+        ) { stopped.context?.writeSidecar(for: withMutes($0)) })
 
         // Dropped only once the mix exists, exactly where `buildRecording`
         // drops the raw app temp. A stop whose mix write fails has not
@@ -364,7 +375,6 @@ extension DualSourceRecorder {
         try? FileManager.default.removeItem(
             at: inProgressMarker(stem: stopped.timestamp, in: stopped.recordingsDir),
         )
-        recording.micMuteIntervals = recording.micPath != nil ? stopped.captureResult.micMuteIntervals : []
         MicMuteLog.remove(stem: stopped.timestamp, in: stopped.recordingsDir)
         return recording
     }

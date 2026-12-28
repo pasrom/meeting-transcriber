@@ -17,6 +17,14 @@ package struct RecordingContext: Codable, Equatable {
         self.trigger = trigger
         self.participants = participants
     }
+
+    /// Write this beside the mix of `recording`, as its recording sidecar.
+    func writeSidecar(for recording: RecordingResult) {
+        RecordingSidecar.writeRecordingSidecar(
+            for: recording, title: MeetingTitle(text: title, origin: titleOrigin),
+            appName: appName, trigger: trigger, participants: participants,
+        )
+    }
 }
 
 /// The content of the in-progress marker (`RecordingFileSuffix.inProgress`):

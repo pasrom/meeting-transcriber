@@ -59,6 +59,22 @@ final class RecordOnlyWriteTests: XCTestCase {
             .sorted()
     }
 
+    /// The recorder's own sidecar names the meeting, and nothing else would
+    /// take it out of staging. It goes with the recording it describes.
+    func testTheStagingSidecarGoesOnceTheRecordingIsWritten() throws {
+        let fixture = try makeFixture()
+        let staged = try XCTUnwrap(RecordingSidecar.recordingSidecarURL(besideMix: fixture.recording.mixPath))
+        RecordingContext(title: MeetingTitle(text: "Standup", origin: .meeting), appName: "Teams", trigger: .manual)
+            .writeSidecar(for: fixture.recording)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: staged.path), "test premise")
+
+        XCTAssertThrowsError(try makeWrite(fixture) { _, _ in throw CocoaError(.fileWriteOutOfSpace) }.perform())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: staged.path), "a write that failed took the title along")
+
+        try makeWrite(fixture, transfer: RecordOnlyWrite.linkOrCopy).perform()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.staging.path), [])
+    }
+
     /// The names the write chose, also where an earlier recording took the stem.
     func testItNamesTheFilesItCommitted() throws {
         let fixture = try makeFixture()

@@ -67,44 +67,7 @@ final class NotesFromTranscriptTests: XCTestCase {
     /// here is written and placed by the app: the recorder's sidecar, then the
     /// run that saves the transcript and moves the recording to the output folder.
     func testTheRecordingsOwnMetadataGivesTheMeetingStart() async throws {
-        let fixture = try RetentionQueueFixture(tmpDir: dir)
-        fixture.enabled = false
-        let started = Date(timeIntervalSince1970: 1_780_000_000)
-        let recorded = try fixture.makeRecordedJob()
-        try RecordingSidecar.writeRecordingSidecar(
-            for: RecordingResult(
-                mixPath: XCTUnwrap(recorded.mixPath), appPath: recorded.appPath, micPath: recorded.micPath,
-                micDelay: 0, recordingStartDate: started, recordingStopDate: started.addingTimeInterval(60),
-            ),
-            title: MeetingTitle(text: "Weekly Sync", origin: .meeting), appName: "Teams", trigger: .auto, participants: [],
-        )
-        let firstRun = fixture.makeQueue(protocolGen: nil)
-        firstRun.enqueue(recorded)
-        await firstRun.awaitProcessing()
-        let transcript = try XCTUnwrap(firstRun.jobs.first?.transcriptPath)
-        XCTAssertEqual(transcript.deletingLastPathComponent().lastPathComponent, "protocols", "test premise")
-
-        let generator = MockProtocolGen()
-        let queue = PipelineQueue(
-            engine: MockEngine(), diarizationFactory: { MockDiarization() }, protocolGeneratorFactory: { generator },
-            outputDir: dir, logDir: dir,
-            transcriptOutputOptionsProvider: {
-                TranscriptOutputOptions(
-                    includeFullTranscriptInProtocol: true, saveRawTranscriptSeparately: true, useAITitleForFilenames: false,
-                    addFrontmatterToNotes: true,
-                )
-            },
-            inFlightRuns: InFlightRunRegistry(),
-        )
-        XCTAssertEqual(queue.enqueueNotes(fromTranscripts: [transcript]).queued.count, 1)
-        await queue.awaitProcessing()
-
-        XCTAssertEqual(generator.capturedMeetingStartTime, started)
-        XCTAssertNil(generator.capturedInstructions?.fileNameDate)
-        let job = try XCTUnwrap(queue.jobs.first)
-        XCTAssertEqual(job.meetingStartTime, started)
-        let notes = try String(contentsOf: XCTUnwrap(job.protocolPath), encoding: .utf8)
-        XCTAssertTrue(notes.hasPrefix("---\ndate: "), notes)
+        try await assertTheNotesGetTheStart { $0 }
     }
 
     /// The picked file is the user's, not a run's output: the settings that
@@ -528,5 +491,60 @@ final class NotesFromTranscriptTests: XCTestCase {
             notifier: notifier,
             queueEnvironment: IsolatedQueueEnvironment.make(logDir: dir, initialQueue: makeQueue()),
         )
+    }
+}
+
+/// An extension of its own for the length of the class.
+extension NotesFromTranscriptTests {
+    /// A recording with one track keeps its metadata file too.
+    func testTheMetadataOfASingleTrackRecordingGivesTheMeetingStart() async throws {
+        try await assertTheNotesGetTheStart { recorded in
+            try FileManager.default.removeItem(at: XCTUnwrap(recorded.appPath))
+            return PipelineJob(
+                meetingTitle: recorded.meetingTitle, appName: recorded.appName,
+                mixPath: recorded.mixPath, appPath: nil, micPath: recorded.micPath, micDelay: 0,
+            )
+        }
+    }
+
+    private func assertTheNotesGetTheStart(ofJob change: (PipelineJob) throws -> PipelineJob) async throws {
+        let fixture = try RetentionQueueFixture(tmpDir: dir)
+        fixture.enabled = false
+        let started = Date(timeIntervalSince1970: 1_780_000_000)
+        let recorded = try change(fixture.makeRecordedJob())
+        try RecordingSidecar.writeRecordingSidecar(
+            for: RecordingResult(
+                mixPath: XCTUnwrap(recorded.mixPath), appPath: recorded.appPath, micPath: recorded.micPath,
+                micDelay: 0, recordingStartDate: started, recordingStopDate: started.addingTimeInterval(60),
+            ),
+            title: MeetingTitle(text: "Weekly Sync", origin: .meeting), appName: "Teams", trigger: .auto, participants: [],
+        )
+        let firstRun = fixture.makeQueue(protocolGen: nil)
+        firstRun.enqueue(recorded)
+        await firstRun.awaitProcessing()
+        let transcript = try XCTUnwrap(firstRun.jobs.first?.transcriptPath)
+        XCTAssertEqual(transcript.deletingLastPathComponent().lastPathComponent, "protocols", "test premise")
+
+        let generator = MockProtocolGen()
+        let queue = PipelineQueue(
+            engine: MockEngine(), diarizationFactory: { MockDiarization() }, protocolGeneratorFactory: { generator },
+            outputDir: dir, logDir: dir,
+            transcriptOutputOptionsProvider: {
+                TranscriptOutputOptions(
+                    includeFullTranscriptInProtocol: true, saveRawTranscriptSeparately: true, useAITitleForFilenames: false,
+                    addFrontmatterToNotes: true,
+                )
+            },
+            inFlightRuns: InFlightRunRegistry(),
+        )
+        XCTAssertEqual(queue.enqueueNotes(fromTranscripts: [transcript]).queued.count, 1)
+        await queue.awaitProcessing()
+
+        XCTAssertEqual(generator.capturedMeetingStartTime, started)
+        XCTAssertNil(generator.capturedInstructions?.fileNameDate)
+        let job = try XCTUnwrap(queue.jobs.first)
+        XCTAssertEqual(job.meetingStartTime, started)
+        let notes = try String(contentsOf: XCTUnwrap(job.protocolPath), encoding: .utf8)
+        XCTAssertTrue(notes.hasPrefix("---\ndate: "), notes)
     }
 }
