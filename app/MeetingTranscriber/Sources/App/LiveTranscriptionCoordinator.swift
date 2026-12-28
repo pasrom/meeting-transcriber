@@ -407,7 +407,15 @@ final class LiveTranscriptionCoordinator {
     /// `flush()` for the recording `generation`, read when that recording stopped:
     /// the next one may have attached by the time this flush ends.
     func flush(endingRecording generation: Int) async {
-        if generation == recordingGeneration { endRecordingPause() }
+        guard generation == recordingGeneration else {
+            // The next recording's attach began this one's flush (`flushOpenCapture`). Another
+            // here would close the feeds that by now belong to the next one.
+            await controller?.pendingFlush?.value
+            applyIdleWork()
+            recordingCaptionsEnded?(generation)
+            return
+        }
+        endRecordingPause()
         await finishCaptions()
         if generation == recordingGeneration { recordingHasCaptions = false }
         recordingCaptionsEnded?(generation)
