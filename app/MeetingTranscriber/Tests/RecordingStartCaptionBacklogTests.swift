@@ -82,6 +82,8 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
     private final class Conditions {
         var recorderStarts = true
         var liveEnabled = true
+        var overlayEnabled = true
+        var transcriptFileEnabled = true
         /// Runs as a recording's reset opens its transcript.
         var onTranscriptOpen: (() -> Void)?
     }
@@ -116,9 +118,10 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
             verboseDiagnostics: { false },
             transcriptFileEnabled: { [conditions] in
                 conditions.onTranscriptOpen?()
-                return true
+                return conditions.transcriptFileEnabled
             },
             transcriptDirectory: directory,
+            overlayEnabled: { [conditions] in conditions.overlayEnabled },
             recorderStarted: { [conditions] _ in conditions.recorderStarts },
             makeController: { [built] engine, captions, language, _ in
                 LiveTranscriptionController(
@@ -254,6 +257,23 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
         XCTAssertFalse(coordinator.captionsWaiting)
         await waitFor(captions.recentFinals.last?.text == "heard 0.3")
         XCTAssertEqual(captions.recentFinals.last?.text, "heard 0.3")
+    }
+
+    /// Hidden bar and no transcript file: the captions will be paused, so none are announced.
+    func testNothingIsAnnouncedWhenTheCaptionsWillBePaused() async throws {
+        let coordinator = await makeCoordinator()
+        let (hanging, _) = try await startRecordingWithAHangingDecode(coordinator)
+        await attachWithoutWaiting(coordinator, hanging: hanging)
+        XCTAssertTrue(coordinator.captionsWaiting)
+
+        conditions.overlayEnabled = false
+        XCTAssertTrue(coordinator.captionsWaiting, "the transcript file reads them")
+        conditions.transcriptFileEnabled = false
+        XCTAssertFalse(coordinator.captionsWaiting)
+
+        await hanging.release()
+        await coordinator.waitForCaptionBacklog()
+        XCTAssertTrue(coordinator.captionsPaused)
     }
 
     /// No stop follows a start that failed, so its capture is still open for the next recording.

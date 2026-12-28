@@ -50,9 +50,9 @@ final class LiveTranscriptionCoordinator {
     }
 
     /// Whether the current recording's captions wait for the last capture's to finish decoding
-    /// (`deferReset`), unless the user stopped them.
+    /// (`deferReset`), unless the user stopped them or `applyPause` will pause them then.
     var captionsWaiting: Bool {
-        deferredRecording != nil && !recordingCaptionsStopped
+        deferredRecording != nil && !recordingCaptionsStopped && (overlayEnabled() || transcriptFileEnabled())
     }
 
     /// Whether a captioned recording runs, also before its deferred reset (`deferReset`).
