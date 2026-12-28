@@ -110,7 +110,7 @@ extension PipelineController {
         var held: Set<String> = []
         if readingSnapshot {
             do {
-                held = try PipelineQueue.heldTrackKeys(of: PipelineSnapshotStore.latestJobs(in: queue.logDir) ?? [])
+                held = try PipelineQueue.heldTrackKeys(inSnapshotAt: queue.logDir)
             } catch {
                 logger.warning("\(what, privacy: .public) skipped: the queue snapshot could not be read")
                 return nil

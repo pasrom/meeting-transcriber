@@ -306,15 +306,19 @@
         /// The sweep keeps the file of every job that may still read it, not
         /// only of jobs that own an upload: ownership decides who deletes a
         /// file, while the sweep must not take one from any reader, such as a
-        /// job imported by path through the import panel.
+        /// job imported by path through the import panel. A saved job that cannot
+        /// be read may be one.
         func uploadRPCActions() -> UploadActions {
             let environment = pipeline.queueEnvironment
             var actions = UploadActions(store: UploadStore(directory: environment.uploadsDir))
             actions.filesInUse = { [weak self] in
+                // The list may have been replaced by a readable one meanwhile.
+                if self?.pipeline.queue.savedJobsAreUnknown == true { throw CocoaError(.fileReadCorruptFile) }
                 let saved = try PipelineSnapshotStore.latestJobs(in: environment.logDir) ?? []
-                return ((self?.pipeline.queue.jobs ?? []) + saved)
+                return try ((self?.pipeline.queue.jobs ?? []) + saved)
                     .filter { PipelineQueue.stillReadsSourceAudio($0.state) }
                     .compactMap(\.mixPath)
+                    + PipelineSnapshot.filesOfUnreadableJobs(in: environment.logDir)
             }
             actions.enqueue = { [weak self] upload, autoSkipNaming in
                 self?.pipeline.enqueueUpload(upload.url, uploadID: upload.id, title: upload.title, autoSkipNaming: autoSkipNaming)

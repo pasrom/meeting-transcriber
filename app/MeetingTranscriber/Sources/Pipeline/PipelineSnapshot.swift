@@ -19,33 +19,36 @@ package enum PipelineSnapshot {
     /// `pipeline_queue.tmp` first; `replaceItemAt` (which lowers to
     /// `renamex_np` on macOS) swaps it in.
     ///
+    /// What this version cannot read in that snapshot is copied aside first and
+    /// carried over: see `PipelineSnapshot+Unreadable.swift`.
+    ///
     /// - Throws: `EncodingError` from JSONEncoder, or any
-    ///   `FileManager` / `Data.write` I/O error.
+    ///   `FileManager` / `Data.write` I/O error, also when the snapshot in
+    ///   place cannot be opened. It then stays as it is.
     static func save(_ jobs: [PipelineJob], to logDir: URL) throws {
-        let data = try JSONEncoder().encode(jobs)
+        let data = try encode(jobs, carrying: jobsToCarryOver(in: logDir))
         let stagingPath = logDir.appendingPathComponent(stagingFilename)
         try data.write(to: stagingPath)
         let snapshotPath = logDir.appendingPathComponent(snapshotFilename)
         _ = try FileManager.default.replaceItemAt(snapshotPath, withItemAt: stagingPath)
+        // After the swap, which keeps the permissions of the file it replaces.
+        try? FileManager.default.restrictToOwner(snapshotPath)
     }
 
     // swiftlint:disable discouraged_optional_collection
     /// Read + JSON-decode the snapshot at `logDir/pipeline_queue.json`.
     ///
-    /// - Returns: the decoded jobs, or `nil` if no snapshot file exists.
+    /// - Returns: the jobs that decode, or `nil` if no snapshot file exists.
+    ///   One that does not costs only itself.
     ///   `nil` vs an empty array is load-bearing: the caller logs a
     ///   different message ("No pipeline snapshot to restore" vs
     ///   "Snapshot loaded but no recoverable jobs") so flattening into
     ///   `[]` on missing-file would lose that distinction.
-    /// - Throws: any read or `DecodingError` failure. Caller decides how
-    ///   to recover (PipelineQueue logs + drops the load).
+    /// - Throws: any read failure, or a `DecodingError` for a file that is no
+    ///   job list. Caller decides how to recover (PipelineQueue logs + drops
+    ///   the load; the next `save` copies the file aside).
     package static func load(from logDir: URL) throws -> [PipelineJob]? {
-        let snapshotPath = logDir.appendingPathComponent(snapshotFilename)
-        guard FileManager.default.fileExists(atPath: snapshotPath.path) else {
-            return nil
-        }
-        let data = try Data(contentsOf: snapshotPath)
-        return try JSONDecoder().decode([PipelineJob].self, from: data)
+        try read(from: logDir).map { try contents(of: $0).jobs }
     }
     // swiftlint:enable discouraged_optional_collection
 }
