@@ -5,9 +5,8 @@
 @testable import Pipeline
 import XCTest
 
-/// The answer to a browser question is about the call it was asked about. A call
-/// nobody said yes to has ended once the browser was inactive for a minute, an
-/// approved one, like a native call, after the grace period.
+/// The answer to a browser question is about the call it was asked about, which
+/// has ended once the browser was inactive for a minute.
 @MainActor
 final class ConsentPerBrowserCallTests: XCTestCase {
     /// A loop whose question about the call in Google Chrome is on screen.
@@ -170,7 +169,7 @@ final class ConsentPerBrowserCallTests: XCTestCase {
         let loop = try await loopWithAWaitingYes(rig)
         defer { loop.stop() }
 
-        await rig.endCall { rig.assertions = [:] }
+        await endCall(rig)
         rig.assertions = AskFirstRig.browserCall
         await rig.waitForPolls(3)
         await rig.endCalls()
@@ -200,11 +199,12 @@ final class ConsentPerBrowserCallTests: XCTestCase {
         let loop = try await loopWithAWaitingYes(rig)
         defer { loop.stop() }
 
-        rig.now += 540
+        rig.now += 500
         await rig.waitForPolls(3)
         rig.assertions = [:]
         await rig.waitForPolls(3)
-        rig.now += AskFirstRig.grace - 1
+        rig.now += 59
+        await rig.waitForPolls(3)
         rig.assertions = AskFirstRig.browserCall
         await rig.waitForPolls(3)
         await rig.endCalls()

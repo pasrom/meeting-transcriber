@@ -323,6 +323,12 @@ final class SettingsInteractionTests: XCTestCase {
         XCTAssertEqual(settings.endGrace, 6.0, accuracy: 0.0001, "stepping (step 1) must write back to endGrace")
     }
 
+    func testTheGracePeriodSaysThatBrowserMeetingsWaitLonger() throws {
+        let view = MeetingsSettingsView(settings: makeSettings())
+
+        XCTAssertNoThrow(try view.inspect().find(text: MeetingsSettingsView.gracePeriodCaption))
+    }
+
     // MARK: - Live caption overlay toggle
 
     func testShowCaptionOverlayToggleBindsToSettings() throws {

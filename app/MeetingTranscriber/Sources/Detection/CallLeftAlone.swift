@@ -2,7 +2,7 @@ import Foundation
 
 /// A call the user stopped recording while it goes on. The watch loop does not
 /// record it again until it has ended, by the rule that ends a recording:
-/// inactive for the grace period, or replaced by a call with another ID.
+/// inactive for its `endGap`, or replaced by a call with another ID.
 package struct CallLeftAlone {
     package let meeting: DetectedMeeting
     package var callIDsSeen: Set<String>

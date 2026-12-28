@@ -119,7 +119,7 @@ _STANDARD_PLIST="$(dev_standard_plist)"
 RPC_READY_TIMEOUT_S=30   # dev-app cold start (model preload etc.)
 DETECT_TIMEOUT_S=90      # Chrome launch + assertion + detector poll + prompt park
 RECORD_SECONDS=15        # how long to let the tone record
-STOP_TIMEOUT_S=120       # Chrome quit → assertion drop → endGrace → recorder finalize
+STOP_TIMEOUT_S=120       # Chrome quit → assertion drop → a minute's wait → recorder finalize
 SIDECAR_TIMEOUT_S=30     # sidecar + _app.wav appear on disk after stop
 
 # --- helpers --------------------------------------------------------------
