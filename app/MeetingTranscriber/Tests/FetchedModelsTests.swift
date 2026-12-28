@@ -68,6 +68,47 @@ final class FetchedModelsTests: XCTestCase {
         }
     }
 
+    /// The list takes the place of the field, so what is in the field is settled
+    /// then: an edit left behind would replace the model at the next commit.
+    private func fetchModels(whileTyping field: OpenAIConnectionDrafts.Field, _ text: String) async throws
+        -> (AppSettings, ProtocolAPIKeyDrafts) {
+        let settings = try makeIsolatedSettings()
+        settings.openAIEndpoint = "http://\(ModelServer.host)/model-a,model-b/v1"
+        settings.openAIModel = "saved-model"
+        let drafts = ProtocolAPIKeyDrafts(settings: settings)
+        drafts.connection[field] = text
+        await MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts).fetchModels()
+        return (settings, drafts)
+    }
+
+    func testAnEmptiedModelFieldDoesNotWipeTheModelTakenFromTheList() async throws {
+        for typed in ["", "  ", AppSettings.defaultOpenAIModel] {
+            let (settings, drafts) = try await fetchModels(whileTyping: \.openAIModel, typed)
+            XCTAssertEqual(settings.openAIModel, "model-a", "typed: \"\(typed)\"")
+
+            drafts.commitPending()
+
+            XCTAssertEqual(settings.openAIModel, "model-a", "typed: \"\(typed)\"")
+        }
+    }
+
+    func testAModelBeingTypedIsTakenWhenTheListArrives() async throws {
+        let (settings, drafts) = try await fetchModels(whileTyping: \.openAIModel, "my-model")
+        XCTAssertEqual(settings.openAIModel, "my-model")
+
+        settings.openAIModel = "model-b" // chosen in the picker
+        drafts.commitPending()
+
+        XCTAssertEqual(settings.openAIModel, "model-b")
+    }
+
+    func testAnEndpointBeingTypedIsNotTakenWhenTheListArrives() async throws {
+        let (settings, drafts) = try await fetchModels(whileTyping: \.openAIEndpoint, "http://gpu-b")
+
+        XCTAssertEqual(settings.openAIEndpoint, "http://\(ModelServer.host)/model-a,model-b/v1")
+        XCTAssertEqual(drafts.connection[\.openAIEndpoint], "http://gpu-b")
+    }
+
     /// Ollama lists every model with its tag and takes a name without one for
     /// ":latest", so the default is there although the list does not have it.
     func testANameWithoutATagIsListedAsLatest() async throws {

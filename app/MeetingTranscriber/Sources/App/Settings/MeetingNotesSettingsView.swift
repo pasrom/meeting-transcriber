@@ -19,7 +19,7 @@ struct MeetingNotesSettingsView: View {
     /// folder this view was handed.
     @StateObject private var templates: ProtocolTemplatesModelHolder
     static let fieldWidth: CGFloat = 260
-    /// The API key, endpoint and header name fields type into these, not into
+    /// The API key, endpoint, header name and model fields type into these, not into
     /// the Keychain or the settings.
     @StateObject private var apiKeyDrafts: ProtocolAPIKeyDrafts
 
@@ -185,14 +185,6 @@ struct MeetingNotesSettingsView: View {
         }
     }
 
-    private var modelField: some View {
-        TextField("", text: $settings.openAIModel)
-            .frame(width: Self.fieldWidth)
-            .multilineTextAlignment(.trailing)
-            .accessibilityLabel(.openAIModel)
-            .accessibilityIdentifier(A11yID.openAIModelField)
-    }
-
     private var modelLabel: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(.openAIModel)
@@ -263,6 +255,9 @@ struct MeetingNotesSettingsView: View {
         case let .success(models):
             availableModels = models
             if let first = models.first {
+                // The picker takes the field's place. An edit left behind
+                // would replace the model at the next commit.
+                apiKeyDrafts.connection.commit(\.openAIModel)
                 // Opening the pane is enough to get here, and a list can leave
                 // out a model that works, so one that was chosen stays.
                 let saved = settings.openAIModel.trimmingCharacters(in: .whitespaces)
@@ -288,6 +283,15 @@ private extension MeetingNotesSettingsView {
         if settings.protocolProvider != .none {
             ProtocolTemplatesSettingsView(model: templates.model)
         }
+    }
+
+    var modelField: some View {
+        @Bindable var drafts = apiKeyDrafts.connection
+        return DraftTextField("", value: settings.openAIModel, draft: $drafts[\.openAIModel]) { _ in drafts.commit(\.openAIModel) }
+            .frame(width: Self.fieldWidth)
+            .multilineTextAlignment(.trailing)
+            .accessibilityLabel(.openAIModel)
+            .accessibilityIdentifier(A11yID.openAIModelField)
     }
 
     /// Ollama lists a model with its tag and takes a name without one for ":latest".
