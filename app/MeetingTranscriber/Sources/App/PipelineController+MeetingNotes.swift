@@ -3,7 +3,8 @@ import Foundation
 import Pipeline
 
 extension PipelineController {
-    /// The notification when the provider is None, and nothing was queued.
+    /// The notification when the provider is None, and nothing was queued. The menu
+    /// item asks before that, so it is left for a provider switched off meanwhile.
     static let notesProviderNoneNotice = (
         title: "Meeting Notes Not Generated",
         body: "Choose a meeting notes provider in \(SettingID.notesProvider.tab.location) first.",
@@ -44,5 +45,25 @@ extension PipelineController {
             notifier.notify(title: notice.title, body: notice.body)
         }
         return outcome
+    }
+
+    /// The menu item: `choose` is the file panel. Not opened while the provider is
+    /// None, so that nobody picks files for nothing; `offersProviderSettings` says so
+    /// instead, and answers whether to open the setting.
+    func generateNotes(
+        choosing choose: () -> [URL],
+        offersProviderSettings: () -> Bool,
+        askToMakeAgain: @escaping (_ withNotes: [URL], _ othersGoOn: Bool) -> Bool,
+    ) {
+        guard settings.protocolProvider != .none else {
+            if offersProviderSettings() {
+                settings.settingsPane = SettingID.notesProvider.tab
+                NotificationCenter.default.post(name: .showSettings, object: nil)
+            }
+            return
+        }
+        let urls = choose()
+        guard !urls.isEmpty else { return }
+        generateNotes(fromTranscripts: urls, askToMakeAgain: askToMakeAgain)
     }
 }
