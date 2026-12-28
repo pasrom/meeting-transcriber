@@ -106,11 +106,12 @@ extension AppAudioCapture {
             }
             // Only start() and this adoption may declare capture running. Leaving
             // it to startCapture would let an attempt that returns after a give-up
-            // resurrect the IOProc against a file descriptor the session closed.
+            // resurrect a capture whose file descriptor the session closed.
+            // Before the installation, whose first buffer looks at it.
+            isRunning = true
             // Same as start(): a nil here is the test seam, not a successful
             // attempt that built nothing.
             if let built { install(built) }
-            isRunning = true
             startFailure = nil
         } else if startFailure != nil {
             startFailure = failure.map(AppStartFailure.error) ?? .noAnswer

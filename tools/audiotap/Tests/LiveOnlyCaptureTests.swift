@@ -73,11 +73,11 @@ final class LiveOnlyCaptureTests: XCTestCase {
 
         capture.resampleForwardAndWrite(
             fd: nil, interleaved: stereo,
-            inputRate: 48000, inputChannels: 2, hostTicks: t0,
+            inputRate: 48000, inputChannels: 2, times: AppBufferTimes(stamped: t0, arrived: mach_absolute_time()),
         )
         capture.resampleForwardAndWrite(
             fd: nil, interleaved: stereo,
-            inputRate: 48000, inputChannels: 2, hostTicks: t1,
+            inputRate: 48000, inputChannels: 2, times: AppBufferTimes(stamped: t1, arrived: mach_absolute_time()),
         )
 
         XCTAssertEqual(received.value, 2)

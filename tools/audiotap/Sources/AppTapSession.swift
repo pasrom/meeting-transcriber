@@ -39,7 +39,7 @@ struct AppTapSessionHAL {
 /// locking: exactly one thread holds a session at a time, the handoff goes through
 /// a queue hop that establishes happens-before, and the only mutable state
 /// is `procID` (attached before the handoff), `destroyed` and `delivered`, which
-/// alone is shared, between the IOProc and the main queue, and has a lock for
+/// alone is shared, between the write queue and the main queue, and has a lock for
 /// it. Destroying from a
 /// second thread concurrently would be a data race, which is why the rule is
 /// ownership rather than a defensive flag.
@@ -72,8 +72,10 @@ final class AppTapSession: @unchecked Sendable {
     /// capture object.
     private(set) var resolvedSampleRate = 0
     private(set) var procID: AudioDeviceIOProcID?
+    /// Where the IO proc puts its buffers, nil for a tap a test stands in for.
+    let intake: AppTapIntake?
 
-    /// Whether this tap has delivered a buffer. Stamped by its own IOProc and
+    /// Whether this tap has delivered a buffer. Stamped on the write queue and
     /// read on the main queue, hence the lock.
     private let delivered = OSAllocatedUnfairLock(initialState: false)
     private let hal: AppTapSessionHAL
@@ -86,6 +88,7 @@ final class AppTapSession: @unchecked Sendable {
         refusedProcesses: [TappedProcess] = [],
         outputUID: String? = nil,
         hal: AppTapSessionHAL = .real,
+        intake: AppTapIntake? = nil,
         drain: @escaping () -> Void,
     ) {
         self.tapID = tapID
@@ -93,6 +96,7 @@ final class AppTapSession: @unchecked Sendable {
         self.refusedProcesses = refusedProcesses
         self.outputUID = outputUID
         self.hal = hal
+        self.intake = intake
         self.drain = drain
     }
 
@@ -124,10 +128,11 @@ final class AppTapSession: @unchecked Sendable {
 
     /// Give everything back, in the order the HAL requires, at most once.
     ///
-    /// The drain sits between destroying the registration and destroying the
-    /// device on purpose: `AudioDeviceStop` does not synchronise against blocks
-    /// already dispatched onto the write queue, so without the barrier a late
-    /// buffer writes into a file descriptor the caller is about to close.
+    /// The drain, `AppTapIntake.close` in production, sits between destroying
+    /// the registration and destroying the device: once it returns, everything
+    /// the tap captured is in the file and nothing writes there any more, so
+    /// the caller may close the descriptor. It does not rely on the HAL having
+    /// ended its callbacks.
     ///
     /// Single-shot because the alternative is a caller tracking whether someone
     /// else got there first, which is the bookkeeping this type exists to remove.
@@ -137,7 +142,7 @@ final class AppTapSession: @unchecked Sendable {
     /// CoreAudio to destroy `kAudioObjectUnknown` is not something this code
     /// should rely on being harmless.
     ///
-    /// Must not be called ON the write queue: the drain is a `sync` onto it and
+    /// Must not be called ON the write queue: the drain does a `sync` onto it and
     /// would deadlock. Every caller today is either the main queue or the restart
     /// queue, and the injected-drain tests cannot catch a violation.
     func destroy() {

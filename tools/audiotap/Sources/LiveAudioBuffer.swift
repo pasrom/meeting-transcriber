@@ -2,8 +2,8 @@ import Foundation
 
 /// A snapshot of audio samples delivered in real-time from a capture source.
 ///
-/// Yielded synchronously from the audio callback (CATap IOProc for app audio,
-/// the microphone's tap block for mic). Sinks should treat this as a hot path:
+/// Yielded synchronously where the capture handles its audio (the write queue
+/// for app audio, the microphone's tap block for mic). Sinks should treat this as a hot path:
 /// enqueue the buffer onto an actor / AsyncStream and return — no blocking
 /// work, no logging, no allocation beyond what's strictly required.
 public struct LiveAudioBuffer: Sendable {

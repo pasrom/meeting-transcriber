@@ -1,4 +1,5 @@
 @testable import AudioTapLib
+import CMicInput
 import CoreAudio
 import XCTest
 
@@ -16,26 +17,59 @@ final class TapBufferSelectionTests: XCTestCase {
         XCTAssertEqual(AppAudioCapture.tapBufferIndex(bufferCount: 3), 2)
     }
 
-    func testItReadsTheTapBufferNotTheDeviceInput() {
-        var deviceInput: [Float] = [0.1, 0.1, 0.1, 0.1]
-        var tap: [Float] = [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
-        let list = AudioBufferList.allocate(maximumBuffers: 2)
-        defer { free(list.unsafeMutablePointer) }
+    func testItReadsTheTapBufferNotTheDeviceInput() throws {
+        let slices = try slices(from: [
+            MicInputStream(channels: 2, samples: [0.1, 0.1, 0.1, 0.1]),
+            MicInputStream(channels: 2, samples: [0.5, 0.6, 0.7, 0.8, 0.9, 1]),
+        ])
+        XCTAssertEqual(slices.map(\.samples), [[0.5, 0.6, 0.7, 0.8, 0.9, 1]])
+        XCTAssertEqual(slices.first?.slice.frames, 3)
+        XCTAssertEqual(slices.first?.slice.channels, 2)
+        XCTAssertEqual(slices.first?.slice.streams, 2)
+    }
 
-        deviceInput.withUnsafeMutableBytes { device in
-            tap.withUnsafeMutableBytes { tapBytes in
-                list[0] = AudioBuffer(
-                    mNumberChannels: 2, mDataByteSize: UInt32(device.count), mData: device.baseAddress,
-                )
-                list[1] = AudioBuffer(
-                    mNumberChannels: 2, mDataByteSize: UInt32(tapBytes.count), mData: tapBytes.baseAddress,
-                )
-                let selected = AppAudioCapture.tapBuffer(in: UnsafePointer(list.unsafeMutablePointer))
+    /// It says that the device runs, which the microphone's recovery waits for.
+    func testATapStreamWithoutDataIsABufferWithoutFrames() throws {
+        let slices = try slices(from: [MicInputStream(samples: [1]), MicInputStream(channels: 2, samples: nil)])
+        XCTAssertEqual(slices.map(\.samples), [[]])
+    }
 
-                XCTAssertEqual(selected?.mData, tapBytes.baseAddress)
-                XCTAssertEqual(selected?.mDataByteSize, UInt32(tapBytes.count))
-            }
+    /// The tap's channel count is not fixed when the ring is made, and a
+    /// buffer may end anywhere in it.
+    func testTheRingTakesBuffersOfAnyWidthAndWraps() throws {
+        let ring = try XCTUnwrap(MicInputRingCreateForTap(7))
+        let gate = try XCTUnwrap(MicInputGateCreate(ring))
+        for round in 0 ..< 30 {
+            let channels = round % 3 + 1
+            let samples = (0 ..< 6).map { Float(round * 10 + $0) }
+            callMicIOProc(gate, streams: [MicInputStream(channels: UInt32(channels), samples: samples)])
+            let found = drain(ring)
+            XCTAssertEqual(found.map(\.samples), [samples], "round \(round)")
+            XCTAssertEqual(found.first?.slice.channels, UInt32(channels))
         }
+        XCTAssertEqual(MicInputRingDroppedFrames(ring), 0)
+    }
+
+    private typealias Found = (slice: MicInputSlice, samples: [Float])
+
+    /// What the production IO proc leaves in the tap's ring for one callback.
+    private func slices(from streams: [MicInputStream]) throws -> [Found] {
+        let ring = try XCTUnwrap(MicInputRingCreateForTap(64))
+        try callMicIOProc(XCTUnwrap(MicInputGateCreate(ring)), streams: streams)
+        return drain(ring)
+    }
+
+    private func drain(_ ring: OpaquePointer) -> [Found] {
+        var found: [Found] = []
+        var slice = MicInputSlice()
+        while MicInputRingPeek(ring, &slice) {
+            let count = Int(slice.frames * slice.channels)
+            var samples = [Float](repeating: .nan, count: count)
+            if count > 0 { MicInputRingCopyInterleaved(ring, &samples) }
+            MicInputRingConsume(ring)
+            found.append((slice, samples))
+        }
+        return found
     }
 
     /// Issue #712 (the loopback form of #803): the layout verdict is what tells
@@ -87,11 +121,7 @@ final class TapBufferSelectionTests: XCTestCase {
         TapLayout(anchorInputs: .value(anchor), aggregateInputs: .value(aggregate))
     }
 
-    func testAnEmptyListYieldsNoBuffer() {
-        let list = AudioBufferList.allocate(maximumBuffers: 1)
-        defer { free(list.unsafeMutablePointer) }
-        list.unsafeMutablePointer.pointee.mNumberBuffers = 0
-
-        XCTAssertNil(AppAudioCapture.tapBuffer(in: UnsafePointer(list.unsafeMutablePointer)))
+    func testAnEmptyListYieldsNoBuffer() throws {
+        XCTAssertTrue(try slices(from: []).isEmpty)
     }
 }

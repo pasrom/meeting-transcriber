@@ -329,7 +329,8 @@ extension AppAudioCapture {
     }
 
     /// The watchdog's clock: monotonic seconds, from the test seam if set.
-    /// Also the noise-floor sensor's, so one seam drives both.
+    /// The seam also stands in for the noise-floor sensor's, which otherwise
+    /// goes by when a buffer arrived.
     var watchdogNow: TimeInterval {
         clockOverride?() ?? machTicksToSeconds(mach_absolute_time())
     }

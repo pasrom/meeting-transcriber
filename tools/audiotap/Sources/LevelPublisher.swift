@@ -26,7 +26,7 @@ struct LevelSlot {
 /// carrying a stale last-known value forever.
 ///
 /// **Thread context note:** the two production callers are not equivalent.
-/// `AppAudioCapture` dispatches its IOProc work onto a serial GCD writer
+/// `AppAudioCapture` handles its buffers on a serial GCD writer
 /// queue (`audiotap.writer`, userInteractive QoS) and calls `publish` from
 /// there — that's a regular GCD worker, not the real-time CoreAudio thread.
 /// `MicCaptureHandler`'s tap block calls `publish` from the worker thread of

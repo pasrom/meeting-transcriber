@@ -11,9 +11,9 @@ import os
 /// One object rather than four stored properties on `AppAudioCapture`, which is
 /// close enough to the 600-line lint cap that four would not fit.
 ///
-/// **Why a dedicated queue.** The reads cannot go on `writeQueue`: that is the
-/// IOProc's delivery queue, and `AppTapSession.destroy()` drains it with a
-/// `sync`, so a HAL call wedged there would wedge every capture teardown and
+/// **Why a dedicated queue.** The reads cannot go on `writeQueue`: that is
+/// where the tap's buffers are handled, and `AppTapSession.destroy()` drains it
+/// with a `sync`, so a HAL call wedged there would wedge every capture teardown and
 /// restart behind it, which is the shape of issue #588. They cannot go on the
 /// main queue for the same reason one step worse. And they must not go on
 /// `restartQueue`, which is bounded by `RestartArbiter` for work that owns HAL
@@ -155,8 +155,7 @@ final class SilentTrackDiagnostics: @unchecked Sendable {
     /// keep firing against an aggregate that no longer exists, and every rebuild
     /// would add another set.
     ///
-    /// The processes and the aggregate are captured by value for the same
-    /// reason the IOProc block captures its session: a deadline that outlives
+    /// The processes and the aggregate are captured by value: a deadline that outlives
     /// its own attempt must report the aggregate it was armed for, not whatever
     /// the newest attempt installed.
     ///

@@ -1,3 +1,4 @@
+import CMicInput
 import CoreAudio
 import Foundation
 import os
@@ -29,9 +30,10 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 @available(macOS 14.2, *)
 extension AppAudioCapture {
     /// Index of the tap's buffer among `bufferCount` input buffers, or nil when
-    /// the callback delivered none.
+    /// the callback delivered none. The IO proc asks the same function.
     static func tapBufferIndex(bufferCount: Int) -> Int? {
-        bufferCount > 0 ? bufferCount - 1 : nil
+        let index = MicInputTapStreamIndex(UInt32(bufferCount))
+        return index < 0 ? nil : Int(index)
     }
 
     /// Log the aggregate's input layout once per tap build. Counts only, no
@@ -49,12 +51,6 @@ extension AppAudioCapture {
         } else {
             logger.info("\(line, privacy: .public)")
         }
-    }
-
-    /// The tap's buffer in an IOProc input list, or nil for an empty list.
-    static func tapBuffer(in inputData: UnsafePointer<AudioBufferList>) -> AudioBuffer? {
-        let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inputData))
-        return tapBufferIndex(bufferCount: buffers.count).map { buffers[$0] }
     }
 }
 

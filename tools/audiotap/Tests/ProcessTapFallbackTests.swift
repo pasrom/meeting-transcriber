@@ -84,7 +84,7 @@ final class ProcessTapFallbackTests: XCTestCase {
                     aggregateID.pointee = 200 + attempt
                     return noErr
                 },
-                createIOProc: { [self] procID, _, _, _ in
+                createIOProc: { [self] procID, _, _ in
                     let status = status(at: .ioProc)
                     guard status == noErr else { return status }
                     procID.pointee = Self.ioProc

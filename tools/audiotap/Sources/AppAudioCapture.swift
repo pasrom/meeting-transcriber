@@ -1,3 +1,4 @@
+import CMicInput
 import CoreAudio
 import Foundation
 import os
@@ -8,10 +9,10 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 /// No Screen Recording permission needed — only Audio Capture.
 /// Monitors default output device changes and recreates the tap when needed.
 ///
-/// Most mutable state is serialized through `writeQueue` (`audiotap.writer`,
-/// userInteractive QoS) or driven from the CoreAudio IOProc callback which
-/// never overlaps with itself for a given tap. The two fields the main thread
-/// and the IOProc genuinely touch concurrently (`actualSampleRate` and
+/// The IOProc only copies into a ring (`AppTapIntake`). What is done with its
+/// buffers, and most mutable state, is serialized through `writeQueue`
+/// (`audiotap.writer`, userInteractive QoS). The two fields the main thread
+/// and other threads genuinely touch concurrently (`actualSampleRate` and
 /// `isRunning`) are instead `OSAllocatedUnfairLock`-backed so each access is
 /// atomic. `@unchecked Sendable` reflects that this serialization is manual
 /// rather than expressible to the compiler.
@@ -37,7 +38,7 @@ public class AppAudioCapture: @unchecked Sendable {
     /// can drive the throttled dBFS log line.
     let debugLogging: Bool
     let liveSink: LiveAudioSink?
-    /// Resamples + downmixes each captured buffer to 16 kHz mono in the IOProc
+    /// Resamples + downmixes each captured buffer to 16 kHz mono at capture
     /// (issue #379 follow-up — see `writeCapturedBuffer` in `+Resampling`).
     /// `internal` (not `private`) so that cross-file extension can reach it.
     /// `nil` only if a 16 kHz output format couldn't be built (not expected);
@@ -61,10 +62,10 @@ public class AppAudioCapture: @unchecked Sendable {
     /// `stopCapture` touch it, and all three run there. An attempt in flight
     /// holds its own session locally and never reads this.
     private(set) var tapSession: AppTapSession?
-    /// Gates the IOProc callback (read on `writeQueue`), set on the start/stop
-    /// path on the main thread. It is set only by `start()` and by the restart
-    /// adoption, never by `startCapture` itself, and must follow `AudioDeviceStart`,
-    /// so it can't be reordered ahead of the callback's read — hence an atomic lock.
+    /// Whether an adopted tap is in place. Set only by `start()` and by the
+    /// restart adoption, never by `startCapture` itself, on the main thread; the
+    /// watchdog reads it elsewhere, hence the lock. It does not gate the audio:
+    /// `AppTapIntake` hands nothing on before the adoption.
     private let runningLock = OSAllocatedUnfairLock(initialState: false)
     var isRunning: Bool {
         get { runningLock.withLock { $0 } }
@@ -108,10 +109,10 @@ public class AppAudioCapture: @unchecked Sendable {
     /// that device at the start: the listening rule, or a test that says so.
     let followsDefaultOutput: Bool
 
-    /// See `appFirstFrameTime`. Set on the IOProc, read while it runs.
+    /// See `appFirstFrameTime`. Set on `writeQueue`, read by the main thread.
     let firstFrameTicks = OSAllocatedUnfairLock<UInt64>(initialState: 0)
     /// Actual sample rate of the aggregate device (may differ from requested).
-    /// Touched by the IOProc (`writeQueue`) and the main thread (start/restart
+    /// Touched on `writeQueue` and by the main thread (start/restart
     /// logs, restart event), so it is `OSAllocatedUnfairLock`-backed for atomic
     /// cross-thread access; `private(set)` keeps writes internal.
     private let actualSampleRateLock = OSAllocatedUnfairLock(initialState: 0)
@@ -187,7 +188,7 @@ public class AppAudioCapture: @unchecked Sendable {
     ///   - debugLogging: When true, emit verbose forensic logs (process identity,
     ///     output device, periodic RMS energy of captured samples).
     ///   - liveSink: Optional callback receiving a copy of each captured buffer.
-    ///     Called on the audio IOProc thread — must not block. Nil = no-op,
+    ///     Called on the write queue, which it holds up. Nil = no-op,
     ///     existing batch path unchanged.
     public convenience init(
         pids: [pid_t],
@@ -290,15 +291,72 @@ public class AppAudioCapture: @unchecked Sendable {
         silentTrackDiagnostics.remember(session.tappedProcesses, aggregateID: session.aggregateID)
         actualSampleRate = session.resolvedSampleRate
         noteTapInstalledForWatchdog()
+        // Last: from here on the write queue works with what is set above. No
+        // buffer looks at `isRunning`: what a stopped tap still has in its ring is
+        // wanted. So a stop must destroy an installed tap before the file closes.
+        session.intake?.start(for: self, orphaned: { session.destroy() }, deliver: { [weak self] slice, data, byteCount, moreWaits in
+            guard let self else { return }
+            self.trackWriter.gathers = moreWaits
+            self.takeBuffer(slice, data: data, byteCount: byteCount, from: session)
+            if !moreWaits { self.trackWriter.flush(to: self.outputFileDescriptor) }
+        })
     }
 
-    /// From the IOProc, for every buffer, with the tap it belongs to. Only the
+    /// One buffer of `session`'s tap, on the write queue (`AppTapIntake`).
+    private func takeBuffer(
+        _ slice: MicInputSlice, data: UnsafeMutableRawPointer, byteCount: Int, from session: AppTapSession,
+    ) {
+        noteBuffer(from: session, arrivedAt: slice.arrivalTime)
+        noteIOTiming(of: slice, droppedFrames: session.intake?.takeDroppedFrames() ?? 0, isFirstOfTap: !didLogFormat)
+
+        // Log format on first callback
+        if !didLogFormat {
+            didLogFormat = true
+            // This capture is delivering, so nothing it was armed with has anything
+            // left to report. Safe from the write queue: a `DispatchWorkItem` may be
+            // cancelled from any thread, and this takes only the diagnostics' lock.
+            silentTrackDiagnostics.cancelNoBufferProbes()
+            actualChannels = Int(slice.channels)
+
+            // The rate the running device measures: the tap's own device, not
+            // whichever is installed by now. Not asked once a teardown has begun,
+            // which waits for this queue; one that begins during the question
+            // still waits for its answer.
+            let measuredRate = isRunning ? buildHAL.measuredRate(session.aggregateID) : 0
+            if measuredRate > 0, measuredRate != actualSampleRate {
+                logger.warning(
+                    "Measured rate \(measuredRate) Hz differs from cached \(self.actualSampleRate) Hz — updating",
+                )
+                actualSampleRate = measuredRate
+            }
+            // More than one buffer means the output device has inputs (#803).
+            logger.info(
+                "Audio format: \(self.actualSampleRate) Hz, \(self.actualChannels)ch, \(slice.streams) buffers (tap is the last), \(slice.frames) frames/buffer",
+            )
+            ioTiming.noteTapReady(at: mach_absolute_time())
+        }
+
+        guard byteCount > 0 else { return }
+        // Interleaved float32. Resampled at capture, for the file and the
+        // live sink alike; why is in `+Resampling`. RMS and level read the
+        // raw buffer.
+        writeCapturedBuffer(
+            fd: outputFileDescriptor, data: data, byteCount: byteCount, hostTicks: slice.hostTime,
+            arrivedAt: slice.arrivalTime,
+        )
+        accumulateDebugRMS(data: data, byteCount: byteCount, arrivedAt: slice.arrivalTime)
+        publishCurrentLevel()
+        maybeReportDebugRMS(processes: session.tappedProcesses)
+    }
+
+    /// On the write queue, for every buffer, with the tap it belongs to and the
+    /// time its callback began, however long it waited since. Only the
     /// recording's very first one is timed, not the first after a restart, as
     /// in `MicCaptureHandler`: overwritten mid-recording, the time corrupted
     /// micDelay and produced a mix.wav at 2x duration (see #99).
-    func noteBuffer(from tap: AppTapSession) {
-        if tap.noteDelivered() { logFirstCallAudioBuffer(from: tap) }
-        firstFrameTicks.withLock { if $0 == 0 { $0 = mach_absolute_time() } }
+    func noteBuffer(from tap: AppTapSession, arrivedAt ticks: UInt64) {
+        if tap.noteDelivered() { logFirstCallAudioBuffer(from: tap, arrivedAt: ticks) }
+        firstFrameTicks.withLock { if $0 == 0 { $0 = ticks } }
     }
 
     /// Follow a device that renegotiated its sample rate without the default
@@ -333,17 +391,19 @@ public class AppAudioCapture: @unchecked Sendable {
     public func start() throws {
         // Only the test seam returns nothing: production startCapture either
         // hands back a session or throws.
-        if let built = try performAttempt() { install(built) }
+        let built = try performAttempt()
         // startCapture deliberately no longer sets this. Declaring capture
         // running belongs to start() and to the restart adoption, so an attempt
-        // that returns after a give-up cannot do it.
+        // that returns after a give-up cannot do it. Before the installation,
+        // whose first buffer looks at it.
         isRunning = true
+        if let built { install(built) }
         noteStarted()
     }
 
     /// The recording is on, with its tap or, for a settled start, before it.
     /// That one leaves `isRunning` to the adoption, like a restart: set
-    /// earlier, it would let the callbacks of a tap not yet installed through.
+    /// earlier, a device change would restart a tap that is not there yet.
     func noteStarted() {
         _ = restartArbiter.withLock { $0.handle(.startSucceeded) }
         installOutputDeviceChangeListener()
@@ -397,7 +457,6 @@ public class AppAudioCapture: @unchecked Sendable {
         return try buildSessionOrFallBack(on: translated, outputUID: systemOutputUID, fallback: fallback)
     }
 
-    // swiftlint:disable function_body_length
     /// One attempt on `processes`, from the tap to the running device. Destroys
     /// what it built before it throws. Called by `buildSessionOrFallBack` only.
     func buildSession(
@@ -406,16 +465,11 @@ public class AppAudioCapture: @unchecked Sendable {
         let tap = try createProcessTap(on: processes)
         // From here the attempt owns what it builds. Every failure below hands
         // back one object instead of remembering which of three ids it created.
-        //
-        // The drain captures the queue by value on purpose. A `[weak self]` drain
-        // would silently skip the barrier once self is gone, which is exactly the
-        // write-after-close bug the barrier exists to prevent, and a strong self
-        // would make the session keep its owner alive.
+        let intake = AppTapIntake(queue: writeQueue)
         let session = AppTapSession(
-            tapID: tap.id, tappedProcesses: processes, refusedProcesses: refused, outputUID: outputUID, hal: buildHAL.release,
-        ) { [writeQueue] in
-            writeQueue.sync {}
-        }
+            tapID: tap.id, tappedProcesses: processes, refusedProcesses: refused, outputUID: outputUID,
+            hal: buildHAL.release, intake: intake,
+        ) { intake.close() }
 
         let desc = Self.aggregateDescription(
             nameTag: pids.first.map(String.init) ?? "0",
@@ -444,64 +498,13 @@ public class AppAudioCapture: @unchecked Sendable {
         )
         buildHAL.logLayout(newAggregateID, outputUID)
 
-        // Set up IOProc to read audio data and write to file descriptor
-        let fd = outputFileDescriptor
-        // The block captures its own session: the field may already hold a newer
-        // attempt's, and a block that outlives its attempt would then correct its
-        // rate against a stranger's device.
-        var newProcID: AudioDeviceIOProcID?
-        let ioProcStatus = buildHAL.createIOProc(
-            &newProcID, newAggregateID, writeQueue,
-        ) { [weak self, session] _, inInputData, inInputTime, _, _ in
-            guard let self, self.isRunning else { return }
-            let (began, isFirst) = (mach_absolute_time(), !self.didLogFormat)
-            let hostTicks = Self.hostTicks(from: inInputTime)
-            self.ioTiming.noteStart(stamped: hostTicks, began: began)
-            defer { self.ioTiming.noteEnd(began: began, ended: mach_absolute_time(), isFirstOfTap: isFirst) }
-            // Not `inInputData.pointee.mBuffers`: on an output device with
-            // inputs that is the device's microphone, not the tap (#803).
-            guard let tapBuffer = Self.tapBuffer(in: inInputData) else { return }
-            self.noteBuffer(from: session)
-
-            // Log format on first callback
-            if !self.didLogFormat {
-                self.didLogFormat = true
-                // This capture is delivering, so nothing it was armed with has
-                // anything left to report. Safe from the write queue:
-                // cancelling a `DispatchWorkItem` is documented as safe from
-                // any thread, and it takes only the diagnostics object's own
-                // lock, never the HAL.
-                self.silentTrackDiagnostics.cancelNoBufferProbes()
-                self.actualChannels = Int(tapBuffer.mNumberChannels)
-
-                // Device is running — query the measured actual rate
-                let measuredRate = self.buildHAL.measuredRate(session.aggregateID)
-                if measuredRate > 0, measuredRate != self.actualSampleRate {
-                    logger.warning(
-                        "Measured rate \(measuredRate) Hz differs from cached \(self.actualSampleRate) Hz — updating",
-                    )
-                    self.actualSampleRate = measuredRate
-                }
-
-                let ch = max(self.actualChannels, 1)
-                let frames = Int(tapBuffer.mDataByteSize) / (MemoryLayout<Float>.size * ch)
-                // More than one buffer means the output device has inputs (#803).
-                logger.info(
-                    "Audio format: \(self.actualSampleRate) Hz, \(self.actualChannels)ch, \(inInputData.pointee.mNumberBuffers) buffers (tap is the last), \(frames) frames/buffer",
-                )
-            }
-
-            // Interleaved float32. Resampled at capture, for the file and the
-            // live sink alike; why is in `+Resampling`. RMS and level read the
-            // raw buffer.
-            guard let data = tapBuffer.mData else { return }
-            let byteCount = Int(tapBuffer.mDataByteSize)
-            self.writeCapturedBuffer(fd: fd, data: data, byteCount: byteCount, hostTicks: hostTicks)
-
-            self.accumulateDebugRMS(data: data, byteCount: byteCount)
-            self.publishCurrentLevel()
-            self.maybeReportDebugRMS(processes: session.tappedProcesses)
+        // Everything past the copy into the ring happens in `takeBuffer`.
+        guard let gate = intake.open(sampleRate: resolved.rate) else {
+            session.destroy()
+            throw Self.buildError("allocate the tap's buffer", kAudioHardwareUnspecifiedError)
         }
+        var newProcID: AudioDeviceIOProcID?
+        let ioProcStatus = buildHAL.createIOProc(&newProcID, newAggregateID, gate)
 
         guard ioProcStatus == noErr, let validProcID = newProcID else {
             session.destroy()
@@ -524,7 +527,7 @@ public class AppAudioCapture: @unchecked Sendable {
 
         // Deliberately does NOT declare capture running. Only start() and the
         // restart adoption may do that, so an attempt that returns after a
-        // give-up cannot resurrect the IOProc against a file descriptor the
+        // give-up cannot resurrect a capture whose file descriptor the
         // session has already closed.
         logger.info(
             "Audio capture started (PIDs \(self.pids), rate: \(session.resolvedSampleRate) Hz)",
@@ -541,8 +544,6 @@ public class AppAudioCapture: @unchecked Sendable {
         return session
     }
 
-    // swiftlint:enable function_body_length
-
     func stopCapture() {
         isRunning = false
         // Before the teardown below, so no deadline can read an aggregate that
@@ -550,16 +551,16 @@ public class AppAudioCapture: @unchecked Sendable {
         // `startCapture()` re-arms.
         silentTrackDiagnostics.cancelNoBufferProbes()
 
-        if debugLogging {
+        // The session owns the release order, including the write-queue drain
+        // that keeps a late buffer from writing into a descriptor the caller is
+        // about to close.
+        tapSession?.destroy()
+        if debugLogging { // after the drain: the write queue adds to the count until then
             logger.info(
                 "[debug] App audio capture stopping: totalBytes=\(self.debugTotalBytes, privacy: .public)",
             )
         }
 
-        // The session owns the release order, including the write-queue drain
-        // that keeps a late buffer from writing into a descriptor the caller is
-        // about to close.
-        tapSession?.destroy()
         tapSession = nil
         didLogFormat = false
         noteTapRemovedForWatchdog()

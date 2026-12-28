@@ -56,9 +56,9 @@ extension AppAudioCapture {
     /// With the lines of the tap build before it, this tells from a log whether
     /// a tap on the idle daemon began to deliver by itself, as it did on macOS
     /// 27.3. Called on the write queue; the read runs on the diagnostics queue.
-    func logFirstCallAudioBuffer(from session: AppTapSession) {
+    func logFirstCallAudioBuffer(from session: AppTapSession, arrivedAt ticks: UInt64) {
         guard !callAudio.lookup.bundleIDs.isEmpty else { return }
-        let waited = Self.seconds(machTicksToSeconds(mach_absolute_time() - session.builtTicks))
+        let waited = Self.seconds(machTicksToSeconds(ticks - min(session.builtTicks, ticks)))
         logger.info(
             "App audio: first buffer \(waited, privacy: .public) s after the tap was built",
         )

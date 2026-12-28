@@ -52,7 +52,7 @@ final class AppNoiseFloorSensorTests: XCTestCase {
         samples.withUnsafeMutableBufferPointer { buf in
             guard let base = buf.baseAddress else { return XCTFail("no base") }
             while clock.now < end {
-                capture.accumulateDebugRMS(data: UnsafeMutableRawPointer(base), byteCount: byteCount)
+                capture.accumulateDebugRMS(data: UnsafeMutableRawPointer(base), byteCount: byteCount, arrivedAt: mach_absolute_time())
                 clock.now += 0.01
             }
         }

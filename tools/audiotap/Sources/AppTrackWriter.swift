@@ -36,6 +36,16 @@ final class AppTrackWriter: @unchecked Sendable {
     /// that fails the way a full disk does.
     var writeBytes: PosixWrite = { Darwin.write($0, $1, $2) }
 
+    /// While more audio waits behind the one being written: `write` then keeps
+    /// its bytes for one larger write, `gatherLimit` at the most. On a volume
+    /// that takes long for every write, 10 s of buffers one by one would hold a
+    /// stop or a restart for minutes. Whoever sets it calls `flush` at the end.
+    var gathers = false
+    /// One second of the 16 kHz track. A failed write loses that much at most.
+    private static let gatherLimit = Int(speechSampleRate) * MemoryLayout<Float>.size
+    private var gathered: [UInt8] = []
+    private var gatheredBytesPerSecond = 0
+
     init(eventLog: CaptureEventLog) {
         outages = TrackOutageLog(channel: .app, eventLog: eventLog)
     }
@@ -43,6 +53,28 @@ final class AppTrackWriter: @unchecked Sendable {
     /// Write `count` bytes to `fd`, or move past what did not fit.
     /// `bytesPerSecond` says how much audio that is.
     func write(_ data: UnsafeRawPointer, count: Int, bytesPerSecond: Int, to fd: Int32) {
+        if bytesPerSecond != gatheredBytesPerSecond { flush(to: fd) }
+        guard gathers || !gathered.isEmpty else {
+            writeNow(data, count: count, bytesPerSecond: bytesPerSecond, to: fd)
+            return
+        }
+        gatheredBytesPerSecond = bytesPerSecond
+        gathered.append(contentsOf: UnsafeRawBufferPointer(start: data, count: count))
+        if !gathers || gathered.count >= Self.gatherLimit { flush(to: fd) }
+    }
+
+    /// Write what was gathered, if anything.
+    func flush(to fd: Int32?) {
+        guard let fd, !gathered.isEmpty else { return }
+        let bytes = gathered
+        gathered = []
+        bytes.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            writeNow(base, count: raw.count, bytesPerSecond: gatheredBytesPerSecond, to: fd)
+        }
+    }
+
+    private func writeNow(_ data: UnsafeRawPointer, count: Int, bytesPerSecond: Int, to fd: Int32) {
         let outcome = writeAllToFileHandle(fd, data, count: count, using: writeBytes)
         let missing = count - outcome.written
         guard let errorCode = outcome.errorCode else {
@@ -59,8 +91,9 @@ final class AppTrackWriter: @unchecked Sendable {
     /// Move past `count` bytes, which then read as silence: what a failed write
     /// lost, or a gap in which nothing was captured. Takes no time however long
     /// the gap is. The file grows only with the next write, so a crash in
-    /// between leaves it as it was before the gap.
+    /// between leaves it as it was before the gap. What was gathered goes first.
     func skip(bytes count: Int, in fd: Int32) {
+        flush(to: fd)
         if lseek(fd, off_t(count), SEEK_CUR) < 0 { reportFailedSeek(errno) }
     }
 

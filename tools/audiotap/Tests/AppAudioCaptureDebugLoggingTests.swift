@@ -48,6 +48,7 @@ final class AppAudioCaptureDebugLoggingTests: XCTestCase {
             capture.accumulateDebugRMS(
                 data: UnsafeMutableRawPointer(base),
                 byteCount: byteCount,
+                arrivedAt: mach_absolute_time(),
             )
         }
 
@@ -64,6 +65,7 @@ final class AppAudioCaptureDebugLoggingTests: XCTestCase {
             capture.accumulateDebugRMS(
                 data: UnsafeMutableRawPointer(ptr),
                 byteCount: 0,
+                arrivedAt: mach_absolute_time(),
             )
         }
         XCTAssertEqual(capture.debugTotalBytes, 0)
@@ -83,6 +85,7 @@ final class AppAudioCaptureDebugLoggingTests: XCTestCase {
             capture.accumulateDebugRMS(
                 data: UnsafeMutableRawPointer(base),
                 byteCount: byteCount,
+                arrivedAt: mach_absolute_time(),
             )
         }
 

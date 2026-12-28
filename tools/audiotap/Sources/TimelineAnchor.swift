@@ -43,9 +43,11 @@ struct TimelineAnchor {
     static let maxGapSeconds: Double = 600
 
     /// How much further a stamp may have moved than the arrival times did and
-    /// still be confirmed by them: buffers wait for different lengths of time
-    /// before they are handled. Far below `maxGapSeconds`, so that a jump over
-    /// that cap never passes unless most of it is real.
+    /// still be confirmed by them: how long after its stamp a buffer arrives is
+    /// not the same for each. For the app track it arrives when its callback
+    /// begins; the wait in the ring after that does not count. Far below
+    /// `maxGapSeconds`, so that a jump over that cap never passes unless most of
+    /// it is real.
     static let arrivalToleranceSeconds: Double = 10
 
     /// Let the next gap through uncapped, for a gap the caller knows is real:

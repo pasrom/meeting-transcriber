@@ -14,16 +14,20 @@
 enum { kSliceCapacity = 2048 };
 
 struct MicInputRing {
+    /// What a callback has to bring, or 0 for the last stream as it comes.
     uint32_t channels;
-    uint32_t capacity;
-    /// Interleaved, `capacity` frames.
+    /// In samples, as are the two counts below that belong to it.
+    uint64_t capacity;
+    /// Interleaved.
     float *samples;
+    /// The producer's own: see `MicInputSlice.longestCallback`.
+    uint64_t longestCallback;
     MicInputSlice slices[kSliceCapacity];
     // Counts that only grow. The producer owns the first of each pair and the
     // consumer the second; each reads the other's with acquire and publishes
     // its own with release, so what lies between the two belongs to one side.
-    _Atomic uint64_t framesWritten;
-    _Atomic uint64_t framesRead;
+    _Atomic uint64_t samplesWritten;
+    _Atomic uint64_t samplesRead;
     _Atomic uint64_t slicesWritten;
     _Atomic uint64_t slicesRead;
     _Atomic uint64_t droppedFrames;
@@ -38,20 +42,20 @@ struct MicInputGate {
 
 // MARK: - Ring
 
-MicInputRing *MicInputRingCreate(uint32_t channels, uint32_t capacityFrames) {
-    if (channels == 0 || capacityFrames == 0) return NULL;
+static MicInputRing *createRing(uint32_t channels, uint64_t capacity) {
+    if (capacity == 0) return NULL;
     MicInputRing *ring = calloc(1, sizeof *ring);
     if (!ring) return NULL;
     ring->channels = channels;
-    ring->capacity = capacityFrames;
-    ring->samples = calloc((size_t)capacityFrames * channels, sizeof(float));
+    ring->capacity = capacity;
+    ring->samples = calloc((size_t)capacity, sizeof(float));
     if (!ring->samples) {
         free(ring);
         return NULL;
     }
     // Back the memory now: the first write to a fresh page is a fault, and the
     // IO proc would take it on the realtime thread.
-    for (size_t index = 0; index < (size_t)capacityFrames * channels; index += 1024) {
+    for (size_t index = 0; index < (size_t)capacity; index += 1024) {
         ((volatile float *)ring->samples)[index] = 0;
     }
     for (size_t index = 0; index < kSliceCapacity; index += 64) {
@@ -63,6 +67,14 @@ MicInputRing *MicInputRingCreate(uint32_t channels, uint32_t capacityFrames) {
         return NULL;
     }
     return ring;
+}
+
+MicInputRing *MicInputRingCreate(uint32_t channels, uint32_t capacityFrames) {
+    return channels == 0 ? NULL : createRing(channels, (uint64_t)capacityFrames * channels);
+}
+
+MicInputRing *MicInputRingCreateForTap(uint32_t capacitySamples) {
+    return createRing(0, capacitySamples);
 }
 
 void MicInputRingDestroy(MicInputRing *ring) {
@@ -78,18 +90,33 @@ bool MicInputRingPeek(MicInputRing *ring, MicInputSlice *slice) {
     return true;
 }
 
+static const MicInputSlice *peeked(const MicInputRing *ring) {
+    return &ring->slices[atomic_load_explicit(&ring->slicesRead, memory_order_relaxed) % kSliceCapacity];
+}
+
+static uint64_t sampleCount(const MicInputSlice *slice) {
+    return (uint64_t)slice->frames * slice->channels;
+}
+
 void MicInputRingCopyChannel(MicInputRing *ring, uint32_t channel, float *destination) {
-    uint64_t start = atomic_load_explicit(&ring->framesRead, memory_order_relaxed);
-    uint32_t frames = ring->slices[atomic_load_explicit(&ring->slicesRead, memory_order_relaxed) % kSliceCapacity].frames;
-    for (uint32_t frame = 0; frame < frames; frame++) {
-        destination[frame] = ring->samples[((start + frame) % ring->capacity) * ring->channels + channel];
+    uint64_t start = atomic_load_explicit(&ring->samplesRead, memory_order_relaxed);
+    const MicInputSlice *slice = peeked(ring);
+    for (uint32_t frame = 0; frame < slice->frames; frame++) {
+        destination[frame] = ring->samples[(start + (uint64_t)frame * slice->channels + channel) % ring->capacity];
     }
+}
+
+void MicInputRingCopyInterleaved(MicInputRing *ring, float *destination) {
+    uint64_t start = atomic_load_explicit(&ring->samplesRead, memory_order_relaxed) % ring->capacity;
+    uint64_t count = sampleCount(peeked(ring));
+    uint64_t first = count < ring->capacity - start ? count : ring->capacity - start;
+    memcpy(destination, ring->samples + start, first * sizeof(float));
+    memcpy(destination + first, ring->samples, (count - first) * sizeof(float));
 }
 
 void MicInputRingConsume(MicInputRing *ring) {
     uint64_t slice = atomic_load_explicit(&ring->slicesRead, memory_order_relaxed);
-    uint32_t frames = ring->slices[slice % kSliceCapacity].frames;
-    atomic_fetch_add_explicit(&ring->framesRead, frames, memory_order_release);
+    atomic_fetch_add_explicit(&ring->samplesRead, sampleCount(peeked(ring)), memory_order_release);
     atomic_store_explicit(&ring->slicesRead, slice + 1, memory_order_release);
 }
 
@@ -135,47 +162,87 @@ static bool layoutMatches(const MicInputRing *ring, const AudioBufferList *input
     return channels == ring->channels;
 }
 
-/// Producer. `inputTime` belongs to the first frame.
-static void ringWrite(MicInputRing *ring, const AudioBufferList *input, const AudioTimeStamp *inputTime) {
-    if (!input || !inputTime) return;
+/// Whether a slice of this size fits; one that does not is counted as dropped.
+static bool hasRoom(MicInputRing *ring, uint32_t frames, uint32_t channels) {
+    uint64_t end = atomic_load_explicit(&ring->samplesWritten, memory_order_relaxed) + (uint64_t)frames * channels;
+    uint64_t slice = atomic_load_explicit(&ring->slicesWritten, memory_order_relaxed);
+    if (end - atomic_load_explicit(&ring->samplesRead, memory_order_acquire) <= ring->capacity &&
+        slice - atomic_load_explicit(&ring->slicesRead, memory_order_acquire) < kSliceCapacity) return true;
+    atomic_fetch_add_explicit(&ring->droppedFrames, frames, memory_order_relaxed);
+    return false;
+}
+
+/// Hand a slice over whose samples are in place.
+static void publish(
+    MicInputRing *ring, uint32_t frames, uint32_t channels, uint32_t streams, const AudioTimeStamp *inputTime,
+    uint64_t arrival) {
+    uint64_t slice = atomic_load_explicit(&ring->slicesWritten, memory_order_relaxed);
+    bool stamped = (inputTime->mFlags & kAudioTimeStampHostTimeValid) != 0;
+    ring->slices[slice % kSliceCapacity] = (MicInputSlice){
+        .hostTime = stamped ? inputTime->mHostTime : arrival,
+        .sampleTime = inputTime->mSampleTime,
+        .frames = frames,
+        .channels = channels,
+        .streams = streams,
+        .sampleTimeValid = (inputTime->mFlags & kAudioTimeStampSampleTimeValid) != 0
+            && isfinite(inputTime->mSampleTime),
+        .arrivalTime = arrival,
+        .longestCallback = ring->longestCallback,
+    };
+    ring->longestCallback = 0;
+    atomic_fetch_add_explicit(&ring->samplesWritten, (uint64_t)frames * channels, memory_order_relaxed);
+    atomic_store_explicit(&ring->slicesWritten, slice + 1, memory_order_release);
+    semaphore_signal(ring->arrived);
+}
+
+int32_t MicInputTapStreamIndex(uint32_t streamCount) {
+    return (int32_t)streamCount - 1;
+}
+
+/// Producer, for the tap: the last stream as it is.
+static void ringWriteTap(MicInputRing *ring, const AudioBufferList *input, const AudioTimeStamp *inputTime, uint64_t arrival) {
+    int32_t index = MicInputTapStreamIndex(input->mNumberBuffers);
+    if (index < 0) return;
+    const AudioBuffer *buffer = &input->mBuffers[index];
+    uint32_t channels = buffer->mNumberChannels ? buffer->mNumberChannels : 1;
+    uint32_t frames = buffer->mData ? buffer->mDataByteSize / (uint32_t)sizeof(float) / channels : 0;
+    if (!hasRoom(ring, frames, channels)) return;
+
+    uint64_t start = atomic_load_explicit(&ring->samplesWritten, memory_order_relaxed) % ring->capacity;
+    uint64_t count = (uint64_t)frames * channels;
+    uint64_t first = count < ring->capacity - start ? count : ring->capacity - start;
+    if (count > 0) {
+        const float *source = buffer->mData;
+        memcpy(ring->samples + start, source, first * sizeof(float));
+        memcpy(ring->samples, source + first, (count - first) * sizeof(float));
+    }
+    publish(ring, frames, channels, input->mNumberBuffers, inputTime, arrival);
+}
+
+/// Producer, for the microphone. `inputTime` belongs to the first frame.
+static void ringWrite(MicInputRing *ring, const AudioBufferList *input, const AudioTimeStamp *inputTime, uint64_t arrival) {
     uint32_t frames = 0;
     if (!layoutMatches(ring, input, &frames)) {
         atomic_fetch_add_explicit(&ring->rejectedCallbacks, 1, memory_order_relaxed);
         return;
     }
-    if (frames == 0) return;
+    if (frames == 0 || !hasRoom(ring, frames, ring->channels)) return;
 
-    uint64_t start = atomic_load_explicit(&ring->framesWritten, memory_order_relaxed);
-    uint64_t slice = atomic_load_explicit(&ring->slicesWritten, memory_order_relaxed);
-    if (start + frames - atomic_load_explicit(&ring->framesRead, memory_order_acquire) > ring->capacity ||
-        slice - atomic_load_explicit(&ring->slicesRead, memory_order_acquire) >= kSliceCapacity) {
-        atomic_fetch_add_explicit(&ring->droppedFrames, frames, memory_order_relaxed);
-        return;
-    }
-
+    uint64_t start = atomic_load_explicit(&ring->samplesWritten, memory_order_relaxed);
     uint32_t base = 0;
     for (uint32_t index = 0; index < input->mNumberBuffers; index++) {
         const float *source = input->mBuffers[index].mData;
         uint32_t width = input->mBuffers[index].mNumberChannels;
         for (uint32_t frame = 0; frame < frames; frame++) {
-            float *target = ring->samples + ((start + frame) % ring->capacity) * ring->channels + base;
+            // The capacity is a multiple of the channels, so a frame never wraps.
+            float *target = ring->samples + (start + (uint64_t)frame * ring->channels) % ring->capacity + base;
             for (uint32_t channel = 0; channel < width; channel++) {
                 target[channel] = source ? source[frame * width + channel] : 0;
             }
         }
         base += width;
     }
-    bool stamped = (inputTime->mFlags & kAudioTimeStampHostTimeValid) != 0;
-    ring->slices[slice % kSliceCapacity] = (MicInputSlice){
-        .hostTime = stamped ? inputTime->mHostTime : mach_absolute_time(),
-        .sampleTime = inputTime->mSampleTime,
-        .frames = frames,
-        .sampleTimeValid = (inputTime->mFlags & kAudioTimeStampSampleTimeValid) != 0
-            && isfinite(inputTime->mSampleTime),
-    };
-    atomic_store_explicit(&ring->framesWritten, start + frames, memory_order_relaxed);
-    atomic_store_explicit(&ring->slicesWritten, slice + 1, memory_order_release);
-    semaphore_signal(ring->arrived);
+    publish(ring, frames, ring->channels, input->mNumberBuffers, inputTime, arrival);
 }
 
 // MARK: - Gate
@@ -220,10 +287,16 @@ OSStatus MicInputGateIOProc(
     const AudioBufferList *input, const AudioTimeStamp *inputTime,
     AudioBufferList *output, const AudioTimeStamp *outputTime,
     void *clientData) {
+    uint64_t arrival = mach_absolute_time();
     MicInputGate *gate = clientData;
     MicInputRing *ring = MicInputGateEnter(gate);
     if (!ring) return noErr;
-    ringWrite(ring, input, inputTime);
+    if (input && inputTime) {
+        if (ring->channels == 0) ringWriteTap(ring, input, inputTime, arrival);
+        else ringWrite(ring, input, inputTime, arrival);
+        uint64_t took = mach_absolute_time() - arrival;
+        if (took > ring->longestCallback) ring->longestCallback = took;
+    }
     MicInputGateLeave(gate);
     return noErr;
 }

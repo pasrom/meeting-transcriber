@@ -12,13 +12,17 @@ extension AppAudioCapture {
     /// a second time (`LiveAudioResampler` short-circuits 16 kHz mono). Gap-fill
     /// silence is deliberately excluded; only the buffer's real samples flow
     /// here. Short-circuits when no sink is installed.
-    func forwardToLiveSink(monoSamples: [Float]) {
+    ///
+    /// Stamped with the time the callback began, not the time of the call: a
+    /// buffer can have waited in the ring, and the echo reference places the
+    /// app's sound against the microphone's by this stamp.
+    func forwardToLiveSink(monoSamples: [Float], arrivedAt ticks: UInt64) {
         guard let sink = liveSink, !monoSamples.isEmpty else { return }
         sink(LiveAudioBuffer(
             samples: monoSamples,
             channelCount: 1,
             sampleRate: Int(speechSampleRate),
-            hostTime: mach_absolute_time(),
+            hostTime: ticks,
         ))
     }
 
@@ -28,7 +32,7 @@ extension AppAudioCapture {
     /// nil` branch), so the live path still gets audio it can resample itself.
     /// Short-circuits when no sink is installed so the batch-only path stays
     /// allocation-free.
-    func forwardToLiveSink(data: UnsafeMutableRawPointer, byteCount: Int) {
+    func forwardToLiveSink(data: UnsafeMutableRawPointer, byteCount: Int, arrivedAt ticks: UInt64) {
         guard let sink = liveSink else { return }
         let sampleCount = byteCount / MemoryLayout<Float>.size
         guard sampleCount > 0 else { return }
@@ -42,7 +46,7 @@ extension AppAudioCapture {
             samples: samples,
             channelCount: channelCount,
             sampleRate: rate,
-            hostTime: mach_absolute_time(),
+            hostTime: ticks,
         ))
     }
 }

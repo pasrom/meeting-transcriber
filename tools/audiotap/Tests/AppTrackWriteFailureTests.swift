@@ -51,7 +51,7 @@ final class AppTrackWriteFailureTests: XCTestCase {
     private func deliver(_ level: Float, atSecond second: Int, to capture: AppAudioCapture, _ fd: Int32) {
         capture.resampleForwardAndWrite(
             fd: fd, interleaved: [Float](repeating: level, count: 16000),
-            inputRate: 16000, inputChannels: 1, hostTicks: start + secondsToMachTicks(Double(second)),
+            inputRate: 16000, inputChannels: 1, times: AppBufferTimes(stamped: start + secondsToMachTicks(Double(second)), arrived: mach_absolute_time()),
         )
     }
 
