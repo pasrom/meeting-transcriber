@@ -467,7 +467,7 @@ final class WarmupTestEngine: StreamingTranscribingEngine {
         if loads { modelState = .loaded }
     }
 
-    func transcribeSegments(audioPath _: URL) -> [TimestampedSegment] {
+    func transcribeSegments(audioPath _: URL, choices _: TranscriptionChoices) -> [TimestampedSegment] {
         []
     }
 
@@ -487,7 +487,7 @@ private final class WarmupTestNonStreamingEngine: TranscribingEngine {
     var downloadProgress: Double = 1.0
     var transcriptionProgress: Double = 1.0
     func loadModel() {}
-    func transcribeSegments(audioPath _: URL) -> [TimestampedSegment] {
+    func transcribeSegments(audioPath _: URL, choices _: TranscriptionChoices) -> [TimestampedSegment] {
         []
     }
 }

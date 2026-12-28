@@ -442,7 +442,7 @@ class MockEngine: TranscribingEngine {
         modelState = .loaded
     }
 
-    func transcribeSegments(audioPath: URL) throws -> [TimestampedSegment] {
+    func transcribeSegments(audioPath: URL, choices _: TranscriptionChoices) throws -> [TimestampedSegment] {
         transcribeCallCount += 1
         if throwingPathSuffixes.contains(where: { audioPath.path.hasSuffix($0) }) {
             throw ASRError.invalidAudioData

@@ -144,7 +144,7 @@ private final class EngineWithAFloor: TranscribingEngine {
 
     func loadModel() {}
 
-    func transcribeSegments(audioPath _: URL) -> [TimestampedSegment] {
+    func transcribeSegments(audioPath _: URL, choices _: TranscriptionChoices) -> [TimestampedSegment] {
         [TimestampedSegment(start: 0, end: 2, text: "Hello")]
     }
 }

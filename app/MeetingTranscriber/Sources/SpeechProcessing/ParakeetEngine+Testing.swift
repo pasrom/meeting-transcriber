@@ -17,7 +17,7 @@
         /// Installs the final ASR decode boundary for focused lifecycle tests. It
         /// is excluded from release builds; production always uses `AsrManager`.
         func installTranscriptionForTesting(
-            file: @escaping (URL) async throws -> ASRResult,
+            file: @escaping (URL, Language?) async throws -> ASRResult,
             samples: @escaping ([Float]) async throws -> ASRResult,
         ) {
             installFileTranscriptionForTesting(file)

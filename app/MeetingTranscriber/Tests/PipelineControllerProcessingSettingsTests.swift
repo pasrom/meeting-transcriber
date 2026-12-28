@@ -20,9 +20,9 @@ final class PipelineControllerProcessingSettingsTests: XCTestCase {
             segmentsToReturn = [.init(start: 0, end: 1, text: text)]
         }
 
-        override func transcribeSegments(audioPath: URL) throws -> [TimestampedSegment] {
+        override func transcribeSegments(audioPath: URL, choices: TranscriptionChoices) throws -> [TimestampedSegment] {
             onTranscribe()
-            return try super.transcribeSegments(audioPath: audioPath)
+            return try super.transcribeSegments(audioPath: audioPath, choices: choices)
         }
     }
 

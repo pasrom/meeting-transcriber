@@ -14,9 +14,9 @@ Concurrency, keeping the Mac awake, audio loading, job restore, protocol generat
 |---|---|
 | The queue is built | Output folder |
 | Enqueued or recovered, kept on the job | The four transcript output options, the notes template |
-| The run starts (`JobProcessingSettings`) | Engine, diarization on or off, speaker range, VAD, "Your name" |
+| The run starts (`JobProcessingSettings`) | Engine with its language and custom vocabulary (`TranscriptionChoices`), diarization on or off, speaker range, VAD, "Your name" |
 | The transcription starts | Terminology rules; for two tracks also the echo choice, once the echo is measured |
-| The engine decodes a track | The engine's own language and custom vocabulary. They are set on the engine at once, so a change during the first track can reach the second |
+| The engine decodes a track | The content of the vocabulary file and, for WhisperKit and Cohere, the model: a change during the first track can reach the second |
 | The diarization starts | Diarizer mode and its tuning |
 | The notes are written, also on a retry | Provider, model, language, key; the Notion export once the notes are there |
 | A re-run from the naming dialog | The speaker count and mode chosen there, or the mode in Settings; the current tuning and "Your name" |

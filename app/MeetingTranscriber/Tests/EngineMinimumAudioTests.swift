@@ -20,7 +20,7 @@ final class EngineMinimumAudioTests: XCTestCase {
         var downloadProgress: Double = 1
         var transcriptionProgress: Double = 1
         func loadModel() {}
-        func transcribeSegments(audioPath _: URL) -> [TimestampedSegment] {
+        func transcribeSegments(audioPath _: URL, choices _: TranscriptionChoices) -> [TimestampedSegment] {
             []
         }
     }

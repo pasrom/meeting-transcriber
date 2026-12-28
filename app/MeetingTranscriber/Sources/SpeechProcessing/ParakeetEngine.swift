@@ -30,21 +30,10 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         ASRConstants.minimumRequiredSamples(forSampleRate: AudioConstants.targetSampleRate)
     }
 
-    /// Path to a custom vocabulary file for CTC boosting. A change while the
-    /// model is loaded is applied to the next transcription without restart.
-    package var customVocabularyPath: String = "" {
-        didSet {
-            guard customVocabularyPath != oldValue else { return }
-            invalidateVocabularyConfiguration()
-        }
-    }
-
-    package var customVocabularyBookmark: Data? {
-        didSet {
-            guard customVocabularyBookmark != oldValue else { return }
-            invalidateVocabularyConfiguration()
-        }
-    }
+    /// Path to a custom vocabulary file for CTC boosting. A change is applied to
+    /// the next job without restart (`vocabularyBooster(for:)`).
+    package var customVocabularyPath = ""
+    package var customVocabularyBookmark: Data?
 
     /// Optional ISO 639-1 language hint. Empty/nil = auto-detect (FluidAudio's
     /// v3 TDT decoder picks the script freely, which can drift Cyrillic ↔ Latin
@@ -52,12 +41,17 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     /// fall back to nil. Set from `AppSettings.parakeetLanguageOrNil`.
     package var language: String?
 
-    /// Maps `language` to the FluidAudio enum at call time. Kept private so
-    /// the public surface stays `String?` and AppState doesn't need to import
-    /// FluidAudio.
-    private var fluidLanguageHint: Language? {
-        guard let language, !language.isEmpty else { return nil }
-        return Language(rawValue: language)
+    package var transcriptionChoices: TranscriptionChoices {
+        TranscriptionChoices(
+            language: language, customVocabularyPath: customVocabularyPath,
+            customVocabularyBookmark: customVocabularyBookmark,
+        )
+    }
+
+    /// Maps a language code to the FluidAudio enum at call time, so the public
+    /// surface stays `String?` and AppState doesn't need to import FluidAudio.
+    private static func fluidLanguageHint(_ language: String?) -> Language? {
+        language.flatMap(Language.init(rawValue:))
     }
 
     /// Which checkpoint loads, downloads and is looked for on disk. Follows
@@ -77,39 +71,21 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     private var launchDownloadVersion: ParakeetModelSetting?
     private var modelSource = ParakeetModelSource.fluidAudio
 
-    // CTC vocabulary boosting state
-    private struct VocabularyBooster {
-        let context: CustomVocabularyContext
-        let spotter: CtcKeywordSpotter
-        let rescorer: VocabularyRescorer
-    }
-
-    private var vocabularyBooster: VocabularyBooster?
+    /// The vocabulary the latest job asked for. Only a job with another choice or
+    /// a release replaces it: Settings changes and captions leave it alone, so
+    /// the second track of a job finds what the first one prepared.
+    private var vocabulary: ParakeetPreparedVocabulary?
+    private var prepareVocabulary = ParakeetVocabularyBooster.prepare
 
     // The CTC bridge is replaceable only in debug/test builds, where loading
     // production CTC models would make lifecycle tests impractical.
     #if DEBUG
-        private var vocabularyPreparationOverride: (([String]) async throws -> Void)?
         private var vocabularyRescoringOverride: ((String, [TokenTiming]) async throws -> ParakeetRescoredTokens.RescorerOutput?)?
-        private var fileTranscriptionOverride: ((URL) async throws -> ASRResult)?
+        private var fileTranscriptionOverride: ((URL, Language?) async throws -> ASRResult)?
         private var sampleTranscriptionOverride: (([Float]) async throws -> ASRResult)?
     #endif
 
-    /// The exact vocabulary revision currently being prepared or already
-    /// handled. Unlike a path-only marker it changes when a user edits a file.
-    private var vocabularyPreparationState: ParakeetVocabularyPreparationState?
-    private var vocabularyRefreshGate = ParakeetVocabularyRefreshGate()
-
     package init() {}
-
-    private func invalidateVocabularyConfiguration() {
-        _ = vocabularyRefreshGate.invalidate()
-        vocabularyPreparationState = nil
-        // Do not rescore a new recording with terms from the file that was just
-        // replaced. `ensureVocabularyConfiguration()` prepares the new booster
-        // before the next decode begins.
-        vocabularyBooster = nil
-    }
 
     package func loadModel() async {
         try? await loadModel(untilCancelled: false)
@@ -122,7 +98,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
 
     private func clearModel() {
         asrManager = nil
-        invalidateVocabularyConfiguration()
+        vocabulary = nil
         // A launch download holds no model; its status and progress stay, as
         // long as they belong to the checkpoint picked now.
         guard launchDownloadVersion != modelVersion else { return }
@@ -200,20 +176,20 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         logger.info("Parakeet: model loaded successfully")
     }
 
-    package func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment] {
+    package func transcribeSegments(audioPath: URL, choices: TranscriptionChoices) async throws -> [TimestampedSegment] {
         checkpoint.beginDecode()
         defer { if checkpoint.endDecode() { adoptCheckpoint() } }
         try await ensureModel()
-        await ensureVocabularyConfiguration()
+        let booster = await vocabularyBooster(for: choices)
 
         transcriptionProgress = 0
-        var result = try await decodeFile(audioPath)
+        var result = try await decodeFile(audioPath, language: Self.fluidLanguageHint(choices.language))
         transcriptionProgress = 1.0
 
         // Apply CTC vocabulary rescoring if configured
-        if canRescoreVocabulary, let timings = result.tokenTimings, !timings.isEmpty {
+        if let booster, let timings = result.tokenTimings, !timings.isEmpty {
             result = try await applyVocabularyRescoring(
-                result: result, timings: timings, audioPath: audioPath,
+                result: result, timings: timings, audioPath: audioPath, booster: booster,
             )
         }
 
@@ -240,16 +216,16 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         return result.text.trimmingCharacters(in: .whitespaces)
     }
 
-    private func decodeFile(_ audioPath: URL) async throws -> ASRResult {
+    private func decodeFile(_ audioPath: URL, language: Language?) async throws -> ASRResult {
         #if DEBUG
             if let fileTranscriptionOverride {
-                return try await fileTranscriptionOverride(audioPath)
+                return try await fileTranscriptionOverride(audioPath, language)
             }
         #endif
         guard let manager = asrManager else { throw ParakeetEngineError.modelNotLoaded(reason: nil) }
         var decoderState = await TdtDecoderState.make(decoderLayers: manager.decoderLayerCount)
         return try await manager.transcribe(
-            audioPath, decoderState: &decoderState, language: fluidLanguageHint,
+            audioPath, decoderState: &decoderState, language: language,
         )
     }
 
@@ -262,7 +238,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         guard let manager = asrManager else { throw ParakeetEngineError.modelNotLoaded(reason: nil) }
         var decoderState = await TdtDecoderState.make(decoderLayers: manager.decoderLayerCount)
         return try await manager.transcribe(
-            samples, decoderState: &decoderState, language: fluidLanguageHint,
+            samples, decoderState: &decoderState, language: Self.fluidLanguageHint(language),
         )
     }
 
@@ -271,8 +247,9 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         result: ASRResult,
         timings: [TokenTiming],
         audioPath: URL,
+        booster: ParakeetVocabularyBooster,
     ) async throws -> ASRResult {
-        guard let output = try await rescoreVocabulary(transcript: result.text, timings: timings, audioPath: audioPath)
+        guard let output = try await booster.rescore(result.text, timings, audioPath)
         else { return result }
 
         let pass = ParakeetRescoredTokens.Pass(output)
@@ -283,10 +260,20 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     // MARK: - Custom Vocabulary
 
     #if DEBUG
+        /// Replaces the CTC models. The booster it returns changes nothing.
         func installVocabularyPreparationForTesting(
-            _ prepare: @escaping ([String]) async throws -> Void,
+            _ prepare: @escaping @MainActor ([String]) async throws -> Void,
         ) {
-            vocabularyPreparationOverride = prepare
+            installVocabularyBoosterForTesting { terms in
+                try await prepare(terms)
+                return ParakeetVocabularyBooster { _, _, _ in nil }
+            }
+        }
+
+        func installVocabularyBoosterForTesting(
+            _ prepare: @escaping @MainActor ([String]) async throws -> ParakeetVocabularyBooster,
+        ) {
+            prepareVocabulary = prepare
         }
 
         /// Replaces the CTC spotting and rescoring pass, which needs the CTC
@@ -319,7 +306,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
 
         /// Replaces only the file decode, so `ensureModel()` still goes through
         /// the model load (itself replaceable with `installModelManagerForTesting`).
-        func installFileTranscriptionForTesting(_ file: @escaping (URL) async throws -> ASRResult) {
+        func installFileTranscriptionForTesting(_ file: @escaping (URL, Language?) async throws -> ASRResult) {
             fileTranscriptionOverride = file
         }
 
@@ -330,199 +317,33 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         }
     #endif
 
-    /// Ensures the exact current file revision is ready before a decode. This
-    /// makes an edit to an existing file take effect on the next transcription,
-    /// and avoids an unstructured background task racing the decode.
-    func ensureVocabularyConfiguration() async {
-        let configuration = ParakeetVocabularyConfiguration.current(path: customVocabularyPath, bookmark: customVocabularyBookmark)
-        guard vocabularyPreparationState?.configuration != configuration else { return }
-        await configureVocabulary(
-            configuration,
-            attempt: vocabularyRefreshGate.current,
-            requiresCurrentSelection: true,
-        )
-    }
-
-    private func configureVocabulary(
-        _ configuration: ParakeetVocabularyConfiguration,
-        attempt: Int,
-        requiresCurrentSelection: Bool,
-    ) async {
-        guard canAdoptVocabulary(
-            configuration, attempt: attempt, requiresCurrentSelection: requiresCurrentSelection,
-        ) else { return }
-        // A new revision must never rescore with the prior revision while CTC
-        // models are written or loaded. Mark it in-flight so concurrent decodes
-        // do not duplicate the same preparation work.
-        vocabularyBooster = nil
-        vocabularyPreparationState = .preparing(configuration)
-
-        guard !configuration.path.isEmpty else {
-            adoptNoVocabulary(configuration, attempt: attempt, requiresCurrentSelection: requiresCurrentSelection)
-            return
-        }
-
-        guard let terms = configuration.terms(), !terms.isEmpty else {
-            adoptNoVocabulary(configuration, attempt: attempt, requiresCurrentSelection: requiresCurrentSelection)
-            logger.warning("Parakeet: vocabulary file is unavailable or contains no usable terms")
-            return
-        }
-
-        if await prepareVocabularyUsingOverrideIfPresent(
-            terms,
-            configuration: configuration,
-            attempt: attempt,
-            requiresCurrentSelection: requiresCurrentSelection,
-        ) { return }
-
-        // FluidAudio loads from a path. Give it the bounded, deduplicated list
-        // shared with WhisperKit rather than the original raw file, so both
-        // engines honour the validation limits users see in Settings.
-        do {
-            let preparedVocabularyURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("parakeet-vocabulary-\(UUID().uuidString).txt")
-            defer { try? FileManager.default.removeItem(at: preparedVocabularyURL) }
-            try terms.joined(separator: "\n").write(
-                to: preparedVocabularyURL,
-                atomically: true,
-                encoding: .utf8,
-            )
-            let (vocab, ctcModels) = try await CustomVocabularyContext.loadWithCtcTokens(
-                from: preparedVocabularyURL.path,
-                ctcVariant: .ctc110m,
-            )
-            guard canAdoptVocabulary(
-                configuration, attempt: attempt, requiresCurrentSelection: requiresCurrentSelection,
-            ) else { return }
-
-            let spotter = CtcKeywordSpotter(models: ctcModels, blankId: ctcModels.vocabulary.count)
-            let rescorer = try await VocabularyRescorer.create(
-                spotter: spotter,
-                vocabulary: vocab,
-                config: .default,
-                ctcModelDirectory: CtcModels.defaultCacheDirectory(for: ctcModels.variant),
-            )
-            guard canAdoptVocabulary(
-                configuration, attempt: attempt, requiresCurrentSelection: requiresCurrentSelection,
-            ) else { return }
-            vocabularyBooster = VocabularyBooster(context: vocab, spotter: spotter, rescorer: rescorer)
-            vocabularyPreparationState = .ready(configuration)
-            logger.info("Parakeet: custom vocabulary loaded: \(vocab.terms.count) terms")
-        } catch {
-            adoptVocabularyFailure(
-                configuration,
-                attempt: attempt,
-                requiresCurrentSelection: requiresCurrentSelection,
-                error: error,
-            )
-        }
-    }
-
-    private func prepareVocabularyUsingOverrideIfPresent(
-        _ terms: [String],
-        configuration: ParakeetVocabularyConfiguration,
-        attempt: Int,
-        requiresCurrentSelection: Bool,
-    ) async -> Bool {
-        #if DEBUG
-            guard let vocabularyPreparationOverride else { return false }
-            do {
-                try await vocabularyPreparationOverride(terms)
-            } catch {
-                adoptVocabularyFailure(
-                    configuration,
-                    attempt: attempt,
-                    requiresCurrentSelection: requiresCurrentSelection,
-                    error: error,
-                )
-                return true
-            }
-            guard canAdoptVocabulary(
-                configuration, attempt: attempt, requiresCurrentSelection: requiresCurrentSelection,
-            ) else { return true }
-            vocabularyBooster = nil
-            vocabularyPreparationState = .ready(configuration)
-            return true
-        #else
-            false
-        #endif
-    }
-
-    private func adoptNoVocabulary(
-        _ configuration: ParakeetVocabularyConfiguration,
-        attempt: Int,
-        requiresCurrentSelection: Bool,
-    ) {
-        guard canAdoptVocabulary(
-            configuration, attempt: attempt, requiresCurrentSelection: requiresCurrentSelection,
-        ) else { return }
-        vocabularyBooster = nil
-        vocabularyPreparationState = .unavailable(configuration)
-    }
-
-    private func adoptVocabularyFailure(
-        _ configuration: ParakeetVocabularyConfiguration,
-        attempt: Int,
-        requiresCurrentSelection: Bool,
-        error: any Error,
-    ) {
-        guard canAdoptVocabulary(
-            configuration, attempt: attempt, requiresCurrentSelection: requiresCurrentSelection,
-        ) else { return }
-        vocabularyBooster = nil
-        vocabularyPreparationState = .failed(configuration)
-        logger.warning("Parakeet: vocabulary preparation failed for \(configuration.path): \(error.logText, privacy: .public)")
-    }
-
-    private func canAdoptVocabulary(
-        _ configuration: ParakeetVocabularyConfiguration,
-        attempt: Int,
-        requiresCurrentSelection: Bool,
-    ) -> Bool {
-        guard requiresCurrentSelection else { return true }
-        return vocabularyRefreshGate.isCurrent(attempt)
-            && configuration == .current(path: customVocabularyPath, bookmark: customVocabularyBookmark)
-    }
-}
-
-// MARK: - Vocabulary rescoring
-
-extension ParakeetEngine {
-    private var canRescoreVocabulary: Bool {
-        #if DEBUG
-            if vocabularyRescoringOverride != nil { return true }
-        #endif
-        return vocabularyBooster != nil
-    }
-
-    /// The rescorer's text and results, or nil when it changed nothing.
-    private func rescoreVocabulary(
-        transcript: String,
-        timings: [TokenTiming],
-        audioPath: URL,
-    ) async throws -> ParakeetRescoredTokens.RescorerOutput? {
+    /// The vocabulary of `choices`, prepared, or nil without a usable one. Looks
+    /// at the file each time, so an edit to it takes effect on the next call.
+    ///
+    /// The caller keeps what it gets: another job, a release or a Settings change
+    /// while it decodes takes nothing from it.
+    func vocabularyBooster(for choices: TranscriptionChoices) async -> ParakeetVocabularyBooster? {
         #if DEBUG
             if let vocabularyRescoringOverride {
-                return try await vocabularyRescoringOverride(transcript, timings)
+                return ParakeetVocabularyBooster { transcript, timings, _ in
+                    try await vocabularyRescoringOverride(transcript, timings)
+                }
             }
         #endif
-        guard let booster = vocabularyBooster else { return nil }
-        // Audio is already 16kHz mono at this point (resampled by PipelineQueue)
-        let (audioSamples, _) = try await AudioMixer.loadAudioAsFloat32(url: audioPath)
-
-        let spotResult = try await booster.spotter.spotKeywordsWithLogProbs(
-            audioSamples: audioSamples,
-            customVocabulary: booster.context,
+        guard !choices.customVocabularyPath.isEmpty else {
+            vocabulary = nil
+            return nil
+        }
+        let configuration = ParakeetVocabularyConfiguration.current(
+            path: choices.customVocabularyPath, bookmark: choices.customVocabularyBookmark,
         )
-        guard !spotResult.logProbs.isEmpty else { return nil }
-
-        let rescoreOutput = booster.rescorer.ctcTokenRescore(
-            transcript: transcript,
-            tokenTimings: timings,
-            logProbs: spotResult.logProbs,
-            frameDuration: spotResult.frameDuration,
-        )
-        return rescoreOutput.wasModified ? (rescoreOutput.text, rescoreOutput.replacements) : nil
+        let current = if let vocabulary, vocabulary.configuration == configuration {
+            vocabulary
+        } else {
+            ParakeetPreparedVocabulary(configuration)
+        }
+        vocabulary = current
+        return await current.booster(preparedBy: prepareVocabulary)
     }
 }
 

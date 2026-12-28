@@ -11,7 +11,7 @@ extension WhisperKitEngine {
     /// with a wrong token in the language's place. Cantonese has a token in the
     /// large-v3 family only, and the models before it learned it as Chinese.
     /// Any other code the model does not know is left to its detection.
-    func modelLanguage(for client: any WhisperDecodingClient) -> String? {
+    func modelLanguage(_ language: String?, for client: any WhisperDecodingClient) -> String? {
         // An English-only model takes no language token.
         guard let language, client.isMultilingual, let tokenizer = client.tokenizer else { return language }
         let known = (language == "yue" ? ["yue", "zh"] : [language]).first { code in

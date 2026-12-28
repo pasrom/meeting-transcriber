@@ -478,7 +478,7 @@ private final class GatedStreamingEngine: StreamingTranscribingEngine {
         await gate.wait()
     }
 
-    func transcribeSegments(audioPath _: URL) -> [TimestampedSegment] {
+    func transcribeSegments(audioPath _: URL, choices _: TranscriptionChoices) -> [TimestampedSegment] {
         []
     }
 
@@ -515,7 +515,7 @@ private final class NonStreamingEngine: TranscribingEngine {
     var downloadProgress: Double = 1.0
     var transcriptionProgress: Double = 1.0
     func loadModel() {}
-    func transcribeSegments(audioPath _: URL) -> [TimestampedSegment] {
+    func transcribeSegments(audioPath _: URL, choices _: TranscriptionChoices) -> [TimestampedSegment] {
         []
     }
 }
