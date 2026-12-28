@@ -359,7 +359,7 @@ final class WatchingControllerManualRecordingTests: XCTestCase {
         // Proving a negative needs a window: a start that was *not* refused
         // reaches the injected mic gate within a few main-actor hops and parks
         // there.
-        await waitFor({ await micGate.hasWaiter }, timeout: .milliseconds(300))
+        await allowTime(.milliseconds(300)) { await micGate.hasWaiter }
         let reachedTheMicGate = await micGate.hasWaiter
 
         XCTAssertFalse(reachedTheMicGate, "a second manual start must not run while one is recording")

@@ -15,7 +15,7 @@ final class KeyedSerialGateTests: XCTestCase {
         let second = Task { await gate.run("a") { events.append("second started") } }
         let other = Task { await gate.run("b") { events.append("other key") } }
         await other.value
-        await waitFor(events.count == 3, timeout: .milliseconds(50))
+        await allowTime(.milliseconds(50)) { events.count == 3 }
         XCTAssertEqual(events, ["first started", "other key"], "another key does not wait, the same key does")
 
         held.open()

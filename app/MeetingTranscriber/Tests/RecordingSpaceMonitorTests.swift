@@ -288,7 +288,7 @@ final class RecordingSpaceMonitorTests: XCTestCase {
 
             ticker.tick()
             await waitFor { self.ticker.allowed == 0 }
-            await waitFor(self.ticker.sleeps > before + 1, timeout: .milliseconds(100))
+            await allowTime(.milliseconds(100)) { self.ticker.sleeps > before + 1 }
             XCTAssertEqual(ticker.sleeps, before + 1, "capturing: \(capturing)")
         }
     }

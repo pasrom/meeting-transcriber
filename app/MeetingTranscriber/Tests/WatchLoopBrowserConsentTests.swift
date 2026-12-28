@@ -14,12 +14,14 @@ final class WatchLoopBrowserConsentTests: XCTestCase {
     /// Detector that always reports one meeting, active.
     private final class FixedDetector: MeetingDetecting {
         let meeting: DetectedMeeting
+        private(set) var checks = 0
         init(_ meeting: DetectedMeeting) {
             self.meeting = meeting
         }
 
         func checkOnce() -> DetectedMeeting? {
-            meeting
+            checks += 1
+            return meeting
         }
 
         func isMeetingActive(_: DetectedMeeting) -> Bool {
@@ -150,20 +152,23 @@ final class WatchLoopBrowserConsentTests: XCTestCase {
         // The time jump is the point: a decline goes quiet for ten minutes of
         // the same call and then asks again. Never must still be silent afterwards, so this fails
         // against an implementation that treats Never as a mere decline.
+        let detector = try FixedDetector(browserMeeting(process: "Fjordfox"))
         let spy = ConsentSpy(answer: .granted)
         let store = InMemoryConsentDenyListStore(
             denyList: ConsentDenyList(denied: ["Fjordfox"]),
         )
         var now = Date()
-        let (loop, recorder) = try makeLoop(
-            detector: FixedDetector(browserMeeting(process: "Fjordfox")),
+        let (loop, recorder) = makeLoop(
+            detector: detector,
             spy: spy,
             denyListStore: store,
         ) { now }
         loop.start()
-        await waitFor(spy.calls == 0, timeout: .milliseconds(500))
+        // By polls: "not asked yet" holds before the loop has looked once.
+        await waitFor(detector.checks >= 3)
         now = now.addingTimeInterval(WatchLoop.browserAnswerLasts * 2)
-        await waitFor(spy.calls == 0, timeout: .milliseconds(500))
+        let checksBefore = detector.checks
+        await waitFor(detector.checks >= checksBefore + 3)
         XCTAssertEqual(spy.calls, 0, "a denied app must never reach the prompt")
         XCTAssertFalse(recorder.startCalled, "and must never be recorded")
         loop.stop()

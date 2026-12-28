@@ -68,7 +68,8 @@ final class LiveCaptionsModelLoadTests: XCTestCase {
         settings.liveTranscriptionEnabled = false
         await waitFor(coordinator.warmup == .idle)
         settings.liveTranscriptionEnabled = true
-        await waitFor(coordinator.warmup.isPreparing)
+        // Not `isPreparing`: a warm-up nothing holds is ready before this looks.
+        await waitFor(coordinator.warmup != .idle)
     }
 
     func testAFirstDownloadRunsBeforeTheWarmupQueueAndItsStallDeadline() async throws {
@@ -80,7 +81,7 @@ final class LiveCaptionsModelLoadTests: XCTestCase {
             coordinator.beginPrewarm { WarmupTestEngine() }
             await waitFor(download.hasWaiter)
             // Bounded: a deadline armed with the download would be waiting within it.
-            await waitFor(deadline.waiting == 1, timeout: .milliseconds(50))
+            await allowTime(.milliseconds(50)) { deadline.waiting == 1 }
 
             XCTAssertEqual(models.downloads, [model], language)
             XCTAssertEqual(deadline.waiting, 0, "\(language): a download in flight must not be counted against the stall deadline")
@@ -104,7 +105,7 @@ final class LiveCaptionsModelLoadTests: XCTestCase {
 
             await rebuild(coordinator, settings)
             // Bounded: with the fix the successor never gets there while the first runs.
-            await waitFor(models.downloads.count == 2, timeout: .milliseconds(50))
+            await allowTime(.milliseconds(50)) { models.downloads.count == 2 }
             XCTAssertEqual(models.downloads, [model], "\(language): the successor must not download beside the one in flight")
             download.open()
             await waitFor(coordinator.warmup == .ready)

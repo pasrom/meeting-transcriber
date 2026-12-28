@@ -51,7 +51,7 @@ final class LiveTranscriptionControllerTests: XCTestCase {
         XCTAssertTrue(captions.awaitsSpeaker(lineAt: 0), "the overlay keeps it in the row before it meanwhile")
 
         await matcher.complete(with: "Alice")
-        await waitFor(captions.recentFinals.first?.speaker == "Alice", timeout: .seconds(1))
+        await waitFor(captions.recentFinals.first?.speaker == "Alice")
         XCTAssertEqual(captions.hypothesisApp, "newest words", "late speaker matching must not clear the split remainder")
         XCTAssertEqual(captions.recentFinals.map(\.text), ["finished line"])
         await controller.flush()
@@ -80,7 +80,7 @@ final class LiveTranscriptionControllerTests: XCTestCase {
         probe.appSink?(.finalized(text: "terraform", audio: [Float](repeating: 0.1, count: 4096)))
         await matcher.waitUntilMatching()
         await matcher.complete(with: "Speaker A")
-        await waitFor(captions.recentFinals.first?.speaker == "Speaker A", timeout: .seconds(1))
+        await waitFor(captions.recentFinals.first?.speaker == "Speaker A")
 
         XCTAssertEqual(captions.recentFinals.map(\.speaker), ["Speaker A", "Speaker A"])
         let matchCount = await matcher.matchCount
@@ -111,11 +111,11 @@ final class LiveTranscriptionControllerTests: XCTestCase {
         probe.appSink?(.finalized(text: "we really just wanted", audio: Self.matchableAudio))
         await matcher.waitUntilMatching()
         await matcher.complete(with: "Speaker A")
-        await waitFor(captions.recentFinals.first?.speaker == "Speaker A", timeout: .seconds(1))
+        await waitFor(captions.recentFinals.first?.speaker == "Speaker A")
         probe.appSink?(.finalized(text: "to go fast", audio: Self.matchableAudio))
         await matcher.waitUntilMatching()
         await matcher.complete(with: LiveSpeakerMatch(name: nil, nearest: "Speaker A"))
-        await waitFor(!captions.awaitsSpeaker(lineAt: 1), timeout: .seconds(1))
+        await waitFor(!captions.awaitsSpeaker(lineAt: 1))
 
         XCTAssertEqual(captions.recentFinals.map(\.speaker), ["Speaker A", "Speaker A"])
         await controller.flush()
@@ -170,7 +170,7 @@ final class LiveTranscriptionControllerTests: XCTestCase {
         probe.appSink?(.finalized(text: "line with audio", audio: Self.matchableAudio))
         await matcher.waitUntilMatching()
         await matcher.complete(with: "Alice")
-        await waitFor(captions.recentFinals.last?.speaker == "Alice", timeout: .seconds(1))
+        await waitFor(captions.recentFinals.last?.speaker == "Alice")
 
         XCTAssertEqual(
             captions.recentFinals.map(\.text),

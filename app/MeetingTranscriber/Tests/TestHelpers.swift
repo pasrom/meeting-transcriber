@@ -83,37 +83,6 @@ extension XCTestCase {
     }
 }
 
-@MainActor
-extension XCTestCase {
-    /// Yields repeatedly until `condition()` is true or `timeout` elapses.
-    /// Needed for tests that await operations spawning a `Task { @MainActor in … }`
-    /// (e.g. AppState's `withObservationTracking` re-arm, AVCaptureDevice
-    /// permission prompts) — a single `Task.yield()` isn't always enough to
-    /// drain the runloop before the assertion fires.
-    func waitFor(
-        _ condition: @autoclosure () -> Bool,
-        timeout: Duration = .milliseconds(500),
-    ) async {
-        let deadline = ContinuousClock.now + timeout
-        while !condition(), ContinuousClock.now < deadline {
-            await Task.yield()
-        }
-    }
-
-    /// Async-condition overload for conditions that must `await` (e.g. reading
-    /// actor-isolated test-double state). Polls with a short sleep instead of
-    /// a bare yield so the awaited actor gets real scheduling windows.
-    func waitFor(
-        _ condition: () async -> Bool,
-        timeout: Duration = .seconds(5),
-    ) async {
-        let deadline = ContinuousClock.now + timeout
-        while await !condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-    }
-}
-
 // MARK: - Fixture URL Helper
 
 extension XCTestCase {

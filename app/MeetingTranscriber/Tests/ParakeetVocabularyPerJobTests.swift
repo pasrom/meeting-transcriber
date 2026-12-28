@@ -222,8 +222,8 @@ final class ParakeetVocabularyPerJobTests: XCTestCase {
         file: StaticString = #filePath, line: UInt = #line,
     ) async {
         let job = Task { @MainActor in await outcome { try await self.transcribe(engine, choices) } }
-        // Runs out in a correct run: nothing may start before the gate opens.
-        await waitFor(prepared.count > 1, timeout: .milliseconds(300))
+        // Nothing may start before the gate opens.
+        await allowTime(.milliseconds(300)) { prepared.count > 1 }
         XCTAssertEqual(prepared, [["Northstar"]], "two preparations at a time", file: file, line: line)
         gate?.open()
         let jobOutcome = await value(of: job)
