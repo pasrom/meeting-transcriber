@@ -33,10 +33,21 @@ extension PipelineQueue {
             micMuted = loggedMutes.isEmpty ? sidecar?.micMuteIntervals(app: group.app, mic: group.mic) ?? [] : loggedMutes
             micDelay = sidecar?.usableMicDelay(app: group.app, mic: group.mic) ?? 0
         }
+
+        var title: MeetingTitle {
+            sidecar?.recordedTitle ?? MeetingTitle(text: "Recovered Recording (\(group.stem))", origin: .placeholder)
+        }
+
+        var appName: String {
+            sidecar?.appName ?? "Unknown"
+        }
     }
 
     /// Scan `recordingsDir` for `*_mix.wav` files not tracked by any loaded job.
-    /// Creates recovery jobs for untracked recordings younger than `maxAge`.
+    /// Creates recovery jobs for untracked recordings younger than `maxAge`, or
+    /// delivers them as record-only (`PipelineQueue+RecordOnlyRecovery.swift`).
+    /// One whose sidecar says record-only has no age limit: nothing of it is
+    /// sent, and it was made to be delivered.
     /// Skips files the pipeline is already finished with, successfully or not
     /// (tracked in processed_recordings.json).
     ///
@@ -48,7 +59,8 @@ extension PipelineQueue {
         recordingsDir: URL,
         maxAge: TimeInterval = 86400,
     ) async {
-        await adoptOrphanedRecordings(scanForOrphanedRecordings(recordingsDir: recordingsDir, maxAge: maxAge))
+        let scanned = await scanForOrphanedRecordings(recordingsDir: recordingsDir, maxAge: maxAge)
+        await deliverRecordOnly(adoptOrphanedRecordings(scanned))
     }
 
     /// The recordings in `recordingsDir` that no job of this queue, no run in
@@ -82,7 +94,8 @@ extension PipelineQueue {
                 guard !processedPaths.contains(stdPath) else { return false }
                 let attrs = try? fm.attributesOfItem(atPath: mixURL.path)
                 if let created = attrs?[.creationDate] as? Date,
-                   now.timeIntervalSince(created) > maxAge {
+                   now.timeIntervalSince(created) > maxAge,
+                   RecordingSidecar.recorded(besideMix: mixURL)?.recordOnly != true {
                     return false
                 }
                 // Header-only WAVs are 44 bytes.
@@ -103,15 +116,14 @@ extension PipelineQueue {
         Set(jobs.compactMap { $0.mixPath?.standardizedFileURL.path }).union(inFlightRuns.claimedAudioPaths)
     }
 
-    /// Give each scanned orphan a job of its own.
-    func adoptOrphanedRecordings(_ scanned: [OrphanedRecording]) {
+    /// Give each scanned orphan a job of its own, except the ones returned:
+    /// those are record-only and get none.
+    @discardableResult
+    func adoptOrphanedRecordings(_ scanned: [OrphanedRecording]) -> [OrphanedRecording] {
         // Taking them on here would process each one on a queue nobody sees,
         // and a second time on the active one. With no successor left they
         // stay in staging for the next watch start or launch.
-        if isRetired {
-            successor?.adoptOrphanedRecordings(scanned)
-            return
-        }
+        if isRetired { return successor?.adoptOrphanedRecordings(scanned) ?? [] }
 
         // Asked again, because the scan was out on another task: a recording
         // the watch loop enqueued, or another queue started, meanwhile was in
@@ -123,22 +135,26 @@ extension PipelineQueue {
         // nothing, the usual answer.
         let accountedFor = scanned.isEmpty ? [] : accountedForMixPaths()
             .union(processedLedger.load()).union(stagingLeftovers.pathsToMove())
-        let candidates = scanned.filter { candidate in
-            candidate.group.mix.map { !accountedFor.contains($0.standardizedFileURL.path) } ?? false
+        // A record-only write that ended meanwhile is in none of them, but its
+        // mix is gone.
+        let untracked = scanned.filter { candidate in
+            guard let mix = candidate.group.mix else { return false }
+            return !accountedFor.contains(mix.standardizedFileURL.path) && FileManager.default.fileExists(atPath: mix.path)
         }
 
-        guard !candidates.isEmpty else { return }
+        let recordOnly = untracked.filter(isRecordOnly)
+        let candidates = untracked.filter { !isRecordOnly($0) }
+        guard !candidates.isEmpty else { return recordOnly }
 
         for candidate in candidates {
             let group = candidate.group
             guard let mixURL = group.mix else { continue }
-            let title = candidate.sidecar?.recordedTitle
-                ?? MeetingTitle(text: "Recovered Recording (\(group.stem))", origin: .placeholder)
+            let title = candidate.title
             // No `capture`: a consumer that matches its own observations by
             // that window may have had this recording's before the job was lost.
             var job = PipelineJob(
                 meetingTitle: title.text,
-                appName: candidate.sidecar?.appName ?? "Unknown",
+                appName: candidate.appName,
                 mixPath: mixURL, appPath: group.app, micPath: group.mic,
                 micDelay: candidate.micDelay, titleOrigin: title.origin, micMuteIntervals: candidate.micMuted,
                 participants: candidate.sidecar?.participants ?? [],
@@ -156,5 +172,6 @@ extension PipelineQueue {
         saveSnapshot()
         logger.info("Recovered \(candidates.count) orphaned recording(s)")
         triggerProcessing()
+        return recordOnly
     }
 }

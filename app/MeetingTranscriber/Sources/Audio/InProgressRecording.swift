@@ -9,13 +9,20 @@ package struct RecordingContext: Codable, Equatable {
     let appName: String
     let trigger: RecordingSidecar.Trigger
     package var participants: [String]
+    /// Whether record-only mode was on when the recording started. Nil in a
+    /// marker from before the field, which reads as off.
+    let recordOnly: Bool? // swiftlint:disable:this discouraged_optional_boolean
 
-    package init(title: MeetingTitle, appName: String, trigger: RecordingSidecar.Trigger, participants: [String] = []) {
+    package init(
+        title: MeetingTitle, appName: String, trigger: RecordingSidecar.Trigger, participants: [String] = [],
+        recordOnly: Bool = false,
+    ) {
         self.title = title.text
         titleOrigin = title.origin
         self.appName = appName
         self.trigger = trigger
         self.participants = participants
+        self.recordOnly = recordOnly
     }
 
     /// Write this beside the mix of `recording`, as its recording sidecar.
@@ -23,6 +30,7 @@ package struct RecordingContext: Codable, Equatable {
         RecordingSidecar.writeRecordingSidecar(
             for: recording, title: MeetingTitle(text: title, origin: titleOrigin),
             appName: appName, trigger: trigger, participants: participants,
+            recordOnly: recordOnly ?? false,
         )
     }
 }

@@ -2,6 +2,14 @@ import Core
 import Foundation
 import Pipeline
 
+extension OutputDirectoryResolver {
+    /// Looks for the folder and mounts its volume, and tells the user when the
+    /// default one has to do.
+    func recordOnlyDestination() async -> RecordOnlyDestination {
+        await .production(parent: resolve(locate()))
+    }
+}
+
 /// Keeping the queue on the chosen output folder while that folder comes and
 /// goes: a drive that is connected later, a share that is mounted later.
 extension PipelineController {
@@ -71,7 +79,7 @@ extension PipelineController {
     /// Where a record-only recording is written, asked once for each. It has no
     /// queue that looks for the folder.
     func recordOnlyDestination() async -> RecordOnlyDestination {
-        await .production(parent: outputDirectory.resolve(outputDirectory.locate()))
+        await outputDirectory.recordOnlyDestination()
     }
 
     /// Whether `resolution` is the chosen folder and `folder` is not: it was

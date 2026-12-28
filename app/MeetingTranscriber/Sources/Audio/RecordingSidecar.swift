@@ -49,12 +49,16 @@ package struct RecordingSidecar: Codable {
     package let startedAt: Date
     /// Never before `startedAt`. The file holds whole seconds, so the two are
     /// equal for a recording that started and stopped within one second.
-    let stoppedAt: Date
+    package let stoppedAt: Date
     package let participants: [String]
     package let micDelaySeconds: TimeInterval
     /// Seconds of the mic track the user muted. Nil on sidecars before version 3.
     let micMuteIntervals: [MicMuteInterval]? // swiftlint:disable:this discouraged_optional_collection
     package private(set) var files: Files
+    /// True on the staging sidecar of a recording made in record-only mode, so
+    /// a recovery neither transcribes nor sends it. Left out everywhere else:
+    /// no file in the output folder has it, which is why it raised no version.
+    package private(set) var recordOnly: Bool? // swiftlint:disable:this discouraged_optional_boolean
 
     /// Raw storage so an unrecognised value decodes as `nil` instead of
     /// throwing. `read()` swallows decode errors, so a strict `Trigger?` would
@@ -64,8 +68,9 @@ package struct RecordingSidecar: Codable {
     private let triggerRaw: String?
 
     /// `nil` for version 1 sidecars, which predate the field, and for values
-    /// introduced by a newer schema version than this build knows.
-    var trigger: Trigger? {
+    /// introduced by a newer schema version than this build knows. Also for a
+    /// recovered recording nothing says the start of.
+    package var trigger: Trigger? {
         triggerRaw.flatMap(Trigger.init(rawValue:))
     }
 
@@ -77,7 +82,7 @@ package struct RecordingSidecar: Codable {
 
     private enum CodingKeys: String, CodingKey {
         case version, title, titleOrigin, appName, startedAt, stoppedAt
-        case participants, micDelaySeconds, micMuteIntervals, files
+        case participants, micDelaySeconds, micMuteIntervals, files, recordOnly
         case triggerRaw = "trigger"
     }
 
@@ -88,7 +93,7 @@ package struct RecordingSidecar: Codable {
         stoppedAt: Date,
         participants: [String],
         micDelaySeconds: TimeInterval,
-        trigger: Trigger,
+        trigger: Trigger?,
         mixFilename: String,
         appFilename: String?,
         micFilename: String?,
@@ -104,7 +109,7 @@ package struct RecordingSidecar: Codable {
         self.participants = participants
         self.micDelaySeconds = micDelaySeconds
         self.micMuteIntervals = micMuteIntervals
-        self.triggerRaw = trigger.rawValue
+        self.triggerRaw = trigger?.rawValue
         self.files = Files(mix: mixFilename, app: appFilename, mic: micFilename)
     }
 
@@ -174,9 +179,10 @@ package struct RecordingSidecar: Codable {
         appName: String,
         trigger: Trigger,
         participants: [String],
+        recordOnly: Bool = false,
     ) {
         guard let url = recordingSidecarURL(besideMix: recording.mixPath) else { return }
-        let sidecar = Self(
+        var sidecar = Self(
             title: title.text,
             appName: appName,
             startedAt: recording.recordingStartDate,
@@ -190,6 +196,7 @@ package struct RecordingSidecar: Codable {
             micMuteIntervals: recording.micMuteIntervals,
             titleOrigin: title.origin,
         )
+        if recordOnly { sidecar.recordOnly = true }
         do {
             try sidecar.write(to: url)
         } catch {

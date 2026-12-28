@@ -19,7 +19,7 @@ package struct RecordingResult {
     /// The stretches of the mic track the user muted, in seconds of that track.
     package internal(set) var micMuteIntervals: [MicMuteInterval]
 
-    init(
+    package init(
         mixPath: URL,
         appPath: URL?,
         micPath: URL?,

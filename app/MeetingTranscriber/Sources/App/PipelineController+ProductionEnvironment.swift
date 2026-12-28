@@ -56,8 +56,13 @@ extension PipelineController {
         }
     }
 
-    /// What the staging recovery of `queue` reports.
+    /// What the staging recovery of `queue` asks and reports.
     func configureRecovery(of queue: PipelineQueue) {
+        queue.recordOnlyRecovery = RecordOnlyRecovery(
+            isOn: { [settings] in settings.recordOnly },
+            destination: { [outputDirectory] in await outputDirectory.recordOnlyDestination() },
+            notifier: notifier,
+        )
         queue.onRecordingsNotRecovered = { [weak self, staging = queue.stagingDir] in self?.reportNotRecovered($0, in: staging) }
     }
 

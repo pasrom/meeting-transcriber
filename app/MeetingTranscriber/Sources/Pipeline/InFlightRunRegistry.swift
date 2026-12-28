@@ -82,6 +82,24 @@ package final class InFlightRunRegistry {
         Set(claims.values.compactMap(\.self))
     }
 
+    /// Staging mixes a recovery has delivered as record-only. The stop that made
+    /// one can come to its own write only after that.
+    private var deliveredMixes: Set<String> = []
+
+    func noteDelivered(mixPath: URL) {
+        deliveredMixes.insert(Self.keyOfRemovedFile(mixPath))
+    }
+
+    func wasDelivered(mixPath: URL) -> Bool {
+        deliveredMixes.contains(Self.keyOfRemovedFile(mixPath))
+    }
+
+    /// By its folder, which still exists: standardizing drops a leading
+    /// `/private` only from the path of something that does.
+    private static func keyOfRemovedFile(_ url: URL) -> String {
+        key(url.deletingLastPathComponent()) + "/" + url.lastPathComponent
+    }
+
     /// Claim a run for the caller, or say which identity is already spoken for.
     func begin(jobID: UUID, mixPath: URL?) -> RunClaim {
         guard claims[jobID] == nil else { return .refusedSameJob }
