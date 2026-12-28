@@ -115,7 +115,7 @@ package struct RecordOnlyOutput: Equatable, Sendable {
 ///   1. a complete copy of each file under a temporary name in the destination,
 ///   2. each renamed to its final name,
 ///   3. the sidecar, which says the recording is complete,
-///   4. the sources removed, the mix first.
+///   4. the sources removed, the mix first, their staging sidecar last.
 /// Cut off before 3, the destination holds no truncated file under a final
 /// name, and the staging mix is still there for the next launch's orphan scan.
 package struct RecordOnlyWrite: Sendable {
@@ -219,6 +219,12 @@ package struct RecordOnlyWrite: Sendable {
             throw error
         }
         let notRemoved = Self.removeSources(sources)
+        // The one the recorder wrote beside the staging mix. It outlives a mix
+        // that stays, for the next launch to know what the recording is.
+        if let staged = RecordingSidecar.recordingSidecarURL(besideMix: recording.mixPath),
+           !fm.fileExists(atPath: recording.mixPath.path) {
+            try? fm.removeItem(at: staged)
+        }
         logger.info("Record-only: wrote sidecar + WAVs to \(destDir.path) for \(title.text, privacy: .private)")
         return Result(output: output, stagingFilesKept: notRemoved)
     }

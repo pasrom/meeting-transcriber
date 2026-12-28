@@ -192,13 +192,44 @@ final class InterruptedRecordingTests: XCTestCase {
         try writeTracks(of: session)
         XCTAssertEqual(DualSourceRecorder.recoverCrashedRecordings(in: dir, minAge: -60), 1)
 
+        try assertTheSidecarCameFirst(in: dir)
+    }
+
+    private func assertTheSidecarCameFirst(in dir: URL) throws {
         let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
         func changed(_ suffix: String) throws -> Date {
-            let file = try XCTUnwrap(files.first { $0.lastPathComponent.hasSuffix(suffix) })
+            let file = try XCTUnwrap(files.first { $0.lastPathComponent.hasSuffix(suffix) }, suffix)
             let values = try file.resourceValues(forKeys: [.attributeModificationDateKey])
             return try XCTUnwrap(values.attributeModificationDate)
         }
         XCTAssertLessThan(try changed("_recording.json"), try changed(RecordingFileSuffix.mix))
+    }
+
+    /// The same for a stop: the process can end between the mix and the job
+    /// that would name it, and the mix says nothing about itself.
+    func testAStopThatIsCutOffAfterTheMixKeepsWhatItWasAbout() async throws {
+        for source in [RecordingSource.appAndMic(pid: 42), .micOnly] {
+            let dir = try makeStaging()
+            let (recorder, session) = makeRecorder(in: dir)
+            recorder.noteContext(context)
+            try recorder.start(source: source)
+            try writeTracks(of: session)
+            session.appTrack = session.lastConfiguration?.appOutputURL
+            session.micTrack = session.lastConfiguration?.micOutputURL
+            if source.capturesAppAudio { session.stoppedMicDelay = 0.25 }
+            session.micMuteIntervals = [MicMuteInterval(start: 0, end: 1)]
+            _ = try recorder.stop()
+
+            try assertTheSidecarCameFirst(in: dir)
+            let queue = PipelineQueue(logDir: dir.deletingLastPathComponent(), stagingDir: dir)
+            await queue.recoverOrphanedRecordings(recordingsDir: dir)
+
+            let job = try XCTUnwrap(queue.jobs.first)
+            XCTAssertEqual(job.promptTitle, "Weekly Sync")
+            XCTAssertEqual(job.participants, ["Speaker A", "Speaker B"])
+            XCTAssertEqual(job.micDelay, source.capturesAppAudio ? 0.25 : 0)
+            XCTAssertEqual(job.micMuteIntervals, [MicMuteInterval(start: 0, end: 1)])
+        }
     }
 
     /// The marker names the meeting and who was in it.

@@ -431,14 +431,9 @@ package class DualSourceRecorder: RecordingProvider {
                 targetRate: AudioConstants.targetSampleRate,
             ),
         ) { built in
-            guard let context = interrupted?.context else { return }
             var recording = built
             recording.micMuteIntervals = MicMuteLog.recoveredIntervals(stem: stem, in: recDir, micTrack: built.micPath)
-            RecordingSidecar.writeRecordingSidecar(
-                for: recording, title: MeetingTitle(text: context.title, origin: context.titleOrigin),
-                appName: context.appName, trigger: context.trigger, participants: context.participants,
-                needsBothTracks: false,
-            )
+            interrupted?.context?.writeSidecar(for: recording)
         }.mixPath
     }
 
@@ -705,6 +700,7 @@ package class DualSourceRecorder: RecordingProvider {
             micDelay = captureResult.micDelay
             saveMarker()
         }
+        let about = context
         startTimestamp = nil
         context = nil
         micDelay = nil
@@ -719,6 +715,7 @@ package class DualSourceRecorder: RecordingProvider {
             timestamp: ts,
             recordingStartDate: recordingStartDate,
             recordingStopDate: stopDate,
+            context: about,
             format: CaptureFormat(requestedChannels: 1, requestedRate: targetRate, targetRate: targetRate),
         )
     }

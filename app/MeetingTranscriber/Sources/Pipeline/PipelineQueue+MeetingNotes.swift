@@ -393,8 +393,9 @@ extension PipelineQueue {
     /// The start the app's own recording of this meeting noted, from the sidecar
     /// kept with the recording (`recordingsDir(besideProtocols:)`), or from one
     /// beside the transcript. Nil without one: a recording with a single track
-    /// has none, nor has an import, retention deletes it with the tracks, and a
-    /// transcript moved elsewhere is out of its reach.
+    /// has none when an earlier version made it, an import never has, retention
+    /// deletes it with the tracks, and a transcript moved elsewhere is out of
+    /// its reach.
     nonisolated static func recordedStart(ofTranscript url: URL) async -> Date? {
         await Task.detached {
             let folder = url.deletingLastPathComponent()

@@ -5,7 +5,7 @@ import AudioTapLib
 @testable import SpeechProcessing
 import XCTest
 
-/// The recording sidecar (`<stem>_recording.json`) of a dual-source recording
+/// The recording sidecar (`<stem>_recording.json`) of a recording
 /// the pipeline processes: written when the recording is enqueued and read back
 /// by a re-import. Never `_meta.json`, which a record-only consumer of the
 /// recordings folder takes as a recording waiting for it. Its moves with the
@@ -69,8 +69,9 @@ final class ProcessedRecordingSidecarTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: tmpDir.appendingPathComponent("20260503_120000_meta.json").path))
     }
 
-    /// One track has no offset to keep.
-    func testASingleSourceRecordingGetsNone() async throws {
+    /// One track has no offset to keep, but its title is as lost as any other
+    /// when its job is.
+    func testASingleSourceRecordingGetsOneToo() async throws {
         let queue = try makeIsolatedQueue()
         let urls = touch(["20260503_120000_mix.wav", "20260503_120000_mic.wav"])
         let (loop, recorder) = makeTestWatchLoop(pipelineQueue: queue)
@@ -80,9 +81,9 @@ final class ProcessedRecordingSidecarTests: XCTestCase {
         await loop.stopManualRecording()
 
         XCTAssertEqual(queue.jobs.count, 1)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: tmpDir.path).sorted(), [
-            "20260503_120000_mic.wav", "20260503_120000_mix.wav",
-        ])
+        let sidecar = try XCTUnwrap(RecordingSidecar.recorded(besideMix: urls[0]))
+        XCTAssertEqual(sidecar.title, "Standup")
+        XCTAssertEqual(sidecar.files, .init(mix: "20260503_120000_mix.wav", app: nil, mic: "20260503_120000_mic.wav"))
     }
 
     // MARK: - Re-import

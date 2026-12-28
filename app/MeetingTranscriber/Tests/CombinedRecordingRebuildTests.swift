@@ -51,7 +51,8 @@ final class CombinedRecordingRebuildTests: XCTestCase {
     }
 
     /// An app tap that wrote nothing makes the recorder keep one track, which
-    /// leaves no pair and no sidecar: such a recording always keeps its mix.
+    /// leaves no pair, and a sidecar that names one track: such a recording
+    /// always keeps its mix.
     func testARecorderMixWithAnEmptyTrackIsASingleTrackRecording() throws {
         let dir = try makeTempDirectory(prefix: "rebuild_empty")
         let appTmp = dir.appendingPathComponent("\(stem)\(RecordingFileSuffix.appRaw)")
@@ -66,7 +67,8 @@ final class CombinedRecordingRebuildTests: XCTestCase {
         )
         XCTAssertNil(result.appPath)
         XCTAssertNotNil(result.micPath)
-        XCTAssertNil(sidecarURL(writtenFor: result), "a one-track recording gets no recording sidecar")
+        let sidecar = try XCTUnwrap(sidecarURL(writtenFor: result).flatMap { RecordingSidecar.read(from: $0) })
+        XCTAssertNil(sidecar.files.app, "a sidecar that names a pair lets the mix be deleted")
     }
 
     // MARK: - By hand, what the recorder does not write
@@ -154,8 +156,8 @@ final class CombinedRecordingRebuildTests: XCTestCase {
         )
     }
 
-    /// The recording sidecar the watch loop writes for `result`, or nil for
-    /// one it writes none for.
+    /// The recording sidecar the watch loop writes for `result`, or nil when
+    /// it wrote none.
     private func sidecarURL(writtenFor result: RecordingResult) -> URL? {
         RecordingSidecar.writeRecordingSidecar(
             for: result, title: MeetingTitle(text: "Weekly Sync", origin: .meeting), appName: "Teams", trigger: .auto, participants: [],
