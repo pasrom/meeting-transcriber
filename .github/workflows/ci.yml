@@ -482,7 +482,7 @@ jobs:
       # Xcode 27.2 by its own path rather than /Applications/Xcode.app: the image also
       # ships 27.0 and 27.1, and a moved default must never reach a build here.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: write
@@ -502,7 +502,9 @@ jobs:
             audiotap-spm-${{ runner.os }}-
       - name: Swift tests
         id: swift-tests
-        timeout-minutes: 5
+        # Usually 3 to 4 min, one of them the build. A slow runner was cut off at 5 min
+        # with every test already started, and the red job cancelled the whole run.
+        timeout-minutes: 10
         run: cd tools/audiotap && swift test --parallel --enable-code-coverage
       - uses: ./.github/actions/export-lcov
         if: success()
