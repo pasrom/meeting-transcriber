@@ -529,10 +529,8 @@ extension LiveCaptionsStyleTests {
         settings.liveCaptionsShowsSpeakerNames = true
         settings.liveCaptionsShowsEngine = true
 
-        // Let the main-actor observation task run.
-        for _ in 0 ..< 5 {
-            await Task.yield()
-        }
+        // The main-actor observation task applies them.
+        await waitFor(appState.liveCaptions.style == settings.liveCaptionsStyle)
 
         XCTAssertEqual(appState.liveCaptions.style, settings.liveCaptionsStyle)
         let updatedOverlay = try LiveCaptionsOverlay(state: appState.liveCaptions).inspect()
@@ -541,9 +539,7 @@ extension LiveCaptionsStyleTests {
 
         // A subsequent edit also propagates (proves `withObservationTracking` re-armed).
         settings.liveCaptionsShowsEngine = false
-        for _ in 0 ..< 5 {
-            await Task.yield()
-        }
+        await waitFor(!appState.liveCaptions.style.showsEngine)
         XCTAssertFalse(appState.liveCaptions.style.showsEngine)
         let thirdOverlay = try LiveCaptionsOverlay(state: appState.liveCaptions).inspect()
         XCTAssertThrowsError(try thirdOverlay.find(text: "Parakeet EOU · EN"))

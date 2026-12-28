@@ -112,10 +112,8 @@ final class StandaloneCaptionsControllerTests: XCTestCase {
         XCTAssertTrue(controller.isCapturing)
 
         settings.standaloneCaptionsAppBundleID = nil
-        for _ in 0 ..< 50 where controller.isEnabled || controller.isCapturing {
-            await Task.yield()
-            await controller.settled()
-        }
+        await waitFor(!controller.isEnabled && !controller.isCapturing)
+        await controller.settled()
 
         XCTAssertFalse(controller.isEnabled)
         XCTAssertFalse(controller.isCapturing)
@@ -124,9 +122,7 @@ final class StandaloneCaptionsControllerTests: XCTestCase {
         XCTAssertEqual(coordinator.warmup, .idle)
 
         settings.standaloneCaptionsAppBundleID = StandaloneCaptionsFixture.defaultAppBundleID
-        for _ in 0 ..< 50 where controller.failure != nil {
-            await Task.yield()
-        }
+        await waitFor(controller.failure == nil)
         XCTAssertNil(controller.failure)
     }
 
@@ -352,9 +348,7 @@ final class StandaloneCaptionsControllerTests: XCTestCase {
         await controller.settled()
 
         settings.liveTranscriptionEnabled = false
-        for _ in 0 ..< 20 where controller.isEnabled {
-            await Task.yield()
-        }
+        await waitFor(!controller.isEnabled)
         await controller.settled()
 
         XCTAssertFalse(controller.isEnabled)
@@ -404,18 +398,14 @@ extension StandaloneCaptionsControllerTests {
         XCTAssertEqual(controller.silenceHint, StandaloneCaptionsController.silenceMessage)
 
         sink(LiveAudioBuffer(samples: [0, 0.1], channelCount: 1, sampleRate: 16000, hostTime: 0))
-        for _ in 0 ..< 50 where controller.silenceHint != nil {
-            await Task.yield()
-        }
+        await waitFor(controller.silenceHint == nil)
         XCTAssertNil(controller.silenceHint)
     }
 
     /// Waits for observation callbacks, which hop through a task, to reach the controller.
     private func waitForCaptures(_ count: Int, _ controller: StandaloneCaptionsController) async {
-        for _ in 0 ..< 50 where configurations.count < count {
-            await Task.yield()
-            await controller.settled()
-        }
+        await waitFor(configurations.count >= count)
+        await controller.settled()
     }
 
     func testChangingTheSourceOrMicRestartsTheCapture() async {
@@ -571,9 +561,7 @@ extension StandaloneCaptionsControllerTests {
             })
             XCTAssertTrue(stopSettled, "stop settled without hanging on a flush")
         }
-        for _ in 0 ..< 50 where releases.count < 2 {
-            await Task.yield()
-        }
+        await waitFor(releases.count >= 2)
         XCTAssertEqual(flushes, 2)
         guard releases.count == 2 else { return }
 
@@ -585,9 +573,7 @@ extension StandaloneCaptionsControllerTests {
 
         releases[1].resume()
         releases.removeAll()
-        for _ in 0 ..< 50 where controller.isFlushing {
-            await Task.yield()
-        }
+        await waitFor(!controller.isFlushing)
         XCTAssertFalse(controller.isFlushing)
     }
 }
