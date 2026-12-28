@@ -237,4 +237,121 @@ final class DiagnosticExporterWindowTests: XCTestCase {
             "# ---\n# Some older lines of that window may not have been written to the file and are no longer in memory.\n",
         ), String(written.prefix(600)))
     }
+
+    // MARK: - export of a split day
+
+    private struct SplitDay {
+        let store: DiagnosticLogStore
+        let directory: URL
+        let file: URL
+    }
+
+    /// A day whose files take one line each, after `lines` were logged.
+    private func splitDay(_ lines: [String]) throws -> SplitDay {
+        let store = DiagnosticLogStore(partSizeLimit: 1)
+        let directory = try makeTempDirectory(prefix: "diag-export")
+        try store.startWriting(to: directory)
+        for line in lines { record(line, at: now, in: store) }
+        store.flush()
+        let file = directory.appendingPathComponent(PersistentDiagnosticLog.logFileName(for: now))
+        let earlier = PersistentDiagnosticLog.earlierPart(of: file)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: earlier.path), "precondition: the day was split")
+        return SplitDay(store: store, directory: directory, file: file)
+    }
+
+    private func export(_ day: SplitDay) throws -> String {
+        let out = makeTempFile(suffix: ".log")
+        _ = try DiagnosticExporter.export(
+            to: out, info: info, windowSeconds: 1800, logDirectory: day.directory,
+            fallback: .memory(of: day.store), now: now,
+        )
+        return try String(contentsOf: out, encoding: .utf8)
+    }
+
+    private func occurrences(of text: String, in written: String) -> Int {
+        written.components(separatedBy: text).count - 1
+    }
+
+    /// A day that outgrew the size limit is in two files, and the export needs both.
+    func test_export_splitDay_readsTheEarlierPartFirst() throws {
+        let day = try splitDay(["before the split", "after the split"])
+        defer { day.store.stopWriting() }
+
+        let written = try export(day)
+
+        let before = try XCTUnwrap(written.range(of: "before the split"), written)
+        let after = try XCTUnwrap(written.range(of: "after the split"), written)
+        XCTAssertLessThan(before.lowerBound, after.lowerBound)
+        XCTAssertFalse(written.contains("running app's memory"), written)
+    }
+
+    /// One part is there, the other is not to be had: its lines come from
+    /// memory, and those of the readable part are not listed again.
+    func test_export_splitDay_oneFileUnavailable_listsEachLineOnce() throws {
+        for isGone in [false, true] {
+            let day = try splitDay(["before the split", "after the split"])
+            defer { day.store.stopWriting() }
+            if isGone {
+                try FileManager.default.moveItem(at: day.file, to: day.directory.appendingPathComponent("moved"))
+            } else {
+                try makeUnreadable(day.file)
+            }
+
+            let written = try export(day)
+
+            XCTAssertEqual(occurrences(of: "before the split", in: written), 1, written)
+            XCTAssertEqual(occurrences(of: "after the split", in: written), 1, written)
+        }
+    }
+
+    /// The full file was set aside, but a new one cannot be opened, so the
+    /// earlier part goes on taking the lines. A folder in the new file's place
+    /// makes the open fail, with the rename done here as another copy would.
+    func test_export_splitDay_newFileNotOpened_listsEachLineOnce() throws {
+        let store = DiagnosticLogStore(partSizeLimit: 1)
+        let directory = try makeTempDirectory(prefix: "diag-export")
+        try store.startWriting(to: directory)
+        defer { store.stopWriting() }
+        let file = directory.appendingPathComponent(PersistentDiagnosticLog.logFileName(for: now))
+        let earlier = PersistentDiagnosticLog.earlierPart(of: file)
+        let day = SplitDay(store: store, directory: directory, file: file)
+        var logged: [String] = []
+        func log(_ line: String) {
+            record(line, at: now, in: store)
+            store.flush()
+            logged.append(line)
+        }
+
+        log("first line")
+        try FileManager.default.moveItem(at: file, to: earlier)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        log("second line")
+        log("third line")
+        XCTAssertTrue(try String(contentsOf: earlier, encoding: .utf8).contains("third line"), "precondition")
+        var written = try export(day)
+        for line in logged {
+            XCTAssertEqual(occurrences(of: line, in: written), 1, written)
+        }
+
+        try FileManager.default.moveItem(at: file, to: directory.appendingPathComponent("moved"))
+        log("fourth line")
+        XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).contains("fourth line"), "precondition")
+        written = try export(day)
+        for line in logged {
+            XCTAssertEqual(occurrences(of: line, in: written), 1, written)
+        }
+    }
+
+    /// The lines of a part that was replaced are gone from disk, but memory may
+    /// still have them.
+    func test_export_daySplitTwice_takesTheRemovedLinesFromMemory() throws {
+        let day = try splitDay(["first line", "second line", "third line"])
+        defer { day.store.stopWriting() }
+
+        let written = try export(day)
+
+        for text in ["first line", "second line", "third line"] {
+            XCTAssertEqual(occurrences(of: text, in: written), 1, written)
+        }
+    }
 }

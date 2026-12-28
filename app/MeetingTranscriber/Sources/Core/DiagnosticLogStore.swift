@@ -52,6 +52,11 @@ package final class DiagnosticLogStore: @unchecked Sendable {
         var file: String?
     }
 
+    /// Size at which a day's file is full. A day keeps two such files, so it
+    /// always has its newest 25 MB, six times what the app wrote on the busiest
+    /// of 30 measured days (4.2 MB), and 30 days stay below 1.5 GB.
+    static let defaultPartSizeLimit = 25 * 1024 * 1024
+
     private let lock = NSLock()
     private var held: [Held] = []
     /// How many lines were dropped from the front of `held`, so a line's number
@@ -69,11 +74,19 @@ package final class DiagnosticLogStore: @unchecked Sendable {
     private let writer = DispatchQueue(label: "com.meetingtranscriber.diagnostic-log-store.writer")
     private var fileDirectory: URL?
     private var fileHandle: FileHandle?
+    private var openedFile: URL?
     private var openedDateString: String?
+    /// The name the open file has on disk: the one in `openedFile`, or the
+    /// earlier part's after a rename whose new file could not be opened.
+    private var openedName: String?
+    /// Set when a full file could not be set aside, so that is not tried again
+    /// for every line. Opening another file clears it.
+    private var keepsFullFile = false
     private var loggedWriteFailure = false
     private let now: () -> Date
     private let processName: String
     private let processIdentifier: Int32
+    private let partSizeLimit: Int
 
     private static let stampFormatter: DateFormatter = {
         let fmt = DateFormatter()
@@ -87,11 +100,13 @@ package final class DiagnosticLogStore: @unchecked Sendable {
         processName: String = ProcessInfo.processInfo.processName,
         processIdentifier: Int32 = ProcessInfo.processInfo.processIdentifier,
         append: @escaping @Sendable (FileHandle, Data) throws -> Void = { try $0.write(contentsOf: $1) },
+        partSizeLimit: Int = defaultPartSizeLimit,
     ) {
         self.append = append
         self.now = now
         self.processName = processName
         self.processIdentifier = processIdentifier
+        self.partSizeLimit = partSizeLimit
     }
 
     /// Record one line. Always kept in memory. `.debug` stays in memory for
@@ -211,7 +226,9 @@ package final class DiagnosticLogStore: @unchecked Sendable {
             try? fileHandle?.close()
             fileHandle = nil
             fileDirectory = nil
+            openedFile = nil
             openedDateString = nil
+            openedName = nil
         }
     }
 
@@ -236,14 +253,15 @@ package final class DiagnosticLogStore: @unchecked Sendable {
     /// `number` is the line's place in the order of recording.
     private func writeOnWriter(_ entry: DiagnosticLogEntry, number: Int) {
         openOrRotate(to: entry.date)
+        splitWhenFull()
         let line = formatLine(entry) + "\n"
         // The open file, not the file of the line's own day: when that one
         // could not be opened, the line goes into the one before.
-        guard writeBytes(Data(line.utf8)), let openedDateString else { return }
+        guard writeBytes(Data(line.utf8)), let openedName else { return }
         lock.lock()
         defer { lock.unlock() }
         guard number >= droppedCount else { return }
-        held[number - droppedCount].file = PersistentDiagnosticLog.logFileName(forDay: openedDateString)
+        held[number - droppedCount].file = openedName
     }
 
     /// Whether the open file took `data`.
@@ -269,15 +287,85 @@ package final class DiagnosticLogStore: @unchecked Sendable {
         }
     }
 
+    /// Set a full file aside as the day's earlier part, replacing the one before
+    /// it, and go on in a new file that says so. If that fails, the lines keep
+    /// going to the full file: the newest ones matter more than the limit.
+    private func splitWhenFull() {
+        guard let handle = fileHandle, let file = openedFile, !keepsFullFile else { return }
+        let fd = handle.fileDescriptor
+        var opened = stat()
+        guard fstat(fd, &opened) == 0, opened.st_size >= off_t(partSizeLimit) else { return }
+        // Another copy of the app may be at the same point. Whoever has the
+        // lock moves the file; the other sees below that it was moved. Not
+        // waiting for the lock costs at most a few lines over the limit.
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { return }
+        defer { if fileHandle === handle { flock(fd, LOCK_UN) } }
+
+        var current = stat()
+        let isCurrent = lstat(file.path, &current) == 0
+            && current.st_ino == opened.st_ino && current.st_dev == opened.st_dev
+        let earlier = PersistentDiagnosticLog.earlierPart(of: file)
+        let removesLines = isCurrent && FileManager.default.fileExists(atPath: earlier.path)
+        if isCurrent, rename(file.path, earlier.path) != 0 {
+            keepsFullFile = true
+            logWriteFailure("diagnostic log split failed errno=\(errno)")
+            return
+        }
+        // Also false for a file somebody deleted; its lines count as unwritten.
+        let isEarlier = lstat(earlier.path, &current) == 0
+            && current.st_ino == opened.st_ino && current.st_dev == opened.st_dev
+        let newName = isEarlier ? earlier.lastPathComponent : nil
+        // Once per move: while the new file cannot be opened, every line gets
+        // here again, and the marks already name the earlier part.
+        if openedName != newName {
+            moveMarks(from: file.lastPathComponent, to: newName, replacing: earlier)
+        }
+        do {
+            try openFile(at: file)
+        } catch {
+            logWriteFailure("diagnostic log open failed errno=\(posixErrno(from: error))")
+            return
+        }
+        guard isCurrent else { return }
+        let notice = DiagnosticLogEntry(
+            date: now(),
+            level: "notice",
+            subsystem: AppPaths.logSubsystem,
+            category: "DiagnosticLogStore",
+            message: "daily_log_file_full earlier_lines=\(earlier.lastPathComponent) removed=\(removesLines)",
+        )
+        _ = writeBytes(Data((formatLine(notice) + "\n").utf8))
+    }
+
+    /// After `name` became the earlier part, or was lost when `newName` is nil:
+    /// its lines in memory are marked with the new name, and those of the part
+    /// it replaced with none, so an export takes them from memory.
+    private func moveMarks(from name: String, to newName: String?, replacing earlier: URL) {
+        openedName = newName
+        lock.lock()
+        defer { lock.unlock() }
+        for index in held.indices {
+            if held[index].file == earlier.lastPathComponent {
+                held[index].file = nil
+            } else if held[index].file == name {
+                held[index].file = newName
+            }
+        }
+    }
+
+    private func openFile(for date: Date) throws {
+        guard let directory = fileDirectory else { return }
+        try openFile(at: directory.appendingPathComponent(PersistentDiagnosticLog.logFileName(for: date)))
+        openedDateString = PersistentDiagnosticLog.dateString(for: date)
+    }
+
     /// Open or create the daily file with `O_APPEND`, `O_NOFOLLOW` and
     /// owner-only mode. Two copies of the app can share the log folder, so
     /// each write has to land at the current end of file rather than at a
     /// remembered offset. `O_NOFOLLOW` refuses a symbolic link in place of
     /// the day's file, so `fchmod` on the opened descriptor cannot change
     /// another file's permissions.
-    private func openFile(for date: Date) throws {
-        guard let directory = fileDirectory else { return }
-        let target = directory.appendingPathComponent(PersistentDiagnosticLog.logFileName(for: date))
+    private func openFile(at target: URL) throws {
         let fd = open(
             target.path,
             O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW,
@@ -296,7 +384,9 @@ package final class DiagnosticLogStore: @unchecked Sendable {
         try? fileHandle?.synchronize()
         try? fileHandle?.close()
         fileHandle = handle
-        openedDateString = PersistentDiagnosticLog.dateString(for: date)
+        openedFile = target
+        openedName = target.lastPathComponent
+        keepsFullFile = false
         loggedWriteFailure = false
         if chmodFailed {
             logWriteFailure("diagnostic log chmod failed errno=\(chmodErrno)")
