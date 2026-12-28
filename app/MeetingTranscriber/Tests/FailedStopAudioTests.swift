@@ -258,6 +258,33 @@ final class FailedStopAudioTests: XCTestCase {
         }
     }
 
+    /// The sidecar is written before the mix, so a mix that never came leaves
+    /// one behind. It goes when the audio is gone, whoever took it, and as long
+    /// as one track is left the next recovery needs it.
+    func testASidecarGoesOnlyOnceItsAudioIsGone() throws {
+        let dir = try makeTempDirectory(prefix: "failed_stop_sidecar")
+        var sidecars: [String: URL] = [:]
+        func leave(_ name: String, _ stem: String, beside track: String?, backdated: Bool = true) throws {
+            let sidecar = dir.appendingPathComponent(stem + RecordingSidecar.recordingFilenameSuffix)
+            try Data("{}".utf8).write(to: sidecar)
+            if backdated { try backdate([sidecar]) }
+            if let track { try Data(repeating: 1, count: 100).write(to: dir.appendingPathComponent(stem + track)) }
+            sidecars[name] = sidecar
+        }
+        try leave("mic", "20260311_100000", beside: RecordingFileSuffix.mic)
+        try leave("app", "20260311_110000", beside: RecordingFileSuffix.app)
+        try leave("raw", "20260311_120000", beside: RecordingFileSuffix.appRaw)
+        try leave("older raw", "20260311_130000", beside: RecordingFileSuffix.legacyAppRaw)
+        try leave("mix", "20260311_140000", beside: RecordingFileSuffix.mix)
+        try leave("nothing", "20260311_150000", beside: nil)
+        try leave("just written", "20260311_160000", beside: nil, backdated: false)
+
+        DualSourceRecorder.cleanupTempFiles(recordingsDir: dir)
+
+        let gone = sidecars.filter { !FileManager.default.fileExists(atPath: $0.value.path) }.map(\.key)
+        XCTAssertEqual(gone, ["nothing"])
+    }
+
     /// A recording with nothing in it cannot be recovered either, and that is
     /// no loss to report.
     func testARecordingWithoutAudioIsNotReportedAsFailed() async throws {
