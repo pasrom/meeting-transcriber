@@ -231,6 +231,8 @@ package enum DiagnosticExporter {
 
     /// The window's files, oldest first, as one source.
     /// A file that cannot be read does not cost the entries of the others.
+    /// A file set aside as the earlier part between two of these reads is missed;
+    /// that takes a full file at that very moment, and is accepted.
     private static func readFiles(_ urls: [URL], cutoff: Date) -> FileExcerpt {
         let present = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
         var all = FileExcerpt(lines: [], entryCount: 0)

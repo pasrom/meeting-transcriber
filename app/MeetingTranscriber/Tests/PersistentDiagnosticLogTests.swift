@@ -34,17 +34,18 @@ final class PersistentDiagnosticLogTests: XCTestCase {
         func names(_ seconds: TimeInterval) -> [String] {
             PersistentDiagnosticLog.logFileNames(from: end.addingTimeInterval(-seconds), through: end)
         }
-        XCTAssertEqual(names(60), ["diagnostics-2026-05-05.log"])
-        XCTAssertEqual(names(1800), ["diagnostics-2026-05-04.log", "diagnostics-2026-05-05.log"])
-        XCTAssertEqual(
-            names(86400 + 1800),
-            ["diagnostics-2026-05-03.log", "diagnostics-2026-05-04.log", "diagnostics-2026-05-05.log"],
-        )
+        func both(_ day: String) -> [String] {
+            ["diagnostics-\(day)-earlier.log", "diagnostics-\(day).log"]
+        }
+        XCTAssertEqual(names(60), both("2026-05-05"))
+        XCTAssertEqual(names(1800), both("2026-05-04") + both("2026-05-05"))
+        XCTAssertEqual(names(86400 + 1800), both("2026-05-03") + both("2026-05-04") + both("2026-05-05"))
     }
 
     func test_isOurLogFile_matchesExpectedPattern() {
         XCTAssertTrue(PersistentDiagnosticLog.isOurLogFile("diagnostics-2026-05-04.log"))
         XCTAssertTrue(PersistentDiagnosticLog.isOurLogFile("diagnostics-2026-12-31.log"))
+        XCTAssertTrue(PersistentDiagnosticLog.isOurLogFile("diagnostics-2026-12-31-earlier.log"))
     }
 
     func test_isOurLogFile_rejectsForeignNames() {
