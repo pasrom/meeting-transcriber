@@ -30,8 +30,11 @@ package enum StagingRecoveryGate {
     /// The staging recovery production runs on each queue build: create the
     /// processed-recordings ledger if there is none yet, repair unfinalized
     /// headers, re-mix crashed recordings, delete the temps nobody needs, in
-    /// that order and through the gate. `minAge` is the age guard of the last
-    /// three, measured back from `requestedAt`. Returns the stems of the
+    /// that order and through the gate. What an owner-only write cut off by the
+    /// end of the process left in `staging`, the ledger's folder or one of
+    /// `otherOwnFolders` goes last. Those must be the app's own.
+    /// `minAge` is the age guard of all but the ledger, measured back from
+    /// `requestedAt`. Returns the stems of the
     /// recordings that hold audio and could not be mixed; it stays in place.
     /// Each is tried once per process, or again when the disk has more room
     /// (`FailedRecoveries`), and returned the first time only.
@@ -45,6 +48,7 @@ package enum StagingRecoveryGate {
     package static func recover(
         in staging: URL,
         seeding ledger: ProcessedRecordingsLedger,
+        otherOwnFolders: [URL] = [],
         requestedAt: Date = Date(),
         minAge: TimeInterval = 30,
         failures: FailedRecoveries = .ofThisProcess,
@@ -63,6 +67,11 @@ package enum StagingRecoveryGate {
             )
             if recovered > 0 { logger.info("Recovered \(recovered) crashed recording(s) on launch") }
             DualSourceRecorder.cleanupTempFiles(recordingsDir: staging, minAge: minAge, now: requestedAt)
+            // Older than this process too, so none of its own writes goes.
+            let cutoff = min(DualSourceRecorder.launchedAt, requestedAt.addingTimeInterval(-minAge))
+            for folder in [staging, ledger.logDir] + otherOwnFolders {
+                FileManager.default.removeUnfinishedOwnerOnlyWrites(in: folder, olderThan: cutoff)
+            }
             return failed
         }
     }

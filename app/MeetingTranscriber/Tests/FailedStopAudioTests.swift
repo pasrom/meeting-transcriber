@@ -285,6 +285,85 @@ final class FailedStopAudioTests: XCTestCase {
         XCTAssertEqual(gone, ["nothing"])
     }
 
+    /// An owner-only write that a crash cut off just before its rename leaves
+    /// its hidden file, which can hold a title and participants. Nothing else
+    /// is taken for one, and a write that may still be going on is left alone.
+    func testWhatACutOffWriteLeftBehindGoesFromTheAppsFolders() async throws {
+        let ledger = try makeLedger()
+        let folders = try [
+            makeTempDirectory(prefix: "failed_stop_cut_write"), ledger.logDir, makeTempDirectory(prefix: "failed_stop_data"),
+        ]
+        func recover(requestedAt: Date) async {
+            await StagingRecoveryGate.recover(
+                in: folders[0], seeding: ledger, otherOwnFolders: [folders[2]], requestedAt: requestedAt,
+            )
+        }
+        let lastWeek = Date(timeIntervalSinceNow: -7 * 86400)
+        let id = UUID().uuidString
+        let others = [
+            ".\(UUID().uuidString.lowercased()).nosync", ".\(id)", "\(id).nosync", ".\(id).tmp", ".a\(id).nosync",
+            ".\(id).nosync.nosync", ".notes.nosync", ".DS_Store",
+        ]
+        let leftover = ".\(id).nosync"
+        let fresh = ".\(UUID().uuidString).nosync"
+        let folderOfThatName = ".\(UUID().uuidString).nosync"
+        let linkOfThatName = ".\(UUID().uuidString).nosync"
+        for folder in folders {
+            for name in others + [leftover, fresh] {
+                try Data("{}".utf8).write(to: folder.appendingPathComponent(name))
+            }
+            try FileManager.default.createDirectory(
+                at: folder.appendingPathComponent(folderOfThatName), withIntermediateDirectories: false,
+            )
+            // Dated itself, not through it, and to an old file: only being a
+            // link keeps it.
+            let link = folder.appendingPathComponent(linkOfThatName)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.appendingPathComponent(others[0]))
+            var linkDate = URLResourceValues()
+            linkDate.contentModificationDate = lastWeek
+            var datedLink = link
+            try datedLink.setResourceValues(linkDate)
+            for name in others + [leftover, folderOfThatName] {
+                try FileManager.default.setAttributes(
+                    [.modificationDate: lastWeek], ofItemAtPath: folder.appendingPathComponent(name).path,
+                )
+            }
+        }
+        func gone() -> [[String]] {
+            folders.map { folder in
+                (others + [leftover, fresh, folderOfThatName, linkOfThatName]).filter { name in
+                    (try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(name).path)) == nil
+                }
+            }
+        }
+
+        await recover(requestedAt: lastWeek.addingTimeInterval(10))
+        XCTAssertEqual(gone(), [[], [], []], "written ten seconds before the recovery was asked for")
+
+        // Asked for a minute from now, so the fresh one is past the age guard
+        // and only being younger than this process keeps it.
+        await recover(requestedAt: Date(timeIntervalSinceNow: 60))
+        XCTAssertEqual(gone(), [[leftover], [leftover], [leftover]])
+    }
+
+    /// The recovery of the app's queue looks through the folder with the token.
+    func testTheAppsRecoveryAlsoCleansItsDataFolder() async throws {
+        let dataDir = try makeTempDirectory(prefix: "failed_stop_token")
+        let leftover = dataDir.appendingPathComponent(".\(UUID().uuidString).nosync")
+        try Data("token".utf8).write(to: leftover)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -7 * 86400)], ofItemAtPath: leftover.path,
+        )
+        let queue = try PipelineQueue(
+            logDir: makeTempDirectory(prefix: "failed_stop_log"), stagingDir: makeTempDirectory(prefix: "failed_stop_staging"),
+        )
+
+        PipelineController.QueueEnvironment.stagingRecovery(dataDir: dataDir)(queue)
+
+        await waitFor({ !FileManager.default.fileExists(atPath: leftover.path) }, timeout: .seconds(10))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: leftover.path))
+    }
+
     /// A recording with nothing in it cannot be recovered either, and that is
     /// no loss to report.
     func testARecordingWithoutAudioIsNotReportedAsFailed() async throws {

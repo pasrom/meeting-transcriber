@@ -19,8 +19,15 @@ extension PipelineController.QueueEnvironment {
             recognitionStatsLog: RecognitionStatsLog.defaultPath,
             stageTimingLog: StageTimingLog.defaultPath,
             protocolTemplateStore: .production,
-            recoverStagedRecordings: PipelineController.recoverStagedRecordings(into:),
+            recoverStagedRecordings: stagingRecovery(dataDir: AppPaths.dataDir),
         )
+    }
+
+    /// `dataDir` holds the token of the automation server, and what a write of
+    /// it left behind when the process ended goes with that of the queue's two
+    /// folders.
+    static func stagingRecovery(dataDir: URL) -> @MainActor (PipelineQueue) -> Void {
+        { PipelineController.recoverStagedRecordings(into: $0, dataDir: dataDir) }
     }
 }
 
@@ -28,7 +35,7 @@ extension PipelineController {
     /// Fire-and-forget: dir scan + per-file attr probes run off-main so app
     /// startup (and the first call to `enqueueFiles`) isn't blocked by a slow
     /// filesystem. Recovered jobs appear in `queue.jobs` once the scan returns.
-    private static func recoverStagedRecordings(into q: PipelineQueue) {
+    private static func recoverStagedRecordings(into q: PipelineQueue, dataDir: URL) {
         // Taken here, before any wait for another recovery: the age guards
         // that tell a crashed recording from a live one are measured from it.
         let requestedAt = Date()
@@ -49,7 +56,7 @@ extension PipelineController {
             // reach into the real one, which is exactly what injecting the
             // folder was meant to prevent.
             let failed = await StagingRecoveryGate.recover(
-                in: q.stagingDir, seeding: q.processedLedger, requestedAt: requestedAt,
+                in: q.stagingDir, seeding: q.processedLedger, otherOwnFolders: [dataDir], requestedAt: requestedAt,
             )
             if !failed.isEmpty { q.onRecordingsNotRecovered?(failed) }
             await q.recoverOrphanedRecordings(recordingsDir: q.stagingDir)

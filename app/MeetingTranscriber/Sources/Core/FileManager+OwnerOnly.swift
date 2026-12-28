@@ -38,7 +38,7 @@ package extension FileManager {
     private func replaceForOwnerOnly(_ url: URL, fill: (URL) throws -> Void) throws {
         // Not named after `url`, whose name can be as long as a name may be.
         // iCloud Drive leaves a file with this extension alone.
-        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).nosync")
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(Self.temporaryName(UUID()))
         let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t(Self.ownerOnlyPermissions))
         guard descriptor >= 0 else { throw Self.writeError(errno, for: url) }
         close(descriptor)
@@ -48,6 +48,28 @@ package extension FileManager {
         } catch {
             try? removeItem(at: temporary)
             throw Self.error(error, naming: url)
+        }
+    }
+
+    private static func temporaryName(_ id: UUID) -> String {
+        ".\(id.uuidString).nosync"
+    }
+
+    /// Deletes the temporary files that `replaceForOwnerOnly` left in `folder`
+    /// because the process ended before the rename. One can hold what a meeting
+    /// was about and who took part, and nothing else knows its name.
+    ///
+    /// Only for the app's own folders, never one the user chose. `cutoff` has
+    /// to lie before any write that may still be going on: another instance of
+    /// the app can share the folder.
+    func removeUnfinishedOwnerOnlyWrites(in folder: URL, olderThan cutoff: Date) {
+        for file in (try? contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            let name = file.lastPathComponent
+            guard let id = UUID(uuidString: String(name.dropFirst().prefix(36))), name == Self.temporaryName(id),
+                  let attributes = try? attributesOfItem(atPath: file.path),
+                  attributes[.type] as? FileAttributeType == .typeRegular,
+                  let written = attributes[.modificationDate] as? Date, written < cutoff else { continue }
+            try? removeItem(at: file)
         }
     }
 
