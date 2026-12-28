@@ -292,6 +292,49 @@ final class WatchingResumeTests: XCTestCase {
         XCTAssertEqual(controller.watchingToRestore?.callsLeftAlone.count, 0)
     }
 
+    // MARK: - The start by itself at launch
+
+    func testTheAutomaticStartWaitsForARecordingThatCameFirst() async throws {
+        var askedForAccessibility = false
+        let makeRecorder: @MainActor () -> any RecordingProvider = { [recorder] in recorder }
+        let controller = makeWatchingController(
+            logDir: tmpDir, requestAccessibility: { askedForAccessibility = true }, makeRecorder: makeRecorder,
+        )
+        addTeardownBlock { await controller.finishForQuit() }
+        _ = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
+
+        controller.startWatchingAtLaunch()
+
+        XCTAssertEqual(controller.afterRecording?.isOn, true)
+        XCTAssertTrue(controller.isManualRecording, "which goes on")
+        await controller.stopManualRecording()
+        await waitForWatching(controller)
+        XCTAssertFalse(askedForAccessibility, "nobody asked for it by hand")
+    }
+
+    func testTheAutomaticStartCanBeKeptOffDuringTheRecording() async throws {
+        let controller = makeController()
+        _ = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
+        controller.startWatchingAtLaunch()
+
+        controller.afterRecording?.onChoose()
+        await controller.stopManualRecording()
+
+        _ = await controller.joinStart()
+        XCTAssertNil(controller.watchLoop)
+    }
+
+    func testTheAutomaticStartWithoutARecordingStartsAtOnceAndNeverStops() async {
+        let controller = makeController()
+        controller.startWatchingAtLaunch()
+        await waitForWatching(controller)
+
+        controller.startWatchingAtLaunch()
+
+        XCTAssertTrue(controller.isWatching)
+        XCTAssertEqual(starts, 1)
+    }
+
     // MARK: - It stays off
 
     /// Chosen in a menu that was open when the recording ended, with watching
