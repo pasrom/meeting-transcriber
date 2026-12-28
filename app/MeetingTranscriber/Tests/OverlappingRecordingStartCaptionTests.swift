@@ -63,4 +63,102 @@ final class OverlappingRecordingStartCaptionTests: XCTestCase {
         // By count: a file opened in the same second takes the removed one's name.
         XCTAssertEqual(try fixture.transcripts().count, 1, "nothing is left of the start that failed")
     }
+
+    /// Watching is stopped while a detected meeting's recorder is still being built, and a
+    /// manual recording starts at once: the first recorder never starts, and when that is
+    /// noticed the second recording's transcript is already open.
+    func testAnAbandonedStartRemovesItsOwnTranscriptAfterTheNextOneOpened() async throws {
+        // Its language detection makes the first reset suspend after opening the transcript.
+        let engine = ProbeEngine()
+        let coordinator = await fixture.makeCoordinator(engine: engine)
+        fixture.built.parkNext = false
+        let abandoned = DualSourceRecorder()
+        fixture.conditions.failing = abandoned
+        var own: URL?
+        var openAtCheck: Set<URL> = []
+        fixture.conditions.onStartCheck = { [fixture] recorder in
+            guard recorder === abandoned else { return }
+            openAtCheck = Set((try? fixture.transcripts()) ?? [])
+        }
+        let running = DualSourceRecorder()
+        var attached = false
+        fixture.conditions.onTranscriptOpen = { [fixture] in
+            fixture.conditions.onTranscriptOpen = nil
+            Task { @MainActor in
+                own = try? fixture.transcripts().first
+                // The second is captioned without a detection, so its lines come at once.
+                engine.multilingualAfterLoad = false
+                await coordinator.attachSinks(to: running)
+                attached = true
+            }
+        }
+        await coordinator.attachSinks(to: abandoned)
+        await waitFor(attached && !openAtCheck.isEmpty)
+        XCTAssertTrue(attached)
+        await coordinator.waitForCaptionBacklog()
+        await coordinator.transcriptEnds.waitForAll()
+
+        let abandonedFile = try XCTUnwrap(own)
+        XCTAssertEqual(openAtCheck.count, 2, "precondition: both transcripts exist when the start is found abandoned")
+        XCTAssertEqual(try Set(fixture.transcripts()), openAtCheck.subtracting([abandonedFile]), "only the abandoned one is gone")
+        XCTAssertTrue(coordinator.hasOpenTranscriptFile, "the running recording keeps its transcript")
+        XCTAssertTrue(coordinator.recordingHasCaptions)
+        try await fixture.assertCaptioned(0.3, by: running)
+        await coordinator.flush()
+        await coordinator.transcriptEnds.waitForAll()
+        let lines = try fixture.lines(XCTUnwrap(fixture.transcripts().first))
+        XCTAssertEqual(Set(lines), ["start", "heard 0.3", "tail", "end"])
+        XCTAssertEqual(lines.first, "start")
+        XCTAssertEqual(lines.last, "end")
+    }
+
+    /// As above, but the recording that takes over has no captions: the abandoned start,
+    /// finished last, must not report its own as running.
+    func testAnAbandonedStartLeavesARecordingWithoutCaptionsAlone() async throws {
+        let coordinator = await fixture.makeCoordinator(engine: ProbeEngine())
+        let abandoned = DualSourceRecorder()
+        fixture.conditions.failing = abandoned
+        var attached = false
+        fixture.conditions.onTranscriptOpen = { [fixture] in
+            fixture.conditions.onTranscriptOpen = nil
+            Task { @MainActor in
+                fixture.conditions.liveEnabled = false
+                await coordinator.attachSinks(to: DualSourceRecorder())
+                attached = true
+            }
+        }
+        await coordinator.attachSinks(to: abandoned)
+        await waitFor(attached && ((try? fixture.transcripts().isEmpty) ?? false))
+
+        XCTAssertTrue(attached)
+        XCTAssertFalse(coordinator.recordingCaptionsRunning)
+        XCTAssertFalse(coordinator.recordingHasCaptions)
+        XCTAssertEqual(try fixture.transcripts(), [], "nothing is left of the abandoned start")
+    }
+
+    /// A start held up while standalone captions stop is overtaken by the next one.
+    func testAnOvertakenStartLeavesTheNextRecordingsCaptionsRunning() async throws {
+        let coordinator = await fixture.makeCoordinator()
+        fixture.built.parkNext = false
+        let gate = ProbeGate()
+        coordinator.yieldStandaloneCapture = { if $0 == 1 { await gate.park() } }
+        let overtaken = DualSourceRecorder()
+        fixture.conditions.failing = overtaken
+        let start = Task { await coordinator.attachSinks(to: overtaken) }
+        let entered = await gate.waitUntilEntered()
+        XCTAssertTrue(entered)
+
+        let recorder = DualSourceRecorder()
+        await coordinator.attachSinks(to: recorder)
+        try await fixture.assertCaptioned(0.2, by: recorder)
+        let open = try fixture.transcripts()
+        await gate.release()
+        await start.value
+        await coordinator.waitForCaptionBacklog()
+
+        XCTAssertNil(overtaken.appLiveSink)
+        try await fixture.assertCaptioned(0.3, by: recorder)
+        XCTAssertEqual(try fixture.transcripts(), open, "the running recording's transcript goes on")
+        XCTAssertTrue(coordinator.recordingHasCaptions)
+    }
 }

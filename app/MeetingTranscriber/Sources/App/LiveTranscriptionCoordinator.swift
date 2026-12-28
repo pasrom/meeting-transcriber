@@ -246,7 +246,10 @@ final class LiveTranscriptionCoordinator {
         recordingGeneration += 1
         let generation = recordingGeneration
         await yieldStandaloneCapture?(generation)
-        let sinks = await prepareSinks(forRecording: true)
+        // Overtaken during that wait: the captions are the next recording's. This recorder will
+        // not start: the watch loop checks for its cancellation once the recorder is built, and
+        // manual starts run one after another.
+        let sinks = generation == recordingGeneration ? await prepareSinks(forRecording: true) : nil
         if generation == recordingGeneration { recordingHasCaptions = sinks != nil }
         guard let sinks else {
             // No captions, but standalone captions still yielded and wait for an end.
@@ -309,8 +312,10 @@ final class LiveTranscriptionCoordinator {
         guard modelWanted, let controller else {
             // A call split into a recording without captions runs no `prepareForNextRecording()`:
             // this flush writes the last call's tail and ends its file.
-            if let controller { flushOpenCapture(of: controller) }
-            if forRecording { endRecordingPause() }
+            if forRecording {
+                if let controller { flushOpenCapture(of: controller) }
+                endRecordingPause()
+            }
             return nil
         }
         if forRecording {
@@ -319,13 +324,20 @@ final class LiveTranscriptionCoordinator {
         }
         attachInFlight = true
         defer { attachInFlight = false }
-        await controller.prepareForNextRecording()
+        let generation = recordingGeneration
         let transcript = OpenedTranscript()
-        transcript.file = controller.transcriptFile
+        // Queued although nothing is ahead of it: a recording attaching meanwhile (watching
+        // stopped during this start, then a manual one) queues behind it, not into it.
+        await deferredResets.enqueue {
+            await controller.prepareForNextRecording()
+            transcript.file = controller.transcriptFile
+        }.value
         if forRecording {
             // After the reset, which opens this recording's transcript file.
-            isRecordingActive = true
-            applyPause()
+            if generation == recordingGeneration {
+                isRecordingActive = true
+                applyPause()
+            }
         } else {
             // A recording's pause outlives it on the controller; standalone captions have
             // no pause of their own, so their capture must not inherit it.
