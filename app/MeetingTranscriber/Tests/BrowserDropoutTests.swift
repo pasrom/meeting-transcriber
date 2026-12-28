@@ -1,4 +1,5 @@
 @testable import Core
+@testable import Detection
 @testable import MeetingTranscriber
 @testable import Pipeline
 import XCTest
@@ -16,7 +17,7 @@ final class BrowserDropoutTests: XCTestCase {
         _ rig: AskFirstRig, inFirefox: Bool = false, gracePeriod: TimeInterval = AskFirstRig.grace, askingFirst: [String] = [],
     ) async throws -> WatchLoop {
         let loop = try makeAskFirstLoop(
-            rig, watching: [\.watchBrowserMeetings, \.watchWhatsApp], askingFirst: askingFirst, gracePeriod: gracePeriod,
+            rig, watching: [\.watchBrowserMeetings, \.watchWhatsApp, \.watchTeams], askingFirst: askingFirst, gracePeriod: gracePeriod,
         )
         if inFirefox { rig.microphone = [Self.firefoxID] } else { rig.assertions = AskFirstRig.browserCall }
         loop.start()
@@ -99,5 +100,100 @@ final class BrowserDropoutTests: XCTestCase {
         XCTAssertEqual(loop.state, .recording)
         rig.now += 2
         await waitFor(loop.state == .watching)
+    }
+
+    // MARK: - Another app's call meanwhile
+
+    /// The loop records one meeting at a time.
+    func testTheWaitMakesWayForANativeCallAfterTheGracePeriod() async throws {
+        let rig = AskFirstRig()
+        let loop = try await recordingLoop(rig)
+        defer { loop.stop() }
+
+        await dropOut(rig, for: AskFirstRig.grace - 1)
+        rig.microphone = [AskFirstRig.whatsAppID]
+        await rig.waitForPolls(5)
+        XCTAssertEqual(rig.recorded, ["Google Chrome"], "not before the grace period is over")
+
+        rig.now += 2
+        await waitFor(rig.recorded == ["Google Chrome", "WhatsApp"])
+    }
+
+    func testANativeCallThatAsksFirstIsAskedAboutAfterTheGracePeriod() async throws {
+        let rig = AskFirstRig()
+        let loop = try await recordingLoop(rig, askingFirst: ["WhatsApp"])
+        defer { loop.stop() }
+
+        await dropOut(rig, for: AskFirstRig.grace + 1)
+        rig.microphone = [AskFirstRig.whatsAppID]
+        await waitFor(rig.prompt.count == 2)
+        XCTAssertEqual(loop.pendingConsentApp, "WhatsApp")
+    }
+
+    /// It is due to be asked about again after a minute, and not before.
+    func testACallNobodyAnsweredAboutEndsTheWaitOnceItIsDueAgain() async throws {
+        let rig = AskFirstRig()
+        let loop = try makeAskFirstLoop(rig, watching: [\.watchBrowserMeetings, \.watchWhatsApp], askingFirst: ["WhatsApp"])
+        rig.microphone = [AskFirstRig.whatsAppID]
+        loop.start()
+        defer { loop.stop() }
+        await waitFor(rig.prompt.isOpen)
+        rig.prompt.answer(.expired)
+        rig.assertions = AskFirstRig.browserCall
+        await waitFor(rig.prompt.count == 2 && rig.prompt.isOpen)
+        rig.prompt.answer(.granted)
+        await waitFor(rig.recorded == ["Google Chrome"])
+
+        rig.assertions = [:]
+        await rig.waitForPolls(3)
+        rig.now += WatchLoop.unansweredPause - 1
+        rig.assertions = AskFirstRig.browserCall
+        await rig.waitForPolls(3)
+        rig.assertions = [:]
+        await rig.waitForPolls(3)
+        rig.now += AskFirstRig.grace + 1
+        await waitFor(rig.prompt.count == 3)
+        XCTAssertEqual(loop.pendingConsentApp, "WhatsApp")
+    }
+
+    /// Another browser's call waits: the signal of a page is no sure call.
+    func testTheWaitDoesNotMakeWayForAnotherBrowser() async throws {
+        let rig = AskFirstRig()
+        let loop = try await recordingLoop(rig)
+        defer { loop.stop() }
+
+        await dropOut(rig, for: AskFirstRig.grace + 1)
+        rig.microphone = [Self.firefoxID]
+        await rig.waitForPolls(5)
+        XCTAssertEqual(loop.state, .recording)
+    }
+
+    /// Nor does a process that only goes by the name of a native app.
+    func testTheWaitDoesNotMakeWayForAnUnknownProcess() async throws {
+        let rig = AskFirstRig()
+        rig.signers[701] = .nobody
+        let loop = try await recordingLoop(rig)
+        defer { loop.stop() }
+
+        await dropOut(rig, for: AskFirstRig.grace + 1)
+        rig.assertions = [701: AskFirstRig.teamsCall(id: 1)[700] ?? []]
+        await rig.waitForPolls(5)
+        XCTAssertEqual(loop.state, .recording)
+        XCTAssertEqual(rig.prompt.count, 1)
+    }
+
+    func testTheWaitDoesNotMakeWayForACallLeftAlone() async throws {
+        let rig = AskFirstRig()
+        let loop = try await recordingLoop(rig)
+        defer { loop.stop() }
+        rig.microphone = [AskFirstRig.whatsAppID]
+        let call = DetectedMeeting(pattern: .whatsApp, windowTitle: "WhatsApp Call", ownerName: "WhatsApp", windowPID: 100)
+        loop.callsLeftAlone = [CallLeftAlone(meeting: call, callIDsSeen: [])]
+
+        rig.assertions = [:]
+        await rig.waitForPolls(3)
+        rig.now += AskFirstRig.grace + 1
+        await rig.waitForPolls(5)
+        XCTAssertEqual(loop.state, .recording)
     }
 }

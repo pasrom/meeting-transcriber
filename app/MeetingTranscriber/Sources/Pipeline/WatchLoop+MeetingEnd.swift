@@ -48,6 +48,15 @@ extension WatchLoop {
         WatchLoopEndConfig(maxDuration: maxDuration, endGracePeriod: meeting.pattern.endGap(gracePeriod: endGracePeriod))
     }
 
+    /// Whether a native app has a call to record or ask about. The wait for a
+    /// browser past the grace period makes way for it: the loop records one
+    /// meeting at a time, and that call would lose its beginning. A browser or
+    /// an unknown process does not count: neither is a sure sign of a call.
+    private func isNativeCallWaiting() -> Bool {
+        guard let meeting = findMeeting(), !meeting.pattern.alwaysAsks else { return false }
+        return !leavesAlone(meeting)
+    }
+
     /// `callIDsSeen` are the calls known to be this meeting's before the first
     /// poll: a call that took its place while the recorder started is then told
     /// apart from it.
@@ -93,6 +102,10 @@ extension WatchLoop {
                 }
                 graceStart = newGraceStart
                 isCallMissing = newGraceStart.map { now.timeIntervalSince($0) >= endGracePeriod } ?? false
+                if isCallMissing, isNativeCallWaiting() {
+                    logger.info("\(meeting.pattern.appName, privacy: .public) is out of sight and another app has a call — ending recording")
+                    return .ended
+                }
                 if case let .ids(ids) = currentCalls { callIDsSeen.formUnion(ids) }
             }
             try await sleepProvider(pollInterval)
