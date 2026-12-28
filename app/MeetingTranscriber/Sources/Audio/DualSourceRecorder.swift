@@ -238,8 +238,9 @@ package class DualSourceRecorder: RecordingProvider {
     /// lazily-initialised `Date()` would not do — nothing guarantees it is
     /// touched before the first `start()`. Unreadable resolves to the distant
     /// past, which reaps nothing at all: leaving a stale marker costs a warning
-    /// per launch, reaping a live one costs the recording.
-    nonisolated private static let launchedAt: Date = {
+    /// per launch, reaping a live one costs the recording. The staging recovery
+    /// spares the unfinished owner-only writes of this process the same way.
+    package nonisolated static let launchedAt: Date = {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
@@ -321,10 +322,11 @@ package class DualSourceRecorder: RecordingProvider {
     // MARK: - Crash recovery (#379 durability, part 3)
 
     /// Stems of recordings whose writer was killed mid-capture: a leftover raw
-    /// app temp (current or legacy suffix) with no matching `_mix.wav`. In the
-    /// normal flow `buildRecording` deletes the `.tmp` once the mix exists, so a
-    /// surviving `.tmp` means `stop()` never ran. Pure — operates on filenames
-    /// only, so the caller leaves out a mix that does not hold its recording.
+    /// app temp (current or legacy suffix) or in-progress marker with no
+    /// matching `_mix.wav`. In the normal flow both are deleted once the mix
+    /// exists, so a surviving one means the stop never ran or did not finish.
+    /// Pure: operates on filenames only, so the caller leaves out a mix that
+    /// does not hold its recording.
     nonisolated static func crashedRecordingStems(in filenames: [String]) -> [String] {
         let mixStems = Set(filenames.compactMap { name -> String? in
             name.hasSuffix(RecordingFileSuffix.mix)
