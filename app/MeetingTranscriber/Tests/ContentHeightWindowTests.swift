@@ -58,7 +58,8 @@ final class ContentHeightWindowTests: XCTestCase {
         // The window's first look at its screen is queued. Later it would hide
         // whether a resize is noticed.
         await withCheckedContinuation { next in DispatchQueue.main.async { next.resume() } }
-        await waitFor(!window.scrolls)
+        // Everything in sight, or all the screen has.
+        await waitFor(!window.scrolls || window.frame.height == visible.height)
         return window
     }
 

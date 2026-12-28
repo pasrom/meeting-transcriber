@@ -48,9 +48,8 @@ extension XCTestCase {
 
 @MainActor
 extension XCTestCase {
-    /// `waitFor` for what a correct run brings about: waits up to
-    /// `regressionCeiling`, and fails if it did not happen by then, so that no
-    /// test goes on as if it had.
+    /// `waitFor` up to `regressionCeiling`, with a text of the test's own for
+    /// the failure.
     func waitUntil(
         _ condition: @autoclosure () -> Bool, _ failure: String = "it did not happen",
         file: StaticString = #filePath, line: UInt = #line,
