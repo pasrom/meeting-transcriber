@@ -43,6 +43,9 @@ final class ScriptedTap: Sendable {
                 return noErr
             },
             startDevice: { _, _ in noErr },
+            rateQueries: { _ in DeviceRateQueries(nominal: { Self.rate }, stream: { Self.rate }) },
+            measuredRate: { _ in Self.rate },
+            logLayout: { _, _ in },
             release: AppTapSessionHAL(
                 stopDevice: { _, _ in }, destroyIOProc: { _, _ in }, destroyAggregate: { _ in }, destroyTap: { _ in },
             ),

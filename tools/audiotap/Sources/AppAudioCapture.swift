@@ -435,14 +435,14 @@ public class AppAudioCapture: @unchecked Sendable {
         // lets the session carry it. The IOProc's first-callback measured
         // correction layers on top of the published copy.
         let resolved = Self.resolveActualSampleRate(
-            requestedRate: sampleRate, queries: .real(deviceID: newAggregateID),
+            requestedRate: sampleRate, queries: buildHAL.rateQueries(newAggregateID),
         )
         session.attach(aggregateID: newAggregateID, resolvedSampleRate: resolved.rate)
         let rung = resolved.source.logLabel
         logger.info(
             "Created aggregate device: \(newAggregateID), rate \(resolved.rate) Hz (\(rung, privacy: .public)), default \(self.sampleRate) Hz",
         )
-        Self.logTapLayout(aggregateID: newAggregateID, anchorUID: outputUID)
+        buildHAL.logLayout(newAggregateID, outputUID)
 
         // Set up IOProc to read audio data and write to file descriptor
         let fd = outputFileDescriptor
@@ -475,7 +475,7 @@ public class AppAudioCapture: @unchecked Sendable {
                 self.actualChannels = Int(tapBuffer.mNumberChannels)
 
                 // Device is running — query the measured actual rate
-                let measuredRate = Self.queryActualSampleRate(deviceID: session.aggregateID)
+                let measuredRate = self.buildHAL.measuredRate(session.aggregateID)
                 if measuredRate > 0, measuredRate != self.actualSampleRate {
                     logger.warning(
                         "Measured rate \(measuredRate) Hz differs from cached \(self.actualSampleRate) Hz — updating",

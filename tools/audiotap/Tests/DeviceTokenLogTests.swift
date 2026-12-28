@@ -45,6 +45,9 @@ final class DeviceTokenLogTests: XCTestCase {
                 return noErr
             },
             startDevice: { _, _ in noErr },
+            rateQueries: { _ in DeviceRateQueries(nominal: { 0 }, stream: { 0 }) },
+            measuredRate: { _ in 0 },
+            logLayout: { _, _ in },
             release: AppTapSessionHAL(
                 stopDevice: { _, _ in }, destroyIOProc: { _, _ in }, destroyAggregate: { _ in }, destroyTap: { _ in },
             ),

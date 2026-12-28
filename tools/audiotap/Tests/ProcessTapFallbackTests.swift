@@ -91,6 +91,9 @@ final class ProcessTapFallbackTests: XCTestCase {
                     return noErr
                 },
                 startDevice: { [self] _, _ in status(at: .start) },
+                rateQueries: { _ in DeviceRateQueries(nominal: { 0 }, stream: { 0 }) },
+                measuredRate: { _ in 0 },
+                logLayout: { _, _ in },
                 release: AppTapSessionHAL(
                     stopDevice: { [self] id, _ in release("stop \(id)") },
                     destroyIOProc: { [self] id, _ in release("ioProc \(id)") },
