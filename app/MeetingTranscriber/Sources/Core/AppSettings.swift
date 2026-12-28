@@ -395,6 +395,11 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         MicRawArrayGainStore(defaults: defaults)
     }
 
+    /// Not a setting the user sees either.
+    package var appAudioHeardStore: AppAudioHeardStore {
+        AppAudioHeardStore(defaults: defaults)
+    }
+
     package var silentTrackWatchdogEnabled: Bool {
         didSet { defaults.set(silentTrackWatchdogEnabled, forKey: "silentTrackWatchdogEnabled") }
     }

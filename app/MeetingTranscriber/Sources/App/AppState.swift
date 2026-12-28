@@ -131,7 +131,7 @@ final class AppState {
 
     private static func makePermissionsController(notifier: any AppNotifying, settings: AppSettings) -> PermissionsController {
         let needs = { PermissionNeeds(settings) }
-        return PermissionsController(notifier: notifier, needs: needs)
+        return PermissionsController(notifier: notifier, needs: needs, appAudioHeard: settings.appAudioHeardStore)
     }
 
     private static func makeUpdateChecker() -> UpdateChecker? {
@@ -155,7 +155,7 @@ final class AppState {
         notifier: any AppNotifying = SilentNotifier(), updateChecker: UpdateChecker? = nil,
         liveTranscriptDirectory: URL = AppPaths.liveTranscriptsDir,
         liveControllerFactory: @escaping LiveTranscriptionCoordinator.ControllerFactory = LiveTranscriptionCoordinator.makeDefaultController,
-        standaloneCapture: StandaloneCaptureHooks = .production,
+        standaloneCapture: StandaloneCaptureHooks = .production, permissions: PermissionsController? = nil,
         recorderStarted: @escaping @MainActor (DualSourceRecorder) -> Bool = LiveTranscriptionCoordinator.isRunning,
     ) {
         // Dependency defaults are resolved through explicitly-typed factory
@@ -174,7 +174,7 @@ final class AppState {
         // simultaneous ANE / compiler peak that starves the system on a join).
         let warmupQueue = ModelWarmupQueue()
         self.engines = EngineController(settings: settings, warmupQueue: warmupQueue)
-        self.permissions = Self.makePermissionsController(notifier: notifier, settings: settings)
+        self.permissions = permissions ?? Self.makePermissionsController(notifier: notifier, settings: settings)
         self.updateChecker = updateChecker ?? Self.makeUpdateChecker()
         self.pipeline = PipelineController(
             settings: settings, notifier: notifier, queueEnvironment: pipelineEnvironment,
@@ -200,7 +200,7 @@ final class AppState {
             notifier: notifier,
             pipeline: pipeline,
             channelHealth: channelHealth,
-            permissions: permissions,
+            permissions: self.permissions,
             liveTranscription: liveTranscription,
         )
         self.standaloneCaptions = Self.makeStandaloneCaptions(

@@ -198,6 +198,10 @@ final class ChannelHealthController {
         return indicatorEnabled() && channels.app && silent
     }
 
+    /// Called with each tick of a recording whose app channel has carried a
+    /// non-zero sample, which a tap without its permission never does.
+    @ObservationIgnored var onAppAudioHeard: (() -> Void)?
+
     /// Whether Screen Recording is known to be on. An app of nothing but zeros is
     /// then not down to a permission, since that one lets the tap hear.
     @ObservationIgnored var screenRecordingIsOn: () -> Bool = { false }
@@ -386,6 +390,7 @@ final class ChannelHealthController {
 
         micAges = recorder.micSignalAges
         appAges = recorder.appSignalAges
+        if channels.app, appAges.secondsSinceLastEnergy != nil { onAppAudioHeard?() }
         if firstTickAt == nil {
             firstTickAt = now
             log.notice(Self.firstTickLogLine(micAges: micAges, appAges: appAges))

@@ -14,6 +14,8 @@ extension AppState {
             guard let self else { return true }
             return watching.isManualRecording || capturesForCaptions
         }
+        // Whoever is told that the app side works must not be refused an app on its own next.
+        let onAppAudioHeard: @MainActor () -> Void = { [permissions] in permissions.noteAppAudioHeard() }
         let hooks = RecordingTest.Hooks(
             makeSession: makeSession,
             ensureMicAccess: { [permissions] in
@@ -24,6 +26,7 @@ extension AppState {
             },
             playSound: playSound,
             isBusy: isBusy,
+            onAppAudioHeard: onAppAudioHeard,
         )
         let test = RecordingTest(settings: settings, hooks: hooks)
         watching.willOpenDevices = { [weak test] in test?.giveWay() }

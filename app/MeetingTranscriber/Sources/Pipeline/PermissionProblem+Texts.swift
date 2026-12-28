@@ -11,7 +11,8 @@ extension PermissionProblem {
         switch self {
         case .screenRecordingDenied:
             "Screen Recording is off. Detected calls get no meeting title, the other side is recorded only if "
-                + "Audio Recording is allowed, and Record App... does not work without a microphone."
+                + "Audio Recording is allowed, and Record App... does not work without a microphone "
+                + "until a recording has heard an app."
 
         case .accessibilityDenied:
             "Accessibility is off. Only the participant names in Teams need it."
@@ -32,7 +33,8 @@ extension PermissionProblem {
     var refusal: String {
         self == .screenRecordingDenied
             ? "Screen Recording is off, and recording an app without a microphone needs it. "
-            + "Allow it in \(SystemSettingsPaths.screenRecording)."
+            + "Allow it in \(SystemSettingsPaths.screenRecording), or record an app with the microphone once: "
+            + "if the app is heard, it works without Screen Recording from then on."
             : description
     }
 
