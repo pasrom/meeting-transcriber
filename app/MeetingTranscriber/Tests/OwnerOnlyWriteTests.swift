@@ -96,6 +96,32 @@ final class OwnerOnlyWriteTests: XCTestCase {
         XCTAssertEqual(modes, ["600"])
     }
 
+    /// Where the volume gives no folder of its own for a safe save, a rebuilt
+    /// recording is written straight into the folder the user chose. Several whole
+    /// exports, each with a new file, since a loaded machine can miss the moment
+    /// in one of them.
+    func testARebuiltExportIsNeverReadableByOthers() throws {
+        let tracks = try makeTempDirectory(prefix: "owner_only")
+        let request = try CombinedRecordingExportPlan.Request(
+            stem: "a", folder: tracks,
+            source: .rebuild(app: writeTrack("a_app.wav", in: tracks), mic: writeTrack("a_mic.wav", in: tracks), micDelay: 0),
+        )
+        let target = try makeTempDirectory(prefix: "owner_only").appendingPathComponent("a_mix.wav")
+        let seen = OSAllocatedUnfairLock<Set<String>>(initialState: [])
+
+        for _ in 0 ..< 10 {
+            try CombinedRecordingExportWriter.write(request, to: target, mixTracks: { app, mic, output, delay in
+                let modes = try Self.modesSeen(at: output, times: 1) {
+                    try PipelineQueue.liveMixTracks(app, mic, output, delay)
+                }
+                seen.withLock { $0.formUnion(modes) }
+            }, stagingFolder: { _ in throw CocoaError(.featureUnsupported) })
+        }
+
+        XCTAssertEqual(seen.withLock { $0 }, ["600"])
+        XCTAssertEqual(try mode(of: target), 0o600)
+    }
+
     private func writeTrack(_ name: String, in folder: URL) throws -> URL {
         let url = folder.appendingPathComponent(name)
         let rate = AudioConstants.targetSampleRate
