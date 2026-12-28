@@ -93,6 +93,25 @@
             await assertALateAnswerLeavesNothing(rig)
         }
 
+        /// If its files were copied all the same, a missing one could become the
+        /// outcome of a run the user withdrew.
+        func testARunStoppedBeforehandCopiesNothing() async throws {
+            let rig = try makeRig()
+            let copied = expectation(description: "a copy was started")
+            copied.isInverted = true
+            let runner = HookRunner(temporaryFolder: rig.folder, copy: { _, _, _ in copied.fulfill() }) // swiftlint:disable:this trailing_closure
+            let run = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return await runner.run(rig.hook, input: Data(), copies: rig.copies)
+            }
+
+            let outcome = await outcome(of: run)
+            XCTAssertEqual(outcome, .stopped)
+            XCTAssertEqual(rig.folders, [])
+            await fulfillment(of: [copied], timeout: 0.5)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: rig.ran.path))
+        }
+
         func testASlowCopyWithinTheLimitStartsTheHook() async throws {
             let rig = try makeRig()
             let run = rig.start()

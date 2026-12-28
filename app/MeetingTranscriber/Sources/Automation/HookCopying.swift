@@ -38,6 +38,9 @@
         /// `CancellationError` as soon as the run is stopped.
         func run(timeout: TimeInterval, clock: any Clock<Duration>) async throws {
             guard !copies.isEmpty else { return }
+            // Stopped before it began: no thread then. It could finish, or fail
+            // on a file, before the handler below ends the wait.
+            try Task.checkCancellation()
             let timer = Task.detached { [self] in
                 try await clock.sleep(for: .seconds(timeout))
                 guard end(with: .failure(TimeoutError())) else { return }
