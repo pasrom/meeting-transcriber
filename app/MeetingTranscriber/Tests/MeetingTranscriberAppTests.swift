@@ -54,4 +54,20 @@ final class MeetingTranscriberAppTests: XCTestCase {
 
         XCTAssertTrue(notifier.calls.isEmpty)
     }
+
+    /// Both launch lines are read from an exported log, where a hidden value
+    /// leaves no way to tell how long the app was gone or which copy is running.
+    func testThePreviousExitLinesShowTheirValuesInTheDiagnosticLog() throws {
+        let lastAlive = try XCTUnwrap(ISO8601DateFormatter().date(from: "2001-02-03T04:05:06Z"))
+        let since = Date()
+
+        MeetingTranscriberApp.reportPreviousExit(.unclean(lastAlive: lastAlive), to: RecordingNotifier())
+        MeetingTranscriberApp.reportPreviousExit(.stillRunning(pid: 987_654), to: RecordingNotifier())
+
+        let messages = DiagnosticLogStore.shared.snapshot(since: since).map(\.message)
+        XCTAssertTrue(
+            messages.contains("previous_run_ended_without_quit lastAlive=2001-02-03 04:05:06 +0000"), "\(messages)",
+        )
+        XCTAssertTrue(messages.contains("another_instance_running pid=987654"), "\(messages)")
+    }
 }

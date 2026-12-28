@@ -502,10 +502,10 @@ struct MeetingTranscriberApp: App {
             break
 
         case let .stillRunning(pid):
-            logger.warning("another_instance_running pid=\(pid)")
+            logger.warning("another_instance_running pid=\(pid, privacy: .public)")
 
         case let .unclean(lastAlive):
-            logger.warning("previous_run_ended_without_quit lastAlive=\(lastAlive.description)")
+            logger.warning("previous_run_ended_without_quit lastAlive=\(lastAlive.description, privacy: .public)")
             let notice = PreviousExitNotice(lastAlive: lastAlive, now: now)
             // `.standard` on purpose, decided rather than defaulted. This is
             // posted at launch, which after a reboot or a login-item start is
