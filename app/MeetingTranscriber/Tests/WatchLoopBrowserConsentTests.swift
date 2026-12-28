@@ -99,16 +99,6 @@ final class WatchLoopBrowserConsentTests: XCTestCase {
             }
         }
 
-        /// Let the parked prompt expire unanswered, the way the real one does
-        /// after `NotificationManager.consentPromptTimeout`.
-        @discardableResult
-        func expire() -> Bool {
-            guard let continuation else { return false }
-            self.continuation = nil
-            continuation.resume(returning: .expired)
-            return true
-        }
-
         /// Same contract as `NotificationManager.resolveBrowserConsent`: true
         /// when a prompt was actually waiting.
         func resolveBrowserConsent(granted: Bool) -> Bool {
