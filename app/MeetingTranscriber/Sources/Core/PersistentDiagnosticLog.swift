@@ -38,7 +38,12 @@ package enum PersistentDiagnosticLog {
 
     /// File name for a given date, rotating daily.
     static func logFileName(for date: Date) -> String {
-        "diagnostics-\(fileNameFormatter.string(from: date)).log"
+        logFileName(forDay: dateString(for: date))
+    }
+
+    /// File name for a day given as `dateString(for:)` spells it.
+    static func logFileName(forDay day: String) -> String {
+        "diagnostics-\(day).log"
     }
 
     /// Names of the daily files that can hold a line from between `start` and

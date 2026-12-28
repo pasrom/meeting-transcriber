@@ -338,6 +338,28 @@ final class DiagnosticLogStoreTests: XCTestCase {
         XCTAssertTrue(text.contains("after-failed-start"), text)
     }
 
+    /// The first start wrote yesterday's line and then failed on today's file.
+    /// The second one must not write that line again.
+    func testASecondStartAfterAFailedOneWritesNoLineTwice() throws {
+        let now = try fixedLogDate()
+        let tmp = try makeTempDirectory(prefix: "DiagnosticLogStoreRestart")
+        let blocked = tmp.appendingPathComponent(PersistentDiagnosticLog.logFileName(for: now))
+        try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+        let store = DiagnosticLogStore(now: MutableClock(now: now).current)
+        store.record(
+            level: "info", subsystem: AppPaths.logSubsystem, category: "t",
+            message: "from yesterday", date: now.addingTimeInterval(-86400),
+        )
+        XCTAssertThrowsError(try store.startWriting(to: tmp))
+
+        try FileManager.default.moveItem(at: blocked, to: tmp.appendingPathComponent("moved"))
+        try store.startWriting(to: tmp)
+        store.stopWriting()
+
+        let text = try String(contentsOf: tmp.appendingPathComponent("diagnostics-2026-05-03.log"), encoding: .utf8)
+        XCTAssertEqual(text.components(separatedBy: "from yesterday").count, 2, text)
+    }
+
     func testOpenFailureOnANewDayKeepsWritingToThePreviousFile() throws {
         let tmp = try makeTempDirectory(prefix: "DiagnosticLogStoreOpenRotateFail")
         let day1 = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-05-04T23:50:00Z"))
