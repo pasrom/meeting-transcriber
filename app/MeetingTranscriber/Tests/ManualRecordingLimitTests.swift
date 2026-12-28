@@ -146,12 +146,15 @@ final class ManualRecordingLimitTests: XCTestCase {
         clock.run(to: 5 * Self.hour)
         await waitFor { loop.state == .idle }
         XCTAssertTrue(recorder.stopCalled)
+        XCTAssertNil(loop.manualRecordingLimit?.endsAt, "the menu offers nothing for a recording that is over")
         XCTAssertEqual(notifier.notices.map(\.title), [ManualRecordingLimit.reachedTitle])
         XCTAssertEqual(notifier.notices.first?.urgency, .timeSensitive)
         XCTAssertEqual(notifier.notices.first?.body.contains("4 hours"), true, notifier.notices.first?.body ?? "")
         await waitFor { self.notifier.takenBack == 1 }
         XCTAssertEqual(notifier.takenBack, 1, "the offer is gone with the recording")
         XCTAssertEqual(notifier.offers.count, 1)
+        // The recording is over before its monitor is.
+        await waitFor { loop.manualRecordingLimit == nil }
         XCTAssertNil(loop.manualRecordingLimit)
     }
 
