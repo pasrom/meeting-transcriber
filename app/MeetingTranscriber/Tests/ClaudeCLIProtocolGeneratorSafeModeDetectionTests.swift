@@ -113,43 +113,128 @@
         }
 
         /// A CLI replaced at the same path by one older than both
-        /// `--safe-mode` and `--no-session-persistence` refuses each flag
-        /// in turn. Two retries follow, and a refused flag is not passed
-        /// again.
-        func testACLIDowngradedOlderThanBothFlagsIsRetriedTwiceWithoutResendingThem() async throws {
+        /// `--safe-mode` and `--no-session-persistence` refuses the first.
+        /// The help read then lists neither, so one retry without both is
+        /// enough.
+        func testACLIDowngradedOlderThanBothFlagsIsRetriedOnceWithoutEither() async throws {
             let cli = try makeCLI(listsSafeMode: true)
             _ = try await generate(claudeBin: cli)
 
             _ = try makeCLI(listsSafeMode: false, listsSession: false, rejectsSafeMode: true, rejectsSession: true)
             let result = try await generate(claudeBin: cli)
 
-            XCTAssertEqual(try runCount(), 3, "the refused run and two retries")
+            XCTAssertEqual(try runCount(), 2, "the refused run and one retry")
             let runs = try recordedRuns()
-            XCTAssertEqual(runs.count, 3, "runs were: \(runs)")
+            XCTAssertEqual(runs.count, 2, "runs were: \(runs)")
+            guard runs.count == 2 else { return }
             XCTAssertTrue(runs[0].contains("--safe-mode"), "first run: \(runs[0])")
             XCTAssertTrue(runs[0].contains("--no-session-persistence"), "first run: \(runs[0])")
             XCTAssertFalse(runs[1].contains("--safe-mode"), "a refused --safe-mode must not be passed again: \(runs[1])")
-            XCTAssertTrue(runs[1].contains("--no-session-persistence"), "second run: \(runs[1])")
-            XCTAssertFalse(runs[2].contains("--safe-mode"), "third run: \(runs[2])")
             XCTAssertFalse(
-                runs[2].contains("--no-session-persistence"),
-                "a refused session flag must not be passed again: \(runs[2])",
+                runs[1].contains("--no-session-persistence"),
+                "the help read after the refusal does not list the session flag: \(runs[1])",
             )
             XCTAssertTrue(result.contains("[--tools][][--strict-mcp-config]"), "arguments were: \(result)")
         }
 
+        /// The retry after a refused `--safe-mode` keeps the session flag
+        /// when the help read then lists it, or the transcript would stay
+        /// in the CLI's session store. A guard: the retry kept the flag
+        /// before it followed that help, too.
+        func testTheRetryAfterARefusedSafeModeKeepsAListedSessionFlag() async throws {
+            let cli = try makeCLI(listsSafeMode: true)
+            _ = try await generate(claudeBin: cli)
+
+            _ = try makeCLI(listsSafeMode: false, rejectsSafeMode: true)
+            let result = try await generate(claudeBin: cli)
+
+            XCTAssertTrue(result.contains("[--no-session-persistence]"), "arguments were: \(result)")
+        }
+
+        /// A CLI that lists only the session flag is asked on every run, so
+        /// a no read now is newer than the remembered yes: the first run
+        /// already goes without the flag and nothing is refused. An
+        /// unreadable answer after that finds no yes left to go by.
+        func testAFreshNoAboutTheSessionFlagReplacesTheRememberedYes() async throws {
+            let cli = try makeCLI(listsSafeMode: false)
+            _ = try await generate(claudeBin: cli)
+
+            _ = try makeCLI(listsSafeMode: false, listsSession: false, rejectsSession: true)
+            let result = try await generate(claudeBin: cli)
+
+            XCTAssertFalse(result.contains("[--no-session-persistence]"), "arguments were: \(result)")
+            XCTAssertEqual(try runCount(), 1)
+
+            _ = try makeCLI(listsSafeMode: false, helpReadable: false, rejectsSession: true)
+            _ = try await generate(claudeBin: cli)
+            XCTAssertEqual(try runCount(), 2, "the refused run and the retry that an unremembered flag gets")
+        }
+
+        /// Help output that says nothing about the CLI: nothing at all, or
+        /// whatever came before a failure.
+        private static let brokenHelps = ["exit 1", ":", "echo 'Usage: claude'; exit 1"]
+
+        /// One failed `--help` must not cost a remembered yes, or the
+        /// transcript would stay in the session store of a CLI that knows
+        /// the option.
+        func testAFailedHelpKeepsTheRememberedSessionFlag() async throws {
+            for help in Self.brokenHelps {
+                let cli = try makeCLI(listsSafeMode: false)
+                _ = try await generate(claudeBin: cli)
+
+                _ = try makeCLI(listsSafeMode: false, brokenHelp: help)
+                let result = try await generate(claudeBin: cli)
+
+                XCTAssertTrue(result.contains("[--no-session-persistence]"), "\(help): \(result)")
+            }
+        }
+
+        /// The CLI lists only `--safe-mode`, so it is asked on every run.
+        func testAFailedHelpKeepsTheRememberedSafeMode() async throws {
+            for help in Self.brokenHelps {
+                let cli = try makeCLI(listsSafeMode: true, listsSession: false)
+                _ = try await generate(claudeBin: cli)
+
+                _ = try makeCLI(listsSafeMode: true, listsSession: false, brokenHelp: help)
+                let result = try await generate(claudeBin: cli)
+
+                XCTAssertTrue(result.contains("[--safe-mode]"), "\(help): \(result)")
+                XCTAssertFalse(result.contains("[--strict-mcp-config]"), "\(help): \(result)")
+            }
+        }
+
+        /// Without a remembered yes, a failed `--help` is one that could not
+        /// be read: the strict restriction, the session flag, and one more
+        /// run for an old CLI that refuses the flag.
+        func testAFailedHelpWithoutARememberedYesCountsAsUnread() async throws {
+            for help in Self.brokenHelps {
+                let cli = try makeCLI(listsSafeMode: false, brokenHelp: help)
+                let result = try await generate(claudeBin: cli)
+                XCTAssertTrue(result.contains("[--tools][][--strict-mcp-config]"), "\(help): \(result)")
+                XCTAssertTrue(result.contains("[--no-session-persistence]"), "\(help): \(result)")
+
+                _ = try makeCLI(listsSafeMode: false, rejectsSession: true, brokenHelp: help)
+                let old = try await generate(claudeBin: cli)
+                XCTAssertFalse(old.contains("[--no-session-persistence]"), "\(help): \(old)")
+                XCTAssertEqual(try runCount(), 2, help)
+            }
+        }
+
         /// After `--safe-mode` is refused, a later retry of the same
-        /// protocol does not pass it again, even if a following refusal
-        /// of the session flag rebuilds the arguments.
+        /// protocol does not pass it again, even if the session flag is
+        /// refused next and the help read then lists `--safe-mode`.
         func testARefusedSafeModeFlagIsNeverPassedAgainForTheSameProtocol() async throws {
             let cli = try makeCLI(listsSafeMode: true)
             _ = try await generate(claudeBin: cli)
 
-            _ = try makeCLI(listsSafeMode: false, listsSession: false, rejectsSafeMode: true, rejectsSession: true)
+            _ = try makeCLI(
+                listsSafeMode: false, rejectsSafeMode: true, rejectsSession: true,
+                helpAfterTwoRuns: "  --safe-mode  Start in safe mode",
+            )
             _ = try await generate(claudeBin: cli)
 
             let later = try recordedRuns().dropFirst()
-            XCTAssertFalse(later.isEmpty, "the downgrade must retry")
+            XCTAssertEqual(later.count, 2, "one retry for each refused flag: \(later)")
             for run in later {
                 XCTAssertFalse(run.contains("--safe-mode"), "refused --safe-mode was passed again: \(run)")
             }
@@ -339,6 +424,7 @@
         private func makeCLI(
             listsSafeMode: Bool, listsSession: Bool = true, refusesStrictMCPConfig: Bool = false,
             helpReadable: Bool = true, rejectsSafeMode: Bool = false, rejectsSession: Bool = false,
+            helpAfterTwoRuns: String? = nil, brokenHelp: String? = nil,
         ) throws -> String {
             let sessionHelp = listsSession
                 ? "printf '%s\\n' '  --no-session-persistence  Disable session persistence'"
@@ -348,10 +434,15 @@
                 : ":"
             let helpBody = helpReadable
                 ? """
+                \(brokenHelp.map { "\($0); exit 0" } ?? "")
+                printf '%s\\n' '  -p, --print  Print response and exit'
                 \(sessionHelp)
                 \(safeModeHelp)
                 """
                 : "printf '\\377\\n'"
+            let laterHelp = helpAfterTwoRuns.map { line in
+                "if [ \"$(cat '\(runCountPath)' 2>/dev/null)\" = 2 ]; then printf '%s\\n' '\(line)'; exit 0; fi"
+            } ?? ""
             let refuse = refusesStrictMCPConfig
                 ? Self.refuseArgument(
                     "--strict-mcp-config",
@@ -371,6 +462,7 @@
             try? FileManager.default.removeItem(atPath: runLogPath)
             return try makeExecutableScript(in: folder, name: "claude", body: """
             if [ "$1" = "--help" ]; then
+                \(laterHelp)
                 \(helpBody)
                 exit 0
             fi

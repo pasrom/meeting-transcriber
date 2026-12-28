@@ -91,9 +91,11 @@ import Core
 
         /// One run, then at most two retries when a remembered flag is
         /// refused. A CLI older than both `--safe-mode` and
-        /// `--no-session-persistence` can refuse each in turn. A flag that
-        /// was refused is not passed again for this protocol. Each retry
-        /// still carries a tool restriction.
+        /// `--no-session-persistence` needs one: the `--help` read after the
+        /// first refusal decides about both. A second one follows only when
+        /// the CLI also refuses a session flag that this help listed and the
+        /// next one does not. A flag that was refused is not passed again for
+        /// this protocol. Each retry still carries a tool restriction.
         private func runRetryingRejectedFlags(prompt: String, launch: LaunchConfiguration) async throws -> String {
             var launch = launch
             var refusedSafeMode = false
