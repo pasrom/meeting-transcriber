@@ -15,6 +15,7 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
     private actor Pipeline: LiveCaptionPipeline {
         private let sink: StreamingTranscriber.EventSink
         private var parks: Bool
+        private var parksFlush = false
         private var parked: CheckedContinuation<Void, Never>?
         private(set) var isParked = false
         private(set) var heard: [Float] = []
@@ -35,16 +36,28 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
 
         func reset() {}
 
-        func flush() {
+        func flush() async {
             if !heard.isEmpty { sink(.finalized(text: "tail", audio: [])) }
+            if parksFlush {
+                isParked = true
+                await withCheckedContinuation { parked = $0 }
+            }
         }
 
         func park() {
             parks = true
         }
 
+        /// Lets the buffer through and parks again once the flush emitted the tail.
+        func releaseIntoFlush() {
+            release()
+            parksFlush = true
+        }
+
         func release() {
             parks = false
+            parksFlush = false
+            isParked = false
             parked?.resume()
             parked = nil
         }
@@ -216,6 +229,7 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
         built.parkNext = false
         let recorder = DualSourceRecorder()
         await coordinator.attachSinks(to: recorder)
+        let first = try XCTUnwrap(transcripts().first)
         XCTAssertFalse(coordinator.captionsWaiting)
         let pipeline = try XCTUnwrap(built.app.last)
         recorder.appLiveSink?(Self.buffer(0.1))
@@ -229,8 +243,12 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
 
         XCTAssertTrue(coordinator.captionsWaiting)
         XCTAssertTrue(captions.recentFinals.isEmpty)
-        captions.applyFinalized("late", channel: .app)
-        XCTAssertTrue(captions.recentFinals.isEmpty, "a late line of the last recording")
+        // Its late lines, before the reset behind the flush clears the bar again.
+        await pipeline.releaseIntoFlush()
+        await waitFor((try? lines(first))?.last == "tail")
+        XCTAssertEqual(try lines(first), ["start", "heard 0.1", "heard 0.2", "tail"])
+        XCTAssertTrue(coordinator.captionsWaiting)
+        XCTAssertTrue(captions.recentFinals.isEmpty, "the last recording's late lines are not the new one's")
         await pipeline.release()
         try await assertCaptioned(0.3, by: next)
         XCTAssertFalse(coordinator.captionsWaiting)
