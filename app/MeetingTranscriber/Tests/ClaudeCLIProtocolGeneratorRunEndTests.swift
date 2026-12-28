@@ -12,6 +12,36 @@
             XCTAssertEqual(notes, "# Notes. Second part.")
         }
 
+        /// `supersedes` names the messages that a new one replaces, `aborted` marks
+        /// one that may end in the middle of a word, and the text of one with
+        /// `error` is the CLI's report of a failed request.
+        func testTextTheCLIReplacedOrGotPastIsLeftOut() async throws {
+            let runs: [(first: String, second: String)] = [
+                (#""uuid":"a""#, #""uuid":"b","supersedes":["a"]"#),
+                (#""uuid":"a","aborted":true"#, #""uuid":"b""#),
+                (#""uuid":"a","error":"max_output_tokens""#, #""uuid":"b""#),
+            ]
+            for (first, second) in runs {
+                let notes = try await generate(FakeClaudeOutput.printing([
+                    FakeClaudeOutput.assistant("Half the no", fields: first),
+                    FakeClaudeOutput.assistant("The notes", fields: second),
+                    FakeClaudeOutput.result(),
+                ]))
+                XCTAssertEqual(notes, "The notes", first)
+            }
+        }
+
+        func testAnAnswerThatEndsWithABrokenMessageIsInterrupted() async {
+            for field in [#""aborted":true"#, #""error":"server_error""#] {
+                let output = FakeClaudeOutput.printing([
+                    FakeClaudeOutput.assistant("Half the no", fields: field), FakeClaudeOutput.result(stopReason: "null"),
+                ])
+                await assertFails(output, as: .truncated, field) { error in
+                    if case ProtocolError.generationInterrupted = error { true } else { false }
+                }
+            }
+        }
+
         /// The field may be null, and a CLI that does not know it leaves it out.
         /// The last line may also come without a line break.
         func testNotesWithoutAReasonToDoubtThemAreSaved() async throws {

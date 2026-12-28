@@ -114,12 +114,16 @@ import Core
             if output.exitCode != 0 || output.resultEvent?.isError == true {
                 throw Self.handleFailure(
                     exitCode: output.exitCode, stderrData: output.stderrData,
-                    text: output.text, resultEvent: output.resultEvent, arguments: launch.arguments,
+                    text: output.answer.text, resultEvent: output.resultEvent, arguments: launch.arguments,
                 )
             }
 
             try Self.requireFinishedAnswer(output.resultEvent)
-            return try Self.validateGeneratedText(output.text)
+            guard !output.answer.endsBroken else {
+                logger.error("claude_cli_answer_broken")
+                throw ProtocolError.generationInterrupted
+            }
+            return try Self.validateGeneratedText(output.answer.text)
         }
 
         /// Pair an already-decoded stderr string with `exitCode` as a
@@ -221,31 +225,31 @@ import Core
 
         // MARK: - Stream JSON
 
-        /// Parse Claude CLI stream-json output, accumulate text, and capture
-        /// the terminal `result` event (if any) for failure diagnostics.
-        /// Reads until `chunks` ends.
+        /// Parse Claude CLI stream-json output, put the answer together, and
+        /// capture the terminal `result` event (if any). Reads until `chunks`
+        /// ends.
         static func readStreamJSON(
             from chunks: AsyncStream<Data>,
-        ) async -> (text: String, resultEvent: ResultEventInfo?) {
-            var parts: [String] = []
+        ) async -> (answer: Answer, resultEvent: ResultEventInfo?) {
+            var messages: [AssistantMessage] = []
             var resultEvent: ResultEventInfo?
 
             // Read line-by-line from stdout
             var buffer = Data()
             for await chunk in chunks {
                 buffer.append(chunk)
-                parts.append(contentsOf: drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent))
+                messages.append(contentsOf: drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent))
             }
             // The last line, the result, may come without its line break.
             buffer.append(0x0A)
-            parts.append(contentsOf: drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent))
+            messages.append(contentsOf: drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent))
 
-            return (parts.joined(), resultEvent)
+            return (Answer(messages), resultEvent)
         }
 
         /// Drain every newline-terminated line currently in `buffer`, parsing
-        /// each via `parseStreamJSONLine`. Returns the extracted text
-        /// fragments in order. Lines that are empty after trimming, lines
+        /// each via `parseStreamJSONLine`. Returns the messages
+        /// in order. Lines that are empty after trimming, lines
         /// that don't decode as UTF-8, and lines that `parseStreamJSONLine`
         /// rejects are silently skipped. Also captures the last-seen
         /// terminal `result` event (there is only ever one per run) into
@@ -254,8 +258,8 @@ import Core
         /// Trailing bytes without a terminating newline stay in `buffer`
         /// for the next call to consume — the caller must keep the buffer
         /// across iterations.
-        static func drainStreamJSONLines(buffer: inout Data, resultEvent: inout ResultEventInfo?) -> [String] {
-            var fragments: [String] = []
+        static func drainStreamJSONLines(buffer: inout Data, resultEvent: inout ResultEventInfo?) -> [AssistantMessage] {
+            var messages: [AssistantMessage] = []
             while let newlineIdx = buffer.firstIndex(of: 0x0A) {
                 let lineData = buffer[buffer.startIndex ..< newlineIdx]
                 buffer.removeSubrange(buffer.startIndex ... newlineIdx)
@@ -264,37 +268,14 @@ import Core
                     .trimmingCharacters(in: .whitespacesAndNewlines),
                     !line.isEmpty else { continue }
 
-                if let text = parseStreamJSONLine(line) {
-                    fragments.append(text)
+                if let message = parseStreamJSONLine(line) {
+                    messages.append(message)
                 }
                 if let parsed = parseResultEvent(line) {
                     resultEvent = parsed
                 }
             }
-            return fragments
-        }
-
-        /// Parse a single stream-json line and extract text content.
-        static func parseStreamJSONLine(_ line: String) -> String? {
-            guard let data = line.data(using: .utf8),
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return nil
-            }
-
-            // One message per content block, whole: text in pieces comes only with
-            // `--include-partial-messages`, as a `stream_event`.
-            if obj["type"] as? String == "assistant",
-               let message = obj["message"] as? [String: Any],
-               let content = message["content"] as? [[String: Any]] {
-                for block in content {
-                    if block["type"] as? String == "text",
-                       let text = block["text"] as? String {
-                        return text
-                    }
-                }
-            }
-
-            return nil
+            return messages
         }
 
         /// Content-free diagnostic fields read from a stream-json terminal

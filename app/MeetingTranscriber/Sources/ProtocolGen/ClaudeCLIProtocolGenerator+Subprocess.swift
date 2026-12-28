@@ -17,7 +17,7 @@ import Core
     extension ClaudeCLIProtocolGenerator {
         /// What a run that ended by itself left behind.
         struct RunOutput {
-            let text: String
+            let answer: Answer
             let resultEvent: ResultEventInfo?
             let exitCode: Int32
             let stderrData: Data
@@ -42,7 +42,7 @@ import Core
             let stdin = Self.writePrompt(prompt, to: stdinPipe)
             defer { stdin.close(flags: .stop) }
             let drainGrace = outputDrainGrace
-            let run: (outcome: BoundedProcess.Outcome, output: (text: String, resultEvent: ResultEventInfo?, stderr: Data))
+            let run: (outcome: BoundedProcess.Outcome, output: (answer: Answer, resultEvent: ResultEventInfo?, stderr: Data))
             do {
                 run = try await ProcessOutput.run(
                     BoundedProcess(process, terminationGrace: terminationGrace, clock: clock),
@@ -61,8 +61,8 @@ import Core
                     read: {
                         async let stdoutRead = Self.readStreamJSON(from: stdout.chunks)
                         async let tail = ProcessOutput.collectTail(of: stderr.chunks)
-                        let (text, resultEvent) = await stdoutRead
-                        return await (text, resultEvent, tail)
+                        let (answer, resultEvent) = await stdoutRead
+                        return await (answer, resultEvent, tail)
                     },
                 )
             } catch let error as CancellationError {
@@ -79,7 +79,7 @@ import Core
                 throw ProtocolError.timeout
             }
             return RunOutput(
-                text: run.output.text, resultEvent: run.output.resultEvent,
+                answer: run.output.answer, resultEvent: run.output.resultEvent,
                 exitCode: exitCode, stderrData: run.output.stderr,
             )
         }

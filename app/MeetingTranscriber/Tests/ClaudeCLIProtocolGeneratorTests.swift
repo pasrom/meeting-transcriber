@@ -10,7 +10,7 @@
             let line = #"""
             {"type":"assistant","message":{"content":[{"type":"text","text":"Final"}]}}
             """#
-            XCTAssertEqual(ClaudeCLIProtocolGenerator.parseStreamJSONLine(line), "Final")
+            XCTAssertEqual(ClaudeCLIProtocolGenerator.parseStreamJSONLine(line)?.text, "Final")
         }
 
         func testParseStreamJSONLineAssistantSkipsNonTextBlocks() {
@@ -19,7 +19,7 @@
             let line = #"""
             {"type":"assistant","message":{"content":[{"type":"tool_use","id":"x"},{"type":"text","text":"After"}]}}
             """#
-            XCTAssertEqual(ClaudeCLIProtocolGenerator.parseStreamJSONLine(line), "After")
+            XCTAssertEqual(ClaudeCLIProtocolGenerator.parseStreamJSONLine(line)?.text, "After")
         }
 
         func testParseStreamJSONLineAssistantWithoutTextBlockReturnsNil() {
@@ -214,7 +214,7 @@
         func testDrainStreamJSONLinesEmptyBufferReturnsNothing() {
             var buffer = Data()
             var resultEvent = ignoredResultEvent()
-            XCTAssertEqual(ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent), [])
+            XCTAssertEqual(ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent).map(\.text), [])
             XCTAssertEqual(buffer, Data())
         }
 
@@ -224,7 +224,7 @@
             let original = Data(#"{"type":"assistant""#.utf8)
             var buffer = original
             var resultEvent = ignoredResultEvent()
-            let fragments = ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent)
+            let fragments = ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent).map(\.text)
             XCTAssertEqual(fragments, [])
             XCTAssertEqual(buffer, original)
         }
@@ -248,7 +248,7 @@
                 trailingNewline: true,
             )
             var resultEvent = ignoredResultEvent()
-            let fragments = ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent)
+            let fragments = ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent).map(\.text)
             XCTAssertEqual(fragments, ["Hi"])
             XCTAssertEqual(buffer, Data())
         }
@@ -263,7 +263,7 @@
             )
             var resultEvent = ignoredResultEvent()
             XCTAssertEqual(
-                ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent),
+                ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent).map(\.text),
                 ["A", "B"],
             )
             XCTAssertEqual(buffer, Data())
@@ -276,7 +276,7 @@
                 trailingNewline: false,
             )
             var resultEvent = ignoredResultEvent()
-            let fragments = ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent)
+            let fragments = ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent).map(\.text)
             XCTAssertEqual(fragments, ["Done"])
             XCTAssertEqual(buffer, Data(partial.utf8))
         }
@@ -294,7 +294,7 @@
             )
             var resultEvent = ignoredResultEvent()
             XCTAssertEqual(
-                ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent),
+                ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent).map(\.text),
                 ["OK"],
             )
         }
@@ -311,7 +311,7 @@
             )
             var resultEvent = ignoredResultEvent()
             XCTAssertEqual(
-                ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent),
+                ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent).map(\.text),
                 ["After"],
             )
         }
@@ -323,13 +323,13 @@
             var buffer = Data(#"{"type":"assistant","message":{"content":[{"type":"text","tex"#.utf8)
             var resultEvent = ignoredResultEvent()
             XCTAssertEqual(
-                ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent), [],
+                ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent).map(\.text), [],
             )
 
             buffer.append(contentsOf: #"t":"Hello"}]}}"#.utf8)
             buffer.append(0x0A)
             XCTAssertEqual(
-                ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent),
+                ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent).map(\.text),
                 ["Hello"],
             )
             XCTAssertEqual(buffer, Data())
