@@ -460,6 +460,9 @@ package enum ProtocolError {
         case cliAnswerCut
         /// The CLI says that transcript and answer filled the context window.
         case cliContextFull
+        /// `--help` was read, did not list `--safe-mode`, and the CLI refused
+        /// `--strict-mcp-config` because an enterprise MCP config is present.
+        case cliNeedsSafeModeUpdate
     #endif
     case emptyProtocol
     case httpError(Int, String)
@@ -487,6 +490,9 @@ package enum ProtocolError {
             case .cliAnswerCut: "The Claude CLI cut the meeting notes off at the model's output limit."
 
             case .cliContextFull: "The transcript and the meeting notes together filled the model's context window."
+
+            case .cliNeedsSafeModeUpdate:
+                "Claude CLI is too old for this Mac's managed MCP configuration. Update the Claude CLI and try again."
         #endif
 
         case .emptyProtocol: "Meeting notes are empty: the provider returned no text."

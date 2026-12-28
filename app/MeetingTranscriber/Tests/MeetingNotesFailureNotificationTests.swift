@@ -98,6 +98,32 @@ final class MeetingNotesFailureNotificationTests: XCTestCase {
         func testAnotherClaudeCLIErrorGetsNoSignInHint() {
             XCTAssertEqual(MeetingNotesFailure(ProtocolError.cliFailed(1, "Rate limit reached")), .claudeFailed)
         }
+
+        /// The update hint comes from the dedicated error case, not from
+        /// the CLI's message text.
+        func testAClaudeCLITooOldForManagedMCPGetsTheUpdateHint() {
+            var job = makeJob()
+            job.notesFailure = MeetingNotesFailure(ProtocolError.cliNeedsSafeModeUpdate)
+            XCTAssertEqual(job.notesFailure, .claudeCLINeedsUpdate)
+            let note = PipelineQueue.doneNotification(for: job, announceNotesFailure: true)
+            XCTAssertEqual(
+                note.body,
+                "\"Sprint Review\": The Claude CLI is too old for this Mac's managed MCP configuration. "
+                    + "The transcript is saved. Update the Claude CLI, then retry.",
+            )
+        }
+
+        /// The same enterprise-config sentence on a generic CLI failure
+        /// does not pick the update case: that would be reading the text.
+        func testAManagedMCPMessageOnAGenericCLIFailureGetsNoUpdateHint() {
+            let failure = MeetingNotesFailure(
+                ProtocolError.cliFailed(
+                    1, "You cannot use --strict-mcp-config when an enterprise MCP config is present",
+                ),
+            )
+            XCTAssertEqual(failure, .claudeFailed)
+            XCTAssertNil(failure.hint)
+        }
     #endif
 
     /// A 401 from an OpenAI-compatible endpoint whose body talks about logging

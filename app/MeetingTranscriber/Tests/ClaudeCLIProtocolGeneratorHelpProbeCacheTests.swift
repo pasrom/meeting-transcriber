@@ -212,8 +212,11 @@
         /// its arguments as one stream-json text.
         private func makeCLI(help: Help, failure: Failure? = nil) throws -> String {
             let helpOutput = switch help {
-            case .lists: "printf '%s\\n' '  \(Self.flag)  Disable session persistence'"
+            case .lists:
+                "printf '%s\\n' '  \(Self.flag)  Disable session persistence' '  --safe-mode  Start in safe mode'"
+
             case .doesNotList: "printf '%s\\n' '  -p, --print  Print response'"
+
             case .unreadable: "printf '\\377\\n'"
             }
             let body = """

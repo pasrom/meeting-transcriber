@@ -92,12 +92,48 @@
             XCTAssertTrue(rejected("error: unknown option '--tools'"))
             XCTAssertTrue(rejected("error: unknown option '--strict-mcp-config'"))
             XCTAssertFalse(rejected("error: unknown option '--disallowedTools'"))
+            // The helper above passes the default legacy `noToolsArguments`,
+            // which do not include `--safe-mode`, so this refusal is ignored.
+            XCTAssertFalse(rejected("error: unknown option '--safe-mode'"))
             XCTAssertFalse(rejected("error: rate limited\nargv: --tools --strict-mcp-config"))
+            XCTAssertTrue(ClaudeCLIProtocolGenerator.rejectedToolRestriction(
+                stderr: "error: unknown option '--safe-mode'", message: "",
+                arguments: ClaudeCLIProtocolGenerator.safeModeArguments,
+            ))
+            XCTAssertTrue(ClaudeCLIProtocolGenerator.rejectedToolRestriction(
+                stderr: "error: unknown option '--disallowedTools'", message: "",
+                arguments: ClaudeCLIProtocolGenerator.safeModeArguments,
+            ))
             XCTAssertFalse(ClaudeCLIProtocolGenerator.rejectedToolRestriction(
                 stderr: "error: unknown option '--tools'", message: "", arguments: ["-p"],
             ))
             XCTAssertTrue(ClaudeCLIProtocolGenerator.rejectedToolRestriction(
                 stderr: "", message: "error: unknown option '--tools'",
+                arguments: ClaudeCLIProtocolGenerator.noToolsArguments,
+            ))
+        }
+
+        /// A managed Mac with a CLI from before `--safe-mode` refuses
+        /// `--strict-mcp-config` with Claude Code's own enterprise-config
+        /// message. That is the case a diagnostics export should name as
+        /// fixed by updating the CLI.
+        func testManagedMCPConfigRefusalOfStrictMCPConfigIsRecognised() {
+            let message = "You cannot use --strict-mcp-config when an enterprise MCP config is present"
+            XCTAssertTrue(ClaudeCLIProtocolGenerator.refusedStrictMCPConfigForManagedMCP(
+                stderr: message, message: "", arguments: ClaudeCLIProtocolGenerator.noToolsArguments,
+            ))
+            XCTAssertTrue(ClaudeCLIProtocolGenerator.refusedStrictMCPConfigForManagedMCP(
+                stderr: "", message: message, arguments: ClaudeCLIProtocolGenerator.noToolsArguments,
+            ))
+            XCTAssertFalse(ClaudeCLIProtocolGenerator.refusedStrictMCPConfigForManagedMCP(
+                stderr: message, message: "", arguments: ClaudeCLIProtocolGenerator.safeModeArguments,
+            ))
+            XCTAssertFalse(ClaudeCLIProtocolGenerator.refusedStrictMCPConfigForManagedMCP(
+                stderr: "error: unknown option '--strict-mcp-config'", message: "",
+                arguments: ClaudeCLIProtocolGenerator.noToolsArguments,
+            ))
+            XCTAssertFalse(ClaudeCLIProtocolGenerator.refusedStrictMCPConfigForManagedMCP(
+                stderr: "error: rate limited", message: "",
                 arguments: ClaudeCLIProtocolGenerator.noToolsArguments,
             ))
         }
@@ -112,6 +148,7 @@
             let error = ClaudeCLIProtocolGenerator.handleFailure(
                 exitCode: 1, stderrData: Data("error: unknown option '\(Self.sessionFlag)'".utf8),
                 text: "", resultEvent: nil, arguments: arguments,
+                helpWasRead: false, safeModeListed: true,
             )
             XCTAssertTrue(error is ClaudeCLIProtocolGenerator.NoSessionPersistenceRejected, "error was: \(error)")
         }

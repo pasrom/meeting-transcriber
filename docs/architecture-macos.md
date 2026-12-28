@@ -523,7 +523,7 @@ belongs lower, or the part that needs it belongs higher.
 | `ClaudeCLIProtocolGenerator+Answer.swift` | Puts the notes together from the messages the Claude CLI prints, without those it replaced |
 | `ClaudeCLIProtocolGenerator+SessionPersistence.swift` | Keeps the meeting transcript out of the Claude CLI's own session store (`--no-session-persistence` + auto-memory disabled + empty-folder cleanup) |
 | `ClaudeCLIProtocolGenerator+Subprocess.swift` | One run of the CLI: its pipes, stdin delivery and bounded lifetime |
-| `ClaudeCLIProtocolGenerator+ToolRestriction.swift` | Starts the CLI with no tools and no MCP servers (`--tools ""` + `--strict-mcp-config`), since the transcript piped in is untrusted text |
+| `ClaudeCLIProtocolGenerator+ToolRestriction.swift` | Starts the CLI with no tools and no MCP servers, since the transcript piped in is untrusted text: `--tools "" --disallowedTools "mcp__*" --safe-mode` when `--help` lists `--safe-mode`, otherwise `--tools ""` + `--strict-mcp-config` |
 | `BoundedProcess.swift` | A subprocess run with a time limit: stops it at the deadline or on task cancellation, SIGTERM then SIGKILL |
 | `ChildProcess.swift` | What `BoundedProcess` needs of a subprocess; Foundation's `Process` is one, a hook's `DisclaimedProcess` another |
 | `ProcessOutput.swift` | Reads a subprocess's stdout/stderr pipes with no thread blocked in a read; each stream ends at EOF or a drain grace after the process exits |
@@ -1104,14 +1104,22 @@ always use the default handler.
 
 ### Claude CLI Invocation
 
+When the installed CLI's `--help` lists `--safe-mode`:
+
+```bash
+/usr/bin/env claude -p - --output-format stream-json --verbose --model sonnet --tools "" --disallowedTools "mcp__*" --safe-mode
+```
+
+When it does not (for example Claude Code 2.1.165):
+
 ```bash
 /usr/bin/env claude -p - --output-format stream-json --verbose --model sonnet --tools "" --strict-mcp-config
 ```
 
 - **Input:** Meeting metadata + protocol prompt (with variables substituted) + transcript piped to stdin
-- **No tools:** `--tools ""` and `--strict-mcp-config` start the session without built-in tools or MCP servers, since the transcript is untrusted text. A CLI too old for these options fails the protocol with a message asking for an update; it is never run without them
+- **No tools:** the transcript is untrusted text, so the session starts without built-in tools or MCP servers. The generator asks `claude --help` which restriction the CLI knows. A CLI that lists `--safe-mode` gets `--tools "" --disallowedTools "mcp__*" --safe-mode` and not `--strict-mcp-config`, which a managed enterprise MCP config refuses. A CLI that does not list `--safe-mode` keeps `--tools ""` and `--strict-mcp-config`. Only a remembered yes for `--safe-mode` skips the next `--help` probe, so a CLI updated or replaced at the same path while the app is running is asked again. A CLI whose `--help` does not list `--safe-mode` re-probes `--help` on each protocol run, matching `--no-session-persistence`, so an upgrade is picked up without restarting the app. When a run is refused `--safe-mode` or `--no-session-persistence`, that yes is dropped and `--help` is read once more; only a help text that was read and does not list the refused flag earns a retry without it. A CLI older than both flags can refuse each in turn, so two retries can be needed. A flag that was refused is not passed again for the same protocol. Each retry still carries a tool restriction. A CLI too old for the options it is given fails the protocol with a message asking for an update; it is never run without a tool restriction. On a managed Mac, a CLI whose `--help` was read and did not list `--safe-mode` and that then refuses `--strict-mcp-config` because an enterprise MCP config is present is `MeetingNotesFailure.claudeCLINeedsUpdate`, whose hint asks to update the CLI. That hint is not shown when `--help` could not be read, because the CLI may already know `--safe-mode`. `--no-session-persistence` is still added when the same `--help` lists it
 - **Output:** Stream-json parsed line-by-line: the text blocks of the `assistant` messages, joined, without those the CLI replaced
-- **Environment:** `CLAUDECODE` env var stripped to allow nested invocation; `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `CLAUDE_CODE_SAFE_MODE=1` forced, so the run uses no auto memory and does not load the user's `CLAUDE.md`, hooks, skills or plugins, while the `env` block and `apiKeyHelper` of their `settings.json` still apply
+- **Environment:** `CLAUDECODE` env var stripped to allow nested invocation; `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `CLAUDE_CODE_SAFE_MODE=1` forced, so the run uses no auto memory and does not load the user's `CLAUDE.md`, hooks, skills or plugins, while the `env` block and `apiKeyHelper` of their `settings.json` still apply. `--safe-mode` and `CLAUDE_CODE_SAFE_MODE` exist from Claude Code 2.1.169 on. Settings managed by an administrator and the hooks of managed plugins still apply in safe mode. Each run logs `claude_cli_launch` with the restriction flags chosen and whether `--help` was a cache hit, probed, or unread
 - **Timeout:** 10 minutes
 
 ### Output Structure
