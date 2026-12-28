@@ -58,6 +58,17 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(settings().protocolLanguage, "French")
     }
 
+    func testANewInstallMakesNoNotesUntilAProviderIsChosen() {
+        launch(macLanguages: ["en-US"])
+        XCTAssertEqual(settings().protocolProvider, .none)
+        launch(macLanguages: ["en-US"])
+        XCTAssertEqual(settings().protocolProvider, .none, "at the next launch, nothing chosen")
+
+        settings().protocolProvider = .openAICompatible
+        launch(macLanguages: ["en-US"])
+        XCTAssertEqual(settings().protocolProvider, .openAICompatible)
+    }
+
     func testANewInstallGetsTheWelcomeWindow() {
         launch(macLanguages: ["en-US"])
         XCTAssertTrue(FirstStartWindow(defaults: defaults) {}.opensAtLaunch)
@@ -98,6 +109,23 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(settings().protocolLanguage, "German")
     }
 
+    /// Whoever never touched the setting may well make notes with the default.
+    func testAUserWhoNeverChoseAProviderKeepsTheDefault() {
+        defaults.set(true, forKey: "autoWatch")
+        launch(macLanguages: ["en-US"])
+        XCTAssertNil(defaults.object(forKey: "protocolProvider"))
+        XCTAssertNotEqual(settings().protocolProvider, .none)
+    }
+
+    /// The settings are made after the launch: making them stores keys, which are a
+    /// trace of their own.
+    func testAUserWhoDeletedThePreferencesKeepsTheDefaultProvider() throws {
+        try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        launch(macLanguages: ["en-US"])
+        XCTAssertNil(defaults.object(forKey: "protocolProvider"))
+        XCTAssertNotEqual(settings().protocolProvider, .none)
+    }
+
     func testAStoredLanguageStays() {
         defaults.set("it", forKey: "whisperLanguage")
         launch(macLanguages: ["en-US"])
@@ -115,9 +143,18 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(settings().protocolLanguage, "French")
     }
 
+    func testAStoredProviderStaysWithoutAnyTrace() {
+        defaults.set(ProtocolProvider.openAICompatible.rawValue, forKey: "protocolProvider")
+        _ = FirstLaunch.takeOver(
+            traces: InstallTraces(preferenceDomains: [], folders: []), defaults: defaults, preferredLanguages: ["fr-FR"],
+        ) { .clean }
+        XCTAssertEqual(settings().protocolProvider, .openAICompatible)
+    }
+
     func testOutsideAnAppBundleNothingIsStored() {
         _ = FirstLaunch.takeOver(traces: nil, defaults: defaults, preferredLanguages: ["en-US"]) { .clean }
         XCTAssertNil(defaults.object(forKey: "whisperLanguage"))
+        XCTAssertNil(defaults.object(forKey: "protocolProvider"))
     }
 
     func testThePreviousExitIsPassedOn() {

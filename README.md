@@ -50,7 +50,7 @@ Needs an Apple Silicon Mac with macOS 14.2 or later.
 
 The app lives in your menu bar. Choose **Start Watching** and the next Teams, Zoom or Webex call is recorded automatically. macOS asks for the microphone then, and for recording the audio of other apps when the first call starts; both are needed. It also asks for Screen Recording (for the real meeting title) and Accessibility (for participant names in Teams). Calls are recorded without those two.
 
-The Homebrew build and the DMG write summaries with the Claude CLI by default. If you do not have it, choose *OpenAI-Compatible API* (for a local model in Ollama or LM Studio) or *None (Transcript Only)* in Settings → Meeting Notes (Settings → Output up to version 0.11).
+A new install saves the transcript only, until you choose who writes the summary in the welcome window or in Settings → Meeting Notes: the Claude CLI (Homebrew build and DMG), or *OpenAI-Compatible API*, for example for a local model in Ollama or LM Studio. Up to version 0.11 the Homebrew build and the DMG use the Claude CLI unless you choose something else in Settings → Output, and an update keeps that.
 
 If it replaces a subscription for you, a star helps others find it.
 
@@ -273,7 +273,7 @@ Open Settings via the menu bar item or ⌘,. The search field above the sidebar 
 
 <img src="docs/settings-overview.png" width="600" alt="Settings window">
 
-A new install starts with the language of your Mac for transcripts and meeting notes, where the setting offers it. Otherwise it detects the spoken language, and writes the notes in English. An update changes neither setting.
+A new install starts with the language of your Mac for transcripts and meeting notes, where the setting offers it. Otherwise it detects the spoken language, and writes the notes in English. It writes no meeting notes until you choose a provider. An update changes none of these settings.
 
 The panes are grouped: Capture (Meetings, Audio), Transcript (Transcription, Captions, Speakers), Results (Recordings, Meeting Notes, Integrations) and App (Diagnostics, About), with General above them.
 
