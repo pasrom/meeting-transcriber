@@ -3,13 +3,12 @@
 @testable import Pipeline
 @testable import ProtocolGen
 @testable import SpeechProcessing
-import SwiftUI
-import ViewInspector
 import XCTest
 
 /// Holds the settings catalog (`SettingID`) against the Settings window: every
 /// pane is drawn in the situations of `SettingsCatalogSituation.all`, and what
-/// it shows must be what the catalog says, in both build variants.
+/// it shows must be what the catalog says, in both build variants. The tests
+/// share one drawing (`SettingsCatalogDrawing`).
 ///
 /// A control behind a condition none of the situations meets is not drawn, so
 /// these tests cannot see it. The lint rule `settings_control_name` catches the
@@ -18,8 +17,8 @@ import XCTest
 final class SettingsCatalogTests: XCTestCase {
     func testEveryControlBelongsToASettingOfItsSection() async throws {
         let owners = Self.owners
-        for situation in try await SettingsCatalogSituation.all(self) {
-            for control in try situation.panes.flatMap(\.controls) {
+        for situation in try await SettingsCatalogDrawing.all(self) {
+            for control in situation.panes.flatMap(\.controls) {
                 guard let id = control.identifier.map(Self.firstRow) else {
                     XCTFail("\(situation.name): \(control) has no identifier; add its setting to SettingID")
                     continue
@@ -34,8 +33,8 @@ final class SettingsCatalogTests: XCTestCase {
     }
 
     func testEverySettingIsShownExactlyWhenItsNeedsHold() async throws {
-        for situation in try await SettingsCatalogSituation.all(self) {
-            let shown = try Set(situation.panes.flatMap(\.identifiers))
+        for situation in try await SettingsCatalogDrawing.all(self) {
+            let shown = Set(situation.panes.flatMap(\.identifiers))
             for setting in SettingID.allCases {
                 XCTAssertEqual(
                     shown.contains(setting.id), setting.entry.needs.allSatisfy(situation.meets),
@@ -49,8 +48,8 @@ final class SettingsCatalogTests: XCTestCase {
     func testEveryShownSettingIsEnabledExactlyWhileTheCatalogSaysSo() async throws {
         // Buttons with nothing to do here: no old model ticked, no recording to compress.
         let waitForWork: Set<SettingID> = [.leftoverWhisperKitModels, .compressExistingRecordings]
-        for situation in try await SettingsCatalogSituation.all(self) {
-            let disabled = try Set(situation.panes.flatMap(\.disabledIdentifiers))
+        for situation in try await SettingsCatalogDrawing.all(self) {
+            let disabled = Set(situation.panes.flatMap(\.disabledIdentifiers))
             for setting in SettingID.allCases where setting.entry.needs.allSatisfy(situation.meets) && !waitForWork.contains(setting) {
                 XCTAssertEqual(
                     !disabled.contains(setting.id), setting.entry.enabledBy.allSatisfy(situation.meets),
@@ -64,7 +63,7 @@ final class SettingsCatalogTests: XCTestCase {
     /// test above unchecked: each setting must be shown somewhere, and each of
     /// its needs must somewhere be the only one that fails.
     func testTheSituationsDecideEveryNeed() async throws {
-        let situations = try await SettingsCatalogSituation.all(self)
+        let situations = try await SettingsCatalogDrawing.all(self)
         for setting in SettingID.allCases {
             let failing = situations.map { situation in setting.entry.requirements.filter { !situation.meets($0) } }
             XCTAssertTrue(failing.contains([]), "no situation shows and enables \(setting)")
@@ -77,10 +76,9 @@ final class SettingsCatalogTests: XCTestCase {
     /// The search has to know without building a pane what the panes go by.
     func testTheSearchAnswersEveryNeedAsThePanesDo() async throws {
         let needs = Set(SettingID.allCases.flatMap(\.entry.requirements))
-        for situation in try await SettingsCatalogSituation.all(self) {
-            let conditions = searchConditions(situation)
+        for situation in try await SettingsCatalogDrawing.all(self) {
             for need in needs {
-                XCTAssertEqual(conditions.meets(need), situation.meets(need), "\(situation.name): \(need)")
+                XCTAssertEqual(situation.searchMeets(need), situation.meets(need), "\(situation.name): \(need)")
             }
         }
     }
@@ -89,12 +87,11 @@ final class SettingsCatalogTests: XCTestCase {
     /// and the result leads to a row that is in the window and can be used. Not
     /// found is only what nothing in Settings would bring.
     func testEverySettingIsFoundByItsNameAndLeadsToARowThatIsThere() async throws {
-        for situation in try await SettingsCatalogSituation.all(self) {
-            let conditions = searchConditions(situation)
-            let shown = try Set(situation.panes.flatMap(\.identifiers))
+        for situation in try await SettingsCatalogDrawing.all(self) {
+            let shown = Set(situation.panes.flatMap(\.identifiers))
             for setting in SettingID.allCases {
                 let unmet = setting.entry.requirements.filter { !situation.meets($0) }
-                let hits = SettingsSearch.groups(for: setting.name, meets: conditions.meets).flatMap(\.hits)
+                let hits = SettingsSearch.groups(for: setting.name, meets: situation.searchMeets).flatMap(\.hits)
                 guard let hit = hits.first(where: { $0.setting == setting }) else {
                     XCTAssertTrue(unmet.contains { $0.remedy == nil }, "\(situation.name): \(setting) is not found")
                     continue
@@ -108,15 +105,9 @@ final class SettingsCatalogTests: XCTestCase {
         }
     }
 
-    private func searchConditions(_ situation: SettingsCatalogSituation) -> SettingConditions {
-        SettingConditions(
-            settings: situation.settings, hasLeftoverWhisperKitModels: situation.leftoverModels != nil,
-        ) { situation.notion.isNotionConnected }
-    }
-
     func testEveryShownSettingIsNamedInItsSection() async throws {
-        for situation in try await SettingsCatalogSituation.all(self) {
-            let texts = try situation.panes.map(\.texts).reduce(into: [:]) { all, pane in
+        for situation in try await SettingsCatalogDrawing.all(self) {
+            let texts = situation.panes.map(\.texts).reduce(into: [:]) { all, pane in
                 all.merge(pane) { $0.union($1) }
             }
             for setting in SettingID.allCases where setting.entry.needs.allSatisfy(situation.meets) {
@@ -137,10 +128,8 @@ final class SettingsCatalogTests: XCTestCase {
             // Named after the pane of System Settings, and the name of a feature.
             "Recording", "Automation",
         ]
-        let buttons = try await Set(SettingsCatalogSituation.all(self).flatMap { situation in
-            try situation.panes.flatMap { pane in
-                pane.root.findAll(ViewType.Button.self).flatMap { $0.findAll(ViewType.Text.self) }.compactMap { try? $0.string() }
-            }
+        let buttons = try await Set(SettingsCatalogDrawing.all(self).flatMap { situation in
+            situation.panes.flatMap(\.buttonTexts)
         })
         for setting in SettingID.allCases where !buttons.contains(setting.name) {
             let capitalized = Self.words(setting.name).dropFirst().filter { $0.first?.isUppercase == true }
@@ -170,8 +159,8 @@ final class SettingsCatalogTests: XCTestCase {
 
     /// A text built from a String shows Markdown as it is written.
     func testNoPaneShowsBackticks() async throws {
-        for situation in try await SettingsCatalogSituation.all(self) {
-            for text in try situation.panes.flatMap(\.texts.values).joined() {
+        for situation in try await SettingsCatalogDrawing.all(self) {
+            for text in situation.panes.flatMap(\.texts.values).joined() {
                 XCTAssertFalse(text.contains("`"), "\(situation.name): \(text)")
             }
         }
@@ -183,17 +172,17 @@ final class SettingsCatalogTests: XCTestCase {
 
     func testEveryPaneDrawsTheSectionsOfItsTab() async throws {
         var drawn: Set<SettingsSection> = []
-        for situation in try await SettingsCatalogSituation.all(self) {
-            for pane in try situation.panes {
-                for section in pane.root.findAll(ViewType.Section.self) {
-                    guard let header = SettingsCatalogPane.section(of: section) else {
+        for situation in try await SettingsCatalogDrawing.all(self) {
+            for pane in situation.panes {
+                for heading in pane.headings {
+                    guard let header = heading.section else {
                         XCTFail("a section in \(pane.tab) has no SettingsSection")
                         continue
                     }
                     drawn.insert(header)
                     XCTAssertEqual(header.tab, pane.tab, "\(header) is drawn in \(pane.tab)")
                     // It would hide the identifiers of the controls inside.
-                    XCTAssertNil(try? section.accessibilityIdentifier(), "\(header) has an identifier on the Section")
+                    XCTAssertFalse(heading.hasIdentifier, "\(header) has an identifier on the Section")
                 }
             }
         }
@@ -204,7 +193,7 @@ final class SettingsCatalogTests: XCTestCase {
     func testEveryPartOfASettingIsDrawnSomewhere() async throws {
         // Cancel buttons, drawn only while the run they stop is going.
         let onlyDuringARun: Set = [A11yID.compressExistingRecordingsCancelButton, A11yID.exportCombinedRecordingCancelButton]
-        let drawn = try await Set(SettingsCatalogSituation.all(self).flatMap { try $0.panes.flatMap(\.identifiers) })
+        let drawn = try await Set(SettingsCatalogDrawing.all(self).flatMap { $0.panes.flatMap(\.identifiers) })
         let parts = Set(SettingID.allCases.flatMap(\.entry.parts))
         XCTAssertEqual(parts.subtracting(drawn), onlyDuringARun)
     }
@@ -212,8 +201,8 @@ final class SettingsCatalogTests: XCTestCase {
     /// The name beside a field or stepper is a text of its own, so without a
     /// label VoiceOver says "text field" and "stepper" and not of what.
     func testEveryFieldAndStepperHasALabelForVoiceOver() async throws {
-        for situation in try await SettingsCatalogSituation.all(self) {
-            for pane in try situation.panes {
+        for situation in try await SettingsCatalogDrawing.all(self) {
+            for pane in situation.panes {
                 XCTAssertEqual(pane.unlabelledFields, [], "\(situation.name): \(pane.tab)")
             }
         }
@@ -267,12 +256,11 @@ final class SettingsCatalogTests: XCTestCase {
 
     /// The search leads to a setting by the mark behind its row.
     func testEveryShownSettingHasOneMark() async throws {
-        for situation in try await SettingsCatalogSituation.all(self) {
-            for pane in try situation.panes {
-                let marks = try pane.root.findAll(SettingRowMark.self).map { try $0.actualView().setting }
+        for situation in try await SettingsCatalogDrawing.all(self) {
+            for pane in situation.panes {
                 let shown = Set(pane.identifiers)
                 XCTAssertEqual(
-                    marks.map(String.init(describing:)).sorted(),
+                    pane.marks.map(String.init(describing:)).sorted(),
                     SettingID.allCases.filter { shown.contains($0.id) }.map(String.init(describing:)).sorted(),
                     "\(situation.name): \(pane.tab)",
                 )
@@ -283,8 +271,8 @@ final class SettingsCatalogTests: XCTestCase {
     /// With every group closed, as somebody finds the window, exactly the rows
     /// of the groups are out of sight, and each group has its row there.
     func testAClosedGroupHidesExactlyItsSettings() async throws {
-        for situation in try await SettingsCatalogSituation.all(self) {
-            let shown = try Set(situation.panes(SettingsNavigator()).flatMap(\.identifiers))
+        for situation in try await SettingsCatalogDrawing.all(self) {
+            let shown = situation.shownWhenClosed
             for setting in SettingID.allCases where setting.entry.needs.allSatisfy(situation.meets) {
                 XCTAssertEqual(shown.contains(setting.id), setting.entry.fold == nil, "\(situation.name): \(setting)")
             }
@@ -298,9 +286,9 @@ final class SettingsCatalogTests: XCTestCase {
     /// One order for the sections, so that a list made from the catalog goes
     /// down a pane the way the pane does.
     func testEachPaneShowsItsSectionsInTheOrderOfTheCatalog() async throws {
-        for situation in try await SettingsCatalogSituation.all(self) {
-            for pane in try situation.panes {
-                let shown = pane.sections
+        for situation in try await SettingsCatalogDrawing.all(self) {
+            for pane in situation.panes {
+                let shown = pane.headings.compactMap(\.section)
                 XCTAssertEqual(shown, SettingsSection.allCases.filter(shown.contains), "\(situation.name): \(pane.tab)")
             }
         }
