@@ -657,7 +657,9 @@ extension PipelineQueue {
             if !micMuted.isEmpty, AudioMixer.frameCount(of: mix16k) - mutedFrames(ctx.jobID) < engine.minimumAudioFrames {
                 throw PipelineError.micMutedThroughout
             }
-            await warnAboutDigitalSilence(in: mixPath, Self.singleTrackSilenceWarning, jobID: ctx.jobID)
+            // With an app track here, it is the only one: "No microphone".
+            let silenceWarning = ctx.appPath == nil ? Self.singleTrackSilenceWarning : Self.appTrackSilenceWarning
+            await warnAboutDigitalSilence(in: mixPath, silenceWarning, jobID: ctx.jobID)
 
             // Optional VAD preprocessing: trim silence before transcription
             var vadMap: VadSegmentMap?

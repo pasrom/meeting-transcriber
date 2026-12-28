@@ -198,6 +198,10 @@ final class ChannelHealthController {
         return indicatorEnabled() && channels.app && silent
     }
 
+    /// Whether Screen Recording is known to be on. An app of nothing but zeros is
+    /// then not down to a permission, since that one lets the tap hear.
+    @ObservationIgnored var screenRecordingIsOn: () -> Bool = { false }
+
     private let notifier: any AppNotifying
     private let debounceSeconds: () -> TimeInterval
     private let indicatorEnabled: () -> Bool
@@ -438,7 +442,11 @@ final class ChannelHealthController {
             log.notice(Self.silentRecordingLogLine(micDBFS: mic, appDBFS: app, window: silentRecordingMonitor.debounceSeconds))
             notifier.notify(
                 title: "Recording Appears Silent",
-                body: Self.silentRecordingMessage(for: channels),
+                body: Self.silentRecordingMessage(
+                    for: channels,
+                    appMayLackPermission: appAges.secondsSinceLastBuffer != nil
+                        && appAges.secondsSinceLastEnergy == nil && !screenRecordingIsOn(),
+                ),
                 // Suppressible on purpose, see
                 // `captureAlert(channel:fault:everCarriedSignal:)`: an auto-detected
                 // recording starts when the detector confirms rather than when
@@ -489,6 +497,7 @@ final class ChannelHealthController {
             let alert = Self.captureAlert(
                 channel: channel, fault: fault.isWriteFailure && diskIsFull ? .diskFull : fault,
                 everCarriedSignal: ages.secondsSinceLastEnergy != nil,
+                screenRecordingIsOn: screenRecordingIsOn(),
                 stall: recorder.micCaptureStall.details,
                 startTimedOut: channel == .mic && recorder.micCaptureStartTimedOut,
                 appStartFailure: recorder.appCaptureStartFailure,

@@ -213,6 +213,7 @@ final class WatchingController {
             Self.defaultDetector(settings: settings)
         }
         observeTeamsChoice(wasOn: settings.watchTeams)
+        channelHealth.screenRecordingIsOn = { [permissions] in permissions.health?.screenRecording == .healthy }
         // See `PipelineController.onQueueReplaced`.
         pipeline.onQueueReplaced = { [weak self] queue in
             self?.builtLoops.allObjects.forEach { $0.pipelineQueue = queue }

@@ -61,6 +61,18 @@ final class DigitalSilenceWarningTests: XCTestCase {
         XCTAssertEqual(warnings, ["This recording holds only digital silence."])
     }
 
+    /// "No microphone": the only track is the app's, so the text names what
+    /// keeps an app silent, the permission first of all.
+    func testAnAppOnlyRecordingOfZerosNamesThePermission() async throws {
+        let job = try PipelineJob(
+            meetingTitle: "m", appName: "File", mixPath: file(zeros()), appPath: file(zeros()), micPath: nil, micDelay: 0,
+        )
+        let warnings = try await warnings(of: job)
+        XCTAssertEqual(warnings.count, 1, "\(warnings)")
+        XCTAssertTrue(warnings.allSatisfy { $0.hasPrefix(appWarning) }, "\(warnings)")
+        XCTAssertTrue(warnings.allSatisfy { $0.contains(SystemSettingsPaths.screenRecording) }, "\(warnings)")
+    }
+
     /// Muting writes zeros on purpose, and the job already says what happened.
     func testAMicrophoneRecordingMutedThroughoutGivesNoWarning() async throws {
         let track = try file(zeros())
