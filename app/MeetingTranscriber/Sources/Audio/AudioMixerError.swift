@@ -40,7 +40,7 @@ package enum AudioMixerError: LocalizedError {
         case let .undecodable(reason): "Could not decode the audio file: \(Self.sentence(reason)) \(Self.ffmpegHint)"
         case .ffmpegNotAvailable: "ffmpeg not found. Install: brew install ffmpeg"
         case let .ffmpegFailed(detail): "ffmpeg failed: \(detail)"
-        case let .writeCutShort(frames, expected): "Only \(frames) of \(expected) audio frames could be written. The disk may be full."
+        case .writeCutShort: "Not all of the audio could be written. The disk may be full."
         }
     }
 }

@@ -120,7 +120,7 @@ final class MeetingNotesFailureNotificationTests: XCTestCase {
             let note = PipelineQueue.doneNotification(for: job, announceNotesFailure: true)
             XCTAssertEqual(
                 note.body,
-                "\"Sprint Review\": The Claude CLI is too old for this Mac's managed MCP configuration. "
+                "\"Sprint Review\": The Claude CLI is too old for the MCP settings an organization manages on this Mac. "
                     + "The transcript is saved. Update the Claude CLI, then retry.",
             )
         }

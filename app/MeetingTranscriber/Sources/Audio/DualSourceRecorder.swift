@@ -489,9 +489,9 @@ package class DualSourceRecorder: RecordingProvider {
                 logger.info("Recovered crashed recording: \(mix.lastPathComponent)")
                 recovered += 1
             } catch {
-                // Error left redacted: for re-imports the stem is title-derived,
-                // and a recovery file error embeds that filename in its description.
-                logger.warning("Could not recover crashed recording \(stem): \(error.localizedDescription)")
+                // The stem stays redacted: for re-imports it is title-derived.
+                // `logText` names no file, unlike the error's description.
+                logger.warning("Could not recover crashed recording \(stem): \(error.logText, privacy: .public)")
                 if holdsAudio(stem: stem, in: dir) { onFailure(stem) }
             }
         }
