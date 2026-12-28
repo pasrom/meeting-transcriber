@@ -13,8 +13,8 @@ import Core
 //
 // The gate is a serial queue. A caller waits by suspending, not by parking a
 // thread of the cooperative pool: the work runs on the gate's own queue. It
-// covers this process only; a second running app instance shares the staging
-// folder and is not covered.
+// covers this process only. That there is no second one on the same folder is
+// up to `InstanceLock`, which lets the dev and the release build run together.
 //
 // A recovery that waited behind another (a re-mix of a long recording takes
 // minutes) still tells a crashed recording from a live one by the time of its

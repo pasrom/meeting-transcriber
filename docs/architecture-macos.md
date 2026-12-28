@@ -162,7 +162,7 @@ belongs lower, or the part that needs it belongs higher.
 | File | Role |
 |------|------|
 | `AppLauncher.swift` | The actual `@main` — a process entry point that makes the one pre-launch diversion decision (e.g. `--localvqe-selftest`) before `MeetingTranscriberApp`/`AppState` construct, since a conforming `App` type cannot intercept its own launch |
-| `FirstLaunch.swift` | First step of every launch, before the liveness marker: gives a new install the language of the Mac |
+| `FirstLaunch.swift` | First step of a launch after `InstanceLock`, before the liveness marker: gives a new install the language of the Mac |
 | `MeetingTranscriberApp.swift` | UI shell — SwiftUI scenes, windows, NSOpenPanel, NSWorkspace. Observes `.showSettings` / `.closeSettings` / `.showSpeakerNaming` notifications for RPC- and pipeline-driven scene control; logs menu-triggered protocol-open and quit requests |
 | `Notification.Name+AppWindows.swift` | The `.showSpeakerNaming`, `.showSettings` and `.closeSettings` names the pipeline and the debug RPC server post to open or close a window; in Core so both can name them |
 | `AppState.swift` | `@Observable @MainActor` composition root — wires the concern controllers (`engines`, `watching`, `pipeline`, `permissions`, `channelHealth`, `liveTranscription`, `rpcController`) and exposes the derived UI state (badge, status label) rather than owning it |
@@ -171,6 +171,7 @@ belongs lower, or the part that needs it belongs higher.
 | `AppState+LiveCaptions.swift` | Caption overlay visibility, what defers a caption re-warm or keeps the engine loaded, and the menu's live captions item with what pressing it does |
 | `AppState+Termination.swift` | What a quit waits for (see `TerminationFlush`), reading `watching` and `pipeline` at quit time |
 | `IdleSleepGuard.swift`, `AppState+IdleSleep.swift` | Keeps the Mac from idle sleep while a recording or a job is under way, and what counts as that |
+| `InstanceLock.swift` | One running copy per data folder and bundle identifier: a `flock` a second copy finds held, so it says that the app is already running and ends, or waits for one that is quitting |
 | `LivenessMarker.swift` | Process-lifetime marker (issue #703): written at launch, touched once a minute, removed by a clean AppKit quit; the next launch reads it as `PreviousExit` to tell a crash, kill or power loss from a quit, which the per-recording marker cannot do for an idle app |
 | `PreviousExitNotice.swift` | Wording of the launch-time notification for a run that ended without a quit: the window in which nothing was watching for meetings |
 | `MenuBarView.swift` | Menu bar dropdown (state, actions, meeting info) |

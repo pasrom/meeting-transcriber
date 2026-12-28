@@ -4,19 +4,20 @@ import os
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "FirstLaunch")
 
-/// The first step of every launch. It alone can tell a new install from an
-/// existing one (`InstallTraces`).
+/// The first step of a launch that goes on, once `InstanceLock` has let it.
 enum FirstLaunch {
     /// Gives a new install its languages, then takes over the liveness marker.
-    /// One call, because the marker creates the data folder, and a folder that
-    /// is there means an existing install.
+    ///
+    /// The traces are handed in and have no default: the lock and the marker both
+    /// create the data folder, and a folder that is there means an existing
+    /// install, so they have to be from before the lock.
     ///
     /// The languages are stored and not made the defaults of `AppSettings`:
     /// those apply to everyone who never picked one, and existing users among
     /// them would find their German setup switched.
     @MainActor
     static func takeOver(
-        traces: InstallTraces? = .ofThisApp(),
+        traces: InstallTraces?,
         defaults: UserDefaults = .standard,
         preferredLanguages: [String] = Locale.preferredLanguages,
         arm: () -> PreviousExit = { LivenessMarker.arm() },

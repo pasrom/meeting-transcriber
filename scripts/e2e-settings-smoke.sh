@@ -57,6 +57,11 @@ sleep 1
 [ -d "$APP" ] || fail "no app bundle at $APP"
 ok "built $APP"
 
+# Another copy of the release build, the installed one say, holds the data folder,
+# and this one would end in its favour. Say so instead of timing out below.
+other="$(pgrep -f "/MeetingTranscriber.app/Contents/MacOS/MeetingTranscriber" || true)"
+[ -z "$other" ] || fail "another release build is running (pid $(tr '\n' ' ' <<<"$other")); quit it and run this again"
+
 step "Launch with MEETINGTRANSCRIBER_DEBUG_RPC=1"
 MEETINGTRANSCRIBER_DEBUG_RPC=1 open -gj "$APP"
 for _ in $(seq 1 60); do

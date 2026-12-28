@@ -84,6 +84,10 @@ package enum AppPaths {
         .appendingPathComponent("Logs", isDirectory: true)
         .appendingPathComponent("MeetingTranscriber", isDirectory: true)
 
+    /// Held by the running copy of this bundle for as long as it lives; see `InstanceLock`.
+    package static let instanceLock = dataDir
+        .appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "MeetingTranscriber").lock")
+
     /// Legacy IPC directory (`~/.meeting-transcriber/`) used before sandbox migration.
     static let legacyIpcDir = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".meeting-transcriber", isDirectory: true)

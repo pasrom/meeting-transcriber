@@ -200,7 +200,7 @@ package enum LivenessMarker {
     /// a reused process ID) is never read as a crash. For any other process
     /// the bundle check is what matters: the marker outlives its process and
     /// the kernel reuses IDs.
-    private static func isRunningInstance(_ pid: pid_t) -> Bool {
+    static func isRunningInstance(_ pid: pid_t) -> Bool {
         if pid == getpid() { return true }
         guard let app = NSRunningApplication(processIdentifier: pid) else { return false }
         return app.bundleIdentifier == Bundle.main.bundleIdentifier

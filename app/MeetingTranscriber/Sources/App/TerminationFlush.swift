@@ -215,6 +215,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The decision behind `applicationShouldTerminate`, with the sender
     /// reduced to the one call it receives.
     func shouldTerminate(replyingTo sender: any TerminationReplying) -> NSApplication.TerminateReply {
+        // First: what follows can take seconds, and a copy started meanwhile
+        // has to wait for this one instead of ending in its favour.
+        InstanceLock.ofThisProcess?.noteQuitting()
         let termination = termination
         switch QuitRequestAnswer.decide(
             phase: phase,
