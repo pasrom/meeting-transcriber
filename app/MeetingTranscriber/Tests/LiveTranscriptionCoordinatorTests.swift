@@ -239,12 +239,11 @@ final class LiveTranscriptionCoordinatorTests: XCTestCase {
     func testControllerPrepareRunsThroughTheSharedWarmupQueue() async {
         let queue = ModelWarmupQueue()
         let captions = LiveCaptionsState()
-        let gate = TestGate()
+        let gate = MainActorGate()
         let blocker = Task { @MainActor in await queue.run("test") { await gate.wait() } }
-        // Let the blocker take the queue head before anything is enqueued behind it.
-        for _ in 0 ..< 5 {
-            await Task.yield()
-        }
+        // The blocker holds the queue head before anything is enqueued behind it.
+        await waitFor(gate.hasWaiter)
+        XCTAssertTrue(gate.hasWaiter, "precondition: the blocker runs")
 
         let coordinator = LiveTranscriptionCoordinator(
             captions: captions,
@@ -264,12 +263,9 @@ final class LiveTranscriptionCoordinatorTests: XCTestCase {
             "prepare() must wait behind the queued blocker — proves it routes through the shared queue",
         )
 
-        gate.release()
-        var settled = false
-        for _ in 0 ..< 500 where !settled {
-            if captions.activeBackend != nil { settled = true } else { await Task.yield() }
-        }
-        XCTAssertTrue(settled, "prepare() should complete and publish its backend once the queue drains")
+        gate.open()
+        await waitFor(captions.activeBackend != nil)
+        XCTAssertNotNil(captions.activeBackend, "prepare() should complete and publish its backend once the queue drains")
         _ = await blocker.value
     }
 
@@ -484,25 +480,6 @@ private final class GatedStreamingEngine: StreamingTranscribingEngine {
 
     func transcribeSamples(_: [Float]) -> String {
         ""
-    }
-}
-
-/// Manual gate: an enqueued op awaits `wait()` until the test calls `release()`,
-/// letting a test hold the warm-up queue head to observe what queues behind it.
-@MainActor
-private final class TestGate {
-    private var continuation: CheckedContinuation<Void, Never>?
-    private var released = false
-
-    func wait() async {
-        if released { return }
-        await withCheckedContinuation { continuation = $0 }
-    }
-
-    func release() {
-        released = true
-        continuation?.resume()
-        continuation = nil
     }
 }
 
