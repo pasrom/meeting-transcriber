@@ -172,8 +172,14 @@ jobs:
         if: failure()
         run: |
           pmset -g assertions > /tmp/e2e-browser-assertions.txt 2>&1 || true
-          log show --last 5m --predicate 'subsystem == "com.meetingtranscriber.audiotap"' \
-            > /tmp/e2e-browser-audiotap.log 2>&1 || true
+          # From the app's own log file: the runner user may not run `log show`.
+          # A file's day is UTC, so a run around midnight UTC is in two of them.
+          logs="$HOME/Library/Logs/MeetingTranscriber/diagnostics"
+          before="$logs-$(date -u -v-1d +%Y-%m-%d)"
+          today="$logs-$(date -u +%Y-%m-%d)"
+          cat "$before-earlier.log" "$before.log" "$today-earlier.log" "$today.log" 2>/dev/null \
+            | grep -F 'com.meetingtranscriber.audiotap' | tail -n 2000 \
+            > /tmp/e2e-browser-audiotap.log || true
 
       - name: Upload diagnostics
         if: failure()
