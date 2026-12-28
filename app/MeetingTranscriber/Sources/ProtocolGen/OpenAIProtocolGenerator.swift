@@ -380,7 +380,7 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
             throw ProtocolError.generationInterrupted
         }
 
-        let result = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let result = Self.withoutLeadingThinking(answer.text)
         guard !result.isEmpty else {
             throw ProtocolError.emptyProtocol
         }
