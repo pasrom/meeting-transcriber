@@ -60,8 +60,8 @@ final class DiagnosticExporterTests: XCTestCase {
 
     // MARK: - parseLineDate
 
-    /// A line prefix exactly as `log stream --style syslog` writes it into the
-    /// persistent diagnostic log (copied from a real file, message replaced).
+    /// A line prefix as it stands in the persistent diagnostic log (copied from
+    /// a real file, message replaced).
     private static let realLine =
         "2026-11-09 08:00:00.530686+0100  localhost MeetingTranscriber[1234]: (AudioTapLib) hello"
 
@@ -88,7 +88,7 @@ final class DiagnosticExporterTests: XCTestCase {
 
     // MARK: - readExcerpt
 
-    /// Stamp in the `log stream --style syslog` shape. Written out here rather
+    /// Stamp in the shape of the persistent diagnostic log. Written out here rather
     /// than taken from the exporter so the test does not parse its own format.
     private func streamStamp(_ date: Date) -> String {
         let fmt = DateFormatter()
@@ -169,7 +169,7 @@ final class DiagnosticExporterTests: XCTestCase {
     private let now = Date()
 
     /// A fallback that records each cutoff it is asked for and answers with
-    /// `result`. Never the real `OSLogStore`.
+    /// `result`.
     private final class FakeSource: Sendable {
         let calls = OSAllocatedUnfairLock<[Date]>(initialState: [])
         let result: @Sendable () throws -> [DiagnosticExporter.LogLine]
@@ -181,7 +181,7 @@ final class DiagnosticExporterTests: XCTestCase {
         var source: DiagnosticExporter.LogSource {
             DiagnosticExporter.LogSource(name: "TestSource") { [self] since in
                 calls.withLock { $0.append(since) }
-                return try result()
+                return try DiagnosticExporter.LogReading(lines: result())
             }
         }
     }
@@ -206,13 +206,15 @@ final class DiagnosticExporterTests: XCTestCase {
         "\(streamStamp(now.addingTimeInterval(-7200)))  localhost MeetingTranscriber[1234]: stale entry"
     }
 
-    /// Characterization: a file with an entry in the window is the source,
-    /// and the fallback is never asked.
-    func test_export_fileHasEntryInWindow_doesNotConsultFallback() throws {
+    /// A line that is in the file that was read is not taken from the fallback
+    /// as well.
+    func test_export_fileHasEntryInWindow_leavesOutTheFallbacksCopy() throws {
         let dir = try logDirectory(todayFile: """
         \(streamStamp(now))  localhost MeetingTranscriber[1234]: recent entry
         """)
-        let fake = FakeSource { [now] in Self.lines("fallback entry", at: now) }
+        let fake = FakeSource { [now] in
+            [.init(date: now, text: "fallback entry", file: PersistentDiagnosticLog.logFileName(for: now))]
+        }
         let out = makeTempFile(suffix: ".log")
 
         let count = try DiagnosticExporter.export(
@@ -224,12 +226,11 @@ final class DiagnosticExporterTests: XCTestCase {
         XCTAssertTrue(written.contains("recent entry"))
         XCTAssertFalse(written.contains("fallback entry"))
         XCTAssertFalse(written.contains("No recent log entries"))
-        XCTAssertTrue(fake.calls.withLock { $0 }.isEmpty)
     }
 
     /// Today's file exists but holds only entries from before the window,
-    /// the state a streamer that gave up right after creating the file
-    /// leaves behind. The export must come from the fallback.
+    /// the state a writer that failed right after creating the file leaves
+    /// behind. The export must come from the fallback.
     func test_export_fileWithoutEntryInWindow_usesFallbackEntries() throws {
         let dir = try logDirectory(todayFile: staleOnlyFile())
         let fake = FakeSource { [now] in Self.lines("fallback entry one", "fallback entry two", at: now) }
@@ -283,9 +284,8 @@ final class DiagnosticExporterTests: XCTestCase {
         XCTAssertFalse(written.contains("/Users/someone"))
     }
 
-    /// No file at all (the App Store build, or a streamer that never ran)
-    /// and a fallback that throws, as `OSLogStore` does for a user who may
-    /// not read the log store: this used to fail the whole export.
+    /// No file at all and a fallback that throws: the export says so instead
+    /// of failing.
     func test_export_noFile_fallbackThrows_writesNoticeInsteadOfThrowing() throws {
         let dir = try logDirectory(todayFile: nil)
         let fake = FakeSource { throw NSError(domain: "TestLogDomain", code: 3) }
@@ -365,18 +365,16 @@ final class DiagnosticExporterTests: XCTestCase {
     }
 
     /// Writing the export is not a source read: a failed write must reach
-    /// the caller and must not send the export on to the fallback.
-    func test_export_unwritableOutput_throwsWithoutConsultingFallback() throws {
+    /// the caller.
+    func test_export_unwritableOutput_throws() throws {
         let dir = try logDirectory(todayFile: "\(streamStamp(now))  localhost MeetingTranscriber[1234]: recent entry")
-        let fake = FakeSource { [now] in Self.lines("fallback entry", at: now) }
         let out = try makeTempDirectory(prefix: "diag-out")
             .appendingPathComponent("no-such-folder", isDirectory: true)
             .appendingPathComponent("export.log")
 
         XCTAssertThrowsError(try DiagnosticExporter.export(
-            to: out, info: info, windowSeconds: 1800, logDirectory: dir, fallback: fake.source, now: now,
+            to: out, info: info, windowSeconds: 1800, logDirectory: dir, fallback: FakeSource { [] }.source, now: now,
         ))
-        XCTAssertTrue(fake.calls.withLock { $0 }.isEmpty)
     }
 
     /// The fallback's own starting position is not trusted: an entry from
@@ -415,8 +413,7 @@ final class DiagnosticExporterTests: XCTestCase {
         XCTAssertTrue(written.contains("and TestSource returned no entries."), written)
     }
 
-    /// The streamer appends raw pipe chunks, so a read can meet a split
-    /// multi-byte character. That must not make the whole file unreadable.
+    /// A read during an append can meet a split multi-byte character. That must not make the whole file unreadable.
     func test_export_fileWithInvalidUTF8_keepsTheValidEntries() throws {
         let dir = try logDirectory(todayFile: nil)
         var bytes = Data("\(streamStamp(now))  localhost MeetingTranscriber[1234]: entry before\n".utf8)
@@ -434,12 +431,12 @@ final class DiagnosticExporterTests: XCTestCase {
         XCTAssertTrue(written.contains("entry before"), written)
         XCTAssertTrue(written.contains("entry after"), written)
         XCTAssertFalse(written.contains("could not be read"))
-        XCTAssertTrue(fake.calls.withLock { $0 }.isEmpty)
     }
 
-    /// `log stream` writes its own complaints (stdout and stderr both go to
-    /// the file) before any entry. With nothing in the window those lines
-    /// are the best clue, so they go into the export next to the notice.
+    /// Earlier versions let `log stream` write the file, its own complaints
+    /// included, and such a file stays for 30 days. With nothing in the
+    /// window those lines are the best clue, so they go into the export next
+    /// to the notice.
     func test_export_filePreludeWithoutEntries_isKeptNextToTheNotice() throws {
         let dir = try logDirectory(todayFile: "log: Must be admin to run 'stream' command\n")
         let fake = FakeSource { throw NSError(domain: "TestLogDomain", code: 7) }

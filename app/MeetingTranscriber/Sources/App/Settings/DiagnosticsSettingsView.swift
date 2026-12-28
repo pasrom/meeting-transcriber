@@ -87,10 +87,9 @@ struct DiagnosticsSettingsView: View {
         )
 
         isExportingDiagnostics = true
-        // The persistent-log file source can be 50-200 MB and is decoded and
-        // split into lines in one go, and the OSLogStore fallback's
-        // `getEntries` is famously slow on the main actor. Detach
-        // so the Settings UI stays responsive while the export runs.
+        // The log files are decoded and split into lines in one go, which
+        // takes long for a large one. Detach so the Settings UI stays
+        // responsive while the export runs.
         Task.detached(priority: .userInitiated) {
             let result = Result { try DiagnosticExporter.export(to: outURL, info: info) }
             await MainActor.run {

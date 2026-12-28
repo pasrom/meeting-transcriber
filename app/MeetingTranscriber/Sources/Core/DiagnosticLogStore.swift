@@ -45,13 +45,27 @@ package final class DiagnosticLogStore: @unchecked Sendable {
     /// uses, rather than shifting the array on every line.
     static let memoryCapacity = 5000
 
+    /// A line in memory, and the daily file that has it as well: nil while its
+    /// write is pending, and for good when it was not written.
+    private struct Held {
+        let entry: DiagnosticLogEntry
+        var file: String?
+    }
+
     private let lock = NSLock()
-    private var entries: [DiagnosticLogEntry] = []
+    private var held: [Held] = []
+    /// How many lines were dropped from the front of `held`, so a line's number
+    /// in the order of recording stays valid across drops.
+    private var droppedCount = 0
     /// Date of the newest line dropped from the in-memory window. Nil until
     /// the first batch drop. `GET /log` uses it to set `truncated` when the
     /// requested window reaches a line the store no longer holds.
     private var newestDroppedDate: Date?
+    /// The same for the lines that no file had when they were dropped. Counts a
+    /// line still queued for the file too, which takes thousands logged at once.
+    private var newestLostDate: Date?
     private var writing = false
+    private let append: @Sendable (FileHandle, Data) throws -> Void
     private let writer = DispatchQueue(label: "com.meetingtranscriber.diagnostic-log-store.writer")
     private var fileDirectory: URL?
     private var fileHandle: FileHandle?
@@ -72,7 +86,9 @@ package final class DiagnosticLogStore: @unchecked Sendable {
         now: @escaping () -> Date = { Date() },
         processName: String = ProcessInfo.processInfo.processName,
         processIdentifier: Int32 = ProcessInfo.processInfo.processIdentifier,
+        append: @escaping @Sendable (FileHandle, Data) throws -> Void = { try $0.write(contentsOf: $1) },
     ) {
+        self.append = append
         self.now = now
         self.processName = processName
         self.processIdentifier = processIdentifier
@@ -97,17 +113,19 @@ package final class DiagnosticLogStore: @unchecked Sendable {
             message: message,
         )
         lock.lock()
-        entries.append(entry)
-        if entries.count >= 2 * Self.memoryCapacity {
-            let dropCount = entries.count - Self.memoryCapacity
-            if let dropped = entries.prefix(dropCount).map(\.date).max(),
-               newestDroppedDate.map({ dropped > $0 }) ?? true {
-                newestDroppedDate = dropped
-            }
-            entries.removeFirst(dropCount)
+        held.append(Held(entry: entry))
+        if held.count >= 2 * Self.memoryCapacity {
+            let dropCount = held.count - Self.memoryCapacity
+            let dropped = held.prefix(dropCount)
+            newestDroppedDate = (dropped.map(\.entry.date) + [newestDroppedDate].compactMap(\.self)).max()
+            let lost = dropped.filter { $0.file == nil && $0.entry.level != "debug" }
+            newestLostDate = (lost.map(\.entry.date) + [newestLostDate].compactMap(\.self)).max()
+            held.removeFirst(dropCount)
+            droppedCount += dropCount
         }
         if writing, level != "debug" {
-            writer.async { self.writeOnWriter(entry) }
+            let number = droppedCount + held.count - 1
+            writer.async { self.writeOnWriter(entry, number: number) }
         }
         lock.unlock()
     }
@@ -124,12 +142,36 @@ package final class DiagnosticLogStore: @unchecked Sendable {
     package func read(since: Date) -> (entries: [DiagnosticLogEntry], newestDroppedDate: Date?) {
         lock.lock()
         defer { lock.unlock() }
-        return (entries.filter { $0.date >= since }, newestDroppedDate)
+        return (held.map(\.entry).filter { $0.date >= since }, newestDroppedDate)
     }
 
-    /// Open today's file in `directory` and write lines recorded before
-    /// writing started, each to the daily file of its own timestamp. Safe to
-    /// call again: a second start is a no-op while writing is already on.
+    /// The lines from `since` on that belong in the daily file, in its format,
+    /// each with the file that has it. A line without one was not written: the
+    /// writer never started, or the write failed.
+    func fileLines(since: Date) -> DiagnosticExporter.LogReading {
+        lock.lock()
+        let end = droppedCount + held.count
+        lock.unlock()
+        // Every line before `end` that is to be written is queued by now, so
+        // once the queue has drained, no write among them is still pending.
+        return writer.sync {
+            lock.lock()
+            let recent = held.prefix(max(0, end - droppedCount))
+                .filter { $0.entry.date >= since && $0.entry.level != "debug" }
+            let lost = newestLostDate
+            lock.unlock()
+            return DiagnosticExporter.LogReading(
+                lines: recent.map { line in
+                    DiagnosticExporter.LogLine(date: line.entry.date, text: formatLine(line.entry), file: line.file)
+                },
+                newestLostDate: lost,
+            )
+        }
+    }
+
+    /// Open today's file in `directory` and write the lines no file has yet,
+    /// each to the daily file of its own timestamp. Safe to call again: a
+    /// second start is a no-op while writing is already on.
     func startWriting(to directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         lock.lock()
@@ -137,7 +179,9 @@ package final class DiagnosticLogStore: @unchecked Sendable {
             lock.unlock()
             return
         }
-        let pending = entries.filter { $0.level != "debug" }
+        let pending = held.enumerated()
+            .filter { $0.element.entry.level != "debug" && $0.element.file == nil }
+            .map { (number: droppedCount + $0.offset, entry: $0.element.entry) }
         // Set before the replay so a line recorded while the replay runs is
         // enqueued behind it on `writer`, rather than missed or written twice.
         writing = true
@@ -145,8 +189,8 @@ package final class DiagnosticLogStore: @unchecked Sendable {
         do {
             try writer.sync {
                 fileDirectory = directory
-                for entry in pending {
-                    writeOnWriter(entry)
+                for line in pending {
+                    writeOnWriter(line.entry, number: line.number)
                 }
                 try openFile(for: now())
             }
@@ -189,20 +233,29 @@ package final class DiagnosticLogStore: @unchecked Sendable {
             + "[\(entry.level)] \(entry.subsystem)/\(entry.category): \(body)"
     }
 
-    private func writeOnWriter(_ entry: DiagnosticLogEntry) {
+    /// `number` is the line's place in the order of recording.
+    private func writeOnWriter(_ entry: DiagnosticLogEntry, number: Int) {
         openOrRotate(to: entry.date)
         let line = formatLine(entry) + "\n"
-        writeBytes(Data(line.utf8))
+        // The open file, not the file of the line's own day: when that one
+        // could not be opened, the line goes into the one before.
+        guard writeBytes(Data(line.utf8)), let openedDateString else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        guard number >= droppedCount else { return }
+        held[number - droppedCount].file = PersistentDiagnosticLog.logFileName(forDay: openedDateString)
     }
 
-    private func writeBytes(_ data: Data) {
+    /// Whether the open file took `data`.
+    private func writeBytes(_ data: Data) -> Bool {
+        guard let fileHandle else { return false }
         do {
-            try fileHandle?.write(contentsOf: data)
-            if fileHandle != nil {
-                loggedWriteFailure = false
-            }
+            try append(fileHandle, data)
+            loggedWriteFailure = false
+            return true
         } catch {
             logWriteFailure("diagnostic log write failed \(DiagnosticExporter.errorCode(error))")
+            return false
         }
     }
 
