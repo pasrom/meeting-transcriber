@@ -44,6 +44,28 @@ package extension AudioMixer {
         }
     }
 
+    private struct FoundSignal: Error {}
+
+    /// Whether every sample of the file is exactly zero. Reading stops at the
+    /// first one that is not, so a recording of anything costs one chunk and
+    /// only a track of zeros is read to its end. False for a file that is
+    /// empty or cannot be read: neither says anything about its samples.
+    static func isDigitalSilence(at url: URL) -> Bool {
+        do {
+            let file = try AVAudioFile(forReading: url)
+            let channelCount = Int(file.processingFormat.channelCount)
+            let read = try readFrames(from: file, count: Int(file.length)) { channels, frames in
+                for channel in 0 ..< channelCount
+                    where UnsafeBufferPointer(start: channels[channel], count: frames).contains(where: { $0 != 0 }) {
+                    throw FoundSignal()
+                }
+            }
+            return read > 0
+        } catch {
+            return false
+        }
+    }
+
     /// The first channel of the next `count` frames of `file`, from its
     /// current position (`readFrames`), or of what is left of the file when
     /// that is less. A file that ends before its stated length is still read
