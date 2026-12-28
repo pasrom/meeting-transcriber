@@ -181,7 +181,7 @@ extension XCTestCase {
     /// and the rig.
     func makeAskFirstLoop(
         _ rig: AskFirstRig, watching: [ReferenceWritableKeyPath<AppSettings, Bool>], askingFirst: [String],
-        addedApps: [String] = [], maxDuration: TimeInterval = 14400,
+        addedApps: [String] = [], maxDuration: TimeInterval = 14400, gracePeriod: TimeInterval = AskFirstRig.grace,
     ) throws -> WatchLoop {
         let settings = try makeIsolatedSettings()
         for app in [\.watchTeams, \.watchZoom, \.watchWebex] as [ReferenceWritableKeyPath<AppSettings, Bool>] {
@@ -228,7 +228,7 @@ extension XCTestCase {
                 return recorder
             },
             pollInterval: 1,
-            endGracePeriod: AskFirstRig.grace,
+            endGracePeriod: gracePeriod,
             maxDuration: maxDuration,
             notifier: rig.prompt,
             nowProvider: { rig.now },

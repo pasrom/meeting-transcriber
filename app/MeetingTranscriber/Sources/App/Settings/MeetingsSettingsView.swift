@@ -46,6 +46,9 @@ struct MeetingsSettingsView: View {
                 SettingsFoldRows(fold: .meetingTiming, settings: settings) {
                     secondsRow(.pollInterval, $settings.pollInterval, in: 1 ... 30, step: 0.5, stepperID: A11yID.pollIntervalStepper)
                     secondsRow(.gracePeriod, $settings.endGrace, in: 1 ... 120, step: 1, stepperID: A11yID.gracePeriodStepper)
+                    Text(Self.gracePeriodCaption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -111,6 +114,11 @@ struct MeetingsSettingsView: View {
         }
         return refusals
     }
+
+    static let gracePeriodCaption = """
+    How long after a meeting disappears its recording goes on. For a meeting in a browser that is at least a minute, \
+    so that a short network failure does not end the recording.
+    """
 
     /// Safari is named only where it is detected: the App Store build cannot
     /// attribute WebKit's GPU process to Safari (`MicInputDetector.patterns(watching:)`).

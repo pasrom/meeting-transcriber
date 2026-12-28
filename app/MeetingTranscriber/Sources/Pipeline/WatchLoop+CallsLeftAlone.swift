@@ -18,7 +18,7 @@ extension WatchLoop {
             var call = call
             let calls = detector.activeCalls(call.meeting)
             let decision = WatchLoopEndPolicy.step(
-                config: WatchLoopEndConfig(maxDuration: .infinity, endGracePeriod: endGracePeriod),
+                config: endConfig(for: call.meeting),
                 now: now, startTime: now, graceStart: call.graceStart,
                 meetingActive: detector.isMeetingActive(call.meeting),
                 callIDsSeen: call.callIDsSeen, currentCalls: calls,

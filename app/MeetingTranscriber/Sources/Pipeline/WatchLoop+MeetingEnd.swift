@@ -43,6 +43,11 @@ extension WatchLoop {
         return (detector.isMeetingActive(meeting), calls)
     }
 
+    /// When a call of `meeting` is over, for whoever follows one.
+    func endConfig(for meeting: DetectedMeeting, maxDuration: TimeInterval = .infinity) -> WatchLoopEndConfig {
+        WatchLoopEndConfig(maxDuration: maxDuration, endGracePeriod: meeting.pattern.endGap(gracePeriod: endGracePeriod))
+    }
+
     /// `callIDsSeen` are the calls known to be this meeting's before the first
     /// poll: a call that took its place while the recorder started is then told
     /// apart from it.
@@ -51,10 +56,7 @@ extension WatchLoop {
         var graceStart: Date?
         var callIDsSeen = callIDsSeen
         let startTime = nowProvider()
-        let config = WatchLoopEndConfig(
-            maxDuration: maxDuration,
-            endGracePeriod: endGracePeriod,
-        )
+        let config = endConfig(for: meeting, maxDuration: maxDuration)
 
         while !Task.isCancelled {
             followCallsLeftAlone()
@@ -74,7 +76,7 @@ extension WatchLoop {
                 return .maxDurationReached
 
             case .stopGraceExpired:
-                logger.info("Meeting inactive for the \(self.endGracePeriod)s grace period — ending recording")
+                logger.info("Meeting inactive for \(config.endGracePeriod)s — ending recording")
                 return .ended
 
             case .stopNewCall:

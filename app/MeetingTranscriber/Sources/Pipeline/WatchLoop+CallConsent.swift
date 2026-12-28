@@ -21,10 +21,6 @@ extension WatchLoop {
     /// another recording to end would record it unasked. A native app's answer
     /// has no such limit.
     nonisolated static let browserAnswerLasts: TimeInterval = 600
-    /// How long a browser has to be inactive before a call in it that nobody
-    /// said yes to has ended. Longer than a recording waits, and no setting: a
-    /// page that connects again and again would be asked about each time.
-    nonisolated static let browserCallGap: TimeInterval = 60
     /// How many starts of an approved browser recording may fail in a row, each
     /// with a notification, before the user is asked again. A page can hold its
     /// connection for hours.
@@ -56,12 +52,6 @@ extension WatchLoop {
         var hasLoggedPause = false
         /// How many recordings of the approved call failed to start.
         var failedStarts = 0
-
-        /// How long the call has to be inactive to have ended. An approved one
-        /// goes by the rule that ends a recording.
-        func gap(endingRecording grace: TimeInterval) -> TimeInterval {
-            meeting.pattern.requiresRecordingConsent && answer != .granted ? WatchLoop.browserCallGap : grace
-        }
 
         func found(again meeting: DetectedMeeting, by detector: any MeetingDetecting) -> Self {
             var call = self
@@ -184,9 +174,8 @@ extension WatchLoop {
 
     /// Forget the calls that ended, and take back what was asked or answered
     /// about them. A call has ended when a recording of it would have: inactive
-    /// for the grace period, or replaced by a call with another ID; see
-    /// `browserCallGap` for the exception. Then tell
-    /// the detector which apps to leave out of this poll; a call nobody
+    /// for its `endGap`, or replaced by a call with another ID. Then tell the
+    /// detector which apps to leave out of this poll; a call nobody
     /// answered about comes back once it is due to be asked again. It is never
     /// forgotten while it goes on, so turning the app's switch off cannot turn
     /// silence into a recording.
@@ -195,7 +184,7 @@ extension WatchLoop {
             let (active, calls) = presence(of: call.meeting, judgedBy: call.detector)
             let now = nowProvider()
             let decision = WatchLoopEndPolicy.step(
-                config: WatchLoopEndConfig(maxDuration: .infinity, endGracePeriod: call.gap(endingRecording: endGracePeriod)),
+                config: endConfig(for: call.meeting),
                 now: now, startTime: now, graceStart: call.graceStart,
                 meetingActive: active, callIDsSeen: call.callIDsSeen, currentCalls: calls,
             )

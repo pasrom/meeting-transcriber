@@ -17,9 +17,10 @@
 #   no call    Firefox open, then the page playing the tone without a
 #              microphone: no question
 #   call 1     the question parks and nothing is recorded; after a yes the app
-#              track carries the tone; muted with track.enabled = false for
-#              longer than the grace period it keeps recording; left with the
-#              tab open it ends after the grace period, not before
+#              track carries the tone; muted with track.enabled = false it
+#              keeps recording and no wait for the end begins; left with the
+#              tab open it ends after the minute a browser meeting is waited
+#              for, not before
 #   call 2     the page releases the microphone while muted. Reported, not
 #              judged: what the app does then follows from the detection rule
 #   call 3     joined with "Detect meetings in browsers" off: no question;
@@ -68,7 +69,8 @@ source "$ROOT/scripts/lib/gui-scenario.sh"
 AP="$(swift_tool "$ROOT/scripts/audio-processes.swift")" || { echo "audio-processes.swift did not build"; exit 1; }
 WORK="$(mktemp -d)"
 SERVER_PID="" FIREFOX_PID=""
-# Longer than the 15 s grace period plus the polls around it.
+# Long enough for the polls to notice a microphone let go of; shorter than the
+# minute a browser meeting is waited for, so call 2 goes on without a question.
 MUTE_SECONDS=25
 # Several detection rounds (a poll every 3 s, two in a row to count).
 QUIET_SECONDS=25
@@ -252,10 +254,10 @@ TONE_SECONDS=$((SECONDS - RECORDING_SINCE))
 page leave
 LEFT=$SECONDS
 poll 10 "Firefox to release the input" holds_no_input && pass "Firefox released the input" || fail "Firefox still holds the input"
-await_pred '.watchState != "recording"' 60 && pass "the recording ended $((SECONDS - LEFT))s after leaving" \
-    || fail "still recording 60s after leaving"
-[ $((SECONDS - LEFT)) -ge 14 ] && pass "not before the grace period" || fail "ended before the grace period"
-log_lines "$LOG" | grep -iF "grace period" | sed 's/^/  /'
+await_pred '.watchState != "recording"' 100 && pass "the recording ended $((SECONDS - LEFT))s after leaving" \
+    || fail "still recording 100s after leaving"
+[ $((SECONDS - LEFT)) -ge 58 ] && pass "not before the minute a browser meeting is waited for" || fail "ended within the minute"
+log_lines "$LOG" | grep -iE "grace period|ending recording" | sed 's/^/  /'
 kill -0 "$FIREFOX_PID" 2>/dev/null && page_reported "$(curl -s "$URL/command" | jq -r .n)" \
     && pass "Firefox and the page are still open" || fail "Firefox is gone"
 
@@ -291,7 +293,7 @@ if await_pred '.watchState != "recording"' "$MUTE_SECONDS"; then
 else
     echo "  OBSERVED still recording ${MUTE_SECONDS}s after the page released the microphone"
 fi
-log_lines "$LOG" | grep -iF "grace period" | sed 's/^/  /'
+log_lines "$LOG" | grep -iE "grace period|ending recording" | sed 's/^/  /'
 LOG="$(log_mark)"
 page start-mic
 if await_state .pendingConsentApp Firefox 20; then
@@ -301,7 +303,7 @@ if await_state .pendingConsentApp Firefox 20; then
     await_state .watchState recording 20
 fi
 page leave
-await_pred "$NOT_ASKED" 60 && pass "back to watching" || fail "not back to watching"
+await_pred "$NOT_ASKED" 100 && pass "back to watching" || fail "not back to watching"
 
 # ---- call 3 ----------------------------------------------------------------
 

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Pattern definition for detecting active meetings via window titles.
 package struct AppMeetingPattern: Equatable {
@@ -60,6 +61,18 @@ package struct AppMeetingPattern: Equatable {
     /// the app.
     package var alwaysAsks: Bool {
         requiresRecordingConsent || isFromUnknownProcess
+    }
+
+    /// How long a browser may give no sign of a call that goes on. A network
+    /// drop of 45 s left Chrome without its connection for 39 s, on a real
+    /// Jitsi page.
+    private static let browserDropout: TimeInterval = 60
+
+    /// How long a meeting of it has to be out of sight to have ended: for its
+    /// recording as for what the user answered about it, so the two cannot
+    /// disagree about which call it is.
+    package func endGap(gracePeriod: TimeInterval) -> TimeInterval {
+        requiresRecordingConsent ? max(gracePeriod, Self.browserDropout) : gracePeriod
     }
 
     /// Whether both stand for one app. Two added apps are one only by bundle
