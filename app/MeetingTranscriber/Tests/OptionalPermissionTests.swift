@@ -31,7 +31,7 @@ final class OptionalPermissionTests: XCTestCase {
         XCTAssertEqual(
             screenRecordingOff.notificationBody,
             "Screen Recording is off. Detected calls get no meeting title, the other side is recorded only if "
-                + "Audio Recording is allowed, and Record App... does not work.",
+                + "Audio Recording is allowed, and Record App... does not work without a microphone.",
         )
         XCTAssertEqual(
             accessibilityOff.notificationBody,
@@ -86,8 +86,9 @@ final class OptionalPermissionTests: XCTestCase {
     /// calls do without it.
     func testARefusedAppRecordingSaysWhereToAllowIt() {
         XCTAssertEqual(
-            screenRecordingOff.recordingRefusalReason(for: .appAndMic(pid: 1)),
-            "Screen Recording is off. Allow it in \(SystemSettingsPaths.screenRecording).",
+            screenRecordingOff.recordingRefusalReason(for: .appOnly(pid: 1)),
+            "Screen Recording is off, and recording an app without a microphone needs it. "
+                + "Allow it in \(SystemSettingsPaths.screenRecording).",
         )
     }
 }

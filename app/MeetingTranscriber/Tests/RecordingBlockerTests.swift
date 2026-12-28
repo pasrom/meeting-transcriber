@@ -35,14 +35,24 @@ final class RecordingBlockerTests: XCTestCase {
         }
     }
 
-    func testScreenRecordingProblemsBlockRecording() {
+    /// The tap may be allowed by Audio Recording, which nothing can ask macOS
+    /// about, and the microphone's side is recorded in any case.
+    func testAnAppRecordingWithAMicrophoneNeedsNoScreenRecording() {
+        for status in [PermissionStatus.denied, .broken] {
+            let result = PermissionHealthCheck.overallHealth(screenRecording: status, microphone: .healthy)
+            XCTAssertNil(result.recordingRefusalReason(for: .appAndMic(pid: 1)), "\(status)")
+            XCTAssertFalse(result.isHealthy, "still reported: the grant gives calls their title")
+        }
+    }
+
+    func testScreenRecordingProblemsBlockAnAppOnlyRecording() {
         for (status, problem) in [
             (PermissionStatus.denied, PermissionProblem.screenRecordingDenied),
             (.broken, .screenRecordingBroken),
         ] {
             let result = PermissionHealthCheck.overallHealth(screenRecording: status, microphone: .healthy)
-            XCTAssertEqual(result.recordingBlockers(for: .appAndMic(pid: 1)), [problem])
-            XCTAssertNotNil(result.recordingRefusalReason(for: .appAndMic(pid: 1)))
+            XCTAssertEqual(result.recordingBlockers(for: .appOnly(pid: 1)), [problem])
+            XCTAssertNotNil(result.recordingRefusalReason(for: .appOnly(pid: 1)))
         }
     }
 
@@ -51,11 +61,6 @@ final class RecordingBlockerTests: XCTestCase {
         XCTAssertNotNil(result.recordingRefusalReason(for: .appAndMic(pid: 1)))
         // A no-mic recording captures app audio only, so it never asks for the grant.
         XCTAssertNil(result.recordingRefusalReason(for: .appOnly(pid: 1)))
-    }
-
-    func testScreenRecordingProblemStillBlocksAMicLessRecording() {
-        let result = PermissionHealthCheck.overallHealth(screenRecording: .denied, microphone: .healthy)
-        XCTAssertNotNil(result.recordingRefusalReason(for: .appOnly(pid: 1)))
     }
 
     func testRefusalReasonNamesOnlyBlockingProblems() throws {
@@ -72,15 +77,12 @@ final class RecordingBlockerTests: XCTestCase {
         XCTAssertTrue(result.notificationBody.contains("Accessibility"))
     }
 
-    func testRefusalReasonNamesEveryBlockingProblem() throws {
+    /// Both grants missing: each recording is refused for the one it needs.
+    func testEachRecordingIsRefusedForTheGrantItNeeds() {
         let result = PermissionHealthCheck.overallHealth(screenRecording: .denied, microphone: .denied)
-        XCTAssertEqual(result.recordingBlockers(for: .appAndMic(pid: 1)).count, 2)
-        // Without this, naming only the first blocker passes every other test, and a
-        // user who fixes the one permission the message named is refused a second
-        // time over one that was equally blocking and equally known the first time.
-        let reason = try XCTUnwrap(result.recordingRefusalReason(for: .appAndMic(pid: 1)))
-        XCTAssertTrue(reason.contains("Screen Recording"))
-        XCTAssertTrue(reason.contains("Microphone"))
+        XCTAssertEqual(result.recordingBlockers(for: .appAndMic(pid: 1)), [.microphoneDenied])
+        XCTAssertEqual(result.recordingBlockers(for: .micOnly), [.microphoneDenied])
+        XCTAssertEqual(result.recordingBlockers(for: .appOnly(pid: 1)), [.screenRecordingDenied])
     }
 
     func testHealthyBlocksNothing() {
@@ -100,10 +102,10 @@ final class RecordingBlockerTests: XCTestCase {
         let appOnly = RecordingSource.appOnly(pid: 1)
         let micOnly = RecordingSource.micOnly
 
-        // Screen Recording gates the process tap, so it blocks exactly the
-        // sources that open one.
+        // Without Screen Recording the tap may hear nothing, so it blocks the
+        // source that has nothing else.
         for problem in [PermissionProblem.screenRecordingDenied, .screenRecordingBroken] {
-            XCTAssertTrue(problem.blocksRecording(for: app))
+            XCTAssertFalse(problem.blocksRecording(for: app), "the microphone is recorded in any case")
             XCTAssertTrue(problem.blocksRecording(for: appOnly))
             XCTAssertFalse(problem.blocksRecording(for: micOnly), "no tap is opened, so the tap's proxy grant is irrelevant")
         }
@@ -132,7 +134,7 @@ final class RecordingBlockerTests: XCTestCase {
         let result = PermissionHealthCheck.overallHealth(screenRecording: .denied, microphone: .healthy)
 
         XCTAssertNil(result.recordingRefusalReason(for: .micOnly))
-        XCTAssertNotNil(result.recordingRefusalReason(for: .appAndMic(pid: 1)), "the app path still refuses")
+        XCTAssertNotNil(result.recordingRefusalReason(for: .appOnly(pid: 1)), "the app alone still refuses")
     }
 
     func testDeniedMicrophoneBlocksAMicrophoneOnlyRecording() {

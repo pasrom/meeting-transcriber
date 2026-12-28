@@ -1103,7 +1103,9 @@ as `null` when they have no value. Read them as "absent means none".
   Teams is not watched, nor the microphone with "No microphone" on. A Mac
   without any input device counts as a problem of the microphone; the debug route
   `/state` names it `noInputDevice`.
-  A check that has not run yet reports `true`.
+  `false` does not say that nothing is recorded: a missing Screen Recording
+  grant counts, and without it calls lose their title and may lose the other
+  side. A check that has not run yet reports `true`.
 
 ### RecordStatusDTO
 
@@ -1382,8 +1384,8 @@ side.
   possibly Screen Recording) access, which surfaces as a macOS dialog. Triggered
   from a button press or a schedule that dialog arrives unannounced, so grant
   the permissions once interactively before relying on remote control. Check
-  `permissionsHealthy` in the response to detect the state where the app cannot
-  actually record.
+  `permissionsHealthy` in the response: `false` means that a permission is
+  missing, and a recording may lack a side or its title.
 - **Only a confirm stores voices.** `POST /v1/transcribe` and
   `POST /v1/jobs/<id>/naming/skip` recognize voices already in the speaker DB
   but add none and change none, so a fleet that uses only those does not improve

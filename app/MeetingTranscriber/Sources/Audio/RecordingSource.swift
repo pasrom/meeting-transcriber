@@ -37,10 +37,7 @@ package extension RecordingSource {
         }
     }
 
-    /// Whether a CATap process tap is opened. This is what the Screen Recording
-    /// arm of the permission gate is really asking about: that grant is only a
-    /// preflightable proxy for the tap, so it has no bearing on a session that
-    /// opens none.
+    /// Whether a CATap process tap is opened.
     var capturesAppAudio: Bool {
         appPID != nil
     }

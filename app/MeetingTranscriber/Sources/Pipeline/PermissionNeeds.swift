@@ -5,8 +5,8 @@ import Core
 /// names in Teams, on a Mac that does not watch Teams, only teaches the user to
 /// ignore the mark. In doubt a permission counts as needed.
 ///
-/// Screen Recording is not in here, it always counts: every app recording
-/// started by hand is refused without it.
+/// Screen Recording is not in here, it always counts: whatever is watched, it
+/// gives a detected call its title.
 package struct PermissionNeeds: Equatable {
     /// Recordings, live captions and the microphone check.
     let microphone: Bool
