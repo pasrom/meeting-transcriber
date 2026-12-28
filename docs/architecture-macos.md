@@ -514,6 +514,7 @@ belongs lower, or the part that needs it belongs higher.
 | `MeetingNotesFailure.swift` | The kind of a meeting-notes failure, decided from the `ProtocolError` case, with the notification's fixed sentence and, for a kind with one remedy, the hint that names it |
 | `ClaudeCLIProtocolGenerator.swift` | Claude CLI subprocess protocol generation (`#if !APPSTORE`) |
 | `ClaudeCLIProtocolGenerator+SafeMode.swift` | Starts the CLI without the user's own Claude Code customizations (`CLAUDE_CODE_SAFE_MODE=1`) so a protocol run can't pick up their global `CLAUDE.md` or hooks |
+| `ClaudeCLIProtocolGenerator+Answer.swift` | Puts the notes together from the messages the Claude CLI prints, without those it replaced |
 | `ClaudeCLIProtocolGenerator+SessionPersistence.swift` | Keeps the meeting transcript out of the Claude CLI's own session store (`--no-session-persistence` + auto-memory disabled + empty-folder cleanup) |
 | `ClaudeCLIProtocolGenerator+Subprocess.swift` | One run of the CLI: its pipes, stdin delivery and bounded lifetime |
 | `ClaudeCLIProtocolGenerator+ToolRestriction.swift` | Starts the CLI with no tools and no MCP servers (`--tools ""` + `--strict-mcp-config`), since the transcript piped in is untrusted text |
@@ -1098,7 +1099,7 @@ always use the default handler.
 
 - **Input:** Meeting metadata + protocol prompt (with variables substituted) + transcript piped to stdin
 - **No tools:** `--tools ""` and `--strict-mcp-config` start the session without built-in tools or MCP servers, since the transcript is untrusted text. A CLI too old for these options fails the protocol with a message asking for an update; it is never run without them
-- **Output:** Stream-json parsed line-by-line: the text blocks of the `assistant` messages, joined
+- **Output:** Stream-json parsed line-by-line: the text blocks of the `assistant` messages, joined, without those the CLI replaced
 - **Environment:** `CLAUDECODE` env var stripped to allow nested invocation; `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `CLAUDE_CODE_SAFE_MODE=1` forced, so the run uses no auto memory and does not load the user's `CLAUDE.md`, hooks, skills or plugins, while the `env` block and `apiKeyHelper` of their `settings.json` still apply
 - **Timeout:** 10 minutes
 

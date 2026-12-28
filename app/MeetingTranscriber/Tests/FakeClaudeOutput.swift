@@ -17,9 +17,15 @@
             return (start + messages + [end].compactMap(\.self).map(literal)).joined(separator: "\n")
         }
 
-        /// The line of a message with `text`.
-        static func assistant(_ text: String) -> String {
-            message(#"{"type":"text","text":"\#(text)"}"#)
+        /// Shell lines that print `output` as it is.
+        static func printing(_ output: [String]) -> String {
+            output.map(literal).joined(separator: "\n")
+        }
+
+        /// The line of a message with `text`, and `fields` of the line itself, as
+        /// JSON.
+        static func assistant(_ text: String, fields: String? = nil) -> String {
+            message(#"{"type":"text","text":"\#(text)"}"#, fields: fields)
         }
 
         /// The result line. `stopReason` is a JSON value; nil leaves the field out.
@@ -29,8 +35,8 @@
                 + #""session_id":"s","terminal_reason":"\#(isError ? "api_error" : "completed")"}"#
         }
 
-        private static func message(_ block: String) -> String {
-            #"{"type":"assistant","message":{"id":"m","role":"assistant","content":[\#(block)],"stop_reason":null},"session_id":"s"}"#
+        private static func message(_ block: String, fields: String? = nil) -> String {
+            #"{"type":"assistant",\#(fields.map { $0 + "," } ?? "")"message":{"id":"m","role":"assistant","content":[\#(block)],"stop_reason":null},"session_id":"s"}"#
         }
 
         private static func literal(_ line: String) -> String {

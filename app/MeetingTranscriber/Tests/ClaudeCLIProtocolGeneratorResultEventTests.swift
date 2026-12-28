@@ -164,7 +164,7 @@
                 trailingNewline: true,
             )
             var resultEvent: ClaudeCLIProtocolGenerator.ResultEventInfo?
-            let fragments = ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent)
+            let fragments = ClaudeCLIProtocolGenerator.drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent).map(\.text)
             XCTAssertEqual(fragments, ["Hi"])
             XCTAssertEqual(
                 resultEvent,
