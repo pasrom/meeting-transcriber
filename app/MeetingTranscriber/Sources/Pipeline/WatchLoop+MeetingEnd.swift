@@ -58,12 +58,14 @@ extension WatchLoop {
         let startTime = nowProvider()
         let config = endConfig(for: meeting, maxDuration: maxDuration)
 
+        defer { isCallMissing = false }
         while !Task.isCancelled {
             followCallsLeftAlone()
             let (meetingActive, currentCalls) = presence(of: meeting)
+            let now = nowProvider()
             let decision = WatchLoopEndPolicy.step(
                 config: config,
-                now: nowProvider(),
+                now: now,
                 startTime: startTime,
                 graceStart: graceStart,
                 meetingActive: meetingActive,
@@ -90,6 +92,7 @@ extension WatchLoop {
                     logger.info("Meeting active again — grace period cleared")
                 }
                 graceStart = newGraceStart
+                isCallMissing = newGraceStart.map { now.timeIntervalSince($0) >= endGracePeriod } ?? false
                 if case let .ids(ids) = currentCalls { callIDsSeen.formUnion(ids) }
             }
             try await sleepProvider(pollInterval)

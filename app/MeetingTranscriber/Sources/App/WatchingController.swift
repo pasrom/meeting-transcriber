@@ -679,9 +679,10 @@ final class WatchingController {
                     recordingSpace.start(channels: source.capturedChannels) { [weak self] in
                         self?.watchLoop?.activeRecorder != nil
                     }
-                    channelHealth.start(source: source) { [weak self] in
-                        self?.watchLoop?.activeRecorder
-                    }
+                    channelHealth.start(
+                        source: source, isCallMissing: { [weak self] in self?.watchLoop?.isCallMissing == true },
+                        recorderProvider: { [weak self] in self?.watchLoop?.activeRecorder },
+                    )
                 }
 
             default:

@@ -345,6 +345,12 @@ package struct ChannelFaultMonitor {
         return fault
     }
 
+    /// Judges silence from here on only: what was silent before says nothing
+    /// about the channel.
+    package mutating func disregardSilence(before elapsedSinceStart: TimeInterval) {
+        windowStart = elapsedSinceStart
+    }
+
     package mutating func reset() {
         reportedSilence = false
         reportedGiveUp = false

@@ -107,6 +107,9 @@ package class WatchLoop {
     /// spawning a real subprocess.
     let pidAliveCheck: (pid_t) -> Bool
 
+    /// The call is out of sight for longer than the grace period, and its
+    /// recording goes on; see `waitForMeetingEnd`.
+    @ObservationIgnored package internal(set) var isCallMissing = false
     package var callsLeftAlone: [CallLeftAlone] = [] // see WatchLoop+CallsLeftAlone.swift
     let denyListStore: any ConsentDenyListStoring
 
