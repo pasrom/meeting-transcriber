@@ -335,4 +335,25 @@ final class AskBeforeRecordingStartTests: XCTestCase {
         XCTAssertEqual(rig.recorded, ["Microsoft Teams", "WhatsApp", "Microsoft Teams"])
         XCTAssertEqual(rig.recorders.map(\.startedMicMuted), [false, false, false])
     }
+
+    /// The user's stop of a manual recording was the answer for this call.
+    func testACallLeftAloneIsNotAskedAboutButTheNextOneIs() async throws {
+        let rig = AskFirstRig()
+        let loop = try makeAskFirstLoop(rig, watching: [\.watchTeams], askingFirst: ["Microsoft Teams"])
+        rig.assertions = AskFirstRig.teamsCall(id: 1)
+        let call = DetectedMeeting(pattern: .teams, windowTitle: "Call", ownerName: "MSTeams", windowPID: 700)
+        loop.callsLeftAlone = [CallLeftAlone(meeting: call, callIDsSeen: ["1"])]
+        loop.start()
+        defer { loop.stop() }
+
+        await rig.waitForPolls(5)
+        XCTAssertEqual(rig.prompt.count, 0)
+
+        rig.assertions = AskFirstRig.teamsCall(id: 2)
+        await rig.waitForPolls(2)
+        rig.now += AskFirstRig.cooldown
+        await waitUntil(rig.prompt.count == 1)
+        XCTAssertEqual(rig.prompt.count, 1)
+        XCTAssertEqual(rig.recorded, [], "nothing records until the answer")
+    }
 }
