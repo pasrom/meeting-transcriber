@@ -210,6 +210,9 @@ enum CombinedRecordingExportWriter {
         try Task.checkCancellation()
         switch request.source {
         case let .rebuild(app, mic, micDelay):
+            // The mixer sets the mode when it is done, too late for a file
+            // built beside the destination, in a folder others may open.
+            try fm.createForOwnerOnly(file, reportedAs: destination)
             try mixTracks(app, mic, file, micDelay)
 
         case let .copy(mix):
@@ -217,6 +220,11 @@ enum CombinedRecordingExportWriter {
             try fm.copyItem(at: mix.resolvingSymlinksInPath(), to: file)
         }
         try Task.checkCancellation()
+        // A rebuild's file is there before the mixer runs, so that it exists
+        // says nothing: an empty one must not take the chosen name.
+        guard let size = try fm.attributesOfItem(atPath: file.path)[.size] as? Int, size > 0 else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: destination.path])
+        }
         if rename(file.path, destination.path) == 0 { return }
         let code = errno
         guard code == EXDEV, file != beside else { throw posixError(code) }

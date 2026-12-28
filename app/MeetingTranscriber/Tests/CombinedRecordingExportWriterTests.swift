@@ -71,6 +71,25 @@ final class CombinedRecordingExportWriterTests: XCTestCase {
         )
     }
 
+    /// A mixer that writes nothing and reports no error is a failed export, not
+    /// an empty file under the chosen name, and an earlier file there stays.
+    func testAMixerThatWritesNothingFailsTheExport() throws {
+        let target = try destination()
+        try Data("earlier".utf8).write(to: target)
+
+        for staging in [Self.noStagingFolder, CombinedRecordingExportWriter.liveStagingFolder] {
+            XCTAssertThrowsError(try CombinedRecordingExportWriter.write(
+                request(), to: target, mixTracks: { _, _, _, _ in }, stagingFolder: staging,
+            ))
+        }
+
+        XCTAssertEqual(try Data(contentsOf: target), Data("earlier".utf8))
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: target.deletingLastPathComponent().path),
+            [target.lastPathComponent],
+        )
+    }
+
     /// A rename refused for a reason other than another volume (here: a
     /// folder under the chosen name) ends the export with that error, leaves
     /// the folder as it was and removes the safe-save folder.
