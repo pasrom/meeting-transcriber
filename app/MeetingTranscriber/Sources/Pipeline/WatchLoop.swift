@@ -203,7 +203,7 @@ package class WatchLoop {
     // MARK: - Start / Stop
 
     /// `answered` is what the user said about calls to the loop this one
-    /// replaces, see `answeredBrowserCalls`.
+    /// replaces, see `answeredCalls`.
     package func start(knowing answered: AnsweredCalls = AnsweredCalls()) {
         guard watchTask == nil else { return }
 

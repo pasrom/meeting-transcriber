@@ -173,7 +173,7 @@ final class WatchingResumeTests: XCTestCase {
         let first = try XCTUnwrap(controller.watchLoop)
         first.followCall(of: Self.browserCall)
         first.keepUnrecorded(Self.browserCall, answer: .declined)
-        let answered = try XCTUnwrap(first.answeredBrowserCalls.calls.values.first?.askAgainAt)
+        let answered = try XCTUnwrap(first.answeredCalls.calls.values.first?.askAgainAt)
 
         _ = try await XCTUnwrap(controller.beginManualRecording(Self.goneApp)).value
         await waitForWatching(controller)

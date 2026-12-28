@@ -540,9 +540,9 @@ final class WatchingController {
                 )
                 return .blockedByActiveRecording
             }
-            // Read before the stop, which forgets them.
-            watchingToRestore = WatchingToRestore(answeredCalls: loop.answeredBrowserCalls, callsLeftAlone: loop.callsLeftAlone)
+            watchingToRestore = WatchingToRestore(stoppedLoop: loop, callsLeftAlone: loop.callsLeftAlone)
             loop.stop()
+            loop.followAnsweredCalls()
             watchLoop = nil
         }
 

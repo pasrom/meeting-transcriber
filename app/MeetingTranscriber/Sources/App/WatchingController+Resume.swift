@@ -7,8 +7,11 @@ import Pipeline
 /// Meeting watching that a manual recording took the place of, and what the
 /// loop that brings it back has to know from the one before.
 struct WatchingToRestore {
-    /// What the user has answered about browser calls that may still go on.
-    var answeredCalls = WatchLoop.AnsweredCalls()
+    /// The loop that was watching. It has ended, but still follows the calls the
+    /// user has answered about; nil when watching had not begun yet.
+    var stoppedLoop: WatchLoop?
+    /// The browser calls that count as declined since the user stopped a recording.
+    var declinedCalls = WatchLoop.AnsweredCalls()
     /// The calls still running when the user stopped a recording.
     var callsLeftAlone: [CallLeftAlone] = []
 }
@@ -68,10 +71,11 @@ extension WatchingController {
     /// for all its pages, so one left open would hide the next meeting for good.
     func leaveRunningCallsAlone() {
         guard resumesWatching, watchLoop?.activeRecorder != nil else { return }
-        let calls = makeDetector().runningCalls()
+        let detector = makeDetector()
+        let calls = detector.runningCalls()
         watchingToRestore?.callsLeftAlone = calls.filter { !$0.meeting.pattern.requiresRecordingConsent }
         for call in calls where call.meeting.pattern.requiresRecordingConsent {
-            watchingToRestore?.answeredCalls.decline(call, at: Date())
+            watchingToRestore?.declinedCalls.decline(call, foundBy: detector, at: Date())
         }
     }
 
@@ -80,6 +84,7 @@ extension WatchingController {
     func handOverWatchingToRestore(to loop: WatchLoop) -> WatchLoop.AnsweredCalls {
         defer { watchingToRestore = nil }
         loop.callsLeftAlone = watchingToRestore?.callsLeftAlone ?? []
-        return watchingToRestore?.answeredCalls ?? WatchLoop.AnsweredCalls()
+        let answered = watchingToRestore?.stoppedLoop?.answeredCalls ?? WatchLoop.AnsweredCalls()
+        return answered.updated(with: watchingToRestore?.declinedCalls ?? WatchLoop.AnsweredCalls())
     }
 }
