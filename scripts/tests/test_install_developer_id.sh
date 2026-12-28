@@ -208,6 +208,20 @@ test_no_signing_job_outlasts_the_keychain() {
     [ "$seen" -gt 0 ] && [ "$bad" -eq 0 ]
 }
 
+# The keychain goes after the last step that signs or reads a signature, so that
+# nothing they read depends on it being there, and before the release. It also
+# goes when a step before it failed.
+test_release_deletes_the_keychain_between_signing_and_publishing() {
+    awk '/^      - (name|uses): / {step = $0; sub(/^      - (name|uses): /, "", step); next}
+        /^ *#/ {next}
+        /build_release\.sh|release-signing-gate\.sh|codesign |bundle_has_time_sensitive|lib\/signing\.sh|security (cms|find-identity)/ {print "signs " step}
+        /security delete-keychain/ {print "cleans " step}
+        /ncipollo\/release-action|gh release/ {print "publishes " step}' "$REPO_ROOT/.github/workflows/release.yml" \
+        | awk '{print $1}' | uniq | tr '\n' ' ' > "$TMP/order"
+    [ "$(cat "$TMP/order")" = "signs cleans publishes " ] || { cat "$TMP/order"; return 1; }
+    grep -B2 'security delete-keychain' "$REPO_ROOT/.github/workflows/release.yml" | grep -q '^ *if: always() '
+}
+
 install A=1
 run_test test_succeeds_and_hands_on_the_keychain
 run_test test_only_codesign_may_use_the_key
@@ -222,6 +236,7 @@ run_test test_a_step_without_an_outcome_leaves_nothing_behind
 run_test test_a_codesign_that_waits_is_ended
 run_test test_a_line_break_in_the_password_stops_with_a_message
 run_test test_no_signing_job_outlasts_the_keychain
+run_test test_release_deletes_the_keychain_between_signing_and_publishing
 
 COMPLETED=1
 exit "$FAILED"
