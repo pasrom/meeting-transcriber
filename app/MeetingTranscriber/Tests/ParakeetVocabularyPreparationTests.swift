@@ -16,7 +16,7 @@ final class ParakeetVocabularyPreparationTests: XCTestCase {
             preparedTerms = terms
         }
 
-        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
+        _ = try await engine.vocabularyBooster(for: engine.transcriptionChoices)
 
         XCTAssertEqual(preparedTerms, ["Northstar", "Aster"])
     }
@@ -33,8 +33,8 @@ final class ParakeetVocabularyPreparationTests: XCTestCase {
             throw PreparationError.failed
         }
 
-        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
-        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
+        _ = try await engine.vocabularyBooster(for: engine.transcriptionChoices)
+        _ = try await engine.vocabularyBooster(for: engine.transcriptionChoices)
 
         XCTAssertEqual(attempts, 1)
     }
@@ -51,9 +51,9 @@ final class ParakeetVocabularyPreparationTests: XCTestCase {
             throw PreparationError.failed
         }
 
-        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
+        _ = try await engine.vocabularyBooster(for: engine.transcriptionChoices)
         try "Aster\n".write(to: vocabularyFile, atomically: true, encoding: .utf8)
-        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
+        _ = try await engine.vocabularyBooster(for: engine.transcriptionChoices)
 
         XCTAssertEqual(attempts, 2)
     }
@@ -129,10 +129,10 @@ final class ParakeetVocabularyPreparationTests: XCTestCase {
             preparedTermLists.append(terms)
         }
 
-        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
-        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
+        _ = try await engine.vocabularyBooster(for: engine.transcriptionChoices)
+        _ = try await engine.vocabularyBooster(for: engine.transcriptionChoices)
         try "Aster\nVega\n".write(to: vocabularyFile, atomically: true, encoding: .utf8)
-        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
+        _ = try await engine.vocabularyBooster(for: engine.transcriptionChoices)
 
         XCTAssertEqual(preparedTermLists, [["Northstar"], ["Aster", "Vega"]])
     }
