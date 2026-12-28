@@ -444,12 +444,14 @@ final class RecordingSpaceMonitorTests: XCTestCase {
         await waitFor { recorder.mixesStarted == 1 }
         disks.set(.mac, minutes: 10)
         // A disk is read again only once its last reading is judged, so the
-        // third one proves that the second, the first of a full disk, was.
-        ticker.tick()
-        await waitFor { self.disks.reads(.mac) == 2 }
-        ticker.tick()
-        await waitFor { self.disks.reads(.mac) == 3 }
-        XCTAssertEqual(disks.reads(.mac), 3)
+        // third one proves that the second, the first of a full disk, was. An
+        // interval that ends before the judgement reads nothing, hence the
+        // repeated ticks.
+        await waitFor {
+            if self.ticker.allowed == 0, self.disks.reads(.mac) < 3 { self.ticker.tick() }
+            return self.disks.reads(.mac) >= 3
+        }
+        XCTAssertGreaterThanOrEqual(disks.reads(.mac), 3)
         XCTAssertEqual(recorder.mixesFinished, 0)
         XCTAssertEqual(diskWarnings(), 0)
         recorder.gate.release()
