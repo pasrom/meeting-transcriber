@@ -318,7 +318,7 @@ package class WatchLoop {
         let recorder = await recorderFactory()
         // The quit may have begun while the recorder was being built.
         guard !finishingForQuit else { throw CancellationError() }
-        recorder.noteContext(RecordingContext(title: title, appName: appName, trigger: .manual))
+        recorder.noteContext(RecordingContext(title: title, appName: appName, trigger: .manual, recordOnly: recordOnly()))
         try recorder.start(
             source: source, micDeviceUID: micDeviceUID,
             debugLogging: verboseDiagnostics(),
@@ -511,7 +511,7 @@ package class WatchLoop {
         try Task.checkCancellation()
         let appName = meeting.pattern.appName
         let meetingTitle = MeetingTitle(text: title, origin: meeting.titleOrigin)
-        var context = RecordingContext(title: meetingTitle, appName: appName, trigger: .auto)
+        var context = RecordingContext(title: meetingTitle, appName: appName, trigger: .auto, recordOnly: recordOnly())
         recorder.noteContext(context)
         if continuesMutedCall(meeting) { recorder.muteMicFromStart() }
         try recorder.start(

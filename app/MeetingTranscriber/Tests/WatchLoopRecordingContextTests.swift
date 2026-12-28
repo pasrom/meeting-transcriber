@@ -38,6 +38,22 @@ final class WatchLoopRecordingContextTests: XCTestCase {
         XCTAssertEqual(recorder.contexts.map(\.titleOrigin), [.placeholder])
     }
 
+    /// What keeps the recording of a process that dies out of the pipeline.
+    func testAMeetingSaysWhetherItIsRecordOnly() async throws {
+        let output = try makeTempDirectory(prefix: "WatchLoopRecordingContextTests")
+        for isOn in [false, true] {
+            let (loop, recorder) = try makeTestWatchLoop(
+                detector: ImmediatelyInactiveDetector(), pipelineQueue: makeIsolatedQueue(),
+                recordOnly: { isOn }, recordOnlyOutputDir: { output },
+            )
+            loop.readParticipants = { _ in nil }
+
+            try await loop.handleMeeting(meeting())
+
+            XCTAssertEqual(recorder.contexts.map(\.recordOnly), [isOn])
+        }
+    }
+
     /// The roster is read once the recording runs, so it comes in a second step.
     func testTheRosterFollowsOnceItIsRead() async throws {
         let (loop, recorder) = try makeTestWatchLoop(detector: ImmediatelyInactiveDetector(), pipelineQueue: makeIsolatedQueue())

@@ -404,6 +404,9 @@ package class PipelineQueue {
     /// this queue's staging recovery could not mix, for notifications. Every
     /// recovery reports them again.
     package var onRecordingsNotRecovered: (([String]) -> Void)?
+    /// How a recovered recording is delivered as record-only. Without it one
+    /// made in that mode stays in staging, never processed.
+    @ObservationIgnored package var recordOnlyRecovery: RecordOnlyRecovery?
     /// Called instead of opening the naming window when auto-open is off
     /// (`AppSettings.autoOpenSpeakerNaming`): with the meeting that just
     /// started waiting for names, or on launch with all that were already
