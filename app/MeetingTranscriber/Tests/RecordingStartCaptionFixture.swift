@@ -88,8 +88,8 @@ final class RecordingStartCaptionFixture {
         var transcriptFileEnabled = true
         /// Runs as a recording's reset opens its transcript.
         var onTranscriptOpen: (() -> Void)?
-        /// Runs when the coordinator checks whether a recorder started.
-        var onStartCheck: ((DualSourceRecorder) -> Void)?
+        /// Runs when the coordinator checks whether a recorder started, which waits for it.
+        var onStartCheck: ((DualSourceRecorder) async -> Void)?
     }
 
     let built = Built()
@@ -132,7 +132,7 @@ final class RecordingStartCaptionFixture {
             transcriptDirectory: directory,
             overlayEnabled: { [conditions] in conditions.overlayEnabled },
             recorderStarted: { [conditions] recorder in
-                conditions.onStartCheck?(recorder)
+                await conditions.onStartCheck?(recorder)
                 return conditions.recorderStarts && conditions.failing !== recorder
             },
             makeController: { [built] engine, captions, language, _ in
@@ -181,6 +181,30 @@ final class RecordingStartCaptionFixture {
         })
         XCTAssertTrue(attached, "the recorder starts while the last recording's captions still decode", line: line)
         return recorder
+    }
+
+    /// How many recorders `attachDuringNextReset` attached.
+    private(set) var attachedDuringAReset = 0
+
+    /// Attaches `recorder` inside the next reset, where that reset opens its transcript. The
+    /// attach starts in the reset's own main-actor turn and gets as far as it can without
+    /// waiting, which is past the point where it decides whether to queue behind the reset.
+    /// Started as an ordinary task it could also run once the reset is over, a case in which
+    /// the resets never overlap. Not `captioned`: live captions are off by the time it
+    /// attaches. `onNextOpen` runs as the reset after this one opens its transcript.
+    @available(macOS 26.0, *)
+    func attachDuringNextReset(
+        _ recorder: DualSourceRecorder, to coordinator: LiveTranscriptionCoordinator,
+        captioned: Bool = true, onNextOpen: (() -> Void)? = nil,
+    ) {
+        conditions.onTranscriptOpen = { [self] in
+            conditions.onTranscriptOpen = onNextOpen
+            Task.immediate { @MainActor in
+                if !captioned { self.conditions.liveEnabled = false }
+                await coordinator.attachSinks(to: recorder)
+                self.attachedDuringAReset += 1
+            }
+        }
     }
 
     /// Sends `value` until the running pipeline heard it: its feeds open with the deferred reset.

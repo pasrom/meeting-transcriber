@@ -100,7 +100,9 @@ final class LiveTranscriptionCoordinator {
     private let overlayEnabled: () -> Bool
     private let transcriptDirectory: URL
     /// Whether a recorder `attachSinks` prepared for is running, read once its start ran.
-    private let recorderStarted: @MainActor (DualSourceRecorder) -> Bool
+    /// Async so a test can hold the answer: when a failed start is noticed, relative to the
+    /// next recording's reset, is otherwise the scheduler's choice. The app answers at once.
+    private let recorderStarted: @MainActor (DualSourceRecorder) async -> Bool
     /// Transcript ends and stop-time flushes still running, shared by every controller
     /// built here; a quit waits for them (`WatchingController.finishForQuit`).
     let transcriptEnds = LiveTranscriptEnds()
@@ -161,7 +163,7 @@ final class LiveTranscriptionCoordinator {
         transcriptFileEnabled: @escaping () -> Bool = { false },
         transcriptDirectory: URL = AppPaths.liveTranscriptsDir,
         overlayEnabled: @escaping () -> Bool = { true },
-        recorderStarted: @escaping @MainActor (DualSourceRecorder) -> Bool = LiveTranscriptionCoordinator.isRunning,
+        recorderStarted: @escaping @MainActor (DualSourceRecorder) async -> Bool = LiveTranscriptionCoordinator.isRunning,
         makeController: @escaping ControllerFactory = LiveTranscriptionCoordinator.makeDefaultController,
         warmupQueue: ModelWarmupQueue = ModelWarmupQueue(),
     ) {
@@ -254,7 +256,7 @@ final class LiveTranscriptionCoordinator {
         guard let sinks else {
             // No captions, but standalone captions still yielded and wait for an end.
             Task { @MainActor [weak self] in
-                guard let self, !self.recorderStarted(recorder) else { return }
+                guard let self, await !self.recorderStarted(recorder) else { return }
                 self.recordingCaptionsEnded?(generation)
             }
             return
@@ -268,7 +270,7 @@ final class LiveTranscriptionCoordinator {
         // Standalone captions yielded to this recording, so they resume.
         let controller = controller
         Task { @MainActor [weak self] in
-            guard let self, !self.recorderStarted(recorder) else { return }
+            guard let self, await !self.recorderStarted(recorder) else { return }
             // Only this start's own: the current file can be the last capture's, or already the
             // next one's. A deferred reset that has not run opens none once the pause ended.
             if let file = sinks.transcript.file { controller?.discardTranscriptFile(file) }
