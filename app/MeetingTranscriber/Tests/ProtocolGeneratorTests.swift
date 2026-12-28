@@ -310,6 +310,12 @@ final class ProtocolGeneratorTests: XCTestCase {
             XCTAssertEqual(error.errorDescription?.contains("1"), true)
         }
 
+        func testProtocolErrorCLINeedsSafeModeUpdate() {
+            let error: ProtocolError = .cliNeedsSafeModeUpdate
+            XCTAssertNotNil(error.errorDescription)
+            XCTAssertEqual(error.errorDescription?.contains("Update the Claude CLI"), true)
+        }
+
         func testProtocolErrorTimeout() {
             let error: ProtocolError = .timeout
             XCTAssertNotNil(error.errorDescription)

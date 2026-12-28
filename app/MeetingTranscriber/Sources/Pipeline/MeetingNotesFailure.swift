@@ -13,6 +13,9 @@ enum MeetingNotesFailure: String, Codable, Equatable {
     case claudeSignedOut
     case claudeNotFound
     case claudeFailed
+    /// `--help` was read, did not list `--safe-mode`, and a managed MCP
+    /// config refused `--strict-mcp-config`. Updating the CLI fixes it.
+    case claudeCLINeedsUpdate
     case timedOut
     case empty
     case truncated
@@ -52,6 +55,8 @@ enum MeetingNotesFailure: String, Codable, Equatable {
             case .cliAnswerCut: self = .claudeAnswerCut
 
             case .cliContextFull: self = .transcriptCut
+
+            case .cliNeedsSafeModeUpdate: self = .claudeCLINeedsUpdate
         #endif
 
         case .generationTimedOut: self = .timedOut
@@ -84,6 +89,7 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         let known: Self = switch self {
         case .transcriptCut, .claudeAnswerCut: .truncated
         case .refused: .providerRejected
+        case .claudeCLINeedsUpdate: .claudeFailed
         default: self
         }
         try container.encode(known.rawValue)
@@ -95,6 +101,7 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         case .claudeSignedOut: "The Claude CLI is not signed in"
         case .claudeNotFound: "The Claude CLI was not found"
         case .claudeFailed: "The Claude CLI stopped with an error"
+        case .claudeCLINeedsUpdate: "The Claude CLI is too old for this Mac's managed MCP configuration"
         case .timedOut: "The notes provider took too long"
         case .empty: "The notes provider returned no text"
         case .truncated: "The notes were cut off before they were finished"
@@ -113,6 +120,8 @@ enum MeetingNotesFailure: String, Codable, Equatable {
     var hint: String? {
         switch self {
         case .claudeSignedOut: "Run claude in Terminal and sign in with /login."
+
+        case .claudeCLINeedsUpdate: "Update the Claude CLI, then retry."
 
         case .transcriptCut: "Choose a model with a larger context window, or set a larger one (in Ollama OLLAMA_CONTEXT_LENGTH), then retry."
 

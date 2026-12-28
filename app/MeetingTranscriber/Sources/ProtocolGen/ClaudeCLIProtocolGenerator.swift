@@ -86,13 +86,40 @@ import Core
             ) + transcript
             let launch = await launchConfiguration()
             try Task.checkCancellation()
-            do {
-                return try await run(prompt: prompt, launch: launch)
-            } catch let rejection as NoSessionPersistenceRejected {
-                let retry = await launchWithoutRejectedFlag(after: launch)
-                try Task.checkCancellation()
-                guard let retry else { throw rejection.error }
-                return try await run(prompt: prompt, launch: retry)
+            return try await runRetryingRejectedFlags(prompt: prompt, launch: launch)
+        }
+
+        /// One run, then at most two retries when a remembered flag is
+        /// refused. A CLI older than both `--safe-mode` and
+        /// `--no-session-persistence` can refuse each in turn. A flag that
+        /// was refused is not passed again for this protocol. Each retry
+        /// still carries a tool restriction.
+        private func runRetryingRejectedFlags(prompt: String, launch: LaunchConfiguration) async throws -> String {
+            var launch = launch
+            var refusedSafeMode = false
+            var refusedSession = false
+            while true {
+                do {
+                    return try await run(prompt: prompt, launch: launch)
+                } catch let rejection as SafeModeRejected {
+                    guard !refusedSafeMode else { throw rejection.error }
+                    refusedSafeMode = true
+                    let retry = await launchWithoutRejectedSafeMode(
+                        after: launch, sessionAlreadyRefused: refusedSession,
+                    )
+                    try Task.checkCancellation()
+                    guard let retry else { throw rejection.error }
+                    launch = retry
+                } catch let rejection as NoSessionPersistenceRejected {
+                    guard !refusedSession else { throw rejection.error }
+                    refusedSession = true
+                    let retry = await launchWithoutRejectedFlag(
+                        after: launch, safeModeAlreadyRefused: refusedSafeMode,
+                    )
+                    try Task.checkCancellation()
+                    guard let retry else { throw rejection.error }
+                    launch = retry
+                }
             }
         }
 
@@ -115,6 +142,7 @@ import Core
                 throw Self.handleFailure(
                     exitCode: output.exitCode, stderrData: output.stderrData,
                     text: output.answer.text, resultEvent: output.resultEvent, arguments: launch.arguments,
+                    helpWasRead: launch.helpWasRead, safeModeListed: launch.safeModeListed,
                 )
             }
 
@@ -136,10 +164,13 @@ import Core
         /// error `generate()` throws on a nonzero exit — pulled out of
         /// `generate()` itself to keep that function's body short. A run
         /// with `arguments` that the CLI refused `noSessionPersistenceFlag`
-        /// gets its error wrapped as `NoSessionPersistenceRejected`; one that
-        /// refused the tool restriction gets a message asking for a newer CLI.
-        static func handleFailure(
+        /// gets its error wrapped as `NoSessionPersistenceRejected`; one
+        /// that refused `--safe-mode` is wrapped as `SafeModeRejected`;
+        /// any other refused tool restriction gets a message asking for a
+        /// newer CLI.
+        static func handleFailure( // swiftlint:disable:this function_parameter_count
             exitCode: Int32, stderrData: Data, text: String, resultEvent: ResultEventInfo?, arguments: [String],
+            helpWasRead: Bool, safeModeListed: Bool,
         ) -> any Error {
             let stderrText = String(data: stderrData, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -162,8 +193,33 @@ import Core
             logger.error(
                 "claude_cli_failed_reason exit=\(exitCode, privacy: .public) reason=\(AppPaths.abbreviatingHome(in: publicMessage), privacy: .public)",
             )
-            // Checked first and never retried: a CLI that refuses the tool
-            // restriction gets no run at all (see `noToolsArguments`).
+            if refusedStrictMCPConfigForManagedMCP(
+                stderr: stderrText, message: publicMessage, arguments: arguments,
+            ) {
+                // The update hint is for a CLI whose `--help` was read and
+                // did not list `--safe-mode`. An unread probe may belong to
+                // a CLI that already knows the flag.
+                if helpWasRead, !safeModeListed {
+                    logger.error(
+                        "claude_cli_managed_mcp_config_refused_strict_mcp_config — updating the Claude CLI so --help lists --safe-mode fixes this",
+                    )
+                    return ProtocolError.cliNeedsSafeModeUpdate
+                }
+                logger.error(
+                    "claude_cli_managed_mcp_config_refused_strict_mcp_config helpRead=\(helpWasRead, privacy: .public)",
+                )
+            }
+            // A refusal of `--safe-mode` is retried only after `--help` is
+            // read again and no longer lists the flag. Any other refusal
+            // of the tool restriction is not retried: that run would hand
+            // the transcript to an unrestricted session.
+            if rejectedSafeMode(stderr: stderrText, message: publicMessage, arguments: arguments) {
+                logger.error("claude_cli_rejected_safe_mode exit=\(exitCode, privacy: .public)")
+                let error = makeFailureError(
+                    exitCode: exitCode, stderrText: toolRestrictionRejectedMessage(publicMessage),
+                )
+                return SafeModeRejected(error: error)
+            }
             if rejectedToolRestriction(stderr: stderrText, message: publicMessage, arguments: arguments) {
                 logger.error("claude_cli_rejected_tool_restriction exit=\(exitCode, privacy: .public)")
                 return makeFailureError(exitCode: exitCode, stderrText: toolRestrictionRejectedMessage(publicMessage))
@@ -398,12 +454,19 @@ import Core
 
         /// Build the CLI argument vector. When `resolvedBin` is the
         /// `/usr/bin/env` fallback, prepend `claudeBin` so env can resolve
-        /// it from PATH. `noToolsArguments` are always there, after the
-        /// prompt marker. `noSessionPersistence` adds
-        /// `noSessionPersistenceFlag`; pass what
-        /// the CLI's `--help` lists it (see `launchConfiguration`).
-        static func buildSubprocessArgs(claudeBin: String, resolvedBin: String, noSessionPersistence: Bool) -> [String] {
-            var args = ["-p", "-", "--output-format", "stream-json", "--verbose", "--model", "sonnet"] + noToolsArguments
+        /// it from PATH. The tool restriction is always there, after the
+        /// prompt marker: `safeModeArguments` when the CLI's `--help` lists
+        /// `--safe-mode`, otherwise `noToolsArguments`. `noSessionPersistence`
+        /// adds `noSessionPersistenceFlag`; pass what the CLI's `--help`
+        /// lists it (see `launchConfiguration`).
+        static func buildSubprocessArgs(
+            claudeBin: String,
+            resolvedBin: String,
+            noSessionPersistence: Bool,
+            safeMode: Bool = false,
+        ) -> [String] {
+            var args = ["-p", "-", "--output-format", "stream-json", "--verbose", "--model", "sonnet"]
+                + (safeMode ? safeModeArguments : noToolsArguments)
             if noSessionPersistence {
                 args.append(noSessionPersistenceFlag)
             }
