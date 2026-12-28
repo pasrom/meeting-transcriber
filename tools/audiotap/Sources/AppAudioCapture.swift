@@ -379,18 +379,18 @@ public class AppAudioCapture: @unchecked Sendable {
                 userInfo: [NSLocalizedDescriptionKey: "Cannot get default output device UID"],
             )
         }
-        // Transport type is logged unconditionally (not personal data, unlike
-        // the device name/UID): a "Virtual"/"Aggregate" transport is the first
-        // sign that a third-party audio tool has interposed on the output and
-        // the process tap may capture silence (issue #524).
+        // The transport type is not personal data: a "Virtual"/"Aggregate" one is
+        // the first sign that a third-party audio tool has interposed on the output
+        // and the process tap may capture silence (issue #524).
         let transport = getDefaultOutputDeviceTransportType() ?? "?"
-        logger.info("System output device: \(systemOutputUID) transport=\(transport, privacy: .public)")
+        let device = eventLog.logToken(forUID: systemOutputUID)
+        logger.info("System output device: \(device, privacy: .public) transport=\(transport, privacy: .public)")
 
         if debugLogging {
             let deviceName = getDefaultOutputDeviceName() ?? "?"
             let deviceRate = getDefaultOutputDeviceSampleRate() ?? 0
             logger.info(
-                "[debug] Default output device: name=\(deviceName, privacy: .private) uid=\(systemOutputUID, privacy: .public) transport=\(transport, privacy: .public) rate=\(deviceRate, privacy: .public)",
+                "[debug] Default output device: name=\(deviceName, privacy: .private) device=\(device, privacy: .public) transport=\(transport, privacy: .public) rate=\(deviceRate, privacy: .public)",
             )
         }
 

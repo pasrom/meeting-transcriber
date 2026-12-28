@@ -14,8 +14,8 @@ import Foundation
 /// decline the other, and a name without a UID is still worth printing.
 ///
 /// `transportType` is what `MicRawArrayDetector` keys on to tell the built-in mic
-/// apart from any other input; the debug line does not print it, nor the input
-/// volume, which only the channel-0 diagnostics read. No field has a default,
+/// apart from any other input, and what the debug line prints; the input
+/// volume is read only by the channel-0 diagnostics. No field has a default,
 /// so the memberwise initializer makes a reader that forgets one fail to
 /// compile.
 struct MicInputDevice: Equatable, Sendable {
@@ -34,13 +34,17 @@ struct MicInputDevice: Equatable, Sendable {
 /// assertable: a test can prove that the device the session reported is the
 /// device the line names, which counting the read alone never showed.
 ///
+/// The device is named by its token from `tokens`, the recording's event log,
+/// and never by its UID, which holds a Bluetooth device's MAC address.
+///
 /// The shape is what a log reader greps for and what field reports quote, so
 /// two things are held fixed: a field CoreAudio would not answer stays `"?"`,
 /// and the rate keeps the `%f` rendering os_log gave it (`24000.000000`, not
 /// `24000.0`).
 func micInputDeviceLogLine(
-    device: MicInputDevice?, hardwareRate: Double, hardwareChannels: UInt32,
+    device: MicInputDevice?, tokens: CaptureEventLog, hardwareRate: Double, hardwareChannels: UInt32,
 ) -> String {
     let rate = String(format: "%f", hardwareRate)
-    return "uid=\(device?.uid ?? "?") hwRate=\(rate) hwChannels=\(hardwareChannels)"
+    return "device=\(tokens.logToken(forUID: device?.uid)) transport=\(transportTypeName(device?.transportType))"
+        + " hwRate=\(rate) hwChannels=\(hardwareChannels)"
 }

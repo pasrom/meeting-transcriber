@@ -199,6 +199,16 @@ custom_rules:
       - doccomment
     message: "Log error.logText instead, or make the value .private; see docs/architecture/diagnostics.md, Adding a log line"
     severity: error
+  # A Bluetooth device's UID is its MAC address, a USB one's holds the serial.
+  public_device_uid:
+    name: "Audio device UID in a public log line"
+    regex: '\\\([^()\n]*((?<![A-Za-z])uid|(?<![UG])UID)\b[^()\n]*,\s*privacy:\s*\.public'
+    included: '/Sources/'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+    message: "Log the device's token instead, CaptureEventLog.logToken(forUID:); see docs/architecture/diagnostics.md, Adding a log line"
+    severity: error
   # A line written past the app's own logger is missing from the diagnostic log
   # file, Export Diagnostics and GET /log, and a standard user on macOS 26 cannot
   # read it anywhere else. Bare `Logger(` is that logger in every app layer

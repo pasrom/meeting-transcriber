@@ -141,9 +141,9 @@ enum MicDevicePinOutcome: Equatable, Sendable {
     /// streams every line at info and above into a file that Settings offers to
     /// export as "a redacted log file". That promise *is* os_log's own
     /// redaction, so a UID marked public here would falsify it: an audio device
-    /// UID is stable across boots and a USB one carries the serial or location
-    /// id. The device is named in the `[debug] Mic input device:` line instead,
-    /// which only exists once the user has turned verbose diagnostics on.
+    /// UID is stable across boots, a USB one carries the serial or location id
+    /// and a Bluetooth one the MAC address. The `[debug] Mic input device:`
+    /// line names the device in use by its token from the capture event log.
     var logLine: String? {
         switch self {
         case .notRequested:

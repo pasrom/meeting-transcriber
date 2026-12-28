@@ -83,7 +83,8 @@ extension MicCaptureHandler {
         // Only when the device is in fact gone: the delivery watch's fallback
         // (`+Delivery`) also aims at the default with the device present.
         if deviceUID == nil, let uid = selectedDeviceUID, startSeams.resolveDeviceID(uid) == kAudioObjectUnknown {
-            logger.warning("Mic: selected device '\(uid)' no longer available, falling back to system default")
+            let device = eventLog.logToken(forUID: uid)
+            logger.warning("Mic: selected device \(device, privacy: .public) no longer available, falling back to system default")
             recordPinFailure(.absent)
         }
 
