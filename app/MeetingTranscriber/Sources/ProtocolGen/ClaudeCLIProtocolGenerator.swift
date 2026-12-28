@@ -109,13 +109,16 @@ import Core
             process.currentDirectoryURL = workingDirectory
 
             let output = try await runCLI(process, prompt: prompt)
-            if output.exitCode != 0 {
+            // The documentation has a failed run exit with another code than 0; the
+            // result is asked as well, so that a failure never passes as notes.
+            if output.exitCode != 0 || output.resultEvent?.isError == true {
                 throw Self.handleFailure(
                     exitCode: output.exitCode, stderrData: output.stderrData,
                     text: output.text, resultEvent: output.resultEvent, arguments: launch.arguments,
                 )
             }
 
+            try Self.requireFinishedAnswer(output.resultEvent)
             return try Self.validateGeneratedText(output.text)
         }
 
@@ -181,6 +184,33 @@ import Core
             return "no diagnostic detail available in the CLI's output"
         }
 
+        /// Throws when the CLI's result says that the notes are only a part, which
+        /// it reports as a success with exit code 0, or when there is no result:
+        /// the session ended before the answer did. No `stop_reason` is no doubt:
+        /// it may be null, and a CLI that does not know the field leaves it out.
+        private static func requireFinishedAnswer(_ resultEvent: ResultEventInfo?) throws {
+            guard let resultEvent else {
+                logger.error("claude_cli_no_result")
+                throw ProtocolError.generationInterrupted
+            }
+            switch resultEvent.stopReason {
+            case "max_tokens":
+                logger.error("claude_cli_truncated")
+                throw ProtocolError.cliAnswerCut
+
+            case "model_context_window_exceeded":
+                logger.error("claude_cli_context_full")
+                throw ProtocolError.cliContextFull
+
+            case "refusal":
+                logger.error("claude_cli_refused")
+                throw ProtocolError.refused
+
+            default:
+                return
+            }
+        }
+
         /// Trim whitespace from CLI output. Throws `.emptyProtocol` when
         /// the subprocess exited successfully but produced no usable text.
         static func validateGeneratedText(_ text: String) throws -> String {
@@ -206,6 +236,9 @@ import Core
                 buffer.append(chunk)
                 parts.append(contentsOf: drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent))
             }
+            // The last line, the result, may come without its line break.
+            buffer.append(0x0A)
+            parts.append(contentsOf: drainStreamJSONLines(buffer: &buffer, resultEvent: &resultEvent))
 
             return (parts.joined(), resultEvent)
         }
@@ -288,6 +321,8 @@ import Core
             let errors: [String]
             let result: String?
             let terminalReason: String?
+            /// Why the model stopped writing, in the Messages API's words.
+            var stopReason: String?
         }
 
         /// Parse a stream-json terminal `result` line. Returns nil for every
@@ -314,7 +349,10 @@ import Core
             let errors = (obj["errors"] as? [Any])?.compactMap { $0 as? String } ?? []
             let result = obj["result"] as? String
             let terminalReason = obj["terminal_reason"] as? String
-            return ResultEventInfo(isError: isError, errors: errors, result: result, terminalReason: terminalReason)
+            return ResultEventInfo(
+                isError: isError, errors: errors, result: result, terminalReason: terminalReason,
+                stopReason: obj["stop_reason"] as? String,
+            )
         }
 
         /// The CLI's own diagnostic sentence for a failed run, sourced from

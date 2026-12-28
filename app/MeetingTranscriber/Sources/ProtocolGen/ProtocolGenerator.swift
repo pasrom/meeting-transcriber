@@ -434,6 +434,10 @@ package enum ProtocolError {
         case cliNotFound(String)
         case cliFailed(Int, String)
         case timeout
+        /// The CLI says that the answer hit the model's output limit.
+        case cliAnswerCut
+        /// The CLI says that transcript and answer filled the context window.
+        case cliContextFull
     #endif
     case emptyProtocol
     case httpError(Int, String)
@@ -444,6 +448,8 @@ package enum ProtocolError {
     case protocolTruncated(afterRefusal: String? = nil)
     /// The server gave up, or the stream ended, before the text was complete.
     case generationInterrupted
+    /// The model declined to write the notes, or to go on with them.
+    case refused
     /// The model did not get the whole prompt; the value is the server's count of what it read.
     case promptCut(Int)
 
@@ -455,6 +461,10 @@ package enum ProtocolError {
             case let .cliFailed(code, stderr): "Claude CLI exited with code \(code)\(stderr.isEmpty ? "" : ": \(stderr)")"
 
             case .timeout: "Claude CLI took too long (>10 min)"
+
+            case .cliAnswerCut: "The Claude CLI cut the meeting notes off at the model's output limit."
+
+            case .cliContextFull: "The transcript and the meeting notes together filled the model's context window."
         #endif
 
         case .emptyProtocol: "Meeting notes are empty: the provider returned no text."
@@ -468,6 +478,8 @@ package enum ProtocolError {
         case let .protocolTruncated(refusal): "Meeting notes were cut off before finishing (model hit its output/context limit). Raise the limit or shorten the transcript.\(refusal.map { " The server had refused to write as much as the app asks for: \($0)" } ?? "")"
 
         case .generationInterrupted: "The server stopped before the meeting notes were finished."
+
+        case .refused: "The model declined to write the meeting notes."
 
         case let .promptCut(tokens): "The model's context window is too small for the transcript and the notes together (\(tokens) tokens read), so part of the transcript was lost. Give the model a larger context window (for Ollama, OLLAMA_CONTEXT_LENGTH)."
         }
