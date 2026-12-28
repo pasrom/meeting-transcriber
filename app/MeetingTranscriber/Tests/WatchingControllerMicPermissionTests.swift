@@ -81,6 +81,9 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
     /// permission problem.
     func testAMacWithoutAMicrophoneIsToldThatAndNotAboutAPermission() async throws {
         let app = ManualRecordingRequest.app(pid: getpid(), appName: "Chrome", title: "Standup")
+        permissions = PermissionsController(
+            notifier: notifier, probe: { _ in .allHealthy }, hasInputDevice: { false },
+        )
         let controller = makeController(granted: true)
         permissions.handle(HealthCheckResult(screenRecording: .healthy, microphone: .noInputDevice))
         let before = notifier.calls.count
@@ -96,6 +99,26 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
             XCTAssertTrue(refusal.body.hasPrefix("No microphone is connected."), refusal.body)
         }
         XCTAssertFalse(recorder.startCalled)
+    }
+
+    /// Connected after the last check, then started without the app coming to
+    /// the front, over the API and from the menu.
+    func testAMicrophoneConnectedSinceTheLastCheckIsRecorded() async throws {
+        permissions = PermissionsController(
+            notifier: notifier, probe: { _ in .allHealthy }, hasInputDevice: { true },
+        )
+        let controller = makeController(granted: true)
+        let missing = HealthCheckResult(screenRecording: .healthy, microphone: .noInputDevice)
+
+        permissions.handle(missing)
+        let overTheAPI = await controller.applyRecordAction(.start)
+        XCTAssertEqual(overTheAPI, .changed)
+        XCTAssertEqual(permissions.health, .allHealthy, "what the answer reports as microphoneHealthy")
+        await controller.stopManualRecording()
+
+        permissions.handle(missing)
+        let fromTheMenu = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
+        XCTAssertEqual(fromTheMenu, .started)
     }
 
     /// The badge, `/state` and the body of a `412` read the stored health.

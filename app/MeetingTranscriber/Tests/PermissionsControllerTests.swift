@@ -106,6 +106,54 @@ final class PermissionsControllerTests: XCTestCase {
         XCTAssertEqual(counter.count, 2, "A nil minimum interval must never debounce")
     }
 
+    // MARK: - healthForStart: a microphone connected since the last check
+
+    /// Which result a start is judged by, and how many probes that took.
+    private func startAfterNoInputDevice(
+        connected: Bool, needs: PermissionNeeds = .all,
+    ) async -> (health: HealthCheckResult, probes: Int) {
+        let counter = ProbeCounter()
+        let controller = PermissionsController(
+            notifier: RecordingNotifier(), probe: { _ in counter.probe() }, needs: { needs }, hasInputDevice: { connected },
+        )
+        controller.handle(HealthCheckResult(screenRecording: .healthy, microphone: .noInputDevice))
+        return await (controller.healthForStart(), counter.count)
+    }
+
+    func testAStartChecksAgainOnceAMicrophoneIsConnected() async {
+        let start = await startAfterNoInputDevice(connected: true)
+        XCTAssertEqual(start.health.microphone, .healthy)
+        XCTAssertEqual(start.probes, 1)
+    }
+
+    func testAStartOnAMacStillWithoutAMicrophoneDoesNotProbe() async {
+        let start = await startAfterNoInputDevice(connected: false)
+        XCTAssertEqual(start.health.microphone, .noInputDevice)
+        XCTAssertEqual(start.probes, 0)
+    }
+
+    /// An app recording with "No microphone" on must not open one.
+    func testAStartThatLeavesTheMicrophoneOutDoesNotProbe() async {
+        let start = await startAfterNoInputDevice(
+            connected: true, needs: PermissionNeeds(microphone: false, accessibility: true),
+        )
+        XCTAssertEqual(start.probes, 0)
+    }
+
+    /// Any other stored result is used as it is.
+    func testAStartWithAStoredVerdictDoesNotProbe() async {
+        let counter = ProbeCounter()
+        let controller = PermissionsController(
+            notifier: RecordingNotifier(), probe: { _ in counter.probe() }, hasInputDevice: { true },
+        )
+        for status in [PermissionStatus.healthy, .denied, .broken] {
+            controller.handle(HealthCheckResult(screenRecording: .healthy, microphone: status))
+            let health = await controller.healthForStart()
+            XCTAssertEqual(health.microphone, status)
+        }
+        XCTAssertEqual(counter.count, 0)
+    }
+
     // MARK: - check: one probe at a time (issue #778)
 
     /// A probe that parks on `gate` and counts on exit, so a test can hold one

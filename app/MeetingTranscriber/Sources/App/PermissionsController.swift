@@ -54,6 +54,7 @@ final class PermissionsController {
     private let needs: () -> PermissionNeeds
     private let appAudioHeard: AppAudioHeardStore?
     private let probeScreenRecording: () -> PermissionStatus
+    private let hasInputDevice: () -> Bool
 
     /// A second `check()` joins the check that is out rather than opening
     /// the same microphone a second time. The debounce below cannot do
@@ -73,12 +74,14 @@ final class PermissionsController {
         needs: @escaping () -> PermissionNeeds = { .all },
         appAudioHeard: AppAudioHeardStore? = nil,
         probeScreenRecording: @escaping () -> PermissionStatus = { PermissionHealthCheck.checkScreenRecordingLive() },
+        hasInputDevice: @escaping () -> Bool = { PermissionHealthCheck.inputDeviceExists() },
     ) {
         self.notifier = notifier
         self.probe = probe
         self.needs = needs
         self.appAudioHeard = appAudioHeard
         self.probeScreenRecording = probeScreenRecording
+        self.hasInputDevice = hasInputDevice
     }
 
     /// Whether a recording has shown that apps are heard without Screen Recording.
@@ -162,8 +165,14 @@ final class PermissionsController {
     /// there is one that of the launch check, which is joined if it is still
     /// out. A second check would open the microphone once more and hold the
     /// recording up for as long again, which costs its first words.
+    ///
+    /// Except when that result found no microphone and there is one now: it may
+    /// have been connected without the app coming to the front since, as with a
+    /// start from the menu or over the API. Asking for the device opens nothing,
+    /// so a Mac still without one is not probed again, and neither is one whose
+    /// settings leave the microphone out.
     func healthForStart() async -> HealthCheckResult {
-        if let health { return health }
+        if let health, reportedHealth?.microphone != .noInputDevice || !hasInputDevice() { return health }
         return await runOrJoinCheck(probeHealthyMicrophone: true)
     }
 
