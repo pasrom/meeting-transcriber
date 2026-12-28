@@ -58,6 +58,18 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(settings().protocolLanguage, "French")
     }
 
+    /// The lock is taken between the two in `AppLauncher.main()`, whose order
+    /// `InstanceLockTests` pins, and it creates the data folder.
+    func testTheLockDoesNotMakeANewInstallAnExistingOne() {
+        let traces = InstallTraces(preferenceDomains: [], folders: [dataDir])
+        XCTAssertEqual(InstanceLock(at: dataDir.appendingPathComponent("app.lock")).attempt(), .taken)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dataDir.path))
+
+        _ = FirstLaunch.takeOver(traces: traces, defaults: defaults, preferredLanguages: ["fr-FR"]) { .clean }
+
+        XCTAssertEqual(settings().whisperLanguage, "fr")
+    }
+
     // MARK: - Existing users
 
     func testAUserWhoNeverStoredALanguageKeepsGerman() {

@@ -3,8 +3,10 @@ import Foundation
 /// What earlier runs of the app leave on a Mac, and so whether this is its
 /// first one.
 ///
-/// Read it before anything of the launch writes: the liveness marker creates
-/// the data folder and `AppSettings` stores keys the first time it is built.
+/// Create it before anything of the launch writes: `InstanceLock` and the
+/// liveness marker create the data folder and `AppSettings` stores keys the
+/// first time it is built. It looks once, when it is created, so that a later
+/// question gets the answer from before.
 ///
 /// One trace of any kind makes it an existing install, and that is the side to
 /// err on: an existing user taken for a new one loses the defaults they rely on
@@ -29,6 +31,14 @@ package struct InstallTraces {
     /// Domain names, which for a bundle's own preferences are its identifiers.
     let preferenceDomains: [String]
     let folders: [URL]
+    package let isNewInstall: Bool
+
+    init(preferenceDomains: [String], folders: [URL]) {
+        self.preferenceDomains = preferenceDomains
+        self.folders = folders
+        isNewInstall = !preferenceDomains.contains(where: Self.hasPreferences)
+            && !folders.contains { FileManager.default.fileExists(atPath: $0.path) }
+    }
 
     /// Those of the running app; nil outside an app bundle, which has no
     /// preferences of its own to tell by.
@@ -38,11 +48,6 @@ package struct InstallTraces {
             preferenceDomains: [bundleID] + [LegacyDefaultsMigration.legacyDomain(for: bundleID)].compactMap(\.self),
             folders: [AppPaths.dataDir, AppPaths.legacyIpcDir, AppPaths.logsDir],
         )
-    }
-
-    package var isNewInstall: Bool {
-        !preferenceDomains.contains(where: Self.hasPreferences)
-            && !folders.contains { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     private static func hasPreferences(_ domain: String) -> Bool {

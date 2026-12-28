@@ -492,7 +492,8 @@ struct MeetingTranscriberApp: App {
     /// the one outcome they cannot see for themselves: a menu bar app that is
     /// gone looks exactly like one that is idle. A clean quit is the normal
     /// launch and stays silent; so does a second instance, which is not a
-    /// crash, though it is logged because two instances share one marker and
+    /// crash, though it is logged: `InstanceLock` lets one start only beside a stuck
+    /// copy or one from before the lock, the two share one marker, and
     /// only the later one is covered from here on.
     static func reportPreviousExit(_ exit: PreviousExit, to notifier: any AppNotifying, now: Date = Date()) {
         switch exit {

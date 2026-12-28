@@ -155,6 +155,17 @@ if [ "$BUILD_ONLY" = true ]; then
     exit 0
 fi
 
+# One copy runs per data folder and bundle identifier, whichever worktree it was
+# built in: a second one says that the app is already running and ends. That would look
+# like this build while the old one runs, so stop here. It is left running, since
+# it may be in the middle of a recording.
+RUNNING_DEV_PIDS="$(pgrep -f "MeetingTranscriber-Dev.app/Contents/MacOS/MeetingTranscriber" || true)"
+if [ -n "$RUNNING_DEV_PIDS" ]; then
+    echo "ERROR: a dev app is already running, so this build was not started. Quit it from its menu, then run this again:" >&2
+    for pid in $RUNNING_DEV_PIDS; do ps -o pid=,command= -p "$pid" >&2 || true; done
+    exit 1
+fi
+
 echo "Starting Meeting Transcriber..."
 
 # Launch via `open` so macOS LaunchServices properly registers the app

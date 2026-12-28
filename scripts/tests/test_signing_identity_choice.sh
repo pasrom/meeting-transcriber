@@ -620,6 +620,30 @@ test_test_rpc_decides_before_it_replaces_the_executable() {
     return "$rc"
 }
 
+# A dev app from another worktree holds the data folder, and a second copy ends
+# in its favour: `open` would show the old build as if it were this one. The
+# stand-in for `open` exits 42, so a status of 1 means it was not reached.
+test_run_app_does_not_start_beside_a_running_dev_app() {
+    local workdir status rc=0
+    workdir="$(mktemp -d)"
+    _stage_dev_bundle_scripts "$workdir" || { rm -rf "$workdir"; return 1; }
+    _keychain_lists "$workdir"
+    _run_dev_bundle_script "$workdir" run_app.sh
+    status=$?
+    [ "$status" -eq 42 ] || { echo "  with no app running, run_app.sh exited $status before its launch" >&2; rc=1; }
+
+    mkdir "$workdir/running"
+    printf '#!/usr/bin/env bash\necho %s\n' "$$" > "$workdir/running/pgrep"
+    cp "$STUB_HARNESS/swift" "$STUB_HARNESS/open" "$workdir/running/"
+    chmod +x "$workdir/running/"*
+    STUB_HARNESS="$workdir/running" _run_dev_bundle_script "$workdir" run_app.sh
+    status=$?
+    [ "$status" -eq 1 ] || { echo "  beside a running app, run_app.sh exited $status" >&2; rc=1; }
+    grep -q 'already running' "$workdir/run.log" || { echo "  it did not say why" >&2; rc=1; }
+    rm -rf "$workdir"
+    return "$rc"
+}
+
 # An empty keychain: run_app.sh builds on, since a contributor without any
 # certificate can still run the app, but it says so. It used to die inside
 # codesign by accident (the trailer's word `valid` taken as the identity);
@@ -708,6 +732,8 @@ run_test "prepare_signing resolves the same Developer ID" \
     test_prepare_signing_resolves_the_same_developer_id
 run_test "test_rpc.sh decides before it replaces the executable" \
     test_test_rpc_decides_before_it_replaces_the_executable
+run_test "run_app.sh does not start beside a running dev app" \
+    test_run_app_does_not_start_beside_a_running_dev_app
 run_test "run_app.sh says so when it leaves the bundle unsigned" \
     test_run_app_says_so_when_it_leaves_the_bundle_unsigned
 run_test "no dev-bundle script queries the keychain itself" \
