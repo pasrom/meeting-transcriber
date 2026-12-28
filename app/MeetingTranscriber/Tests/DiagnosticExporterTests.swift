@@ -300,7 +300,7 @@ final class DiagnosticExporterTests: XCTestCase {
         let written = try String(contentsOf: out, encoding: .utf8)
         XCTAssertTrue(written.contains(
             "# No recent log entries could be read for the last 30 minutes: "
-                + "no diagnostic log file was written today, "
+                + "there is no diagnostic log file for that window, "
                 + "and TestSource failed (error domain TestLogDomain, code 3).",
         ), written)
     }
@@ -358,7 +358,7 @@ final class DiagnosticExporterTests: XCTestCase {
         let written = try String(contentsOf: out, encoding: .utf8)
         XCTAssertTrue(written.contains(
             "# No log entries were found for the last 30 minutes: "
-                + "no diagnostic log file was written today, "
+                + "there is no diagnostic log file for that window, "
                 + "and TestSource returned no entries.",
         ), written)
         XCTAssertFalse(written.contains("could not be read"))

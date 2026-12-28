@@ -29,6 +29,19 @@ final class PersistentDiagnosticLogTests: XCTestCase {
         XCTAssertTrue(PersistentDiagnosticLog.isExpired(modifiedAt: edge, retentionDays: 30))
     }
 
+    func test_logFileNames_coverEveryUTCDayOfTheWindowInOrder() throws {
+        let end = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-05-05T00:05:00Z"))
+        func names(_ seconds: TimeInterval) -> [String] {
+            PersistentDiagnosticLog.logFileNames(from: end.addingTimeInterval(-seconds), through: end)
+        }
+        XCTAssertEqual(names(60), ["diagnostics-2026-05-05.log"])
+        XCTAssertEqual(names(1800), ["diagnostics-2026-05-04.log", "diagnostics-2026-05-05.log"])
+        XCTAssertEqual(
+            names(86400 + 1800),
+            ["diagnostics-2026-05-03.log", "diagnostics-2026-05-04.log", "diagnostics-2026-05-05.log"],
+        )
+    }
+
     func test_isOurLogFile_matchesExpectedPattern() {
         XCTAssertTrue(PersistentDiagnosticLog.isOurLogFile("diagnostics-2026-05-04.log"))
         XCTAssertTrue(PersistentDiagnosticLog.isOurLogFile("diagnostics-2026-12-31.log"))
