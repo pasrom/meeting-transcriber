@@ -1,3 +1,6 @@
+// One file: the cases after the first extension share the fixture helpers of the class,
+// which the test-case accessibility rule keeps private.
+// swiftlint:disable file_length
 @testable import Audio
 import AudioTapLib
 @testable import Core
@@ -489,5 +492,141 @@ private actor FlushGatedPipeline: LiveCaptionPipeline {
     func reset() {}
     func flush() async {
         await gate.park()
+    }
+}
+
+/// A recording whose captions wait for the last ones (`deferReset`) and will be paused once they begin.
+extension CaptionsMenuDuringRecordingTests {
+    /// A recording, then a call split while its captions still flush: the next call's captions wait.
+    private func startACallWhoseCaptionsWait(_ state: AppState, behind gate: ProbeGate) async throws -> WatchLoop {
+        await warm(state)
+        let loop = try await startRecording(state)
+        let attached = await StandaloneCaptionsFixture.raceTimeout(.seconds(2), operation: {
+            await state.liveTranscription.attachSinks(to: DualSourceRecorder())
+        }, onTimeout: {
+            Task { await gate.release() }
+        })
+        XCTAssertTrue(attached, "the recorder starts while the last captions still flush")
+        return loop
+    }
+
+    /// `paused`: by the hidden bar, which the menu's line is about. `stopped`: from the menu.
+    private func assertWaitingCaptions(
+        _ state: AppState, paused: Bool = false, stopped: Bool = false, _ message: String = "", line: UInt = #line,
+    ) {
+        let running = !paused && !stopped
+        XCTAssertEqual(state.showsCaptionsPausedLine, paused, message, line: line)
+        XCTAssertEqual(state.liveTranscription.captionsWaiting, running, message, line: line)
+        let title = running ? "Stop Live Captions" : "Start Live Captions"
+        XCTAssertEqual(state.standaloneCaptionsMenuItem.title, title, message, line: line)
+        #if !APPSTORE
+            let reported = state.rpcStateSnapshot().liveCaptions
+            XCTAssertEqual(reported.paused, !running, message, line: line)
+            XCTAssertEqual(reported.waiting, running, message, line: line)
+        #endif
+    }
+
+    /// With the bar hidden and no caption file nothing would read them, so they are
+    /// paused once they begin. The menu and `/state` say so from the start of the wait.
+    func testWaitingCaptionsThatWillBePausedReadPaused() async throws {
+        let gate = ProbeGate()
+        let state = try makeState(flushGate: gate)
+        let loop = try await startACallWhoseCaptionsWait(state, behind: gate)
+        defer { loop.stop() }
+        assertWaitingCaptions(state)
+
+        state.settings.liveCaptionsOverlayEnabled = false
+        assertWaitingCaptions(state, paused: true, "hidden")
+        state.settings.liveCaptionsOverlayEnabled = true
+        assertWaitingCaptions(state, "shown again")
+        state.settings.liveCaptionsOverlayEnabled = false
+        assertWaitingCaptions(state, paused: true, "hidden again")
+
+        await gate.release()
+        await state.liveTranscription.waitForCaptionBacklog()
+        XCTAssertTrue(state.showsCaptionsPausedLine, "and paused they begin")
+        XCTAssertFalse(state.liveTranscription.captionsWaiting)
+        XCTAssertEqual(state.standaloneCaptionsMenuItem.title, "Start Live Captions")
+    }
+
+    /// Pressed during that wait, the item is about standalone captions, as it is once the
+    /// captions are paused: it stops nothing of the recording.
+    func testAPressWhileWaitingCaptionsWillBePausedTurnsAlwaysOn() async throws {
+        let gate = ProbeGate()
+        let state = try makeState(sourceApp: "com.example.app", flushGate: gate)
+        let loop = try await startACallWhoseCaptionsWait(state, behind: gate)
+        defer { loop.stop() }
+        state.settings.liveCaptionsOverlayEnabled = false
+        XCTAssertEqual(state.standaloneCaptionsMenuItem.title, "Start Live Captions")
+
+        state.toggleLiveCaptions()
+
+        XCTAssertTrue(state.standaloneCaptions.isEnabled)
+        XCTAssertFalse(state.liveTranscription.recordingCaptionsStopped)
+        await gate.release()
+        await state.liveTranscription.waitForCaptionBacklog()
+    }
+
+    /// With "Always" on the item reads Stop either way, and turns "Always" off.
+    func testAPressWhileWaitingCaptionsWillBePausedTurnsAlwaysOff() async throws {
+        let gate = ProbeGate()
+        let state = try makeState(sourceApp: "com.example.app", flushGate: gate)
+        await warm(state)
+        state.standaloneCaptions.setEnabled(true)
+        await state.standaloneCaptions.settled()
+        XCTAssertTrue(state.standaloneCaptions.isCapturing)
+        let loop = try await startRecording(state, during: gate)
+        defer { loop.stop() }
+        XCTAssertTrue(state.liveTranscription.captionsWaiting, "precondition: the recording's captions wait")
+        state.settings.liveCaptionsOverlayEnabled = false
+        XCTAssertEqual(state.standaloneCaptionsMenuItem.title, "Stop Live Captions")
+
+        state.toggleLiveCaptions()
+
+        XCTAssertFalse(state.standaloneCaptions.isEnabled)
+        XCTAssertFalse(state.liveTranscription.recordingCaptionsStopped)
+        await gate.release()
+        await state.liveTranscription.waitForCaptionBacklog()
+    }
+
+    /// The menu is redrawn by what its values read, so hiding the bar during the wait must reach them.
+    func testHidingTheBarWhileCaptionsWaitRedrawsTheMenu() async throws {
+        let gate = ProbeGate()
+        let state = try makeState(flushGate: gate)
+        let loop = try await startACallWhoseCaptionsWait(state, behind: gate)
+        defer { loop.stop() }
+        let redrawn = expectation(description: "what the menu read has changed")
+        withObservationTracking {
+            _ = state.showsCaptionsPausedLine
+            _ = state.standaloneCaptionsMenuItem.title
+        } onChange: {
+            redrawn.fulfill()
+        }
+
+        state.settings.liveCaptionsOverlayEnabled = false
+
+        // Told as the setting changes, so there is nothing to wait for unless it is missing.
+        await fulfillment(of: [redrawn], timeout: 1)
+        await gate.release()
+        await state.liveTranscription.waitForCaptionBacklog()
+    }
+
+    /// Stopped from the menu during the wait: paused, but not by the hidden bar.
+    func testWaitingCaptionsStoppedFromTheMenuReadPaused() async throws {
+        let gate = ProbeGate()
+        let state = try makeState(flushGate: gate)
+        let loop = try await startACallWhoseCaptionsWait(state, behind: gate)
+        defer { loop.stop() }
+
+        state.toggleLiveCaptions()
+        assertWaitingCaptions(state, stopped: true)
+        XCTAssertEqual(state.standaloneCaptionsMenuItem.help, "Resume captions for this recording")
+        state.toggleLiveCaptions()
+        assertWaitingCaptions(state, "resumed")
+
+        state.toggleLiveCaptions()
+        await gate.release()
+        await state.liveTranscription.waitForCaptionBacklog()
+        assertStopped(state)
     }
 }
