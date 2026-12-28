@@ -105,7 +105,7 @@ final class MenuBarViewTests: XCTestCase {
         let sut = try makeView(status: makeStatus(state: .recording), onKeepWatchingOff: { keptOff += 1 })
         let body = try sut.inspect()
 
-        try body.find(button: "Don't Resume Watching").tap()
+        try body.find(button: "Keep Watching Off After Recording").tap()
 
         XCTAssertEqual(keptOff, 1)
         XCTAssertThrowsError(try body.find(text: "Start Watching"))
