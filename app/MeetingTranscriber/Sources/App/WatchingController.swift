@@ -214,6 +214,7 @@ final class WatchingController {
         }
         observeTeamsChoice(wasOn: settings.watchTeams)
         channelHealth.screenRecordingIsOn = { [permissions] in permissions.health?.screenRecording == .healthy }
+        channelHealth.onAppAudioHeard = { [permissions] in permissions.noteAppAudioHeard() }
         // See `PipelineController.onQueueReplaced`.
         pipeline.onQueueReplaced = { [weak self] queue in
             self?.builtLoops.allObjects.forEach { $0.pipelineQueue = queue }
@@ -594,6 +595,7 @@ final class WatchingController {
         // The stored result, or the launch check that is still out, instead of
         // a second one that would hold the recording up for as long again.
         loop.permissionChecker = { [permissions] in await permissions.healthForStart() }
+        loop.appAudioWasHeard = { [permissions] in permissions.appAudioWasHeard }
 
         do {
             switch request {

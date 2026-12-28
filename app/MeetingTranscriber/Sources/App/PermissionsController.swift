@@ -52,6 +52,8 @@ final class PermissionsController {
     private let notifier: any AppNotifying
     private let probe: (_ probeHealthyMicrophone: Bool) async -> HealthCheckResult
     private let needs: () -> PermissionNeeds
+    private let appAudioHeard: AppAudioHeardStore?
+    private let probeScreenRecording: () -> PermissionStatus
 
     /// A second `check()` joins the check that is out rather than opening
     /// the same microphone a second time. The debounce below cannot do
@@ -69,10 +71,37 @@ final class PermissionsController {
             await PermissionHealthCheck.runLive(probeHealthyMicrophone: probeHealthyMicrophone)
         },
         needs: @escaping () -> PermissionNeeds = { .all },
+        appAudioHeard: AppAudioHeardStore? = nil,
+        probeScreenRecording: @escaping () -> PermissionStatus = { PermissionHealthCheck.checkScreenRecordingLive() },
     ) {
         self.notifier = notifier
         self.probe = probe
         self.needs = needs
+        self.appAudioHeard = appAudioHeard
+        self.probeScreenRecording = probeScreenRecording
+    }
+
+    /// Whether a recording has shown that apps are heard without Screen Recording.
+    var appAudioWasHeard: Bool {
+        appAudioHeard?.wasHeard == true
+    }
+
+    /// A recording carries audio of an app. Called with every tick that does,
+    /// so it can wait for the first check; stored once. Only while Screen
+    /// Recording is off: with it on, the tap may owe the audio to that grant.
+    /// macOS is asked again first, because `health` dates from the last time the
+    /// app came to the front and the user may have allowed it since. A yes goes
+    /// into `health`, so the next tick does not ask again.
+    func noteAppAudioHeard() {
+        guard let health, health.screenRecording != .healthy,
+              let appAudioHeard, !appAudioHeard.wasHeard else { return }
+        guard probeScreenRecording() != .healthy else {
+            self.health = health.withScreenRecording(.healthy)
+            knownHealth = knownHealth?.withScreenRecording(.healthy)
+            return
+        }
+        appAudioHeard.note()
+        PermissionHealthCheck.debugLog("[PermissionHealthCheck] app audio heard without Screen Recording")
     }
 
     /// Store the latest health result and notify on a newly-appeared problem

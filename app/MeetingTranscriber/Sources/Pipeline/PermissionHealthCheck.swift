@@ -84,9 +84,11 @@ package enum PermissionProblem: Equatable {
     /// runs. With a microphone the recording starts anyway: it holds the user's
     /// side in any case, and an app track of zeros is reported while it runs and
     /// on the finished job. Without one it would be a silent file, and whoever
-    /// clicked "Record App..." can act on a refusal, so that one is refused. The
-    /// auto-detected path does not weigh this at all: `handleMeeting` starts the
-    /// recorder with no permission check of any kind.
+    /// clicked "Record App..." can act on a refusal, so that one is refused, until
+    /// a recording has shown that the tap hears apps without Screen Recording
+    /// (`appAudioWasHeard`, see `AppAudioHeardStore`). The auto-detected path
+    /// does not weigh this at all: `handleMeeting` starts the recorder with no
+    /// permission check of any kind.
     ///
     /// The switch is exhaustive on purpose, but it guards less than it looks like.
     /// Once a permission has `PermissionProblem` cases, every classification over
@@ -95,9 +97,9 @@ package enum PermissionProblem: Equatable {
     /// `HealthCheckResult` compiles with no case at all and is then silently
     /// unreported and non-blocking. Adding a permission means editing `problems`
     /// too, and nothing but this sentence says so.
-    func blocksRecording(for source: RecordingSource) -> Bool {
+    func blocksRecording(for source: RecordingSource, appAudioWasHeard: Bool = false) -> Bool {
         switch self {
-        case .screenRecordingDenied, .screenRecordingBroken: !source.capturesMicrophone
+        case .screenRecordingDenied, .screenRecordingBroken: !source.capturesMicrophone && !appAudioWasHeard
         case .microphoneDenied, .microphoneBroken, .microphoneMissing: source.capturesMicrophone
         case .accessibilityDenied, .accessibilityBroken: false
         }
@@ -122,6 +124,11 @@ package struct HealthCheckResult: Equatable {
     /// The same result with a newer verdict on the microphone.
     package func withMicrophone(_ status: PermissionStatus) -> Self {
         Self(screenRecording: screenRecording, microphone: status, accessibility: accessibility)
+    }
+
+    /// The same result with a newer verdict on Screen Recording.
+    package func withScreenRecording(_ status: PermissionStatus) -> Self {
+        Self(screenRecording: status, microphone: microphone, accessibility: accessibility)
     }
 
     package var problems: [PermissionProblem] {
@@ -157,8 +164,8 @@ package struct HealthCheckResult: Equatable {
     /// their verdict: a denied optional permission is reported by one and ignored
     /// by the other, which is the whole point and also means the badge still calls
     /// it an error while a recording proceeds.
-    package func recordingBlockers(for source: RecordingSource) -> [PermissionProblem] {
-        problems.filter { $0.blocksRecording(for: source) }
+    package func recordingBlockers(for source: RecordingSource, appAudioWasHeard: Bool = false) -> [PermissionProblem] {
+        problems.filter { $0.blocksRecording(for: source, appAudioWasHeard: appAudioWasHeard) }
     }
 
     /// Why a recording must be refused, or nil when nothing blocks it. Names only
@@ -167,8 +174,8 @@ package struct HealthCheckResult: Equatable {
     ///
     /// One call rather than a separate predicate and message, so a caller cannot
     /// ask the two with different arguments and refuse with an empty reason.
-    func recordingRefusalReason(for source: RecordingSource) -> String? {
-        let blockers = recordingBlockers(for: source)
+    func recordingRefusalReason(for source: RecordingSource, appAudioWasHeard: Bool = false) -> String? {
+        let blockers = recordingBlockers(for: source, appAudioWasHeard: appAudioWasHeard)
         guard !blockers.isEmpty else { return nil }
         return blockers.map(\.refusal).joined(separator: "\n")
     }
@@ -224,7 +231,7 @@ package enum PermissionHealthCheck {
         }
     }
 
-    static func checkScreenRecordingLive() -> PermissionStatus {
+    package static func checkScreenRecordingLive() -> PermissionStatus {
         // CGPreflightScreenCaptureAccess does NOT trigger the TCC prompt — it only reports status.
         let systemAllowed = CGPreflightScreenCaptureAccess()
 

@@ -59,6 +59,8 @@ final class RecordingTest {
         /// Whether a recording or captions hold the devices. One that begins during
         /// a test calls `giveWay()` instead.
         var isBusy: @MainActor () -> Bool
+        /// Called with each reading once the test sound arrived, however loud.
+        var onAppAudioHeard: @MainActor () -> Void = {}
         var now: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
         var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     }
@@ -220,6 +222,7 @@ final class RecordingTest {
         while true {
             microphone.note(levelDBFS: session.micLevelDBFS, ages: session.micSignalAges)
             app.note(levelDBFS: session.appLevelDBFS, ages: session.appSignalAges)
+            if app.gotSignal { hooks.onAppAudioHeard() }
             pass.microphone = microphone.verdict(threshold: Self.microphoneThresholdDBFS)
             if hasSound { pass.app = app.verdict(threshold: Self.appThresholdDBFS) }
             // Beside a Bluetooth microphone the tap is built after the start, which then cannot throw.

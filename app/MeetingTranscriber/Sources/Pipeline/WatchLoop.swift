@@ -60,6 +60,7 @@ package class WatchLoop {
     let recorderFactory: @MainActor () async -> any RecordingProvider
     package var pipelineQueue: PipelineQueue?
     package var permissionChecker: () async -> HealthCheckResult = { await PermissionHealthCheck.runLive() }
+    package var appAudioWasHeard: () -> Bool = { false } // see `AppAudioHeardStore`
     var readParticipants = { (pid: pid_t) in ParticipantReader.readParticipants(pid: pid) }
 
     // Settings
@@ -283,7 +284,7 @@ package class WatchLoop {
 
         // Gate on what this path needs, not on overall health (see `blocksRecording`).
         let health = await permissionChecker()
-        if let refusal = health.recordingRefusalReason(for: source) {
+        if let refusal = health.recordingRefusalReason(for: source, appAudioWasHeard: appAudioWasHeard()) {
             throw RecorderError.permissionDenied(refusal)
         }
 
