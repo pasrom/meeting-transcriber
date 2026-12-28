@@ -41,6 +41,16 @@ package enum PersistentDiagnosticLog {
         "diagnostics-\(fileNameFormatter.string(from: date)).log"
     }
 
+    /// Names of the daily files that can hold a line from between `start` and
+    /// `end`, oldest first.
+    static func logFileNames(from start: Date, through end: Date) -> [String] {
+        // A UTC day always has 86400 seconds, so a step cannot skip one.
+        let days = stride(from: start, to: end, by: 86400) + [end]
+        return days.map(logFileName(for:)).reduce(into: []) { names, name in
+            if names.last != name { names.append(name) }
+        }
+    }
+
     /// UTC date stamp used to detect day boundaries — same formatter as filenames.
     static func dateString(for date: Date) -> String {
         fileNameFormatter.string(from: date)

@@ -5,8 +5,10 @@ import OSLog
 /// to a shareable `.log` file with a header describing the app build state.
 /// Used by Settings → Diagnostics → "Export Diagnostics…".
 ///
-/// Source preference: today's `PersistentDiagnosticLog` file when it has an
-/// entry inside the window (it survives longer than OSLogStore retention).
+/// Source preference: the daily `PersistentDiagnosticLog` files of the window
+/// when they have an entry inside it (they survive longer than OSLogStore
+/// retention). The file's day is UTC, so a window shortly after midnight UTC
+/// spans two of them.
 /// Otherwise fall back to `OSLogStore` (~1h window for `.info`-level entries)
 /// for a user who can open that store, and when that yields nothing either,
 /// write a notice saying so. On macOS 26 a standard user cannot open
@@ -103,11 +105,13 @@ package enum DiagnosticExporter {
     /// `entryCount` counts only the lines that start an entry; `lines` also
     /// holds their continuation lines and any prelude before the first entry.
     struct FileExcerpt {
-        let lines: [Substring]
-        let entryCount: Int
+        var lines: [Substring]
+        var entryCount: Int
+        /// Why one of the window's files is missing from `lines`.
+        var readError: (any Error)?
     }
 
-    /// Why today's diagnostic log file is not the export's source.
+    /// Why the diagnostic log files are not the export's source.
     /// An `Error` only so it can be a `Result`'s failure; it is never thrown.
     private enum FileShortfall: Error {
         /// Readable, with no entry inside the window. `prelude` is whatever
@@ -124,7 +128,8 @@ package enum DiagnosticExporter {
     /// the export holds no recent entry.
     ///
     /// The diagnostic log file is the source only when it has an entry inside
-    /// the window. Its existence proves nothing: the writer creates today's
+    /// the window; a window that began before midnight UTC is read from the
+    /// file of each of its days. Its existence proves nothing: the writer creates today's
     /// file when it starts, and a launch that logged nothing recent would
     /// leave a file with nothing in the window. Otherwise the export comes
     /// from `fallback`, filtered to the window here rather than trusting the
@@ -147,13 +152,16 @@ package enum DiagnosticExporter {
     ) throws -> Int {
         DiagnosticLogStore.shared.flush()
         let cutoff = now.addingTimeInterval(-windowSeconds)
-        let todayFile = logDirectory
-            .appendingPathComponent(PersistentDiagnosticLog.logFileName(for: now))
+        let files = PersistentDiagnosticLog.logFileNames(from: cutoff, through: now)
+            .map { logDirectory.appendingPathComponent($0) }
 
         let shortfall: FileShortfall
-        switch readFile(todayFile, cutoff: cutoff) {
+        switch readFiles(files, cutoff: cutoff) {
         case let .success(excerpt):
-            try write(body: excerpt.lines.joined(separator: "\n"), info: info, to: outputURL)
+            let gap = excerpt.readError.map { error in
+                "# Part of the diagnostic log could not be read (\(errorCode(error))).\n"
+            }
+            try write(body: (gap ?? "") + excerpt.lines.joined(separator: "\n"), info: info, to: outputURL)
             return excerpt.entryCount
 
         case let .failure(fileShortfall):
@@ -192,17 +200,27 @@ package enum DiagnosticExporter {
         return entries.count
     }
 
-    /// Today's file as the source, or why it is not one.
-    private static func readFile(_ url: URL, cutoff: Date) -> Result<FileExcerpt, FileShortfall> {
-        guard FileManager.default.fileExists(atPath: url.path) else { return .failure(.missing) }
-        do {
-            let excerpt = try readExcerpt(of: url, cutoff: cutoff)
-            return excerpt.entryCount > 0
-                ? .success(excerpt)
-                : .failure(.nothingInWindow(prelude: excerpt.lines))
-        } catch {
-            return .failure(.unreadable(error))
+    /// The window's files, oldest first, as one source, or why they are none.
+    /// A file that cannot be read does not cost the entries of the others.
+    private static func readFiles(_ urls: [URL], cutoff: Date) -> Result<FileExcerpt, FileShortfall> {
+        let present = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard !present.isEmpty else { return .failure(.missing) }
+        var all = FileExcerpt(lines: [], entryCount: 0)
+        for url in present {
+            do {
+                let excerpt = try readExcerpt(of: url, cutoff: cutoff)
+                // The empty piece after a file's final newline would put a
+                // blank line between two files.
+                if all.lines.last?.isEmpty == true { all.lines.removeLast() }
+                all.lines += excerpt.lines
+                all.entryCount += excerpt.entryCount
+            } catch {
+                all.readError = error
+            }
         }
+        if all.entryCount > 0 { return .success(all) }
+        if let error = all.readError { return .failure(.unreadable(error)) }
+        return .failure(.nothingInWindow(prelude: all.lines))
     }
 
     /// One line saying why the export has no recent entries: "no entries
@@ -219,9 +237,7 @@ package enum DiagnosticExporter {
             filePart = "the diagnostic log file has no entry in that window"
 
         case .missing:
-            // True on both variants: the App Store build has no streamer and
-            // never writes one.
-            filePart = "no diagnostic log file was written today"
+            filePart = "there is no diagnostic log file for that window"
 
         case let .unreadable(error):
             failed = true
