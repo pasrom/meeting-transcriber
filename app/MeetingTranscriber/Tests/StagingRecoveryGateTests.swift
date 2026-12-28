@@ -48,7 +48,7 @@ final class StagingRecoveryGateTests: XCTestCase {
 
         release.signal()
         await holder.value
-        await second.value
+        _ = await second.value
         XCTAssertTrue(mixExists(in: dir), "the second recovery never ran")
     }
 
@@ -71,7 +71,7 @@ final class StagingRecoveryGateTests: XCTestCase {
 
         release.signal()
         await holder.value
-        await recovery.value
+        _ = await recovery.value
 
         XCTAssertFalse(mixExists(in: dir), "a recording that began after the request was re-mixed as a crash")
         XCTAssertTrue(

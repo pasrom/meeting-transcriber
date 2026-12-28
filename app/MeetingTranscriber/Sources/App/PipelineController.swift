@@ -504,9 +504,8 @@ final class PipelineController {
             }
         }
         queue.onSpeakerNamesWaiting = { [notifier] in notifier.notify(title: "Name Speakers", body: PipelineQueue.speakerNamesWaitingMessage($0)) }
-        queue.onUnusableVoices = { [notifier] job, names in
-            notifier.notify(title: "Voice not saved", body: PipelineQueue.unusableVoicesMessage(names, in: job))
-        }
+        queue.onUnusableVoices = { [notifier] in notifier.notify(title: "Voice not saved", body: PipelineQueue.unusableVoicesMessage($1, in: $0)) }
+        configureRecovery(of: queue)
     }
 
     // MARK: - File enqueue

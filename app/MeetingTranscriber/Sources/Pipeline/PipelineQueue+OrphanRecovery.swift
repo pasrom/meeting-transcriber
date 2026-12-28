@@ -89,7 +89,8 @@ extension PipelineQueue {
                 if let size = attrs?[.size] as? Int, size <= 44 {
                     return false
                 }
-                return true
+                // A damaged one waits for the recovery to make it again.
+                return DualSourceRecorder.hasItsMix(stem: group.stem, in: recordingsDir)
             }
             return MicMuteLog.forRecovery(recoverable, among: entries, in: recordingsDir, keepingLogsOf: accountedFor)
                 .map { OrphanedRecording(group: $0.group, loggedMutes: $0.micMuted) }
