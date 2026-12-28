@@ -1,8 +1,12 @@
 import Audio
 import Automation
+import Core
 import Detection
 import Foundation
+import os.log
 import Pipeline
+
+private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "WatchingController")
 
 /// Meeting watching that a manual recording took the place of, and what the
 /// loop that brings it back has to know from the one before.
@@ -74,6 +78,18 @@ extension WatchingController {
         guard !isWatching, watchingToRestore == nil else { return }
         watchingToRestore = callsAtStop ?? WatchingToRestore()
         if !isManualRecording { toggleWatching() }
+    }
+
+    /// The start by itself shortly after launch. With a manual recording already
+    /// there it waits for the end of that, or the setting would do nothing for
+    /// as long as the app runs.
+    func startWatchingAtLaunch() {
+        if afterRecording?.isOn == false {
+            logger.info("Automatic start: a manual recording is running, watching starts after it")
+            startWatchingAfterRecording()
+        } else if !isWatching {
+            toggleWatching(userInitiated: false)
+        }
     }
 
     /// Called with the result of every manual start, once `manualStartTask` is

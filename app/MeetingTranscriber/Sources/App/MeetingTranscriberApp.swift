@@ -197,9 +197,7 @@ struct MeetingTranscriberApp: App {
             )
         }
         .onReceive(NotificationCenter.default.publisher(for: .autoWatchStart)) { _ in
-            if !appState.isWatching {
-                appState.watching.toggleWatching(userInitiated: false)
-            }
+            appState.watching.startWatchingAtLaunch()
         }
         .onReceive(NotificationCenter.default.publisher(for: .showSpeakerNaming)) { _ in
             showNamingWindow()
