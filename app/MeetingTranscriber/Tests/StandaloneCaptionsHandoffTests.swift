@@ -174,9 +174,7 @@ final class StandaloneCaptionsHandoffTests: XCTestCase {
         controller.setEnabled(true)
         await controller.settled()
         controller.restartIfCapturing()
-        for _ in 0 ..< 50 where releases.isEmpty {
-            await Task.yield()
-        }
+        await waitFor(!releases.isEmpty)
         XCTAssertEqual(releases.count, 1, "the restart waits for its flush")
 
         controller.setEnabled(false)
@@ -244,10 +242,8 @@ final class StandaloneCaptionsHandoffTests: XCTestCase {
         await controller.settled()
 
         await coordinator.attachSinks(to: DualSourceRecorder())
-        for _ in 0 ..< 20 where sessions.count < 2 {
-            await Task.yield()
-            await controller.settled()
-        }
+        await waitFor(sessions.count >= 2)
+        await controller.settled()
 
         XCTAssertEqual(sessions.count, 2)
         XCTAssertTrue(controller.isCapturing)
@@ -311,10 +307,8 @@ final class StandaloneCaptionsHandoffTests: XCTestCase {
         XCTAssertTrue(controller.isWaitingForRecording)
 
         settings.standaloneCaptionsAppBundleID = nil
-        for _ in 0 ..< 50 where controller.isEnabled {
-            await Task.yield()
-            await controller.settled()
-        }
+        await waitFor(!controller.isEnabled)
+        await controller.settled()
 
         XCTAssertFalse(controller.isEnabled)
         XCTAssertFalse(controller.isWaitingForRecording)

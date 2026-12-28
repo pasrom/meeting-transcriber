@@ -173,10 +173,8 @@ final class StandaloneCaptionsAppStateTests: XCTestCase {
         XCTAssertEqual(sessions.count, 1)
 
         state.settings.parakeetLanguage = "de"
-        for _ in 0 ..< 50 where sessions.count < 2 {
-            await Task.yield()
-            await state.standaloneCaptions.settled()
-        }
+        await waitFor(sessions.count >= 2)
+        await state.standaloneCaptions.settled()
 
         XCTAssertEqual(sessions.count, 2)
         XCTAssertEqual(sessions.first?.stops, 1)
@@ -295,10 +293,8 @@ final class StandaloneCaptionsAppStateTests: XCTestCase {
             XCTAssertFalse(state.standaloneCaptions.status.includeMic, "still without the mic")
             state.settings.standaloneCaptionsIncludeMic = true
             XCTAssertFalse(state.standaloneCaptions.status.includeMic, "the restart has not applied")
-            for _ in 0 ..< 50 where !state.standaloneCaptions.status.includeMic {
-                await Task.yield()
-                await state.standaloneCaptions.settled()
-            }
+            await waitFor(state.standaloneCaptions.status.includeMic)
+            await state.standaloneCaptions.settled()
             XCTAssertTrue(state.standaloneCaptions.status.includeMic)
             XCTAssertTrue(state.standaloneCaptions.status.capturing, "read off the restarted capture")
         }

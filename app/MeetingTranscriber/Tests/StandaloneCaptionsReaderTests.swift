@@ -258,10 +258,8 @@ final class StandaloneCaptionsReaderTests: XCTestCase {
         XCTAssertTrue(controller.isPaused)
 
         settings.standaloneCaptionsAppBundleID = nil
-        for _ in 0 ..< 50 where controller.isEnabled {
-            await Task.yield()
-            await controller.settled()
-        }
+        await waitFor(!controller.isEnabled)
+        await controller.settled()
 
         XCTAssertFalse(controller.isEnabled)
         XCTAssertFalse(controller.isPaused)

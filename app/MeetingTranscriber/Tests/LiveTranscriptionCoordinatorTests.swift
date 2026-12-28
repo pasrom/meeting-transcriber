@@ -338,9 +338,7 @@ final class LiveTranscriptionCoordinatorTests: XCTestCase {
         XCTAssertEqual(buildCount(), 1)
 
         settings.transcriptionEngine = .whisperKit
-        for _ in 0 ..< 50 {
-            await Task.yield()
-        }
+        await waitFor(buildCount() == 2)
         XCTAssertEqual(buildCount(), 2, "an idle settings change rebuilds the controller immediately")
         _ = coordinator // retain through the observer fire above
     }

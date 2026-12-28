@@ -101,9 +101,7 @@ final class StandaloneCaptionsHealthAndEdgeTests: XCTestCase {
         settings.standaloneCaptionsIncludeMic = true
 
         controller.setEnabled(true)
-        for _ in 0 ..< 50 where releasePrompt == nil {
-            await Task.yield()
-        }
+        await waitFor(releasePrompt != nil)
         controller.setEnabled(false)
         releasePrompt?.resume(returning: true)
         releasePrompt = nil
@@ -420,9 +418,7 @@ final class StandaloneCaptionsHealthAndEdgeTests: XCTestCase {
         controller.setEnabled(true)
         await controller.settled()
         controller.setEnabled(false)
-        for _ in 0 ..< 50 where releaseFlush == nil {
-            await Task.yield()
-        }
+        await waitFor(releaseFlush != nil)
 
         // Queue a new start behind the held flush, then clear the app before it runs.
         controller.setEnabled(true)
