@@ -77,6 +77,27 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
         XCTAssertEqual(notifier.calls.map(\.body), [Self.refusal])
     }
 
+    /// Still a refusal (`412`) and not a failure to retry, but not called a
+    /// permission problem.
+    func testAMacWithoutAMicrophoneIsToldThatAndNotAboutAPermission() async throws {
+        let app = ManualRecordingRequest.app(pid: getpid(), appName: "Chrome", title: "Standup")
+        let controller = makeController(granted: true)
+        permissions.handle(HealthCheckResult(screenRecording: .healthy, microphone: .noInputDevice))
+        let before = notifier.calls.count
+
+        for request in [ManualRecordingRequest.microphone, app] {
+            let result = try await XCTUnwrap(controller.beginManualRecording(request)).value
+            XCTAssertEqual(result, .permissionRefused)
+        }
+
+        let refusals = notifier.calls.dropFirst(before)
+        XCTAssertEqual(refusals.map(\.title), ["Recording Not Started", "Recording Not Started"])
+        for refusal in refusals {
+            XCTAssertTrue(refusal.body.hasPrefix("No microphone is connected."), refusal.body)
+        }
+        XCTAssertFalse(recorder.startCalled)
+    }
+
     /// The badge, `/state` and the body of a `412` read the stored health.
     func testTheRefusalIsKnownAtOnceAndNotReportedTwice() async throws {
         let controller = makeController()

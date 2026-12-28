@@ -1,6 +1,7 @@
 // What the user is told about a permission: the notification and the refusal of a
 // recording that needs it.
 
+import Audio
 import AudioTapLib
 import Core
 
@@ -29,13 +30,21 @@ extension PermissionProblem {
         }
     }
 
-    /// Why a recording that needs the permission was not started.
-    var refusal: String {
-        self == .screenRecordingDenied
-            ? "Screen Recording is off, and recording an app without a microphone needs it. "
-            + "Allow it in \(SystemSettingsPaths.screenRecording), or record an app with the microphone once: "
-            + "if the app is heard, it works without Screen Recording from then on."
-            : description
+    /// Why a recording of `source`, which needs the permission, was not started.
+    func refusal(of source: RecordingSource) -> String {
+        switch self {
+        case .screenRecordingDenied:
+            "Screen Recording is off, and recording an app without a microphone needs it. "
+                + "Allow it in \(SystemSettingsPaths.screenRecording), or record an app with the microphone once: "
+                + "if the app is heard, it works without Screen Recording from then on."
+
+        // "No microphone" would refuse this recording too.
+        case .microphoneMissing where source == .micOnly:
+            "No microphone is connected. Connect one to record it."
+
+        default:
+            description
+        }
     }
 
     /// A permission the user can do without: Accessibility gives names only, and

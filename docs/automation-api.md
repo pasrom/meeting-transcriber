@@ -695,10 +695,10 @@ Responses:
 - `412 Precondition Failed` — refused because nothing would be captured. Either
   "No microphone (app audio only)" is set in Settings, or the microphone
   permission is denied or broken, which includes a user who refuses it at the
-  prompt this very request opened. Read `noMic` and `microphoneHealthy` in the
-  body to tell the two apart. **Retrying does not help**: unlike `503` this
-  answer is stable until someone changes a setting, so a retry loop should stop
-  on it.
+  prompt this very request opened, or no microphone is connected. Read `noMic`
+  and `microphoneHealthy` in the body to tell the setting from the microphone.
+  **Retrying does not help**: unlike `503` this answer is stable until someone
+  changes something, so a retry loop should stop on it.
 - `400 Bad Request` — the body is undecodable or `action` is not one of the
   three verbs. Unlike the codes above this one carries an **empty** body, not a
   `RecordStatusDTO`, because nothing was applied and there is no resulting state
@@ -1142,8 +1142,8 @@ as `null`, following the same convention as the other DTOs.
 - `noMic`: the "No microphone (app audio only)" setting is on. A `start` is
   refused with `412` while this is true.
 - `microphoneHealthy`: false only when a microphone probe has actually failed
-  (denied, or allowed but not working). A check that has not run yet reports
-  `true`. Scoped to the one permission this endpoint needs: a denied Screen
+  (denied, allowed but not working, or no input device). A check that has not
+  run yet reports `true`. Scoped to the one permission this endpoint needs: a denied Screen
   Recording grant does not appear here, because a microphone recording opens no
   process tap for it to gate.
 
@@ -1292,7 +1292,7 @@ The same object is `/state`'s `liveCaptions.standalone`.
 | `404` | Unknown job id, or an unknown `uploadID` (never issued, dropped, or from before a restart) or one whose job can no longer be read, on `POST /v1/transcribe` and `POST /v1/jobs`; a `path` that does not exist is `400` instead. Also `GET /v1/jobs/<id>/naming` when the job is not awaiting naming or its speaker data cannot be read (the GET folds wrong-state into `404`; the POST naming routes use `409` instead). |
 | `409` | Confirm/skip naming on a job that exists but is not awaiting naming, or whose speaker data cannot be read. Also `POST /v1/jobs/<id>/notes/retry` on a job with no failed notes to retry, or whose retry was refused, and `POST /v1/jobs/notes/generate` while the notes provider is None. Also `POST /v1/watch` while a manual recording owns the watch loop, and `POST /v1/record` while any other recording owns it. Also `POST /v1/mic-mute` with no mutable microphone track, and `POST /v1/captions` when a later `start` or `stop` reversed it before it applied. |
 | `411` | The request has a `Transfer-Encoding` (chunked) body; send a `Content-Length` instead. Also `POST /v1/upload` without a `Content-Length`. See [Request size](#request-size). |
-| `412` | `POST /v1/record`: nothing would be captured ("No microphone" is set, or the mic permission is denied/broken). `POST /v1/captions`: captions cannot run until a setting or permission changes or the chosen app runs; `failure` says which. Stable, so do not retry. |
+| `412` | `POST /v1/record`: nothing would be captured ("No microphone" is set, the mic permission is denied/broken, or no microphone is connected). `POST /v1/captions`: captions cannot run until a setting or permission changes or the chosen app runs; `failure` says which. Stable, so do not retry. |
 | `413` | Head and body together exceed 64 KiB; for `POST /v1/upload`, a body over 1 GiB. See [Request size](#request-size). |
 | `415` | `POST /v1/upload` only: the `filename` extension is not a type the import panel accepts. |
 | `429` | `POST /v1/upload` only: two uploads are already being received (retry shortly), or the uploads folder is full of files jobs still read (retry when jobs have finished). |

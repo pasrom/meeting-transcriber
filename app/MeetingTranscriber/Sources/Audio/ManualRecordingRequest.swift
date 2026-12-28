@@ -29,10 +29,10 @@ package enum ManualRecordingStartResult: Equatable {
     /// loop can enter a meeting in between.
     case blockedByActiveRecording
 
-    /// A permission this recording needs is denied or broken, so nothing was
-    /// captured. Raised by `WatchLoop` from the same gate the auto-detect path
-    /// uses, rather than re-derived here, so the refusal names the permission
-    /// that actually blocks *this* source. Also when No microphone was picked
+    /// A permission this recording needs is denied or broken, or the Mac has no
+    /// microphone, so nothing was captured. Raised by `WatchLoop` from the same
+    /// gate the auto-detect path uses, rather than re-derived here, so the
+    /// refusal names what actually blocks *this* source. Also when No microphone was picked
     /// while a microphone recording waited for access: a setting to change too.
     case permissionRefused
 
