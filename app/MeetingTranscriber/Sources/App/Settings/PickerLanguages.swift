@@ -7,7 +7,7 @@
 enum PickerLanguages {
     /// Whisper's own codes (`Constants.languages` in WhisperKit), which are not
     /// always the usual ones: Filipino is "tl". Cantonese has a token in the
-    /// large-v3 family only; `WhisperKitEngine.modelLanguage(for:)` covers the others.
+    /// large-v3 family only; `WhisperKitEngine.modelLanguage(_:for:)` covers the others.
     static let whisperKit: [(code: String, label: String)] = [
         ("", "Auto-detect"),
         ("de", "Deutsch"),

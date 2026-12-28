@@ -90,7 +90,11 @@ package final class CohereEngine: TranscribingEngine {
         let skipSilentWindows: Bool
     }
 
-    var decodeOptions: DecodeOptions {
+    package var transcriptionChoices: TranscriptionChoices {
+        TranscriptionChoices(language: language)
+    }
+
+    static func decodeOptions(language: String?) -> DecodeOptions {
         DecodeOptions(
             language: language.flatMap(CohereAsrConfig.Language.init(rawValue:)),
             chunking: .automatic,
@@ -228,12 +232,12 @@ package final class CohereEngine: TranscribingEngine {
         }
     }
 
-    package func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment] {
+    package func transcribeSegments(audioPath: URL, choices: TranscriptionChoices) async throws -> [TimestampedSegment] {
         try await ensureModel()
         let samples = try await samples(from: audioPath)
         // A variant picked while the audio was read released the model.
         try await ensureModel()
-        let options = decodeOptions
+        let options = Self.decodeOptions(language: choices.language)
         transcriptionProgress = 0
         truncatedPassages = 0
         let result = try await decode(samples, options: options)

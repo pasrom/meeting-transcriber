@@ -174,7 +174,7 @@ final class ParakeetRescoredTokensTests: XCTestCase {
     private static func engine(decoding text: String, _ timings: [TokenTiming]) -> ParakeetEngine {
         let engine = ParakeetEngine()
         engine.installTranscriptionForTesting(
-            file: { _ in
+            file: { _, _ in
                 ASRResult(text: text, confidence: 1, duration: 2, processingTime: 0.01, tokenTimings: timings)
             },
             samples: { _ in ASRResult(text: "", confidence: 1, duration: 0, processingTime: 0) },

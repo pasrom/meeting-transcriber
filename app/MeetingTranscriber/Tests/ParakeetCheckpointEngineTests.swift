@@ -91,7 +91,7 @@ final class ParakeetCheckpointEngineTests: XCTestCase {
         struct DecodeFailed: Error {}
         let engine = recordingEngine()
         engine.installTranscriptionForTesting(
-            file: { _ in throw DecodeFailed() },
+            file: { _, _ in throw DecodeFailed() },
             samples: { _ in throw DecodeFailed() },
         )
         _ = try? await engine.transcribeSegments(audioPath: audio)

@@ -330,6 +330,7 @@ belongs lower, or the part that needs it belongs higher.
 | `ProtocolResumePolicy.swift` | Decides what the snapshot restore does with a job interrupted mid-run: resume from the saved transcript, just finish, or run in full. Keys on the interrupted stage, never on "a transcript exists", because stage 1 writes a draft without speaker labels |
 | `AudioPersistencePolicy.swift` | Decides per finished-job source file whether to relocate it into the output folder or leave it in place (staging-dir recording vs. user-picked import) |
 | `TranscribingEngine.swift` | `TranscribingEngine` protocol + `mergeDualSourceSegments` default impl |
+| `TranscriptionChoices.swift` | The language and vocabulary one transcription uses, taken from the engine when a job starts |
 | `TimestampedSegment.swift` | A transcribed segment with timestamps and optional speaker label: the value type every transcription/diarization/VAD pass adjusts in place |
 | `TranscriptNote.swift` | Puts a recording-level annotation at the top of a transcript, through the one place every rendered transcript passes |
 | `DualTrackViability.swift` | Which tracks of a dual-source recording carry enough audio to transcribe, so an empty mic/app track doesn't take the other one's job down with it |
@@ -364,7 +365,8 @@ belongs lower, or the part that needs it belongs higher.
 | `CohereModelVariant+FluidAudio.swift` | The FluidAudio checkpoint behind each Cohere variant, apart so the stored variant needs no FluidAudio |
 | `CohereWordGrouping.swift` | Pure grouping of Cohere word times into transcript segments, with the decoded text as the source of truth and a defined fallback when alignment is missing |
 | `AppSettings+Cohere.swift` | Which language codes Cohere supports, from FluidAudio's list |
-| `ParakeetVocabularyConfiguration.swift` | Identity of one Parakeet CTC vocabulary configuration (path + bookmark + file revision) and its preparation lifecycle |
+| `ParakeetVocabularyConfiguration.swift` | Identity of one Parakeet CTC vocabulary configuration (path + bookmark + file revision) |
+| `ParakeetVocabularyBooster.swift` | CTC spotting and rescoring for one vocabulary, and the prepared vocabulary the engine keeps for the next track |
 | `VocabularyFileAccess.swift` | Resolves persisted sandbox access for the shared custom-vocabulary/terminology files, brackets reads with the matching security scope |
 | `TerminologyNormalizer.swift` | Opt-in post-ASR canonical-spelling rules (`Canonical => variant \| variant`), engine-independent |
 | `TerminologyNormalizer+Segments.swift` | Applies the rules to transcript segments, copy-and-mutate so `suppressed` survives |
@@ -417,7 +419,7 @@ belongs lower, or the part that needs it belongs higher.
 | `FinishedRecording.swift` | What a watch loop says about a recording it ended and saved: title, app, times, and the job or the record-only files |
 | `FinishedNotes.swift` | What a finished job reports about the notes it saved, and `CaptureWindow`, the time in which this app recorded |
 | `PipelineJob.swift` | Pipeline job model (waiting → transcribing → diarizing → generatingProtocol → done) |
-| `JobProcessingSettings.swift` | The engine, diarization switch, speaker range, VAD and "Your name" a job runs with, read from Settings once when its run starts |
+| `JobProcessingSettings.swift` | The engine with its language and vocabulary, diarization switch, speaker range, VAD and "Your name" a job runs with, read from Settings once when its run starts |
 | `PipelineSnapshot.swift` | Pure I/O helpers for persisting `PipelineQueue` jobs to disk (atomic rename) |
 | `PipelineEventLog.swift` | Append-only JSONL log of `PipelineQueue` job state transitions |
 | `StageTimingStats.swift` | Per-stage wall-clock duration tracking, backs `ProcessingStatsView`; rows older than 90 days, the longest span shown there, leave `stage_timing.jsonl` with the first write of a launch |

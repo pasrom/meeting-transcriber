@@ -353,12 +353,19 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
 
     /// Transcribe a WAV file. Returns lines in `[MM:SS] text` format matching Python output.
     func transcribe(audioPath: URL) async throws -> String {
-        let segments = try await transcribeSegments(audioPath: audioPath)
+        let segments = try await transcribeSegments(audioPath: audioPath, choices: transcriptionChoices)
         return segments.map { "\($0.formattedTimestamp) \($0.text)" }.joined(separator: "\n")
     }
 
+    package var transcriptionChoices: TranscriptionChoices {
+        TranscriptionChoices(
+            language: language, customVocabularyPath: customVocabularyPath,
+            customVocabularyBookmark: customVocabularyBookmark, vocabularyPromptEnabled: vocabularyPromptEnabled,
+        )
+    }
+
     /// Transcribe a WAV file and return structured segments.
-    package func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment] {
+    package func transcribeSegments(audioPath: URL, choices: TranscriptionChoices) async throws -> [TimestampedSegment] {
         try await ensureModel()
         guard let decodingClient else {
             throw TranscriptionError.modelNotLoaded()
@@ -373,11 +380,9 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
         // Estimate total 30s windows from audio duration
         let totalWindows = max(1, Self.estimateWindowCount(audioPath: audioPath))
 
-        // Snapshot all settings-derived decoding options before the asynchronous
-        // decode starts. A later settings change only affects a subsequent run.
         let options = Self.decodingOptions(
-            language: modelLanguage(for: decodingClient),
-            promptTokens: vocabularyPromptTokens(for: decodingClient),
+            language: modelLanguage(choices.language, for: decodingClient),
+            promptTokens: vocabularyPromptTokens(for: decodingClient, choices: choices),
         )
 
         let results = await decodingClient.transcribeFile(
@@ -412,8 +417,8 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
         // The explicit experimental prompt choice applies to both saved and
         // live WhisperKit transcription while retaining an immutable snapshot.
         let options = Self.decodingOptions(
-            language: modelLanguage(for: decodingClient),
-            promptTokens: vocabularyPromptTokens(for: decodingClient),
+            language: modelLanguage(language, for: decodingClient),
+            promptTokens: vocabularyPromptTokens(for: decodingClient, choices: transcriptionChoices),
         )
         let results = try await decodingClient.transcribeSamples(
             samples,
@@ -462,13 +467,15 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
     // revision, and Whisper model variant. An absent or unreadable file produces
     // `nil`, which leaves `DecodingOptions` in its exact no-prompt configuration
     // instead of retaining stale cached terms.
-    private func vocabularyPromptTokens(for decodingClient: any WhisperDecodingClient) -> [Int]? { // swiftlint:disable:this discouraged_optional_collection
-        guard vocabularyPromptEnabled else {
+    private func vocabularyPromptTokens(
+        for decodingClient: any WhisperDecodingClient, choices: TranscriptionChoices,
+    ) -> [Int]? { // swiftlint:disable:this discouraged_optional_collection
+        guard choices.vocabularyPromptEnabled else {
             vocabularyPromptTokenCount = 0
             return nil
         }
         guard let vocabularyURL = VocabularyFileAccess.resolve(
-            path: customVocabularyPath, bookmark: customVocabularyBookmark,
+            path: choices.customVocabularyPath, bookmark: choices.customVocabularyBookmark,
         ) else {
             vocabularyPromptTokenCount = 0
             return nil

@@ -16,7 +16,7 @@ final class ParakeetVocabularyPreparationTests: XCTestCase {
             preparedTerms = terms
         }
 
-        await engine.ensureVocabularyConfiguration()
+        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
 
         XCTAssertEqual(preparedTerms, ["Northstar", "Aster"])
     }
@@ -33,8 +33,8 @@ final class ParakeetVocabularyPreparationTests: XCTestCase {
             throw PreparationError.failed
         }
 
-        await engine.ensureVocabularyConfiguration()
-        await engine.ensureVocabularyConfiguration()
+        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
+        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
 
         XCTAssertEqual(attempts, 1)
     }
@@ -51,9 +51,9 @@ final class ParakeetVocabularyPreparationTests: XCTestCase {
             throw PreparationError.failed
         }
 
-        await engine.ensureVocabularyConfiguration()
+        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
         try "Aster\n".write(to: vocabularyFile, atomically: true, encoding: .utf8)
-        await engine.ensureVocabularyConfiguration()
+        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
 
         XCTAssertEqual(attempts, 2)
     }
@@ -70,7 +70,7 @@ final class ParakeetVocabularyPreparationTests: XCTestCase {
             throw PreparationError.failed
         }
         engine.installTranscriptionForTesting(
-            file: { _ in Self.transcriptionResult(text: "Fallback transcript") },
+            file: { _, _ in Self.transcriptionResult(text: "Fallback transcript") },
             samples: { _ in Self.transcriptionResult(text: "Live transcript") },
         )
 
@@ -92,7 +92,7 @@ final class ParakeetVocabularyPreparationTests: XCTestCase {
             throw PreparationError.failed
         }
         engine.installTranscriptionForTesting(
-            file: { _ in Self.transcriptionResult(text: "Batch transcript") },
+            file: { _, _ in Self.transcriptionResult(text: "Batch transcript") },
             samples: { _ in Self.transcriptionResult(text: "Live transcript") },
         )
 
@@ -129,10 +129,10 @@ final class ParakeetVocabularyPreparationTests: XCTestCase {
             preparedTermLists.append(terms)
         }
 
-        await engine.ensureVocabularyConfiguration()
-        await engine.ensureVocabularyConfiguration()
+        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
+        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
         try "Aster\nVega\n".write(to: vocabularyFile, atomically: true, encoding: .utf8)
-        await engine.ensureVocabularyConfiguration()
+        _ = await engine.vocabularyBooster(for: engine.transcriptionChoices)
 
         XCTAssertEqual(preparedTermLists, [["Northstar"], ["Aster", "Vega"]])
     }

@@ -705,11 +705,12 @@ package class PipelineQueue {
         self.logDir = logDir
         self.processedLedger = ProcessedRecordingsLedger(logDir: self.logDir)
         eventLog = PipelineEventLog(logDir: self.logDir)
-        let fixedSettings = JobProcessingSettings(
-            engine: engine, diarizeEnabled: diarizeEnabled, speakerRange: speakerRange, vadConfig: vadConfig,
-            micLabel: micLabel,
-        )
-        processingSettingsProvider = processingSettings ?? { fixedSettings }
+        processingSettingsProvider = processingSettings ?? {
+            JobProcessingSettings(
+                engine: engine, diarizeEnabled: diarizeEnabled, speakerRange: speakerRange, vadConfig: vadConfig,
+                micLabel: micLabel,
+            )
+        }
         self.diarizationFactory = diarizationFactory
         self.diarizationFactoryWithMode = diarizationFactoryWithMode
         self.protocolGeneratorFactory = protocolGeneratorFactory

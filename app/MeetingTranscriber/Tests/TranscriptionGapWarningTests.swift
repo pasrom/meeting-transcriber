@@ -156,7 +156,7 @@ private final class CutShortEngine: TranscribingEngine {
 
     func loadModel() {}
 
-    func transcribeSegments(audioPath: URL) -> [TimestampedSegment] {
+    func transcribeSegments(audioPath: URL, choices _: TranscriptionChoices) -> [TimestampedSegment] {
         truncatedPassages = passages[audioPath.lastPathComponent] ?? 0
         return [TimestampedSegment(start: 0, end: 0.4, text: "Hello there")]
     }

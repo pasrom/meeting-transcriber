@@ -37,7 +37,11 @@ package protocol TranscribingEngine: AnyObject {
     /// Why the last load or launch download failed, for Settings and the menu;
     /// nil when it did not.
     var loadFailureReason: String? { get }
-    func transcribeSegments(audioPath: URL) async throws -> [TimestampedSegment]
+    /// What Settings chose for this engine so far. A job reads it once, when its
+    /// run starts. Default: nothing chosen, for engines without such settings.
+    var transcriptionChoices: TranscriptionChoices { get }
+    /// Transcribe a file with `choices`, not with what the engine holds by now.
+    func transcribeSegments(audioPath: URL, choices: TranscriptionChoices) async throws -> [TimestampedSegment]
     /// In how many passages the last `transcribeSegments` ran out of output
     /// length, so that the end of what was said there may be missing. Default
     /// 0, for engines that cannot tell or have no such limit.
@@ -49,6 +53,10 @@ package extension TranscribingEngine {
 
     var loadFailureReason: String? {
         nil
+    }
+
+    var transcriptionChoices: TranscriptionChoices {
+        TranscriptionChoices()
     }
 
     var truncatedPassages: Int {
@@ -86,6 +94,7 @@ package extension TranscribingEngine {
 /// `TranscriptionEngineSetting.supportsLiveTranscription`.
 @MainActor
 package protocol StreamingTranscribingEngine: TranscribingEngine {
+    /// Uses the engine's current language, so captions follow Settings at once.
     func transcribeSamples(_ samples: [Float]) async throws -> String
 }
 

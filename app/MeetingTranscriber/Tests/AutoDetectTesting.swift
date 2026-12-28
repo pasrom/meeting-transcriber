@@ -127,7 +127,7 @@ final class ProbeEngine: StreamingTranscribingEngine {
         modelState = .loaded
     }
 
-    func transcribeSegments(audioPath _: URL) -> [TimestampedSegment] {
+    func transcribeSegments(audioPath _: URL, choices _: TranscriptionChoices) -> [TimestampedSegment] {
         []
     }
 

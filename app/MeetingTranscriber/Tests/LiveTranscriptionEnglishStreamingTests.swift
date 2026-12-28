@@ -48,7 +48,7 @@ final class LiveTranscriptionEnglishStreamingTests: XCTestCase {
             loadModelCount += 1
         }
 
-        func transcribeSegments(audioPath _: URL) -> [TimestampedSegment] {
+        func transcribeSegments(audioPath _: URL, choices _: TranscriptionChoices) -> [TimestampedSegment] {
             []
         }
 

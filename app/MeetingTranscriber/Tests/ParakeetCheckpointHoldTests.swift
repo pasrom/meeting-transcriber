@@ -30,7 +30,7 @@ final class ParakeetCheckpointHoldTests: XCTestCase {
                 return AsrManager(config: .default)
             },
         ))
-        engine.installFileTranscriptionForTesting { [self, weak engine] _ in
+        engine.installFileTranscriptionForTesting { [self, weak engine] _, _ in
             if let engine { decodedOn.append(engine.modelVersion) }
             await firstDecode.wait()
             return ASRResult(text: "hello there", confidence: 1, duration: 5, processingTime: 0.01)

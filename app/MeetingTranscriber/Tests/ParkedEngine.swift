@@ -52,7 +52,7 @@ final class ParkedEngine: TranscribingEngine {
         sawCancellation = nil
     }
 
-    func transcribeSegments(audioPath _: URL) async -> [TimestampedSegment] {
+    func transcribeSegments(audioPath _: URL, choices _: TranscriptionChoices) async -> [TimestampedSegment] {
         guard parksEveryRun || parksNextRun else { return segmentsToReturn }
         parksNextRun = false
         isParked = true

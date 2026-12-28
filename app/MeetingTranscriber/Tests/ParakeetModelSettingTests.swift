@@ -90,7 +90,7 @@ final class ParakeetModelSettingTests: XCTestCase {
             await loadGate.wait()
             return AsrManager(config: .default)
         }
-        engine.installFileTranscriptionForTesting { [self] _ in
+        engine.installFileTranscriptionForTesting { [self] _, _ in
             await decodeGate.wait()
             return ASRResult(text: "hello", confidence: 1, duration: 1, processingTime: 0.01)
         }

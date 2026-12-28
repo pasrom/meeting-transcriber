@@ -178,10 +178,14 @@ final class WhisperKitVocabularyFlowTests: XCTestCase {
 }
 
 @MainActor
-private final class CapturingWhisperDecodingClient: WhisperDecodingClient {
+final class CapturingWhisperDecodingClient: WhisperDecodingClient {
     let tokenizer: (any WhisperTokenizer)? = VocabularyTestTokenizer()
     private(set) var filePrompts: [PromptObservation] = []
+    private(set) var fileLanguages: [String?] = []
     private(set) var samplePrompts: [PromptObservation] = []
+    private(set) var sampleLanguages: [String?] = []
+    /// Runs after a file was handed over, as a change in Settings during its decode.
+    var onFile: () -> Void = {}
 
     func transcribeFile(
         audioPaths _: [String],
@@ -189,6 +193,8 @@ private final class CapturingWhisperDecodingClient: WhisperDecodingClient {
         callback _: TranscriptionCallback,
     ) -> [Result<[TranscriptionResult], any Error>] {
         filePrompts.append(PromptObservation(decodeOptions.promptTokens))
+        fileLanguages.append(decodeOptions.language)
+        onFile()
         return [.success([])]
     }
 
@@ -197,6 +203,7 @@ private final class CapturingWhisperDecodingClient: WhisperDecodingClient {
         decodeOptions: DecodingOptions,
     ) -> [TranscriptionResult] {
         samplePrompts.append(PromptObservation(decodeOptions.promptTokens))
+        sampleLanguages.append(decodeOptions.language)
         return []
     }
 
@@ -207,7 +214,7 @@ private final class CapturingWhisperDecodingClient: WhisperDecodingClient {
     }
 }
 
-private enum PromptObservation: Equatable {
+enum PromptObservation: Equatable {
     case noPrompt
     case tokens([Int])
 
@@ -236,6 +243,8 @@ private final class VocabularyTestTokenizer: WhisperTokenizer {
         whitespaceToken: 509,
     )
     let allLanguageTokens: Set<Int> = []
+    /// The languages of the model; the engine leaves any other to its detection.
+    private let languageTokens = ["<|de|>": 510, "<|en|>": 511]
 
     func encode(text: String) -> [Int] {
         switch text {
@@ -249,12 +258,12 @@ private final class VocabularyTestTokenizer: WhisperTokenizer {
         ""
     }
 
-    func convertTokenToId(_: String) -> Int? {
-        nil
+    func convertTokenToId(_ token: String) -> Int? {
+        languageTokens[token]
     }
 
-    func convertIdToToken(_: Int) -> String? {
-        nil
+    func convertIdToToken(_ id: Int) -> String? {
+        languageTokens.first { $0.value == id }?.key
     }
 
     func splitToWordTokens(tokenIds _: [Int]) -> (words: [String], wordTokens: [[Int]]) {

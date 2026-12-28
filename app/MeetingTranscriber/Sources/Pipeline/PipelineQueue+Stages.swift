@@ -406,7 +406,7 @@ extension PipelineQueue {
     /// read.
     private func transcribeTracks(
         viability: DualTrackViability, echoRemoved: Bool, tracks: (app: URL, mic: URL),
-        ctx: JobContext, engine: any TranscribingEngine,
+        ctx: JobContext, settings: JobProcessingSettings,
     ) async throws -> DualTrackTranscription.Kept {
         // Only a `.both` pair has a track to fall back on. With one viable
         // track, or with `.neither`, the first failure is the job's error and
@@ -414,13 +414,13 @@ extension PipelineQueue {
         let canDropTrack = viability == .both
         let appAttempt = viability == .micOnly
             ? nil
-            : try await transcribeTrack(tracks.app, track: "app-audio track", canDrop: canDropTrack, ctx: ctx, engine: engine)
+            : try await transcribeTrack(tracks.app, track: "app-audio track", canDrop: canDropTrack, ctx: ctx, settings: settings)
         // An engine that ignores cancellation still returns; the second track
         // is not transcribed for a job that is gone.
         try ensureStillQueued(ctx.jobID)
         let micAttempt = viability == .appOnly || viability == .appOnlyMicMuted
             ? nil
-            : try await transcribeTrack(tracks.mic, track: "microphone track", canDrop: canDropTrack, ctx: ctx, engine: engine)
+            : try await transcribeTrack(tracks.mic, track: "microphone track", canDrop: canDropTrack, ctx: ctx, settings: settings)
         let kept = try DualTrackTranscription.resolve(app: appAttempt, mic: micAttempt, viability: viability)
         if kept.viability != viability {
             setTrackViability(id: ctx.jobID, kept.viability)
@@ -449,10 +449,10 @@ extension PipelineQueue {
     /// of output length: the transcript itself shows no gap there. Only a "may",
     /// since an engine caught in a repetition reaches the limit too.
     private func segments(
-        of url: URL, track: String, ctx: JobContext, engine: any TranscribingEngine,
+        of url: URL, track: String, ctx: JobContext, settings: JobProcessingSettings,
     ) async throws -> [TimestampedSegment] {
-        let segments = try await engine.transcribeSegments(audioPath: url)
-        let passages = engine.truncatedPassages
+        let segments = try await settings.transcribeSegments(of: url)
+        let passages = settings.engine.truncatedPassages
         if passages > 0 {
             addWarning(
                 id: ctx.jobID,
@@ -471,10 +471,10 @@ extension PipelineQueue {
     /// only repeat on the other track after loading the same model a second
     /// time.
     private func transcribeTrack(
-        _ url: URL, track: String, canDrop: Bool, ctx: JobContext, engine: any TranscribingEngine,
+        _ url: URL, track: String, canDrop: Bool, ctx: JobContext, settings: JobProcessingSettings,
     ) async throws -> DualTrackTranscription.Attempt {
         do {
-            return try await .success(segments(of: url, track: track, ctx: ctx, engine: engine))
+            return try await .success(segments(of: url, track: track, ctx: ctx, settings: settings))
         } catch let cancellation as CancellationError {
             throw cancellation
         } catch {
@@ -562,7 +562,7 @@ extension PipelineQueue {
         // `transcribed.viability` says so.
         let transcribed = try await transcribeTracks(
             viability: viability, echoRemoved: echoRemoved,
-            tracks: (app: app16k, mic: mic16k), ctx: ctx, engine: settings.engine,
+            tracks: (app: app16k, mic: mic16k), ctx: ctx, settings: settings,
         )
         let appSegments = transcribed.app
         // Filtered on the mic track's own timeline, before the merge moves it. The
@@ -669,7 +669,7 @@ extension PipelineQueue {
             }
 
             // Use transcribeSegments to cache results for diarization
-            var segments = try await segments(of: transcriptionPath, track: "recording", ctx: ctx, engine: engine)
+            var segments = try await segments(of: transcriptionPath, track: "recording", ctx: ctx, settings: settings)
 
             // Remap timestamps back to original timeline if VAD was used
             if let map = vadMap {
@@ -991,7 +991,7 @@ extension PipelineQueue {
         } else if transcription.isDualSource {
             return nil
         } else {
-            let rawSegments = try await settings.engine.transcribeSegments(audioPath: mix16k)
+            let rawSegments = try await settings.transcribeSegments(of: mix16k)
             cachedSegments = transcription.terminologyNormalizer.normalize(rawSegments)
         }
         return renderLabeledTranscript(

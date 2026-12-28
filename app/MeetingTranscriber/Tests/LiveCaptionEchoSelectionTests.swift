@@ -269,7 +269,7 @@ private final class SelectionLanguageEngine: StreamingTranscribingEngine {
     private(set) var detections = 0
 
     func loadModel() {}
-    func transcribeSegments(audioPath _: URL) -> [TimestampedSegment] {
+    func transcribeSegments(audioPath _: URL, choices _: TranscriptionChoices) -> [TimestampedSegment] {
         []
     }
 
