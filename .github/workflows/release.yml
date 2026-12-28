@@ -359,11 +359,10 @@ jobs:
 
             **Via Homebrew (${{ steps.version.outputs.prerelease == 'true' && 'Beta channel' || 'recommended' }}):**
             ```bash
-            brew tap pasrom/meeting-transcriber
-            brew install --cask ${{ steps.version.outputs.prerelease == 'true' && 'meeting-transcriber@beta' || 'meeting-transcriber' }}
+            brew install --cask pasrom/meeting-transcriber/${{ steps.version.outputs.prerelease == 'true' && 'meeting-transcriber@beta' || 'meeting-transcriber' }}
             ```
 
-            > Homebrew 6.0+ may flag the third-party tap as untrusted. If so, run `brew trust --tap pasrom/meeting-transcriber` before installing.
+            > The full name also tells Homebrew 6.0 and later that you trust this cask. If it still reports an untrusted tap, run `brew trust --cask pasrom/meeting-transcriber/${{ steps.version.outputs.prerelease == 'true' && 'meeting-transcriber@beta' || 'meeting-transcriber' }}`.
 
             ${{ steps.version.outputs.prerelease == 'true' && '> Release candidate from the **beta channel**. The stable and beta casks conflict — uninstall one before installing the other.' || '' }}
 
