@@ -52,6 +52,37 @@
             XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the start sweep deleted a file the snapshot names")
         }
 
+        /// Whatever state a saved job this version cannot read is in.
+        func testAFileOfAnUnreadableSavedJobSurvivesTheStart() async throws {
+            let environment = try makeIsolatedPipelineEnvironment()
+            let file = environment.uploadsDir.appendingPathComponent(String(repeating: "f", count: 32) + ".wav")
+            for dir in [environment.uploadsDir, environment.logDir] {
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            }
+            try Data("RIFF".utf8).write(to: file)
+            let json = #"[{"state":"summarizing","mixPath":"\#(file.absoluteString)"}]"#
+            try Data(json.utf8).write(to: environment.logDir.appendingPathComponent(PipelineSnapshot.snapshotFilename))
+            let state = try AppState(pipelineEnvironment: environment, settings: makeIsolatedSettings(), notifier: SilentNotifier())
+
+            _ = try await start(state.buildDebugRPCServer(token: Self.token, tokenFile: nil, port: 0))
+
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        }
+
+        /// The saved list was damaged, and is replaced by the first save.
+        func testNoFileIsSweptInASessionThatCouldNotReadTheSavedJobs() async throws {
+            let state = try makeIsolatedAppState()
+            let dir = state.pipeline.queueEnvironment.uploadsDir
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let file = dir.appendingPathComponent(String(repeating: "f", count: 32) + ".wav")
+            try Data("RIFF".utf8).write(to: file)
+            state.pipeline.queue.savedJobsAreUnknown = true
+
+            _ = try await start(state.buildDebugRPCServer(token: Self.token, tokenFile: nil, port: 0))
+
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        }
+
         /// A job that no longer reads its file (finished, failed, parked for
         /// names) does not keep it: such a file is swept like an unnamed one.
         func testAFileNamedOnlyByJobsThatNoLongerReadItIsSwept() async throws {

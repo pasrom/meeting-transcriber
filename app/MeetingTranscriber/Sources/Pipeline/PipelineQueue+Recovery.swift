@@ -5,11 +5,9 @@ import os.log
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "PipelineQueue")
 
-/// Snapshot restore for `PipelineQueue`, split out of `PipelineQueue.swift` so
-/// the primary class body drops under the `type_body_length` lint cap. Orphan
-/// recovery is in `PipelineQueue+OrphanRecovery.swift`. An extension of a
-/// globally `@MainActor`-isolated type inherits that isolation, so the moved
-/// methods need no explicit annotation. Pure move; no behavior change.
+/// Snapshot restore for `PipelineQueue`. Orphan recovery is in
+/// `PipelineQueue+OrphanRecovery.swift`. An extension of a globally
+/// `@MainActor`-isolated type inherits that isolation.
 extension PipelineQueue {
     // MARK: - Adopting the jobs of a replaced queue
 
@@ -59,6 +57,8 @@ extension PipelineQueue {
         let changed = adopted.map(\.state) != replaced.jobs.map(\.state) || recoveredNotionExports
         jobs = adopted
         knownFiles = replaced.knownFiles
+        filesOfUnreadableJobs = replaced.filesOfUnreadableJobs
+        savedJobsAreUnknown = replaced.savedJobsAreUnknown
         for job in jobs where job.state == .done && job.hasPendingNotionExport {
             recordTerminalJob(job)
         }
@@ -121,7 +121,10 @@ extension PipelineQueue {
                 return
             }
             loaded = decoded
+            // The jobs may come from memory while the file is no job list.
+            filesOfUnreadableJobs = (try? PipelineSnapshot.filesOfUnreadableJobs(in: logDir)) ?? []
         } catch {
+            savedJobsAreUnknown = true
             logger.error("Failed to load pipeline snapshot: \(error.logText, privacy: .public)")
             return
         }
@@ -150,6 +153,7 @@ extension PipelineQueue {
         }
 
         discardFinishedJobs(from: &loaded)
+        loaded.removeAll { [gone = jobsFinishedUnderAnotherName(in: loaded)] in gone.contains($0.id) }
 
         // Before the discard rule, which would otherwise drop a job whose
         // relocation finished after its last snapshot write.

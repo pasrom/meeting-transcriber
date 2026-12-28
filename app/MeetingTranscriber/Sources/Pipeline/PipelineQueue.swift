@@ -70,6 +70,12 @@ package class PipelineQueue {
     @ObservationIgnored var savedNotes: [UUID: SavedNotes] = [:]
     /// By job and path, see `noteKnownFile`.
     @ObservationIgnored var knownFiles: [UUID: [String: URL]] = [:]
+    /// What the saved jobs this version cannot read name, taken over with the
+    /// saved list. They are in no list here, but their recordings are theirs.
+    @ObservationIgnored var filesOfUnreadableJobs: [URL] = []
+    /// The saved list could not be opened or is no list, so nobody knows which
+    /// recordings its jobs still need. For as long as the app runs.
+    @ObservationIgnored package internal(set) var savedJobsAreUnknown = false
     @ObservationIgnored var pendingNotionExports: [UUID: PendingNotionExport] = [:]
     @ObservationIgnored var notionExportTasks: [UUID: NotionExportRun] = [:]
     /// Where the snapshot file lives. Not private: `loadSnapshot` in

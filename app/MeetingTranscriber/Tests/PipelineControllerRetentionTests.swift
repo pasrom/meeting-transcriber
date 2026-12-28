@@ -240,6 +240,20 @@ final class PipelineControllerRetentionTests: XCTestCase {
         XCTAssertFalse(exists(unneeded), "the pass itself ran")
     }
 
+    /// The same for a saved job this version cannot read.
+    func testAPassBeforeABuiltQueueKeepsAudioOfAnUnreadableJob() async throws {
+        settings.recordingRetentionEnabled = true
+        settings.recordingRetentionDays = 0
+        let controller = try makeController()
+        let needed = try registerDueRecording(in: controller)
+        let json = #"[{"state":"summarizing","mixPath":"\#(needed.absoluteString)"}]"#
+        try Data(json.utf8).write(to: logDir.appendingPathComponent(PipelineSnapshot.snapshotFilename))
+
+        await controller.sweepRetainedRecordings()
+
+        XCTAssertTrue(exists(needed))
+    }
+
     /// Before a queue is built, a pass treats the output folder as a built
     /// queue would: with a custom folder's access held, entries recorded
     /// under an earlier folder are out of reach and kept.

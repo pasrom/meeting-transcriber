@@ -1,5 +1,9 @@
+import Core
 import Foundation
+import os.log
 import Pipeline
+
+private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "PipelineController")
 
 extension PipelineController {
     /// Brings saved jobs back at launch when none of them would start working
@@ -19,6 +23,9 @@ extension PipelineController {
     ///
     /// Does nothing once something else has built the queue.
     func restoreSavedJobsAtLaunch(mounting: Bool = true) {
+        // First: a file that cannot be opened stays so for the restore. Not
+        // after a mount, which would say again that it cannot be opened.
+        if mounting { reportUnreadableQueue() }
         // Also with no job to restore. A queue built below asks again, which
         // moves nothing twice.
         moveRecordingsLeftInStaging()
@@ -38,6 +45,34 @@ extension PipelineController {
         // Recovering a crashed recording starts processing it, so that waits
         // for the user action too: see `stagedRecoveryIsDue`.
         rebuild(recoversStagedRecordings: false)
+    }
+
+    /// Tells the user about saved jobs this version cannot read, or a file it
+    /// cannot open. The former once: `setAsideIfUnreadable` answers for them
+    /// only the first time.
+    private func reportUnreadableQueue() {
+        do {
+            guard let aside = try PipelineSnapshot.setAsideIfUnreadable(in: queueEnvironment.logDir) else { return }
+            notifier.notify(
+                title: "Saved meetings could not be read",
+                body: Self.unreadableQueueMessage(count: aside.unreadableCount, copy: aside.copy.lastPathComponent),
+            )
+        } catch {
+            logger.error("Saved queue left as it is: \(error.logText, privacy: .public)")
+            notifier.notify(
+                title: "Saved meetings could not be opened",
+                body: "The list of unfinished meetings could not be opened or copied. It was left unchanged, "
+                    + "and changes to it are not being saved.",
+            )
+        }
+    }
+
+    static func unreadableQueueMessage(count: Int?, copy: String) -> String {
+        guard let count else {
+            return "The list of unfinished meetings was damaged, so they are not shown. A copy was kept as \(copy)."
+        }
+        return "\(count == 1 ? "1 meeting" : "\(count) meetings") in the list of unfinished meetings could not be read. "
+            + "A newer version of the app may have saved \(count == 1 ? "it" : "them"). A copy was kept as \(copy)."
     }
 
     /// Recordings an earlier move left in the staging folder go to the chosen

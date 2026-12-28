@@ -3610,14 +3610,22 @@ final class PipelineQueueTests: XCTestCase {
         XCTAssertEqual(queue.jobs[0].error, "Something went wrong")
     }
 
-    func testLoadSnapshotCorruptJSONIsNoOp() throws {
+    /// The queue starts empty and is saved, and the damaged file is still there.
+    func testACorruptSnapshotIsKeptWhenTheQueueIsSaved() async throws {
         let snapshotPath = tmpDir.appendingPathComponent(PipelineSnapshot.snapshotFilename)
-        try Data("{{not valid json".utf8).write(to: snapshotPath)
+        let corrupt = Data("{{not valid json".utf8)
+        try corrupt.write(to: snapshotPath)
 
         let freshQueue = PipelineQueue(logDir: tmpDir)
         freshQueue.loadSnapshot()
-
         XCTAssertTrue(freshQueue.jobs.isEmpty)
+        freshQueue.enqueue(makeJob())
+        await freshQueue.awaitSnapshotFlush()
+
+        XCTAssertEqual(try PipelineSnapshot.load(from: tmpDir)?.count, 1)
+        let copies = try FileManager.default.contentsOfDirectory(at: tmpDir, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("pipeline_queue.json.corrupt-") }
+        XCTAssertEqual(try copies.map { try Data(contentsOf: $0) }, [corrupt])
     }
 
     // MARK: - Crash-Recovery E2E

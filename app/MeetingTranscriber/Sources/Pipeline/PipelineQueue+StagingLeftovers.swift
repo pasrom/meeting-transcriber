@@ -111,6 +111,27 @@ extension PipelineQueue {
         ))
         return !left.isEmpty
     }
+
+    /// The restored jobs that would run a recording another job was already
+    /// finished with or removed from: the list has it under that one's name.
+    /// It happens to a job an older version could not read: its recording was
+    /// taken up as a new meeting, and could not be moved afterwards.
+    ///
+    /// The ledger alone cannot say so: it also holds the recording of a failed
+    /// job, which a quit during its retry brings back.
+    func jobsFinishedUnderAnotherName(in restored: [PipelineJob]) -> Set<UUID> {
+        let leftovers = stagingLeftovers.load()
+        let finished = restored.filter { job in
+            job.state == .waiting && leftovers.contains { leftover in
+                leftover.mix != nil && leftover.mix?.standardizedFileURL == job.mixPath?.standardizedFileURL
+                    && ![job.artifactStem, job.namingSlug].contains(leftover.stem)
+            }
+        }
+        for job in finished {
+            logger.warning("[\(job.shortID, privacy: .public)] restored_job_dropped recording_finished_under_another_name")
+        }
+        return Set(finished.map(\.id))
+    }
 }
 
 private extension PipelineQueue {
@@ -134,15 +155,18 @@ private extension PipelineQueue {
     /// has not read the saved jobs, a failed one with its recording among them,
     /// so the snapshot answers for it. Nil when that cannot be read.
     func audioPathsInUse() -> Set<String>? { // swiftlint:disable:this discouraged_optional_collection
+        guard !savedJobsAreUnknown else { return nil }
         var listed = jobs
+        var unreadable = filesOfUnreadableJobs
         if engine == nil {
             do {
                 listed += try PipelineSnapshotStore.latestJobs(in: logDir) ?? []
+                unreadable += try PipelineSnapshot.filesOfUnreadableJobs(in: logDir)
             } catch {
                 return nil
             }
         }
-        return Set(listed.flatMap(\.audioPaths).map(\.standardizedFileURL.path))
+        return Set((listed.flatMap(\.audioPaths) + unreadable).map(\.standardizedFileURL.path))
             .union(inFlightRuns.claimedAudioPaths).union(inFlightRuns.movingRecordings)
     }
 
