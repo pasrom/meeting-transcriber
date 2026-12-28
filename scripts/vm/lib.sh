@@ -14,9 +14,13 @@ MT_VM_ROOT="${MT_VM_ROOT:-/Users/Shared/mt-e2e-tart}"
 TART="${TART:-$MT_VM_ROOT/tart.app/Contents/MacOS/tart}"
 export TART_HOME="${TART_HOME:-$MT_VM_ROOT/home}"
 GOLDEN="${MT_VM_GOLDEN:-mt-e2e-golden}"
-# Every per-run clone carries this prefix, so a sweep can find what a killed
-# run left behind (sweep_run_clones).
-RUN_PREFIX="mt-e2e-run-"
+# Every per-run clone and its staging folder carry one of these prefixes and
+# end in the process id of their run, so a sweep can find what a killed run left
+# behind and spare a run by hand that is still going (sweep_run_clones).
+CI_PREFIX="mt-e2e-run-"
+HAND_PREFIX="mt-e2e-hand-"
+RUN_PREFIX="$HAND_PREFIX"
+[ "${GITHUB_ACTIONS:-}" != true ] || RUN_PREFIX="$CI_PREFIX"
 # Modest on purpose: the VM shares the host with the CI runners.
 VM_CPU="${MT_VM_CPU:-4}"
 VM_MEMORY_MB="${MT_VM_MEMORY_MB:-8192}"
@@ -118,13 +122,25 @@ bundle_id() {
     /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist"
 }
 
-# Stops and deletes every per-run clone and its staging folder. For a job's
-# cleanup: a step timeout kills run-gui-e2e.sh before its EXIT trap runs.
+# Whether run $1 was started by hand and its script is still running: its VM is
+# in use, or its staging folder waits for CI to finish.
+hand_run_is_alive() {
+    case "$1" in "$HAND_PREFIX"*) ;; *) return 1 ;; esac
+    ps -p "${1##*-}" -o command= 2>/dev/null | grep -q run-gui-e2e
+}
+
+# Stops and deletes every per-run clone and its staging folder, except those of
+# a run by hand that is still going. For a job's cleanup: a step timeout kills
+# run-gui-e2e.sh before its EXIT trap runs.
 sweep_run_clones() {
-    local vm
-    for vm in $("$TART" list --format json | python3 -c 'import json,sys; print("\n".join(v["Name"] for v in json.load(sys.stdin)))' | grep "^$RUN_PREFIX" || true); do
+    local vm dir
+    for vm in $("$TART" list --format json | python3 -c 'import json,sys; print("\n".join(v["Name"] for v in json.load(sys.stdin)))' | grep -E "^($CI_PREFIX|$HAND_PREFIX)" || true); do
+        if hand_run_is_alive "$vm"; then log "left $vm alone, its run is still going"; continue; fi
         stop_vm "$vm" 0
         "$TART" delete "$vm" && log "deleted leftover $vm"
     done
-    rm -rf "${MT_VM_ROOT:?}/runs/$RUN_PREFIX"*
+    for dir in "${MT_VM_ROOT:?}/runs/$CI_PREFIX"* "$MT_VM_ROOT/runs/$HAND_PREFIX"*; do
+        vm="${dir##*/}"
+        hand_run_is_alive "${vm%.*}" || rm -rf "$dir"
+    done
 }
