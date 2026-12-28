@@ -4,8 +4,11 @@ import SwiftUI
 import ViewInspector
 
 /// One drawn Settings pane, or a part of one, as `SettingsCatalogTests` reads it.
+///
+/// Each `findAll` walks every view of the pane, and that is nearly all a look at
+/// it costs, so what more than one property goes by is looked for once.
 @MainActor
-struct SettingsCatalogPane {
+final class SettingsCatalogPane {
     /// Something the user operates.
     struct Control: CustomStringConvertible {
         let kind: String
@@ -26,32 +29,40 @@ struct SettingsCatalogPane {
         root = try AnyView(view).inspect()
     }
 
+    /// Every `Section`, the catalog's or not.
+    private(set) lazy var sectionViews = root.findAll(ViewType.Section.self)
+    private lazy var buttons = root.findAll(ViewType.Button.self)
+    private lazy var steppers = root.findAll(ViewType.Stepper.self)
+    private lazy var textFields = root.findAll(ViewType.TextField.self)
+    private lazy var secureFields = root.findAll(ViewType.SecureField.self)
+    private lazy var identified = root.findAll { (try? $0.accessibilityIdentifier()) != nil }
+
     var controls: [Control] {
-        controls(ViewType.Toggle.self) + controls(ViewType.Picker.self) + controls(ViewType.Slider.self)
-            + controls(ViewType.Stepper.self) + controls(ViewType.TextField.self) + controls(ViewType.SecureField.self)
-            + controls(ViewType.TextEditor.self) + controls(ViewType.Menu.self)
+        controls(root.findAll(ViewType.Toggle.self)) + controls(root.findAll(ViewType.Picker.self))
+            + controls(root.findAll(ViewType.Slider.self)) + controls(steppers) + controls(textFields) + controls(secureFields)
+            + controls(root.findAll(ViewType.TextEditor.self)) + controls(root.findAll(ViewType.Menu.self))
             // The help buttons and the record-only hint explain settings and are
             // none, and so is the row that opens a group.
-            + controls(ViewType.Button.self) { button in
+            + controls(buttons.filter { button in
                 (try? button.find(HelpBadge.self, relation: .parent)) == nil
                     && (try? button.find(PermissionRow.self, relation: .parent)) == nil
                     && (try? button.find(RecordOnlyHint.self, relation: .parent)) == nil
                     && (try? button.accessibilityIdentifier().hasPrefix("settings-fold-")) != true
-            }
+            })
     }
 
     var identifiers: [String] {
-        root.findAll { (try? $0.accessibilityIdentifier()) != nil }.compactMap { try? $0.accessibilityIdentifier() }
+        identified.compactMap { try? $0.accessibilityIdentifier() }
     }
 
     /// The controls that cannot be used.
     var disabledIdentifiers: [String] {
-        root.findAll { (try? $0.accessibilityIdentifier()) != nil && $0.isDisabled() }.compactMap { try? $0.accessibilityIdentifier() }
+        identified.filter { $0.isDisabled() }.compactMap { try? $0.accessibilityIdentifier() }
     }
 
     /// The texts each section shows.
     var texts: [SettingsSection: Set<String>] {
-        root.findAll(ViewType.Section.self).reduce(into: [:]) { texts, view in
+        sectionViews.reduce(into: [:]) { texts, view in
             guard let section = Self.section(of: view) else { return }
             texts[section, default: []].formUnion(view.findAll(ViewType.Text.self).compactMap { try? $0.string() })
         }
@@ -59,7 +70,7 @@ struct SettingsCatalogPane {
 
     /// The catalog's sections from top to bottom.
     var sections: [SettingsSection] {
-        root.findAll(ViewType.Section.self).compactMap(Self.section(of:))
+        sectionViews.compactMap(Self.section(of:))
     }
 
     /// The catalog's section a `Section` is drawn for.
@@ -67,29 +78,32 @@ struct SettingsCatalogPane {
         try? view.header().find(SettingsSectionHeader.self).actualView().section
     }
 
+    /// The texts inside the buttons.
+    var buttonTexts: [String] {
+        buttons.flatMap { $0.findAll(ViewType.Text.self) }.compactMap { try? $0.string() }
+    }
+
     /// The fields and steppers without a name, neither of their own nor from
     /// `accessibilityLabel`, by identifier.
     var unlabelledFields: [String] {
-        unlabelled(ViewType.TextField.self) { try $0.labelView().text().string() }
-            + unlabelled(ViewType.SecureField.self) { try $0.labelView().text().string() }
-            + unlabelled(ViewType.Stepper.self) { try $0.labelView().text().string() }
+        unlabelled(textFields) { try $0.labelView().text().string() }
+            + unlabelled(secureFields) { try $0.labelView().text().string() }
+            + unlabelled(steppers) { try $0.labelView().text().string() }
     }
 
-    private func unlabelled<T: BaseViewType>(_ type: T.Type, title: (InspectableView<T>) throws -> String) -> [String] {
-        root.findAll(type).filter { control in
+    private func unlabelled<T: BaseViewType>(_ views: [InspectableView<T>], title: (InspectableView<T>) throws -> String) -> [String] {
+        views.filter { control in
             let draft = try? control.find(DraftTextField.self, relation: .parent)
             let names = [try? title(control), try? control.accessibilityLabel().string(), try? draft?.accessibilityLabel().string()]
             return names.allSatisfy { $0?.isEmpty != false }
         }
-        .map { (try? $0.accessibilityIdentifier()) ?? Self.identifier(ofTheWrapperOf: $0) ?? "\(type)" }
+        .map { (try? $0.accessibilityIdentifier()) ?? Self.identifier(ofTheWrapperOf: $0) ?? "\(T.self)" }
     }
 
-    private func controls<T: BaseViewType>(
-        _ type: T.Type, where isControl: (InspectableView<T>) -> Bool = { _ in true },
-    ) -> [Control] {
-        root.findAll(type).filter(isControl).map { control in
+    private func controls<T: BaseViewType>(_ views: [InspectableView<T>]) -> [Control] {
+        views.map { control in
             Control(
-                kind: "\(type)",
+                kind: "\(T.self)",
                 section: (try? control.find(ViewType.Section.self, relation: .parent)).flatMap(Self.section),
                 identifier: (try? control.accessibilityIdentifier()) ?? Self.identifier(ofTheWrapperOf: control),
             )
