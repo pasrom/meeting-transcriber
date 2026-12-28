@@ -536,10 +536,10 @@ private struct WatchButton: View {
             Button {
                 onKeepWatchingOff()
             } label: {
-                Label("Don't Resume Watching", systemImage: "stop.fill")
+                Label("Keep Watching Off After Recording", systemImage: "eye.slash")
             }
             .keyboardShortcut("s")
-            .help("Watching for meetings resumes when this recording ends")
+            .help("Watching for meetings resumes when this recording ends. Choose this to keep it off.")
         } else {
             Button {
                 onStartStop()
