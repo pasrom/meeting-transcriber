@@ -2,6 +2,7 @@
 import AudioTapLib
 @testable import Core
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// Integration test of the `ChannelHealthController` polling-tick path: drives
@@ -455,20 +456,80 @@ final class ChannelHealthIntegrationTests: XCTestCase {
         // With "No microphone" the mic reads a permanent -120, so symmetric
         // silence fires on any silent app track — and the dual-source wording
         // sends the user after an input device the recording never touched.
-        let message = ChannelHealthController.silentRecordingMessage(for: .appOnly)
+        let message = ChannelHealthController.silentRecordingMessage(for: .appOnly, appMayLackPermission: false)
 
         XCTAssertFalse(message.contains("Both capture channels"), "only one channel was opened")
         XCTAssertFalse(message.lowercased().contains("input device"), "no microphone was opened")
-        XCTAssertNotEqual(message, ChannelHealthController.silentRecordingMessage(for: .micAndApp))
-        XCTAssertNotEqual(message, ChannelHealthController.silentRecordingMessage(for: .micOnly))
+        XCTAssertNotEqual(message, ChannelHealthController.silentRecordingMessage(for: .micAndApp, appMayLackPermission: false))
+        XCTAssertNotEqual(message, ChannelHealthController.silentRecordingMessage(for: .micOnly, appMayLackPermission: false))
+    }
+
+    /// A tap without its permission delivers zeros from its first buffer on
+    /// (issue #524). With nobody speaking into the microphone, or none open, no
+    /// capture fault is reported, so this notification is the one that has to
+    /// name the permission.
+    func testASilentRecordingNamesThePermissionOnlyWhileTheAppDeliveredNothingButZeros() {
+        for (source, ages, names) in [
+            (RecordingSource.appOnly(pid: 1), ChannelHealthHarness.silentSinceStart, true),
+            (.appAndMic(pid: 1), ChannelHealthHarness.silentSinceStart, true),
+            (.appOnly(pid: 1), ChannelHealthHarness.deliveringSilence, false),
+            (.appAndMic(pid: 1), ChannelHealthHarness.deliveringSilence, false),
+            // No buffer at all: the app plays nothing.
+            (.appOnly(pid: 1), .unknown, false),
+            (.micOnly, ChannelHealthHarness.silentSinceStart, false),
+        ] {
+            let (controller, recorder, notifier, _) = makeController()
+            controller.simulateStartForTests(channels: source.capturedChannels)
+            recorder.micLevelDBFS = -120
+            recorder.appLevelDBFS = -120
+            recorder.appSignalAges = ages
+
+            controller.applyTick(recorder: recorder, now: t0)
+            controller.applyTick(recorder: recorder, now: t0.addingTimeInterval(30))
+
+            let silent = notifier.calls.filter { $0.title == "Recording Appears Silent" }
+            XCTAssertEqual(silent.count, 1, "\(source)")
+            XCTAssertEqual(silent.first?.body.contains(SystemSettingsPaths.screenRecording), names, "\(source) \(ages)")
+        }
+    }
+
+    /// Screen Recording lets the tap hear, so with it on neither notification
+    /// about an app of zeros blames a permission. Before the first check has
+    /// answered nothing is known, and both still name it.
+    func testAnAppOfZerosIsNotBlamedOnAPermissionWhileScreenRecordingIsOn() throws {
+        for (health, names) in [
+            (HealthCheckResult.allHealthy, false),
+            (HealthCheckResult(screenRecording: .denied, microphone: .healthy), true),
+            (nil, true),
+        ] {
+            for (micLevel, title) in [(-20.0, "Capture Channel Silent"), (-120.0, "Recording Appears Silent")] {
+                let (channelHealth, recorder, notifier, _) = makeController()
+                let controller = try makeWatchingController(
+                    logDir: makeTempDirectory(prefix: "ChannelHealth"), permissionHealth: health, channelHealth: channelHealth,
+                )
+                channelHealth.simulateStartForTests(channels: .micAndApp)
+                recorder.micLevelDBFS = micLevel
+                recorder.micSignalAges = .deliveringSignalNow
+                recorder.appLevelDBFS = -120
+                recorder.appSignalAges = ChannelHealthHarness.silentSinceStart
+                withExtendedLifetime(controller) {
+                    for second in stride(from: 0.0, through: 31, by: 1) {
+                        channelHealth.applyTick(recorder: recorder, now: t0.addingTimeInterval(second))
+                    }
+                }
+                let bodies = notifier.calls.filter { $0.title == title }.map(\.body)
+                XCTAssertEqual(bodies.count, 1, title)
+                XCTAssertEqual(bodies.first?.contains(SystemSettingsPaths.screenRecording), names, "\(title) \(names)")
+            }
+        }
     }
 
     func testASilentMicrophoneOnlyRecordingIsToldWhatToCheck() {
-        let message = ChannelHealthController.silentRecordingMessage(for: .micOnly)
+        let message = ChannelHealthController.silentRecordingMessage(for: .micOnly, appMayLackPermission: false)
 
         XCTAssertFalse(message.contains("Both capture channels"), "there is only one")
         XCTAssertFalse(message.contains("meeting app"), "a room recording has no meeting app")
         XCTAssertTrue(message.lowercased().contains("input device"))
-        XCTAssertNotEqual(message, ChannelHealthController.silentRecordingMessage(for: .micAndApp))
+        XCTAssertNotEqual(message, ChannelHealthController.silentRecordingMessage(for: .micAndApp, appMayLackPermission: false))
     }
 }

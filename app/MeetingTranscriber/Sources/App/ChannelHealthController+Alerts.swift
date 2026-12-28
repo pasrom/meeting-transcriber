@@ -81,6 +81,7 @@ extension ChannelHealthController {
         channel: AudioChannel,
         fault: ChannelFault,
         everCarriedSignal: Bool,
+        screenRecordingIsOn: Bool = false,
         stall: MicStallDetails = MicStallDetails(),
         startTimedOut: Bool = false,
         appStartFailure: AppStartFailure? = nil,
@@ -108,7 +109,9 @@ extension ChannelHealthController {
         let suppressible = fault == .digitalSilence && channel == .mic
         return (
             "Capture Channel Silent",
-            faultMessage(channel: channel, fault: fault, everCarriedSignal: everCarriedSignal),
+            faultMessage(
+                channel: channel, fault: fault, everCarriedSignal: everCarriedSignal, screenRecordingIsOn: screenRecordingIsOn,
+            ),
             suppressible ? .standard : .timeSensitive,
         )
     }
@@ -128,7 +131,9 @@ extension ChannelHealthController {
     /// permission problem, and sending that user to the Screen Recording pane
     /// costs them the time it takes to find nothing wrong there. It also
     /// follows that a channel silent since the first buffer very well might be,
-    /// so that message keeps the pane and the interception check.
+    /// so that message keeps the pane and the interception check. With Screen
+    /// Recording on (`screenRecordingIsOn`) it cannot be either, since that
+    /// grant lets the tap hear, and only the interception check is left.
     ///
     /// Buffers stopping altogether is a third thing again, and the honest thing
     /// to say about it is less than it is tempting to say. What was measured for
@@ -183,6 +188,7 @@ extension ChannelHealthController {
         channel: AudioChannel,
         fault: ChannelFault,
         everCarriedSignal: Bool,
+        screenRecordingIsOn: Bool = false,
     ) -> String {
         switch (channel, fault, everCarriedSignal) {
         // Before the per-channel arms: a channel that was abandoned needs the
@@ -246,6 +252,10 @@ extension ChannelHealthController {
                 + "through. Changing the output inside the meeting app does not "
                 + "help. A silent meeting app records as exact silence, so a floor like this "
                 + "usually means the tap is not hearing the meeting app's output device."
+
+        case (.app, .digitalSilence, false) where screenRecordingIsOn:
+            "The app-audio channel has delivered only silence since this recording started, while the microphone carries audio. "
+                + "Check whether a third-party audio tool (SoundSource, Audio Hijack, Loopback, Krisp) is intercepting the meeting app's audio."
 
         case (.app, .digitalSilence, false):
             "The app-audio channel has delivered only silence since this recording started, "
@@ -376,11 +386,30 @@ extension ChannelHealthController {
     /// is the wrong advice for a recording that has neither. A microphone-only
     /// recording (issue #633) is made in a room, so what to check is the input
     /// device, not an app's exclusive claim on it.
-    nonisolated static func silentRecordingMessage(for channels: CapturedChannels) -> String {
+    ///
+    /// `appMayLackPermission`: buffers of the app have arrived, none held a
+    /// non-zero sample, which is what a tap without its permission delivers
+    /// (issue #524), and Screen Recording is not known to be on. Then the text
+    /// names the permission. No capture fault does it here: that one waits for a
+    /// microphone that carries speech.
+    nonisolated static func silentRecordingMessage(for channels: CapturedChannels, appMayLackPermission: Bool) -> String {
         switch (channels.mic, channels.app) {
         case (true, false):
             "The microphone has been silent since the recording started. "
                 + "Check that the right input device is selected and that it is not muted."
+
+        case (false, true) where appMayLackPermission:
+            "The app-audio channel has been silent since the recording started. "
+                + "Check that Meeting Transcriber is enabled under \(SystemSettingsPaths.screenRecording), "
+                + "that the meeting app is actually playing audio, and whether a "
+                + "third-party audio tool (SoundSource, Audio Hijack, Loopback, Krisp) is "
+                + "intercepting it."
+
+        case (true, true) where appMayLackPermission:
+            "Both capture channels have been silent since the recording started. "
+                + "Check that Meeting Transcriber is enabled under \(SystemSettingsPaths.screenRecording), "
+                + "and the audio routing: the meeting app may have claimed the mic "
+                + "in exclusive mode (e.g. AirPods HFP), or the system input device may be muted."
 
         case (false, true):
             // "No microphone (app audio only)". The mic reads a permanent -120

@@ -89,6 +89,30 @@ final class AppAudioCaptureSessionOwnershipTests: XCTestCase {
         )
     }
 
+    /// "Never carried a sample" means the recording, not the tap: an app that was
+    /// heard before a device change must not look like one the permission mutes.
+    func testAnAppThatWasHeardStaysHeardAcrossARestart() throws {
+        let spy = HALSpy()
+        let capture = makeCapture(makeAttempt(spy: spy, tapIDs: [1, 2]))
+        try capture.start()
+        defer { capture.stop() }
+        var samples: [Float] = [0.5, 0.5]
+        samples.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress else { return XCTFail("no base") }
+            capture.accumulateDebugRMS(data: base, byteCount: raw.count)
+            capture.publishCurrentLevel()
+        }
+        XCTAssertNotNil(capture.currentSignalAges.secondsSinceLastEnergy, "precondition")
+
+        capture.handleOutputDeviceChanged()
+        let settled = expectation(description: "the restart completed")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { settled.fulfill() }
+        wait(for: [settled], timeout: 5)
+
+        XCTAssertEqual(spy.destroyedTaps, [1], "precondition: the tap was rebuilt")
+        XCTAssertNotNil(capture.currentSignalAges.secondsSinceLastEnergy)
+    }
+
     func testACleanRestartInstallsTheSessionTheAttemptReturned() throws {
         let spy = HALSpy()
         let attempt = makeAttempt(spy: spy, tapIDs: [1, 2])
