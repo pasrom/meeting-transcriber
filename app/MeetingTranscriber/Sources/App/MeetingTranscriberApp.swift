@@ -452,8 +452,14 @@ struct MeetingTranscriberApp: App {
         appState.pipeline.enqueueFiles(panel.urls)
     }
 
-    /// Starts in the notes folder, where the app's transcripts are.
     private func generateNotesFromTranscripts() {
+        appState.pipeline.generateNotes(choosing: chooseTranscripts, offersProviderSettings: MissingNotesProviderAlert.ask) { withNotes, othersGoOn in
+            ExistingNotesQuestion(transcripts: withNotes, othersGoOn: othersGoOn).ask()
+        }
+    }
+
+    /// Starts in the notes folder, where the app's transcripts are.
+    private func chooseTranscripts() -> [URL] {
         let panel = NSOpenPanel()
         panel.title = "Select Transcripts"
         panel.message = "Meeting notes are saved next to each transcript. For a transcript that already has notes, the app asks first."
@@ -464,8 +470,7 @@ struct MeetingTranscriberApp: App {
         panel.canChooseDirectories = false
         panel.directoryURL = appState.settings.effectiveOutputDir
         // The panel holds its delegate weakly.
-        guard withExtendedLifetime(filter, { panel.runModal() }) == .OK, !panel.urls.isEmpty else { return }
-        appState.pipeline.generateNotes(fromTranscripts: panel.urls) { ExistingNotesQuestion(transcripts: $0, othersGoOn: $1).ask() }
+        return withExtendedLifetime(filter) { panel.runModal() } == .OK ? panel.urls : []
     }
 
     private func bringWindowToFront(id: String) {
