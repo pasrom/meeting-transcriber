@@ -332,6 +332,30 @@ extension DualSourceRecorder {
         }
     }
 
+    /// Delete recording sidecars whose recording has no audio left here. One is
+    /// written before the mix takes its name, so it can be there without a mix;
+    /// the tracks are there then, and the next recovery needs it. Once they are
+    /// gone too, a title and a list of participants would stay for good.
+    ///
+    /// `entries` is the folder as it was before anything else was removed. A
+    /// job that moves a recording out moves the sidecar last, so one whose
+    /// tracks were still listed keeps it. A listing taken in the moment between
+    /// the last track and the sidecar deletes it.
+    nonisolated static func removeSidecarsWithoutAudio(in entries: [URL], olderThan cutoff: Date) {
+        let fm = FileManager.default
+        let withAudio = Set(entries.map(\.lastPathComponent).compactMap { name in
+            RecordingFileSuffix.keptTrack(of: name)?.stem ?? RecordingFileSuffix.stripAppRaw(from: name)
+        })
+        for file in entries where file.lastPathComponent.hasSuffix(RecordingSidecar.recordingFilenameSuffix) {
+            let stem = String(file.lastPathComponent.dropLast(RecordingSidecar.recordingFilenameSuffix.count))
+            guard !withAudio.contains(stem),
+                  let written = (try? fm.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date,
+                  written < cutoff else { continue }
+            try? fm.removeItem(at: file)
+            logger.info("Removed the sidecar of a recording that has no audio left")
+        }
+    }
+
     /// What `finish` needs from a recording whose capture has stopped.
     struct StoppedCapture {
         let captureResult: AudioCaptureResult
