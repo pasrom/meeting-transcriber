@@ -208,21 +208,13 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
     /// The next recording attaches while the one before is still being set up, past the
     /// flush: two resets at once would mix up their feeds and leave a stray transcript.
     func testARecordingAttachedDuringAnothersResetWaitsItsTurn() async throws {
-        // Its language detection makes the reset suspend after opening the transcript.
+        guard #available(macOS 26.0, *) else { throw XCTSkip("needs Task.immediate") }
         let coordinator = await fixture.makeCoordinator(engine: ProbeEngine())
         await coordinator.attachSinks(to: DualSourceRecorder())
-        var attached = false
-        fixture.conditions.onTranscriptOpen = { [fixture] in
-            fixture.conditions.onTranscriptOpen = nil
-            Task { @MainActor in
-                await coordinator.attachSinks(to: DualSourceRecorder())
-                attached = true
-            }
-        }
+        fixture.attachDuringNextReset(DualSourceRecorder(), to: coordinator)
         await coordinator.attachSinks(to: DualSourceRecorder())
-        await waitFor(attached)
-        XCTAssertTrue(attached)
         await coordinator.waitForCaptionBacklog()
+        XCTAssertEqual(fixture.attachedDuringAReset, 1, "precondition: the last attached inside the reset before it")
         await coordinator.transcriptEnds.waitForAll()
 
         XCTAssertTrue(coordinator.hasOpenTranscriptFile, "the last recording is captioned")
