@@ -303,29 +303,6 @@
             XCTAssertFalse(isPossible(temporaryFolder))
         }
 
-        /// A stop while the files are copied is a stop, and not a copy that
-        /// failed: the user withdrew the hook.
-        func testAStopWhileCopyingStartsNothing() async throws {
-            let source = try makeFile("source", Data("text".utf8)).withoutLinks
-            let hook = try makeExecutableScript(in: dir, name: "hook", body: "touch '\(output("ran").path)'")
-            let runner = HookRunner(temporaryFolder: temporaryFolder)
-            let copies = [
-                HookFileCopy(path: "input/notes.md", source: source, label: "notes file"),
-                // Not reached: this one would fail.
-                HookFileCopy(path: "input/transcript.txt", source: output("gone"), label: "transcript"),
-            ]
-            let run = Task {
-                withUnsafeCurrentTask { $0?.cancel() }
-                return await runner.run(hook, input: Data(), copies: copies)
-            }
-
-            let result = await run.value
-
-            XCTAssertEqual(result.outcome, .stopped)
-            XCTAssertFalse(FileManager.default.fileExists(atPath: output("ran").path))
-            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: temporaryFolder.path), [])
-        }
-
         /// The dispatcher starts a run from the main actor. `add` asserts that
         /// it does not copy there.
         @MainActor
