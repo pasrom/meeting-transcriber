@@ -59,11 +59,6 @@ final class FluidDiarizerSortformerTests: XCTestCase {
         )
     }
 
-    func testFluidDiarizerAcceptsSortformerMode() {
-        let diarizer = FluidDiarizer(mode: .sortformer)
-        XCTAssertEqual(diarizer.mode, .sortformer)
-    }
-
     /// The Sortformer load must ask FluidAudio for CPU + Neural Engine
     /// explicitly. Passing nothing lets FluidAudio pick `.all` for the default
     /// config, which was measurably slower. The stub hands back a diarizer

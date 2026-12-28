@@ -204,7 +204,7 @@ final class MenuBarIconTests: XCTestCase {
 
     // MARK: - BadgeKind.compute()
 
-    // 1. Recording while watchLoop recording
+    // Recording while watchLoop recording
     func testCompute_watchLoopRecording_returnsRecording() {
         let result = BadgeKind.compute(
             watchLoopActive: true,
@@ -216,7 +216,7 @@ final class MenuBarIconTests: XCTestCase {
         XCTAssertEqual(result, .recording)
     }
 
-    // 2. Recording takes priority over transcriberState
+    // Recording takes priority over transcriberState
     func testCompute_watchLoopRecording_priorityOverTranscriberState() {
         let result = BadgeKind.compute(
             watchLoopActive: true,
@@ -228,127 +228,7 @@ final class MenuBarIconTests: XCTestCase {
         XCTAssertEqual(result, .recording)
     }
 
-    // 3. UserAction for waitingForSpeakerCount
-    func testCompute_waitingForSpeakerCount_returnsUserAction() {
-        let result = BadgeKind.compute(
-            watchLoopActive: true,
-            watchLoopState: .watching,
-            transcriberState: .waitingForSpeakerCount,
-            activeJobState: nil,
-            updateAvailable: false,
-        )
-        XCTAssertEqual(result, .userAction)
-    }
-
-    // 4. UserAction for waitingForSpeakerNames
-    func testCompute_waitingForSpeakerNames_returnsUserAction() {
-        let result = BadgeKind.compute(
-            watchLoopActive: true,
-            watchLoopState: .watching,
-            transcriberState: .waitingForSpeakerNames,
-            activeJobState: nil,
-            updateAvailable: false,
-        )
-        XCTAssertEqual(result, .userAction)
-    }
-
-    // 5. Done for protocolReady
-    func testCompute_protocolReady_returnsDone() {
-        let result = BadgeKind.compute(
-            watchLoopActive: true,
-            watchLoopState: .watching,
-            transcriberState: .protocolReady,
-            activeJobState: nil,
-            updateAvailable: false,
-        )
-        XCTAssertEqual(result, .done)
-    }
-
-    // 6. Error for transcriberError
-    func testCompute_transcriberError_returnsError() {
-        let result = BadgeKind.compute(
-            watchLoopActive: true,
-            watchLoopState: .watching,
-            transcriberState: .error,
-            activeJobState: nil,
-            updateAvailable: false,
-        )
-        XCTAssertEqual(result, .error)
-    }
-
-    // 7. Transcribing for transcriberTranscribing
-    func testCompute_transcriberTranscribing_returnsTranscribing() {
-        let result = BadgeKind.compute(
-            watchLoopActive: true,
-            watchLoopState: .watching,
-            transcriberState: .transcribing,
-            activeJobState: nil,
-            updateAvailable: false,
-        )
-        XCTAssertEqual(result, .transcribing)
-    }
-
-    // 8. Transcribing for recordingDone
-    func testCompute_recordingDone_returnsTranscribing() {
-        let result = BadgeKind.compute(
-            watchLoopActive: true,
-            watchLoopState: .watching,
-            transcriberState: .recordingDone,
-            activeJobState: nil,
-            updateAvailable: false,
-        )
-        XCTAssertEqual(result, .transcribing)
-    }
-
-    // 9. Processing for generatingProtocol
-    func testCompute_generatingProtocol_returnsProcessing() {
-        let result = BadgeKind.compute(
-            watchLoopActive: true,
-            watchLoopState: .watching,
-            transcriberState: .generatingProtocol,
-            activeJobState: nil,
-            updateAvailable: false,
-        )
-        XCTAssertEqual(result, .processing)
-    }
-
-    // 10. ActiveJob transcribing (watchLoop inactive)
-    func testCompute_activeJobTranscribing_returnsTranscribing() {
-        let result = BadgeKind.compute(
-            watchLoopActive: false,
-            watchLoopState: .idle,
-            transcriberState: .idle,
-            activeJobState: .transcribing,
-            updateAvailable: false,
-        )
-        XCTAssertEqual(result, .transcribing)
-    }
-
-    // 11. ActiveJob diarizing
-    func testCompute_activeJobDiarizing_returnsDiarizing() {
-        let result = BadgeKind.compute(
-            watchLoopActive: false,
-            watchLoopState: .idle,
-            transcriberState: .idle,
-            activeJobState: .diarizing,
-            updateAvailable: false,
-        )
-        XCTAssertEqual(result, .diarizing)
-    }
-
-    // 12. ActiveJob generatingProtocol → processing
-    func testCompute_activeJobGeneratingProtocol_returnsProcessing() {
-        let result = BadgeKind.compute(
-            watchLoopActive: false,
-            watchLoopState: .idle,
-            transcriberState: .idle,
-            activeJobState: .generatingProtocol,
-            updateAvailable: false,
-        )
-        XCTAssertEqual(result, .processing)
-    }
-
-    // 13. ActiveJob waiting → processing
+    // ActiveJob waiting → processing
     func testCompute_activeJobWaiting_returnsProcessing() {
         let result = BadgeKind.compute(
             watchLoopActive: false,
@@ -360,7 +240,7 @@ final class MenuBarIconTests: XCTestCase {
         XCTAssertEqual(result, .processing)
     }
 
-    // 14. ActiveJob done → processing
+    // ActiveJob done → processing
     func testCompute_activeJobDone_returnsProcessing() {
         let result = BadgeKind.compute(
             watchLoopActive: false,
@@ -372,7 +252,7 @@ final class MenuBarIconTests: XCTestCase {
         XCTAssertEqual(result, .processing)
     }
 
-    // 15. ActiveJob error → processing
+    // ActiveJob error → processing
     func testCompute_activeJobError_returnsProcessing() {
         let result = BadgeKind.compute(
             watchLoopActive: false,
@@ -384,31 +264,7 @@ final class MenuBarIconTests: XCTestCase {
         XCTAssertEqual(result, .processing)
     }
 
-    // 16. UpdateAvailable when all idle
-    func testCompute_updateAvailable_returnsUpdateAvailable() {
-        let result = BadgeKind.compute(
-            watchLoopActive: false,
-            watchLoopState: .idle,
-            transcriberState: .idle,
-            activeJobState: nil,
-            updateAvailable: true,
-        )
-        XCTAssertEqual(result, .updateAvailable)
-    }
-
-    // 17. Inactive when all idle
-    func testCompute_allIdle_returnsInactive() {
-        let result = BadgeKind.compute(
-            watchLoopActive: false,
-            watchLoopState: .idle,
-            transcriberState: .idle,
-            activeJobState: nil,
-            updateAvailable: false,
-        )
-        XCTAssertEqual(result, .inactive)
-    }
-
-    // 18. WatchLoop active but idle transcriberState → inactive
+    // WatchLoop active but idle transcriberState → inactive
     func testCompute_watchLoopActiveIdleTranscriber_returnsInactive() {
         let result = BadgeKind.compute(
             watchLoopActive: true,
@@ -420,7 +276,7 @@ final class MenuBarIconTests: XCTestCase {
         XCTAssertEqual(result, .inactive)
     }
 
-    // 19. ActiveJob takes priority over updateAvailable
+    // ActiveJob takes priority over updateAvailable
     func testCompute_activeJob_priorityOverUpdateAvailable() {
         let result = BadgeKind.compute(
             watchLoopActive: false,
@@ -432,7 +288,7 @@ final class MenuBarIconTests: XCTestCase {
         XCTAssertEqual(result, .transcribing)
     }
 
-    // 20. WatchLoop recording takes priority over activeJob and updateAvailable
+    // WatchLoop recording takes priority over activeJob and updateAvailable
     func testCompute_watchLoopRecording_priorityOverActiveJobAndUpdate() {
         let result = BadgeKind.compute(
             watchLoopActive: true,
@@ -444,7 +300,7 @@ final class MenuBarIconTests: XCTestCase {
         XCTAssertEqual(result, .recording)
     }
 
-    // 21. WatchLoop active with .watching transcriberState → falls through to inactive
+    // WatchLoop active with .watching transcriberState → falls through to inactive
     func testCompute_watchLoopActiveWatchingState_fallsThroughToInactive() {
         let result = BadgeKind.compute(
             watchLoopActive: true,

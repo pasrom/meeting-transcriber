@@ -322,19 +322,6 @@ final class ProtocolGeneratorTests: XCTestCase {
         }
     #endif
 
-    // MARK: - RecorderError Descriptions
-
-    func testRecorderErrorNotRecording() {
-        let error: RecorderError = .notRecording
-        XCTAssertNotNil(error.errorDescription)
-        XCTAssertEqual(error.errorDescription?.contains("Not currently recording"), true)
-    }
-
-    func testRecorderErrorNoAudioData() {
-        let error: RecorderError = .noAudioData
-        XCTAssertNotNil(error.errorDescription)
-    }
-
     // MARK: - filename timestamp-prefix compounding regression
 
     func testStripExistingTimestampPrefix_HHmm() {

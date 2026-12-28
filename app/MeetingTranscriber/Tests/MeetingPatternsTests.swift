@@ -21,9 +21,12 @@ final class AppMeetingPatternTests: XCTestCase {
 
     // MARK: - All Patterns
 
-    func testAllPatternsCount() {
-        XCTAssertEqual(AppMeetingPattern.all.count, 11)
-        XCTAssertTrue(AppMeetingPattern.all.contains(.discord))
+    /// By name, so a failure says which app came or went.
+    func testAllPatternsAreTheKnownApps() {
+        XCTAssertEqual(AppMeetingPattern.all.map(\.appName).sorted(), [
+            "Browser Meetings", "Discord", "FaceTime", "MeetingSimulator", "Microsoft Teams", "Slack",
+            "Tencent Meeting", "WeChat", "Webex", "WhatsApp", "Zoom",
+        ])
     }
 
     // MARK: - Browser meetings category (issue #503)
