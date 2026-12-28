@@ -67,6 +67,10 @@ final class WatchingController {
     /// brings it back; see `WatchingController+Resume`.
     var watchingToRestore: WatchingToRestore?
 
+    /// The calls running when the user stopped the last manual recording, for
+    /// watching asked for only after that.
+    var callsAtStop: WatchingToRestore?
+
     /// Set by `finishForQuit`: a start parked on a permission prompt gives up.
     var isQuitting = false
 
@@ -507,6 +511,7 @@ final class WatchingController {
         // A watch start still waiting for the microphone's answer gives way to
         // this one, so it is ended by it just like a running loop.
         watchingToRestore = startTask == nil ? nil : watchingToRestore ?? WatchingToRestore()
+        callsAtStop = nil
         let task = Task { @MainActor in
             let result = await performManualRecording(request)
             manualStartTask = nil

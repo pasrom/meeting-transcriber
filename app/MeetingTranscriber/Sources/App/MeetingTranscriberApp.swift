@@ -175,7 +175,7 @@ struct MeetingTranscriberApp: App {
             onToggleLiveCaptions: appState.toggleLiveCaptions,
             speechEngine: appState.engines.activeTranscriptionEngine,
             onRetrySpeechModel: appState.retrySpeechModel,
-            onKeepWatchingOff: appState.watching.resumesWatching ? { appState.watching.keepWatchingOff() } : nil,
+            watchingAfterRecording: appState.watching.afterRecording,
         )
     }
 

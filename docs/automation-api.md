@@ -1422,8 +1422,10 @@ side.
   answer to a `stop` waits for that, up to 20 seconds, so a client sees the
   state it ends in; a `POST /v1/watch {"action":"start"}` after it is not needed
   and does no harm. A `POST /v1/watch {"action":"stop"}` during the recording
-  keeps watching off. A call still running at the `stop` is not recorded again;
-  the next one is. All of this holds for a recording started from the menu bar
+  keeps watching off, a `start` is refused (`409`). In the menu the user can
+  ask for watching to start after the recording, so it can be on afterwards
+  although it was off before. A call still running at the `stop` is not
+  recorded again; the next one is. All of this holds for a recording started from the menu bar
   too.
 - **`mt-cli` covers inspection plus watch and record control.** The bundled
   `tools/mt-cli` client wraps debug endpoints (`state`, `healthz`,
