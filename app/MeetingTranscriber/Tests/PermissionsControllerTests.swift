@@ -8,8 +8,7 @@ import XCTest
 ///
 /// These construct a bare `PermissionsController(notifier:)` rather than a full
 /// `AppState`, so they don't pay the AppState init cost (pipeline queue,
-/// channel-health monitors, live-transcription prewarm, and — in non-AppStore
-/// builds — the persistent-log-streamer subprocess). The injected `probe` seam
+/// channel-health monitors, live-transcription prewarm). The injected `probe` seam
 /// also lets the debounce logic be tested without the real `runLive()`
 /// TCC probe, which was impossible while the call was hard-wired into AppState.
 @MainActor

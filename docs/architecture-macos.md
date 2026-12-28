@@ -737,7 +737,7 @@ belongs lower, or the part that needs it belongs higher.
 | `RPCStateSnapshot+ChannelHealth.swift` | Its `channelHealth` object: capture faults, levels, signal ages, stall and give-up counts (`#if !APPSTORE`) |
 | `RPCStateSnapshot+CaptureEvents.swift` | One entry of `channelHealth.events`, the recording's capture event log flattened for JSON (`#if !APPSTORE`) |
 | `Bundle+AppVersion.swift` | Bundle extension: `appVersion` + `gitCommitHash` from `Info.plist` |
-| `DiagnosticExporter.swift` | Reads log entries and writes shareable `.log` file (Settings → Diagnostics → Export Diagnostics) |
+| `DiagnosticExporter.swift` | Writes a shareable `.log` file from the daily log files, or from the lines in memory when they have none (Settings → Diagnostics → Export Diagnostics) |
 | `PersistentDiagnosticLog.swift` | Daily diagnostic log files, retention cleanup, and leftover `log stream` orphan reaping |
 | `DiagnosticLogStore.swift` | In-process diagnostic log buffer and file writer; does not need admin rights or `OSLogStore` |
 | `AppLogger.swift` | App logger that writes to the unified log and to `DiagnosticLogStore` |

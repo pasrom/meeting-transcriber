@@ -103,8 +103,8 @@ final class AppState {
 
     /// In-process writer that mirrors our subsystems to
     /// `~/Library/Logs/MeetingTranscriber/diagnostics-YYYY-MM-DD.log`.
-    /// Survives longer than OSLogStore retention (~1h for `.info`), and
-    /// works for a standard user who cannot run `log stream`.
+    /// Those files are what Export Diagnostics reads. They need no right to
+    /// read the unified log, which a standard user does not have.
     private(set) var persistentLogStreamer: PersistentDiagnosticLog.Streamer?
 
     // MARK: - Dependency factories

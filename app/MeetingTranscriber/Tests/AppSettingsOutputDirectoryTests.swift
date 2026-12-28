@@ -119,9 +119,8 @@ final class AppSettingsOutputDirectoryTests: XCTestCase {
     /// branch, since the previous shape returned early from a `guard let` and
     /// so kept the choice too. This test therefore stays green against the code
     /// before the change, and guards a future regression rather than proving
-    /// the change. The change's own delta is the log line, which is not
-    /// asserted: reading it back needs an `OSLogStore` query whose delivery is
-    /// asynchronous, which would buy a flaky test for a diagnostic.
+    /// the change. The change's own delta is the log line, which this
+    /// test does not read.
     func testAChoiceThatCannotBeBookmarkedLeavesThePreviousChoiceInPlace() throws {
         let previous = try makeTempDirectory(prefix: "ChosenOutputDir")
         settings.setCustomOutputDir(previous)

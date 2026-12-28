@@ -3,7 +3,7 @@ import Core
 #if !APPSTORE
     import Foundation
 
-    /// One unified-log entry as `GET /log` returns it.
+    /// One line of the app's own log as `GET /log` returns it.
     package struct RPCLogEntry: Encodable, Sendable {
         let date: Date
         /// `debug`, `info`, `notice`, `warning`, `error`, `fault` or
