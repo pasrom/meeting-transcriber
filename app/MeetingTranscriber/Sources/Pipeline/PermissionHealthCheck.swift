@@ -367,11 +367,16 @@ package enum PermissionHealthCheck {
         return (snapshot(), elapsedMs)
     }
 
+    /// Whether macOS names a default input. Opens nothing.
+    package static func inputDeviceExists() -> Bool {
+        AVCaptureDevice.default(for: .audio) != nil
+    }
+
     static func checkMicrophoneLive(
         probeIfAuthorized: Bool,
         authorizationStatus status: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .audio),
         lastAnswered: OSAllocatedUnfairLock<PermissionStatus?> = lastAnsweredMicrophoneVerdict,
-        hasInputDevice: @Sendable () -> Bool = { AVCaptureDevice.default(for: .audio) != nil },
+        hasInputDevice: @Sendable () -> Bool = { inputDeviceExists() },
         probe: @Sendable () async -> MicProbeOutcome = { await probeMicrophone() },
     ) async -> PermissionStatus {
         if status != .authorized {
