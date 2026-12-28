@@ -304,37 +304,31 @@ final class OutputFolderStandInTests: XCTestCase {
     /// bookmark resolves to it, as stale, and the recording would disappear
     /// under the volume once that is back.
     func testAnEmptyFolderInPlaceOfTheUnmountedOneIsNotTheChosenFolder() async throws {
-        let image = tmpDir.appendingPathComponent("volume.dmg")
-        let mountPoint = try makeFolder("Volume")
-        try runHdiutil(["create", "-size", "2m", "-fs", "HFS+", "-volname", "OutputFolderStandIn", image.path])
-        try runHdiutil(["attach", "-nobrowse", "-mountpoint", mountPoint.path, image.path])
-        var isMounted = true
-        defer { if isMounted { try? runHdiutil(["detach", "-force", mountPoint.path]) } }
+        let volume = try TestVolume(
+            image: tmpDir.appendingPathComponent("volume.dmg"), mountPoint: makeFolder("Volume"),
+        )
+        addTeardownBlock {
+            try await volume.detach(until: .ejected)
+            XCTAssertNil(try volume.attachedDevice(), "the disk image stays attached")
+        }
+        try volume.createAndMount()
+        XCTAssertTrue(try volume.isMounted(), "test premise: the volume is mounted")
         try settings.setCustomOutputDir(makeFolder("Volume/Output"))
         let controller = try makeController {}
         controller.rebuild()
         let isThere = await controller.queue.outputFolderIsThere()
         XCTAssertTrue(isThere, "test premise: the volume is mounted")
 
-        try runHdiutil(["detach", "-force", mountPoint.path])
-        isMounted = false
-        let leftover = tmpDir.appendingPathComponent("Volume/Output")
-        XCTAssertFalse(exists(leftover), "test premise: the volume is gone")
+        try await volume.detach(until: .unmounted)
+        guard try !volume.isMounted() else {
+            XCTFail("test premise: the volume is gone")
+            return
+        }
+        XCTAssertFalse(exists(tmpDir.appendingPathComponent("Volume/Output")), "test premise: its folder went with it")
         _ = try makeFolder("Volume/Output")
 
         let isStillThere = await controller.queue.outputFolderIsThere()
         XCTAssertFalse(isStillThere)
-    }
-
-    private func runHdiutil(_ arguments: [String]) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-        process.arguments = arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        XCTAssertEqual(process.terminationStatus, 0, "hdiutil \(arguments.first ?? "")")
     }
 
     private func assertDismissingMountsNothing(after change: (URL) throws -> Void) async throws {
@@ -416,5 +410,74 @@ final class OutputFolderStandInTests: XCTestCase {
             XCTAssertFalse(exists(mix), "marked, built: \(isBuilt)")
             XCTAssertTrue(exists(mix.deletingPathExtension().appendingPathExtension("flac")), "built: \(isBuilt)")
         }
+    }
+}
+
+/// A small disk image that a test mounts and takes away again.
+private struct TestVolume {
+    enum Goal { case unmounted, ejected }
+
+    let image: URL
+    let mountPoint: URL
+
+    func createAndMount() throws {
+        for arguments in [
+            ["create", "-size", "2m", "-fs", "HFS+", "-volname", "OutputFolderStandIn", image.path],
+            ["attach", "-nobrowse", "-mountpoint", mountPoint.path, image.path],
+        ] {
+            XCTAssertEqual(try hdiutil(arguments).status, 0, "hdiutil \(arguments[0])")
+        }
+    }
+
+    /// Whether the mount point is on another device than the folder it is in.
+    func isMounted() throws -> Bool {
+        let devices = try [mountPoint, mountPoint.deletingLastPathComponent()].map { folder in
+            try XCTUnwrap(FileManager.default.attributesOfItem(atPath: folder.path)[.systemNumber] as? Int)
+        }
+        return devices[0] != devices[1]
+    }
+
+    /// Detaches until `goal` is reached, five times at most; the caller checks
+    /// it. hdiutil can report "resource busy" for a volume that is unmounted, so
+    /// its exit code decides nothing. By device and not by mount point, which
+    /// names nothing once only the eject is left.
+    func detach(until goal: Goal) async throws {
+        for attempt in 1 ... 5 {
+            guard let device = try attachedDevice() else { return }
+            if goal == .unmounted, try !isMounted() { return }
+            if attempt > 1 { try await Task.sleep(for: .seconds(1)) }
+            _ = try hdiutil(["detach", "-force", device])
+        }
+    }
+
+    /// The disk the image is attached as, nil when it is not. Looked up each
+    /// time, since the number of an ejected disk can go to another image.
+    func attachedDevice() throws -> String? {
+        let info = try hdiutil(["info", "-plist"])
+        XCTAssertEqual(info.status, 0, "hdiutil info")
+        let plist = try PropertyListSerialization.propertyList(from: info.output, format: nil) as? [String: Any]
+        let images = try XCTUnwrap(plist?["images"] as? [[String: Any]])
+        let path = image.resolvingSymlinksInPath().path
+        let attached = images.first { entry in
+            (entry["image-path"] as? String).map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path } == path
+        }
+        guard let attached else { return nil }
+        // The whole disk has the shortest name: /dev/disk4 before /dev/disk4s1.
+        let entities = attached["system-entities"] as? [[String: Any]] ?? []
+        let devices = entities.compactMap { $0["dev-entry"] as? String }
+        return try XCTUnwrap(devices.min { $0.count < $1.count }, "attached without a device")
+    }
+
+    private func hdiutil(_ arguments: [String]) throws -> (status: Int32, output: Data) {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        process.arguments = arguments
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, data)
     }
 }
