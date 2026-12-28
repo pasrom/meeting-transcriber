@@ -5,6 +5,14 @@ import AudioTapLib
 struct LiveCaptionSinks {
     let mic: LiveAudioSink
     let app: LiveAudioSink
+    let transcript: OpenedTranscript
+}
+
+/// The transcript file one capture's reset opened. Empty until that reset ran, which can be
+/// after the sinks were handed out, and without a file to write.
+@MainActor
+final class OpenedTranscript {
+    var file: LiveTranscriptFile?
 }
 
 /// Recording audio sinks forwarding each channel to its caption and language-probe feeds.

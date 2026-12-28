@@ -264,12 +264,11 @@ final class LiveTranscriptionCoordinator {
         // this returns, in the same main-actor turn, so this task sees its outcome.
         // Standalone captions yielded to this recording, so they resume.
         let controller = controller
-        Task { @MainActor [weak self, weak controller] in
+        Task { @MainActor [weak self] in
             guard let self, !self.recorderStarted(recorder) else { return }
-            // A deferred reset opens the file later; until then the slot can hold the last capture's.
-            self.deferredResets.afterQueued {
-                if let controller, self.controller === controller { controller.discardTranscriptFile() }
-            }
+            // Only this start's own: the current file can be the last capture's, or already the
+            // next one's. A deferred reset that has not run opens none once the pause ended.
+            if let file = sinks.transcript.file { controller?.discardTranscriptFile(file) }
             if generation == self.recordingGeneration {
                 self.recordingHasCaptions = false
                 self.endRecordingPause()
@@ -321,6 +320,8 @@ final class LiveTranscriptionCoordinator {
         attachInFlight = true
         defer { attachInFlight = false }
         await controller.prepareForNextRecording()
+        let transcript = OpenedTranscript()
+        transcript.file = controller.transcriptFile
         if forRecording {
             // After the reset, which opens this recording's transcript file.
             isRecordingActive = true
@@ -330,7 +331,7 @@ final class LiveTranscriptionCoordinator {
             // no pause of their own, so their capture must not inherit it.
             controller.setPaused(false)
         }
-        return LiveCaptionSinks(mic: controller.micSink, app: controller.appSink)
+        return LiveCaptionSinks(mic: controller.micSink, app: controller.appSink, transcript: transcript)
     }
 
     /// Starts the flush of a capture that ended without one: a call split, or a
@@ -350,6 +351,7 @@ final class LiveTranscriptionCoordinator {
         // A call split from a captioned recording ends that one's pause here.
         endRecordingPause()
         let generation = recordingGeneration
+        let transcript = OpenedTranscript()
         deferredRecording = generation
         logger.notice("Recording starts while live captions finish decoding; its captions follow")
         deferredResets.enqueue { [weak self] in
@@ -363,11 +365,12 @@ final class LiveTranscriptionCoordinator {
                 controller.discardTranscriptFile()
                 return
             }
+            transcript.file = controller.transcriptFile
             self.deferredRecording = nil
             self.isRecordingActive = true
             self.applyPause()
         }
-        return LiveCaptionSinks(mic: controller.micSink, app: controller.appSink)
+        return LiveCaptionSinks(mic: controller.micSink, app: controller.appSink, transcript: transcript)
     }
 
     /// Removes the live transcript a capture that failed to start just opened.

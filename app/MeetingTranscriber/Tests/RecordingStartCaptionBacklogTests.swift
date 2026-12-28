@@ -81,6 +81,8 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
     /// What the coordinator reads while a test runs.
     private final class Conditions {
         var recorderStarts = true
+        /// A recorder that does not start, whatever `recorderStarts` says.
+        var failing: DualSourceRecorder?
         var liveEnabled = true
         var overlayEnabled = true
         var transcriptFileEnabled = true
@@ -122,7 +124,7 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
             },
             transcriptDirectory: directory,
             overlayEnabled: { [conditions] in conditions.overlayEnabled },
-            recorderStarted: { [conditions] _ in conditions.recorderStarts },
+            recorderStarted: { [conditions] in conditions.recorderStarts && conditions.failing !== $0 },
             makeController: { [built] engine, captions, language, _ in
                 LiveTranscriptionController(
                     engine: engine, vad: FluidVAD(threshold: 0.5), captions: captions,
@@ -294,6 +296,28 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
         XCTAssertFalse(coordinator.captionsWaiting)
         XCTAssertTrue(coordinator.hasOpenTranscriptFile)
         XCTAssertEqual(try transcripts().count, 1, "no file for the start that failed")
+    }
+
+    /// The next recording attaches before the failed start is noticed: what goes is the failed
+    /// start's transcript, not the one open by then.
+    func testAFailedStartNoticedLateRemovesOnlyItsOwnTranscript() async throws {
+        let coordinator = await makeCoordinator()
+        built.parkNext = false
+        let failing = DualSourceRecorder()
+        conditions.failing = failing
+        await coordinator.attachSinks(to: failing)
+        let own = try XCTUnwrap(transcripts().first)
+
+        let recorder = DualSourceRecorder()
+        await coordinator.attachSinks(to: recorder)
+        XCTAssertEqual(try transcripts(), [own], "precondition: the failed start is not noticed yet")
+
+        try await assertCaptioned(0.3, by: recorder)
+        await coordinator.waitForCaptionBacklog()
+        await coordinator.transcriptEnds.waitForAll()
+        XCTAssertTrue(coordinator.hasOpenTranscriptFile, "the running recording keeps its transcript")
+        // By count: a file opened in the same second takes the removed one's name.
+        XCTAssertEqual(try transcripts().count, 1, "nothing is left of the start that failed")
     }
 
     /// The stop-time flush of a recording runs only after the next one attached.
