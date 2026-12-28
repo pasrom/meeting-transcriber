@@ -67,10 +67,11 @@ extension OpenAIProtocolGenerator {
         return rest
     }
 
-    /// What follows `data: ` in an SSE line, nil for any other line.
+    /// What follows `data:` in an SSE line, nil for any other line. The space
+    /// after the colon is optional in the standard.
     private static func ssePayload(_ line: String) -> String? {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        return trimmed.hasPrefix("data: ") ? String(trimmed.dropFirst(6)) : nil
+        return trimmed.hasPrefix("data:") ? trimmed.dropFirst(5).trimmingCharacters(in: .whitespaces) : nil
     }
 
     /// Parse a single SSE line into its content delta, finish reason and token
