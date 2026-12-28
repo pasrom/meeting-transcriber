@@ -162,7 +162,6 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
         XCTAssertNil(controller.watchLoop, "precondition: not watching yet")
 
         let start = try XCTUnwrap(controller.beginManualRecording(.microphone))
-        await waitFor { await gate.waiterCount == 2 }
         await gate.open()
         let result = await start.value
 

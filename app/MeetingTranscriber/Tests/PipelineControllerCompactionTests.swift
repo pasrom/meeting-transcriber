@@ -266,8 +266,7 @@ final class PipelineControllerCompactionTests: XCTestCase {
             listed.isSuperset(of: [mix.lastPathComponent, flac.lastPathComponent]), "test premise: both copies listed",
         )
         // No longer taking marked entries: the pair counts once only because
-        // the entry is the one in work. A run checks the codec when it
-        // starts, so the one parked here goes on.
+        // the entry is the one in work.
         controller.recordingCompaction.codecStatus = .unavailable(reason: "notNativeFLAC")
 
         await controller.sweepRetainedRecordings()
@@ -280,6 +279,9 @@ final class PipelineControllerCompactionTests: XCTestCase {
             settings.recordingStorageStatus?.totalBytes, try fileSize(flac), "the WAV in mid-unlink was counted",
         )
 
+        // Back before the run goes on: without a codec it counts as cancelled
+        // and leaves the entry marked for the next run.
+        controller.recordingCompaction.codecStatus = .available
         release.signal()
         await waitFor(
             !controller.recordingCompaction.isRunning && controller.recordingCompaction.awaitingCount == 0,
