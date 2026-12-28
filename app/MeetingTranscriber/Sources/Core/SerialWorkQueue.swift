@@ -30,15 +30,6 @@ package final class SerialWorkQueue {
         return task
     }
 
-    /// Runs `body` now when nothing is queued, else after the queued jobs, as one.
-    package func afterQueued(_ body: @escaping @MainActor () -> Void) {
-        guard isEmpty else {
-            enqueue { body() }
-            return
-        }
-        body()
-    }
-
     /// When something is queued, schedules `body` to run once the queue drained, also
     /// of what was queued while waiting: from a task, not as a job. Returns whether it
     /// did; with nothing queued, `body` does not run.

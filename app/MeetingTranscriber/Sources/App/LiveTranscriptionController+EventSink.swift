@@ -48,6 +48,14 @@ extension LiveTranscriptionController {
         detachTranscriptFile()?.discard()
     }
 
+    /// Removes `file`, whether or not it is still the current one.
+    func discardTranscriptFile(_ file: LiveTranscriptFile) {
+        transcriptFileSlot.withLock { slot in
+            if slot === file { slot = nil }
+        }
+        file.discard()
+    }
+
     private func detachTranscriptFile() -> LiveTranscriptFile? {
         transcriptFileSlot.withLock { slot in
             defer { slot = nil }

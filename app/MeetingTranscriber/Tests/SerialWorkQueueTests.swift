@@ -23,23 +23,6 @@ final class SerialWorkQueueTests: XCTestCase {
         XCTAssertTrue(queue.isEmpty)
     }
 
-    func testAfterQueuedRunsAtOnceOnlyWhenNothingIsQueued() async {
-        let queue = SerialWorkQueue()
-        var ran = false
-        queue.afterQueued { ran = true }
-        XCTAssertTrue(ran, "nothing queued: runs in the caller's turn")
-
-        var release: CheckedContinuation<Void, Never>?
-        queue.enqueue { await withCheckedContinuation { release = $0 } }
-        ran = false
-        queue.afterQueued { ran = true }
-        await waitFor(release != nil)
-        XCTAssertFalse(ran, "waits for the job queued before it")
-        release?.resume()
-        await queue.drained()
-        XCTAssertTrue(ran)
-    }
-
     func testScheduleOnceDrainedRunsTheBodyOnlyAfterEveryQueuedJob() async {
         let queue = SerialWorkQueue()
         var log: [String] = []
