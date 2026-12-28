@@ -77,7 +77,7 @@ extension PipelineController {
     /// together. The recovery names each once per launch, however often it
     /// tries.
     func reportNotRecovered(_ stems: [String], in staging: URL) {
-        let folder = OutputSettingsLogic.displayPath(for: staging, home: FileManager.default.homeDirectoryForCurrentUser)
+        let folder = OutputSettingsLogic.displayPath(for: staging, home: AppPaths.accountHome)
         notifier.notify(
             title: "Recording not recovered",
             body: "The audio of \(stems.joined(separator: ", ")) is kept in \(folder), but could not be put together. "
