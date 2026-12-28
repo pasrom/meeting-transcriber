@@ -1,9 +1,9 @@
 import Core
 import Observation
 
-/// What is being typed into the endpoint and header name fields of the selected
-/// connection, kept out of `AppSettings` until the field commits (see
-/// `DraftTextField`): the notes step of a job reads both live.
+/// What is being typed into the endpoint, header name and model fields of the
+/// selected connection, kept out of `AppSettings` until the field commits (see
+/// `DraftTextField`): the notes step of a job reads them live.
 ///
 /// Only an edit is held. A field that is not shown, or that was never typed
 /// into, has none, so committing cannot write an empty or an outdated value.

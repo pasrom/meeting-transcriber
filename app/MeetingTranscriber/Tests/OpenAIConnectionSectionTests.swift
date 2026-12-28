@@ -137,17 +137,34 @@ final class OpenAIConnectionSectionTests: XCTestCase {
         XCTAssertEqual(settings.openAIEndpoint, "http://elsewhere:3/v1")
     }
 
-    func testOpenAIModelFieldWritesBackToSettings() throws {
-        let settings = try makeIsolatedSettings()
-        settings.protocolProvider = .openAICompatible
-        XCTAssertNotEqual(settings.openAIModel, "qwen3-32b", "precondition: the input must differ from the stored value")
+    func testLeavingTheModelFieldTakesOnlyTheModel() throws {
+        let settings = try settingsWithACustomHeader()
+        let drafts = ProtocolAPIKeyDrafts(settings: settings)
+        drafts.connection[\.openAIEndpoint] = "http://gpu-b"
+        let model = try field(A11yID.openAIModelField, in: MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts))
 
-        try MeetingNotesSettingsView(settings: settings).inspect()
-            .find(viewWithAccessibilityIdentifier: A11yID.openAIModelField)
-            .find(ViewType.TextField.self)
-            .setInput("qwen3-32b")
+        try model.setInput("qwen3-32b")
+        try model.callOnDisappear()
 
         XCTAssertEqual(settings.openAIModel, "qwen3-32b")
+        XCTAssertEqual(settings.openAIEndpoint, "http://saved:1/v1")
+        XCTAssertEqual(drafts.connection[\.openAIEndpoint], "http://gpu-b")
+    }
+
+    func testTheModelIsWrittenOnReturnAndNotWhileTyping() throws {
+        let settings = try settingsWithACustomHeader()
+        settings.openAIModel = "saved-model"
+        let field = try field(A11yID.openAIModelField, in: MeetingNotesSettingsView(
+            settings: settings, apiKeyDrafts: ProtocolAPIKeyDrafts(settings: settings),
+        ))
+
+        try field.setInput("qwen3-32b")
+        XCTAssertEqual(settings.openAIModel, "saved-model")
+        XCTAssertEqual(try field.input(), "qwen3-32b")
+
+        try field.callOnSubmit()
+        XCTAssertEqual(settings.openAIModel, "qwen3-32b")
+        XCTAssertEqual(settings.openAIEndpoint, "http://saved:1/v1")
     }
 }
 
