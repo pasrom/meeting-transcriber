@@ -29,8 +29,8 @@ extension AppState: AppTerminating {
         liveTranscription.endTranscriptsNow()
         #if !APPSTORE
             pipeline.hooks.dropWaiting()
-            stopPersistentLogStreamer()
         #endif
+        stopPersistentLogStreamer()
         // Last: while macOS asks the user about the key, this waits, up to its
         // limit. A second of that is left to a pane that still has one to hand over.
         settings.finishSavingAPIKeysBeforeQuit(reserve: 1)

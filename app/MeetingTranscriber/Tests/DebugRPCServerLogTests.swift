@@ -1,5 +1,4 @@
 @testable import Core
-
 #if !APPSTORE
     @testable import Automation
     @testable import MeetingTranscriber
@@ -7,7 +6,7 @@
     import XCTest
 
     /// `GET /log`: the debug route that hands a driver script the app's own
-    /// recent unified-log entries, so a driver script can read the capture
+    /// recent diagnostic-log entries, so a driver script can read the capture
     /// log over the API instead of through `log show`.
     final class DebugRPCServerLogTests: XCTestCase {
         private static let token = "log-route-token"
@@ -156,6 +155,74 @@
             XCTAssertTrue(body.truncated)
         }
 
+        func testWindowMissesDroppedLinesWhenSinceIsBeforeOrEqualToTheNewestDrop() {
+            let dropped = Date()
+            XCTAssertTrue(
+                RPCLogCollector.windowMissesDroppedLines(
+                    since: dropped.addingTimeInterval(-1), newestDropped: dropped,
+                ),
+            )
+            XCTAssertTrue(
+                RPCLogCollector.windowMissesDroppedLines(since: dropped, newestDropped: dropped),
+            )
+            XCTAssertFalse(
+                RPCLogCollector.windowMissesDroppedLines(
+                    since: dropped.addingTimeInterval(1), newestDropped: dropped,
+                ),
+            )
+            XCTAssertFalse(
+                RPCLogCollector.windowMissesDroppedLines(since: dropped, newestDropped: nil),
+            )
+        }
+
+        /// A line the store dropped is missing from the window when `since`
+        /// is not after that line's date, even if the remaining entries fit
+        /// in `limit`.
+        @MainActor
+        func testRouteSetsTruncatedWhenSinceIsBeforeTheNewestDroppedLine() async throws {
+            try await assertRouteTruncated(newestDroppedOffsetFromSince: 1, expected: true)
+        }
+
+        @MainActor
+        func testRouteSetsTruncatedWhenSinceEqualsTheNewestDroppedLine() async throws {
+            try await assertRouteTruncated(newestDroppedOffsetFromSince: 0, expected: true)
+        }
+
+        @MainActor
+        func testRouteLeavesTruncatedFalseWhenSinceIsAfterTheNewestDroppedLine() async throws {
+            try await assertRouteTruncated(newestDroppedOffsetFromSince: -1, expected: false)
+        }
+
+        /// The production reader reports the store's newest dropped date, so
+        /// replacing that return with nil would leave `truncated` false.
+        @MainActor
+        func testTheProductionReaderSetsTruncatedWhenTheStoreDroppedALineInTheWindow() async throws {
+            let store = DiagnosticLogStore()
+            let start = Date()
+            let cap = DiagnosticLogStore.memoryCapacity
+            for i in 0 ..< (2 * cap) {
+                store.record(
+                    level: "info",
+                    subsystem: AppPaths.logSubsystem,
+                    category: "DebugRPCServerLogTests",
+                    message: "line-\(i)",
+                    date: start.addingTimeInterval(Double(i) / 1000),
+                )
+            }
+            let server = DebugRPCServer(
+                port: 0, token: Self.token, snapshot: { try RPCStateSnapshot.empty.jsonData() },
+                logReader: { since, visit in
+                    DebugRPCServer.readDiagnosticLog(store: store, since: since, visit: visit)
+                },
+            )
+
+            let response = await server.route(get("/log?since=3600&limit=5000"))
+            let body = try decode(response)
+            XCTAssertEqual(body.entries.count, cap)
+            XCTAssertEqual(body.entries.first?.message, "line-\(cap)")
+            XCTAssertTrue(body.truncated)
+        }
+
         @MainActor
         func testRouteHandsTheReaderACutoffSinceSecondsAgo() async throws {
             let reader = RecordingReader(entries: [])
@@ -199,8 +266,8 @@
             XCTAssertEqual(reader.calls.count, 2, "the refused request did not read the store")
         }
 
-        /// `OSLogStore.getEntries` can take seconds over a long-running process;
-        /// on the main actor that would freeze the app's UI for as long.
+        /// A snapshot of a long-running process can take long enough that
+        /// reading it on the main actor would freeze the app's UI.
         @MainActor
         func testTheReaderRunsOffTheMainThread() async throws {
             let reader = RecordingReader(entries: [])
@@ -298,24 +365,12 @@
         // MARK: - The production reader
 
         /// A server built without a reader, as `AppState` builds it, reads the
-        /// real `OSLogStore` of this process: a line this process just logged
-        /// under the app's subsystem comes back and one logged under a foreign
-        /// subsystem does not. Polled, up to a deadline, because the store
-        /// takes the entry asynchronously. A private interpolation comes back
-        /// redacted, which is what keeps `GET /log` from handing out what a
-        /// call site marked private; a Mac with private logging switched on
-        /// by a configuration profile would fail that assertion.
-        ///
-        /// Skipped only on a self-hosted CI runner, and there only on a 503
-        /// naming Swift's `nilError`. The route answered 503 once on that
-        /// runner (non-admin account, under AddressSanitizer, Quality & Safety
-        /// run 44952578295); the cause is not isolated, and that run did not
-        /// print the body, so the domain and code are inferred, not observed.
-        /// `nilError` is what an Objective-C call that returns nil without an
-        /// error becomes, and it bridges to error domain
-        /// `Foundation._GenericObjCError`, code 0. Anywhere else, hosted
-        /// runners and developer machines included, a 503 fails the test, so
-        /// a reader that broke everywhere cannot pass as a skip.
+        /// in-process diagnostic store: a line this process just logged under
+        /// the app's subsystem comes back and one logged under a foreign
+        /// subsystem does not. A private value is written as `<private>`,
+        /// which is what keeps `GET /log` from handing out what a call site
+        /// marked private. This path does not open `OSLogStore`, so it works
+        /// for a standard user.
         @MainActor
         func testTheDefaultServerReadsThisProcessesOwnLog() async throws {
             let server = DebugRPCServer(port: 0, token: Self.token) { try RPCStateSnapshot.empty.jsonData() }
@@ -326,23 +381,12 @@
             Logger(subsystem: "com.example.foreign", category: "DebugRPCServerLogTests")
                 .error("\(marker, privacy: .public) theirs")
 
-            var found: [WireBody.Entry] = []
-            // Generous: in a shard every poll walks all the process has logged.
-            let deadline = Date().addingTimeInterval(30)
-            while found.isEmpty, Date() < deadline {
-                let response = await server.route(get("/log?since=30"))
-                let body = String(bytes: response.body, encoding: .utf8) ?? ""
-                if response.status == 503,
-                   ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "self-hosted",
-                   body.contains("error domain Foundation._GenericObjCError, code 0)") {
-                    throw XCTSkip("this user cannot open its own log store: \(body.trimmingCharacters(in: .newlines))")
-                }
-                XCTAssertEqual(response.status, 200, body)
-                found = try decode(response).entries.filter { $0.message.contains(marker) }
-                if found.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
-            }
-            // A set: the log store sometimes returns one line twice.
-            XCTAssertEqual(Set(found.map(\.message)), ["\(marker) mine <private>"])
+            let response = await server.route(get("/log?since=30"))
+            let body = String(bytes: response.body, encoding: .utf8) ?? ""
+            XCTAssertEqual(response.status, 200, body)
+            XCTAssertFalse(body.contains(secret), body)
+            let found = try decode(response).entries.filter { $0.message.contains(marker) }
+            XCTAssertEqual(found.map(\.message), ["\(marker) mine <private>"])
             XCTAssertEqual(found.first?.subsystem, AppPaths.logSubsystem)
             XCTAssertEqual(found.first?.category, "DebugRPCServerLogTests")
             XCTAssertEqual(found.first?.level, "error")
@@ -379,6 +423,23 @@
         @MainActor
         private func makeServer(_ reader: RecordingReader) -> DebugRPCServer {
             DebugRPCServer(port: 0, token: Self.token, snapshot: { try RPCStateSnapshot.empty.jsonData() }, logReader: reader.read)
+        }
+
+        /// `newestDroppedOffsetFromSince` is seconds from the cutoff the route
+        /// hands the reader: positive when the drop is after `since`, zero
+        /// when they are equal, negative when `since` is after the drop.
+        @MainActor
+        private func assertRouteTruncated(
+            newestDroppedOffsetFromSince offset: TimeInterval, expected: Bool,
+        ) async throws {
+            let kept = entry("kept", at: Date())
+            let reader = RecordingReader(entries: [kept], newestDroppedOffsetFromSince: offset)
+            let server = makeServer(reader)
+
+            let response = await server.route(get("/log?since=60&limit=10"))
+            let body = try decode(response)
+            XCTAssertEqual(body.entries.map(\.message), ["kept"])
+            XCTAssertEqual(body.truncated, expected)
         }
 
         /// What the route returns for `entries` handed over by a reader.
@@ -436,12 +497,19 @@
         private let entries: [RPCLogEntry]
         private let failure: NSError?
         private let gate: Gate?
+        private let newestDroppedOffsetFromSince: TimeInterval?
         private let recorded = OSAllocatedUnfairLock<[Call]>(initialState: [])
 
-        init(entries: [RPCLogEntry], failure: NSError? = nil, gate: Gate? = nil) {
+        init(
+            entries: [RPCLogEntry],
+            failure: NSError? = nil,
+            gate: Gate? = nil,
+            newestDroppedOffsetFromSince: TimeInterval? = nil,
+        ) {
             self.entries = entries
             self.failure = failure
             self.gate = gate
+            self.newestDroppedOffsetFromSince = newestDroppedOffsetFromSince
         }
 
         var calls: [Call] {
@@ -455,6 +523,7 @@
                 if let gate, !gate.wait() { throw NSError(domain: "RecordingReader.gateTimedOut", code: 1) }
                 if let failure { throw failure }
                 entries.forEach(visit)
+                return newestDroppedOffsetFromSince.map { since.addingTimeInterval($0) }
             }
         }
     }

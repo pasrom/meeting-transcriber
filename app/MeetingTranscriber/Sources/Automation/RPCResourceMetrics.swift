@@ -18,8 +18,7 @@
     /// don't expose the PMU; GitHub-hosted macOS runners are VMs), as is
     /// `billedEnergyNanojoules`.
     ///
-    /// Scope: this process ONLY. CPU of spawned children (e.g. the
-    /// `PersistentDiagnosticLog` `log stream` subprocess) is not included —
+    /// Scope: this process ONLY. CPU of spawned children is not included —
     /// `ri_child_*` only covers reaped children, so live-child usage can't
     /// be folded in. Activity Monitor lists children as separate rows too.
     struct RPCResourceMetrics: Codable, Equatable {

@@ -238,9 +238,9 @@ package extension SettingID {
 
         case .exportDiagnostics: ["log", "bug report", "support"]
 
-        #if !APPSTORE
-            case .diagnosticLogsFolder: ["log files", "Finder"]
+        case .diagnosticLogsFolder: ["log files", "Finder"]
 
+        #if !APPSTORE
             case .automationAPI: ["RPC", "Stream Deck", "hotkey", "script", "mt-cli", "HTTP"]
         #endif
 

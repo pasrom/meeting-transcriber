@@ -431,9 +431,9 @@ package extension SettingID {
 
         case .exportDiagnostics: .init(A11yID.exportDiagnosticsButton, "Export Diagnostics\u{2026}", .logging)
 
-        #if !APPSTORE
-            case .diagnosticLogsFolder: .init(A11yID.diagnosticLogsFolderButton, "Open Diagnostic Logs Folder", .logging)
+        case .diagnosticLogsFolder: .init(A11yID.diagnosticLogsFolderButton, "Open Diagnostic Logs Folder", .logging)
 
+        #if !APPSTORE
             case .automationAPI: .init(A11yID.automationAPIToggle, "Local Automation API", .automation)
         #endif
 

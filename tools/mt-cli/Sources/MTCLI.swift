@@ -430,7 +430,7 @@ struct UIPress: AsyncParsableCommand {
 }
 
 /// `mt-cli log [--since <seconds>] [--limit <n>]`: the app's own recent
-/// unified-log entries (`GET /log`) as JSON. Debug only, not part of `/v1`.
+/// diagnostic-log entries (`GET /log`) as JSON. Debug only, not part of `/v1`.
 /// A flag left out is left out of the request, so the server's own default
 /// applies.
 struct LogCommand: AsyncParsableCommand {

@@ -1592,9 +1592,10 @@ snapshot_new_job_ids() {
 }
 
 # Must equal `PersistentDiagnosticLog.streamPredicate`. A drift cannot pass
-# silently: the --quit-flush lane asserts at launch that the app has exactly
-# one child matching it, so a changed predicate fails there, before the
-# orphan check that relies on it could report a false "none left".
+# silently: the --quit-flush lane asserts at launch that the app has no
+# leftover `log stream` child matching it, so a changed predicate fails
+# there, before the orphan check that relies on it could report a false
+# "none left".
 MT_LOG_STREAM_PREDICATE="subsystem CONTAINS 'com.meetingtranscriber'"
 
 # unified_log_unusable <stream|show> [log-binary] — whether this user cannot

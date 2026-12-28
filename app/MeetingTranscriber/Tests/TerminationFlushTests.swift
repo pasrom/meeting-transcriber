@@ -1,4 +1,5 @@
 import AppKit
+@testable import Core
 @testable import MeetingTranscriber
 import os
 @testable import Pipeline
@@ -171,37 +172,28 @@ final class TerminationFlushTests: XCTestCase {
     /// observer through a `Task` hop that `exit` always beat. Now the delegate
     /// stops it synchronously before the quit is let through.
     func testTearingDownStopsThePersistentLogStreamer() throws {
-        #if APPSTORE
-            throw XCTSkip("the App Store build has no persistent log streamer")
-        #else
-            let state = try makeIsolatedAppState()
-            try state.startPersistentLogStreamer(in: makeTempDirectory(prefix: "diagnostics"))
-            try XCTSkipIf(state.persistentLogStreamer == nil, "the streamer did not start in this environment")
+        let state = try makeIsolatedAppState()
+        try state.startPersistentLogStreamer(in: makeTempDirectory(prefix: "diagnostics"))
+        XCTAssertNotNil(state.persistentLogStreamer, "the writer did not start")
 
-            state.tearDownBeforeExit()
+        state.tearDownBeforeExit()
 
-            XCTAssertNil(state.persistentLogStreamer)
-        #endif
+        XCTAssertNil(state.persistentLogStreamer)
     }
 
-    /// A second start keeps the running streamer. Replacing it would leave the
-    /// first `log stream` child writing into the same file with nothing left
-    /// to stop it.
+    /// A second start keeps the running writer. Replacing it would close the
+    /// file the first writer still owns.
     func testStartingTheStreamerTwiceKeepsTheFirst() throws {
-        #if APPSTORE
-            throw XCTSkip("the App Store build has no persistent log streamer")
-        #else
-            let state = try makeIsolatedAppState()
-            let directory = try makeTempDirectory(prefix: "diagnostics")
-            state.startPersistentLogStreamer(in: directory)
-            let first = try XCTUnwrap(state.persistentLogStreamer, "the streamer did not start in this environment")
-            defer { first.stop() }
+        let state = try makeIsolatedAppState()
+        let directory = try makeTempDirectory(prefix: "diagnostics")
+        state.startPersistentLogStreamer(in: directory)
+        let first = try XCTUnwrap(state.persistentLogStreamer, "the writer did not start")
+        defer { first.stop() }
 
-            state.startPersistentLogStreamer(in: directory)
+        state.startPersistentLogStreamer(in: directory)
 
-            XCTAssertIdentical(state.persistentLogStreamer, first)
-            state.tearDownBeforeExit()
-        #endif
+        XCTAssertIdentical(state.persistentLogStreamer, first)
+        state.tearDownBeforeExit()
     }
 
     /// The app starts the streamer with the default folder, so the default is
@@ -453,18 +445,17 @@ final class TerminationFlushTests: XCTestCase {
         )
         XCTAssertTrue(initBody.contains("AppDelegate.install("), "the state is not handed over in init")
         // `AppState.init` no longer starts the diagnostic log, so nothing
-        // but these lines does, and no test builds this initialiser.
-        let launchSteps = try XCTUnwrap(
-            initBody.components(separatedBy: "#if !APPSTORE").dropFirst().first?
-                .components(separatedBy: "#endif").first,
-            "no #if !APPSTORE block in init()",
-        )
+        // but the app's `init` does, and no test builds that initialiser.
+        // Search the whole file: the sink install closure ends with a
+        // `}` that a naive split on the first `    }` would treat as the
+        // end of `init`.
         for step in [
+            "AudioTapLogSink.install",
             "PersistentDiagnosticLog.cleanup()",
             "PersistentDiagnosticLog.reapOrphans()",
             "state.startPersistentLogStreamer()",
         ] {
-            XCTAssertTrue(launchSteps.contains(step), "the app's launch no longer runs \(step)")
+            XCTAssertTrue(text.contains(step), "the app's launch no longer runs \(step)")
         }
         XCTAssertFalse(
             text.contains("appDelegate.termination = appState"),

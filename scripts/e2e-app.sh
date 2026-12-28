@@ -230,13 +230,13 @@ Usage: e2e-app.sh [--no-build] [--keep-app] [--two-meetings] [--record-only]
                        it (-128) or asks the delegate again after the first
                        reply; which one is logged from AppKit's own log, and
                        either way the held quit must end the app exactly once,
-                       leave no app or 'log stream' process, and keep the
+                       leave no app process, and keep the
                        recording. Hand-run only; see the lane header.
                        Does NOT prove that the snapshot flush is what saved the
                        job (a no-op flush stays green) or anything about a
-                       logout. Each launch must have exactly one
-                       persistent-log `log stream` child, and none may outlive
-                       the app. Plays the fixture (afplay) so the microphone
+                       logout. Each launch must write the persistent diagnostic
+                       log file, and no leftover `log stream` child from an
+                       older build may outlive the app. Plays the fixture (afplay) so the microphone
                        hears speech and the jobs finish as done; the lane then
                        skips their naming and removes their transcripts and
                        audio. The dev and the installed build share one data
@@ -1354,18 +1354,17 @@ _qf_release_lock() {
 
 if [ "$QUIT_FLUSH" = true ]; then
     # First, before any build, quit, backup or settings change: the unified-log
-    # precondition (see the lane header). Both modes are checked so both
-    # reasons come out at once.
+    # precondition (see the lane header). The double-quit cycle reads AppKit's
+    # own log through `log show`.
     _qf_refused="" _qf_failed=""
-    for _qf_mode in stream show; do
-        _qf_status=0
-        _qf_reason="$(unified_log_unusable "$_qf_mode")" || _qf_status=$?
-        case "$_qf_status" in
-            1) ;;
-            0) _qf_refused="$_qf_refused 'log $_qf_mode': $_qf_reason;" ;;
-            *) _qf_failed="$_qf_failed 'log $_qf_mode': $_qf_reason;" ;;
-        esac
-    done
+    _qf_mode=show
+    _qf_status=0
+    _qf_reason="$(unified_log_unusable "$_qf_mode")" || _qf_status=$?
+    case "$_qf_status" in
+        1) ;;
+        0) _qf_refused=" 'log $_qf_mode': $_qf_reason;" ;;
+        *) _qf_failed=" 'log $_qf_mode': $_qf_reason;" ;;
+    esac
     [ -z "$_qf_refused" ] \
         || fail "--quit-flush: this user ($(id -un)) may not read the unified log:$_qf_refused$_qf_failed it needs an admin user on macOS 26 (see the lane header)."
     [ -z "$_qf_failed" ] \
@@ -5326,14 +5325,13 @@ run_protocol_lane() {
 
 # --- quit-flush lane (issue #745) -------------------------------------------
 #
-# NOT wired into CI; run by hand. On macOS 26 the non-admin runner user can
-# neither `log stream` ("Must be admin to run 'stream' command") nor `log show`
-# ("Could not open local log store: Operation not permitted"), and two of the
-# checks below read the unified log: the persistent-log streamer counts and the
-# AppKit trace of the double quit. Wiring it needs an admin runner or
-# assertions that do not read the log. The lane checks that precondition before
-# it changes anything, and stops with that message rather than failing later
-# as an app regression.
+# NOT wired into CI; run by hand. On macOS 26 the non-admin runner user cannot
+# run `log show` ("Could not open local log store: Operation not permitted"),
+# and the double-quit cycle reads AppKit's own log through it. The persistent
+# diagnostic file no longer depends on `log stream`. Wiring the double-quit
+# cycle needs an admin runner or an assertion that does not read the unified
+# log. The lane checks that precondition before it changes anything, and stops
+# with that message rather than failing later as an app regression.
 #
 # A quit has to finish the recording in progress, hand it to the pipeline and
 # wait for the snapshot write that hand-over produces before the process exits.
@@ -5358,10 +5356,11 @@ run_protocol_lane() {
 #     asserts what the user depends on either way: the held quit still
 #     completes, the app ends exactly once, nothing relaunches it, nothing is
 #     left running, and the recording is on disk and restored;
-#   - each launch starts exactly one persistent-log streamer (`AppState` is
-#     built in `App.init`, so a second `init` would start a second one);
-#   - no streamer outlives the app. Checked before the relaunch, because the
-#     launch reaps orphaned streamers and would hide one.
+#   - each launch writes the persistent diagnostic log file (`AppState` is
+#     built in `App.init`, so a second `init` would be a separate bug);
+#   - no leftover `log stream` from an older build outlives the app. Checked
+#     before the relaunch, because the launch reaps orphaned streamers and
+#     would hide one.
 #
 # What this lane does NOT prove:
 #   - that the snapshot FLUSH is what put the job on disk. Measured: with the
@@ -5387,7 +5386,6 @@ _QF_SNAPSHOT="$HOME/Library/Application Support/MeetingTranscriber/ipc/pipeline_
 _QF_EXIT_DEADLINE_S=20
 _QF_RECORD_S=8
 _QF_AFPLAY_PID=""
-_QF_STREAMER_PID=""
 _QF_JOB_ID=""
 _QF_JOBS=()
 # Every file path this run's jobs were seen to name, collected before the
@@ -5433,29 +5431,35 @@ _qf_app_pid() {
 }
 _qf_app_gone() { [ -z "$(_qf_app_pid)" ]; }
 _qf_streamers_of() { ps -axo pid=,ppid=,command= | streamer_pids "$1"; }
-_qf_has_streamer() { [ -n "$(_qf_streamers_of "$1")" ]; }
 # The quits below are timed by the lane (see the double-quit cycle), so they
 # keep their shape and only get a generous cap: a pending Automation prompt
 # would otherwise hold osascript, and the step, open. A capped one reports 124.
 _QF_OSA_BOUND_S=60
 _qf_quit() { run_bounded "$_QF_OSA_BOUND_S" osascript -e "tell application id \"$DEV_BUNDLE_ID\" to quit"; }
 
-# Exactly one persistent-log streamer under the running app; leaves its pid in
-# _QF_STREAMER_PID. Waits for the first, then looks again a moment later: a
-# second AppState would start its streamer a beat after the first.
-_qf_assert_one_streamer() {
-    local label="$1" app_pid pids n
+# Today's persistent diagnostic file exists and carries a line from the
+# process this lane just launched. A leftover file from an earlier run of
+# the same day is not enough. The app writes it in-process; a `log stream`
+# child would mean an older build.
+_qf_diag_file() {
+    printf '%s/Library/Logs/MeetingTranscriber/diagnostics-%s.log' "$HOME" "$(date -u +%Y-%m-%d)"
+}
+_qf_has_diag_file() {
+    local file pid
+    file="$(_qf_diag_file)"
+    pid="$(_qf_app_pid)"
+    [ -n "$pid" ] && [ -s "$file" ] && grep -qF "[${pid}]:" "$file"
+}
+_qf_assert_diag_file_and_no_streamer() {
+    local label="$1" app_pid pids
     app_pid="$(_qf_app_pid)"
     [ -n "$app_pid" ] || fail "$label: the dev app is not running"
-    poll_until 15 1 _qf_has_streamer "$app_pid" \
-        || fail "$label: the app (pid $app_pid) started no persistent-log 'log stream' child within 15s. If the app's stream predicate changed, MT_LOG_STREAM_PREDICATE in scripts/lib/e2e-helpers.sh has to follow it. Children: $(pgrep -lP "$app_pid" | tr '\n' ' ')"
-    sleep 3
+    poll_until 15 1 _qf_has_diag_file \
+        || fail "$label: the app (pid $app_pid) wrote no persistent diagnostic log within 15s: $(_qf_diag_file)"
     pids="$(_qf_streamers_of "$app_pid")"
-    n="$(grep -c . <<<"$pids" || true)"
-    [ "$n" -eq 1 ] \
-        || fail "$label: the app (pid $app_pid) has $n persistent-log 'log stream' children, expected exactly 1: $(tr '\n' ' ' <<<"$pids"). More than one means more than one AppState was built."
-    _QF_STREAMER_PID="$pids"
-    log "$label: exactly one 'log stream' child (pid $_QF_STREAMER_PID) under the app (pid $app_pid)"
+    [ -z "$pids" ] \
+        || fail "$label: the app (pid $app_pid) still has persistent-log 'log stream' children: $(tr '\n' ' ' <<<"$pids")"
+    log "$label: persistent diagnostic log is being written, no 'log stream' child"
 }
 
 _qf_relaunch() {
@@ -5487,7 +5491,7 @@ _qf_cycle() {
     local app_pid status new n t0 t_exit q1 s1=0
     local out1="/tmp/e2e-quit-flush-q1.$$"
 
-    _qf_assert_one_streamer "$label"
+    _qf_assert_diag_file_and_no_streamer "$label"
     app_pid="$(_qf_app_pid)"
 
     log "$label: starting a manual recording over POST /v1/record"
@@ -5594,11 +5598,8 @@ _qf_cycle() {
     _qf_register_cycle_jobs
     log "$label: the snapshot on disk holds the recording as job $_QF_JOB_ID (state $(jq -r --arg id "$_QF_JOB_ID" '.[] | select(.id == $id) | .state' "$_QF_SNAPSHOT"))"
 
-    # The streamer this launch started must not outlive the app. Checked now,
-    # because the next launch reaps orphaned streamers.
-    _qf_streamer_gone() { _no_pid_alive "$_QF_STREAMER_PID"; }
-    poll_until 5 0.5 _qf_streamer_gone \
-        || fail "$label: the app's 'log stream' (pid $_QF_STREAMER_PID) is still running after the app exited: $(ps -o pid=,ppid=,command= -p "$_QF_STREAMER_PID")"
+    # A leftover `log stream` from an older build must not outlive the app.
+    # Checked now, because the next launch reaps orphaned streamers.
     new="$(ps -axo pid=,ppid=,command= | streamer_pids 1 | grep -vxF -f <(printf '%s\n' "${_QF_PRE_ORPHANS:-}") || true)"
     [ -z "$new" ] || fail "$label: orphaned persistent-log streamer(s) appeared: $(tr '\n' ' ' <<<"$new")"
     log "$label: no 'log stream' left behind"
@@ -5690,7 +5691,7 @@ run_quit_flush() {
 
     _qf_cycle "[quit-flush 1/2 one quit]" single
     _qf_cycle "[quit-flush 2/2 two quits]" double
-    _qf_assert_one_streamer "[quit-flush after relaunch]"
+    _qf_assert_diag_file_and_no_streamer "[quit-flush after relaunch]"
 
     _qf_release_jobs
     log "[quit-flush] PASS"

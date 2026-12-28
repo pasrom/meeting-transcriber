@@ -17,8 +17,8 @@
 # the key, a recording whose health poll never ran, a body that is no state.
 # Never read as clean.
 #
-# Read from /state rather than from the app's own log (GET /log), which a
-# user that is not an admin cannot read on macOS: the route answers 503 there.
+# Read from /state rather than from the app's own log (GET /log). The count
+# is the verdict; /log is only evidence beside a failure.
 mic_give_up_verdict() {
     local count
     # As JSON, so only a whole count is all digits: the case below decides.

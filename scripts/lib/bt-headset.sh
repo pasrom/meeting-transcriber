@@ -1077,8 +1077,8 @@ bt_lane_settings() {
 # bt_mic_give_up_check <scenario> <state body>: the lane's step on
 # mic_give_up_verdict (scripts/lib/mic-give-up.sh), on a /state read after the
 # recording stopped, with the lane's fail. Clean goes on in silence; anything
-# else fails. The log route it replaces answers 503 for a user that is not an
-# admin, which the self-hosted runner's account is.
+# else fails. The count in `/state` is the verdict; `/log` is only evidence
+# beside a failure.
 bt_mic_give_up_check() {
     local verdict
     verdict="$(mic_give_up_verdict "$2")" || fail "[$1] $verdict"

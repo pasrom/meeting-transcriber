@@ -298,14 +298,15 @@ diagnostics bundle.
 - The `--quit-flush` lane (issue #745) quits the app while a manual recording
   runs and asserts the recording survives as a job. What it proves, its host
   guards and its state backup/restore are written at `run_quit_flush` in
-  `e2e-app.sh`. It is **not wired into CI and is run by hand as an admin**: two
-  of its checks read the unified log, which the non-admin runner user cannot
-  read on macOS 26. The lane header gives the two refusals and what wiring it
-  would take. The lane checks the precondition first (`unified_log_unusable`
-  in `scripts/lib/e2e-helpers.sh`) and stops with that reason. Measured in
-  three trial runs on the runner while this lane was being considered for CI:
-  the single-quit cycle passed, and the AppleScript quit reached the app
-  without any extra grant.
+  `e2e-app.sh`. It is **not wired into CI and is run by hand as an admin**:
+  the double-quit cycle reads AppKit's own log through `log show`, which the
+  non-admin runner user cannot read on macOS 26. The persistent diagnostic
+  file check does not read the unified log. The lane header gives the
+  refusals and what wiring it would take. The lane checks the `log show`
+  precondition first (`unified_log_unusable` in `scripts/lib/e2e-helpers.sh`)
+  and stops with that reason. Measured in three trial runs on the runner
+  while this lane was being considered for CI: the single-quit cycle passed,
+  and the AppleScript quit reached the app without any extra grant.
 - **A red lane does not stop the job.** `e2e-app.yml` builds, deploys and
   signs the bundle in a step of its own (`e2e-app.sh --redeploy-only`), and
   every lane after it runs `--no-build` when the run is not cancelled and that

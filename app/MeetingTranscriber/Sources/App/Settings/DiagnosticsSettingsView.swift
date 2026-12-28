@@ -61,11 +61,9 @@ struct DiagnosticsSettingsView: View {
                 DiagnosticExportStatusText(status: lastExportStatus)
             }
 
-            #if !APPSTORE
-                SettingButton(.diagnosticLogsFolder) {
-                    NSWorkspace.shared.activateFileViewerSelecting([PersistentDiagnosticLog.logDirectory])
-                }
-            #endif
+            SettingButton(.diagnosticLogsFolder) {
+                NSWorkspace.shared.activateFileViewerSelecting([PersistentDiagnosticLog.logDirectory])
+            }
         }
     }
 

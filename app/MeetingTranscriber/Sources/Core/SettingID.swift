@@ -146,9 +146,7 @@ package enum SettingID: CaseIterable {
     // Diagnostics
     case verboseDiagnostics
     case exportDiagnostics
-    #if !APPSTORE
-        case diagnosticLogsFolder
-    #endif
+    case diagnosticLogsFolder
     case recognitionStats
     case processingStats
 
