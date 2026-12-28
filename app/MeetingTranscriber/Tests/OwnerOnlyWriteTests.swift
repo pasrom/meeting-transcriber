@@ -10,11 +10,11 @@ import XCTest
 /// Files that hold what was said, or who said it, belong to their owner from
 /// the first moment, not only once the write is over.
 final class OwnerOnlyWriteTests: XCTestCase {
-    /// Runs `write` 300 times while another thread keeps reading the mode of
-    /// `url`, and returns the modes it saw. A write that restricts the file only
+    /// Runs `write` 300 times, unless told otherwise, while another thread keeps
+    /// reading the mode of `url`, and returns the modes it saw. A write that restricts the file only
     /// afterwards leaves a gap this meets; one that does not has no gap to meet,
     /// so the test cannot fail by chance.
-    private func modesSeen(at url: URL, during write: () throws -> Void) rethrows -> Set<String> {
+    private static func modesSeen(at url: URL, times: Int = 300, during write: () throws -> Void) rethrows -> Set<String> {
         let seen = OSAllocatedUnfairLock<Set<mode_t>>(initialState: [])
         let running = OSAllocatedUnfairLock(initialState: true)
         let done = DispatchSemaphore(value: 0)
@@ -33,7 +33,7 @@ final class OwnerOnlyWriteTests: XCTestCase {
             done.signal()
         }
         defer { running.withLock { $0 = false } }
-        for _ in 0 ..< 300 { try write() }
+        for _ in 0 ..< times { try write() }
         running.withLock { $0 = false }
         done.wait()
         return Set(seen.withLock { $0 }.map { String($0, radix: 8) })
@@ -47,7 +47,7 @@ final class OwnerOnlyWriteTests: XCTestCase {
 
     func testTheTranscriptIsNeverReadableByOthers() throws {
         let dir = try makeTempDirectory(prefix: "owner_only")
-        let modes = try modesSeen(at: dir.appendingPathComponent("a.txt")) {
+        let modes = try Self.modesSeen(at: dir.appendingPathComponent("a.txt")) {
             _ = try ProtocolGenerator.saveTranscript("[00:00] Speaker A: hello", basename: "a", dir: dir)
         }
         XCTAssertEqual(modes, ["600"])
@@ -55,7 +55,7 @@ final class OwnerOnlyWriteTests: XCTestCase {
 
     func testTheNotesAreNeverReadableByOthers() throws {
         let dir = try makeTempDirectory(prefix: "owner_only")
-        let modes = try modesSeen(at: dir.appendingPathComponent("a.md")) {
+        let modes = try Self.modesSeen(at: dir.appendingPathComponent("a.md")) {
             _ = try ProtocolGenerator.saveProtocol("# Notes", basename: "a", dir: dir)
         }
         XCTAssertEqual(modes, ["600"])
@@ -66,7 +66,7 @@ final class OwnerOnlyWriteTests: XCTestCase {
         let dir = try makeTempDirectory(prefix: "owner_only")
         let store = SpeakerNamingStore(outputDir: dir)
         let data = NamingSessionFixture.namingData(jobID: UUID())
-        let modes = try modesSeen(at: dir.appendingPathComponent("recordings/a_naming.json")) {
+        let modes = try Self.modesSeen(at: dir.appendingPathComponent("recordings/a_naming.json")) {
             try store.save(data, slug: "a")
         }
         XCTAssertEqual(modes, ["600"])
@@ -81,8 +81,27 @@ final class OwnerOnlyWriteTests: XCTestCase {
             mixFilename: "a_mix.wav", appFilename: nil, micFilename: nil,
         )
         let url = dir.appendingPathComponent("a.json")
-        let modes = try modesSeen(at: url) { try sidecar.write(to: url) }
+        let modes = try Self.modesSeen(at: url) { try sidecar.write(to: url) }
         XCTAssertEqual(modes, ["600"])
+    }
+
+    /// Fewer rounds than for a text: an encode and its check take long enough to
+    /// be met. The flush to the disk is left out, it changes no mode.
+    func testTheFLACCopyIsNeverReadableByOthers() throws {
+        let wav = try writeTrack("a_mix.wav", in: makeTempDirectory(prefix: "owner_only"))
+        let partial = try KeptRecordingCompressor.partialURL(for: XCTUnwrap(KeptRecordingCompressor.compressedURL(for: wav)))
+        let modes = try Self.modesSeen(at: partial, times: 10) {
+            try KeptRecordingCodecProbe.unsynced.prepare(source: wav, partial: partial)
+        }
+        XCTAssertEqual(modes, ["600"])
+    }
+
+    private func writeTrack(_ name: String, in folder: URL) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        let rate = AudioConstants.targetSampleRate
+        let samples = (0 ..< 20 * rate).map { Float($0 % 200) / 400 }
+        try AudioMixer.saveWAV(samples: samples, sampleRate: rate, url: url)
+        return url
     }
 
     // MARK: - The helper

@@ -39,9 +39,7 @@ package extension FileManager {
         // Not named after `url`, whose name can be as long as a name may be.
         // iCloud Drive leaves a file with this extension alone.
         let temporary = url.deletingLastPathComponent().appendingPathComponent(Self.temporaryName(UUID()))
-        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t(Self.ownerOnlyPermissions))
-        guard descriptor >= 0 else { throw Self.writeError(errno, for: url) }
-        close(descriptor)
+        try createForOwnerOnly(temporary, reportedAs: url)
         do {
             try fill(temporary)
             guard rename(temporary.path, url.path) == 0 else { throw Self.writeError(errno, for: url) }
@@ -49,6 +47,18 @@ package extension FileManager {
             try? removeItem(at: temporary)
             throw Self.error(error, naming: url)
         }
+    }
+
+    /// Creates an empty file at `url` with mode 0600, for a writer that opens
+    /// what is there. `AVAudioFile` does: it keeps the file and its mode, for
+    /// names ending in `.wav`, `.flac` and `.partial`, the last of which it
+    /// fills with a CAF container (measured on macOS 27.3, on APFS and exFAT).
+    /// Fails when something has the name already. An error names `reported` instead of a
+    /// `url` the user does not know.
+    func createForOwnerOnly(_ url: URL, reportedAs reported: URL? = nil) throws {
+        let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t(Self.ownerOnlyPermissions))
+        guard descriptor >= 0 else { throw Self.writeError(errno, for: reported ?? url) }
+        close(descriptor)
     }
 
     private static func temporaryName(_ id: UUID) -> String {
