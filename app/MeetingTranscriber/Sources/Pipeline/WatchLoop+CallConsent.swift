@@ -42,6 +42,10 @@ extension WatchLoop {
         }
 
         let meeting: DetectedMeeting
+        /// The detector that found the call says whether it goes on, also in a
+        /// loop that took the call over: a new one judges it by the choice of
+        /// now, and to that a call whose app was turned off meanwhile is over.
+        let detector: any MeetingDetecting
         var callIDsSeen: Set<String>
         var answer = Answer.pending
         var graceStart: Date?
@@ -90,13 +94,21 @@ extension WatchLoop {
         consentCalls[consentKey(of: app)] ?? consentCalls.values.first { $0.covers(app) }
     }
 
-    /// What the user answered about the browser calls that still go on, for a
-    /// loop that takes this one's place at once. An open question is no answer,
-    /// and native calls are asked about again.
-    package var answeredBrowserCalls: AnsweredCalls {
-        AnsweredCalls(calls: consentCalls.filter { _, call in
-            call.meeting.pattern.requiresRecordingConsent && [.refused, .unanswered].contains(call.answer)
-        })
+    /// The calls the user said no to, or nothing about, that still go on, for a
+    /// loop that takes this one's place. An open question is no answer, and a
+    /// yes whose recording never started is not carried over.
+    package var answeredCalls: AnsweredCalls {
+        AnsweredCalls(calls: consentCalls.filter { [.refused, .unanswered].contains($0.value.answer) })
+    }
+
+    /// For a loop stopped in favour of a recording started by hand: keep
+    /// following the answered calls until another loop takes them over. The
+    /// recording can outlast a call, and the next one must be asked about; after
+    /// the fact the two cannot be told apart. Ends with the last of the calls, or
+    /// when this loop is released.
+    package func followAnsweredCalls() {
+        consentCalls = answeredCalls.calls
+        _ = followConsentCallsWhileBusy(endsWithLastCall: true)
     }
 
     package struct AnsweredCalls {
@@ -108,10 +120,15 @@ extension WatchLoop {
             self.calls = calls
         }
 
+        /// These answers and `later` ones, which count where both know a call.
+        package func updated(with later: Self) -> Self {
+            Self(calls: calls.merging(later.calls) { $1 })
+        }
+
         /// Counts a browser call the user stopped recording as declined.
-        package mutating func decline(_ call: CallLeftAlone, at now: Date) {
+        package mutating func decline(_ call: CallLeftAlone, foundBy detector: any MeetingDetecting, at now: Date) {
             calls[WatchLoop.browserKey(of: call.meeting.pattern)] = ConsentCall(
-                meeting: call.meeting, callIDsSeen: call.callIDsSeen, answer: .refused,
+                meeting: call.meeting, detector: detector, callIDsSeen: call.callIDsSeen, answer: .refused,
                 askAgainAt: now.addingTimeInterval(WatchLoop.browserAnswerLasts),
             )
         }
@@ -128,7 +145,7 @@ extension WatchLoop {
             guard active else { return false }
             ids = current
         }
-        consentCalls[consentKey(of: meeting.pattern)] = ConsentCall(meeting: meeting, callIDsSeen: ids)
+        consentCalls[consentKey(of: meeting.pattern)] = ConsentCall(meeting: meeting, detector: detector, callIDsSeen: ids)
         return true
     }
 
@@ -142,7 +159,7 @@ extension WatchLoop {
     /// silence into a recording.
     func followConsentCalls() {
         for (app, var call) in consentCalls {
-            let (active, calls) = presence(of: call.meeting)
+            let (active, calls) = presence(of: call.meeting, judgedBy: call.detector)
             let now = nowProvider()
             let decision = WatchLoopEndPolicy.step(
                 config: WatchLoopEndConfig(maxDuration: .infinity, endGracePeriod: call.gap(endingRecording: endGracePeriod)),
@@ -222,7 +239,7 @@ extension WatchLoop {
     /// recorded once it is back, as long as it is not over (see
     /// `followConsentCalls`, which the loop runs first).
     func approvedCall() -> DetectedMeeting? {
-        consentCalls.values.first { $0.answer == .granted && presence(of: $0.meeting).active }?.meeting
+        consentCalls.values.first { $0.answer == .granted && presence(of: $0.meeting, judgedBy: $0.detector).active }?.meeting
     }
 
     /// Asked once the recorder is ready, which can take a while: whether
@@ -232,7 +249,7 @@ extension WatchLoop {
         followConsentCalls()
         guard let call = consentCalls[consentKey(of: meeting.pattern)] else { return recordsWithoutAsking(meeting) }
 
-        return call.answer == .granted && presence(of: call.meeting).active
+        return call.answer == .granted && presence(of: call.meeting, judgedBy: call.detector).active
     }
 
     /// The recorder runs, so the question about this call is settled. Returns
@@ -250,11 +267,12 @@ extension WatchLoop {
     /// A task beside the watch task, so cancelling that one does not reach it:
     /// the caller cancels it when the meeting is dealt with, and `stopAsking()`
     /// when watching ends before that.
-    func followConsentCallsWhileBusy() -> Task<Void, Never>? {
+    func followConsentCallsWhileBusy(endsWithLastCall: Bool = false) -> Task<Void, Never>? {
         guard !consentCalls.isEmpty else { return nil }
         let follower = Task { [weak self] in
             while !Task.isCancelled, let interval = self?.pollInterval, let sleep = self?.sleepProvider {
                 self?.followConsentCalls()
+                if endsWithLastCall, self?.consentCalls.isEmpty != false { return }
                 do { try await sleep(interval) } catch { return }
                 // Whoever cancels this needs the main actor, which a sleep that
                 // returns without suspending would never give up.

@@ -184,7 +184,7 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
         await controller.startWatching()
         let first = try XCTUnwrap(controller.watchLoop)
         // The notifier answers every such prompt with no.
-        await waitUntil(!first.answeredBrowserCalls.calls.isEmpty)
+        await waitUntil(!first.answeredCalls.calls.isEmpty)
         let answered = try XCTUnwrap(first.consentCall(in: meeting.pattern)?.askAgainAt, "precondition: declined")
         granted = false
 

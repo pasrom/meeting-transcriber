@@ -44,6 +44,8 @@ extension WatchingController {
             loop.finishingForQuit = true
         }
         _ = await manualStartTask?.value
+        // Nothing brings watching back now, so nothing has to follow its calls.
+        watchingToRestore = nil
         await watchLoop?.finishForQuit()
         watchLoop = nil
         await unfinishedRecordingWork.waitForAll()

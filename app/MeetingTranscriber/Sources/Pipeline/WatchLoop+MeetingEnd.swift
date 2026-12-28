@@ -31,7 +31,11 @@ package enum PhaseChangeCause: Equatable {
 /// `WatchLoopEndPolicy`; this is the poll loop around them.
 extension WatchLoop {
     /// Whether `meeting` is live on this poll, and in which calls.
-    func presence(of meeting: DetectedMeeting) -> (active: Bool, calls: ActiveCalls) {
+    /// By default the loop's own detector says so.
+    func presence(
+        of meeting: DetectedMeeting, judgedBy judge: (any MeetingDetecting)? = nil,
+    ) -> (active: Bool, calls: ActiveCalls) {
+        let detector = judge ?? detector
         let calls = detector.activeCalls(meeting)
         // A live call already proves the meeting active, which spares a second
         // assertion snapshot that could disagree with the first.

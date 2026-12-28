@@ -70,6 +70,31 @@ final class ConsentFollowerTests: XCTestCase {
         XCTAssertEqual(rig.polls, polls, "nothing is left to poll for")
     }
 
+    func testItEndsWithTheLastOfTheCalls() async throws {
+        let rig = AskFirstRig()
+        let loop = try makeAskFirstLoop(rig, watching: [\.watchTeams], askingFirst: ["Microsoft Teams"])
+        rig.assertions = AskFirstRig.teamsCall(id: 1)
+        loop.start()
+        await waitUntil(rig.prompt.isOpen)
+        rig.prompt.answer(.declined)
+        await waitUntil(!loop.answeredCalls.calls.isEmpty)
+        loop.stop()
+        loop.followAnsweredCalls()
+        let follower = try XCTUnwrap(loop.consentFollower)
+        var hasEnded = false
+        Task {
+            await follower.value
+            hasEnded = true
+        }
+        await rig.waitForPolls(3)
+        XCTAssertFalse(hasEnded, "the call goes on")
+
+        rig.assertions = [:]
+        await rig.waitForPolls(3)
+        rig.now += AskFirstRig.grace + 1
+        await waitUntil(hasEnded)
+    }
+
     /// Not even until its sleep is over.
     func testAReleasedLoopIsNotKeptByIt() async throws {
         var isAsleep = false
