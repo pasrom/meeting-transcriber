@@ -62,11 +62,11 @@ package enum PermissionProblem: Equatable {
     }
 
     /// Whether this problem has to stop a recording from starting, as opposed to
-    /// only degrading a side feature. The rule is one sentence: a grant blocks
-    /// exactly the recordings that open the channel it gates. An app-only
-    /// recording opens no mic file at all (`DualSourceRecorder.start`), so the
-    /// microphone grant it never asks for cannot block it; a microphone-only
-    /// recording opens no process tap, so Screen Recording cannot block it.
+    /// only degrading a side feature. A microphone grant blocks exactly the
+    /// recordings that open the microphone: an app-only one opens no mic file at
+    /// all (`DualSourceRecorder.start`). Screen Recording blocks only the
+    /// recordings that would hold nothing if the tap is not allowed to hear the
+    /// app, see below.
     ///
     /// Accessibility never blocks: its only consumer is `ParticipantReader` (Teams
     /// participant names, read in `handleMeeting`), which a recording does not need.
@@ -77,22 +77,16 @@ package enum PermissionProblem: Equatable {
     /// test. (Mute handling is sample-level in `AudioMixer` and level-based in
     /// `ChannelHealthController`; neither touches Accessibility.)
     ///
-    /// Screen Recording keeps blocking every recording that taps a process, even
-    /// though it is only *one* of two sufficient grants for the app-audio tap, the
-    /// other being the `NSAudioCaptureUsageDescription` "Audio Recording" grant.
-    /// That one has no preflight API and is not modelled here, so a denied Screen
-    /// Recording cannot be told apart from a tap that will silently capture
-    /// nothing. Someone who clicked "Record App..." is sitting in front of the
-    /// machine and can act on a refusal, so the interactive path errs towards
-    /// refusing, trading an over-block (Audio Recording granted, Screen Recording
-    /// denied) for never handing back a silent file. The auto-detected path does
-    /// not weigh this differently, it does not weigh it at all: `handleMeeting`
-    /// starts the recorder with no permission check of any kind.
-    ///
-    /// That trade only makes sense while a tap is involved. A microphone-only
-    /// recording (issue #633) has no tap to be silently starved, so extending the
-    /// over-block to it would refuse the one capture path that works without the
-    /// grant, on exactly the machines where the grant is missing.
+    /// Screen Recording is only *one* of two sufficient grants for the app-audio
+    /// tap, the other being the `NSAudioCaptureUsageDescription` "Audio
+    /// Recording" grant. That one has no preflight API, so a tap that will
+    /// capture nothing but zeros cannot be told from a working one before it
+    /// runs. With a microphone the recording starts anyway: it holds the user's
+    /// side in any case, and an app track of zeros is reported while it runs and
+    /// on the finished job. Without one it would be a silent file, and whoever
+    /// clicked "Record App..." can act on a refusal, so that one is refused. The
+    /// auto-detected path does not weigh this at all: `handleMeeting` starts the
+    /// recorder with no permission check of any kind.
     ///
     /// The switch is exhaustive on purpose, but it guards less than it looks like.
     /// Once a permission has `PermissionProblem` cases, every classification over
@@ -103,7 +97,7 @@ package enum PermissionProblem: Equatable {
     /// too, and nothing but this sentence says so.
     func blocksRecording(for source: RecordingSource) -> Bool {
         switch self {
-        case .screenRecordingDenied, .screenRecordingBroken: source.capturesAppAudio
+        case .screenRecordingDenied, .screenRecordingBroken: !source.capturesMicrophone
         case .microphoneDenied, .microphoneBroken, .microphoneMissing: source.capturesMicrophone
         case .accessibilityDenied, .accessibilityBroken: false
         }

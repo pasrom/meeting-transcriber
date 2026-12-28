@@ -193,7 +193,7 @@ cd meeting-transcriber
 
 | Permission | Required for | Notes |
 |------------|-------------|-------|
-| Screen Recording | Optional — sharpens the meeting *title* and acts as a fallback for the audio tap. Detection itself works without it | System Settings → Privacy & Security |
+| Screen Recording | Optional — sharpens the meeting *title* and acts as a fallback for the audio tap. Detection works without it, and so does **Record App...** with a microphone | System Settings → Privacy & Security |
 | Microphone | Mic recording | Prompted on first use |
 | Accessibility | Optional — reads Teams participant names. Not used by the App Store build | System Settings → Privacy & Security |
 | Audio Recording | App audio capture (the meeting app's own audio). Screen Recording is accepted as a fallback; with neither, the app track is silent | System Settings → Privacy & Security |

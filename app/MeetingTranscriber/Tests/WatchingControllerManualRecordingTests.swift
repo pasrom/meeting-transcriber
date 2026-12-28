@@ -1,4 +1,5 @@
 @testable import Audio
+import AudioTapLib
 @testable import Core
 @testable import MeetingTranscriber
 @testable import Pipeline
@@ -65,6 +66,39 @@ final class WatchingControllerManualRecordingTests: XCTestCase {
         XCTAssertFalse(recorder.startCalled, "the microphone must not open")
         XCTAssertNil(controller.watchLoop)
         XCTAssertEqual(notifier.calls.map(\.title), ["Microphone Recording Refused"])
+    }
+
+    /// Without Screen Recording the app is recorded beside the microphone, and
+    /// refused where it would be the only track, whether the user turned the
+    /// microphone off or macOS refuses it.
+    func testAnAppIsRecordedWithoutScreenRecordingOnlyBesideTheMicrophone() async throws {
+        for (noMic, micIsGranted, expected) in [
+            (false, true, ManualRecordingStartResult.started),
+            (true, true, .permissionRefused),
+            (false, false, .permissionRefused),
+        ] {
+            let notifier = RecordingNotifier()
+            let recorder = makeMockRecorder()
+            let makeRecorder: @MainActor () -> any RecordingProvider = { recorder }
+            let controller = makeWatchingController(
+                logDir: tmpDir, notifier: notifier, ensureMicAccess: { micIsGranted }, noMic: noMic,
+                permissionHealth: HealthCheckResult(screenRecording: .denied, microphone: .healthy),
+                makeRecorder: makeRecorder,
+            )
+            addTeardownBlock { await controller.stopManualRecording() }
+
+            let start = try XCTUnwrap(controller.beginManualRecording(
+                .app(pid: getpid(), appName: "Chrome", title: "Standup"),
+            ))
+            let outcome = await start.value
+
+            XCTAssertEqual(outcome, expected, "noMic \(noMic), microphone allowed \(micIsGranted)")
+            XCTAssertEqual(recorder.startCalled, expected == .started)
+            let refused = notifier.calls.contains { call in
+                call.title == "Recording Not Started" && call.body.contains(SystemSettingsPaths.screenRecording)
+            }
+            XCTAssertEqual(refused, expected != .started, "\(notifier.calls)")
+        }
     }
 
     /// Control for the refusal above: No microphone only takes the microphone out of an app

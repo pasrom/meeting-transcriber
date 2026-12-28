@@ -105,7 +105,7 @@ set +e
 # .denied without probing (247-264, 338-345). isHealthy is false exactly when
 # one of them is denied (problems, 126-148; Accessibility stays granted here).
 # Audio Recording ("audio-capture") has no preflight API and is not modelled
-# at all (blocksRecording, 78-82), so denying it changes none of these fields.
+# at all (PermissionProblem.blocksRecording), so denying it changes none of these fields.
 # Notifications are reported apart and kept out of isHealthy
 # (RPCStateSnapshot.swift, PermissionHealth.notifications).
 
@@ -199,7 +199,7 @@ fi
 # WatchLoop.startManualRecording (280-296) asks the health check before the
 # recorder exists and throws RecorderError.permissionDenied with the blocking
 # problems; a microphone-only source is blocked by the microphone alone
-# (PermissionProblem.blocksRecording, PermissionHealthCheck.swift 102-108), not
+# (PermissionProblem.blocksRecording, PermissionHealthCheck.swift), not
 # by Screen Recording. WatchingController (530-540) posts the error as an
 # "Recording Not Started" notification, "Permission problem: <reason>" (RecorderError.swift).
 # POST /v1/record answers the same refusal with 412 (docs/automation-api.md).

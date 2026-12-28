@@ -174,8 +174,8 @@ never has to guess or re-fetch:
 (`inactive`, `recording`, `captioning`, `transcribing`, `diarizing`, `processing`,
 `userAction`, `done`, `error`, `updateAvailable`) — the field to render if you
 want more than a binary light. `permissionsHealthy` is worth surfacing
-somewhere: watching can be *on* while a missing permission means nothing is
-actually being captured.
+somewhere: watching can be *on* while a missing permission means that a
+recording lacks a side or its title.
 
 Full field reference: [`docs/automation-api.md`](automation-api.md#watchstatusdto).
 
