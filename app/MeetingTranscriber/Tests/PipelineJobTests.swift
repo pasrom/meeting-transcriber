@@ -121,18 +121,22 @@ final class PipelineJobTests: XCTestCase {
         XCTAssertFalse(failed.hasPendingNotionExport)
     }
 
-    func testJobStateIsCodable() throws {
-        for state in [
-            JobState.waiting,
-            .transcribing,
-            .diarizing,
-            .generatingProtocol,
-            .done,
-            .error,
-        ] {
-            let data = try JSONEncoder().encode(state)
-            let decoded = try JSONDecoder().decode(JobState.self, from: data)
-            XCTAssertEqual(decoded, state)
+    /// The words a state is saved as, spelled out: a renamed case would leave
+    /// every job already saved in it unreadable.
+    func testEveryJobStateKeepsItsSavedName() throws {
+        let saved: [(state: JobState, name: String)] = [
+            (.waiting, "waiting"),
+            (.transcribing, "transcribing"),
+            (.diarizing, "diarizing"),
+            (.generatingProtocol, "generatingProtocol"),
+            (.speakerNamingPending, "speakerNamingPending"),
+            (.done, "done"),
+            (.error, "error"),
+        ]
+        for (state, name) in saved {
+            let json = Data("[\"\(name)\"]".utf8)
+            XCTAssertEqual(try JSONEncoder().encode([state]), json, name)
+            XCTAssertEqual(try JSONDecoder().decode([JobState].self, from: json), [state], name)
         }
     }
 
@@ -185,15 +189,6 @@ final class PipelineJobTests: XCTestCase {
             micDelay: 0,
         )
         XCTAssertEqual(PipelineJob.shortID(for: job.id), job.shortID)
-    }
-
-    func testJobStateRawValues() {
-        XCTAssertEqual(JobState.waiting.rawValue, "waiting")
-        XCTAssertEqual(JobState.transcribing.rawValue, "transcribing")
-        XCTAssertEqual(JobState.diarizing.rawValue, "diarizing")
-        XCTAssertEqual(JobState.generatingProtocol.rawValue, "generatingProtocol")
-        XCTAssertEqual(JobState.done.rawValue, "done")
-        XCTAssertEqual(JobState.error.rawValue, "error")
     }
 
     // MARK: - Sidecar folders
