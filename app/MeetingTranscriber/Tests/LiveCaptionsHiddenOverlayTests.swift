@@ -2,7 +2,6 @@
 import AudioTapLib
 @testable import Core
 @testable import MeetingTranscriber
-import os
 @testable import SpeechProcessing
 import XCTest
 
@@ -239,12 +238,17 @@ final class LiveCaptionsHiddenOverlayTests: XCTestCase {
     }
 
     func testStoppingAndUnstartedRecordingsClearPause() async throws {
-        let started = OSAllocatedUnfairLock(initialState: true)
         var liveEnabled = true
+        let unstarted = DualSourceRecorder()
+        var foundUnstarted = false
         let (settings, coordinator) = try await makeCustomCoordinator(
             overlay: true,
             liveEnabled: { liveEnabled },
-            recorderStarted: { _ in started.withLock { $0 } },
+            recorderStarted: { recorder in
+                guard recorder === unstarted else { return true }
+                foundUnstarted = true
+                return false
+            },
             makeController: { engine, captions, language, verbose in
                 let isVerbose: () -> Bool = { verbose() }
                 return LiveTranscriptionController(
@@ -273,9 +277,12 @@ final class LiveCaptionsHiddenOverlayTests: XCTestCase {
         XCTAssertFalse(coordinator.captionsPaused, "a captionless call split must clear the pause")
 
         liveEnabled = true
-        started.withLock { $0 = false }
-        _ = await startRecording(coordinator)
-        await waitFor({ !coordinator.captionsPaused }, timeout: .seconds(5))
+        await coordinator.attachSinks(to: unstarted)
+        // The pause is not applied yet: the reset that applies it waits for the split's flush. Both
+        // that reset and the check that finds the start failed are over before the pause is read.
+        await coordinator.waitForCaptionBacklog()
+        await waitFor({ foundUnstarted }, timeout: .seconds(5))
+        XCTAssertTrue(foundUnstarted, "precondition: the start was found failed")
         XCTAssertFalse(coordinator.captionsPaused, "a recorder that never started must clear the pause")
     }
 
@@ -344,46 +351,6 @@ final class LiveCaptionsHiddenOverlayTests: XCTestCase {
         settings.liveTranscriptionEnabled = false
         await waitFor({ !coordinator.captionsPaused }, timeout: .seconds(5))
         XCTAssertFalse(coordinator.captionsPaused, "a dropped controller pauses nothing")
-    }
-
-    func testFastRestartDuringFlushKeepsNewRecordingsPause() async throws {
-        let flushGate = ProbeGate()
-        let secondApp = RecordingCaptionPipeline(blockFirst: false)
-        var useSecond = false
-        let (settings, coordinator) = try await makeCustomCoordinator(overlay: false) { engine, captions, language, verbose in
-            LiveTranscriptionController(
-                engine: engine, vad: FluidVAD(threshold: 0.5), captions: captions,
-                speakerMatcher: FakeLiveSpeakerMatcher(), engineLanguage: language,
-                reTranscribePipelineFactory: { channel, _, _ in
-                    if channel == .mic { return RecordingCaptionPipeline(blockFirst: false) }
-                    return useSecond ? secondApp : FlushGatedPipeline(gate: flushGate)
-                },
-                verboseDiagnostics: { verbose() },
-            )
-        }
-        _ = await startRecording(coordinator)
-        XCTAssertTrue(coordinator.captionsPaused)
-
-        let firstFlush = Task { await coordinator.flush() }
-        let entered = await flushGate.waitUntilEntered()
-        XCTAssertTrue(entered)
-        XCTAssertFalse(coordinator.captionsPaused, "stopping clears pause before flush finishes")
-
-        useSecond = true
-        let secondStart = Task { await startRecording(coordinator) }
-        await Task.yield()
-        await flushGate.release()
-        let secondRecorder = await secondStart.value
-        await firstFlush.value
-
-        XCTAssertTrue(coordinator.captionsPaused, "the old flush finishing must not clear the next recording's pause")
-        secondRecorder.appLiveSink?(buffer(value: 1))
-        settings.liveCaptionsOverlayEnabled = true
-        await waitFor({ !coordinator.captionsPaused }, timeout: .seconds(5))
-        secondRecorder.appLiveSink?(buffer(value: 2))
-        await waitFor({ await secondApp.events.contains(.buffer(2)) }, timeout: .seconds(5))
-        let events = await secondApp.events
-        XCTAssertEqual(events, [.reset, .buffer(2)], "the next recording's feeds must still drop pre-resume audio")
     }
 
     func testAnOpenTranscriptFileKeepsAHiddenOverlayRecordingCaptioned() async throws {
@@ -473,6 +440,56 @@ final class LiveCaptionsHiddenOverlayTests: XCTestCase {
         guard let pipeline = log.app.last else { return [] }
         await waitFor({ await pipeline.events.contains(.buffer(marker)) }, timeout: .seconds(5))
         return await pipeline.events
+    }
+}
+
+/// A recording that starts while the last one's captions still flush.
+extension LiveCaptionsHiddenOverlayTests {
+    func testFastRestartDuringFlushKeepsNewRecordingsPause() async throws {
+        let flushGate = ProbeGate()
+        let secondApp = RecordingCaptionPipeline(blockFirst: false)
+        var useSecond = false
+        let (settings, coordinator) = try await makeCustomCoordinator(overlay: false) { engine, captions, language, verbose in
+            LiveTranscriptionController(
+                engine: engine, vad: FluidVAD(threshold: 0.5), captions: captions,
+                speakerMatcher: FakeLiveSpeakerMatcher(), engineLanguage: language,
+                reTranscribePipelineFactory: { channel, _, _ in
+                    if channel == .mic { return RecordingCaptionPipeline(blockFirst: false) }
+                    return useSecond ? secondApp : FlushGatedPipeline(gate: flushGate)
+                },
+                verboseDiagnostics: { verbose() },
+            )
+        }
+        _ = await startRecording(coordinator)
+        XCTAssertTrue(coordinator.captionsPaused)
+
+        let firstFlush = Task { await coordinator.flush() }
+        let entered = await flushGate.waitUntilEntered()
+        XCTAssertTrue(entered)
+        XCTAssertFalse(coordinator.captionsPaused, "stopping clears pause before flush finishes")
+
+        useSecond = true
+        // The start does not wait for the held flush, so it attaches while that runs.
+        let secondRecorder = DualSourceRecorder()
+        let attached = await StandaloneCaptionsFixture.raceTimeout(.seconds(2), operation: {
+            await coordinator.attachSinks(to: secondRecorder)
+        }, onTimeout: {
+            Task { await flushGate.release() }
+        })
+        XCTAssertTrue(attached, "the recorder starts while the last recording's captions still flush")
+        await flushGate.release()
+        await firstFlush.value
+        // That reset is not what the stop waits for.
+        await coordinator.waitForCaptionBacklog()
+
+        XCTAssertTrue(coordinator.captionsPaused, "the old flush finishing must not clear the next recording's pause")
+        secondRecorder.appLiveSink?(buffer(value: 1))
+        settings.liveCaptionsOverlayEnabled = true
+        await waitFor({ !coordinator.captionsPaused }, timeout: .seconds(5))
+        secondRecorder.appLiveSink?(buffer(value: 2))
+        await waitFor({ await secondApp.events.contains(.buffer(2)) }, timeout: .seconds(5))
+        let events = await secondApp.events
+        XCTAssertEqual(events, [.reset, .buffer(2)], "the next recording's feeds must still drop pre-resume audio")
     }
 }
 

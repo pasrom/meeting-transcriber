@@ -134,8 +134,11 @@ final class StandaloneCaptionsHandoffGapTests: XCTestCase {
         await attachWithoutWaiting(recorder, coordinator: coordinator, backlog: standalone)
         let sessionsBefore = fixture.stage.sessions.count
         let pipelinesBefore = pipelines.app.count
+        XCTAssertTrue(coordinator.recordingCaptionsRunning)
 
         let stop = Task { await coordinator.flush() }
+        // The stop has begun before the backlog is let go, or the reset could run first.
+        await waitFor(!coordinator.recordingCaptionsRunning)
         await standalone.release()
         await stop.value
         await controller.settled()

@@ -81,10 +81,21 @@ final class CaptionsMenuDuringRecordingTests: XCTestCase {
         XCTAssertEqual(state.liveTranscription.warmup, .ready)
     }
 
-    private func startRecording(_ state: AppState) async throws -> WatchLoop {
+    /// `heldFlush`: the last capture's flush that is held meanwhile. The start must not wait
+    /// for it; if it does, the gate is opened so the test fails instead of hanging.
+    private func startRecording(_ state: AppState, during heldFlush: ProbeGate? = nil) async throws -> WatchLoop {
         let (loop, _) = makeTestWatchLoop()
         state.watching.watchLoop = loop
-        await state.liveTranscription.attachSinks(to: DualSourceRecorder())
+        if let heldFlush {
+            let attached = await StandaloneCaptionsFixture.raceTimeout(.seconds(2), operation: {
+                await state.liveTranscription.attachSinks(to: DualSourceRecorder())
+            }, onTimeout: {
+                Task { await heldFlush.release() }
+            })
+            XCTAssertTrue(attached, "the recorder starts while the last captions still flush")
+        } else {
+            await state.liveTranscription.attachSinks(to: DualSourceRecorder())
+        }
         try await loop.startManualRecording(pid: getpid(), appName: "Player", title: "Meeting")
         XCTAssertTrue(state.watching.isRecording)
         return loop
@@ -311,7 +322,7 @@ final class CaptionsMenuDuringRecordingTests: XCTestCase {
         state.standaloneCaptions.setEnabled(true)
         await state.standaloneCaptions.settled()
         XCTAssertTrue(state.standaloneCaptions.isCapturing)
-        let loop = try await startRecording(state)
+        let loop = try await startRecording(state, during: gate)
         defer { loop.stop() }
         XCTAssertTrue(state.standaloneCaptions.isFlushing)
         assertRunning(state)
@@ -335,7 +346,7 @@ final class CaptionsMenuDuringRecordingTests: XCTestCase {
         state.standaloneCaptions.setEnabled(true)
         await state.standaloneCaptions.settled()
         assertWaiting(state, false)
-        let loop = try await startRecording(state)
+        let loop = try await startRecording(state, during: gate)
         defer { loop.stop() }
         assertWaiting(state, true)
 
