@@ -373,13 +373,18 @@ final class StandaloneCaptionsHandoffTests: XCTestCase {
         controller.setEnabled(true)
         await controller.settled()
 
-        // Recording 1 attaches, stops (`startCaptionFlush` queues gen-1 flush), and before that Task
-        // runs Recording 2 attaches in the same main-actor turn and bumps `recordingGeneration` to 2.
+        // Recording 1 attaches and stops (`startCaptionFlush` queues the flush for generation 1).
+        // Recording 2 attaches before that flush is over and bumps `recordingGeneration` to 2.
         await coordinator.attachSinks(to: DualSourceRecorder())
+        let first = coordinator.recordingGeneration
         watching.startCaptionFlush()
         XCTAssertEqual(watching.captionFlushesInFlight, 1)
         settings.liveCaptionsOverlayEnabled = false
         await coordinator.attachSinks(to: DualSourceRecorder())
+        // The standalone captions still flush, so both recordings' resets wait for that flush.
+        // Recording 1's never runs, recording 2 took its place; recording 2's sets the pause at
+        // its end. The stop's flush does not wait for it: both are waited for, in either order.
+        await coordinator.waitForCaptionBacklog()
         await waitFor({ watching.captionFlushesInFlight == 0 }, timeout: .seconds(5))
 
         XCTAssertEqual(watching.captionFlushesInFlight, 0)
@@ -387,5 +392,12 @@ final class StandaloneCaptionsHandoffTests: XCTestCase {
         XCTAssertFalse(controller.isCapturing)
         XCTAssertTrue(coordinator.recordingHasCaptions)
         XCTAssertTrue(coordinator.captionsPaused, "late flush of recording 1 must not clear recording 2's pause")
+
+        // The stop's flush ends before the pause is set, unless the scheduler says otherwise.
+        // One that ends after it, which only a direct call makes certain:
+        await coordinator.flush(endingRecording: first)
+        XCTAssertTrue(controller.isWaitingForRecording)
+        XCTAssertTrue(coordinator.recordingHasCaptions)
+        XCTAssertTrue(coordinator.captionsPaused, "nor one that ends once the pause is set")
     }
 }
