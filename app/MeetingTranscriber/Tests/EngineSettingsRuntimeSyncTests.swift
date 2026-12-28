@@ -10,7 +10,7 @@ import XCTest
 ///
 /// Exercises `EngineController` directly — the concern was extracted out of
 /// `AppState`, so these tests now construct the bare controller (no full
-/// `AppState`, no log-streamer subprocess) and assert on its engine instances.
+/// `AppState`) and assert on its engine instances.
 @MainActor
 final class EngineSettingsRuntimeSyncTests: XCTestCase {
     // swiftlint:disable:next implicitly_unwrapped_optional

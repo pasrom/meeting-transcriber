@@ -66,7 +66,7 @@ extension LiveTranscriptionController {
     /// Shared partial/final sink for both pipeline strategies: applies the
     /// partial as ghost text and each final immediately, then resolves its speaker
     /// without delaying newer text. Caption text is gated +
-    /// `.private` so spoken content never lands in the diagnostic log or the unified log by default.
+    /// `.private` so spoken content never lands in the diagnostic log or the unified log.
     ///
     /// Log prefix uses the raw channel id, not the user-visible speaker label:
     /// the label is resolved per final (so it may differ per utterance) and the
@@ -93,10 +93,10 @@ extension LiveTranscriptionController {
                 switch event {
                 case let .partial(text):
                     if self.verboseDiagnostics() {
-                        // `.private` on `text` masks the spoken content in
-                        // `log show` / Console.app unless the system is in
-                        // Private Data Capture mode. Defence in depth on top
-                        // of the gate.
+                        // `.private` on `text` writes `<private>` in place of
+                        // the spoken content, to the diagnostic log and to the
+                        // unified log alike, so no system setting can show it.
+                        // Defence in depth on top of the gate.
                         logger.info("[\(logChannel, privacy: .public)] partial: \(text, privacy: .private)")
                     }
                     self.captions.applyPartial(text, channel: channel)

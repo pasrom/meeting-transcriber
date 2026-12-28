@@ -10,8 +10,8 @@ private let logger = Logger(
 /// `DiagnosticLogStore` (see `Streamer`), one per day; a day that outgrows the
 /// size limit is split into two.
 /// `DiagnosticExporter` reads from these files when present, so users can
-/// reproduce a bug, wait, and still export hours-old logs — beyond the
-/// macOS unified-log retention window for `.info`-level entries.
+/// reproduce a bug, quit or restart the app, and still export it; the files of
+/// the last 30 days stay in the folder.
 ///
 /// The writer used to be a `log stream` subprocess. macOS 26 refuses that
 /// command, and `OSLogStore`, to a standard (non-admin) user, so the store

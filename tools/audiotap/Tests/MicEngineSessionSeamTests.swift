@@ -242,7 +242,7 @@ final class MicEngineSessionSeamTests: XCTestCase {
     /// That the device then reaches the emitted text is proved separately, on
     /// `micInputDeviceLogLine` in `MicDeviceDiagnosticsTests`. The one line
     /// joining them, passing this value into that function, is covered by
-    /// neither, because os_log output is not readable from in-process xctest.
+    /// neither.
     func testTheDebugDiagnosticsAskTheSessionWhichDeviceIsBound() throws {
         let session = FakeSession()
         session.reportedInputDevice = MicInputDevice(

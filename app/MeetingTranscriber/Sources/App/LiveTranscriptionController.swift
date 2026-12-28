@@ -7,7 +7,7 @@ import SpeechProcessing
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "LiveTranscription")
 
 /// Wires the per-channel caption pipelines to both audio sinks of a
-/// `DualSourceRecorder`. Logs partial/final captions via os_log on subsystem
+/// `DualSourceRecorder`. Logs partial/final captions on subsystem
 /// `com.meetingtranscriber`, category `LiveTranscription`, and feeds them
 /// into the observable `LiveCaptionsState` that backs the caption-bar overlay.
 ///
