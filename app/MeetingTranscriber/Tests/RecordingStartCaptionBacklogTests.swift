@@ -405,14 +405,20 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
         XCTAssertEqual(try lines(first), ["start", "heard 0.1", "tail", "end"])
     }
 
+    /// Nor does it cut the last call's transcript short.
     func testASplitIntoARecordingWithoutCaptionsDoesNotWait() async throws {
         let coordinator = await makeCoordinator()
-        let (hanging, _) = try await startRecordingWithAHangingDecode(coordinator)
+        let (hanging, first) = try await startRecordingWithAHangingDecode(coordinator)
         conditions.liveEnabled = false
 
         let recorder = await attachWithoutWaiting(coordinator, hanging: hanging)
 
         XCTAssertNil(recorder.appLiveSink)
+        XCTAssertFalse(coordinator.transcriptEnds.isEmpty, "a quit waits for the last call's lines")
+        await hanging.release()
+        await coordinator.transcriptEnds.waitForAll()
+        XCTAssertEqual(try lines(first), ["start", "heard 0.1", "tail", "end"])
+        XCTAssertEqual(try transcripts(), [first])
     }
 
     // MARK: - Quit

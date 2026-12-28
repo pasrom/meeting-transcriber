@@ -308,10 +308,9 @@ final class LiveTranscriptionCoordinator {
         // finishes. If it was never warmed, this recording gets no captions and
         // they come online at the next idle prewarm.
         guard modelWanted, let controller else {
-            // A call split into a recording without captions runs no flush and no
-            // `prepareForNextRecording()`, so the previous call's file ends here, unless
-            // a stop-time flush started, which ends it after the tail finals it emits.
-            if controller?.pendingFlush == nil { controller?.endTranscriptFile() }
+            // A call split into a recording without captions runs no `prepareForNextRecording()`:
+            // this flush writes the last call's tail and ends its file.
+            if let controller { flushOpenCapture(of: controller) }
             if forRecording { endRecordingPause() }
             return nil
         }
