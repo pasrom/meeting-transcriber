@@ -70,8 +70,8 @@ struct MenuBarView: View {
     /// The selected engine, for the rows about its model.
     var speechEngine: (any TranscribingEngine)?
     var onRetrySpeechModel: () -> Void = {}
-    /// Non-nil while watching waits for a manual recording to end.
-    var onKeepWatchingOff: (() -> Void)?
+    /// Non-nil while a manual recording has the place of watching.
+    var watchingAfterRecording: WatchingAfterRecording?
 
     private var state: TranscriberState {
         status?.state ?? .idle
@@ -248,7 +248,7 @@ struct MenuBarView: View {
     }
 
     @ViewBuilder private var watchControls: some View {
-        WatchButton(isWatching: isWatching, onStartStop: onStartStop, onKeepWatchingOff: onKeepWatchingOff)
+        WatchButton(isWatching: isWatching, onStartStop: onStartStop, afterRecording: watchingAfterRecording)
 
         if let onToggleMicMute {
             Button {
@@ -527,19 +527,27 @@ private struct MenuStageProgressLabel: View {
 private struct WatchButton: View {
     let isWatching: Bool
     let onStartStop: () -> Void
-    let onKeepWatchingOff: (() -> Void)?
+    let afterRecording: WatchingAfterRecording?
 
     var body: some View {
-        if let onKeepWatchingOff {
-            // A manual recording has the place of the watching it interrupted,
-            // and starting would be refused.
+        if let afterRecording {
+            // A manual recording has the place of watching, and starting would
+            // be refused.
             Button {
-                onKeepWatchingOff()
+                afterRecording.onChoose()
             } label: {
-                Label("Keep Watching Off After Recording", systemImage: "eye.slash")
+                if afterRecording.isOn {
+                    Label("Keep Watching Off After Recording", systemImage: "eye.slash")
+                } else {
+                    Label("Start Watching After Recording", systemImage: "eye")
+                }
             }
             .keyboardShortcut("s")
-            .help("Watching for meetings resumes when this recording ends. Choose this to keep it off.")
+            .help(
+                afterRecording.isOn
+                    ? "Watching for meetings starts when this recording ends. Choose this to keep it off."
+                    : "Watching for meetings is off. Choose this to start it when this recording ends.",
+            )
         } else {
             Button {
                 onStartStop()

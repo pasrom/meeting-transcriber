@@ -58,7 +58,7 @@ final class MenuBarViewTests: XCTestCase {
         noMic: Bool = false,
         manualRecordingPendingOrActive: Bool = false,
         notionExportEnabled: Bool = false,
-        onKeepWatchingOff: (() -> Void)? = nil,
+        watchingAfterRecording: WatchingAfterRecording? = nil,
     ) throws -> MenuBarView {
         try MenuBarView(
             status: status,
@@ -79,7 +79,7 @@ final class MenuBarViewTests: XCTestCase {
             onDismissJob: { _ in },
             onQuit: onQuit,
             notionExportEnabled: notionExportEnabled,
-            onKeepWatchingOff: onKeepWatchingOff,
+            watchingAfterRecording: watchingAfterRecording,
         )
     }
 
@@ -97,19 +97,30 @@ final class MenuBarViewTests: XCTestCase {
         XCTAssertNoThrow(try body.find(text: "Stop Watching"))
     }
 
-    /// During a manual recording that watching waits for. Start Watching would
-    /// be refused then, and Stop Watching would claim that it is on.
-    func testWatchingThatWaitsForARecordingCanBeKeptOff() throws {
-        var keptOff = 0
-        // swiftlint:disable:next trailing_closure
-        let sut = try makeView(status: makeStatus(state: .recording), onKeepWatchingOff: { keptOff += 1 })
-        let body = try sut.inspect()
+    /// During a manual recording Start Watching would be refused, and Stop
+    /// Watching would claim that it is on. The item says what comes after.
+    func testTheWatchItemDuringAManualRecordingIsAboutTheTimeAfterIt() async throws {
+        let dir = try makeTempDirectory(prefix: "MenuBarViewTests")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let controller = makeWatchingController(logDir: dir)
+        XCTAssertNil(controller.afterRecording, "no recording")
+        _ = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
 
-        try body.find(button: "Keep Watching Off After Recording").tap()
-
-        XCTAssertEqual(keptOff, 1)
-        XCTAssertThrowsError(try body.find(text: "Start Watching"))
-        XCTAssertThrowsError(try body.find(text: "Stop Watching"))
+        for (item, resumes) in [
+            ("Start Watching After Recording", true), // watching was never on
+            ("Keep Watching Off After Recording", false),
+            ("Start Watching After Recording", true), // it was turned off
+        ] {
+            let view = try makeView(
+                status: makeStatus(state: .recording), watchingAfterRecording: controller.afterRecording,
+            )
+            let body = try view.inspect()
+            XCTAssertThrowsError(try body.find(text: "Start Watching"))
+            XCTAssertThrowsError(try body.find(text: "Stop Watching"))
+            try body.find(button: item).tap()
+            XCTAssertEqual(controller.resumesWatching, resumes, item)
+        }
+        await controller.finishForQuit()
     }
 
     // MARK: - Meeting info

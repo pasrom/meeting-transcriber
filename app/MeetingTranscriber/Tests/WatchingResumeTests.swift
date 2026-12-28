@@ -183,7 +183,143 @@ final class WatchingResumeTests: XCTestCase {
         XCTAssertEqual(restored.consentCall(in: Self.browserCall.pattern)?.askAgainAt, answered)
     }
 
+    // MARK: - It starts because the user asked meanwhile
+
+    func testWatchingStartsAfterTheRecordingWhenAskedForMeanwhile() async throws {
+        let controller = makeController()
+        _ = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
+        XCTAssertEqual(controller.afterRecording?.isOn, false, "watching was never on")
+
+        controller.afterRecording?.onChoose()
+
+        XCTAssertEqual(controller.afterRecording?.isOn, true)
+        XCTAssertFalse(controller.isWatching, "not before the recording has ended")
+        XCTAssertTrue(controller.isManualRecording, "which goes on")
+        await controller.stopManualRecording()
+        await waitForWatching(controller)
+        XCTAssertNil(controller.afterRecording)
+    }
+
+    func testWatchingKeptOffCanBeAskedForAgain() async throws {
+        let controller = makeController()
+        try await recordWhileWatching(controller)
+        controller.afterRecording?.onChoose()
+        XCTAssertEqual(controller.afterRecording?.isOn, false)
+
+        controller.afterRecording?.onChoose()
+        await controller.stopManualRecording()
+
+        await waitForWatching(controller)
+    }
+
+    /// The start can wait at the microphone prompt for as long as nobody
+    /// answers. Start Watching would be refused then too.
+    func testTheChoiceIsThereWhileTheRecordingStillStarts() async throws {
+        let gate = AsyncGate()
+        let makeRecorder: @MainActor () -> any RecordingProvider = { [recorder] in recorder }
+        let controller = makeWatchingController(
+            logDir: tmpDir,
+            ensureMicAccess: {
+                await gate.wait()
+                return true
+            },
+            makeRecorder: makeRecorder,
+        )
+        addTeardownBlock { await controller.finishForQuit() }
+        let start = try XCTUnwrap(controller.beginManualRecording(.microphone))
+        await waitFor { await gate.hasWaiter }
+
+        controller.afterRecording?.onChoose()
+        XCTAssertEqual(controller.afterRecording?.isOn, true)
+        await gate.open()
+        _ = await start.value
+        XCTAssertEqual(controller.afterRecording?.isOn, true, "the start keeps the choice")
+
+        await controller.stopManualRecording()
+        await waitForWatching(controller)
+    }
+
+    /// Chosen in a menu that was open when the recording ended.
+    func testAChoiceThatComesAfterTheRecordingStartsWatchingAtOnce() async throws {
+        let controller = makeController()
+        _ = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
+        let shown = try XCTUnwrap(controller.afterRecording)
+        await controller.stopManualRecording()
+        XCTAssertNil(controller.watchLoop, "precondition")
+
+        shown.onChoose()
+
+        await waitForWatching(controller)
+        shown.onChoose()
+        XCTAssertTrue(controller.isWatching, "it only ever starts")
+    }
+
+    /// A recording takes a while to mix after the stop. Watching asked for only
+    /// then has to know the same calls as watching asked for before the stop.
+    func testTheRunningCallsAreLeftAloneWhetherWatchingIsAskedForBeforeOrAfterTheStop() async throws {
+        for isAskedFirst in [true, false] {
+            let controller = makeController { CallsDetector { [Self.zoomCall, Self.browserCall] } }
+            _ = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
+            let mixing = AsyncGate()
+            recorder.stopGate = { await mixing.wait() }
+
+            if isAskedFirst { controller.afterRecording?.onChoose() }
+            let stop = Task { await controller.stopManualRecording() }
+            await waitFor(controller.watchLoop?.activeRecorder == nil)
+            XCTAssertTrue(controller.isManualRecording, "precondition: it still mixes")
+            if !isAskedFirst { controller.afterRecording?.onChoose() }
+            await mixing.open()
+            await stop.value
+            await waitForWatching(controller)
+
+            let loop = try XCTUnwrap(controller.watchLoop)
+            XCTAssertEqual(loop.callsLeftAlone.map(\.meeting), [Self.zoomCall], "asked first: \(isAskedFirst)")
+            XCTAssertEqual(loop.consentCall(in: Self.browserCall.pattern)?.answer, .refused, "asked first: \(isAskedFirst)")
+        }
+    }
+
+    /// The calls of a stop belong to that recording, not to the next one.
+    func testTheCallsOfAnEarlierStopAreForgottenWithTheNextRecording() async throws {
+        var live = [Self.zoomCall]
+        let controller = makeController { CallsDetector { live } }
+        _ = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
+        await controller.stopManualRecording()
+        _ = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
+        live = []
+
+        controller.afterRecording?.onChoose()
+
+        XCTAssertEqual(controller.watchingToRestore?.callsLeftAlone.count, 0)
+    }
+
     // MARK: - It stays off
+
+    /// Chosen in a menu that was open when the recording ended, with watching
+    /// already on its way back: it goes off again, and until then the call that
+    /// still runs is left alone.
+    func testKeepingItOffAfterTheRecordingHasEndedSwitchesItOff() async throws {
+        var live: [DetectedMeeting] = []
+        let controller = makeController { CallsDetector { live } }
+        await controller.startWatching()
+        _ = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
+        let shown = try XCTUnwrap(controller.afterRecording)
+        XCTAssertTrue(shown.isOn)
+        live = [Self.zoomCall]
+        answerDelay = .milliseconds(200)
+        await controller.stopManualRecording()
+        XCTAssertFalse(controller.isManualRecording, "precondition")
+        XCTAssertFalse(controller.isWatching, "precondition: on its way")
+        var recordings = 0
+        recorder.onStart = { recordings += 1 }
+
+        shown.onChoose()
+
+        XCTAssertEqual(controller.watchingToRestore?.callsLeftAlone.map(\.meeting), [Self.zoomCall])
+        _ = await controller.joinStart()
+        await waitFor(controller.watchLoop == nil)
+        XCTAssertNil(controller.watchLoop)
+        XCTAssertEqual(recordings, 0, "the call that still runs")
+    }
 
     func testWatchingStaysOffWhenItWasOffBefore() async throws {
         let controller = makeController()
