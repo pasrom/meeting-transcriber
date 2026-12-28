@@ -1,4 +1,5 @@
 import Audio
+import AudioTapLib
 import Core
 import os.log
 import Pipeline
@@ -62,18 +63,24 @@ struct MeetingTranscriberApp: App {
         // the application delegate here because `init` runs before the run
         // loop, so every quit request finds it, however early it comes and
         // whether or not the menu-bar item is ever shown.
+        AudioTapLogSink.install { record in
+            DiagnosticLogStore.shared.record(
+                level: record.level,
+                subsystem: record.subsystem,
+                category: record.category,
+                message: record.message,
+                date: record.date,
+            )
+        }
         let state = AppState(pipelineEnvironment: .production, notifier: NotificationManager.shared)
+        PersistentDiagnosticLog.cleanup()
         #if !APPSTORE
-            PersistentDiagnosticLog.cleanup()
-            // Reap any `log stream` children orphaned by a previous crash/SIGKILL
-            // (re-parented to launchd) so they can't accumulate across launches.
-            // `reapOrphans` is nonisolated, so it runs off the main actor.
-            // The reap is deliberately NOT ordered before the streamer start — an
-            // orphan surviving a few extra ms is benign next to blocking launch,
-            // and the new streamer is matched by parent pid so it's never reaped.
+            // Reap any `log stream` children leftover from a previous version
+            // that crashed or was SIGKILL'd (re-parented to launchd). New
+            // launches no longer spawn `log stream`.
             Task(priority: .utility) { await PersistentDiagnosticLog.reapOrphans() }
-            state.startPersistentLogStreamer()
         #endif
+        state.startPersistentLogStreamer()
         _appState = State(initialValue: state)
         AppDelegate.install(state)
         _menuProgressUpdater = State(initialValue: state.makeMenuProgressUpdater())
@@ -494,10 +501,10 @@ struct MeetingTranscriberApp: App {
             break
 
         case let .stillRunning(pid):
-            logger.warning("another_instance_running pid=\(pid, privacy: .public)")
+            logger.warning("another_instance_running pid=\(pid)")
 
         case let .unclean(lastAlive):
-            logger.warning("previous_run_ended_without_quit lastAlive=\(lastAlive.description, privacy: .public)")
+            logger.warning("previous_run_ended_without_quit lastAlive=\(lastAlive.description)")
             let notice = PreviousExitNotice(lastAlive: lastAlive, now: now)
             // `.standard` on purpose, decided rather than defaulted. This is
             // posted at launch, which after a reboot or a login-item start is

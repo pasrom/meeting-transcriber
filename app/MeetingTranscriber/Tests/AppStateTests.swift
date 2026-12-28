@@ -454,10 +454,34 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         XCTAssertEqual(state.pipeline.queue.jobs[0].mixPath?.lastPathComponent, "present.wav")
     }
 
+    /// A logs path that cannot be opened must not leave a half-started writer.
+    /// The catch logs the failure and keeps `persistentLogStreamer` nil so a
+    /// later start against a real folder can still run.
+    func testStartingThePersistentLogAgainstAFilePathLeavesTheStreamerNil() throws {
+        let state = makeAppState()
+        let bogus = makeTempFile(suffix: "-not-a-logs-dir")
+        try "not-a-directory".write(to: bogus, atomically: true, encoding: .utf8)
+        let since = Date().addingTimeInterval(-1)
+
+        state.startPersistentLogStreamer(in: bogus)
+
+        XCTAssertNil(state.persistentLogStreamer)
+        let messages = DiagnosticLogStore.shared.snapshot(since: since).map(\.message)
+        XCTAssertTrue(
+            messages.contains { $0.hasPrefix("persistent_log_writer_failed_to_start") },
+            messages.joined(separator: "\n"),
+        )
+
+        let directory = try makeTempDirectory(prefix: "diagnostics-after-failure")
+        state.startPersistentLogStreamer(in: directory)
+        XCTAssertNotNil(state.persistentLogStreamer)
+        state.stopPersistentLogStreamer()
+    }
+
     #if !APPSTORE
-        /// The persistent log streamer writes the user's diagnostics folder and
-        /// spawns `log stream`, so it is the app's entry point that starts it,
-        /// not `init`, which every test that needs an `AppState` runs.
+        /// The persistent log writer writes the user's diagnostics folder, so
+        /// it is the app's entry point that starts it, not `init`, which every
+        /// test that needs an `AppState` runs.
         func testConstructionStartsNoPersistentLogStreamer() {
             let state = makeAppState()
             XCTAssertNil(state.persistentLogStreamer)

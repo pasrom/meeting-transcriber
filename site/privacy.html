@@ -27,7 +27,7 @@
 <div class="wrap legal">
 
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: November 11, 2026</p>
+  <p class="updated">Last updated: December 27, 2026</p>
 
   <p>Meeting Transcriber is a macOS app that runs on your own computer. The short version: it does not collect your data, and there is no server in the picture to send it to. This page spells out exactly what that means.</p>
 
@@ -36,7 +36,7 @@
 
   <h2>Where your recordings and transcripts live</h2>
   <p>Your recordings, transcripts, summaries and saved voice profiles are stored as files on your Mac, in your user folder: by default in Downloads/MeetingTranscriber and in Library/Application Support/MeetingTranscriber, or in the output folder you choose. Your audio is never uploaded anywhere by the app. Text only leaves your Mac through the summary step and the Notion export described below, and only as you set them up. If you delete the files, they are gone. You can move or back them up like any other file.</p>
-  <p>Next to them the app keeps a few working files of its own: a log of speaker recognition results (meeting titles and the names you assigned), and in the Homebrew version a diagnostic log in Library/Logs/MeetingTranscriber that is deleted after 30 days. API keys you enter (for a summary provider or Notion) are stored in your macOS Keychain.</p>
+  <p>Next to them the app keeps a few working files of its own: a log of speaker recognition results (meeting titles and the names you assigned), and a diagnostic log that is deleted after 30 days. In the Homebrew version that log is in Library/Logs/MeetingTranscriber. In the App Store version it is in the app's log folder, which Settings &rarr; Diagnostics &rarr; Open Diagnostic Logs Folder opens. API keys you enter (for a summary provider or Notion) are stored in your macOS Keychain.</p>
 
   <h2>Voice profiles</h2>
   <p>When you name a speaker, the app saves a voice profile so it can recognise the same voice in later meetings. A profile is the name you gave and a numeric description of that person's voice (a speaker embedding), stored in speakers.json in Library/Application Support/MeetingTranscriber. It stays on your Mac and is never sent anywhere. You can rename or delete profiles in Settings &rarr; Speakers &rarr; Known Voices.</p>

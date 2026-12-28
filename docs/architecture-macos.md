@@ -650,6 +650,7 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/MicCaptureHandler+SumOfSquares.swift` | Per-buffer sums of squares for the microphone's debug RMS line (line-cap split from `MicCaptureHandler`) |
 | `tools/audiotap/Sources/MicCaptureHandler+Events.swift` | What the microphone's decision points record in the capture event log |
 | `tools/audiotap/Sources/CaptureEventLog.swift` | The per-recording capture event log (issue #1108): typed events, a bounded ring, device tokens |
+| `tools/audiotap/Sources/Logger.swift` | Capture-library logger named `Logger`: unified log plus `AudioTapLogSink` when the app has installed one |
 | `tools/audiotap/Sources/StreamingMonoResampler.swift` | Streaming mono resampler for the live 16 kHz audio path |
 | `tools/audiotap/Sources/TapFormatResolver.swift` | Derives mic tap format from hardware format (prevents installTap channel-count mismatch) |
 | `tools/audiotap/Sources/TimelineAnchor.swift` | Wall-clock timeline anchor across device-change restarts (keeps track aligned to real time) |
@@ -686,7 +687,7 @@ belongs lower, or the part that needs it belongs higher.
 | `DebugRPCServer+UIPress.swift` | `POST /ui/press` handler — presses an allowlisted control via in-process `AXUIElementPerformAction`, or via `MouseInjection` when `"via":"click"` is requested |
 | `DebugRPCServer+UIType.swift` | `POST /ui/type` handler — types into an allowlisted plain-text field via `KeyboardInjection` |
 | `DebugRPCServer+AXElement.swift` | Shared self-pid `AXUIElement` tree walk backing `/ui/tree` and `/ui/press` |
-| `DebugRPCServer+Log.swift` | `GET /log` handler: the app's own recent unified-log entries via `OSLogStore(scope: .currentProcessIdentifier)`, read off the main actor, one read at a time |
+| `DebugRPCServer+Log.swift` | `GET /log` handler: the app's own recent log entries from `DiagnosticLogStore`, read off the main actor, one read at a time |
 | `DebugRPCServer+MeetingNotes.swift` | `POST /v1/jobs/<id>/notes/retry`, `POST /v1/jobs/notes/retry` and `POST /v1/jobs/notes/generate`, wired through `MeetingNotesActions` |
 | `CaptionsRPCActions.swift` | What the `/v1/captions` routes do, wired to `StandaloneCaptionsController` in `AppState+RPC.swift` |
 | `HookPayload.swift` | The JSON object a hook reads, a public contract with its own version; see `docs/architecture/hooks.md` |
@@ -717,7 +718,11 @@ belongs lower, or the part that needs it belongs higher.
 | `RPCStateSnapshot+CaptureEvents.swift` | One entry of `channelHealth.events`, the recording's capture event log flattened for JSON (`#if !APPSTORE`) |
 | `Bundle+AppVersion.swift` | Bundle extension: `appVersion` + `gitCommitHash` from `Info.plist` |
 | `DiagnosticExporter.swift` | Reads log entries and writes shareable `.log` file (Settings → Diagnostics → Export Diagnostics) |
-| `PersistentDiagnosticLog.swift` | Persistent `log stream` subprocess with sliding-window restart policy for long-term log retention |
+| `PersistentDiagnosticLog.swift` | Daily diagnostic log files, retention cleanup, and leftover `log stream` orphan reaping |
+| `DiagnosticLogStore.swift` | In-process diagnostic log buffer and file writer; does not need admin rights or `OSLogStore` |
+| `AppLogger.swift` | App logger that writes to the unified log and to `DiagnosticLogStore` |
+| `Logger.swift` | Module `typealias Logger = AppLogger` (or `Core.AppLogger`) so call sites keep the name `Logger` |
+| `DiagnosticLogMessage.swift` | Log-line interpolation that keeps os_log privacy and stores hidden values as `<private>` |
 | `DiagnosticsLogging.swift` | Seam for where a component writes the diagnostics lines a field report is triaged from, so a test can assert a line was written at its claimed call site |
 | `Error+LogText.swift` | `error.logText`, what a public log line may say about an error, and `LogSafeError`, the promise that lets a type show its own text there |
 | `String+LogRedaction.swift` | String extensions: `.pseudonymized` (SHA-256 4-hex prefix) and `.redactedName` for log privacy |

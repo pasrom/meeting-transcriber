@@ -25,8 +25,8 @@
   within a bound and to the end, the recording still running, no "Capture
   Channel Lost" notice and, after the stop, `/state`
   `channelHealth.micGiveUpCount` 0 (a missing count fails). Not `GET /log`:
-  on the runner the app cannot read its own log as a non-admin user and
-  that route answers 503; `gap`
+  the count in `/state` is the verdict, and `/log` is only evidence beside
+  a failure; `gap`
   sends
   `gap 3000 at <frame>` right after `play clip`, so that the board itself
   replaces the clip from that frame on with 3 s of silence and goes on with

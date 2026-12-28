@@ -105,7 +105,7 @@ rpc_healthy() { [ "$(rpc GET /healthz)" = "ok" ]; }
 log_mark() {
     python3 -c 'import datetime as d, time; t = time.time(); print("%d %s" % (t, d.datetime.fromtimestamp(t, d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"))'
 }
-# The app's own unified-log lines (GET /log) since MARK, one
+# The app's own diagnostic-log lines (GET /log) since MARK, one
 # "category: message" per line. The route reads the current process only, so
 # a relaunch starts it empty. Fails when the route does not answer with
 # entries, so an absence or a count is never read from a silent app, and when

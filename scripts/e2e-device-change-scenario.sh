@@ -174,8 +174,8 @@ expect_capture_continues() {
 }
 
 # expect_no_give_up WHEN: the app's count of microphone give-ups in this
-# recording is 0 (mic_give_up_verdict). From /state rather than the app's log,
-# which a user that is not an admin cannot read; a missing count fails.
+# recording is 0 (mic_give_up_verdict). From /state rather than the app's log;
+# a missing count fails.
 expect_no_give_up() {
     local verdict
     verdict="$(mic_give_up_verdict "$(state)")" && pass "no microphone give-up $1 (micGiveUpCount 0)" \

@@ -62,9 +62,9 @@ struct RPCClient {
     /// the work continues after the caller disconnects.
     static let controlTimeoutSeconds: TimeInterval = 30
 
-    /// `GET /log` walks the app's unified-log entries since the cutoff, which
-    /// took about 2 s in a short-lived test process and grows with how long
-    /// the app has run.
+    /// `GET /log` walks the in-process diagnostic store since the cutoff.
+    /// The walk grows with how long the app has run and how many lines it
+    /// kept, so the client waits longer than for the rest of the API.
     static let logTimeoutSeconds: TimeInterval = 30
 
     static func loadDefault() throws -> Self {
