@@ -51,34 +51,64 @@ struct ParakeetVocabularyBooster {
     }
 }
 
-/// One revision of a vocabulary file and the booster made from it, prepared once
-/// however many tracks ask for it.
+/// One preparation of one revision of a vocabulary file, run once however many
+/// tracks ask for it.
 ///
-/// A failure counts as prepared: trying again for every track only adds I/O and
-/// log noise. A new path, bookmark or file revision is a new value.
+/// It runs for as long as a job waits for it. The last one to be cancelled ends
+/// it, or a download that hangs would hold up every later job too; the next job
+/// then starts a new one, which resumes from the partial files. A failure stays:
+/// trying again for every track only adds I/O and log noise. A new path, bookmark
+/// or file revision is a new value.
 @MainActor
 final class ParakeetPreparedVocabulary {
     let configuration: ParakeetVocabularyConfiguration
-    private var isPrepared = false
-    private var booster: ParakeetVocabularyBooster?
+    private let preparation: Task<ParakeetVocabularyBooster?, Never>
+    private let waiting = SingleFlight<ParakeetVocabularyBooster?>()
+    private var waitingJobs = 0
+    private(set) var isFinished = false
 
-    init(_ configuration: ParakeetVocabularyConfiguration) {
+    /// Whether its last job was cancelled before it was finished. It may still be
+    /// under way: loading a Core ML model cannot be interrupted.
+    var isCancelled: Bool {
+        preparation.isCancelled
+    }
+
+    /// Starts once `predecessor` has ended, since both load into the same folder.
+    init(
+        _ configuration: ParakeetVocabularyConfiguration,
+        after predecessor: ParakeetPreparedVocabulary?,
+        preparedBy prepare: @escaping @MainActor ([String]) async throws -> ParakeetVocabularyBooster,
+    ) {
         self.configuration = configuration
+        let earlier = predecessor?.preparation
+        preparation = Task {
+            _ = await earlier?.value
+            guard !Task.isCancelled else { return nil }
+            let booster = await Self.makeBooster(configuration, prepare)
+            return Task.isCancelled ? nil : booster
+        }
     }
 
     /// Nil when the file has no usable terms or the preparation failed: the
-    /// transcript then goes out without vocabulary.
-    func booster(
-        preparedBy prepare: @MainActor ([String]) async throws -> ParakeetVocabularyBooster,
-    ) async -> ParakeetVocabularyBooster? {
-        if !isPrepared {
-            booster = await makeBooster(prepare)
-            isPrepared = true
+    /// transcript then goes out without vocabulary. A cancelled caller stops
+    /// waiting at once.
+    func booster() async throws -> ParakeetVocabularyBooster? {
+        waitingJobs += 1
+        defer { waitingJobs -= 1 }
+        do {
+            return try await waiting.runUnlessCancelled { [self] in
+                let booster = await preparation.value
+                isFinished = true
+                return booster
+            }
+        } catch {
+            if waitingJobs == 1, !isFinished { preparation.cancel() }
+            throw error
         }
-        return booster
     }
 
-    private func makeBooster(
+    private static func makeBooster(
+        _ configuration: ParakeetVocabularyConfiguration,
         _ prepare: @MainActor ([String]) async throws -> ParakeetVocabularyBooster,
     ) async -> ParakeetVocabularyBooster? {
         guard let terms = configuration.terms(), !terms.isEmpty else {
@@ -87,8 +117,11 @@ final class ParakeetPreparedVocabulary {
         }
         do {
             return try await prepare(terms)
+        } catch where Task.isCancelled {
+            logger.info("Parakeet: vocabulary preparation cancelled with its job")
+            return nil
         } catch {
-            logger.warning("Parakeet: vocabulary preparation failed for \(self.configuration.path): \(error.logText, privacy: .public)")
+            logger.warning("Parakeet: vocabulary preparation failed for \(configuration.path): \(error.logText, privacy: .public)")
             return nil
         }
     }

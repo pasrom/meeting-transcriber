@@ -98,7 +98,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
 
     private func clearModel() {
         asrManager = nil
-        vocabulary = nil
+        dropFinishedVocabulary()
         // A launch download holds no model; its status and progress stay, as
         // long as they belong to the checkpoint picked now.
         guard launchDownloadVersion != modelVersion else { return }
@@ -180,7 +180,7 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
         checkpoint.beginDecode()
         defer { if checkpoint.endDecode() { adoptCheckpoint() } }
         try await ensureModel()
-        let booster = await vocabularyBooster(for: choices)
+        let booster = try await vocabularyBooster(for: choices)
 
         transcriptionProgress = 0
         var result = try await decodeFile(audioPath, language: Self.fluidLanguageHint(choices.language))
@@ -321,8 +321,8 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
     /// at the file each time, so an edit to it takes effect on the next call.
     ///
     /// The caller keeps what it gets: another job, a release or a Settings change
-    /// while it decodes takes nothing from it.
-    func vocabularyBooster(for choices: TranscriptionChoices) async -> ParakeetVocabularyBooster? {
+    /// while it decodes takes nothing from it. Throws only when cancelled.
+    func vocabularyBooster(for choices: TranscriptionChoices) async throws -> ParakeetVocabularyBooster? {
         #if DEBUG
             if let vocabularyRescoringOverride {
                 return ParakeetVocabularyBooster { transcript, timings, _ in
@@ -331,19 +331,24 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
             }
         #endif
         guard !choices.customVocabularyPath.isEmpty else {
-            vocabulary = nil
+            dropFinishedVocabulary()
             return nil
         }
         let configuration = ParakeetVocabularyConfiguration.current(
             path: choices.customVocabularyPath, bookmark: choices.customVocabularyBookmark,
         )
-        let current = if let vocabulary, vocabulary.configuration == configuration {
+        let current = if let vocabulary, vocabulary.configuration == configuration, !vocabulary.isCancelled {
             vocabulary
         } else {
-            ParakeetPreparedVocabulary(configuration)
+            ParakeetPreparedVocabulary(configuration, after: vocabulary, preparedBy: prepareVocabulary)
         }
         vocabulary = current
-        return await current.booster(preparedBy: prepareVocabulary)
+        return try await current.booster()
+    }
+
+    /// An unfinished one stays known, so that the next one can wait for its end.
+    private func dropFinishedVocabulary() {
+        if vocabulary?.isFinished == true { vocabulary = nil }
     }
 }
 
