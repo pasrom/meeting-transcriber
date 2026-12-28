@@ -302,6 +302,13 @@ public final class CaptureEventLog: Sendable {
         return "dev-" + mac.prefix(4).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// The token as a log line shows it, `?` for a device that could not be
+    /// read. A line that names a device takes this, or what `recordDeviceChange`
+    /// returned, so the log and the events of one recording name it alike.
+    func logToken(forUID uid: String?) -> String {
+        deviceToken(forUID: uid) ?? "?"
+    }
+
     /// Remember a channel's device without recording an event, so the first
     /// change has a "before". Called at the start of the recording; `read`
     /// runs only when `mayReadDevices` allows it.
@@ -313,12 +320,15 @@ public final class CaptureEventLog: Sendable {
     /// Record that a channel's system default device changed, with the device
     /// last seen as "before" and the one `read` names as "after". `read` runs
     /// only when `mayReadDevices` allows it; otherwise "after" is nil.
+    /// Returns the "after" it recorded, so a log line about the change needs no
+    /// read of its own.
+    @discardableResult
     func recordDeviceChange(
         _ channel: CaptureEventChannel, readingUID read: () -> String?, trackSeconds: Double? = nil,
-    ) {
+    ) -> String? {
         let after = deviceToken(forUID: mayReadDevices ? read() : nil)
-        state.withLock { state in
-            guard !state.sealed else { return }
+        return state.withLock { state in
+            guard !state.sealed else { return nil }
             let before = state.lastDevice[channel]
             state.lastDevice[channel] = after
             let detail: CaptureEventDetail = switch channel {
@@ -326,6 +336,7 @@ public final class CaptureEventLog: Sendable {
             case .app: .outputDeviceChange(deviceBefore: before, deviceAfter: after)
             }
             Self.append(channel, detail, at: clock(), trackSeconds: trackSeconds, to: &state)
+            return after
         }
     }
 

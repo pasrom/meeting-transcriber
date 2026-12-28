@@ -332,6 +332,7 @@ public class MicCaptureHandler: @unchecked Sendable {
             // to name (issue #724).
             let line = micInputDeviceLogLine(
                 device: device,
+                tokens: eventLog,
                 hardwareRate: hwFormat.sampleRate,
                 hardwareChannels: hwFormat.channelCount,
             )

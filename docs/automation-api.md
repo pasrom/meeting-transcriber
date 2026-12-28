@@ -1230,7 +1230,10 @@ the other keys its kind has; a key that does not apply is omitted, never
   within one recording mean the same device; across recordings they mean
   nothing, and a token cannot be turned back into a device (an HMAC under a key
   that is random per recording and never leaves the app). Core Audio UIDs never
-  appear, since a Bluetooth one carries the device's MAC address. `before` is
+  appear in these events, since a Bluetooth one carries the device's MAC address.
+  That holds for the events only: `settings.recording.micDeviceUID` elsewhere in
+  `/state` is the raw UID of the configured microphone. The diagnostic log names
+  a recording's devices by the same tokens. `before` is
   the device seen last, at the recording's start or at the previous change;
   either is absent when it could not be read.
 

@@ -347,14 +347,14 @@ If a recording's `_app.wav` is silent or unexpectedly quiet, enable verbose audi
 2. Reproduce the failing recording.
 3. Open **Console.app**, filter by subsystem `com.meetingtranscriber.audiotap`, and look for `[debug]` lines:
    - `[debug] Tap target: pid=… exe=… bundle=… audioObjectID=…` — which process the tap targeted
-   - `[debug] Default output device: name=<private> uid=… transport=… rate=…` — output device at start
+   - `[debug] Default output device: name=<private> device=… transport=… rate=…` — output device at start
    - `[debug] App audio RMS (5s): …dBFS, samples=…, totalBytes=…` — every 5 seconds; **tells you live whether the tap is delivering real audio (-40 dBFS or higher) or near-silence (≤ -90 dBFS)**
-   - `[debug] Output device change → name=<private> uid=…` — emitted when the system output device changes mid-recording
-   - `[debug] Mic input device: name=<private> uid=… hwRate=… hwChannels=…` — mic hardware device at capture start
+   - `[debug] Output device change → device=…` — emitted when the system output device changes mid-recording
+   - `[debug] Mic input device: name=<private> device=… transport=… hwRate=… hwChannels=…` — mic hardware device at capture start
    - `[debug] Mic RMS (5s): …dBFS, samples=…` — every 5 seconds during mic capture
 4. Turn the toggle off again when done — the per-5 s RMS log is moderately chatty.
 
-The verbose lines carry the UIDs of your audio devices, which matters before you attach the log to a public issue.
+The log names an audio device by a token such as `dev-1f0c9a2e`, not by its UID, which for a Bluetooth device contains the MAC address. Equal tokens within one recording mean the same device; the next recording uses new ones. Log files that an earlier version wrote with verbose logging on do contain the UIDs. The app deletes a log file at launch once it is older than 30 days, so look through such a file before you attach it to a public issue.
 
 The toggle persists in `UserDefaults` and takes effect on the next recording without an app restart.
 

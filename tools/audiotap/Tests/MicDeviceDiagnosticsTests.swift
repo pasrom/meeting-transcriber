@@ -219,18 +219,19 @@ final class MicDeviceDiagnosticsTests: XCTestCase {
     // MARK: - What the line reads like
 
     /// The name can be its owner's, so it is logged apart, as a private value.
-    func testTheLineGivesTheDevicesUIDButNotItsName() {
+    func testTheLineGivesTheDevicesTokenAndTransportButNotItsNameOrUID() throws {
+        let log = CaptureEventLog()
         let line = micInputDeviceLogLine(
             device: MicInputDevice(
-                uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone", transportType: nil, inputVolume: nil,
+                uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone",
+                transportType: kAudioDeviceTransportTypeBuiltIn, inputVolume: nil,
             ),
+            tokens: log,
             hardwareRate: 48000, hardwareChannels: 1,
         )
 
-        XCTAssertEqual(
-            line,
-            "uid=BuiltInMicrophoneDevice hwRate=48000.000000 hwChannels=1",
-        )
+        let token = try XCTUnwrap(log.deviceToken(forUID: "BuiltInMicrophoneDevice"))
+        XCTAssertEqual(line, "device=\(token) transport=Built-In hwRate=48000.000000 hwChannels=1")
     }
 
     /// The rate rendering is load-bearing: field reports are grepped for it, and
@@ -239,7 +240,7 @@ final class MicDeviceDiagnosticsTests: XCTestCase {
     func testTheRateKeepsTheRenderingFieldReportsWereGreppedFor() {
         let line = micInputDeviceLogLine(
             device: MicInputDevice(uid: "u", name: "n", transportType: nil, inputVolume: nil),
-            hardwareRate: 24000, hardwareChannels: 1,
+            tokens: CaptureEventLog(), hardwareRate: 24000, hardwareChannels: 1,
         )
 
         XCTAssertTrue(line.contains("hwRate=24000.000000"), line)
@@ -247,9 +248,9 @@ final class MicDeviceDiagnosticsTests: XCTestCase {
 
     /// CoreAudio not answering must not change the shape of the line.
     func testAnUnreadableDeviceKeepsTheLineShape() {
-        let line = micInputDeviceLogLine(device: nil, hardwareRate: 48000, hardwareChannels: 2)
+        let line = micInputDeviceLogLine(device: nil, tokens: CaptureEventLog(), hardwareRate: 48000, hardwareChannels: 2)
 
-        XCTAssertTrue(line.hasPrefix("uid=? "), line)
+        XCTAssertTrue(line.hasPrefix("device=? transport=? "), line)
         XCTAssertTrue(line.contains("hwChannels=2"), line)
     }
 }

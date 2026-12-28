@@ -19,7 +19,7 @@ extension AppAudioCapture {
         // device a watchdog rebuild's tap is built on.
         noteOutputDeviceChangeForWatchdog()
         // The UID is read only when the log's guards allow it (issue #588).
-        eventLog.recordDeviceChange(.app, readingUID: readDefaultOutputUID)
+        let device = eventLog.recordDeviceChange(.app, readingUID: readDefaultOutputUID) ?? "?"
         guard isRunning else { return }
         let action = deviceChangeCoordinator.handle(.deviceChanged)
         guard action != .ignore else { return }
@@ -27,11 +27,8 @@ extension AppAudioCapture {
 
         logger.info("App audio: default output device changed, recreating tap...")
         if debugLogging {
-            let newName = getDefaultOutputDeviceName() ?? "?"
-            let newUID = getDefaultOutputDeviceUID() ?? "?"
-            logger.info(
-                "[debug] Output device change → name=\(newName, privacy: .private) uid=\(newUID, privacy: .public)",
-            )
+            // What the event recorded, no read of its own: this is the main queue.
+            logger.info("[debug] Output device change → device=\(device, privacy: .public)")
         }
         applyAction(action)
     }
