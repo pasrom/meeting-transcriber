@@ -16,9 +16,14 @@ enum MeetingNotesFailure: String, Codable, Equatable {
     case timedOut
     case empty
     case truncated
-    /// The server dropped part of the transcript to fit the model's context
-    /// window. Saved as `truncated`, see `encode(to:)`.
+    /// The model's context window was too small: the server dropped part of the
+    /// transcript, or the window was full before the notes were finished. Saved as `truncated`, see `encode(to:)`.
     case transcriptCut
+    /// The Claude CLI's answer hit the model's limit. Unlike `truncated`, there
+    /// is a setting for it. Saved as `truncated`.
+    case claudeAnswerCut
+    /// The model declined. Saved as `providerRejected`.
+    case refused
     case providerRejected
     case providerUnreachable
     /// A notes-only run found no provider: switched to None while it waited.
@@ -43,6 +48,10 @@ enum MeetingNotesFailure: String, Codable, Equatable {
             case .cliNotFound: self = .claudeNotFound
 
             case .timeout: self = .timedOut
+
+            case .cliAnswerCut: self = .claudeAnswerCut
+
+            case .cliContextFull: self = .transcriptCut
         #endif
 
         case .generationTimedOut: self = .timedOut
@@ -50,6 +59,8 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         case .emptyProtocol: self = .empty
 
         case .protocolTruncated, .generationInterrupted: self = .truncated
+
+        case .refused: self = .refused
 
         case .promptCut: self = .transcriptCut
 
@@ -70,7 +81,12 @@ enum MeetingNotesFailure: String, Codable, Equatable {
     /// the job reads as that one.
     func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
-        try container.encode((self == .transcriptCut ? .truncated : self).rawValue)
+        let known: Self = switch self {
+        case .transcriptCut, .claudeAnswerCut: .truncated
+        case .refused: .providerRejected
+        default: self
+        }
+        try container.encode(known.rawValue)
     }
 
     /// One sentence, without the final full stop.
@@ -83,6 +99,8 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         case .empty: "The notes provider returned no text"
         case .truncated: "The notes were cut off before they were finished"
         case .transcriptCut: "The model's context window was too small for the transcript, so the notes were not saved"
+        case .claudeAnswerCut: "The notes were cut off at the model's output limit, so they were not saved"
+        case .refused: "The model declined to write the notes"
         case .providerRejected: "The notes provider refused the request"
         case .providerUnreachable: "The notes provider could not be reached"
         case .noProvider: "No meeting notes provider is chosen in \(SettingID.notesProvider.tab.location)"
@@ -95,7 +113,14 @@ enum MeetingNotesFailure: String, Codable, Equatable {
     var hint: String? {
         switch self {
         case .claudeSignedOut: "Run claude in Terminal and sign in with /login."
-        case .transcriptCut: "Set a larger context window for the model (in Ollama OLLAMA_CONTEXT_LENGTH), then retry."
+
+        case .transcriptCut: "Choose a model with a larger context window, or set a larger one (in Ollama OLLAMA_CONTEXT_LENGTH), then retry."
+
+        case .claudeAnswerCut:
+            "Ask for shorter notes in the template, or raise CLAUDE_CODE_MAX_OUTPUT_TOKENS in the env block of ~/.claude/settings.json, then retry."
+
+        case .refused: "Choose another model or provider, or change the notes template, then retry."
+
         default: nil
         }
     }

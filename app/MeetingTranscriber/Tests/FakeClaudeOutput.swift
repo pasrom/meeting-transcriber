@@ -6,14 +6,15 @@
     /// `--include-partial-messages`, which the app does not pass.
     enum FakeClaudeOutput {
         /// Shell lines that print a whole run. Each of `texts` is one message and
-        /// stands in double quotes, so the shell expands variables in it.
-        static func lines(_ texts: String...) -> String {
+        /// stands in double quotes, so the shell expands variables in it. `end`
+        /// is the last line, nil for a run that prints no result.
+        static func lines(_ texts: String..., end: String? = result()) -> String {
             let start = [
                 #"{"type":"system","subtype":"init","session_id":"s","tools":[],"mcp_servers":[],"model":"claude-sonnet"}"#,
                 message(#"{"type":"thinking","thinking":"Not for the notes.","signature":"x"}"#),
             ].map(literal)
             let messages = texts.map { #"printf '\#(assistant("%s"))\n' "\#($0)""# }
-            return (start + messages + [literal(result)]).joined(separator: "\n")
+            return (start + messages + [end].compactMap(\.self).map(literal)).joined(separator: "\n")
         }
 
         /// The line of a message with `text`.
@@ -21,8 +22,12 @@
             message(#"{"type":"text","text":"\#(text)"}"#)
         }
 
-        static let result = #"{"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"(the last text)","#
-            + #""stop_reason":"end_turn","session_id":"s","terminal_reason":"completed"}"#
+        /// The result line. `stopReason` is a JSON value; nil leaves the field out.
+        static func result(stopReason: String? = #""end_turn""#, isError: Bool = false, text: String = "(the last text)") -> String {
+            #"{"type":"result","subtype":"success","is_error":\#(isError),"num_turns":1,"result":"\#(text)","#
+                + (stopReason.map { #""stop_reason":\#($0),"# } ?? "")
+                + #""session_id":"s","terminal_reason":"\#(isError ? "api_error" : "completed")"}"#
+        }
 
         private static func message(_ block: String) -> String {
             #"{"type":"assistant","message":{"id":"m","role":"assistant","content":[\#(block)],"stop_reason":null},"session_id":"s"}"#
