@@ -89,7 +89,6 @@ jobs:
           cert: ${{ secrets.DEVELOPER_ID_CERT }}
           cert-password: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
           keychain-name: e2e-signing.keychain-db
-          extra-partition-roles: "codesign:"
 
       - name: Export keychain path for the driver
         if: steps.dev-id.outputs.keychain-path != ''
@@ -97,6 +96,7 @@ jobs:
 
       - name: Pre-flight codesign smoke test
         if: env.E2E_SIGNING_KEYCHAIN != ''
+        timeout-minutes: 2  # see the same step in e2e-app.yml
         env:
           DEVELOPER_ID: ${{ secrets.DEVELOPER_ID }}
         run: |
@@ -104,7 +104,7 @@ jobs:
           trap 'rm -f "$TEST_BIN"' EXIT
           cp /usr/bin/true "$TEST_BIN"
           if ! codesign --force --sign "$DEVELOPER_ID" --keychain "$E2E_SIGNING_KEYCHAIN" "$TEST_BIN"; then
-              echo "::error::codesign smoke test failed — likely trustd or partition-list drift on the Mini"
+              echo "::error::codesign smoke test failed: likely trustd on the Mini, or the key's access rules"
               exit 1
           fi
 

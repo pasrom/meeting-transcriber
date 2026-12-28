@@ -124,10 +124,6 @@ jobs:
           cert: ${{ secrets.DEVELOPER_ID_CERT }}
           cert-password: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
           keychain-name: e2e-signing.keychain-db
-          # e2e-app.sh shells out to `codesign` directly to re-sign the
-          # deployed bundle; release.yml builds via xcodebuild and doesn't
-          # need this extra role.
-          extra-partition-roles: "codesign:"
 
       # Hand the keychain path to e2e-app.sh so it can re-sign the
       # deployed bundle with this cert too. Stable across runs because
@@ -145,6 +141,9 @@ jobs:
       # such drift surfaces only after the build burns ~70 s.
       - name: Pre-flight codesign smoke test
         if: env.E2E_SIGNING_KEYCHAIN != ''
+        # A key that codesign may not use can open a dialog on the runner's
+        # screen, and codesign waits for its answer.
+        timeout-minutes: 2
         env:
           DEVELOPER_ID: ${{ secrets.DEVELOPER_ID }}
         run: |
@@ -152,8 +151,8 @@ jobs:
           trap 'rm -f "$TEST_BIN"' EXIT
           cp /usr/bin/true "$TEST_BIN"
           if ! codesign --force --sign "$DEVELOPER_ID" --keychain "$E2E_SIGNING_KEYCHAIN" "$TEST_BIN"; then
-              echo "::error::codesign smoke test failed — likely trustd or partition-list drift on the Mini"
-              echo "::error::Recovery: unlock keychain, respawn trustd for this user, re-apply partition-list ACL, then re-run setup-self-hosted-runner.sh"
+              echo "::error::codesign smoke test failed: likely trustd on the Mini, or the key's access rules"
+              echo "::error::Recovery: respawn trustd for this user, then re-run the job, which imports the key into a new keychain"
               exit 1
           fi
 

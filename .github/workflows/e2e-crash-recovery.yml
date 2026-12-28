@@ -79,7 +79,6 @@ jobs:
           cert: ${{ secrets.DEVELOPER_ID_CERT }}
           cert-password: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
           keychain-name: e2e-signing.keychain-db
-          extra-partition-roles: "codesign:"
 
       - name: Export keychain path for e2e-app.sh
         if: steps.dev-id.outputs.keychain-path != ''

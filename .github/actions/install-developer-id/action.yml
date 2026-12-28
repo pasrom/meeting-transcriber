@@ -1,10 +1,13 @@
 name: "Install Developer ID certificate"
 description: >
   Imports a base64-encoded Developer ID Application (.p12) certificate into
-  a fresh per-job keychain so `codesign` can find it. Used by release.yml
-  for signing the distributable .app and by e2e-app.yml for re-signing the
-  deployed dev bundle. Caller is responsible for cleanup via
-  `security delete-keychain "$KEYCHAIN_PATH"` in an `if: always()` step.
+  a fresh per-job keychain so that only `codesign` can use its key. Used by
+  release.yml for signing the distributable .app and by the e2e workflows for
+  re-signing the deployed dev bundle. The keychain locks itself after an hour,
+  so a job has to have signed for the last time by then. Caller is responsible
+  for cleanup via `security delete-keychain "$KEYCHAIN_PATH"` in an
+  `if: always()` step after its last signature. A step that fails here cleans
+  up after itself.
 
 inputs:
   cert:
@@ -22,15 +25,6 @@ inputs:
       (relevant on self-hosted hosts).
     required: false
     default: "app-signing.keychain-db"
-  extra-partition-roles:
-    description: >
-      Extra partition-list roles appended to `apple-tool:,apple:`, joined
-      by a comma. Pass without leading or trailing commas (e.g.
-      `codesign:`). e2e-app needs `codesign:` because it shells out to
-      `codesign` directly; the release path doesn't because
-      xcodebuild/build_release.sh uses the `apple-tool:` role.
-    required: false
-    default: ""
 
 outputs:
   keychain-path:
@@ -47,35 +41,64 @@ runs:
         DEVELOPER_ID_CERT: ${{ inputs.cert }}
         DEVELOPER_ID_CERT_PASSWORD: ${{ inputs.cert-password }}
         KEYCHAIN_NAME: ${{ inputs.keychain-name }}
-        EXTRA_PARTITION_ROLES: ${{ inputs.extra-partition-roles }}
       run: |
         set -euo pipefail
-        KEYCHAIN_PATH="$RUNNER_TEMP/$KEYCHAIN_NAME"
-        KEYCHAIN_PASSWORD=$(openssl rand -base64 32)
-        security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-        security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-        security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-
-        CERT_PATH="$RUNNER_TEMP/${KEYCHAIN_NAME%.keychain-db}.p12"
-        echo -n "$DEVELOPER_ID_CERT" | base64 --decode -o "$CERT_PATH"
-        security import "$CERT_PATH" -P "$DEVELOPER_ID_CERT_PASSWORD" \
-          -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-        # Wipe the .p12 immediately — it's already absorbed into the
-        # keychain. On self-hosted Mini $RUNNER_TEMP persists across runs;
-        # leaving the .p12 (encrypted, but still cert+key on disk) is an
-        # unnecessary attack surface.
-        rm -f "$CERT_PATH"
-
-        PARTITION_LIST="apple-tool:,apple:"
-        if [ -n "$EXTRA_PARTITION_ROLES" ]; then
-          # Strip stray leading/trailing commas so callers don't have to
-          # know the separator convention.
-          TRIMMED="${EXTRA_PARTITION_ROLES#,}"
-          TRIMMED="${TRIMMED%,}"
-          PARTITION_LIST="${PARTITION_LIST},${TRIMMED}"
+        # Out of the environment, which every program started below inherits.
+        CERT=$DEVELOPER_ID_CERT CERT_PASSWORD=$DEVELOPER_ID_CERT_PASSWORD
+        unset DEVELOPER_ID_CERT DEVELOPER_ID_CERT_PASSWORD
+        # The password goes to `security` as part of a line, see below.
+        if [[ "$CERT_PASSWORD" == *$'\n'* ]]; then
+          echo "::error::install-developer-id: the certificate's password contains a line break. Store the secret without one, also at its end."
+          exit 1
         fi
-        security set-key-partition-list -S "$PARTITION_LIST" \
-          -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+        KEYCHAIN_PATH="$RUNNER_TEMP/$KEYCHAIN_NAME"
+        CERT_PATH="$RUNNER_TEMP/${KEYCHAIN_NAME%.keychain-db}.p12"
+        KEYCHAIN_PASSWORD=$(openssl rand -base64 32)
+
+        # The .p12 goes in every case, since $RUNNER_TEMP can outlive the job
+        # on a self-hosted runner. The keychain goes unless its path was handed
+        # on: without it the caller has nothing to delete it by.
+        HANDED_ON=false
+        cleanup() {
+          # The trial below, when it waits too long or the step is cancelled.
+          kill "${TRIAL_PID:-}" 2>/dev/null || true
+          rm -f "$CERT_PATH" "${TRIAL:-}"
+          if [ "$HANDED_ON" != true ]; then
+            security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          fi
+        }
+        trap cleanup EXIT
+
+        # Without a terminal `security` takes a password only as an argument. In
+        # its interactive mode the whole command comes from stdin, which keeps
+        # the password out of the process list. One command per call,
+        # because the exit status is that of the last one.
+        security_stdin() { printf '%s\n' "$1" | security -i; }
+        # Quotes a value for that mode: backslash and double quote are the
+        # characters with a meaning inside double quotes there.
+        quoted() {
+          local value=$1 backslash='\' quote='"'
+          value=${value//"$backslash"/"$backslash$backslash"}
+          value=${value//"$quote"/"$backslash$quote"}
+          printf '"%s"' "$value"
+        }
+        KEYCHAIN_ARG=$(quoted "$KEYCHAIN_PATH")
+
+        security_stdin "create-keychain -p $KEYCHAIN_PASSWORD $KEYCHAIN_ARG"
+        # One hour: longer than every job that signs may run, except the soak
+        # job, which signs once at its start.
+        security set-keychain-settings -lut 3600 "$KEYCHAIN_PATH"
+        security_stdin "unlock-keychain -p $KEYCHAIN_PASSWORD $KEYCHAIN_ARG"
+
+        # -T and no -A: codesign is the only program that may use the key.
+        (umask 077 && printf '%s' "$CERT" | base64 --decode > "$CERT_PATH")
+        security_stdin "import $(quoted "$CERT_PATH") -P $(quoted "$CERT_PASSWORD") -T /usr/bin/codesign -t cert -f pkcs12 -k $KEYCHAIN_ARG"
+
+        # The partition list is the second condition macOS checks before a
+        # program may use a key. codesign needs "apple:" in it (man security).
+        # It prints the key's attributes, which nobody needs in the log.
+        security_stdin "set-key-partition-list -S apple: -k $KEYCHAIN_PASSWORD $KEYCHAIN_ARG" > /dev/null
 
         # `-s` REPLACES the user-domain search list, dropping anything a
         # parallel runner job depends on. The Mini's two runners share an
@@ -94,4 +117,26 @@ runs:
           exit 1
         fi
 
+        # Sign something small. When a key's access rules leave codesign out,
+        # macOS can ask on the runner's screen, and codesign would wait for the
+        # answer as long as the job may run.
+        TRIAL=$(mktemp "$RUNNER_TEMP/codesign-trial.XXXXXX")
+        cp /usr/bin/true "$TRIAL"
+        IDENTITY=$(grep -oE '[0-9A-F]{40}' <<< "$IDENTITY_LIST" | head -1)
+        codesign --force --timestamp=none --sign "$IDENTITY" --keychain "$KEYCHAIN_PATH" "$TRIAL" &
+        TRIAL_PID=$!
+        for _ in $(seq 120); do
+          kill -0 "$TRIAL_PID" 2>/dev/null || break
+          sleep 1
+        done
+        if kill -0 "$TRIAL_PID" 2>/dev/null; then
+          echo "::error::install-developer-id: codesign did not finish within two minutes. macOS may be asking about the key on the runner's screen."
+          exit 1
+        fi
+        if ! wait "$TRIAL_PID"; then
+          echo "::error::install-developer-id: codesign cannot sign with the imported key."
+          exit 1
+        fi
+
         echo "keychain-path=$KEYCHAIN_PATH" >> "$GITHUB_OUTPUT"
+        HANDED_ON=true
