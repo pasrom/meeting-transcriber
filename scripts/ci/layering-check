@@ -31,6 +31,10 @@ layer. The compiler does not reject such an import by itself: SwiftPM builds
 every module into one folder, so a module the target does not depend on is found
 there once it is built.
 
+A layer that constructs a `Logger(` must declare `Logger` itself, as the alias
+of the app's own logger. Without it the name is os.Logger wherever `os` is
+imported, and the line is missing from the diagnostic log.
+
 What counts as a dependency: a file names a type (class, struct, enum,
 protocol, actor, typealias) or a global function, constant or variable that
 another file declares at file scope and does not mark private or fileprivate.
@@ -80,7 +84,8 @@ Usage:
     --summary      also print the file count per layer and the names each
                    layer uses from each other layer
 
-Exit status: 0 clean, 1 an upward edge or a file without a layer, 2 usage.
+Exit status: 0 clean, 1 an upward edge, a file without a layer or a layer that
+logs without the alias, 2 usage.
 """
 
 import argparse
@@ -241,6 +246,7 @@ TYPE_KEYWORDS = {"class", "struct", "enum", "protocol", "actor", "typealias"}
 PRIVATE = re.compile(r"\b(?:private|fileprivate)\b(?!\s*\()")
 # A name, escaped in backticks (`repeat`) or not. A name declared escaped keeps
 # its backticks, so only an escaped use matches it, never the bare keyword.
+LOGS = re.compile(r"(?<![\w.])Logger\(")
 USE = re.compile(r"`[A-Za-z_]\w*`|\b[A-Za-z_]\w*\b")
 NAME = re.compile(r"(`?)([A-Za-z_]\w*)\1")
 IMPORT = re.compile(r"^\s*(?:(?:" + ATTRIBUTE + r"|" + ACCESS + r")\s+)*import\s+"
@@ -437,6 +443,12 @@ def main():
     refs = analyse(files)
 
     violations = []
+    has_logger = {f["layer"] for f in files.values() if "Logger" in f["types"]}
+    unaliased = [
+        f"{rel} ({f['layer']}) logs, but its layer declares no `typealias Logger` for the app's own logger"
+        for rel, f in sorted(files.items())
+        if f["layer"] not in has_logger and LOGS.search(f["text"])
+    ]
     edges = collections.defaultdict(collections.Counter)
     for rel in sorted(refs):
         layer = files[rel]["layer"]
@@ -468,9 +480,11 @@ def main():
         print(f"error: {p}")
     for v in violations:
         print(f"error: {v}")
-    if problems or violations:
+    for u in unaliased:
+        print(f"error: {u}")
+    if problems or violations or unaliased:
         print(f"layering-check: {len(violations)} file(s) use what their layer may not, "
-              f"{len(problems)} file(s) without a layer ... FAIL. Allowed: "
+              f"{len(problems)} file(s) without a layer, {len(unaliased)} file(s) log without the alias ... FAIL. Allowed: "
               + "; ".join(f"{l} uses {', '.join(sorted(ALLOWED[l], key=LAYERS.index)) or 'nothing'}" for l in LAYERS))
         return 1
     print(f"layering-check: {len(files)} files, each uses only the layers it may ... PASS")
