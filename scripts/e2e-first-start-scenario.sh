@@ -19,14 +19,15 @@
 # preferences under both bundle identifiers.
 #
 # Steps: 1 new account: the window opens as tall as its content or as the
-# screen, languages are those of the Mac. 2 quit from the menu with it open: it
-# comes back. 3 red button, relaunch: it stays closed. 4 Settings > General
-# opens it again; quit, and it stays closed. 5 existing preferences: no window,
-# German stays. 6 preferences deleted, data kept: the same. 7 test recording:
-# the verdict of both tracks, the last one in sight, no job, no recording, no
-# sound file left. 8 a recording started during the test: the test ends and the
-# recording has a microphone track. 9 Start Watching during a test: the window
-# closes, the app watches, the test is over.
+# screen, languages are those of the Mac, no notes provider. 2 quit from the
+# menu with it open: it comes back. 3 red button, relaunch: it stays closed. 4
+# Settings > General opens it again; quit, and it stays closed. 5 existing
+# preferences: no window, German and the default provider stay. 6 preferences
+# deleted, data kept: the same. 7 test recording: the verdict of both tracks,
+# the last one in sight, no job, no recording, no sound file left. 8 a
+# recording started during the test: the test ends and the recording has a
+# microphone track. 9 Start Watching during a test: the window closes, the app
+# watches, the test is over.
 #
 # Not covered: the question by macOS itself (the VM's grants are written, no
 # prompt comes up) and its Quit & Reopen.
@@ -89,6 +90,7 @@ opens_tall_enough() {
 languages_are() {
     await_state .settings.transcription.whisperLanguage "$1" 5 && await_state .settings.protocolGeneration.language "$2" 5
 }
+provider_is() { await_state .settings.protocolGeneration.provider "$1" 5; }
 MAC="$(defaults read -g AppleLanguages | sed -n 's/^ *"\{0,1\}\([a-z]*\).*/\1/p' | head -1)"
 [ "$MAC" = en ] || echo "NOTE the Mac's language is '$MAC', step 1 expects en"
 
@@ -101,6 +103,7 @@ launch_app && pass "launched" || fail "the app does not answer"
 is_open && pass "the welcome window is open" || fail "no welcome window"
 opens_tall_enough && pass "the window has the height it needs or all there is" || fail "the window is too low"
 languages_are en English && pass "transcript and notes in the Mac's language" || fail "languages differ"
+provider_is none && pass "no notes until a provider is chosen" || fail "a notes provider is set"
 gd tree --window "$WINDOW"
 
 step "2 a quit with the window open"
@@ -127,6 +130,7 @@ defaults write "$BUNDLE_ID" autoWatch -bool false
 launch_app
 stays_away && pass "no welcome window" || fail "an existing user sees it"
 languages_are de German && pass "German stays" || fail "the languages changed"
+provider_is claudeCLI && pass "the notes provider stays" || fail "the notes provider changed"
 
 step "6 preferences deleted, data kept"
 quit_app_from_menu
@@ -134,6 +138,7 @@ defaults delete "$BUNDLE_ID"
 launch_app
 stays_away && pass "no welcome window" || fail "an existing user sees it"
 languages_are de German && pass "German stays" || fail "the languages changed"
+provider_is claudeCLI && pass "the notes provider stays" || fail "the notes provider changed"
 
 step "7 the test recording, app side expected: $EXPECT_APP"
 route_output_to_blackhole

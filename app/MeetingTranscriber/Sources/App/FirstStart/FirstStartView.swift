@@ -80,6 +80,9 @@ struct FirstStartView: View {
 
     private var providers: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if settings.protocolProvider == .none {
+                Text("Until you choose a provider, you get the transcript only.")
+            }
             #if !APPSTORE
                 Text("\(ProtocolProvider.claudeCLI.label): uses your Claude account.")
             #endif
@@ -115,11 +118,26 @@ private struct NotesProviderStatus: View {
             Button("Open Meeting Notes Settings\u{2026}", action: openSettings)
                 .accessibilityIdentifier(A11yID.firstStartNotesSettingsButton)
 
-        case .none: EmptyView()
+        case .none:
+            #if APPSTORE
+                EmptyView()
+            #else
+                if check.isClaudeInstalled { claudeOffer }
+            #endif
         }
     }
 
     #if !APPSTORE
+        /// For whoever has it already: notes in one click.
+        private var claudeOffer: some View {
+            HStack {
+                status("The Claude CLI is installed", good: true)
+                Spacer()
+                Button("Use Claude CLI") { settings.protocolProvider = .claudeCLI }
+                    .accessibilityIdentifier(A11yID.firstStartUseClaudeButton)
+            }
+        }
+
         private var claudeStatus: some View {
             VStack(alignment: .leading, spacing: 4) {
                 if check.isClaudeInstalled {

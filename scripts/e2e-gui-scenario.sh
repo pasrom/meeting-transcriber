@@ -20,7 +20,8 @@
 # key event posted to the app's pid does not reach it.
 #
 # It changes nothing it does not put back: the one setting it flips
-# (autoWatch, plus --extra-toggle if given) is restored by the EXIT trap, the
+# (autoWatch, plus --extra-toggle if given, and the notes provider where it is
+# None, since the templates need one) is restored by the EXIT trap, the
 # sheet and dialogs are cancelled, and the picker is cancelled, so nothing is
 # enqueued. It opens no microphone and records nothing.
 #
@@ -64,10 +65,21 @@ preflight
 
 AUTO0="$(jstate .settings.detection.autoWatch)"
 JOBS='.pipeline.activeJobCount + .pipeline.waitingJobCount'
+PROVIDER='.settings.protocolGeneration.provider'
+PROVIDER0="$(jstate "$PROVIDER")"
 SETTINGS0="$(jstate "$SETTINGS_VISIBLE")"
 EXTRA0=""
 JOBS0="$(jstate "$JOBS")"
-echo "  initial: autoWatch=$AUTO0 settingsVisible=$SETTINGS0 jobs=$JOBS0"
+echo "  initial: autoWatch=$AUTO0 settingsVisible=$SETTINGS0 jobs=$JOBS0 provider=$PROVIDER0"
+
+# pick_provider LABEL VALUE: chooses LABEL in the picker and waits for VALUE in /state.
+pick_provider() {
+    # shellcheck disable=SC2034  # read by choose_in_menu
+    LOC=(--id notesProviderPicker --role AXPopUpButton --window settings)
+    gd select-row --id settings-tab-meetingNotes --window settings >/dev/null \
+        && gd wait-element "${LOC[@]}" --timeout 5 >/dev/null \
+        && choose_in_menu "$1" && await_state "$PROVIDER" "$2" 5
+}
 
 restore() {
     # Put back whatever this run changed, whatever step it died in.
@@ -85,7 +97,16 @@ restore() {
     if [ -n "$EXTRA0" ] && [ "$(ax_value --id "$EXTRA_TOGGLE" --window settings 2>/dev/null)" != "$EXTRA0" ]; then
         gd press --id "$EXTRA_TOGGLE" --window settings >/dev/null 2>&1 || true
     fi
+    local left=0
+    if [ "$PROVIDER0" = none ] && [ "$(jstate "$PROVIDER" 2>/dev/null)" != none ]; then
+        # Left on, the app would send its next transcripts to the Claude CLI. The
+        # step this run died in may have closed Settings.
+        pick_provider "None (Transcript Only)" none >/dev/null 2>&1 \
+            || { open_settings >/dev/null 2>&1; pick_provider "None (Transcript Only)" none >/dev/null 2>&1; } \
+            || { echo "FAIL notes provider NOT restored (was none)"; left=1; }
+    fi
     if [ "$SETTINGS0" != "true" ]; then rpc POST /action/closeSettings >/dev/null || true; fi
+    [ "$left" = 0 ] || exit 1
 }
 trap restore EXIT
 
@@ -140,6 +161,10 @@ fi
 
 step "New Template sheet: open, type, cancel"
 gd select-row --id settings-tab-meetingNotes --window settings >/dev/null
+# Without a provider there are no templates, and a new install has none.
+if [ "$PROVIDER0" = none ]; then
+    pick_provider "Claude CLI" claudeCLI && pass "notes provider chosen" || fail "the notes provider did not change"
+fi
 # Counted only once the tab is on screen, or a race reads 0 rows and skips step 4.
 gd wait-element --id protocolTemplateNewButton --window settings --timeout 5 >/dev/null
 ROWS0="$(template_rows)"

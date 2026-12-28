@@ -162,7 +162,7 @@ belongs lower, or the part that needs it belongs higher.
 | File | Role |
 |------|------|
 | `AppLauncher.swift` | The actual `@main` — a process entry point that makes the one pre-launch diversion decision (e.g. `--localvqe-selftest`) before `MeetingTranscriberApp`/`AppState` construct, since a conforming `App` type cannot intercept its own launch |
-| `FirstLaunch.swift` | First step of a launch after `InstanceLock`, before the liveness marker: gives a new install the language of the Mac and the welcome window |
+| `FirstLaunch.swift` | First step of a launch after `InstanceLock`, before the liveness marker: gives a new install the language of the Mac, no notes provider and the welcome window |
 | `FirstStartView.swift` · `FirstStartFooter.swift` · `FirstStartWindow.swift` | The welcome window (language, meeting notes, test recording), its end with Start Watching or Not Now, and when it is open |
 | `RecordingTest.swift` · `RecordingTestSection.swift` · `TrackVerdict.swift` · `TestSoundPlayer.swift` | The test recording: a live-only capture of the microphone and of a sound played by `afplay`, with a verdict per track; see `docs/architecture/recording.md` |
 | `NotesProviderCheck.swift` | Whether the Claude CLI is on disk, for the welcome window |
@@ -1040,7 +1040,7 @@ When dual-source recording (app + mic) is available:
 `AppSettings.protocolProvider` selects the active provider:
 - **`.claudeCLI`** — Claude CLI subprocess (`#if !APPSTORE`)
 - **`.openAICompatible`** — Any OpenAI-compatible HTTP API (Ollama, LM Studio, llama.cpp, etc.)
-- **`.none`** — Skip LLM generation; save transcript only
+- **`.none`**: skip LLM generation; save transcript only. What a new install starts with, see [permissions-lifecycle.md](architecture/permissions-lifecycle.md), New install
 
 `AppSettings.includeFullTranscriptInProtocol` and
 `AppSettings.saveRawTranscriptSeparately` default to `true` to preserve the

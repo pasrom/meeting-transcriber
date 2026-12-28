@@ -6,16 +6,20 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "FirstLa
 
 /// The first step of a launch that goes on, once `InstanceLock` has let it.
 enum FirstLaunch {
-    /// Gives a new install its languages and the welcome window, then takes over
-    /// the liveness marker.
+    /// Gives a new install its languages, no notes provider and the welcome window,
+    /// then takes over the liveness marker.
     ///
     /// The traces are handed in and have no default: the lock and the marker both
     /// create the data folder, and a folder that is there means an existing
     /// install, so they have to be from before the lock.
     ///
-    /// The languages are stored and not made the defaults of `AppSettings`:
-    /// those apply to everyone who never picked one, and existing users among
-    /// them would find their German setup switched.
+    /// All of it is stored and not made the defaults of `AppSettings`: those apply
+    /// to everyone who never picked a value, and existing users among them would
+    /// find their German setup switched, or get no more notes.
+    ///
+    /// No provider, because the default of `AppSettings` needs something most new
+    /// Macs do not have: the Claude CLI, or in the App Store build a server on this
+    /// Mac. The first meeting would end with notes that failed.
     @MainActor
     static func takeOver(
         traces: InstallTraces?,
@@ -27,14 +31,19 @@ enum FirstLaunch {
             let isNew = traces.isNewInstall
             if isNew {
                 InitialLanguages(preferredLanguages: preferredLanguages).store(in: defaults)
+                if defaults.object(forKey: "protocolProvider") == nil {
+                    defaults.set(ProtocolProvider.none.rawValue, forKey: "protocolProvider")
+                }
                 defaults.set(true, forKey: FirstStartWindow.pendingKey)
             }
             // What is stored: "none" follows the default, an empty transcript language is detected.
             let transcript = defaults.string(forKey: "whisperLanguage") ?? "none"
             let notes = defaults.string(forKey: "protocolLanguage") ?? "none"
+            let provider = defaults.string(forKey: "protocolProvider") ?? "default"
             logger.notice("""
             \(isNew ? "New" : "Existing", privacy: .public) install, stored languages: \
-            transcript '\(transcript, privacy: .public)', notes '\(notes, privacy: .public)'
+            transcript '\(transcript, privacy: .public)', notes '\(notes, privacy: .public)'; \
+            notes provider '\(provider, privacy: .public)'
             """)
         }
         return arm()

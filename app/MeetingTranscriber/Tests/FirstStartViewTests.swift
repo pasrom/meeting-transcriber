@@ -83,7 +83,30 @@ final class FirstStartViewTests: XCTestCase {
 
     // MARK: - Notes provider
 
+    func testWithoutAProviderItSaysThatOnlyATranscriptComes() throws {
+        let line = "Until you choose a provider, you get the transcript only."
+        let settings = try makeIsolatedSettings()
+        settings.protocolProvider = .none
+        XCTAssertTrue(try texts(makeView(settings)).contains(line))
+        settings.protocolProvider = .openAICompatible
+        XCTAssertFalse(try texts(makeView(settings)).contains(line))
+    }
+
     #if !APPSTORE
+        func testAnInstalledClaudeCLIIsOneClickAway() throws {
+            let settings = try makeIsolatedSettings()
+            settings.protocolProvider = .none
+            XCTAssertThrowsError(
+                try makeView(settings, isClaudeInstalled: false).inspect()
+                    .find(viewWithAccessibilityIdentifier: A11yID.firstStartUseClaudeButton),
+            )
+
+            let view = makeView(settings, isClaudeInstalled: true)
+            try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.firstStartUseClaudeButton).button().tap()
+            XCTAssertEqual(settings.protocolProvider, .claudeCLI)
+            XCTAssertThrowsError(try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.firstStartUseClaudeButton))
+        }
+
         func testAMissingClaudeCLIIsSaidWithTheWayToGetIt() throws {
             let settings = try makeIsolatedSettings()
             settings.protocolProvider = .claudeCLI

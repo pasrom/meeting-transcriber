@@ -21,6 +21,7 @@ package enum A11yID {
     // Welcome window. Its other controls are the ones from Settings.
     package static let firstStartNotesStatus = "firstStartNotesStatus"
     package static let firstStartClaudeInstallLink = "firstStartClaudeInstallLink"
+    package static let firstStartUseClaudeButton = "firstStartUseClaudeButton"
     package static let firstStartNotesSettingsButton = "firstStartNotesSettingsButton"
     /// "Not Now", or "Done" while the app is watching.
     package static let firstStartDoneButton = "firstStartDoneButton"
