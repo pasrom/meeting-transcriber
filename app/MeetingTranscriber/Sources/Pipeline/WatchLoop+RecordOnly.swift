@@ -67,13 +67,17 @@ extension WatchLoop {
 
     /// A committed write whose staging files could not be removed. The ledger
     /// keeps the orphan scan from writing the recording a second time. Said
-    /// once, not per file.
+    /// once, not per file, and with the names: the folder also holds recordings
+    /// that are still to be processed.
     func reportStagingFilesKept(_ kept: [URL]) {
-        guard !kept.isEmpty else { return }
+        guard let first = kept.first else { return }
+        let folder = OutputSettingsLogic.displayPath(for: first.deletingLastPathComponent(), home: AppPaths.accountHome)
+        let names = kept.map(\.lastPathComponent).joined(separator: ", ")
         notifier.notify(
-            title: "Record-only: files left in staging",
-            body: "The recording was written, but \(kept.count) of its staging files could not be removed. "
-                + "They are no longer needed.",
+            title: "Temporary Files Not Removed",
+            body: "The recording was saved, but the temporary \(kept.count == 1 ? "file" : "files") \(names) "
+                + "could not be removed from \(folder). "
+                + "\(kept.count == 1 ? "It is" : "They are") no longer needed and can be deleted.",
             urgency: .standard,
         )
     }

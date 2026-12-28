@@ -244,6 +244,7 @@ final class FailedStopAudioTests: XCTestCase {
                 guard case AudioMixerError.writeCutShort(landed, of: 16000) = error else {
                     return XCTFail("unexpected error: \(error)")
                 }
+                XCTAssertEqual(error.localizedDescription, "Not all of the audio could be written. The disk may be full.")
             }
         }
     }

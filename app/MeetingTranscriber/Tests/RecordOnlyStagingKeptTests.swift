@@ -40,8 +40,33 @@ final class RecordOnlyStagingKeptTests: XCTestCase {
 
         await loop.stopManualRecording()
 
-        XCTAssertEqual(notifier.calls.map(\.title), ["Record-only: files left in staging"])
+        XCTAssertEqual(notifier.calls.map(\.title), ["Temporary Files Not Removed"])
+        let body = try XCTUnwrap(notifier.calls.first?.body)
+        XCTAssertTrue(body.contains("20260311_140000_mix.wav could not be removed from "), body)
         XCTAssertEqual(queue.processedLedger.load().map { URL(fileURLWithPath: $0).lastPathComponent }, ["20260311_140000_mix.wav"])
+    }
+
+    /// The folder also holds recordings that are still to be processed, so the
+    /// files are named. In the App Store build it is in the app's container,
+    /// where the home folder macOS gives the app is not the user's.
+    func testTheTextSaysWhichFilesCanBeDeletedAndWhere() async throws {
+        let notifier = RecordingNotifier()
+        let loop = try await makeLoop(notifier: notifier)
+        let home = try XCTUnwrap(getpwuid(getuid())).pointee.pw_dir.map { String(cString: $0) }
+        let folder = try URL(fileURLWithPath: XCTUnwrap(home))
+            .appendingPathComponent("Library/Containers/app/Data/Library/Application Support/MeetingTranscriber/recordings")
+        let files = ["a_mix.wav", "a_app.wav"].map(folder.appendingPathComponent)
+
+        loop.reportStagingFilesKept([files[0]])
+        loop.reportStagingFilesKept(files)
+
+        let shown = "~/Library/Containers/app/Data/Library/Application Support/MeetingTranscriber/recordings"
+        XCTAssertEqual(notifier.calls.map(\.body), [
+            "The recording was saved, but the temporary file a_mix.wav could not be removed from \(shown). "
+                + "It is no longer needed and can be deleted.",
+            "The recording was saved, but the temporary files a_mix.wav, a_app.wav could not be removed from \(shown). "
+                + "They are no longer needed and can be deleted.",
+        ])
     }
 
     func testAQuitWhoseStagingFileStaysTellsTheUser() async throws {
@@ -50,6 +75,6 @@ final class RecordOnlyStagingKeptTests: XCTestCase {
 
         await loop.finishForQuit()
 
-        XCTAssertEqual(notifier.calls.map(\.title), ["Record-only: files left in staging"])
+        XCTAssertEqual(notifier.calls.map(\.title), ["Temporary Files Not Removed"])
     }
 }

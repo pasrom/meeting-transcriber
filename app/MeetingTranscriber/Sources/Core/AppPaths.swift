@@ -30,6 +30,13 @@ package enum AppPaths {
         return abbreviated == home ? "~" : abbreviated
     }
 
+    /// The home folder of the account, to shorten a path for the user. In the
+    /// sandbox `homeDirectoryForCurrentUser` is the app's container instead, and
+    /// a `~` standing for that leads nowhere in the Finder.
+    package static let accountHome: URL = getpwuid(getuid())?.pointee.pw_dir
+        .map { URL(fileURLWithPath: String(cString: $0), isDirectory: true) }
+        ?? FileManager.default.homeDirectoryForCurrentUser
+
     /// IPC directory: under `dataDir` for sandbox compatibility.
     package static let ipcDir = dataDir.appendingPathComponent("ipc", isDirectory: true)
 

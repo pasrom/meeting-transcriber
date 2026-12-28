@@ -101,7 +101,7 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         case .claudeSignedOut: "The Claude CLI is not signed in"
         case .claudeNotFound: "The Claude CLI was not found"
         case .claudeFailed: "The Claude CLI stopped with an error"
-        case .claudeCLINeedsUpdate: "The Claude CLI is too old for this Mac's managed MCP configuration"
+        case .claudeCLINeedsUpdate: "The Claude CLI is too old for the MCP settings an organization manages on this Mac"
         case .timedOut: "The notes provider took too long"
         case .empty: "The notes provider returned no text"
         case .truncated: "The notes were cut off before they were finished"
