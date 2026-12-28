@@ -404,8 +404,13 @@ extension SpeakerNamingSession {
             // A cancelled job ends here when its diarizer honours cancellation.
             // Nothing failed, and there is no job left to roll back.
             guard isStillRerunning(jobID: jobID, delegate: delegate) else { return }
-            logger.log(level: DiarizationError.isNoSpeech(error) ? .info : .error, "Late re-diarization gave no result: \(error.logText, privacy: .public)")
-            returnToNaming(jobID: jobID, delegate: delegate, failure: DiarizationError.isNoSpeech(error) ? .rerunFoundNoVoices : .rerunFailed)
+            let foundNoVoices = DiarizationError.isNoSpeech(error)
+            if foundNoVoices {
+                logger.info("Late re-diarization gave no result: \(error.logText, privacy: .public)")
+            } else {
+                logger.error("Late re-diarization gave no result: \(error.logText, privacy: .public)")
+            }
+            returnToNaming(jobID: jobID, delegate: delegate, failure: foundNoVoices ? .rerunFoundNoVoices : .rerunFailed)
         }
     }
 
