@@ -1,4 +1,4 @@
-import Audio
+@testable import Audio
 @testable import Core
 import Foundation
 @testable import MeetingTranscriber
@@ -119,6 +119,27 @@ final class OwnerOnlyWriteTests: XCTestCase {
         }
 
         XCTAssertEqual(seen.withLock { $0 }, ["600"])
+        XCTAssertEqual(try mode(of: target), 0o600)
+    }
+
+    /// The pipeline moves this file into the output folder as it is, and nothing
+    /// on the way sets a mode, so the one it was created with is the one it keeps.
+    func testTheEchoCancelledTrackIsReadableByItsOwnerOnly() async throws {
+        let model = try requireLocalVQEModel()
+        let dir = try makeTempDirectory(prefix: "owner_only")
+        let output = dir.appendingPathComponent("cancelled.wav")
+        _ = try await LocalVQECanceller(modelPath: model).cancelEcho(
+            micURL: writeTrack("mic.wav", in: dir), referenceURL: writeTrack("app.wav", in: dir),
+            outputURL: output, referenceLead: 0,
+        )
+        XCTAssertEqual(try mode(of: output), 0o600)
+    }
+
+    /// The output folder can be on another volume, where the move is a copy.
+    func testAMoveToAnotherVolumeKeepsTheMode() throws {
+        let track = try writeTrack("mic.wav", in: makeTempDirectory(prefix: "owner_only"))
+        let target = try makeTempDirectory(prefix: "owner_only").appendingPathComponent("a_mic_16k.wav")
+        try PipelineQueue.moveIntoPlace(track, to: target, asIfAcrossVolumes: true)
         XCTAssertEqual(try mode(of: target), 0o600)
     }
 

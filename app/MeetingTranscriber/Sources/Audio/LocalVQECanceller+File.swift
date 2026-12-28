@@ -4,6 +4,7 @@
 // `processHops`.
 import AVFoundation
 import CLocalVQE
+import Core
 import Foundation
 
 extension LocalVQECanceller {
@@ -51,13 +52,15 @@ extension LocalVQECanceller {
         let staging = outputURL.deletingLastPathComponent()
             .appendingPathComponent("\(outputURL.lastPathComponent).partial")
         try? FileManager.default.removeItem(at: staging)
-        let output = try AVAudioFile(forWriting: staging, settings: Self.outputSettings)
 
         var windows: [EchoCancellationWindow] = []
         var accumulator = WindowAccumulator(samplesPerWindow: Self.reportWindowSamples)
         var processor = HopProcessor(ctx: ctx, hopLength: hopLength)
 
         do {
+            // The track goes to the output folder with the mode it gets here.
+            try FileManager.default.createForOwnerOnly(staging, reportedAs: outputURL)
+            let output = try AVAudioFile(forWriting: staging, settings: Self.outputSettings)
             let blockFrames = hopLength * Self.blockHops
             var produced = [Float]()
             produced.reserveCapacity(blockFrames)
