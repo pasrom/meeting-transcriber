@@ -184,8 +184,8 @@ package struct OpenAIProtocolGenerator: ProtocolGenerating {
 
         /// With less room than this left in the context window, the notes of a
         /// transcript that nearly fills it would be cut, so a request without a
-        /// cap would be paid for and thrown away. Those of a short meeting took
-        /// 600 to 900 tokens.
+        /// cap would be paid for and thrown away. An estimate, on the low side: the
+        /// notes of a long meeting need more and may still be cut.
         private static let fewestNotesTokens = 1000
 
         /// The shape to retry with after an HTTP `status` carrying `errorBody`,
