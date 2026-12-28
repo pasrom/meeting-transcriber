@@ -14,6 +14,15 @@ final class OpenAIProtocolGeneratorTests: XCTestCase { // swiftlint:disable:this
         XCTAssertEqual(OpenAIProtocolGenerator.parseSSELine(line)?.content, "Hello")
     }
 
+    /// The space after the colon is optional in server-sent events.
+    func testSSELinesWithoutTheSpaceAreRead() {
+        var answer = OpenAIProtocolGenerator.Answer()
+        answer.add(line: #"data:{"choices":[{"delta":{"content":"Hello"}}]}"#)
+        answer.add(line: "data:[DONE]")
+        XCTAssertEqual(answer.text, "Hello")
+        XCTAssertTrue(answer.sawEndMarker)
+    }
+
     func testParseSSELineExtractsFinishReason() {
         let stop = #"data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"#
         XCTAssertEqual(OpenAIProtocolGenerator.parseSSELine(stop)?.finishReason, "stop")
