@@ -400,6 +400,10 @@ package class PipelineQueue {
     /// DB because their voice sample was unusable (NaN/Inf embedding), at
     /// most once per name and job — for notifications.
     package var onUnusableVoices: ((PipelineJob, [String]) -> Void)?
+    /// Called with the stems of recordings in staging that hold audio and that
+    /// this queue's staging recovery could not mix, for notifications. Every
+    /// recovery reports them again.
+    package var onRecordingsNotRecovered: (([String]) -> Void)?
     /// Called instead of opening the naming window when auto-open is off
     /// (`AppSettings.autoOpenSpeakerNaming`): with the meeting that just
     /// started waiting for names, or on launch with all that were already

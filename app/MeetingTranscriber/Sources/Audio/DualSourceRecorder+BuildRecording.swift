@@ -183,14 +183,11 @@ extension DualSourceRecorder {
            FileManager.default.fileExists(atPath: expectedMicPath.path),
            (try? FileManager.default.attributesOfItem(atPath: expectedMicPath.path)[.size] as? Int) ?? 0 > 44 {
             // `try?`, not `try`, and that is load-bearing now that this block
-            // runs before the app WAV is written. A throw here used to leave a
-            // finished `_app.wav` behind; it no longer would, and the next
-            // launch runs recovery (which retries the same corrupt file and
-            // throws again) and then `cleanupTempFiles`, which deletes the raw
-            // temp once it is older than thirty seconds. A microphone whose
-            // header cannot be read would take the app audio with it. Falling
-            // through to the app-only path is also how this block already
-            // treats a missing or too-small file.
+            // runs before the app WAV is written. A throw here would end every
+            // recovery of this recording at the same corrupt file, and a
+            // microphone whose header cannot be read would keep the app audio
+            // from ever being mixed. Falling through to the app-only path is
+            // also how this block already treats a missing or too-small file.
             if let micAudioFile = try? AVAudioFile(forReading: expectedMicPath),
                let loaded = try? AudioMixer.loadAudioFileAsFloat32(url: expectedMicPath) {
                 // Kept only for a microphone-only mix. With an app track the

@@ -42,14 +42,34 @@ extension PipelineController {
             //      its one-time seeding never sees the mix step 3 writes,
             //   2. repair unfinalized WAV headers so a crashed mic track reads,
             //   3. re-mix crashed recordings (raw app .tmp + mic) into a _mix.wav,
-            //   4. delete any temp the re-mix couldn't use.
+            //   4. delete the temps that are empty or mixed.
             // The staging folder and the ledger come from the queue, not from
             // `AppPaths`: the steps repair, re-mix and delete files, so a
             // controller built against another staging folder would otherwise
             // reach into the real one, which is exactly what injecting the
             // folder was meant to prevent.
-            await StagingRecoveryGate.recover(in: q.stagingDir, seeding: q.processedLedger, requestedAt: requestedAt)
+            let failed = await StagingRecoveryGate.recover(
+                in: q.stagingDir, seeding: q.processedLedger, requestedAt: requestedAt,
+            )
+            if !failed.isEmpty { q.onRecordingsNotRecovered?(failed) }
             await q.recoverOrphanedRecordings(recordingsDir: q.stagingDir)
         }
+    }
+
+    /// What the staging recovery of `queue` reports.
+    func configureRecovery(of queue: PipelineQueue) {
+        queue.onRecordingsNotRecovered = { [weak self, staging = queue.stagingDir] in self?.reportNotRecovered($0, in: staging) }
+    }
+
+    /// Tell the user about recordings the staging recovery could not put
+    /// together. The recovery names each once per launch, however often it
+    /// tries.
+    func reportNotRecovered(_ stems: [String], in staging: URL) {
+        let folder = OutputSettingsLogic.displayPath(for: staging, home: FileManager.default.homeDirectoryForCurrentUser)
+        notifier.notify(
+            title: "Recording not recovered",
+            body: "The audio of \(stems.joined(separator: ", ")) is kept in \(folder), but could not be put together. "
+                + "The disk may be full. The app tries again after its next launch.",
+        )
     }
 }

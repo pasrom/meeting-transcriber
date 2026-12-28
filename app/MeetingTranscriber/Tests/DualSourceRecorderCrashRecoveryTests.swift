@@ -505,9 +505,7 @@ final class DualSourceRecorderCrashRecoveryTests: XCTestCase {
     /// The launch sequence in the order `PipelineController` actually runs it.
     /// Header repair rewrites the crashed mic track in place, which touches its
     /// mtime; if freshness then reads that as "a writer is still alive",
-    /// recovery defers while `cleanupTempFiles` — which judges the temp by its
-    /// own age — deletes the app track on the same launch. The remote half of
-    /// the meeting would be gone before the next launch could rescue it.
+    /// recovery defers and the meeting is missing until the next queue build.
     func testTheLaunchSequenceRecoversARecordingWhoseMicHeaderItJustRepaired() throws {
         let dir = try makeTempDirectory(prefix: "crash_launch_order")
         let stem = "20260311_190000"

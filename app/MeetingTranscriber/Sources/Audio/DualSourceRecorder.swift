@@ -160,10 +160,16 @@ package class DualSourceRecorder: RecordingProvider {
         self.selectTapPIDs = selectTapPIDs
     }
 
-    /// Remove leftover raw app temp files (current or legacy suffix) a previous
-    /// crash left behind. Run AFTER `recoverCrashedRecordings` (which consumes
-    /// the recoverable ones via `buildRecording`) so a rescuable recording isn't
-    /// deleted before it's re-mixed — only genuinely unusable temps (e.g. 0-byte) remain to delete.
+    /// Remove raw app temp files (current or legacy suffix) nobody needs any
+    /// more: one without a single sample, and one whose recording has its mix
+    /// (`hasItsMix`).
+    /// Run AFTER `recoverCrashedRecordings`, which consumes the ones it can mix.
+    ///
+    /// Any other temp stays, however old and however often its recovery has
+    /// failed. It is the only copy of the far end of a call, and nothing here
+    /// can tell a disk that is still full from a temp that can never be mixed,
+    /// so neither an age nor a count of attempts may decide. It does not go
+    /// unnoticed: `recoverCrashedRecordings` reports it once per launch.
     ///
     /// `minAge` skips a temp still being written by an in-progress recording
     /// (recent mtime). This runs in the launch queue-build Task, which a
@@ -184,9 +190,11 @@ package class DualSourceRecorder: RecordingProvider {
         let cutoff = now.addingTimeInterval(-minAge)
         let markerCutoff = reapMarkersWrittenBefore ?? launchedAt
 
-        for file in entries where RecordingFileSuffix.stripAppRaw(from: file.lastPathComponent) != nil {
+        for file in entries {
+            guard let stem = RecordingFileSuffix.stripAppRaw(from: file.lastPathComponent) else { continue }
             if let mtime = (try? fm.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date,
                mtime > cutoff { continue }
+            guard !holdsSamples(file) || hasItsMix(stem: stem, in: recordingsDir) else { continue }
             try? fm.removeItem(at: file)
             logger.info("Removed orphaned temp file: \(file.lastPathComponent)")
         }
@@ -247,11 +255,11 @@ package class DualSourceRecorder: RecordingProvider {
     /// holding under 4 KB of PCM, a tenth of a second nobody would want rescued.
     nonisolated private static let emptyTrackBytes = 4096
 
-    /// Whether a later recovery pass could still rescue this stem: no mix yet,
-    /// and either a raw app temp or a mic track with PCM past its header. A
-    /// stem that already has a mix is finished whatever its marker says, and
-    /// leaving that marker would turn into a false crash the moment the
-    /// finished job moves the mix into the output folder.
+    /// Whether a later recovery pass could still rescue this stem: no mix that
+    /// holds it (`hasItsMix`), and either a raw app temp or a mic track with PCM
+    /// past its header. A stem that already has its mix is finished whatever its
+    /// marker says, and leaving that marker would turn into a false crash the
+    /// moment the finished job moves the mix into the output folder.
     ///
     /// Size is the test, not readability: an unfinalized header reads as zero
     /// frames while its PCM is intact, so probing readability here would reap
@@ -264,13 +272,49 @@ package class DualSourceRecorder: RecordingProvider {
     /// something to explain, and deleting audio files here is a far worse
     /// failure mode than keeping them.
     nonisolated private static func isStillRescuable(stem: String, in dir: URL) -> Bool {
-        let fm = FileManager.default
+        guard !hasItsMix(stem: stem, in: dir) else { return false }
+        return crashedTemp(stem: stem, in: dir) != nil || holdsAudio(stem: stem, in: dir)
+    }
+
+    /// How much shorter than its raw app temp a mix may be, in seconds. A mix
+    /// is never shorter than its app track, whatever the microphone did; this
+    /// is for the rounding when a temp of an older version is resampled.
+    nonisolated private static let mixLengthTolerance: TimeInterval = 0.1
+
+    /// Whether this stem has a mix that holds its recording. A mix is renamed
+    /// into place only when it is complete, but nothing forces its content to
+    /// the disk first, so a power cut can leave an empty or cut one under the
+    /// final name, and older versions did not check what they had written.
+    ///
+    /// The raw app temp is what such a mix is measured by, in seconds because
+    /// the two have different formats. Without a temp there is nothing better
+    /// than the mix, so it counts as it is: made again it would have the
+    /// microphone alone. The rate of an older temp is the one the recovery
+    /// assumes, since nothing else is known of it.
+    package nonisolated static func hasItsMix(stem: String, in dir: URL) -> Bool {
         let mix = dir.appendingPathComponent(stem + RecordingFileSuffix.mix)
-        guard !fm.fileExists(atPath: mix.path) else { return false }
-        if crashedTemp(stem: stem, in: dir) != nil { return true }
-        let mic = dir.appendingPathComponent(stem + RecordingFileSuffix.mic)
-        let size = (try? fm.attributesOfItem(atPath: mic.path)[.size] as? Int) ?? 0
-        return size > emptyTrackBytes
+        guard FileManager.default.fileExists(atPath: mix.path) else { return false }
+        guard let temp = crashedTemp(stem: stem, in: dir), holdsSamples(temp.url) else { return true }
+        guard let seconds = AudioMixer.duration(of: mix), seconds > 0 else { return false }
+        let samplesPerSecond = temp.isLegacy ? defaultRecordRate * defaultAppChannels : AudioConstants.targetSampleRate
+        let recorded = Double(fileSize(temp.url) / MemoryLayout<Float>.size) / Double(samplesPerSecond)
+        return seconds + mixLengthTolerance >= recorded
+    }
+
+    /// Whether any track of this stem has something in it, by the same test of
+    /// the size.
+    nonisolated private static func holdsAudio(stem: String, in dir: URL) -> Bool {
+        if let temp = crashedTemp(stem: stem, in: dir), holdsSamples(temp.url) { return true }
+        return fileSize(dir.appendingPathComponent(stem + RecordingFileSuffix.mic)) > emptyTrackBytes
+    }
+
+    /// Whether a raw app temp holds a whole sample.
+    nonisolated private static func holdsSamples(_ temp: URL) -> Bool {
+        fileSize(temp) >= MemoryLayout<Float>.size
+    }
+
+    nonisolated private static func fileSize(_ url: URL) -> Int {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
     }
 
     // MARK: - Crash recovery (#379 durability, part 3)
@@ -278,7 +322,8 @@ package class DualSourceRecorder: RecordingProvider {
     /// Stems of recordings whose writer was killed mid-capture: a leftover raw
     /// app temp (current or legacy suffix) with no matching `_mix.wav`. In the
     /// normal flow `buildRecording` deletes the `.tmp` once the mix exists, so a
-    /// surviving `.tmp` means `stop()` never ran. Pure — operates on filenames only.
+    /// surviving `.tmp` means `stop()` never ran. Pure — operates on filenames
+    /// only, so the caller leaves out a mix that does not hold its recording.
     nonisolated static func crashedRecordingStems(in filenames: [String]) -> [String] {
         let mixStems = Set(filenames.compactMap { name -> String? in
             name.hasSuffix(RecordingFileSuffix.mix)
@@ -350,8 +395,7 @@ package class DualSourceRecorder: RecordingProvider {
         // is gone by then, so what is left looks like a microphone-only
         // recording, and rebuilding it would rename a microphone-only mix
         // over the complete one.
-        let existingMix = recDir.appendingPathComponent(stem + RecordingFileSuffix.mix)
-        if FileManager.default.fileExists(atPath: existingMix.path) { return existingMix }
+        if hasItsMix(stem: stem, in: recDir) { return recDir.appendingPathComponent(stem + RecordingFileSuffix.mix) }
         let temp = crashedTemp(stem: stem, in: recDir)
         let micWav = recDir.appendingPathComponent(stem + RecordingFileSuffix.mic)
         let hasMic = FileManager.default.fileExists(atPath: micWav.path)
@@ -399,8 +443,10 @@ package class DualSourceRecorder: RecordingProvider {
     }
 
     /// Scan `dir` for crashed recordings (see `crashedRecordingStems`) and
-    /// re-mix each. Returns the count recovered; ones that can't be re-mixed
-    /// (e.g. a 0-byte temp) are left for `cleanupTempFiles`. Runs from the
+    /// re-mix each. Returns the count recovered. One that can't be re-mixed is
+    /// left as it is, a damaged mix it may have included; `onFailure` gets its
+    /// stem when there is audio in it. The next call tries it again unless
+    /// `skipping` says not to. Runs from the
     /// launch queue-build (the first watch-start / enqueue), before
     /// `recoverOrphanedRecordings` enqueues the recovered `_mix.wav`.
     ///
@@ -418,12 +464,17 @@ package class DualSourceRecorder: RecordingProvider {
         in dir: URL,
         minAge: TimeInterval = 30,
         now: Date = Date(),
+        skipping: (String) -> Bool = { _ in false },
+        onFailure: (String) -> Void = { _ in },
     ) -> Int {
         let fm = FileManager.default
-        let names = (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
+        let names = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).filter { name in
+            guard name.hasSuffix(RecordingFileSuffix.mix) else { return true }
+            return hasItsMix(stem: String(name.dropLast(RecordingFileSuffix.mix.count)), in: dir)
+        }
         let cutoff = now.addingTimeInterval(-minAge)
         var recovered = 0
-        for stem in crashedRecordingStems(in: names) {
+        for stem in crashedRecordingStems(in: names) where !skipping(stem) {
             // Freshness is read off the TRACKS, not the marker: the marker is
             // written early on and then not until the stop, so an hour into a
             // live recording it looks ancient while the tracks are still
@@ -443,6 +494,7 @@ package class DualSourceRecorder: RecordingProvider {
                 // Error left redacted: for re-imports the stem is title-derived,
                 // and a recovery file error embeds that filename in its description.
                 logger.warning("Could not recover crashed recording \(stem): \(error.localizedDescription)")
+                if holdsAudio(stem: stem, in: dir) { onFailure(stem) }
             }
         }
         return recovered
