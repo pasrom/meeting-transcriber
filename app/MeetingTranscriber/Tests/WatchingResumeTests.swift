@@ -71,6 +71,15 @@ final class WatchingResumeTests: XCTestCase {
         return controller
     }
 
+    /// Without watching back, `watchLoop` is still the recording's own loop,
+    /// which knows no answers and no calls left alone.
+    private func waitForWatching(
+        _ controller: WatchingController, file: StaticString = #filePath, line: UInt = #line,
+    ) async {
+        await waitFor(controller.isWatching, timeout: regressionCeiling)
+        XCTAssertTrue(controller.isWatching, "watching is not back", file: file, line: line)
+    }
+
     /// Records with watching on beforehand, and checks what is shown meanwhile.
     private func recordWhileWatching(
         _ controller: WatchingController, _ request: ManualRecordingRequest = .microphone,
@@ -91,9 +100,7 @@ final class WatchingResumeTests: XCTestCase {
         XCTAssertTrue(controller.resumesWatching)
 
         await controller.stopManualRecording()
-        await waitFor(controller.isWatching)
-
-        XCTAssertTrue(controller.isWatching)
+        await waitForWatching(controller)
         XCTAssertFalse(controller.resumesWatching)
     }
 
@@ -112,7 +119,7 @@ final class WatchingResumeTests: XCTestCase {
         let controller = makeController()
         try await recordWhileWatching(controller, Self.goneApp)
 
-        await waitFor(controller.isWatching)
+        await waitForWatching(controller)
 
         XCTAssertTrue(recorder.stopCalled, "test premise: the recording ended by itself")
         XCTAssertTrue(controller.isWatching)
@@ -135,9 +142,7 @@ final class WatchingResumeTests: XCTestCase {
         try await recordWhileWatching(controller)
 
         await controller.stopManualRecording()
-        await waitFor(controller.isWatching)
-
-        XCTAssertTrue(controller.isWatching)
+        await waitForWatching(controller)
     }
 
     func testWatchingComesBackAfterTwoRecordingsInARow() async throws {
@@ -152,8 +157,7 @@ final class WatchingResumeTests: XCTestCase {
         XCTAssertTrue(controller.resumesWatching)
 
         await controller.stopManualRecording()
-        await waitFor(controller.isWatching)
-        XCTAssertTrue(controller.isWatching)
+        await waitForWatching(controller)
     }
 
     /// The meeting declined before the recording is still going on after it.
@@ -165,7 +169,7 @@ final class WatchingResumeTests: XCTestCase {
         let answered = first.consentPolicy.decision(app: "Fjordfox", now: Date())
 
         _ = try await XCTUnwrap(controller.beginManualRecording(Self.goneApp)).value
-        await waitFor(controller.isWatching)
+        await waitForWatching(controller)
 
         let restored = try XCTUnwrap(controller.watchLoop)
         XCTAssertNotIdentical(restored, first)
@@ -234,7 +238,7 @@ final class WatchingResumeTests: XCTestCase {
         live = [Self.zoomCall]
 
         await controller.stopManualRecording()
-        await waitFor(controller.isWatching)
+        await waitForWatching(controller)
 
         XCTAssertEqual(controller.watchLoop?.callsLeftAlone.map(\.meeting), [Self.zoomCall])
     }
@@ -253,7 +257,7 @@ final class WatchingResumeTests: XCTestCase {
         live = [meeting]
 
         await controller.stopManualRecording()
-        await waitFor(controller.isWatching)
+        await waitForWatching(controller)
 
         let loop = try XCTUnwrap(controller.watchLoop)
         XCTAssertEqual(loop.callsLeftAlone.count, 0)
@@ -268,7 +272,7 @@ final class WatchingResumeTests: XCTestCase {
         try await recordWhileWatching(controller, Self.goneApp)
         live = [Self.zoomCall]
 
-        await waitFor(controller.watchLoop?.isManualRecording == false && controller.watchLoop?.isActive == true)
+        await waitForWatching(controller)
 
         XCTAssertEqual(controller.watchLoop?.callsLeftAlone.count, 0)
     }
