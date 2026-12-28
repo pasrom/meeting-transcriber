@@ -177,7 +177,16 @@ package struct HealthCheckResult: Equatable {
     func recordingRefusalReason(for source: RecordingSource, appAudioWasHeard: Bool = false) -> String? {
         let blockers = recordingBlockers(for: source, appAudioWasHeard: appAudioWasHeard)
         guard !blockers.isEmpty else { return nil }
-        return blockers.map(\.refusal).joined(separator: "\n")
+        return blockers.map { $0.refusal(of: source) }.joined(separator: "\n")
+    }
+
+    /// The same as the error a start is refused with. A Mac without a microphone
+    /// is told apart: no permission is missing there.
+    func recordingRefusal(for source: RecordingSource, appAudioWasHeard: Bool = false) -> RecorderError? {
+        guard let reason = recordingRefusalReason(for: source, appAudioWasHeard: appAudioWasHeard) else { return nil }
+        return recordingBlockers(for: source, appAudioWasHeard: appAudioWasHeard) == [.microphoneMissing]
+            ? .microphoneMissing(reason)
+            : .permissionDenied(reason)
     }
 
     /// What the title is about first: an optional permission that is merely off

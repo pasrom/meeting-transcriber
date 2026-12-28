@@ -622,14 +622,11 @@ final class WatchingController {
         } catch {
             notifier.notify(title: "Recording Not Started", body: error.localizedDescription)
             watchLoop = nil
-            // The permission arm is told apart by the error the gate raises, not
+            // A refusal is told apart by the error the gate raises, not
             // by re-asking the health check here: only the loop knows which
             // source it was about to record, and the whole point of that gate is
             // that the answer differs per source.
-            guard let recorderError = error as? RecorderError,
-                  case .permissionDenied = recorderError
-            else { return .failed }
-            return .permissionRefused
+            return (error as? RecorderError)?.isRefusal == true ? .permissionRefused : .failed
         }
     }
 

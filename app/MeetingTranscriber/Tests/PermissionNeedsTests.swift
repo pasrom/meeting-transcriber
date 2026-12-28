@@ -146,4 +146,25 @@ final class PermissionNeedsTests: XCTestCase {
         XCTAssertNil(result.recordingRefusalReason(for: .appOnly(pid: 1)))
         XCTAssertTrue(result.limited(to: PermissionNeeds(microphone: false, accessibility: true)).isHealthy)
     }
+
+    /// No permission is missing, so the refusal must not speak of one, nor send
+    /// a microphone recording to a setting that refuses it as well.
+    func testARecordingRefusedWithoutAMicrophoneSaysWhatIsWrong() {
+        let result = HealthCheckResult(screenRecording: .denied, microphone: .noInputDevice)
+        XCTAssertEqual(
+            result.recordingRefusal(for: .micOnly)?.localizedDescription,
+            "No microphone is connected. Connect one to record it.",
+        )
+        XCTAssertEqual(
+            result.recordingRefusal(for: .appAndMic(pid: 1))?.localizedDescription,
+            "No microphone is connected. Connect one, or turn on \"No microphone (app audio only)\" in Settings → "
+                + "\(SettingsTab.audio.label).",
+        )
+        for status in [PermissionStatus.denied, .broken] {
+            let text = HealthCheckResult(screenRecording: .healthy, microphone: status)
+                .recordingRefusal(for: .micOnly)?.localizedDescription
+            XCTAssertEqual(text?.hasPrefix("Permission problem: Microphone"), true, "\(status)")
+        }
+        XCTAssertNil(HealthCheckResult.allHealthy.recordingRefusal(for: .micOnly))
+    }
 }

@@ -287,8 +287,8 @@ package class WatchLoop {
 
         // Gate on what this path needs, not on overall health (see `blocksRecording`).
         let health = await permissionChecker()
-        if let refusal = health.recordingRefusalReason(for: source, appAudioWasHeard: appAudioWasHeard()) {
-            throw RecorderError.permissionDenied(refusal)
+        if let refusal = health.recordingRefusal(for: source, appAudioWasHeard: appAudioWasHeard()) {
+            throw refusal
         }
 
         // Stop auto-watch if active
