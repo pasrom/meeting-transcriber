@@ -1,5 +1,6 @@
 @testable import Audio
 import AudioTapLib
+import AVFoundation
 @testable import Core
 @testable import MeetingTranscriber
 import os
@@ -224,6 +225,36 @@ final class FailedStopAudioTests: XCTestCase {
 
             XCTAssertEqual(try Data(contentsOf: mix), made, "\(label): a complete mix was made again")
             XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path), label)
+        }
+    }
+
+    /// The system can take a part of a track and report no error. The mix then
+    /// counted as finished, and the raw temp it was made from was deleted.
+    func testATrackThatWasOnlyWrittenInPartIsAnError() throws {
+        let url = try makeTempDirectory(prefix: "failed_stop_short").appendingPathComponent("track.wav")
+        for landed in [0, 7000] {
+            XCTAssertThrowsError(
+                try AudioMixer.saveWAV(
+                    samples: [Float](repeating: 0.2, count: 16000), sampleRate: 16000, url: url,
+                ) { file, buffer in
+                    buffer.frameLength = AVAudioFrameCount(landed)
+                    if landed > 0 { try file.write(from: buffer) }
+                },
+            ) { error in
+                guard case AudioMixerError.writeCutShort(landed, of: 16000) = error else {
+                    return XCTFail("unexpected error: \(error)")
+                }
+            }
+        }
+    }
+
+    /// The other side: the system holds the end of a large write back until
+    /// the file is closed, which is no short write. The sizes around that.
+    func testATrackThatWasWrittenInFullIsNoError() throws {
+        let url = try makeTempDirectory(prefix: "failed_stop_full").appendingPathComponent("track.wav")
+        for frames in [0, 1, 4096, 4097, 8191, 8192, 21384, 1_477_803] {
+            try AudioMixer.saveWAV(samples: [Float](repeating: 0.2, count: frames), sampleRate: 16000, url: url)
+            XCTAssertEqual(try AVAudioFile(forReading: url).length, AVAudioFramePosition(frames))
         }
     }
 
