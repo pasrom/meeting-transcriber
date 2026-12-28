@@ -489,8 +489,40 @@ package enum AudioMixer {
         return !channelOverflow && decodedByteCount <= UInt64(UInt32.max)
     }
 
-    /// Save Float32 mono samples to a 16-bit PCM WAV file.
-    package static func saveWAV(samples: [Float], sampleRate: Int, url: URL) throws {
+    /// The one call `saveWAV` hands its samples to.
+    package typealias BufferWrite = (AVAudioFile, AVAudioPCMBuffer) throws -> Void
+
+    /// Save Float32 mono samples to a 16-bit PCM WAV file, or throw: a return
+    /// means that the file holds every sample. Callers delete what they made it
+    /// from. `write` is the call itself; a test passes one that falls short.
+    package static func saveWAV(
+        samples: [Float], sampleRate: Int, url: URL, using write: BufferWrite = { try $0.write(from: $1) },
+    ) throws {
+        try writeWAV(samples: samples, sampleRate: sampleRate, url: url, using: write)
+        // Restrict permissions to owner-only (0600) — audio may contain sensitive meeting content
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o600],
+            ofItemAtPath: url.path,
+        )
+        try requireFrames(samples.count, in: url)
+    }
+
+    /// Throws unless the finished file at `url` holds `expected` frames.
+    ///
+    /// `write(from:)` cannot be taken at its word: when only a part of the
+    /// buffer fits it can return without an error (measured on macOS 27.3 with a
+    /// file size limit, and once in 1,800 tries on a volume another program was
+    /// filling). The writing file's own `length` cannot be asked instead: after
+    /// one large write it can lack the last 4097 to 8191 frames, which only its
+    /// closing puts on the disk. So the file is opened again.
+    private static func requireFrames(_ expected: Int, in url: URL) throws {
+        let found = try AVAudioFile(forReading: url).length
+        guard found == expected else { throw AudioMixerError.writeCutShort(frames: Int(found), of: expected) }
+    }
+
+    /// The file is finished once this returns: `AVAudioFile` closes it when it
+    /// goes away.
+    private static func writeWAV(samples: [Float], sampleRate: Int, url: URL, using write: BufferWrite) throws {
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: Double(sampleRate),
@@ -522,64 +554,6 @@ package enum AudioMixer {
             dst.initialize(from: src.baseAddress!, count: samples.count) // swiftlint:disable:this force_unwrapping
         }
 
-        try file.write(from: buffer)
-
-        // Restrict permissions to owner-only (0600) — audio may contain sensitive meeting content
-        try FileManager.default.setAttributes(
-            [.posixPermissions: 0o600],
-            ofItemAtPath: url.path,
-        )
-    }
-}
-
-package enum AudioMixerError: LocalizedError {
-    case bufferCreationFailed
-    case noFloatData
-    case formatCreationFailed
-    case noAudioTrack
-    case audioExtractionFailed(String)
-    /// No decoder could read the file: both native tiers failed and ffmpeg is
-    /// not installed or could not be started. Carries the last native tier's
-    /// reason.
-    case undecodable(String)
-    case ffmpegNotAvailable
-    case ffmpegFailed(String)
-
-    /// Appended to `undecodable`: the chain cannot tell a broken file from a
-    /// format only ffmpeg reads.
-    private static let ffmpegHint = "If the file is intact, its format may need ffmpeg (brew install ffmpeg)."
-
-    /// `reason` trimmed and ended with a period, unless it already ends a
-    /// sentence, so the hint after it does not run on or double the stop. The
-    /// stock NSError text ends in ".)" ("... (OSStatus error -12848.)").
-    private static func sentence(_ reason: String) -> String {
-        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        let stops = [".", "!", "?", ".)", "!)", "?)"]
-        return stops.contains { trimmed.hasSuffix($0) } ? trimmed : trimmed + "."
-    }
-
-    package var errorDescription: String? {
-        switch self {
-        case .bufferCreationFailed: "Failed to create audio buffer"
-        case .noFloatData: "Audio buffer has no float data"
-        case .formatCreationFailed: "Failed to create audio format"
-        case .noAudioTrack: "File contains no audio track"
-        case let .audioExtractionFailed(detail): "Audio extraction failed: \(detail)"
-        case let .undecodable(reason): "Could not decode the audio file: \(Self.sentence(reason)) \(Self.ffmpegHint)"
-        case .ffmpegNotAvailable: "ffmpeg not found. Install: brew install ffmpeg"
-        case let .ffmpegFailed(detail): "ffmpeg failed: \(detail)"
-        }
-    }
-}
-
-extension AudioMixerError: LogSafeError {
-    /// Without the detail, which quotes a system error or ffmpeg and can name the file.
-    package var safeLogText: String {
-        switch self {
-        case .audioExtractionFailed: "Audio extraction failed"
-        case .undecodable: "Could not decode the audio file"
-        case .ffmpegFailed: "ffmpeg failed"
-        case .bufferCreationFailed, .noFloatData, .formatCreationFailed, .noAudioTrack, .ffmpegNotAvailable: localizedDescription
-        }
+        try write(file, buffer)
     }
 }
