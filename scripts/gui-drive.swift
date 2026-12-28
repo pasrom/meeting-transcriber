@@ -46,6 +46,14 @@
 //   key    --key K [--mods cmd,shift,option,ctrl] [--front] [--global]
 //                                   post a real key event to the app's pid
 //                                   (--global: through the HID tap, see deliver)
+//   front                           bring the app to the front, without a key or a click
+//   click  (--id X [--role R] | --title T [--role R]) [--window W] [--front]
+//                                   one real left click at the middle of the element,
+//                                   through the HID tap. It moves the pointer and hits
+//                                   whatever is there, so it is refused when another
+//                                   app covers the point. `press` is the choice for
+//                                   anything that only has to happen; this is for what
+//                                   the app does on a mouse event
 //   wait-window W [--gone]          until a window matching W (as for --window
 //                                   below) exists, or until none does
 //   wait-element (--id X [--role R] | --title T [--role R]) [--window W] [--gone]
@@ -72,6 +80,9 @@
 // an unlabelled AXCheckBox or AXPopUpButton right after its label's static
 // text. The controls of every setting have an identifier (A11yID.swift), so
 // there use --id, with --role where a label may report the same one.
+//
+// --role R alone: the first element of that role, for another app's window whose
+// one element of it has no identifier we can rely on (TextEdit's text area).
 //
 // Window selector W: AXIdentifier (`settings`, `speaker-naming`, `record-app`)
 // or window title; omitted means every window. Sheets are searched as part of
@@ -265,7 +276,8 @@ func elementAfter(text: String, role wantedRole: String, in root: AXUIElement) -
 }
 
 /// First element under `roots` matching --id or --title, or following --after,
-/// and of role --role when that is given.
+/// and of role --role when that is given; --role alone takes the first of
+/// that role.
 func findTarget(in roots: [AXUIElement]) -> AXUIElement? {
     let id = argument("--id")
     let title = argument("--title")
@@ -274,11 +286,12 @@ func findTarget(in roots: [AXUIElement]) -> AXUIElement? {
         guard let wantedRole else { usage() }
         return roots.lazy.compactMap { elementAfter(text: after, role: wantedRole, in: $0) }.first
     }
-    guard id != nil || title != nil else { usage() }
+    guard id != nil || title != nil || wantedRole != nil else { usage() }
     for root in roots {
         var found: AXUIElement?
         bfs(root) { e, _ in
-            let named = id.map { string(e, kAXIdentifierAttribute) == $0 } ?? false
+            let named = (id == nil && title == nil)
+                || id.map { string(e, kAXIdentifierAttribute) == $0 } ?? false
                 || title.map { label(e) == $0 } ?? false
             guard named, wantedRole == nil || role(e) == wantedRole else { return true }
             found = e
@@ -502,6 +515,30 @@ func postKey(_ code: CGKeyCode, flags: CGEventFlags) {
     deliver(up)
 }
 
+/// The process whose element is on top at `point` (global, top-left origin).
+func owner(at point: CGPoint) -> pid_t? {
+    var hit: AXUIElement?
+    let system = AXUIElementCreateSystemWide()
+    guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success, let hit
+    else { return nil }
+    var owner: pid_t = 0
+    return AXUIElementGetPid(hit, &owner) == .success ? owner : nil
+}
+
+func postClick(at point: CGPoint) {
+    let source = CGEventSource(stateID: .combinedSessionState)
+    let events = [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp].compactMap {
+        CGEvent(mouseEventSource: source, mouseType: $0, mouseCursorPosition: point, mouseButton: .left)
+    }
+    guard events.count == 3 else { fail(8, "could not create mouse events") }
+    for event in events {
+        event.setIntegerValueField(.mouseEventClickState, value: event.type == .mouseMoved ? 0 : 1)
+        event.post(tap: .cghidEventTap)
+        // As in postKey: no observable state between the parts of a click.
+        usleep(20000)
+    }
+}
+
 func isFrontmost() -> Bool {
     (attribute(app, kAXFrontmostAttribute) as? Bool) ?? false
 }
@@ -683,6 +720,22 @@ case "key":
     if flag("--front") { bringToFront() }
     postKey(code, flags: flags)
     print("key=\(name) frontmost=\(isFrontmost())")
+
+case "front":
+    bringToFront()
+    print("frontmost=\(isFrontmost())")
+
+case "click":
+    if flag("--front") { bringToFront() }
+    let f = frame(requireTarget())
+    guard f.width > 0, f.height > 0 else { fail(8, "\(locatorText()) has no frame") }
+    let middle = CGPoint(x: f.midX, y: f.midY)
+    let hit = owner(at: middle)
+    guard hit == pid else {
+        fail(8, "\(locatorText()) is covered at \(Int(middle.x)),\(Int(middle.y)) by pid \(hit.map { String($0) } ?? "none")")
+    }
+    postClick(at: middle)
+    print("clicked=\(Int(middle.x)),\(Int(middle.y))")
 
 case "wait-window":
     guard let selector = positional() else { usage() }

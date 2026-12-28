@@ -32,7 +32,7 @@ used_by() {
     } | grep -vxE 'OKButton|PathTextField' | sort -u
 }
 
-for script in gui permission settings-persist watch-switches firefox; do
+for script in gui permission settings-persist watch-switches firefox naming-return; do
     file="$ROOT/scripts/e2e-$script-scenario.sh"
     used="$(used_by "$file" || true)"
     if [ -z "$used" ]; then

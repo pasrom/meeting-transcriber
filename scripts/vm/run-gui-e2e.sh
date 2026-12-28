@@ -9,7 +9,7 @@
 #                       [--out DIR] [--keep]
 #                       [--lane gui|live|permissions|device-change|crash-recovery|
 #                               settings-persist|import-formats|watch-switches|
-#                               menu-icon|firefox]
+#                               menu-icon|naming-return|firefox]
 #                       [--deny SERVICE[,SERVICE...]]
 #                       [--firefox-dmg PATH]
 #                       [--models-out DIR] [-- LANE_ARGS...]
@@ -43,6 +43,9 @@
 #            Apps to Watch switch and an added app, followed on /state
 #            menu-icon: scripts/e2e-menu-icon-scenario.sh, the menu bar icon
 #            captured with the app's menu closed and open during a recording
+#            naming-return: scripts/e2e-naming-return-scenario.sh, plain
+#            Return in the speaker naming dialog with and without a click
+#            and after a change of the front app, with real events
 #            firefox: scripts/e2e-firefox-scenario.sh, a call in a real
 #            Firefox on the guest's own input device; needs --firefox-dmg
 #   --firefox-dmg PATH
