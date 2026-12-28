@@ -72,20 +72,38 @@
             let blocker = makeTempFile(suffix: "-not-a-folder")
             XCTAssertTrue(FileManager.default.createFile(atPath: blocker.path, contents: Data()))
             let url = blocker.appendingPathComponent(".rpc-token")
-            let server = DebugRPCServer(port: port, token: "unwritten", tokenFile: url) { try RPCStateSnapshot.empty.jsonData() }
-            server.start()
+            let (server, event) = await startOnceFree(port: port, token: "unwritten", tokenFile: url)
             defer { server.stop() }
-            // Same settle time as the bind-failure test below.
-            try await Task.sleep(for: .seconds(1))
+            XCTAssertEqual(event, .failed(.other), "stopped for its token, not for the port")
             XCTAssertNil(server.boundPort, "a server without a published token must not report itself listening")
 
             // Not reporting a port is not enough: the listener must be gone, so
             // the port is free for the next server.
-            let next = DebugRPCServer(port: port, token: "next") { try RPCStateSnapshot.empty.jsonData() }
-            next.start()
+            let (next, nextEvent) = await startOnceFree(port: port, token: "next")
             defer { next.stop() }
-            await waitFor(next.boundPort != nil, timeout: regressionCeiling)
-            XCTAssertEqual(next.boundPort, port, "the failed server still holds the port")
+            XCTAssertEqual(nextEvent, .listening, "the failed server still holds the port")
+            XCTAssertEqual(next.boundPort, port)
+        }
+
+        /// Starts a server on `port`, with a new one for as long as the port is in use, and
+        /// returns the last one with what it reported first. A stopped listener gives its port
+        /// back a moment later, and a test in another process can hold it for a while.
+        @MainActor
+        private func startOnceFree(
+            port: UInt16, token: String, tokenFile: URL? = nil,
+        ) async -> (server: DebugRPCServer, event: RPCServerEvent?) {
+            let deadline = ContinuousClock.now + regressionCeiling
+            while true {
+                let server = DebugRPCServer(port: port, token: token, tokenFile: tokenFile) {
+                    try RPCStateSnapshot.empty.jsonData()
+                }
+                var event: RPCServerEvent?
+                server.onEvent = { event = event ?? $0 }
+                server.start()
+                await waitFor(event != nil, timeout: regressionCeiling)
+                guard event == .failed(.portInUse), ContinuousClock.now < deadline else { return (server, event) }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
         }
 
         /// A server that cannot bind must not touch the file: the port is held
@@ -103,14 +121,14 @@
             let url = makeTempFile(suffix: "-rpc-token")
             XCTAssertTrue(DebugRPCServer.writeToken("holder", to: url))
             let loser = DebugRPCServer(port: port, token: "loser", tokenFile: url) { try RPCStateSnapshot.empty.jsonData() }
+            var events: [RPCServerEvent] = []
+            loser.onEvent = { events.append($0) }
             loser.start()
             defer { loser.stop() }
-            // A fixed wait, not a measured bound: there is no event for "the
-            // bind failed" to wait on, and the loser's own boundPort check below
-            // is what shows the bind did not succeed.
-            try await Task.sleep(for: .seconds(1))
+            await waitFor(!events.isEmpty, timeout: regressionCeiling)
 
-            XCTAssertNil(loser.boundPort, "the second bind was expected to fail; if it can succeed this test proves nothing")
+            XCTAssertEqual(events, [.failed(.portInUse)], "the second bind was expected to fail; if it can succeed this test proves nothing")
+            XCTAssertNil(loser.boundPort)
             XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "holder")
         }
     }
