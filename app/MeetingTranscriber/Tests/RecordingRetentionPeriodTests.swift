@@ -106,36 +106,61 @@ final class RecordingRetentionPeriodTests: XCTestCase {
         pump(timeout: 0.2) { false }
     }
 
+    /// Each way ends the editing by a path of its own, so each gets a window
+    /// for what is refused and one for what is taken. Which periods those are
+    /// is the draft's to decide, in the two tests after this one.
+    func testEveryWayOfLeavingEndsTheEditing() throws {
+        for way in Leaving.allCases {
+            var settings = try makeSettings(on: true)
+            var shown = show(settings)
+            try shown.type("7")
+            leave(shown, by: way)
+            XCTAssertEqual(settings.recordingRetentionDays, 30, "\(way)")
+            XCTAssertEqual(shown.draft.text, "30", "\(way)")
+            XCTAssertEqual(shown.draft.refusal, .shorterWithoutReturn, "\(way)")
+
+            settings = try makeSettings(on: true)
+            shown = show(settings)
+            try shown.type("90")
+            leave(shown, by: way)
+            XCTAssertEqual(settings.recordingRetentionDays, 90, "\(way)")
+            XCTAssertNil(shown.draft.refusal, "\(way)")
+        }
+    }
+
+    func testReturnTakesAShorterPeriodWhileDeletionIsOn() throws {
+        let settings = try makeSettings(on: true)
+        let shown = show(settings)
+        try shown.type("7")
+        try shown.pressReturn()
+        XCTAssertEqual(settings.recordingRetentionDays, 7)
+    }
+
     /// It deletes, so it takes more than turning to something else.
     func testAShorterPeriodCountsOnlyOnReturnWhileDeletionIsOn() throws {
         for typed in ["7", "0"] {
-            for way in Leaving.allCases {
-                let settings = try makeSettings(on: true)
-                let shown = show(settings)
-                try shown.type(typed)
-                leave(shown, by: way)
-                XCTAssertEqual(settings.recordingRetentionDays, 30, "\(typed), \(way)")
-                XCTAssertEqual(shown.draft.text, "30", "\(typed), \(way)")
-                XCTAssertEqual(shown.draft.refusal, .shorterWithoutReturn, "\(typed), \(way)")
-            }
             let settings = try makeSettings(on: true)
-            let shown = show(settings)
-            try shown.type(typed)
-            try shown.pressReturn()
+            let draft = RecordingRetentionPeriodDraft(settings: settings) { _ in 0 }
+            draft.text = typed
+            draft.leave(to: settings)
+            XCTAssertEqual(settings.recordingRetentionDays, 30, typed)
+            XCTAssertEqual(draft.text, "30", typed)
+            XCTAssertEqual(draft.refusal, .shorterWithoutReturn, typed)
+
+            draft.text = typed
+            draft.submit(to: settings)
             XCTAssertEqual(settings.recordingRetentionDays, Int(typed))
         }
     }
 
     func testALongerPeriodOrOneThatDeletesNothingYetIsTakenOnLeaving() throws {
         for (isOn, typed) in [(true, "90"), (false, "90"), (false, "7")] {
-            for way in Leaving.allCases {
-                let settings = try makeSettings(on: isOn)
-                let shown = show(settings)
-                try shown.type(typed)
-                leave(shown, by: way)
-                XCTAssertEqual(settings.recordingRetentionDays, Int(typed), "on: \(isOn), \(way)")
-                XCTAssertNil(shown.draft.refusal)
-            }
+            let settings = try makeSettings(on: isOn)
+            let draft = RecordingRetentionPeriodDraft(settings: settings) { _ in 0 }
+            draft.text = typed
+            draft.leave(to: settings)
+            XCTAssertEqual(settings.recordingRetentionDays, Int(typed), "on: \(isOn)")
+            XCTAssertNil(draft.refusal, "on: \(isOn)")
         }
     }
 
