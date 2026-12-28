@@ -503,6 +503,8 @@ extension PipelineQueue {
         // Which of the two tracks has anything to transcribe, answered before
         // any of the work below.
         let viability = resolveTrackViability(ctx, engine: engine, app16k: app16k, mic16k: mic16k)
+        // A dropped track has its own warning.
+        await warnAboutDigitalSilence(in: viability.carriesAppAudio ? appAudioPath : nil, Self.appTrackSilenceWarning, jobID: ctx.jobID)
 
         // Both tracks now exist at 16 kHz. Measure here, before transcription
         // and before any remedy touches the audio, whether they carry the same
@@ -649,6 +651,7 @@ extension PipelineQueue {
             if !micMuted.isEmpty, AudioMixer.frameCount(of: mix16k) - mutedFrames(ctx.jobID) < engine.minimumAudioFrames {
                 throw PipelineError.micMutedThroughout
             }
+            await warnAboutDigitalSilence(in: mixPath, Self.singleTrackSilenceWarning, jobID: ctx.jobID)
 
             // Optional VAD preprocessing: trim silence before transcription
             var vadMap: VadSegmentMap?

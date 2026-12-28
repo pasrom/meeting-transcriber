@@ -462,7 +462,7 @@ class MockEngine: TranscribingEngine {
 
 // MARK: - Test Audio Fixture
 
-/// Create a minimal valid 16kHz Float32 mono WAV (0.5s silence).
+/// Create a minimal valid 16kHz Float32 mono WAV (0.5s of a constant signal).
 /// Uses UUID in filename to avoid collisions across concurrent tests.
 func createTestAudioFile(in dir: URL) throws -> URL {
     let audioPath = dir.appendingPathComponent("test_audio_\(UUID().uuidString).wav")
@@ -482,7 +482,7 @@ func createTestAudioFile(in dir: URL) throws -> URL {
     header[36] = 0x64; header[37] = 0x61; header[38] = 0x74; header[39] = 0x61 // data
     header.replaceSubrange(40 ..< 44, with: withUnsafeBytes(of: UInt32(32000).littleEndian) { Data($0) })
     var data = header
-    data.append(Data(repeating: 0, count: 32000))
+    data.append(Data(repeating: 0x3C, count: 32000)) // 0.01, because zeros would be reported as digital silence
     try data.write(to: audioPath)
     return audioPath
 }
