@@ -37,8 +37,18 @@ final class LiveTranscriptionCoordinator {
     /// Where the current controller's model warm-up stands; `.idle` without one.
     private(set) var warmup: LiveCaptionsWarmup = .idle
 
-    /// Whether the current recording's captions are paused (`applyPause`); false between recordings.
-    private(set) var captionsPaused = false
+    /// Whether the current recording's captions are paused, false between recordings. While they
+    /// wait for the last capture's (`deferReset`) no pause is applied yet, so this says whether
+    /// `applyPause` will pause them once they begin: the menu and `/state` must not call
+    /// captions running, or waiting to start, that nobody will see.
+    var captionsPaused: Bool {
+        pauseApplied || deferredRecording != nil && (recordingCaptionsStopped || LiveCaptionsGate.captionsPaused(
+            overlayEnabled: overlayEnabled(), transcriptFileOpen: transcriptFileEnabled(),
+        ))
+    }
+
+    /// The pause `applyPause` set on the controller.
+    private var pauseApplied = false
 
     /// Whether the user stopped the current recording's captions from the menu; false between recordings.
     private(set) var recordingCaptionsStopped = false
@@ -52,7 +62,7 @@ final class LiveTranscriptionCoordinator {
     /// Whether the current recording's captions wait for the last capture's to finish decoding
     /// (`deferReset`), unless the user stopped them or `applyPause` will pause them then.
     var captionsWaiting: Bool {
-        deferredRecording != nil && !recordingCaptionsStopped && (overlayEnabled() || transcriptFileEnabled())
+        deferredRecording != nil && !captionsPaused
     }
 
     /// Whether a captioned recording runs, also before its deferred reset (`deferReset`).
@@ -494,8 +504,8 @@ final class LiveTranscriptionCoordinator {
             overlayEnabled: overlayEnabled(), transcriptFileOpen: controller.transcriptFile != nil,
         )
         controller.setPaused(paused)
-        guard paused != captionsPaused else { return }
-        captionsPaused = paused
+        guard paused != pauseApplied else { return }
+        pauseApplied = paused
         let cause = recordingCaptionsStopped ? "stopped from the menu" : "overlay hidden, no transcript file"
         logger.notice("Live captions \(paused ? "paused: \(cause)" : "resumed", privacy: .public)")
     }
@@ -505,7 +515,7 @@ final class LiveTranscriptionCoordinator {
     /// while idle: the next `attachSinks` sets its pause before audio reaches it.
     private func endRecordingPause() {
         isRecordingActive = false
-        captionsPaused = false
+        pauseApplied = false
         recordingCaptionsStopped = false
         deferredRecording = nil
     }
