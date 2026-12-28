@@ -296,6 +296,28 @@ final class RecordingStartCaptionBacklogTests: XCTestCase {
         XCTAssertEqual(try transcripts().count, 1, "no file for the start that failed")
     }
 
+    /// The stop-time flush of a recording runs only after the next one attached.
+    func testALateStopFlushLeavesTheNextRecordingsCaptionsRunning() async throws {
+        let coordinator = await makeCoordinator()
+        built.parkNext = false
+        let firstRecorder = DualSourceRecorder()
+        await coordinator.attachSinks(to: firstRecorder)
+        let first = try XCTUnwrap(transcripts().first)
+        try await assertCaptioned(0.1, by: firstRecorder)
+        let ended = coordinator.recordingGeneration
+
+        let next = DualSourceRecorder()
+        await coordinator.attachSinks(to: next)
+        await coordinator.flush(endingRecording: ended)
+
+        try await assertCaptioned(0.3, by: next)
+        XCTAssertTrue(coordinator.recordingHasCaptions)
+        await coordinator.transcriptEnds.waitForAll()
+        XCTAssertTrue(coordinator.hasOpenTranscriptFile)
+        let lines = try lines(first)
+        XCTAssertEqual(lines.suffix(2), ["tail", "end"], "the recording that ended is complete")
+    }
+
     /// Without a backlog there is nothing to wait for, so the captions miss nothing.
     func testAfterAFinishedFlushTheCaptionsAreReadyAtTheRecordersStart() async throws {
         let coordinator = await makeCoordinator()
