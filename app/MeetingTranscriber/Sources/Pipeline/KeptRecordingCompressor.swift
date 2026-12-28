@@ -1,5 +1,6 @@
 import Audio
 @preconcurrency import AVFoundation
+import Core
 import Foundation
 
 /// Lossless FLAC copies of the tracks a finished recording keeps in the output
@@ -80,10 +81,12 @@ struct KeptRecordingCompressor: Sendable {
     static let partialSuffix = ".partial.flac"
 
     /// Encode `source` into `partial`, replacing a leftover there; check that
-    /// it is native FLAC and decodes to exactly the samples of `source`; set
-    /// it owner-only and give it the source's dates (both best effort: a
-    /// volume without POSIX modes must not turn every track into a
-    /// permanent WAV); and flush it to the disk. Throws `Failure`, a write or
+    /// it is native FLAC and decodes to exactly the samples of `source`; give
+    /// it the source's dates (best effort); and flush it to the disk. The copy
+    /// is owner-only from the moment it is created. Setting that again at the
+    /// end only guards against an encoder that replaces the file, and is best
+    /// effort too: a volume without POSIX modes must not turn every track into
+    /// a permanent WAV. Throws `Failure`, a write or
     /// read error, or `CancellationError`; on every throw `partial` is gone.
     func prepare(source: URL, partial: URL) throws {
         let fm = FileManager.default
@@ -165,6 +168,8 @@ struct KeptRecordingCompressor: Sendable {
         let input = try AVAudioFile(forReading: source, commonFormat: common, interleaved: false)
         try Self.checkLength(of: source, frames: input.length, bytesPerFrame: Int64(description.mBytesPerFrame))
         let format = input.processingFormat
+        // Beside the recording, in a folder others may be able to open.
+        try FileManager.default.createForOwnerOnly(partial)
         // The writer flushes and closes when it goes away, so it must not
         // outlive this function: the verify and the sync read the file after.
         let output = try AVAudioFile(
