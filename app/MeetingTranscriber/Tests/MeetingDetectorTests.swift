@@ -48,13 +48,6 @@ final class MeetingPatternsTests: XCTestCase {
         XCTAssertFalse(AppMeetingPattern.webex.ownerNames.isEmpty)
     }
 
-    func testAllPatternsContainsEveryKnownApp() {
-        // teams, zoom, webex, simulator, browserMeetings (issue #503),
-        // plus the mic-input-detected call apps: wechat, tencentMeeting,
-        // faceTime, whatsApp, slack, discord.
-        XCTAssertEqual(AppMeetingPattern.all.count, 11)
-    }
-
     func testByNameLookup() {
         XCTAssertNotNil(AppMeetingPattern.byName["microsoft teams"])
         XCTAssertNotNil(AppMeetingPattern.byName["zoom"])

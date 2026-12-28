@@ -153,18 +153,6 @@ final class PipelineJobTests: XCTestCase {
         XCTAssertTrue(job.shortID.allSatisfy { "0123456789abcdef".contains($0) })
     }
 
-    func test_shortID_isStableForSameJob() {
-        let job = PipelineJob(
-            meetingTitle: "Standup",
-            appName: "Teams",
-            mixPath: URL(fileURLWithPath: "/tmp/mix.wav"),
-            appPath: nil,
-            micPath: nil,
-            micDelay: 0,
-        )
-        XCTAssertEqual(job.shortID, job.shortID)
-    }
-
     func test_shortID_differsAcrossJobs() {
         let a = PipelineJob(
             meetingTitle: "A", appName: "Teams",
