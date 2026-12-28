@@ -40,7 +40,7 @@ final class DeviceTokenLogTests: XCTestCase {
                 aggregateID.pointee = 0xFFFF_FF00
                 return noErr
             },
-            createIOProc: { procID, _, _, _ in
+            createIOProc: { procID, _, _ in
                 procID.pointee = ioProc
                 return noErr
             },

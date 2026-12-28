@@ -1,4 +1,5 @@
 @testable import AudioTapLib
+import CMicInput
 import CoreAudio
 import os
 import XCTest
@@ -12,19 +13,23 @@ final class ScriptedTap: Sendable {
     static let framesPerCycle = 512
     static let cycleSeconds = Double(framesPerCycle) / Double(rate)
 
-    private struct Registration {
-        let queue: DispatchQueue
-        let block: AudioDeviceIOBlock
-    }
-
     /// The capture its own attempts build on. Set before the first one runs.
     private final class Owner {
         weak var capture: AppAudioCapture?
     }
 
     /// One per tap built, the newest last.
-    private let registrations = OSAllocatedUnfairLock<[Registration]>(uncheckedState: [])
+    private let gates = OSAllocatedUnfairLock<[MicInputGateReference]>(initialState: [])
+    private let rateReadings = OSAllocatedUnfairLock(initialState: 0)
+    private let destroyed = OSAllocatedUnfairLock(initialState: 0)
     private static let ioProc: AudioDeviceIOProc = { _, _, _, _, _, _, _ in noErr }
+
+    /// For its captures. With one, their silent-track watchdog is on, which reads it.
+    private let clock: (@Sendable () -> TimeInterval)?
+
+    init(clock: (@Sendable () -> TimeInterval)? = nil) {
+        self.clock = clock
+    }
 
     private var hal: AppTapBuildHAL {
         AppTapBuildHAL(
@@ -37,17 +42,21 @@ final class ScriptedTap: Sendable {
                 aggregateID.pointee = 0xFFFF_FF00
                 return noErr
             },
-            createIOProc: { [self] procID, _, queue, block in
-                registrations.withLockUnchecked { $0.append(Registration(queue: queue, block: block)) }
+            createIOProc: { [self] procID, _, gate in
+                gates.withLock { $0.append(gate) }
                 procID.pointee = Self.ioProc
                 return noErr
             },
             startDevice: { _, _ in noErr },
             rateQueries: { _ in DeviceRateQueries(nominal: { Self.rate }, stream: { Self.rate }) },
-            measuredRate: { _ in Self.rate },
+            measuredRate: { [self] _ in
+                rateReadings.withLock { $0 += 1 }
+                return Self.rate
+            },
             logLayout: { _, _ in },
             release: AppTapSessionHAL(
-                stopDevice: { _, _ in }, destroyIOProc: { _, _ in }, destroyAggregate: { _ in }, destroyTap: { _ in },
+                stopDevice: { _, _ in }, destroyIOProc: { _, _ in }, destroyAggregate: { _ in },
+                destroyTap: { [self] _ in destroyed.withLock { $0 += 1 } },
             ),
         )
     }
@@ -56,6 +65,9 @@ final class ScriptedTap: Sendable {
     /// from the tap on. The attempt seam keeps the host's devices out of it.
     func makeCapture(writingTo fd: Int32?, debugLogging: Bool = false, liveSink: LiveAudioSink? = nil) -> AppAudioCapture {
         let owner = Owner()
+        // What the taps are built on, so that the look after a restart finds no
+        // change and does not ask this machine's audio server.
+        let readOutputUID: @Sendable () -> String? = { "scripted" }
         let capture = AppAudioCapture(
             pids: [1], outputFileDescriptor: fd, debugLogging: debugLogging, liveSink: liveSink,
             attemptBody: {
@@ -67,29 +79,48 @@ final class ScriptedTap: Sendable {
             silentTrackDiagnostics: SilentTrackDiagnostics(
                 probe: { _, _ in SilentTrackDiagnostics.ProbeSnapshot(processes: [], device: nil) }, sink: { _, _ in },
             ),
+            silentTrackWatchdog: clock != nil,
+            clockOverride: clock,
+            readDefaultOutputUID: readOutputUID,
         )
         owner.capture = capture
         return capture
     }
 
-    /// One IO cycle of a constant level, as the HAL delivers it: it returns
-    /// when the callback does.
-    func deliver(_ level: Float, stamped hostTicks: UInt64, frames: Int = framesPerCycle) {
-        guard let registration = registrations.withLockUnchecked({ $0.last }) else {
+    /// One IO cycle of a constant level, as the HAL delivers it to the
+    /// `index`th tap built, by default the newest: it returns when the
+    /// callback does.
+    func deliver(_ level: Float, stamped hostTicks: UInt64, toTap index: Int? = nil, frames: Int = framesPerCycle) {
+        guard let gate = gates.withLock({ gates in index.map { gates[$0] } ?? gates.last }) else {
             XCTFail("no tap was built")
             return
         }
-        var samples = [Float](repeating: level, count: frames * 2)
-        samples.withUnsafeMutableBytes { bytes in
-            var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(
-                mNumberChannels: 2, mDataByteSize: UInt32(bytes.count), mData: bytes.baseAddress,
-            ))
-            var stamp = AudioTimeStamp()
-            stamp.mHostTime = hostTicks
-            stamp.mFlags = .hostTimeValid
-            var output = AudioBufferList()
-            registration.queue.sync { registration.block(&stamp, &list, &stamp, &output, &stamp) }
-        }
+        callMicIOProc(
+            gate.gate,
+            streams: [MicInputStream(channels: 2, samples: [Float](repeating: level, count: frames * 2))],
+            hostTime: hostTicks,
+        )
+    }
+
+    /// Whether a callback of the `index`th tap would find no ring any more.
+    func gateIsShut(ofTap index: Int) -> Bool {
+        let gate = gates.withLock { $0[index] }
+        guard MicInputGateEnter(gate.gate) != nil else { return true }
+        MicInputGateLeave(gate.gate)
+        return false
+    }
+
+    var tapsBuilt: Int {
+        gates.withLock { $0.count }
+    }
+
+    var tapsDestroyed: Int {
+        destroyed.withLock { $0 }
+    }
+
+    /// How often a running device was asked for its rate.
+    var measuredRateReadings: Int {
+        rateReadings.withLock { $0 }
     }
 }
 
@@ -109,8 +140,12 @@ struct ScriptedTrack {
         self.fd = fd
     }
 
+    /// Also while the capture writes: the position belongs to the writer, so
+    /// this never moves it.
     var samples: [Float] {
-        let size = Int(lseek(fd, 0, SEEK_END))
+        var status = stat()
+        XCTAssertEqual(fstat(fd, &status), 0)
+        let size = Int(status.st_size) / MemoryLayout<Float>.size * MemoryLayout<Float>.size
         var floats = [Float](repeating: .nan, count: size / MemoryLayout<Float>.size)
         XCTAssertEqual(pread(fd, &floats, size, 0), size)
         return floats

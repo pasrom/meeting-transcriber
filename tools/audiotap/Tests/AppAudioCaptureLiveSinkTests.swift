@@ -59,6 +59,7 @@ final class AppAudioCaptureLiveSinkTests: XCTestCase {
             capture.forwardToLiveSink(
                 data: UnsafeMutableRawPointer(ptr),
                 byteCount: MemoryLayout<Float>.size,
+                arrivedAt: mach_absolute_time(),
             )
         }
         // No assertion possible beyond "didn't crash" — the absence of a
@@ -75,6 +76,7 @@ final class AppAudioCaptureLiveSinkTests: XCTestCase {
             capture.forwardToLiveSink(
                 data: UnsafeMutableRawPointer(ptr),
                 byteCount: 0,
+                arrivedAt: mach_absolute_time(),
             )
         }
         XCTAssertTrue(recorder.buffers.isEmpty)
@@ -96,6 +98,7 @@ final class AppAudioCaptureLiveSinkTests: XCTestCase {
             capture.forwardToLiveSink(
                 data: UnsafeMutableRawPointer(base),
                 byteCount: byteCount,
+                arrivedAt: mach_absolute_time(),
             )
         }
 
@@ -128,6 +131,7 @@ final class AppAudioCaptureLiveSinkTests: XCTestCase {
             capture.forwardToLiveSink(
                 data: UnsafeMutableRawPointer(base),
                 byteCount: byteCount,
+                arrivedAt: mach_absolute_time(),
             )
         }
         XCTAssertEqual(recorder.buffers[0].sampleRate, 44100)
@@ -148,6 +152,7 @@ final class AppAudioCaptureLiveSinkTests: XCTestCase {
             capture.forwardToLiveSink(
                 data: UnsafeMutableRawPointer(base),
                 byteCount: byteCount,
+                arrivedAt: mach_absolute_time(),
             )
         }
         XCTAssertEqual(recorder.buffers[0].channelCount, 1, "must clamp to 1")
@@ -176,7 +181,7 @@ final class AppAudioCaptureLiveSinkTests: XCTestCase {
 
         capture.resampleForwardAndWrite(
             fd: devNullFD, interleaved: stereo,
-            inputRate: 48000, inputChannels: 2, hostTicks: mach_absolute_time(),
+            inputRate: 48000, inputChannels: 2, times: AppBufferTimes(stamped: mach_absolute_time(), arrived: mach_absolute_time()),
         )
 
         XCTAssertEqual(recorder.buffers.count, 1, "sink must receive exactly the one resampled buffer")
@@ -216,13 +221,13 @@ final class AppAudioCaptureLiveSinkTests: XCTestCase {
         let t0 = mach_absolute_time()
         capture.resampleForwardAndWrite(
             fd: fd, interleaved: oneSecond48kStereo,
-            inputRate: 48000, inputChannels: 2, hostTicks: t0,
+            inputRate: 48000, inputChannels: 2, times: AppBufferTimes(stamped: t0, arrived: mach_absolute_time()),
         )
         // Buffer 2 presents 3 s after t0 → ~2 s restart gap before it.
         let t1 = t0 + secondsToMachTicks(3.0)
         capture.resampleForwardAndWrite(
             fd: fd, interleaved: oneSecond48kStereo,
-            inputRate: 48000, inputChannels: 2, hostTicks: t1,
+            inputRate: 48000, inputChannels: 2, times: AppBufferTimes(stamped: t1, arrived: mach_absolute_time()),
         )
 
         // Every sink buffer is 16 kHz mono real audio…
@@ -268,14 +273,14 @@ final class AppAudioCaptureLiveSinkTests: XCTestCase {
         let t0 = mach_absolute_time()
         capture.resampleForwardAndWrite(
             fd: fd, interleaved: stereoFrames(count: 48000, left: 0.4, right: 0.6),
-            inputRate: 48000, inputChannels: 2, hostTicks: t0,
+            inputRate: 48000, inputChannels: 2, times: AppBufferTimes(stamped: t0, arrived: mach_absolute_time()),
         )
         // 24 kHz span, contiguous in wall-clock (t0 + 1 s) so no gap-fill —
         // isolates the rate-change behaviour from the gap-fill path.
         let t1 = t0 + secondsToMachTicks(1.0)
         capture.resampleForwardAndWrite(
             fd: fd, interleaved: stereoFrames(count: 24000, left: 0.4, right: 0.6),
-            inputRate: 24000, inputChannels: 2, hostTicks: t1,
+            inputRate: 24000, inputChannels: 2, times: AppBufferTimes(stamped: t1, arrived: mach_absolute_time()),
         )
 
         XCTAssertEqual(recorder.buffers.count, 2)
@@ -314,7 +319,7 @@ final class AppAudioCaptureLiveSinkTests: XCTestCase {
         let tinyFirst = stereoFrames(count: 32, left: 0.4, right: 0.6) // 64 interleaved samples
         capture.resampleForwardAndWrite(
             fd: fd, interleaved: tinyFirst,
-            inputRate: 48000, inputChannels: 2, hostTicks: mach_absolute_time(),
+            inputRate: 48000, inputChannels: 2, times: AppBufferTimes(stamped: mach_absolute_time(), arrived: mach_absolute_time()),
         )
 
         // The converter emits samples for tiny input, so the sink IS called —

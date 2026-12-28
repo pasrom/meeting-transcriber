@@ -63,9 +63,8 @@ public struct AudioCaptureConfiguration: Sendable {
     /// `SilentTrackWatchdogPolicy`.
     public let silentTrackWatchdog: Bool
 
-    /// Optional real-time buffer callback for the app audio track (CATap
-    /// output, interleaved Float32 at the tap's native rate, typically 48 kHz).
-    /// Called from the IOProc thread — non-blocking.
+    /// Optional live callback for the app audio track, with what goes into its
+    /// file: 16 kHz mono. Called on the write queue, which it holds up.
     public let appLiveSink: LiveAudioSink?
 
     /// Optional real-time buffer callback for the mic track (mono Float32 at

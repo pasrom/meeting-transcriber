@@ -1,10 +1,11 @@
+import CMicInput
 import Foundation
 import os.log
 
 private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", category: "audio")
 
-/// Per-buffer level + dBFS-energy logging helpers driven from the
-/// CoreAudio IOProc. Extracted from `AppAudioCapture.swift` to keep the
+/// Per-buffer level + dBFS-energy logging helpers, called on the write
+/// queue. Extracted from `AppAudioCapture.swift` to keep the
 /// main file under the 600-line lint cap; `levelPublisher`, `debugRMS`,
 /// `debugTotalBytes`, and `debugLogging` are therefore `internal` rather
 /// than `private` on the parent class.
@@ -17,18 +18,23 @@ extension AppAudioCapture {
     }
 
     /// Publish the most recent per-buffer dBFS reading so UI consumers
-    /// (menu bar level indicator) can poll it. Called from the IOProc
+    /// (menu bar level indicator) can poll it. Called for every buffer
     /// after `accumulateDebugRMS`.
+    ///
+    /// Stamped with the time of the call, unlike the noise-floor sensor's
+    /// buffers: by the arrival the meter would drop to silence whenever the
+    /// writer is half a second behind. Signal that waited in the ring so looks
+    /// younger than it is, by the ring's 10 s at most, and a warning about a
+    /// silent track comes that much later.
     func publishCurrentLevel() {
         levelPublisher.publish(level: debugRMS.lastLevelDBFS, hasEnergy: debugRMS.lastBufferHadEnergy)
     }
 
     /// Sums squares of the interleaved Float32 buffer into the shared RMS
-    /// reporter and the noise-floor sensor. Called unconditionally from the
-    /// IOProc; the dBFS log line is gated separately. The sensor is fed here,
+    /// reporter and the noise-floor sensor. Called for every buffer; the dBFS log line is gated separately. The sensor is fed here,
     /// not only in debug builds or with verbose logging on: it drives a
     /// user-facing warning.
-    func accumulateDebugRMS(data: UnsafeMutableRawPointer, byteCount: Int) {
+    func accumulateDebugRMS(data: UnsafeMutableRawPointer, byteCount: Int, arrivedAt ticks: UInt64) {
         let count = byteCount / MemoryLayout<Float>.size
         guard count > 0 else { return }
         let buf = UnsafeBufferPointer(
@@ -40,7 +46,9 @@ extension AppAudioCapture {
         }
         debugRMS.add(sumSq: sumSq, samples: count)
         debugTotalBytes += UInt64(byteCount)
-        let now = watchdogNow
+        // When it arrived, not now: the sensor judges a window of time, and what
+        // waited in the ring behind a slow write is handled all at once.
+        let now = clockOverride?() ?? machTicksToSeconds(ticks)
         noiseFloorSensor.withLock { [sumSq] in $0.observe(sumOfSquares: sumSq, samples: count, now: now) }
     }
 
@@ -54,14 +62,14 @@ extension AppAudioCapture {
     /// on beforehand. The drain itself runs unconditionally so the accumulators
     /// stay bounded.
     ///
-    /// `processes` comes from the session whose IOProc is delivering these
+    /// `processes` comes from the session whose tap delivered these
     /// buffers, not from a field, so a block that outlives its own attempt
     /// cannot report about a tap it does not belong to. Required rather than
     /// defaulted: an empty list is a real state (a session built by a test seam
     /// has none) and a default would let a new call site reach it by accident.
     ///
     /// The ages are read once per tick and handed to both silent-track
-    /// consumers: each read takes the lock the IOProc publishes under.
+    /// consumers: each read takes the lock the level is published under.
     func maybeReportDebugRMS(processes: [TappedProcess]) {
         guard let report = debugRMS.tick() else { return }
         let ages = liveSignalAges
@@ -76,6 +84,25 @@ extension AppAudioCapture {
         logger.info(
             "[debug] App audio RMS (5s): \(dBStr, privacy: .public) dBFS, samples=\(report.samples, privacy: .public), totalBytes=\(self.debugTotalBytes, privacy: .public)",
         )
+    }
+
+    /// What one buffer says about the IO thread and the ring. When the ring was
+    /// full: a warning the first time, and no rate measured from what it holds.
+    /// `writeQueue`.
+    func noteIOTiming(of slice: MicInputSlice, droppedFrames: UInt64, isFirstOfTap: Bool) {
+        ioTiming.noteBuffer(
+            stamped: slice.hostTime, arrived: slice.arrivalTime, handled: mach_absolute_time(),
+            longestCallback: slice.longestCallback, isFirstOfTap: isFirstOfTap,
+        )
+        guard droppedFrames > 0 else { return }
+        // Everything lost so far lies before now, somewhere among what waits.
+        deliveredRateTracker.ignore(through: machTicksToSeconds(mach_absolute_time()))
+        if ioTiming.total.droppedSeconds == 0 {
+            logger.warning(
+                "App audio: the buffer between the tap and the track was full, some audio was dropped",
+            )
+        }
+        ioTiming.noteDropped(seconds: Double(droppedFrames) / Double(max(actualSampleRate, 1)))
     }
 
     /// The whole recording's IO timing, for the stop: `writeQueue` is drained.

@@ -99,7 +99,7 @@ final class AppAudioCaptureSessionOwnershipTests: XCTestCase {
         var samples: [Float] = [0.5, 0.5]
         samples.withUnsafeMutableBytes { raw in
             guard let base = raw.baseAddress else { return XCTFail("no base") }
-            capture.accumulateDebugRMS(data: base, byteCount: raw.count)
+            capture.accumulateDebugRMS(data: base, byteCount: raw.count, arrivedAt: mach_absolute_time())
             capture.publishCurrentLevel()
         }
         XCTAssertNotNil(capture.currentSignalAges.secondsSinceLastEnergy, "precondition")

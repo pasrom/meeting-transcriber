@@ -46,7 +46,7 @@ import Foundation
 /// (`MicDeliveryTracker`), against the rate it was started for, and a departure
 /// rebuilds the engine rather than retuning a converter in place.
 ///
-/// Two small values of state, no allocation, no HAL call. Driven from the write
+/// A few small values of state, no allocation, no HAL call. Driven from the write
 /// queue, one buffer at a time.
 struct DeliveredRateTracker: Equatable {
     /// Non-overlapping measurement windows. 0.5 s is about 47 callbacks at
@@ -104,6 +104,17 @@ struct DeliveredRateTracker: Equatable {
     private var window: Window?
     /// A rate that one closed window already proposed, waiting for a second.
     private var pendingCandidate: Int?
+    private var ignoredThrough = -Double.infinity
+
+    /// Buffers up to `hostSeconds` are missing some of their neighbours, lost on
+    /// our side of the device: nothing up to there is measured. Lost at a steady
+    /// pace they leave even gaps, which `maxGapRatio` cannot tell from a lower
+    /// rate: a writer half as fast as the audio would look like 24 kHz.
+    mutating func ignore(through hostSeconds: Double) {
+        window = nil
+        pendingCandidate = nil
+        ignoredThrough = hostSeconds
+    }
 
     /// What one buffer did to the measurement. The app channel reads only the
     /// confirmed rate (`observe`); the microphone's delivery watch also reads
@@ -137,7 +148,7 @@ struct DeliveredRateTracker: Equatable {
     /// module's `SampleRateDriftDetector`, whose stamps are taken after capture
     /// and which therefore drops its first entry instead of its last.
     mutating func observeWindow(frames: Int, hostSeconds: Double, current: Int) -> Event {
-        guard frames > 0, hostSeconds.isFinite else { return .measuring }
+        guard frames > 0, hostSeconds.isFinite, hostSeconds > ignoredThrough else { return .measuring }
         guard var open = window, open.publishedRate == current else {
             restart(at: hostSeconds, rate: current, frames: frames)
             return .windowClosed(matchedCurrent: false)

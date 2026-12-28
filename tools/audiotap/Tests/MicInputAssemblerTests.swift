@@ -12,10 +12,12 @@ final class MicInputAssemblerTests: XCTestCase {
     private func slice(
         at sampleTime: Double, frames: UInt32, sampleTimeValid: Bool = true,
     ) -> MicInputSlice {
-        MicInputSlice(
-            hostTime: UInt64(sampleTime) + 1, sampleTime: sampleTime, frames: frames,
-            sampleTimeValid: sampleTimeValid,
-        )
+        var slice = MicInputSlice()
+        slice.hostTime = UInt64(sampleTime) + 1
+        slice.sampleTime = sampleTime
+        slice.frames = frames
+        slice.sampleTimeValid = sampleTimeValid
+        return slice
     }
 
     /// Adds a slice whose samples count up from its sample time.

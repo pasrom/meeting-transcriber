@@ -1,7 +1,6 @@
 @testable import AudioTapLib
 import CoreAudio
 import Darwin
-import os
 import XCTest
 
 /// The app track across a pause in which the tap delivered nothing, longer than
@@ -11,14 +10,14 @@ import XCTest
 @available(macOS 14.2, *)
 final class AppTrackLongPauseTests: XCTestCase {
     private let pause = TimelineAnchor.maxGapSeconds + 60
-    /// Seconds since boot on the capture's clock: made up, so that the tests do
-    /// not depend on how long this machine has been up.
+    /// Seconds since boot: made up, so that the tests do not depend on how long
+    /// this machine has been up.
     private let start: TimeInterval = 5000
-    private let clock = OSAllocatedUnfairLock<TimeInterval>(initialState: 0)
 
+    /// Its clock stands still: how much time passed is to be read from when the
+    /// buffers arrived, not from when the write queue got to them.
     private func makeCapture(finishing fd: Int32? = nil) -> AppAudioCapture {
-        let now: @Sendable () -> TimeInterval = { [clock] in clock.withLock { $0 } }
-        return AppAudioCapture(pids: [], outputFileDescriptor: fd, attemptBody: { nil }, clockOverride: now)
+        AppAudioCapture(pids: [], outputFileDescriptor: fd, attemptBody: { nil }, clockOverride: { [start] in start })
     }
 
     private func openTrack() -> Int32 {
@@ -36,10 +35,10 @@ final class AppTrackLongPauseTests: XCTestCase {
     private func deliver(
         _ level: Float, stamped: TimeInterval, arrived: TimeInterval, to capture: AppAudioCapture, _ fd: Int32,
     ) {
-        clock.withLock { $0 = arrived }
         capture.resampleForwardAndWrite(
             fd: fd, interleaved: [Float](repeating: level, count: 16000),
-            inputRate: 16000, inputChannels: 1, hostTicks: secondsToMachTicks(stamped),
+            inputRate: 16000, inputChannels: 1,
+            times: AppBufferTimes(stamped: secondsToMachTicks(stamped), arrived: secondsToMachTicks(arrived)),
         )
     }
 

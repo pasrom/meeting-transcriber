@@ -109,6 +109,16 @@ final class AppMissedOutputChangeTests: XCTestCase {
         XCTAssertEqual(restarts(capture), 2)
     }
 
+    /// The look compares against this, and does nothing without it. The tap is
+    /// built the way production builds one.
+    func testABuiltTapKnowsTheOutputItWasBuiltOn() throws {
+        let capture = ScriptedTap().makeCapture(writingTo: nil)
+        try capture.start()
+        defer { capture.stop() }
+
+        XCTAssertEqual(capture.tapSession?.outputUID, "scripted")
+    }
+
     /// One look per restart, and nothing more when it finds no change.
     func testARestartWithoutAChangeIsNotFollowedByAnother() throws {
         let capture = makeCapture()

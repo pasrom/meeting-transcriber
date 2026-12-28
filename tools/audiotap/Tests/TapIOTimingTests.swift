@@ -27,21 +27,33 @@ final class TapIOTimingTests: XCTestCase {
         XCTAssertEqual(track.samples.count, Int(100 * ScriptedTap.cycleSeconds * 16000), accuracy: 32)
     }
 
-    func testASlowCallbackAndALateOneAreToldApart() throws {
+    /// A slow write shows in the ring and not in the callback, a callback that
+    /// comes late shows as its delay and not in the ring.
+    func testASlowWriteAndALateCallbackAreToldApart() throws {
         let slow = tap.makeCapture(writingTo: ScriptedTrack(for: self).fd)
+        let (writing, mayWrite) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
         slow.trackWriter.writeBytes = { fd, data, count in
-            usleep(80000)
+            writing.signal()
+            mayWrite.wait()
+            mayWrite.signal()
             return Darwin.write(fd, data, count)
         }
         try slow.start()
         // Stamped ahead of the callback, so that no delay is possible however
         // busy the machine is.
         tap.deliver(0.5, stamped: mach_absolute_time() + secondsToMachTicks(60))
-        XCTAssertEqual(slow.ioTiming.total.longestCallbackSeconds, 0, "the first of a tap is left out")
-        tap.deliver(0.5, stamped: mach_absolute_time() + secondsToMachTicks(60))
+        XCTAssertEqual(writing.wait(timeout: .now() + 10), .success)
+        for _ in 0 ..< 2 {
+            tap.deliver(0.5, stamped: mach_absolute_time() + secondsToMachTicks(60))
+        }
+        usleep(300_000)
+        mayWrite.signal()
         slow.stop()
-        XCTAssertGreaterThanOrEqual(slow.ioTiming.total.longestCallbackSeconds, 0.08)
-        XCTAssertEqual(slow.ioTiming.total.longestDelaySeconds, 0)
+        let total = slow.ioTiming.total
+        XCTAssertGreaterThanOrEqual(total.longestWaitSeconds, 0.3)
+        XCTAssertGreaterThan(total.longestCallbackSeconds, 0, "of the callbacks before the last")
+        XCTAssertLessThan(total.longestCallbackSeconds, 0.3)
+        XCTAssertEqual(total.longestDelaySeconds, 0)
 
         let late = tap.makeCapture(writingTo: ScriptedTrack(for: self).fd)
         try late.start()
@@ -50,30 +62,30 @@ final class TapIOTimingTests: XCTestCase {
         }
         late.stop()
         XCTAssertGreaterThanOrEqual(late.ioTiming.total.longestDelaySeconds, 5)
-        XCTAssertLessThan(late.ioTiming.total.longestCallbackSeconds, 5)
+        XCTAssertLessThan(late.ioTiming.total.longestWaitSeconds, 5)
     }
 
-    /// Every tap's, not only the recording's: a restart builds a new one.
-    func testTheFirstCallbackAfterARestartIsLeftOutToo() throws {
+    /// Not of any tap, or every restart would look like a slow write.
+    func testTheWaitForTheAdoptionOfATapIsNotCounted() throws {
         let capture = tap.makeCapture(writingTo: ScriptedTrack(for: self).fd)
-        capture.trackWriter.writeBytes = { fd, data, count in
-            usleep(1000)
-            return Darwin.write(fd, data, count)
-        }
         for _ in 0 ..< 2 {
-            try capture.start()
-            tap.deliver(0.5, stamped: mach_absolute_time())
+            let session = try XCTUnwrap(capture.performAttempt())
+            for _ in 0 ..< 3 {
+                tap.deliver(0.5, stamped: mach_absolute_time())
+            }
+            usleep(20000)
+            capture.install(session)
             capture.stopCapture()
+            XCTAssertTrue(session.hasDelivered, "precondition: the buffers were handled")
         }
-        XCTAssertEqual(capture.ioTiming.total.longestCallbackSeconds, 0)
-        capture.stop()
+        XCTAssertEqual(capture.ioTiming.total.longestWaitSeconds, 0)
     }
 
     /// The gap in front of that buffer is in the window, so its delay has to be.
     func testTheDelayOfTheBufferThatEndsAWindowIsInThatWindow() throws {
         let capture = tap.makeCapture(writingTo: ScriptedTrack(for: self).fd)
-        try capture.start()
         _ = capture.debugRMS.tick(intervalSeconds: 0) // due with the next buffer
+        try capture.start()
         tap.deliver(0.5, stamped: mach_absolute_time() - secondsToMachTicks(5))
         capture.stop()
 
@@ -85,10 +97,10 @@ final class TapIOTimingTests: XCTestCase {
 
     func testAWindowWithoutAGapIsLoggedOnlyWhenVerbose() {
         var timing = TapIOTiming()
-        timing.noteStart(stamped: 0, began: 10)
+        timing.noteBuffer(stamped: 0, arrived: 10, handled: 20, longestCallback: 5, isFirstOfTap: false)
         XCTAssertNil(timing.takeReport(verbose: false))
 
-        timing.noteStart(stamped: 0, began: 10)
+        timing.noteBuffer(stamped: 0, arrived: 10, handled: 20, longestCallback: 5, isFirstOfTap: false)
         XCTAssertNotNil(timing.takeReport(verbose: true))
     }
 
@@ -133,24 +145,25 @@ final class TapIOTimingTests: XCTestCase {
 
     func testAStampOfZeroIsNoDelay() {
         var timing = TapIOTiming()
-        timing.noteStart(stamped: 0, began: 10)
+        timing.noteBuffer(stamped: 0, arrived: 10, handled: 10, longestCallback: 0, isFirstOfTap: false)
         XCTAssertEqual(timing.total, TapIOTiming.Window())
     }
 
     /// A stamp can lie a moment ahead of the callback.
     func testAStampAheadOfTheCallbackIsNoDelay() {
         var timing = TapIOTiming()
-        timing.noteStart(stamped: 20, began: 10)
+        timing.noteBuffer(stamped: 20, arrived: 10, handled: 10, longestCallback: 0, isFirstOfTap: false)
         XCTAssertEqual(timing.total, TapIOTiming.Window())
     }
 
     func testTheSummaryNamesItsUnits() {
         var window = TapIOTiming.Window()
         window.noteGap(seconds: 0.725)
-        window.noteDelay(0.0127)
-        window.noteDuration(0.0004)
+        window.noteBuffer(delay: 0.0127, wait: 0.0031, callback: 0.0004)
+        window.droppedSeconds = 0.25
         XCTAssertEqual(
-            window.summary, "gaps=1 filled=0.725s longestGap=0.725s longestCallback=0.4ms longestDelay=12.7ms",
+            window.summary,
+            "gaps=1 filled=0.725s longestGap=0.725s longestCallback=0.4ms longestDelay=12.7ms longestWait=3.1ms dropped=0.250s",
         )
     }
 }

@@ -22,7 +22,7 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 /// keeps only channel 0), so the converter does pure rate conversion and a
 /// channel-count change across a device swap needs no special handling.
 ///
-/// Not thread-safe: drive it from a single serial context (the capture IOProc's
+/// Not thread-safe: drive it from a single serial context (the capture's
 /// `writeQueue`).
 final class StreamingMonoResampler {
     private let outputFormat: AVAudioFormat

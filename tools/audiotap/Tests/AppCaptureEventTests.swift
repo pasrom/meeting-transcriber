@@ -176,7 +176,10 @@ final class AppCaptureEventTests: XCTestCase {
         let second = [Float](repeating: 0.1, count: 4800)
         for rate in [48000, 48000, 24000, 24000] {
             capture.resampleForwardAndWrite(
-                fd: fd, interleaved: second, inputRate: rate, inputChannels: 1, hostTicks: mach_absolute_time(),
+                fd: fd, interleaved: second, inputRate: rate, inputChannels: 1, times: AppBufferTimes(
+                    stamped: mach_absolute_time(),
+                    arrived: mach_absolute_time(),
+                ),
             )
         }
 

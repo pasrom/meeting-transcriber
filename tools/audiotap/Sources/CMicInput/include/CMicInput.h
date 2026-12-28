@@ -1,5 +1,6 @@
-// The realtime half of the microphone input (MicInputSession): the device IO
-// proc, the ring it copies into, and the gate that decides whether it may.
+// The realtime half of both captures, the microphone's (MicInputSession) and
+// the app tap's (AppTapIntake): the device IO proc, the ring it copies into, and
+// the gate that decides whether it may.
 //
 // C rather than Swift because the IO proc runs on the HAL's realtime thread,
 // where nothing may allocate, lock or enter the Swift runtime, and because
@@ -17,7 +18,8 @@ extern "C" {
 
 #pragma clang assume_nonnull begin
 
-// One producer, the IO proc, and one consumer, the session's worker thread.
+// One producer, the IO proc, and one consumer at a time: the microphone's worker
+// thread, or whatever runs on the app track's write queue.
 
 /// Captured audio on its way from the IO proc to the worker: float samples and
 /// one stamp per callback.
@@ -31,11 +33,28 @@ typedef struct {
     /// The device's sample clock at the first frame; a finite number if valid.
     double sampleTime;
     uint32_t frames;
+    /// Samples per frame.
+    uint32_t channels;
+    /// The streams the callback brought, recorded or not.
+    uint32_t streams;
     bool sampleTimeValid;
+    /// Host time at which the callback began.
+    uint64_t arrivalTime;
+    /// The longest any callback took since the last slice, in host ticks. Not
+    /// this one: it is still running when the slice is handed over.
+    uint64_t longestCallback;
 } MicInputSlice;
 
-/// Null when out of memory or when a count is zero.
+/// For a device whose streams have `channels` channels in all, every one of
+/// them recorded. Null when out of memory or when a count is zero.
 MicInputRing *_Nullable MicInputRingCreate(uint32_t channels, uint32_t capacityFrames);
+/// For the aggregate device around a process tap: only the last stream is
+/// recorded, the tap's own (issue #803), with as many channels as it brings.
+/// A callback whose tap stream has no data is a slice of 0 frames, since it
+/// says that the device runs. Null when out of memory or for no capacity.
+MicInputRing *_Nullable MicInputRingCreateForTap(uint32_t capacitySamples);
+/// Which of a callback's streams that is, or -1 for a callback without any.
+int32_t MicInputTapStreamIndex(uint32_t streamCount);
 /// Only once no callback can be inside (`MicInputGateClose` returned true) and
 /// the consumer is done with it.
 void MicInputRingDestroy(MicInputRing *ring);
@@ -44,6 +63,9 @@ void MicInputRingDestroy(MicInputRing *ring);
 bool MicInputRingPeek(MicInputRing *ring, MicInputSlice *slice);
 /// Consumer: one channel of the slice last peeked, `slice.frames` samples.
 void MicInputRingCopyChannel(MicInputRing *ring, uint32_t channel, float *destination);
+/// Consumer: all of the slice last peeked, `slice.frames * slice.channels`
+/// interleaved samples.
+void MicInputRingCopyInterleaved(MicInputRing *ring, float *destination);
 /// Consumer: give the slice last peeked back to the producer.
 void MicInputRingConsume(MicInputRing *ring);
 /// Consumer: sleep until a slice arrives, a wake, or the timeout. May return

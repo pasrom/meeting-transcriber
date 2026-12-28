@@ -182,6 +182,7 @@ final class AppAudioCaptureRateChangeTests: XCTestCase {
                     data: UnsafeMutableRawPointer(base),
                     byteCount: byteCount,
                     hostTicks: startTicks &+ secondsToMachTicks(Double(index) * periodSeconds),
+                    arrivedAt: mach_absolute_time(),
                 )
             }
         }
