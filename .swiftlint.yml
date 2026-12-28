@@ -199,6 +199,23 @@ custom_rules:
       - doccomment
     message: "Log error.logText instead, or make the value .private; see docs/architecture/diagnostics.md, Adding a log line"
     severity: error
+  # A line written past the app's own logger is missing from the diagnostic log
+  # file, Export Diagnostics and GET /log, and a standard user on macOS 26 cannot
+  # read it anywhere else. Bare `Logger(` is that logger in every app layer
+  # (scripts/ci/layering-check asks for the alias) and in AudioTapLib. The
+  # excluded files are the two wrappers, and the store, which must not report
+  # its own write error to itself.
+  system_logger:
+    name: "Log through the app's own Logger"
+    regex: '\bos\.Logger\b|\bos_log\b|\bNSLog\(|\bOSLog(Store)?\b'
+    included: '/(app/MeetingTranscriber|tools/audiotap)/Sources/'
+    excluded: '/(app/MeetingTranscriber/Sources/Core/(AppLogger|DiagnosticLogStore)|tools/audiotap/Sources/Logger)\.swift$'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "Log with the app's own Logger(subsystem:category:) and leave OSLog out, so every line reaches the diagnostic log; see docs/architecture/diagnostics.md"
+    severity: error
   # The pane a setting is on changes; a text that spells it out does not follow.
   # The tab's own `location` is where the words are written once. Match kinds
   # leave comments alone, and "System Settings → …" is macOS's window.

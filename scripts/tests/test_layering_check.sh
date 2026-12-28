@@ -13,6 +13,7 @@
 #   - an import of a layer the layer may not use           -> exit 1
 #   - a type declared inside an indented `#if` block        -> still counted
 #   - a name inside a string interpolation                 -> still counted
+#   - a layer that logs without its `Logger` alias          -> exit 1
 #   - an import with an access modifier or attribute       -> still checked
 #   - a global with nonisolated(unsafe) or private(set), or
 #     a later or nested binding of one let/var              -> still counted
@@ -434,6 +435,24 @@ test_member_declaration_is_not_global() {
     expect_pass
 }
 
+# Without the alias a bare `Logger(` is os.Logger wherever `os` is imported.
+test_logging_layer_without_the_alias_fails() {
+    base_tree
+    put Core/Logger.swift 'typealias Logger = AppLogger'
+    put Detection/Watcher.swift 'let log = Logger(subsystem: "a", category: "b")'
+    expect_fail "Detection/Watcher.swift (Detection) logs"
+}
+
+# Declared in another file of the layer, also inside `#if`; a mention in a
+# comment is no logging.
+test_logging_layer_with_the_alias_passes() {
+    base_tree
+    put Detection/Logger.swift "$(printf '#if !APPSTORE\n    typealias Logger = Core.AppLogger\n#endif')"
+    put Detection/Watcher.swift 'private let log = Logger(subsystem: "a", category: "b")'
+    put Audio/Note.swift '// Logger( is not used here'
+    expect_pass
+}
+
 run_test test_clean_tree_passes
 run_test test_upward_type_use_fails
 run_test test_sideways_use_fails
@@ -469,6 +488,9 @@ run_test test_declarations_after_semicolon_are_counted
 run_test test_escaped_identifier_is_counted
 run_test test_escaped_name_matches_only_escaped_uses
 run_test test_member_declaration_is_not_global
+
+run_test test_logging_layer_without_the_alias_fails
+run_test test_logging_layer_with_the_alias_passes
 
 rm -rf "$WORK"
 exit "$FAILED"
