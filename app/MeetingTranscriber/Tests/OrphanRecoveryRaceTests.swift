@@ -77,4 +77,67 @@ final class OrphanRecoveryRaceTests: XCTestCase {
 
         XCTAssertTrue(queue.jobs.isEmpty, "recovered a recording that was cancelled during the scan")
     }
+
+    // MARK: - Recordings a job left in staging
+
+    /// Staged, and on the list of the ones to move without a mark in the
+    /// ledger: the job was lost with the saved queue before it ended, or the
+    /// ledger was.
+    private func stageLeftover(_ queue: PipelineQueue) throws -> URL {
+        let mix = try stageMix(named: "20260311_100000_mix.wav")
+        queue.stagingLeftovers.replaceEntries(naming: [mix], with: StagingLeftover(
+            stem: "20260311_1000_standup", mix: mix, app: nil, mic: nil, output: nil,
+        ))
+        return mix
+    }
+
+    /// The move already runs when the scan comes back, as after every queue
+    /// build: a job would lose its audio to it.
+    func testARecordingThatIsBeingMovedGetsNoJob() async throws {
+        let staging = tmpDir.appendingPathComponent("recordings")
+        let output = tmpDir.appendingPathComponent("output")
+        let queue = PipelineQueue(logDir: tmpDir, stagingDir: staging, inFlightRuns: InFlightRunRegistry())
+        let mix = try stageLeftover(queue)
+        let candidates = await queue.scanForOrphanedRecordings(recordingsDir: staging)
+        XCTAssertEqual(candidates.count, 1, "test premise: the scan saw the recording")
+
+        queue.moveRecordingsLeftInStaging(to: { LeftoverDestination(root: output, mustExist: false) }, report: { _ in })
+        XCTAssertFalse(queue.inFlightRuns.movingRecordings.isEmpty, "test premise: the move has it")
+        queue.adoptOrphanedRecordings(candidates)
+
+        XCTAssertTrue(queue.jobs.isEmpty)
+        await queue.lastLeftoverMove?.value
+        XCTAssertFalse(FileManager.default.fileExists(atPath: mix.path))
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: output.appendingPathComponent("recordings").path),
+            ["20260311_1000_standup_mix.wav"],
+        )
+    }
+
+    /// The output folder is away, so nothing moves yet. A job would make its
+    /// notes a second time if the first one had got that far.
+    func testARecordingWaitingToBeMovedGetsNoJob() async throws {
+        let queue = PipelineQueue(logDir: tmpDir, stagingDir: tmpDir.appendingPathComponent("recordings"))
+        let mix = try stageLeftover(queue)
+        let another = try stageMix(named: "20260311_110000_mix.wav")
+
+        await queue.recoverOrphanedRecordings(recordingsDir: mix.deletingLastPathComponent())
+
+        XCTAssertEqual(queue.jobs.compactMap(\.mixPath?.lastPathComponent), [another.lastPathComponent])
+        XCTAssertEqual(queue.stagingLeftovers.load().map(\.mix), [mix])
+    }
+
+    /// The move passes by an entry whose name leads out of the folder, so its
+    /// recording must not be left to it.
+    func testARecordingTheMoveWouldNotTakeGetsAJob() async throws {
+        let queue = PipelineQueue(logDir: tmpDir, stagingDir: tmpDir.appendingPathComponent("recordings"))
+        let mix = try stageMix(named: "20260311_100000_mix.wav")
+        queue.stagingLeftovers.replaceEntries(naming: [mix], with: StagingLeftover(
+            stem: "../elsewhere", mix: mix, app: nil, mic: nil, output: nil,
+        ))
+
+        await queue.recoverOrphanedRecordings(recordingsDir: mix.deletingLastPathComponent())
+
+        XCTAssertEqual(queue.jobs.compactMap(\.mixPath?.lastPathComponent), [mix.lastPathComponent])
+    }
 }

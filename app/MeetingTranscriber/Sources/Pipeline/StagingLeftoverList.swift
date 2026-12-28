@@ -59,6 +59,11 @@ struct StagingLeftoverList {
         (try? read()) ?? []
     }
 
+    /// The files a later move takes to the output folder, standardized.
+    func pathsToMove() -> Set<String> {
+        Set(load().filter(\.namesAFile).flatMap(\.files).map(\.standardizedFileURL.path))
+    }
+
     /// Nothing when there is no file.
     private func read() throws -> [StagingLeftover] {
         let data: Data

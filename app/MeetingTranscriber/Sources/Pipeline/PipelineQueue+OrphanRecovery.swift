@@ -117,9 +117,12 @@ extension PipelineQueue {
         // the watch loop enqueued, or another queue started, meanwhile was in
         // neither set the scan checked, and a second job for it would end in
         // an error. One cancelled meanwhile has left the list, but its cancel
-        // is in the ledger. The ledger read is on the main actor, so it is
-        // skipped when the scan found nothing, the usual answer.
-        let accountedFor = scanned.isEmpty ? [] : accountedForMixPaths().union(processedLedger.load())
+        // is in the ledger. One on the list of recordings to move can have no
+        // mark there, and that move would take the audio from under the job.
+        // Both files are read on the main actor, so not when the scan found
+        // nothing, the usual answer.
+        let accountedFor = scanned.isEmpty ? [] : accountedForMixPaths()
+            .union(processedLedger.load()).union(stagingLeftovers.pathsToMove())
         let candidates = scanned.filter { candidate in
             candidate.group.mix.map { !accountedFor.contains($0.standardizedFileURL.path) } ?? false
         }
