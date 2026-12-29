@@ -6,6 +6,17 @@ import Foundation
 /// `AppAudioCapture+PIDTranslation.swift`.
 @available(macOS 14.2, *)
 extension AppAudioCapture {
+    /// Not once the stop went on without the writer: what it still has goes into
+    /// the file alone, since the captions can belong to the next recording by then.
+    /// Under the lock, so that the stop does not return in the middle of it; a
+    /// sink only queues the buffer.
+    private func handToLiveSink(_ buffer: LiveAudioBuffer) {
+        guard let liveSink else { return }
+        stoppedWithoutWriter.withLock { stopped in
+            if !stopped { liveSink(buffer) }
+        }
+    }
+
     /// Hand already-resampled 16 kHz mono samples to the optional live sink —
     /// the same data `writeCapturedBuffer` writes to the file fd. The normal
     /// path: forwarding the resampled buffer means the app side doesn't resample
@@ -17,8 +28,8 @@ extension AppAudioCapture {
     /// buffer can have waited in the ring, and the echo reference places the
     /// app's sound against the microphone's by this stamp.
     func forwardToLiveSink(monoSamples: [Float], arrivedAt ticks: UInt64) {
-        guard let sink = liveSink, !monoSamples.isEmpty else { return }
-        sink(LiveAudioBuffer(
+        guard liveSink != nil, !monoSamples.isEmpty else { return }
+        handToLiveSink(LiveAudioBuffer(
             samples: monoSamples,
             channelCount: 1,
             sampleRate: Int(speechSampleRate),
@@ -33,7 +44,7 @@ extension AppAudioCapture {
     /// Short-circuits when no sink is installed so the batch-only path stays
     /// allocation-free.
     func forwardToLiveSink(data: UnsafeMutableRawPointer, byteCount: Int, arrivedAt ticks: UInt64) {
-        guard let sink = liveSink else { return }
+        guard liveSink != nil else { return }
         let sampleCount = byteCount / MemoryLayout<Float>.size
         guard sampleCount > 0 else { return }
         let buf = UnsafeBufferPointer(
@@ -42,7 +53,7 @@ extension AppAudioCapture {
         let samples = Array(buf)
         let channelCount = max(actualChannels, 1)
         let rate = actualSampleRate > 0 ? actualSampleRate : sampleRate
-        sink(LiveAudioBuffer(
+        handToLiveSink(LiveAudioBuffer(
             samples: samples,
             channelCount: channelCount,
             sampleRate: rate,

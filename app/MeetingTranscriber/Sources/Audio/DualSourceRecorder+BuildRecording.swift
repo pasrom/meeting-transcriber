@@ -358,7 +358,7 @@ extension DualSourceRecorder {
 
     /// What `finish` needs from a recording whose capture has stopped.
     struct StoppedCapture {
-        let captureResult: AudioCaptureResult
+        var captureResult: AudioCaptureResult
         let recordingsDir: URL
         let timestamp: String
         let recordingStartDate: Date
@@ -366,6 +366,14 @@ extension DualSourceRecorder {
         /// What the recording is about, nil when the recorder was not told.
         let context: RecordingContext?
         let format: CaptureFormat
+
+        /// This once its tracks are complete.
+        func whenWritten() async -> Self {
+            guard !captureResult.unfinishedTracks.isEmpty else { return self }
+            var written = self
+            written.captureResult = await captureResult.whenWritten()
+            return written
+        }
     }
 
     /// The file half of a stop: build the tracks and the mix, then drop the

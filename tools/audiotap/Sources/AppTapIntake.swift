@@ -14,7 +14,7 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 /// coreaudiod skips the cycles a client is late for.
 ///
 /// **Order.** The write queue is what keeps the track in order across a
-/// restart: `close` empties the ring on it before it returns, and the next
+/// restart: `close` empties the ring on it, for a restart before it returns, and the next
 /// tap's ring is emptied on the same queue, after it was adopted. It is also
 /// why `close` waits: what is in the ring belongs to the old tap's rate.
 ///
@@ -23,7 +23,8 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 /// what it captured is thrown away.
 ///
 /// Unchecked: `ring` and `gate` are set by `open` before the device runs and
-/// not changed again, everything else is confined to the write queue.
+/// not changed again, `started` belongs to the owner, everything else is confined
+/// to the write queue, or to the owner as long as the intake was not started.
 @available(macOS 14.2, *)
 final class AppTapIntake: @unchecked Sendable {
     /// One buffer: its stamps, its interleaved samples, their size in bytes, and
@@ -53,6 +54,8 @@ final class AppTapIntake: @unchecked Sendable {
     private var gate: OpaquePointer?
     private let closed = OSAllocatedUnfairLock(initialState: false)
 
+    /// Whether anything ever left the ring. Set by the owner, like the close.
+    private var started = false
     private var deliver: Deliver?
     private var buffer: [Float] = []
     private var mayFreeRing = false
@@ -97,6 +100,7 @@ final class AppTapIntake: @unchecked Sendable {
     /// end in `close`; nobody else would, and the thread would go on for good.
     func start(for owner: any AnyObject & Sendable, orphaned: @escaping @Sendable () -> Void, deliver: @escaping Deliver) {
         guard ring != nil else { return }
+        started = true
         queue.async { self.deliver = deliver }
         let thread = Thread { [self, weak owner] in
             while true {
@@ -120,20 +124,41 @@ final class AppTapIntake: @unchecked Sendable {
     }
 
     /// No callback adds anything from here on, and what an adopted tap
-    /// captured is in the track when this returns. Waits for the write queue,
-    /// so as long as a write to its file takes. Not to be called on that queue.
-    func close() {
-        let callbacksAreOver = gate.map { MicInputGateClose($0, UInt64(Self.teardownTimeout * 1e9)) } ?? true
+    /// captured is in the track when this returns true. Waits for the write
+    /// queue, so as long as a write to its file takes, or until `deadline`.
+    /// False when that was not enough: what waits is then still handed on, in
+    /// order, as soon as the queue gets to it. Not to be called on that queue.
+    ///
+    /// One that was never adopted has nothing for the queue and does not wait
+    /// for it: the recording can have stopped meanwhile, with the queue held by
+    /// a disk that does not answer.
+    @discardableResult
+    func close(by deadline: DispatchTime? = nil) -> Bool {
+        let callbackLimit = min(Self.teardownTimeout, deadline.map(Self.seconds(until:)) ?? .infinity)
+        let callbacksAreOver = gate.map { MicInputGateClose($0, UInt64(callbackLimit * 1e9)) } ?? true
         if !callbacksAreOver {
             logger.error("App audio: a tap callback did not end; leaving its buffer allocated")
         }
-        queue.sync {
+        guard started else {
+            mayFreeRing = callbacksAreOver
+            return true
+        }
+        // Holds this object, and with it the ring, until it has run.
+        let emptied = DispatchGroup()
+        queue.async(group: emptied) { [self] in
             deliverWaiting()
             deliver = nil
             mayFreeRing = callbacksAreOver
         }
+        let inTime = emptied.wait(timeout: deadline ?? .distantFuture) == .success
         closed.withLock { $0 = true }
         if let ring { MicInputRingWake(ring) }
+        return inTime
+    }
+
+    private static func seconds(until deadline: DispatchTime) -> TimeInterval {
+        let now = DispatchTime.now()
+        return deadline > now ? Double(deadline.uptimeNanoseconds - now.uptimeNanoseconds) / 1e9 : 0
     }
 
     /// Whether one came within `idleMilliseconds`.

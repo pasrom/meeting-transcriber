@@ -1,0 +1,161 @@
+@testable import Audio
+@testable import AudioTapLib
+@testable import MeetingTranscriber
+import XCTest
+
+/// A stopped recording whose app track the disk has not taken yet. The audio
+/// that is missing exists only in the process, so whoever reads or deletes the
+/// file, and a quit, waits for it.
+@MainActor
+final class UnfinishedTrackTests: XCTestCase {
+    private static let second = [Float](repeating: 0.2, count: 16000)
+
+    /// Finished at the end at the latest: the list is the process's, and a quit
+    /// in another test would wait for it.
+    private func makeTrack(_ file: URL) -> UnfinishedTrack {
+        let track = UnfinishedTrack(file: file)
+        addTeardownBlock { if UnfinishedTrack.includes(file) { track.finish() } }
+        return track
+    }
+
+    // MARK: - The mix
+
+    /// Made too early, the mix would lack the rest, and the raw temp is deleted with it.
+    func testTheMixWaitsForTheRestOfTheAppTrack() async throws {
+        let dir = try makeTempDirectory(prefix: "unfinished_mix")
+        let session = FakeCaptureSession()
+        let recorder = DualSourceRecorder(recordingsDir: dir) { configuration in
+            session.lastConfiguration = configuration
+            return session
+        }
+        try recorder.start(source: .appOnly(pid: 999_999))
+        let temp = try XCTUnwrap(session.lastConfiguration?.appOutputURL)
+        try writeRawFloat32(Self.second, to: temp)
+        let track = makeTrack(temp)
+        session.appTrack = temp
+        session.unfinishedTracks = [track]
+
+        let stop = Task { try await recorder.stopOffMain() }
+        // Runs only because the main thread is free while the stop waits.
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(recorder.isRecording, "precondition: the stop has begun")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: temp.path))
+        try writeRawFloat32(Self.second + Self.second, to: temp)
+        track.finish()
+
+        let recording = try await stop.value
+        XCTAssertEqual(try XCTUnwrap(AudioMixer.duration(of: recording.mixPath)), 2, accuracy: 0.01)
+    }
+
+    /// The stop that cannot wait makes no mix, and leaves the track for the recovery.
+    func testTheStopThatDoesNotWaitMakesNoMix() throws {
+        let dir = try makeTempDirectory(prefix: "unfinished_sync")
+        let session = FakeCaptureSession()
+        let recorder = DualSourceRecorder(recordingsDir: dir) { _ in session }
+        try recorder.start(source: .appOnly(pid: 999_999))
+        let temp = dir.appendingPathComponent("app.tmp")
+        try writeRawFloat32(Self.second, to: temp)
+        session.appTrack = temp
+        session.unfinishedTracks = [makeTrack(temp)]
+
+        XCTAssertThrowsError(try recorder.stop())
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: temp.path))
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        XCTAssertFalse(names.contains { $0.hasSuffix(RecordingFileSuffix.mix) }, "\(names)")
+    }
+
+    /// The app's first sound was among what still waited at the stop. Without the
+    /// offset the mix would put both tracks at one moment.
+    func testTheOffsetThatIsKnownOnlyInTheEndIsTheOneThatCounts() async throws {
+        let dir = try makeTempDirectory(prefix: "unfinished_offset")
+        let session = FakeCaptureSession()
+        let recorder = DualSourceRecorder(recordingsDir: dir) { _ in session }
+        try recorder.start(source: .appOnly(pid: 999_999))
+        let temp = dir.appendingPathComponent("app.tmp")
+        let mic = dir.appendingPathComponent("mic.wav")
+        try writeRawFloat32(Self.second, to: temp)
+        try AudioMixer.saveWAV(samples: Self.second, sampleRate: 16000, url: mic)
+        (session.appTrack, session.micTrack, session.writtenMicDelay) = (temp, mic, 0.5)
+        let track = makeTrack(temp)
+        session.unfinishedTracks = [track]
+
+        let stop = Task { try await recorder.stopOffMain() }
+        track.finish()
+        let recording = try await stop.value
+
+        XCTAssertEqual(recording.micDelay, 0.5)
+    }
+
+    // MARK: - The staging recovery
+
+    /// A queue build meanwhile finds a file nobody has written to for long.
+    func testTheRecoveryLeavesAnUnfinishedTrackAlone() throws {
+        let dir = try makeTempDirectory(prefix: "unfinished_recovery")
+        let temp = dir.appendingPathComponent("20260101_120000" + RecordingFileSuffix.appRaw)
+        try writeRawFloat32(Self.second, to: temp)
+        let later = Date(timeIntervalSinceNow: 3600)
+        let track = makeTrack(temp)
+
+        XCTAssertEqual(DualSourceRecorder.recoverCrashedRecordings(in: dir, now: later), 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: temp.path))
+
+        track.finish()
+        XCTAssertEqual(DualSourceRecorder.recoverCrashedRecordings(in: dir, now: later), 1)
+    }
+
+    /// Its very first write is the one that hangs.
+    func testTheCleanupLeavesAnEmptyUnfinishedTrackAlone() throws {
+        let dir = try makeTempDirectory(prefix: "unfinished_cleanup")
+        let temp = dir.appendingPathComponent("20260101_120000" + RecordingFileSuffix.appRaw)
+        try Data().write(to: temp)
+        let later = Date(timeIntervalSinceNow: 3600)
+        let track = makeTrack(temp)
+
+        DualSourceRecorder.cleanupTempFiles(recordingsDir: dir, now: later)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: temp.path))
+
+        track.finish()
+        DualSourceRecorder.cleanupTempFiles(recordingsDir: dir, now: later)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path))
+    }
+
+    // MARK: - The quit
+
+    private final class StuckRecording: AppTerminating {
+        let hasWorkBeforeQuit = true
+        let track: UnfinishedTrack
+
+        init(track: UnfinishedTrack) {
+            self.track = track
+        }
+
+        func finishRecordingBeforeQuit() async {
+            await track.finished()
+        }
+
+        func flushSnapshotsBeforeQuit() {}
+        func tearDownBeforeExit() {}
+    }
+
+    /// The process is the only place that audio is in, so the budget of the
+    /// recording, which is for the mix, does not end the wait.
+    func testAQuitWaitsForTheTrackBeyondItsBudget() async throws {
+        let dir = try makeTempDirectory(prefix: "unfinished_quit")
+        let track = makeTrack(dir.appendingPathComponent("app.tmp"))
+        let delegate = AppDelegate()
+        delegate.recordingBudget = .milliseconds(50)
+        delegate.termination = StuckRecording(track: track)
+        let sender = QuitTestSender()
+        let replied = expectation(description: "reply")
+        sender.onReply = { replied.fulfill() }
+
+        XCTAssertEqual(delegate.shouldTerminate(replyingTo: sender), .terminateLater)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(sender.replies, [], "the audio would end with the process")
+
+        track.finish()
+        await fulfillment(of: [replied], timeout: 5)
+        XCTAssertEqual(sender.replies, [true])
+    }
+}

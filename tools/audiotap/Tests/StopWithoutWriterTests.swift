@@ -1,0 +1,253 @@
+@testable import AudioTapLib
+import CoreAudio
+import os
+import XCTest
+
+/// A stop while the app track's file does not take a write, as on a disk that
+/// stopped answering. The callbacks, the rings and the files are the real ones,
+/// only the devices are scripted.
+@available(macOS 14.2, *)
+final class StopWithoutWriterTests: XCTestCase {
+    private let tap = ScriptedTap()
+    private let disk = StuckDisk()
+    private let captions = OSAllocatedUnfairLock(initialState: 0)
+    private static let cycles = 50
+
+    /// The stop returns with the write still out. What the ring held is written
+    /// when the disk answers, although the session is gone by then, and into no
+    /// other file.
+    func testAStopDoesNotWaitForAStuckWriteAndNothingIsLost() async throws {
+        let folder = try makeFolder()
+        let microphone = ScriptedInputHAL()
+        var session: AudioCaptureSession? = makeSession(in: folder, microphone: microphone)
+        try session?.start()
+        deliver(to: microphone)
+        XCTAssertTrue(disk.waitForAWrite())
+
+        let begin = Date()
+        var result = try XCTUnwrap(session?.stop())
+        XCTAssertLessThan(Date().timeIntervalSince(begin), 10, "the disk is still stuck")
+        // Nothing holds on to the capture any more, the result neither.
+        session = nil
+        result.readAgain = nil
+
+        let track = try XCTUnwrap(result.unfinishedTracks.first)
+        let file = folder.appendingPathComponent("app.tmp")
+        XCTAssertTrue(UnfinishedTrack.includes(file))
+        XCTAssertEqual(try seconds(in: file), 0, "precondition: nothing is written yet")
+        XCTAssertEqual(tap.tapsDestroyed, 1, "the devices do not wait for the file")
+        let microphoneTrack = try readWrittenMono(XCTUnwrap(result.micAudioFileURL))
+        XCTAssertEqual(Double(microphoneTrack.count) / speechSampleRate, spoken, accuracy: 0.02)
+
+        // Takes the lowest number that is free, so the track's own if it was closed.
+        let next = folder.appendingPathComponent("next.tmp")
+        XCTAssertTrue(FileManager.default.createFile(atPath: next.path, contents: nil))
+        let nextFile = try FileHandle(forWritingTo: next)
+        let shown = captions.withLock { $0 }
+        disk.release()
+        await track.finished()
+
+        XCTAssertEqual(try seconds(in: file), spoken, accuracy: 0.02)
+        XCTAssertEqual(try seconds(in: next), 0)
+        XCTAssertFalse(UnfinishedTrack.includes(file))
+        // The write that was out hands its own buffer on, and that comes late too.
+        XCTAssertEqual(captions.withLock { $0 }, shown, "they can belong to the next recording by now")
+        try nextFile.close()
+    }
+
+    /// The app's first sound still waited at the stop, behind a question to Core
+    /// Audio that does not come back. Where its track begins is known only later.
+    func testTheOffsetOfATrackThatBeganAfterTheStopIsKnownInTheEnd() async throws {
+        let folder = try makeFolder()
+        disk.release()
+        let microphone = ScriptedInputHAL()
+        let coreAudio = StuckDisk()
+        defer { coreAudio.release() }
+        tap.whileReadingTheRate { coreAudio.waitForTheRelease() }
+        let session = makeSession(in: folder, microphone: microphone)
+        try session.start()
+        tap.deliver(0, stamped: mach_absolute_time(), frames: 0)
+        XCTAssertTrue(coreAudio.waitForAWrite())
+        deliver(to: microphone)
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while session.micLevelDBFS == -120, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+
+        let atTheStop = session.stop()
+        XCTAssertEqual(atTheStop.micDelay, 0, "precondition: not known yet")
+        coreAudio.release()
+        let result = await atTheStop.whenWritten()
+
+        XCTAssertNotEqual(result.micDelay, 0)
+        XCTAssertEqual(result.micDelay, 0, accuracy: 1)
+        XCTAssertEqual(result.appAudioFileURL, atTheStop.appAudioFileURL)
+    }
+
+    func testAStopTheWriterKeepsUpWithLeavesNothingUnfinished() throws {
+        let folder = try makeFolder()
+        let microphone = ScriptedInputHAL()
+        let session = makeSession(in: folder, microphone: microphone)
+        try session.start()
+        deliver(to: microphone)
+        XCTAssertTrue(disk.waitForAWrite())
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { [disk] in disk.release() }
+
+        let result = session.stop()
+
+        XCTAssertTrue(result.unfinishedTracks.isEmpty)
+        let file = folder.appendingPathComponent("app.tmp")
+        XCTAssertFalse(UnfinishedTrack.includes(file))
+        XCTAssertEqual(try seconds(in: file), spoken, accuracy: 0.02)
+    }
+
+    /// The ring gets into the file just in time, and then the file's close hangs:
+    /// both share one limit.
+    func testTheLimitHoldsForAllTheStopWaitsFor() throws {
+        let limit = AppAudioCapture.writerStopLimit
+        let capture = AppAudioCapture(pids: [1], outputFileDescriptor: nil) {
+            AppTapSession(
+                tapID: AudioObjectID(kAudioObjectUnknown)
+            ) { Thread.sleep(forTimeInterval: limit * 0.8) }
+        }
+        try capture.start()
+        let answer = DispatchSemaphore(value: 0)
+        defer { answer.signal() }
+
+        let begin = Date()
+        XCTAssertFalse(capture.stop { answer.wait() })
+
+        XCTAssertLessThan(Date().timeIntervalSince(begin), limit + 0.5)
+    }
+
+    /// The writer is well, only the devices are slow to go, before the wait for
+    /// the ring and after it. That is no reason to say the disk does not answer.
+    func testTheTimeCoreAudioTakesIsNotTheWriters() throws {
+        let limit = 0.5
+        let slow: @Sendable () -> Void = { Thread.sleep(forTimeInterval: limit * 1.5) }
+        let hal = AppTapSessionHAL(
+            stopDevice: { _, _ in slow() }, destroyIOProc: { _, _ in },
+            destroyAggregate: { _ in slow() }, destroyTap: { _ in },
+        )
+        let ioProc: AudioDeviceIOProc = { _, _, _, _, _, _, _ in noErr }
+        let ringIsEmpty: () -> Void = {}
+        let attempt: () -> AppTapSession? = {
+            let session = AppTapSession(tapID: 100, hal: hal, drain: ringIsEmpty)
+            session.attach(aggregateID: 101, resolvedSampleRate: 48000)
+            session.attach(procID: ioProc)
+            return session
+        }
+        let capture = AppAudioCapture(pids: [1], outputFileDescriptor: nil, attemptBody: attempt)
+        try capture.start()
+
+        XCTAssertTrue(capture.stop(within: limit) { Thread.sleep(forTimeInterval: 0.05) })
+    }
+
+    /// The captions already have a buffer in hand when the stop gives up. Let go
+    /// of after the stop, it could end up with the next recording.
+    func testTheStopDoesNotReturnInTheMiddleOfACaption() throws {
+        let track = ScriptedTrack(for: self)
+        let entered = DispatchSemaphore(value: 0)
+        let left = TestFlag()
+        let capture = tap.makeCapture(writingTo: track.fd) { _ in
+            entered.signal()
+            Thread.sleep(forTimeInterval: 0.5)
+            left.set()
+        }
+        try capture.start()
+        tap.deliver(0.5, stamped: mach_absolute_time())
+        XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
+
+        XCTAssertFalse(capture.stop(within: 0.05))
+
+        XCTAssertTrue(left.isSet)
+    }
+
+    /// A restart goes on only once the old tap's audio is written: the new
+    /// tap's follows it in the same file, and can have another rate.
+    func testARestartStillWaitsForLongerThanAStop() throws {
+        let track = ScriptedTrack(for: self)
+        let capture = tap.makeCapture(writingTo: track.fd)
+        capture.trackWriter.writeBytes = disk.write
+        try capture.start()
+        tap.deliver(0.5, stamped: mach_absolute_time())
+        XCTAssertTrue(disk.waitForAWrite())
+        let hold = AppAudioCapture.writerStopLimit + 0.5
+        DispatchQueue.global().asyncAfter(deadline: .now() + hold) { [disk] in disk.release() }
+
+        capture.handleOutputDeviceChanged()
+
+        XCTAssertEqual(tap.tapsDestroyed, 1, "precondition: the change took the tap down")
+        XCTAssertFalse(track.samples.isEmpty)
+        capture.stop()
+    }
+
+    /// The recording stopped while a restart was building its tap, and its file
+    /// holds the write queue. The tap that comes back then is given back on the
+    /// main thread, and has nothing to write.
+    func testATapThatWasNeverAdoptedIsGivenBackWithoutTheWriter() throws {
+        let queue = DispatchQueue(label: "stuck")
+        let answer = DispatchSemaphore(value: 0)
+        defer { answer.signal() }
+        queue.async { answer.wait() }
+        let intake = AppTapIntake(queue: queue)
+        _ = try XCTUnwrap(intake.open(sampleRate: 48000))
+        let session = AppTapSession(tapID: AudioObjectID(kAudioObjectUnknown), intake: intake)
+
+        let returned = expectation(description: "returned")
+        DispatchQueue.global().async {
+            session.destroy()
+            returned.fulfill()
+        }
+
+        wait(for: [returned], timeout: 5)
+    }
+
+    // MARK: - Helpers
+
+    private var spoken: Double {
+        Double(Self.cycles) * ScriptedTap.cycleSeconds
+    }
+
+    private func makeFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("stuck-stop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // The release first: a track a failed test left unfinished stays in the
+        // process's list, which other tests wait for.
+        addTeardownBlock { [disk] in
+            disk.release()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        return folder
+    }
+
+    private func makeSession(in folder: URL, microphone: ScriptedInputHAL) -> AudioCaptureSession {
+        let (tap, disk, captions) = (tap, disk, captions)
+        let makeInput: () -> any MicEngineSessionProviding = { microphone.makeSession() }
+        let makeApp: (Int32?, CaptureEventLog) -> AppAudioCapture = { fd, _ in
+            let capture = tap.makeCapture(writingTo: fd) { _ in captions.withLock { $0 += 1 } }
+            capture.trackWriter.writeBytes = disk.write
+            return capture
+        }
+        return AudioCaptureSession(
+            AudioCaptureConfiguration(
+                pids: [1], appOutputURL: folder.appendingPathComponent("app.tmp"),
+                micOutputURL: folder.appendingPathComponent("mic.wav"), sampleRate: 48000, channels: 2,
+            ),
+            appAttemptBody: nil, micSessionFactory: makeInput, appCaptureFactory: makeApp,
+        )
+    }
+
+    private func deliver(to microphone: ScriptedInputHAL) {
+        let begin = mach_absolute_time()
+        for cycle in 0 ..< Self.cycles {
+            let ticks = begin + secondsToMachTicks(Double(cycle) * ScriptedTap.cycleSeconds)
+            tap.deliver(0.25, stamped: ticks)
+            microphone.callBack(frames: ScriptedTap.framesPerCycle, levels: [0.25], hostTime: ticks)
+        }
+    }
+
+    private func seconds(in file: URL) throws -> Double {
+        try Double(Data(contentsOf: file).count / MemoryLayout<Float>.size) / speechSampleRate
+    }
+}

@@ -194,6 +194,8 @@ package class DualSourceRecorder: RecordingProvider {
             guard let stem = RecordingFileSuffix.stripAppRaw(from: file.lastPathComponent) else { continue }
             if let mtime = (try? fm.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date,
                mtime > cutoff { continue }
+            // Old and even empty, while the audio for it waits in this process.
+            if UnfinishedTrack.includes(file) { continue }
             guard !holdsSamples(file) || hasItsMix(stem: stem, in: recordingsDir) else { continue }
             try? fm.removeItem(at: file)
             logger.info("Removed orphaned temp file: \(file.lastPathComponent)")
@@ -479,6 +481,8 @@ package class DualSourceRecorder: RecordingProvider {
             // growing. Re-mixing under a running writer is what this guard
             // exists to prevent.
             if lastTrackWrite(stem: stem, in: dir).map({ $0 > cutoff }) ?? true { continue }
+            // Its stop waits for a disk that does not answer, so the file looks old.
+            if let temp = crashedTemp(stem: stem, in: dir), UnfinishedTrack.includes(temp.url) { continue }
             do {
                 let mix = try recoverCrashedRecording(stem: stem, in: dir)
                 // The mix alone would already stop `crashedRecordingStems` from
@@ -659,19 +663,27 @@ package class DualSourceRecorder: RecordingProvider {
     }
 
     /// Stop recording and produce a mixed WAV: `stopCapture` is the only
-    /// hardware-bound part, `finish` the testable file work.
+    /// hardware-bound part, `finish` the testable file work. Throws when the disk
+    /// has not taken a track yet, since only `stopOffMain` waits for that; the
+    /// tracks stay for the recovery.
     package func stop() throws -> RecordingResult {
-        try Self.finish(stopCapture())
+        let stopped = try stopCapture()
+        guard stopped.captureResult.unfinishedTracks.isEmpty else { throw RecorderError.tracksUnfinished }
+        return try Self.finish(stopped)
     }
 
     /// `stop()` with `finish` on a detached task: file work that takes
     /// seconds at the end of a long recording (17 s an hour, debug build).
     /// `stopCapture` stays on the main actor: the capture objects serialize
     /// their device and restart callbacks on the main queue, and their stop
-    /// mutates the same state.
+    /// mutates the same state. A track the disk has not taken yet is
+    /// waited for in between, for as long as that takes: the mix is made from
+    /// the files, and the raw temp goes with it.
     package func stopOffMain() async throws -> RecordingResult {
         let stopped = try stopCapture()
-        return try await Task.detached(priority: .userInitiated) { try Self.finish(stopped) }.value
+        return try await Task.detached(priority: .userInitiated) {
+            try await Self.finish(stopped.whenWritten())
+        }.value
     }
 
     /// End the capture session and take what the file work needs.
