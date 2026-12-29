@@ -180,7 +180,7 @@ final class ProtocolTemplateMigrationTests: XCTestCase {
     /// still uses the legacy prompt: it copies it again and adopts the copy.
     func testTheOtherBuildCopiesTheLegacyPromptAgainWhenTheMigratedFileIsGone() throws {
         try legacyText.write(to: legacyPrompt, atomically: true, encoding: .utf8)
-        let firstBuild = try makeDefaults()
+        let firstBuild = InMemoryDefaults()
         migrate(firstBuild)
         try FileManager.default.removeItem(at: store.fileURL(named: "Custom Prompt"))
         firstBuild.set("", forKey: key)

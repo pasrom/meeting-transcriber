@@ -94,6 +94,7 @@ final class AppSettingsRecordingRetentionTests: XCTestCase {
     /// Off forgets the warning at once, so switching on again starts a new
     /// grace period instead of deleting on the spot.
     func testSwitchingTheStorageLimitOffForgetsTheWarning() {
+        defaults = InMemoryDefaults()
         let settings = makeSettings()
         settings.recordingStorageLimitEnabled = true
         settings.recordingStorageAlarm.save(warning)

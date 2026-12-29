@@ -9,17 +9,11 @@ import XCTest
 /// capture at the start is pinned end to end in `BuiltInMicBoostSettingTests`.
 @MainActor
 final class DualSourceRecorderRawArrayGainTests: XCTestCase {
-    private func gainStore() throws -> MicRawArrayGainStore {
-        let name = "recorder-gain-\(UUID().uuidString)"
-        addTeardownBlock { DefaultsSuite.remove(name) }
-        return try MicRawArrayGainStore(defaults: XCTUnwrap(DefaultsSuite.open(name)))
-    }
-
     /// A started recorder with 44 dB remembered for the built-in mic, its capture, and the store.
     private func makeRecorder(boost: Bool) throws -> (DualSourceRecorder, FakeCaptureSession, MicRawArrayGainStore) {
         let capture = FakeCaptureSession()
         let recorder = try DualSourceRecorder(recordingsDir: makeTempDirectory(prefix: "recorder_gain")) { _ in capture }
-        let store = try gainStore()
+        let store = MicRawArrayGainStore(defaults: InMemoryDefaults())
         store.remember(MicRawArraySettledGain(deviceUID: "built-in", gainDB: 44))
         recorder.micRawArrayGainStore = store
         recorder.boostQuietBuiltInMic = boost

@@ -45,8 +45,8 @@ final class LiveCaptionsStyleTests: XCTestCase {
         )
     }
 
-    func testOpacityClampsOnWriteAndRead() throws {
-        let defaults = try makeDefaults()
+    func testOpacityClampsOnWriteAndRead() {
+        let defaults = InMemoryDefaults()
         let settings = AppSettings(defaults: defaults)
         settings.liveCaptionsBackgroundOpacity = -0.5
         XCTAssertEqual(settings.liveCaptionsBackgroundOpacity, 0)

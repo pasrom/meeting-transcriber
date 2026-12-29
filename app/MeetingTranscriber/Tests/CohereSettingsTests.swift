@@ -48,6 +48,7 @@ final class CohereSettingsTests: XCTestCase {
     }
 
     func testEngineVariantAndLanguagePersist() {
+        defaults = InMemoryDefaults()
         let settings = makeSettings()
         settings.transcriptionEngine = .cohere
         settings.cohereModel = .full

@@ -102,6 +102,8 @@ final class WhisperKitCustomModelSettingsTests: XCTestCase {
     /// A bookmark is tied to the URL it was made for; keeping it after another path
     /// was typed would load a folder the field no longer shows.
     func testTypedFolderPathDropsTheBookmark() throws {
+        let defaults = InMemoryDefaults()
+        let settings = AppSettings(defaults: defaults)
         try settings.setWhisperKitCustomModelFolder(writeModelFolder(named: "picked"))
         XCTAssertNotNil(settings.whisperKitCustomModelFolderBookmark)
 

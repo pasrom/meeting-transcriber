@@ -37,6 +37,7 @@ final class FirstStartWindowTests: XCTestCase {
     }
 
     func testItOpensAtEveryLaunchUntilItWasClosed() {
+        defaults = InMemoryDefaults()
         defaults.set(true, forKey: FirstStartWindow.pendingKey)
         XCTAssertTrue(makeWindow().opensAtLaunch)
         let window = makeWindow()

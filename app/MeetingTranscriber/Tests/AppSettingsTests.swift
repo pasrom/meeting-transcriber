@@ -232,8 +232,15 @@ final class AppSettingsTests: XCTestCase {
             reloaded.effectiveOutputDir.resolvingSymlinksInPath().path,
             dir.resolvingSymlinksInPath().path,
         )
+    }
 
-        reloaded.clearCustomOutputDir()
+    func testClearingTheCustomOutputDirRemovesTheStoredBookmark() throws {
+        let defaults = InMemoryDefaults()
+        let settings = AppSettings(defaults: defaults, apiKeyAccount: apiKeyAccount)
+        try settings.setCustomOutputDir(makeTempDirectory(prefix: "AppSettingsOutputDir"))
+        XCTAssertNotNil(defaults.data(forKey: "customOutputDirBookmark"))
+
+        AppSettings(defaults: defaults, apiKeyAccount: apiKeyAccount).clearCustomOutputDir()
         XCTAssertNil(defaults.data(forKey: "customOutputDirBookmark"))
     }
 
@@ -472,13 +479,7 @@ final class AppSettingsTests: XCTestCase {
     }
 
     func test_verboseDiagnostics_migrationRemovesLegacyKey() {
-        let suiteName = "AppSettingsTests-cleanup-\(UUID().uuidString)"
-        guard let suite = DefaultsSuite.open(suiteName) else {
-            XCTFail("Could not create suite")
-            return
-        }
-        defer { DefaultsSuite.remove(suiteName) }
-
+        let suite = InMemoryDefaults()
         suite.set(true, forKey: "audioDebugLogging")
 
         _ = AppSettings(defaults: suite)
