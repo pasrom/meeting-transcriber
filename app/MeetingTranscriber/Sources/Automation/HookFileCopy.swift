@@ -22,6 +22,11 @@
             self.mayBeCloned = mayBeCloned
         }
 
+        /// Which of the event's files it is: "notes", "transcript" or a track.
+        var name: String {
+            URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+        }
+
         /// Whether the copy can be made in a folder of `parent`, as far as that
         /// can be told before: small enough to be written, or on the volume of
         /// `parent`, where a clone takes no space.

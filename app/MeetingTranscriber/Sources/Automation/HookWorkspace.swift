@@ -36,11 +36,15 @@
         let folder: URL
         let input: FileHandle
         let errorOutput: FileHandle
+        /// What a ready-made hook is told, an address or a secret included, and
+        /// so in no file. Closed in every other program the app starts.
+        let settings: Pipe?
         /// The end of what was emptied out of the file.
         private let trimmed = OSAllocatedUnfairLock(initialState: Data())
 
         /// - Parameter parent: where the folder goes, the user's temporary folder.
-        init(in parent: URL, input payload: Data) throws {
+        /// - Parameter hasSettings: whether `handOver` will be called.
+        init(in parent: URL, input payload: Data, hasSettings: Bool = false) throws {
             folder = parent.appendingPathComponent(Self.prefix + UUID().uuidString, isDirectory: true)
             // Only the user can enter it, so nobody else sees the payload in
             // the moment before it is unlinked either.
@@ -63,10 +67,26 @@
                 )
                 try FileManager.default.removeItem(at: stdin)
                 try FileManager.default.removeItem(at: stderr)
+                settings = hasSettings ? Pipe() : nil
+                // Whatever else the app starts meanwhile.
+                for end in [settings?.fileHandleForReading, settings?.fileHandleForWriting].compactMap(\.self) {
+                    guard fcntl(end.fileDescriptor, F_SETFD, FD_CLOEXEC) == 0 else { throw POSIXError(.EBADF) }
+                }
             } catch {
                 try? FileManager.default.removeItem(at: folder)
                 throw error
             }
+        }
+
+        /// Puts all of the settings into the pipe and closes it, before there is
+        /// a program: nothing waits for one that does not read them. Throws when
+        /// they do not fit, which `HookSettingValue.limit` rules out.
+        func handOver(_ lines: Data) throws {
+            guard let end = settings?.fileHandleForWriting else { return }
+            _ = fcntl(end.fileDescriptor, F_SETFL, O_NONBLOCK)
+            let written = lines.withUnsafeBytes { Darwin.write(end.fileDescriptor, $0.baseAddress, $0.count) }
+            guard written == lines.count else { throw POSIXError(.EMSGSIZE) }
+            try end.close()
         }
 
         /// Puts a copy of each file into the folder, for the user to read only:

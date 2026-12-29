@@ -5,7 +5,8 @@
 
     private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Hooks")
 
-    /// Copies the files of one run under a limit.
+    /// Copies the files of one run under a limit, and reads what a ready-made
+    /// hook is told, which waits while macOS asks about the Keychain.
     ///
     /// A read from a volume that stopped answering returns when it answers
     /// again, or never, and nothing can end it. So the copying has a thread to
@@ -37,7 +38,6 @@
         /// Throws what `HookWorkspace.add` does, a `TimeoutError` at the limit and
         /// `CancellationError` as soon as the run is stopped.
         func run(timeout: TimeInterval, clock: any Clock<Duration>) async throws {
-            guard !copies.isEmpty else { return }
             // Stopped before it began: no thread then. It could finish, or fail
             // on a file, before the handler below ends the wait.
             try Task.checkCancellation()

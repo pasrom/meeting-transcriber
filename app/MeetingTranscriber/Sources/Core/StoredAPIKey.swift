@@ -42,6 +42,12 @@ package struct StoredAPIKey: Sendable {
     var blockingValue: String {
         store.readNow(account).value ?? ""
     }
+
+    /// The same as the Keychain has it, after the saves on their way: for a use
+    /// that must not begin with a key whose save then fails.
+    var blockingSavedValue: String {
+        store.readSaved(account).value ?? ""
+    }
 }
 
 /// The Keychain for callers that must not wait for it: reads and saves run on
@@ -93,6 +99,12 @@ final class APIKeyStore: Sendable {
     /// Blocks the calling thread.
     func readNow(_ account: String) -> KeychainReading {
         handedOver(account) ?? keychain.read(account)
+    }
+
+    /// Blocks the calling thread, also for the saves handed over so far.
+    func readSaved(_ account: String) -> KeychainReading {
+        state.withLock { $0.queues[account] }?.sync {}
+        return keychain.read(account)
     }
 
     /// Callers that ask while the account is being read here share that read, and

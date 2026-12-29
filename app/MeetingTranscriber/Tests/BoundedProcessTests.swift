@@ -47,6 +47,22 @@ final class BoundedProcessTests: XCTestCase {
         held.assertStopped(since: start, "the process was not stopped")
     }
 
+    /// Between the start and the wait there is no handler for the cancel yet.
+    func testACancelDuringTheStartStopsTheProcessToo() async throws {
+        let process = Self.shell("exec sleep 60")
+
+        let run = Task {
+            try await BoundedProcess(process).run(timeout: HeldFake.noLimit) {
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+        let result = await run.result
+
+        XCTAssertThrowsError(try result.get()) { XCTAssertTrue($0 is CancellationError, "got \($0)") }
+        XCTAssertFalse(process.isRunning, "the run returned before the process had exited")
+        XCTAssertEqual(process.terminationReason, .uncaughtSignal, "it ended by itself")
+    }
+
     /// A whole number of seconds is shown without a fraction.
     func testLabelShowsAFractionOnlyWhenThereIsOne() {
         XCTAssertEqual(BoundedProcess.label(for: 300), "300")
