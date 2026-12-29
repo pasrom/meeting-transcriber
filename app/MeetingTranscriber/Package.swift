@@ -264,9 +264,13 @@ let package = Package(
                 .enableUpcomingFeature("ExistentialAny"),
             ]
         ),
+        // Only linked into the test bundle, which needs a hook that Swift does
+        // not have; see TestBundleLoad.m.
+        .target(name: "TestSupport", path: "TestSupport"),
         .testTarget(
             name: "MeetingTranscriberTests",
             dependencies: [
+                "TestSupport",
                 "MeetingTranscriber",
                 "Core",
                 "Audio",
