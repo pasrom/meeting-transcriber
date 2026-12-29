@@ -521,6 +521,10 @@ package class DualSourceRecorder: RecordingProvider {
     /// set by the recorder factory. Used only with the boost on.
     package var micRawArrayGainStore: MicRawArrayGainStore?
 
+    /// Called once by a stop that goes on although not all of the audio is in its
+    /// file, before it waits for that. Set before `start(...)`.
+    package var onTracksUnfinished: (() -> Void)?
+
     package func muteMicFromStart() {
         micStartsMuted = true
     }
@@ -670,6 +674,9 @@ package class DualSourceRecorder: RecordingProvider {
     /// the files, and the raw temp goes with it.
     package func stopOffMain() async throws -> RecordingResult {
         let stopped = try stopCapture()
+        // Asked here and not when the capture stopped waiting: a track can have
+        // been finished while the other one was stopped.
+        if !stopped.captureResult.unfinishedTracks.allSatisfy(\.isFinished) { onTracksUnfinished?() }
         return try await Task.detached(priority: .userInitiated) {
             try await Self.finish(stopped.whenWritten())
         }.value

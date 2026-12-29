@@ -304,6 +304,17 @@ extension ChannelHealthController {
             + "keeps trying. The part that is missing stays silent in the recording."
     }
 
+    /// For a stop that went on before all of the audio was in its file. Why is not
+    /// known here, a disk or Core Audio, nor whether it gets there. The app looks
+    /// as if it still recorded then, and a force quit is what loses the rest, so
+    /// it pierces Focus.
+    nonisolated static let unfinishedTracksAlert: (title: String, body: String, urgency: NotificationUrgency) = (
+        "Recording Still Being Saved",
+        "The recording has ended, but not all of its audio is in the file yet. "
+            + "Force quitting Meeting Transcriber now can lose the end of it.",
+        .timeSensitive,
+    )
+
     /// Message for a recording that has nothing while another app seems to be
     /// in a call (issue #1148). Conditional, because that call may have nothing
     /// to do with the recording, and with the app's name, which is what lets
