@@ -113,6 +113,12 @@ final class AppTapIntake: @unchecked Sendable {
         thread.start()
     }
 
+    /// No callback adds anything from here on; what waits is still handed on.
+    /// Waits for nothing, one inside included: `close` does that.
+    func takeNoMore() {
+        if let gate { _ = MicInputGateClose(gate, 0) }
+    }
+
     /// No callback adds anything from here on, and what an adopted tap
     /// captured is in the track when this returns. Waits for the write queue,
     /// so as long as a write to its file takes. Not to be called on that queue.
