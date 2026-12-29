@@ -48,15 +48,15 @@ extension PipelineController {
     }
 
     /// The menu item: `choose` is the file panel. Not opened while the provider is
-    /// None, so that nobody picks files for nothing; `offersProviderSettings` says so
-    /// instead, and answers whether to open the setting.
+    /// None or unknown, so that nobody picks files for nothing; `offersProviderSettings`
+    /// says so instead, and answers whether to open the setting.
     func generateNotes(
         choosing choose: () -> [URL],
-        offersProviderSettings: () -> Bool,
+        offersProviderSettings: (_ isProviderUnknown: Bool) -> Bool,
         askToMakeAgain: @escaping (_ withNotes: [URL], _ othersGoOn: Bool) -> Bool,
     ) {
         guard settings.protocolProvider != .none else {
-            if offersProviderSettings() {
+            if offersProviderSettings(settings.isStoredProviderUnknown) {
                 settings.settingsPane = SettingID.notesProvider.tab
                 NotificationCenter.default.post(name: .showSettings, object: nil)
             }

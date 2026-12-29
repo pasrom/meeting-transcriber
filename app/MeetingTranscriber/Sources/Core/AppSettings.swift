@@ -859,8 +859,33 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
 
     // MARK: - Protocol Generation
 
+    /// `.none` while the stored value is one this build does not know
+    /// (`isStoredProviderUnknown`).
     package var protocolProvider: ProtocolProvider {
-        didSet { defaults.set(protocolProvider.rawValue, forKey: "protocolProvider") }
+        didSet {
+            defaults.set(protocolProvider.rawValue, forKey: "protocolProvider")
+            isStoredProviderUnknown = false
+        }
+    }
+
+    /// Whether a provider is stored that this build does not have: chosen in a
+    /// newer version, or in the other build variant. No notes are made then, since
+    /// any other provider could send transcripts to a service the user never picked.
+    /// The stored value stays until another provider is chosen, so that the version
+    /// that knows it finds it again.
+    package private(set) var isStoredProviderUnknown: Bool
+
+    /// What the picker selects: nothing while the stored provider is unknown. With None
+    /// selected then, a click on None would change nothing, and nobody could choose it.
+    package var chosenProtocolProvider: ProtocolProvider? {
+        get { isStoredProviderUnknown ? nil : protocolProvider }
+        set { if let newValue { protocolProvider = newValue } }
+    }
+
+    /// For `/state` and the diagnostics export. Never the stored text of an unknown
+    /// provider, which can be anything.
+    package var protocolProviderReport: String {
+        isStoredProviderUnknown ? "unknown" : protocolProvider.rawValue
     }
 
     package var protocolLanguage: String {
@@ -1332,10 +1357,12 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
 
         let storedProvider = defaults.string(forKey: "protocolProvider")
             .flatMap(ProtocolProvider.init(rawValue:))
+        let isProviderUnknown = storedProvider == nil && defaults.object(forKey: "protocolProvider") != nil
+        isStoredProviderUnknown = isProviderUnknown
         #if APPSTORE
-            protocolProvider = storedProvider ?? .openAICompatible
+            protocolProvider = storedProvider ?? (isProviderUnknown ? .none : .openAICompatible)
         #else
-            protocolProvider = storedProvider ?? .claudeCLI
+            protocolProvider = storedProvider ?? (isProviderUnknown ? .none : .claudeCLI)
             claudeBin = defaults.object(forKey: "claudeBin") as? String ?? "claude"
         #endif
         protocolLanguage = defaults.string(forKey: "protocolLanguage") ?? "German"

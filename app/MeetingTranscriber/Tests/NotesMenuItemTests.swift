@@ -36,7 +36,7 @@ final class NotesMenuItemTests: XCTestCase {
         let opened = expectation(forNotification: .showSettings, object: nil)
 
         controller.generateNotes(
-            choosing: { asked = true; return [] }, offersProviderSettings: { true }, askToMakeAgain: { _, _ in false },
+            choosing: { asked = true; return [] }, offersProviderSettings: { _ in true }, askToMakeAgain: { _, _ in false },
         )
 
         wait(for: [opened], timeout: 1)
@@ -50,17 +50,39 @@ final class NotesMenuItemTests: XCTestCase {
         let opened = expectation(forNotification: .showSettings, object: nil)
         opened.isInverted = true
 
-        controller.generateNotes(choosing: { [] }, offersProviderSettings: { false }, askToMakeAgain: { _, _ in false })
+        controller.generateNotes(choosing: { [] }, offersProviderSettings: { _ in false }, askToMakeAgain: { _, _ in false })
 
         wait(for: [opened], timeout: 0.05)
         XCTAssertEqual(controller.settings.settingsPane, .general)
     }
 
     func testTheAlertSaysWhatIsMissingAndWhereToChooseIt() {
-        let alert = MissingNotesProviderAlert.make()
+        let alert = MissingNotesProviderAlert.make(isProviderUnknown: false)
         XCTAssertTrue(alert.informativeText.contains(SettingID.notesProvider.tab.location), alert.informativeText)
         XCTAssertEqual(alert.buttons.map(\.title), ["Open Meeting Notes Settings\u{2026}", "Cancel"])
         XCTAssertEqual(alert.buttons.map(\.keyEquivalent), ["\r", "\u{1b}"])
+    }
+
+    /// The user did choose a provider, this build does not have it.
+    func testAnUnknownProviderIsNotCalledUnchosen() {
+        let defaults = InMemoryDefaults()
+        for (stored, text) in [
+            ("none", "No provider for meeting notes is chosen"),
+            ("providerOfALaterVersion", "No meeting notes provider is available"),
+        ] {
+            defaults.set(stored, forKey: "protocolProvider")
+            let controller = PipelineController(
+                settings: AppSettings(defaults: defaults), notifier: SilentNotifier(),
+                queueEnvironment: IsolatedQueueEnvironment.make(logDir: dir),
+            )
+            var shown: String?
+            controller.generateNotes(
+                choosing: { [] },
+                offersProviderSettings: { shown = MissingNotesProviderAlert.make(isProviderUnknown: $0).messageText; return false },
+                askToMakeAgain: { _, _ in false },
+            )
+            XCTAssertEqual(shown, text)
+        }
     }
 
     func testTheChosenTranscriptsGetNotes() throws {
@@ -70,7 +92,7 @@ final class NotesMenuItemTests: XCTestCase {
         func choose(_ urls: [URL]) {
             controller.generateNotes(
                 choosing: { urls },
-                offersProviderSettings: { XCTFail("a provider is there"); return false },
+                offersProviderSettings: { _ in XCTFail("a provider is there"); return false },
                 askToMakeAgain: { _, _ in false },
             )
         }

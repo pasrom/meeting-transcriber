@@ -174,8 +174,8 @@ final class SpeakerNamingSession {
     /// files go once the saved job has that state and the names.
     private func acceptAutoNames(jobID: UUID, slug: String?) {
         // Probe the factory's actual output, not just its existence — the
-        // closure is wired even when protocolProvider is `.none`, but returns
-        // nil. Without this, the Task path below fizzles silently
+        // closure is wired even when None is chosen as the provider, but then
+        // returns nil. Without this, the Task path below fizzles silently
         // (generateProtocol guards on factory()) and the job sits in
         // .speakerNamingPending forever.
         let canGenerateProtocol = (protocolGeneratorFactory?() != nil)

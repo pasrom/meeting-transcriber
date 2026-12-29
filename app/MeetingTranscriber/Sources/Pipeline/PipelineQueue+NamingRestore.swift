@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import os.log
+import ProtocolGen
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "PipelineQueue")
 
@@ -116,8 +117,8 @@ package extension PipelineQueue {
         if let job = job(withID: id), !job.hasSavedProtocol, let transcript = job.transcriptPath,
            FileManager.default.fileExists(atPath: transcript.path)
            || !FileManager.default.fileExists(atPath: transcript.deletingLastPathComponent().path),
-           !Self.existingNotes(for: job, transcriptPath: transcript), protocolGeneratorFactory?() != nil {
-            recordNotesFailure(id: id, .other)
+           !Self.existingNotes(for: job, transcriptPath: transcript), let generator = protocolGeneratorFactory?() {
+            recordNotesFailure(id: id, generator is UnavailableProviderGenerator ? .noProvider : .other)
         }
         updateJobState(id: id, to: .done)
     }

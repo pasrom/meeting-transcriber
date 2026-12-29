@@ -477,7 +477,7 @@ final class PipelineController {
             }
 
         case .none:
-            return nil
+            return settings.isStoredProviderUnknown ? UnavailableProviderGenerator() : nil
         }
     }
 

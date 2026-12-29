@@ -446,7 +446,8 @@ import Core
             }
 
             struct ProtocolGeneration: Codable {
-                /// `ProtocolProvider` raw value ("claudeCLI" | "openAICompatible" | "none").
+                /// `ProtocolProvider` raw value ("claudeCLI" | "openAICompatible" | "none"), or
+                /// "unknown" for a stored one this build does not have.
                 let provider: String
                 let language: String
                 let openAIEndpoint: String

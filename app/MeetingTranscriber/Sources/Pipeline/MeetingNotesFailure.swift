@@ -29,7 +29,8 @@ enum MeetingNotesFailure: String, Codable, Equatable {
     case refused
     case providerRejected
     case providerUnreachable
-    /// A notes-only run found no provider: switched to None while it waited.
+    /// A notes-only run found no provider: switched to None while it waited. Or the
+    /// provider chosen is one this build does not have (`UnavailableProviderGenerator`).
     case noProvider
     /// A notes-only run could not read its transcript.
     case transcriptUnreadable
@@ -66,6 +67,8 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         case .protocolTruncated, .generationInterrupted: self = .truncated
 
         case .refused: self = .refused
+
+        case .providerUnavailable: self = .noProvider
 
         case .promptCut: self = .transcriptCut
 
@@ -110,7 +113,7 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         case .refused: "The model declined to write the notes"
         case .providerRejected: "The notes provider refused the request"
         case .providerUnreachable: "The notes provider could not be reached"
-        case .noProvider: "No meeting notes provider is chosen in \(SettingID.notesProvider.tab.location)"
+        case .noProvider: "No meeting notes provider is available"
         case .transcriptUnreadable: "The saved transcript could not be read"
         case .other: "Generating them failed"
         }
@@ -122,6 +125,8 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         case .claudeSignedOut: "Run claude in Terminal and sign in with /login."
 
         case .claudeCLINeedsUpdate: "Update the Claude CLI, then retry."
+
+        case .noProvider: "Choose one in \(SettingID.notesProvider.tab.location), then retry."
 
         case .transcriptCut: "Choose a model with a larger context window, or set a larger one (in Ollama OLLAMA_CONTEXT_LENGTH), then retry."
 

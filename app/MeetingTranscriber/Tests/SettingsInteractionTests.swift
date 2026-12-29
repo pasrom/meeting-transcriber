@@ -56,7 +56,7 @@ final class SettingsInteractionTests: XCTestCase {
         let picker = try view.inspect().find(ViewType.Picker.self) { picker in
             try picker.labelView().text().string() == "Provider"
         }
-        try picker.select(value: ProtocolProvider.openAICompatible)
+        try picker.select(value: ProtocolProvider?.some(.openAICompatible))
 
         XCTAssertEqual(settings.protocolProvider, .openAICompatible)
     }

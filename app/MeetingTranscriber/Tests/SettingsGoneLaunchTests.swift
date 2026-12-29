@@ -79,8 +79,49 @@ final class SettingsGoneLaunchTests: XCTestCase {
         try saveMeetingWaitingForNames()
         defaults.set("none", forKey: "protocolProvider")
 
-        XCTAssertEqual(launch().queue.jobs.map(\.state), [.done])
+        let queue = launch().queue
+        XCTAssertEqual(queue.jobs.map(\.state), [.done])
+        XCTAssertEqual(queue.jobsWithRetryableMeetingNotes.map(\.id), [], "None was chosen, so no notes are owed")
         XCTAssertNil(defaults.object(forKey: AppSettings.newInstallSinceKey))
+    }
+
+    /// The provider was stored by a version this one is older than. The launch accepts
+    /// the automatic names and would send the transcript right away. The notes stay on
+    /// offer instead, also at the next launch, until a provider is chosen.
+    func testAnUnknownProviderSendsNothingAndTheNotesStayOnOffer() async throws {
+        try saveMeetingWaitingForNames()
+        defaults.set("providerOfALaterVersion", forKey: "protocolProvider")
+        let notifier = RecordingNotifier()
+
+        var pipeline = launch(notifier: notifier)
+        await waitFor(pipeline.queue.jobs.first?.state == .done)
+
+        XCTAssertEqual(pipeline.queue.jobs.first?.notesFailure, .noProvider)
+        let body = "\"Standup\": No meeting notes provider is available. The transcript is saved. Choose one in Settings → Meeting Notes, then retry."
+        XCTAssertEqual(notifier.calls.map(\.body), [body])
+        XCTAssertEqual(notifier.calls.map(\.title), ["Meeting Notes Failed"])
+        XCTAssertEqual(defaults.string(forKey: "protocolProvider"), "providerOfALaterVersion")
+
+        await pipeline.queue.awaitSnapshotFlush()
+        pipeline = launch()
+        let id = try XCTUnwrap(pipeline.queue.jobsWithRetryableMeetingNotes.first?.id)
+        XCTAssertFalse(pipeline.queue.retryMeetingNotes(id: id), "there is still no provider")
+        pipeline.settings.protocolProvider = .openAICompatible
+        XCTAssertTrue(pipeline.queue.retryMeetingNotes(id: id))
+        await waitFor(pipeline.queue.jobs.first?.state == .done)
+    }
+
+    /// Its speakers cannot be named, so the job finishes without asking for notes.
+    func testAnUnknownProviderIsTheReasonAlsoWhenTheSpeakerDataIsGone() async throws {
+        for (provider, failure) in [("providerOfALaterVersion", MeetingNotesFailure.noProvider), ("openAICompatible", .other)] {
+            defaults.set(provider, forKey: "protocolProvider")
+            try saveMeetingWaitingForNames()
+            _ = try write("{}", to: "recordings/standup_naming.json")
+
+            let queue = launch().queue
+            XCTAssertEqual(queue.jobs.map(\.notesFailure), [failure], provider)
+            await queue.awaitSnapshotFlush()
+        }
     }
 
     /// Meeting notes the user had asked for before the preferences went. The job runs
