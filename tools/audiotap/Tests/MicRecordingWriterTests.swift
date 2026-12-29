@@ -68,6 +68,28 @@ final class MicRecordingWriterTests: XCTestCase {
         }
     }
 
+    /// The stop gave up on a write, which then comes back. By then the live
+    /// captions can belong to the next recording.
+    func testAWriteTheStopGaveUpOnIsNotHandedToTheLiveCaptions() throws {
+        recording.handler.bridgeGate.stopWait = 0.05
+        try recording.handler.start(deviceUID: nil)
+        let settings = try XCTUnwrap(recording.handler.outputFile).fileFormat.settings
+        let file = try StuckAudioFile(forWriting: recording.url, settings: settings)
+        recording.handler.outputFile = file
+        recording.capture(10, level: 0.25)
+        XCTAssertEqual(file.entered.wait(timeout: .now() + 5), .success, "precondition: a block is being written")
+
+        recording.handler.stop()
+        XCTAssertEqual(recording.sink.samples, [], "precondition: the stop did not wait for the write")
+        file.answer.signal()
+        // Held by the block from before its write until it is done.
+        XCTAssertTrue(recording.handler.bridgeGate.lock.lock(before: Date(timeIntervalSinceNow: 5)))
+        recording.handler.bridgeGate.lock.unlock()
+
+        XCTAssertGreaterThan(file.length, 0, "precondition: the write came back")
+        XCTAssertEqual(recording.sink.samples.count, 0)
+    }
+
     // MARK: - One writer
 
     /// The old input's block hangs in its write for longer than a teardown
@@ -341,5 +363,17 @@ final class MicRecordingWriterTests: XCTestCase {
         recording.defaultInput.notify()
         XCTAssertFalse(recording.handler.isRecording, "a restart, not the watchdog 3 s later")
         XCTAssertTrue(recording.wait { self.starts(of: Device.headset) == 1 })
+    }
+}
+
+/// A file on a volume that answers only when told to.
+private final class StuckAudioFile: AVAudioFile, @unchecked Sendable {
+    let entered = DispatchSemaphore(value: 0)
+    let answer = DispatchSemaphore(value: 0)
+
+    override func write(from buffer: AVAudioPCMBuffer) throws {
+        entered.signal()
+        _ = answer.wait(timeout: .now() + 20)
+        try super.write(from: buffer)
     }
 }
