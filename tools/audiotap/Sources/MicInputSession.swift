@@ -354,6 +354,11 @@ final class MicInputSession: MicEngineSessionProviding, @unchecked Sendable {
 
     // MARK: - Teardown
 
+    func takeNoMore() {
+        guard let gate = shared.withLockUnchecked({ $0?.gate }) else { return }
+        _ = MicInputGateClose(gate, 0)
+    }
+
     /// See the type's comment for the order. Any number of calls.
     func teardown() {
         close(finishing: false)

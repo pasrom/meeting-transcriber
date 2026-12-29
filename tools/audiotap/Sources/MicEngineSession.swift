@@ -83,6 +83,12 @@ protocol MicEngineSessionProviding: AnyObject {
     /// Remove the tap if one was installed, stop and reset the engine.
     func teardown()
 
+    /// The recording ends now, and `finish` follows, maybe much later: nothing
+    /// the device delivers from here on reaches the tap block, what it delivered
+    /// before still does. Does not touch the device and waits for nothing. Does
+    /// nothing by default.
+    func takeNoMore()
+
     /// `teardown` for the end of a recording: what was captured and has not
     /// reached the tap block yet still does, within the same time. The same as
     /// `teardown` for a session that holds nothing back.
@@ -99,6 +105,8 @@ protocol MicEngineSessionProviding: AnyObject {
 }
 
 extension MicEngineSessionProviding {
+    func takeNoMore() {}
+
     func finish() {
         teardown()
     }

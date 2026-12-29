@@ -22,6 +22,7 @@ final class ScriptedTap: Sendable {
     private let gates = OSAllocatedUnfairLock<[MicInputGateReference]>(initialState: [])
     private let rateReadings = OSAllocatedUnfairLock(initialState: 0)
     private let destroyed = OSAllocatedUnfairLock(initialState: 0)
+    private let stoppedWithAnOpenGate = OSAllocatedUnfairLock(initialState: 0)
     private static let ioProc: AudioDeviceIOProc = { _, _, _, _, _, _, _ in noErr }
 
     /// For its captures. With one, their silent-track watchdog is on, which reads it.
@@ -55,7 +56,10 @@ final class ScriptedTap: Sendable {
             },
             logLayout: { _, _ in },
             release: AppTapSessionHAL(
-                stopDevice: { _, _ in }, destroyIOProc: { _, _ in }, destroyAggregate: { _ in },
+                stopDevice: { [self] _, _ in
+                    if !gateIsShut(ofTap: tapsBuilt - 1) { stoppedWithAnOpenGate.withLock { $0 += 1 } }
+                },
+                destroyIOProc: { _, _ in }, destroyAggregate: { _ in },
                 destroyTap: { [self] _ in destroyed.withLock { $0 += 1 } },
             ),
         )
@@ -112,6 +116,11 @@ final class ScriptedTap: Sendable {
 
     var tapsBuilt: Int {
         gates.withLock { $0.count }
+    }
+
+    /// How often a device was told to stop while its callbacks still found a ring.
+    var devicesStoppedWithAnOpenGate: Int {
+        stoppedWithAnOpenGate.withLock { $0 }
     }
 
     var tapsDestroyed: Int {

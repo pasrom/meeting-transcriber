@@ -1,0 +1,82 @@
+@testable import AudioTapLib
+@preconcurrency import AVFoundation
+import os
+import XCTest
+
+/// The app track's file stops taking data for a while. What that costs beyond
+/// the ring, in either track. The callbacks, the rings and the files are the
+/// real ones, only the devices are scripted.
+@available(macOS 14.2, *)
+final class StalledAppWriterTests: XCTestCase {
+    private let tap = ScriptedTap()
+    private let disk = StuckDisk()
+
+    // MARK: - Stop
+
+    /// The stop waits for the app's file and the conversation goes on. Nothing
+    /// of that is in a track, and all from before the stop is.
+    func testNothingSaidWhileTheStopWaitsIsRecorded() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("stop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let microphone = ScriptedInputHAL()
+        let session = makeSession(in: folder, microphone: microphone)
+        try session.start()
+
+        let begin = mach_absolute_time()
+        for cycle in 0 ..< 50 {
+            deliver(0.25, to: microphone, stamped: begin + secondsToMachTicks(Double(cycle) * ScriptedTap.cycleSeconds))
+        }
+        XCTAssertTrue(disk.waitForAWrite())
+
+        let deliveredLate = OSAllocatedUnfairLock(initialState: 0)
+        let conversation = Thread { [self] in
+            // Once the stop has begun: until then it is part of the recording.
+            while !tap.gateIsShut(ofTap: 0) {
+                usleep(1000)
+            }
+            usleep(20000)
+            for _ in 0 ..< 50 {
+                deliver(0.75, to: microphone, stamped: mach_absolute_time())
+                deliveredLate.withLock { $0 += 1 }
+                usleep(10000)
+            }
+            disk.release()
+        }
+        conversation.start()
+        let result = session.stop()
+
+        XCTAssertEqual(deliveredLate.withLock { $0 }, 50, "precondition: the stop waited meanwhile")
+        let spoken = 50 * ScriptedTap.cycleSeconds
+        let microphoneTrack = try readWrittenMono(XCTUnwrap(result.micAudioFileURL))
+        XCTAssertEqual(Double(microphoneTrack.count) / speechSampleRate, spoken, accuracy: 0.02)
+        XCTAssertLessThan(microphoneTrack.max() ?? 1, 0.5)
+        let appTrack = try Data(contentsOf: folder.appendingPathComponent("app.tmp"))
+        let appSeconds = Double(appTrack.count / MemoryLayout<Float>.size) / speechSampleRate
+        XCTAssertEqual(appSeconds, spoken, accuracy: 0.02)
+        // Its device is told to stop first, which can take as long as it likes.
+        XCTAssertEqual(tap.devicesStoppedWithAnOpenGate, 0)
+    }
+
+    private func makeSession(in folder: URL, microphone: ScriptedInputHAL) -> AudioCaptureSession {
+        let (tap, disk) = (tap, disk)
+        let makeInput: () -> any MicEngineSessionProviding = { microphone.makeSession() }
+        let makeApp: (Int32?, CaptureEventLog) -> AppAudioCapture = { fd, _ in
+            let capture = tap.makeCapture(writingTo: fd)
+            capture.trackWriter.writeBytes = disk.write
+            return capture
+        }
+        return AudioCaptureSession(
+            AudioCaptureConfiguration(
+                pids: [1], appOutputURL: folder.appendingPathComponent("app.tmp"),
+                micOutputURL: folder.appendingPathComponent("mic.wav"), sampleRate: 48000, channels: 2,
+            ),
+            appAttemptBody: nil, micSessionFactory: makeInput, appCaptureFactory: makeApp,
+        )
+    }
+
+    private func deliver(_ level: Float, to microphone: ScriptedInputHAL, stamped ticks: UInt64) {
+        tap.deliver(level, stamped: ticks)
+        microphone.callBack(frames: ScriptedTap.framesPerCycle, levels: [level], hostTime: ticks)
+    }
+}

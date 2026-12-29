@@ -553,10 +553,14 @@ public class AudioCaptureSession {
 
     /// Stop all capture and return the result.
     public func stop() -> AudioCaptureResult {
+        // One end for both tracks. The app's stop waits for its file, which can take
+        // long, and what is said meanwhile is not part of the recording. Only the rings
+        // are shut: the devices still end in their order (issue #693).
+        appCapture?.tapSession?.intake?.takeNoMore()
+        micCapture?.session.takeNoMore()
         appCapture?.stop()
         micCapture?.stop()
-        // After both channels stopped: their stops record what was still
-        // under way (a stall bridge's padding), and nothing records after.
+        // After both: their stops record what was still under way (a stall bridge's padding).
         eventLog.seal()
         // A recovery that failed may have left a file nothing reads, which
         // goes like a discarded start's.
@@ -565,10 +569,7 @@ public class AudioCaptureSession {
             try? FileManager.default.removeItem(at: micURL)
         }
 
-        // Gather the raw per-track readings and hand the delay/rate/channel
-        // arithmetic to a pure, unit-tested builder. The app file is what
-        // `AppAudioCapture` actually WROTE — 16 kHz mono after the in-IOProc
-        // resample, not the device's raw capture format.
+        // The app file is what `AppAudioCapture` WROTE: 16 kHz mono, not the device's format.
         let appRecorded = config.appOutputURL != nil && appCapture != nil
         var result = AudioCaptureResult.make(
             appOutputURL: config.appOutputURL,
