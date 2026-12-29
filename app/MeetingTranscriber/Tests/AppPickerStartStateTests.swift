@@ -6,15 +6,29 @@ import XCTest
 final class AppPickerStartStateTests: XCTestCase {
     func testReadyOnlyWithASelectionAndNoRecording() {
         XCTAssertEqual(
-            AppPickerStartState.resolve(hasSelection: true, startWouldBeRefused: false),
+            AppPickerStartState.resolve(hasSelection: true, startWouldBeRefused: false, selectedAppUnavailable: false),
             .ready,
         )
     }
 
     func testNoSelectionBlocks() {
         XCTAssertEqual(
-            AppPickerStartState.resolve(hasSelection: false, startWouldBeRefused: false),
+            AppPickerStartState.resolve(hasSelection: false, startWouldBeRefused: false, selectedAppUnavailable: false),
             .noSelection,
+        )
+    }
+
+    func testUnavailableSelectionBlocksWithItsOwnState() {
+        XCTAssertEqual(
+            AppPickerStartState.resolve(hasSelection: false, startWouldBeRefused: false, selectedAppUnavailable: true),
+            .selectedAppUnavailable,
+        )
+    }
+
+    func testPickingAnotherAppClearsTheUnavailableState() {
+        XCTAssertEqual(
+            AppPickerStartState.resolve(hasSelection: true, startWouldBeRefused: false, selectedAppUnavailable: true),
+            .ready,
         )
     }
 
@@ -23,7 +37,7 @@ final class AppPickerStartStateTests: XCTestCase {
     /// gates opening this window, not its persistence.
     func testARefusedStartBlocks() {
         XCTAssertEqual(
-            AppPickerStartState.resolve(hasSelection: true, startWouldBeRefused: true),
+            AppPickerStartState.resolve(hasSelection: true, startWouldBeRefused: true, selectedAppUnavailable: false),
             .manualRecordingActive,
         )
     }
@@ -31,9 +45,13 @@ final class AppPickerStartStateTests: XCTestCase {
     /// Precedence, not an accident: with both blockers present, telling the user
     /// to pick an app would send them the wrong way, since picking one changes
     /// nothing while a recording owns the loop.
-    func testARefusedStartOutranksAMissingSelection() {
+    func testARefusedStartOutranksAMissingOrUnavailableSelection() {
         XCTAssertEqual(
-            AppPickerStartState.resolve(hasSelection: false, startWouldBeRefused: true),
+            AppPickerStartState.resolve(hasSelection: false, startWouldBeRefused: true, selectedAppUnavailable: false),
+            .manualRecordingActive,
+        )
+        XCTAssertEqual(
+            AppPickerStartState.resolve(hasSelection: false, startWouldBeRefused: true, selectedAppUnavailable: true),
             .manualRecordingActive,
         )
     }
@@ -41,14 +59,20 @@ final class AppPickerStartStateTests: XCTestCase {
     func testOnlyReadyAllowsStart() {
         XCTAssertTrue(AppPickerStartState.ready.allowsStart)
         XCTAssertFalse(AppPickerStartState.noSelection.allowsStart)
+        XCTAssertFalse(AppPickerStartState.selectedAppUnavailable.allowsStart)
         XCTAssertFalse(AppPickerStartState.manualRecordingActive.allowsStart)
     }
 
     /// A missing selection is visible on screen; a recording running behind the
-    /// picker is not, so that is the only case that gets words.
-    func testOnlyTheRecordingCaseExplainsItself() {
+    /// picker or a selection that vanished right as Start was pressed is not,
+    /// so those two cases get words.
+    func testExplanationsCoverRefusedAndUnavailableStatesOnly() {
         XCTAssertNil(AppPickerStartState.ready.explanation)
         XCTAssertNil(AppPickerStartState.noSelection.explanation)
+        XCTAssertEqual(
+            AppPickerStartState.selectedAppUnavailable.explanation,
+            "That app is no longer available. Choose another one.",
+        )
         XCTAssertNotNil(AppPickerStartState.manualRecordingActive.explanation)
     }
 }

@@ -50,6 +50,7 @@ struct MeetingTranscriberApp: App {
     // scene uses it; building it reads nothing from the system.
     @State private var loginItem = LoginItemController()
     @State private var settingsNavigator = SettingsNavigator()
+    @State private var appPicker = AppPickerState(appsProvider: SystemRunningAppsProvider())
     @State private var iconAnimator = MenuBarIconAnimator()
     @State private var firstStart: FirstStartWindow
     @State private var recordingTest: RecordingTest
@@ -140,7 +141,7 @@ struct MeetingTranscriberApp: App {
             pipelineQueue: appState.pipelineQueue,
             updateChecker: appState.updateChecker,
             onStartStop: { appState.watching.toggleWatching() },
-            onRecordApp: { bringWindowToFront(id: "record-app") },
+            onRecordApp: { Self.openRecordApp(picker: appPicker, bringToFront: bringWindowToFront) },
             onRecordMicrophone: { appState.watching.startMicrophoneRecording() },
             noMic: appState.settings.noMic,
             manualRecordingPendingOrActive: appState.watching.isManualRecording,
@@ -336,7 +337,7 @@ struct MeetingTranscriberApp: App {
     private var recordAppWindow: some Scene {
         Window("Record App", id: "record-app") {
             AppPickerView(
-                appsProvider: SystemRunningAppsProvider(),
+                state: appPicker,
                 // The controller's wide predicate, not `appState.isManualRecording`.
                 // That one is loop-only for the menu bar's Stop item and reads
                 // false for the whole in-flight window. This window outlives the
@@ -547,6 +548,14 @@ struct MeetingTranscriberApp: App {
             // follow-up if this proves too easy to miss.
             notifier.notify(title: PreviousExitNotice.title, body: notice.body, urgency: .standard)
         }
+    }
+
+    /// Refreshes the picker before bringing the hidden `Window` scene forward,
+    /// because closing a SwiftUI `Window` only hides it and reopening does not
+    /// re-fire `.onAppear`.
+    static func openRecordApp(picker: AppPickerState, bringToFront: (String) -> Void) {
+        picker.prepareForOpen()
+        bringToFront("record-app")
     }
 
     /// Whether watching starts by itself at launch.

@@ -9,6 +9,75 @@ struct RunningApp: Identifiable, Hashable {
     let icon: NSImage?
 }
 
+/// Keeps the picker's selection pinned to the same running process across
+/// refreshes (matched by PID, bundle identifier, and name so fresh `NSImage`
+/// icons do not drop a live selection and recycled PIDs do not match an
+/// unrelated process). If that process exits — even if another copy or a
+/// relaunched instance of the same bundle is running — the selection is
+/// cleared so the user picks the new process explicitly.
+enum AppPickerSelection {
+    static func resolve(_ selected: RunningApp?, against fresh: [RunningApp]) -> RunningApp? {
+        guard let selected else { return nil }
+        return fresh.first { candidate in
+            candidate.id == selected.id
+                && candidate.bundleIdentifier == selected.bundleIdentifier
+                && candidate.name == selected.name
+        }
+    }
+}
+
+/// Holds the picker's running-app list and selection so refreshes update both
+/// together and callers (menu reopen, workspace notifications, Start) share
+/// one source of truth.
+@Observable
+@MainActor
+final class AppPickerState {
+    private let appsProvider: any RunningAppsProvider
+    private(set) var apps: [RunningApp] = []
+    private(set) var selectedAppUnavailable = false
+    var selectedApp: RunningApp? {
+        didSet {
+            if selectedApp != nil {
+                selectedAppUnavailable = false
+            }
+        }
+    }
+
+    init(appsProvider: any RunningAppsProvider) {
+        self.appsProvider = appsProvider
+    }
+
+    func refresh() {
+        let fresh = appsProvider.runningApps()
+        apps = fresh
+        selectedApp = AppPickerSelection.resolve(selectedApp, against: fresh)
+    }
+
+    /// Refreshes the list for a fresh window presentation and clears any
+    /// previous failed-start explanation.
+    func prepareForOpen() {
+        selectedAppUnavailable = false
+        refresh()
+    }
+
+    /// Re-reads the workspace right before starting so a process that exited
+    /// before its workspace notification arrived cannot send a dead PID to the
+    /// recorder. When the selected process is gone, marks
+    /// `selectedAppUnavailable` so the picker explains why Start did not start.
+    func resolveForStart() -> RunningApp? {
+        let hadSelection = selectedApp != nil
+        refresh()
+        if let selectedApp {
+            selectedAppUnavailable = false
+            return selectedApp
+        }
+        if hadSelection {
+            selectedAppUnavailable = true
+        }
+        return nil
+    }
+}
+
 /// Provides the list of running apps. Protocol for testability.
 protocol RunningAppsProvider {
     @MainActor
@@ -37,7 +106,7 @@ struct SystemRunningAppsProvider: RunningAppsProvider {
 /// View that lets the user pick a running app and start recording it.
 @MainActor
 struct AppPickerView: View {
-    let appsProvider: any RunningAppsProvider
+    @Bindable var state: AppPickerState
     /// Whether a manual start would be refused right now. Pass the controller's
     /// wide predicate, not `AppState.isManualRecording`; see
     /// `AppPickerStartState.resolve`. Deliberately has no default: a default
@@ -46,26 +115,16 @@ struct AppPickerView: View {
     let onStartRecording: (pid_t, String, String) -> Void
     let onCancel: () -> Void
 
-    @State private var apps: [RunningApp] = []
-    @State private var selectedApp: RunningApp?
     @State private var meetingTitle: String = ""
-
-    init(
-        appsProvider: any RunningAppsProvider,
-        startWouldBeRefused: Bool,
-        onStartRecording: @escaping (pid_t, String, String) -> Void,
-        onCancel: @escaping () -> Void,
-    ) {
-        self.appsProvider = appsProvider
-        self.startWouldBeRefused = startWouldBeRefused
-        self.onStartRecording = onStartRecording
-        self.onCancel = onCancel
-    }
 
     /// Bound in one place rather than inline in `body`, which keeps the button's
     /// two modifiers cheap to type-check.
     private var startState: AppPickerStartState {
-        .resolve(hasSelection: selectedApp != nil, startWouldBeRefused: startWouldBeRefused)
+        .resolve(
+            hasSelection: state.selectedApp != nil,
+            startWouldBeRefused: startWouldBeRefused,
+            selectedAppUnavailable: state.selectedAppUnavailable,
+        )
     }
 
     var body: some View {
@@ -77,7 +136,7 @@ struct AppPickerView: View {
                     .font(.headline)
                 Spacer()
                 Button {
-                    apps = appsProvider.runningApps()
+                    state.refresh()
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                         .labelStyle(.iconOnly)
@@ -89,7 +148,7 @@ struct AppPickerView: View {
             Divider()
 
             // App list
-            List(apps, selection: $selectedApp) { app in
+            List(state.apps, selection: $state.selectedApp) { app in
                 HStack(spacing: 8) {
                     if let icon = app.icon {
                         Image(nsImage: icon)
@@ -131,7 +190,7 @@ struct AppPickerView: View {
                     Spacer()
 
                     Button("Start Recording") {
-                        guard let app = selectedApp else { return }
+                        guard let app = state.resolveForStart() else { return }
                         // Passed as typed, blank included: the watch loop names
                         // an untitled recording after the app and keeps that
                         // name out of the meeting-notes prompt.
@@ -145,7 +204,13 @@ struct AppPickerView: View {
         }
         .frame(width: 400, height: 400)
         .onAppear {
-            apps = appsProvider.runningApps()
+            state.refresh()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in
+            state.refresh()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
+            state.refresh()
         }
     }
 }
