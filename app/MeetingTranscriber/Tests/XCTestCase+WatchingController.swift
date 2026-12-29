@@ -20,13 +20,12 @@ import XCTest
 @MainActor
 extension XCTestCase {
     /// - Parameter permissionHealth: seeds the health the controller hands to
-    ///   each loop it builds. Always seeded, defaulting to all healthy: an
-    ///   unseeded loop falls back to the live TCC check, whose microphone arm
-    ///   opens the real input device. Its answer then depends on the host's
-    ///   grants, and under `swift test --parallel` several forked processes
-    ///   probe the HAL at once and it intermittently comes back denied. A test
-    ///   about a refusal passes the health that causes it. Nil only together
-    ///   with `permissions` over a probe of the test's own.
+    ///   each loop it builds, and is what a check finds. A test about a refusal
+    ///   passes the health that causes it; nil leaves the first check still to
+    ///   come, which then finds all healthy.
+    /// - Parameter permissions: nil builds a stand-in, which never asks macOS.
+    ///   The live check opens the real microphone, and its answer depends on
+    ///   the host's grants.
     /// - Parameter makeRecorder: defaults to a `MockRecorder` carrying a mix
     ///   path, so a stop through it takes the success path. Nothing built here
     ///   touches real audio hardware, because `DualSourceRecorder` writes into
@@ -111,7 +110,7 @@ extension XCTestCase {
             debounceSeconds: { channelFaultWindow },
             indicatorEnabled: { false },
         )
-        let permissions = permissions ?? PermissionsController(notifier: notifier)
+        let permissions = permissions ?? .standIn(notifier: notifier, health: permissionHealth ?? .allHealthy)
         if let permissionHealth { permissions.handle(permissionHealth) }
         let liveTranscription = liveTranscription ?? LiveTranscriptionCoordinator(
             captions: LiveCaptionsState(),

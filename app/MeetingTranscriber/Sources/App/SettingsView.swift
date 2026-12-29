@@ -21,6 +21,8 @@ struct SettingsView: View {
     /// Meetings tab so it can warn when browser-meeting consent cannot reach the
     /// user. Nil until the first permission check completes.
     var notificationVisibility: NotificationVisibility?
+    /// What General shows as granted; tests answer without asking macOS.
+    var readPermissions: () -> PermissionsStatus = { .current() }
     /// Required: the same actor instance the pipeline writes to, so the
     /// Diagnostics tab and the pipeline don't race two writers on `recognition_log.jsonl`.
     var recognitionStatsLog: RecognitionStatsLog
@@ -123,6 +125,7 @@ struct SettingsView: View {
             GeneralSettingsView(
                 settings: settings,
                 loginItem: loginItem,
+                readPermissions: readPermissions,
                 recordingsDeleted: recordingsDeletedByFolder,
             )
 

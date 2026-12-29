@@ -47,12 +47,14 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         notifier: any AppNotifying = SilentNotifier(),
         logDir: URL? = nil,
         queue: PipelineQueue? = nil,
+        permissionHooks: PermissionHooks = .standIn(),
     ) -> AppState {
         let logs: URL = logDir ?? testLogDir
         return AppState(
             pipelineEnvironment: IsolatedQueueEnvironment.make(logDir: logs, initialQueue: queue),
             settings: settings,
             notifier: notifier,
+            permissionHooks: permissionHooks,
         )
     }
 
@@ -327,18 +329,12 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
     // MARK: - toggleWatching: start path (async)
 
     // toggleWatching() spawns a Task { @MainActor }; the tests poll with waitFor until it ran.
-    // In CI, Permissions.ensureMicrophoneAccess() returns false immediately (no bundle),
-    // which toggleWatching() reports but does not stop for, so WatchLoop is always created.
 
     func testToggleWatchingCreatesWatchLoop() async {
         let (state, _) = makeState()
         addTeardownBlock { state.watching.watchLoop?.stop() }
 
-        // `AppState.init` does not expose the permission seams, so this is the
-        // one path that reaches the production defaults. Auto-watch exercises
-        // the same start without the optional Accessibility prompt, which would
-        // otherwise be a real TCC call from a unit test.
-        state.watching.toggleWatching(userInitiated: false)
+        state.watching.toggleWatching()
         await waitFor(state.watching.watchLoop != nil)
 
         XCTAssertNotNil(state.watching.watchLoop)
@@ -352,6 +348,45 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
         await waitFor(state.watching.watchLoop?.isActive == true)
 
         XCTAssertEqual(state.watching.watchLoop?.isActive, true)
+    }
+
+    /// Each hook reaches the controller that asks it, so that a test standing in
+    /// for them stands in for all of them.
+    func testThePermissionHooksAreTheOnesAsked() async {
+        var asked: [String] = []
+        let answer = HealthCheckResult(screenRecording: .denied, microphone: .noInputDevice)
+        let state = makeAppState(permissionHooks: PermissionHooks(
+            check: { _ in
+                asked.append("check")
+                return answer
+            },
+            checkScreenRecording: {
+                asked.append("screen recording status")
+                return .denied
+            },
+            hasInputDevice: {
+                asked.append("input device")
+                return false
+            },
+            ensureMicAccess: {
+                asked.append("microphone")
+                return true
+            },
+            requestScreenRecording: { asked.append("screen recording") },
+            requestAccessibility: { asked.append("accessibility") },
+        ))
+        addTeardownBlock { state.watching.watchLoop?.stop() }
+
+        await state.permissions.check()
+        XCTAssertEqual(state.permissions.health, answer)
+        _ = await state.permissions.healthForStart()
+        state.permissions.noteAppAudioHeard()
+        XCTAssertEqual(asked, ["check", "input device", "screen recording status"])
+
+        asked = []
+        state.watching.toggleWatching()
+        await waitFor(state.watching.watchLoop != nil)
+        XCTAssertEqual(asked, ["microphone", "screen recording", "accessibility"])
     }
 
     // MARK: - stopManualRecording

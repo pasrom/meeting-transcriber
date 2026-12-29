@@ -364,7 +364,8 @@ final class SettingsSearchFieldTests: XCTestCase {
     ) -> SettingsView {
         SettingsView(
             settings: settings, navigator: navigator, whisperKitEngine: WhisperKitEngine(), parakeetEngine: ParakeetEngine(),
-            cohereEngine: CohereEngine(), recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
+            cohereEngine: CohereEngine(), readPermissions: { PermissionsStatus() },
+            recognitionStatsLog: RecognitionStatsLog(), stageTimingLog: StageTimingLog(),
             recordingsDeleted: { _ in nil },
             recordingsDeletedByFolder: { _ in nil },
             legacyWhisperModels: legacyModels,
