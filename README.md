@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="docs/hero.gif" alt="Illustration: a Teams call is recorded, transcribed and turned into Markdown meeting notes" width="860">
-  <br><sub>An illustration, not a screen recording. Only you see that the app is recording; the others in the call see nothing.</sub>
+  <br><sub>An illustration, not a screen recording; it leaves out the step where you name the speakers. The menu bar icon and a notification tell you that the app records. The others in the call are not told, so <a href="#telling-the-others">tell them</a>.</sub>
 </p>
 
 <p align="center">
