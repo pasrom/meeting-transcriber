@@ -23,6 +23,18 @@ detect_sign_hash() {
         | grep -oE '[0-9A-F]{40}' | head -1 || true
 }
 
+# Packs folder $1 into the DMG $2. On a hosted runner hdiutil can give up with
+# "Resource busy", so it gets up to five tries.
+make_dmg() {
+    local try
+    for try in 1 2 3 4 5; do
+        hdiutil create -volname "MeetingTranscriber" -srcfolder "$1" -ov -format UDZO "$2" && return 0
+        [ "$try" -eq 5 ] || { echo "  hdiutil failed (try $try of 5), trying again in 10 s" >&2; sleep 10; }
+    done
+    echo "  ERROR: hdiutil could not make the DMG." >&2
+    return 1
+}
+
 # === Source guard: only run the build when executed, not when sourced ===
 
 if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
@@ -255,10 +267,7 @@ mkdir -p "$DMG_STAGING"
 mv "$APP_BUNDLE" "$DMG_STAGING/MeetingTranscriber.app"
 ln -s /Applications "$DMG_STAGING/Applications"
 
-hdiutil create -volname "MeetingTranscriber" \
-    -srcfolder "$DMG_STAGING" \
-    -ov -format UDZO \
-    "$DMG_PATH"
+make_dmg "$DMG_STAGING" "$DMG_PATH"
 
 mv "$DMG_STAGING/MeetingTranscriber.app" "$APP_BUNDLE"
 rm -rf "$DMG_STAGING"
