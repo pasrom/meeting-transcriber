@@ -133,6 +133,9 @@ final class PipelineController {
             var runHook = HookDispatcher.runProgram
             /// At launch, off the main actor, with the user's temporary folder.
             var removeAbandonedHookFolders: @Sendable (URL) -> Void = HookRunner.removeAbandonedFolders(in:)
+            /// Removes what a ready-made hook remembers under an instance that is
+            /// no longer used. Off the main actor.
+            var removeHookState: @Sendable (UUID) -> Void = { BuiltInHookState.remove($0) }
             /// How long `recording.finished` waits for the job list to reach
             /// the disk. Any healthy write takes milliseconds.
             var hookJobListWait: Duration = .seconds(2)
@@ -205,7 +208,7 @@ final class PipelineController {
             )
         #if !APPSTORE
             hookJobListWait = queueEnvironment.hookJobListWait
-            hooks = Self.makeHooks(settings: settings, notifier: notifier, run: queueEnvironment.runHook)
+            hooks = Self.makeHooks(settings: settings, notifier: notifier, environment: queueEnvironment)
         #endif
         recordingRetention = Self.makeRecordingRetention(
             logDir: queueEnvironment.logDir, settings: settings, notifier: notifier,

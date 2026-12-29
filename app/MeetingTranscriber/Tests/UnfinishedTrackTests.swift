@@ -286,6 +286,7 @@ final class UnfinishedTrackTests: XCTestCase {
         }
 
         func flushSnapshotsBeforeQuit() {}
+        func stopHooksBeforeQuit() {}
         func tearDownBeforeExit() {}
     }
 

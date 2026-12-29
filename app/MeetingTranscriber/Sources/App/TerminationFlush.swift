@@ -42,6 +42,9 @@ protocol AppTerminating: AnyObject {
     /// Return once every pending pipeline snapshot write has landed.
     func flushSnapshotsBeforeQuit() async
 
+    /// Stop the ready-made hooks and return once they have ended.
+    func stopHooksBeforeQuit() async
+
     /// Last synchronous cleanup, run right before the quit is let through.
     func tearDownBeforeExit()
 }
@@ -77,8 +80,9 @@ enum TerminationFlush {
     /// bring back what is not in the file.
     static let recordingBudget: Duration = .seconds(5)
 
-    /// Long enough for any healthy snapshot write, short enough that a quit
-    /// behind a wedged one still feels like a quit.
+    /// Long enough for any healthy snapshot write, and for a ready-made hook that
+    /// has to be killed after a second (`BoundedProcess`); short enough that a
+    /// quit behind a wedged write still feels like a quit.
     static let flushBudget: Duration = .seconds(2)
 
     /// Run `operation` and return once it finishes or `budget` elapses,
@@ -252,11 +256,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // use up the time the flush after it needs.
             if await !TerminationFlush.run(within: recordingBudget, { await termination.finishRecordingBeforeQuit() }) {
                 log(
-                    "Quit: the recording budget (\(recordingBudget)) ran out; a mix it cut off is left to crash recovery, "
-                        + "and a live transcript still waiting for its last lines gets its end at exit",
+                    "Quit: the recording budget (\(recordingBudget)) ran out; a mix still running then is left to crash recovery, "
+                        + "a live transcript still waiting for its last lines gets its end at exit, "
+                        + "and a ready-made hook still running is stopped once no track is being written any more",
                 )
                 // Without a budget: it is the only copy, and ends with the process.
                 await UnfinishedTrack.waitForAll()
+            }
+            // Side by side, and each with an answer of its own: a hook that hangs
+            // says nothing about the job list.
+            let stopping = Task {
+                await TerminationFlush.run(within: flushBudget) { await termination.stopHooksBeforeQuit() }
             }
             let flushedInTime = await TerminationFlush.run(within: flushBudget) {
                 await termination.flushSnapshotsBeforeQuit()
@@ -264,9 +274,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !flushedInTime {
                 log("Quit: the snapshot flush budget (\(flushBudget)) ran out")
             }
+            if await !stopping.value {
+                log("Quit: a ready-made hook had not ended within \(flushBudget) and is left behind")
+            }
             // A mix the recording budget cut off goes on running, and its
-            // enqueue can land in the hop between the flush and this line,
-            // with that snapshot write still in flight at exit. Ask once more,
+            // enqueue can land between the flush and this line, with that
+            // snapshot write still in flight at exit. Ask once more,
             // unless the first flush ran out of time: it is stuck on a write
             // that has not returned, and a second one would wait on the same.
             if flushedInTime, termination.hasWorkBeforeQuit,

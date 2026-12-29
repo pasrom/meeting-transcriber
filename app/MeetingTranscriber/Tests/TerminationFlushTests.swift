@@ -41,6 +41,8 @@ final class TerminationFlushTests: XCTestCase {
             hasWorkBeforeQuit = false
         }
 
+        func stopHooksBeforeQuit() {}
+
         func tearDownBeforeExit() {
             steps.append("tear down")
         }

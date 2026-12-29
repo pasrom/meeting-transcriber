@@ -38,6 +38,8 @@ enum IsolatedQueueEnvironment {
         #if !APPSTORE
             // The real one looks through the user's temporary folder.
             environment.removeAbandonedHookFolders = { _ in }
+            // And this one through the user's home folder.
+            environment.removeHookState = { _ in }
         #endif
         return environment
     }
