@@ -97,20 +97,30 @@
         private var queues: [HookConfiguration.ID: Queue] = [:]
         /// For a quit, so never taken back.
         private var startsNoBuiltIn = false
+        /// "Send a Test", under a key for each: on no list, but a quit has to
+        /// end them too.
+        private var tests: [UUID: Task<Void, Never>] = [:]
         private let hooks: () -> [any HookSubscriber]
         private let notifier: any AppNotifying
         private let run: Run
+        private let testRunner: HookRunner
 
         /// - Parameter hooks: the user's list as it is now. Asked again before
         ///   every start, so an answer taken back in between counts.
-        package init(
+        package convenience init(
             hooks: @escaping () -> [any HookSubscriber],
             notifier: any AppNotifying,
             run: @escaping Run = HookDispatcher.runProgram,
         ) {
+            self.init(hooks: hooks, notifier: notifier, run: run, testRunner: HookRunner())
+        }
+
+        /// - Parameter testRunner: what "Send a Test" is run with, `run` being for events.
+        init(hooks: @escaping () -> [any HookSubscriber], notifier: any AppNotifying, run: @escaping Run, testRunner: HookRunner) {
             self.hooks = hooks
             self.notifier = notifier
             self.run = run
+            self.testRunner = testRunner
         }
 
         /// The production way to run a hook.
@@ -251,10 +261,10 @@
         private var runningBuiltIns: [Task<Void, Never>] {
             queues.values.compactMap(\.running).compactMap { running in
                 if case .builtIn = running.event.program { running.task } else { nil }
-            }
+            } + tests.values
         }
 
-        /// Whether a ready-made hook runs, which a quit would stop.
+        /// Whether a ready-made hook runs, or a test of one, which a quit would stop.
         package var isBuiltInRunning: Bool {
             !runningBuiltIns.isEmpty
         }
@@ -340,6 +350,23 @@
             queues[hook]?.failures = []
             queues[hook]?.failureAnnounced = false
             queues[hook]?.notDelivered = 0
+        }
+
+        // MARK: - Send a Test
+
+        /// Tries a ready-made hook with settings that need not be saved, see
+        /// `BuiltInHookTest`. Ends early when the caller is cancelled, and at a quit.
+        package func sendTest(_ settings: BuiltInHookSettings, to destination: HookDestination? = nil) async -> BuiltInHookTest.Result {
+            var result = BuiltInHookTest.Result.failed(reason: HookRun.Outcome.stopped.summary)
+            guard !startsNoBuiltIn else { return result }
+            let id = UUID()
+            let test = Task {
+                result = await BuiltInHookTest.send(settings, to: destination, with: testRunner)
+                tests[id] = nil
+            }
+            tests[id] = test
+            await withTaskCancellationHandler { await test.value } onCancel: { test.cancel() }
+            return result
         }
 
         // MARK: - Status
