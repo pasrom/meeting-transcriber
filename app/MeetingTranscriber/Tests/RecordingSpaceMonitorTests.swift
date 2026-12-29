@@ -303,6 +303,8 @@ final class RecordingSpaceMonitorTests: XCTestCase {
         let monitor = makeMonitor()
         start(monitor)
         await waitForJudgements(1)
+        // It hangs only once its thread runs, which nothing below waits for.
+        await waitFor { self.disks.reads(.outputFolder) == 1 }
 
         disks.set(.mac, minutes: 10)
         ticker.tick()
