@@ -13,6 +13,8 @@ cask "meeting-transcriber" do
 
   app "MeetingTranscriber.app"
 
+  uninstall login_item: "MeetingTranscriber"
+
   # Not here, because they are the user's own: recordings, live transcripts, voice
   # profiles, templates and the queue of unfinished jobs in Application Support.
   # Nor ~/Library/Application Support/FluidAudio, the speech and speaker models:
