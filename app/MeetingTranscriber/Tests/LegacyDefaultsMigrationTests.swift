@@ -119,4 +119,85 @@ final class LegacyDefaultsMigrationTests: XCTestCase {
         LegacyDefaultsMigration.run(into: current, legacyDomain: DefaultsSuite.domain(legacyName))
         XCTAssertEqual(current.string(forKey: "whisperLanguage"), "en")
     }
+
+    // MARK: - carried over once only
+
+    private func oldDomain(_ values: [String: Any]) throws -> String {
+        let name = "LegacyDefaultsMigrationTests-old-\(UUID().uuidString)"
+        let suite = try XCTUnwrap(DefaultsSuite.open(name))
+        addTeardownBlock { DefaultsSuite.remove(name) }
+        for (key, value) in values {
+            suite.set(value, forKey: key)
+        }
+        return DefaultsSuite.domain(name)
+    }
+
+    /// The user has chosen another provider since; deleting the current
+    /// preferences must not bring the old one back.
+    func testSettingsCarriedOverDoNotComeBackOnceTheCurrentOnesAreGone() throws {
+        let old = try oldDomain(["protocolProvider": "openAICompatible"])
+        LegacyDefaultsMigration.run(into: InMemoryDefaults(), legacyDomain: old)
+
+        XCTAssertTrue(LegacyDefaultsMigration.legacyPreferences(in: old).isEmpty)
+        let emptied = InMemoryDefaults()
+        LegacyDefaultsMigration.run(into: emptied, legacyDomain: old)
+        XCTAssertNil(emptied.object(forKey: "protocolProvider"))
+    }
+
+    /// Carried over by a build that did not mark the old domain.
+    func testALaterLaunchMarksADomainCarriedOverLongAgo() throws {
+        let old = try oldDomain(["autoWatch": true])
+        let current = InMemoryDefaults()
+        current.set(true, forKey: LegacyDefaultsMigration.markerKey)
+        XCTAssertFalse(LegacyDefaultsMigration.legacyPreferences(in: old).isEmpty, "test premise")
+
+        LegacyDefaultsMigration.run(into: current, legacyDomain: old)
+
+        XCTAssertTrue(LegacyDefaultsMigration.legacyPreferences(in: old).isEmpty)
+        XCTAssertNil(current.object(forKey: "autoWatch"), "nothing is carried over a second time")
+    }
+
+    /// The container is another app's and is not written, so the mark beside it
+    /// has to stand for it.
+    func testTheMarkStandsForTheContainerToo() throws {
+        let container: (String) -> [String: Any] = { _ in ["protocolProvider": "openAICompatible"] }
+        let old = try oldDomain(["autoWatch": true])
+        XCTAssertEqual(LegacyDefaultsMigration.legacyPreferences(in: old, container: container).count, 2)
+
+        LegacyDefaultsMigration.run(into: InMemoryDefaults(), legacyDomain: old)
+
+        XCTAssertTrue(LegacyDefaultsMigration.legacyPreferences(in: old, container: container).isEmpty)
+    }
+
+    /// Somebody may go back to the old build, which reads them.
+    func testMarkingKeepsEveryOldValue() throws {
+        let values = ["protocolProvider": "openAICompatible", "whisperLanguage": "it"]
+        let carriedOver = InMemoryDefaults()
+        carriedOver.set(true, forKey: LegacyDefaultsMigration.markerKey)
+        for current in [InMemoryDefaults(), carriedOver] {
+            let old = try oldDomain(values)
+            LegacyDefaultsMigration.run(into: current, legacyDomain: old)
+            var stored = try XCTUnwrap(UserDefaults.standard.persistentDomain(forName: old))
+            XCTAssertNotNil(stored.removeValue(forKey: LegacyDefaultsMigration.consumedKey), "test premise: marked")
+            XCTAssertEqual(stored as? [String: String], values)
+        }
+    }
+
+    /// No test makes the production settings, which are this Mac's, so the call is
+    /// pinned on the source.
+    func testTheAppCarriesOverBeforeItReadsItsSettings() throws {
+        let source = try appSourceText("App/AppState.swift")
+        let run = try XCTUnwrap(source.range(of: "\n        LegacyDefaultsMigration.run(into: .standard)\n"))
+        let settings = try XCTUnwrap(source.range(of: "\n        let settings = AppSettings()\n"))
+        XCTAssertLessThan(run.lowerBound, settings.lowerBound)
+        XCTAssertTrue(source.contains("settings: AppSettings = AppState.makeDefaultSettings(),"))
+    }
+
+    func testANewUserGetsNoPreferencesUnderTheOldIdentifier() throws {
+        let old = try oldDomain([:])
+        let current = InMemoryDefaults()
+        LegacyDefaultsMigration.run(into: current, legacyDomain: old)
+        LegacyDefaultsMigration.run(into: current, legacyDomain: old)
+        XCTAssertTrue((UserDefaults.standard.persistentDomain(forName: old) ?? [:]).isEmpty)
+    }
 }
