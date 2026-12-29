@@ -88,6 +88,7 @@ final class MicRecordingFixture {
 final class StallingSink: Sendable {
     private struct State {
         var samples: [Float] = []
+        var capturedSince: [UInt64] = []
         var held = false
         var inside = 0
         var mostInside = 0
@@ -114,6 +115,11 @@ final class StallingSink: Sendable {
         state.withLock { $0.samples }
     }
 
+    /// One per buffer.
+    var capturedSince: [UInt64] {
+        state.withLock { $0.capturedSince }
+    }
+
     /// The most buffers ever being written at once.
     var mostInside: Int {
         state.withLock { $0.mostInside }
@@ -122,6 +128,7 @@ final class StallingSink: Sendable {
     func receive(_ buffer: LiveAudioBuffer) {
         let first = state.withLock { state in
             state.samples += buffer.samples
+            state.capturedSince.append(buffer.capturedSince)
             state.inside += 1
             state.mostInside = max(state.mostInside, state.inside)
             return state.held && state.inside == 1

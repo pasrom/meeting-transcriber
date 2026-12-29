@@ -78,7 +78,7 @@ extension MicCaptureHandler {
         } else {
             noteWritten(frames: frames)
         }
-        forwardToLiveSink(buffer: buffer)
+        forwardToLiveSink(buffer: buffer, capturedSince: start)
     }
 
     static func zeroSamples(_ frames: Range<Int>, of buffer: AVAudioPCMBuffer) {

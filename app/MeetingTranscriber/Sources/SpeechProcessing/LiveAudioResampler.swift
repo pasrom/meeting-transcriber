@@ -96,6 +96,7 @@ package final class LiveAudioResampler {
             channelCount: Int(Self.targetChannels),
             sampleRate: Int(Self.targetSampleRate),
             hostTime: buffer.hostTime,
+            capturedSince: buffer.capturedSince,
         )
     }
 

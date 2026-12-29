@@ -20,11 +20,19 @@ public struct LiveAudioBuffer: Sendable {
     /// aligning multiple capture sources or measuring drift over a session.
     public let hostTime: UInt64
 
-    public init(samples: [Float], channelCount: Int, sampleRate: Int, hostTime: UInt64) {
+    /// Host time from which on `samples` were captured, as far as it is known. For
+    /// the microphone that of the first frame. For app audio `hostTime`, the arrival
+    /// of the callback: the capture began about one IO cycle before that, so that
+    /// much from before a moment can carry a time after it.
+    public let capturedSince: UInt64
+
+    /// `capturedSince` is `hostTime` if not given.
+    public init(samples: [Float], channelCount: Int, sampleRate: Int, hostTime: UInt64, capturedSince: UInt64? = nil) {
         self.samples = samples
         self.channelCount = channelCount
         self.sampleRate = sampleRate
         self.hostTime = hostTime
+        self.capturedSince = capturedSince ?? hostTime
     }
 }
 

@@ -574,7 +574,7 @@ extension MicCaptureHandler {
     /// Hand the freshly-written PCM buffer (mono Float32 at file rate, typically
     /// 16 kHz post-resample) to the optional live sink. Short-circuits when no
     /// sink is installed.
-    func forwardToLiveSink(buffer: AVAudioPCMBuffer) {
+    func forwardToLiveSink(buffer: AVAudioPCMBuffer, capturedSince start: Double) {
         guard let sink = liveSink else { return }
         let frames = Int(buffer.frameLength)
         guard frames > 0, let channelData = buffer.floatChannelData else { return }
@@ -585,6 +585,7 @@ extension MicCaptureHandler {
             channelCount: Int(buffer.format.channelCount),
             sampleRate: Int(buffer.format.sampleRate),
             hostTime: mach_absolute_time(),
+            capturedSince: secondsToMachTicks(max(start, 0)),
         ))
     }
 }
