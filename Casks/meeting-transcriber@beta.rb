@@ -13,17 +13,28 @@ cask "meeting-transcriber@beta" do
 
   app "MeetingTranscriber.app"
 
-  # Not here: ~/Library/Application Support/FluidAudio, the speech and speaker
-  # models. Every app built on FluidAudio shares that folder.
+  # Not here, because they are the user's own: recordings, live transcripts, voice
+  # profiles, templates and the queue of unfinished jobs in Application Support.
+  # Nor ~/Library/Application Support/FluidAudio, the speech and speaker models:
+  # every app built on FluidAudio shares that folder.
   zap trash: [
-    "~/.meeting-transcriber",
-    "~/Library/Application Support/MeetingTranscriber",
-    "~/Library/Caches/app.meetingtranscriber",
-    "~/Library/Caches/com.meetingtranscriber.app",
-    "~/Library/HTTPStorages/app.meetingtranscriber",
-    "~/Library/HTTPStorages/com.meetingtranscriber.app",
-    "~/Library/Logs/MeetingTranscriber",
-    "~/Library/Preferences/app.meetingtranscriber.plist",
-    "~/Library/Preferences/com.meetingtranscriber.app.plist",
-  ]
+        "~/.meeting-transcriber",
+        "~/Library/Application Support/MeetingTranscriber/.rpc-token",
+        "~/Library/Application Support/MeetingTranscriber/.secrets",
+        "~/Library/Application Support/MeetingTranscriber/app.meetingtranscriber.lock",
+        "~/Library/Application Support/MeetingTranscriber/app.meetingtranscriber.running",
+        "~/Library/Application Support/MeetingTranscriber/huggingface",
+        "~/Library/Application Support/MeetingTranscriber/ipc/pipeline_log.jsonl",
+        "~/Library/Application Support/MeetingTranscriber/Protocol Templates/.legacy-prompt-migrated",
+        "~/Library/Application Support/MeetingTranscriber/recognition_log.jsonl",
+        "~/Library/Application Support/MeetingTranscriber/stage_timing.jsonl",
+        "~/Library/Caches/app.meetingtranscriber",
+        "~/Library/Caches/com.meetingtranscriber.app",
+        "~/Library/HTTPStorages/app.meetingtranscriber",
+        "~/Library/HTTPStorages/com.meetingtranscriber.app",
+        "~/Library/Logs/MeetingTranscriber",
+        "~/Library/Preferences/app.meetingtranscriber.plist",
+        "~/Library/Preferences/com.meetingtranscriber.app.plist",
+      ],
+      rmdir: "~/Library/Application Support/MeetingTranscriber"
 end
