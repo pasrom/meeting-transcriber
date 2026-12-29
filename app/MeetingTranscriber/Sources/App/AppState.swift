@@ -209,9 +209,9 @@ final class AppState {
             pipeline: pipeline,
             channelHealth: channelHealth,
             permissions: self.permissions,
-            liveTranscription: liveTranscription,
-            ensureMicAccess: permissionHooks.ensureMicAccess,
-            requestScreenRecording: permissionHooks.requestScreenRecording, requestAccessibility: permissionHooks.requestAccessibility,
+            liveTranscription: liveTranscription, ensureMicAccess: permissionHooks.ensureMicAccess,
+            requestScreenRecording: { _ = permissionHooks.requestScreenRecording() },
+            requestAccessibility: { _ = permissionHooks.requestAccessibility() },
         )
         self.standaloneCaptions = Self.makeStandaloneCaptions(
             settings: settings, coordinator: liveTranscription, watching: watching, notifier: notifier, capture: standaloneCapture,

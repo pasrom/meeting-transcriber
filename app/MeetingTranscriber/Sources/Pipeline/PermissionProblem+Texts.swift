@@ -5,18 +5,26 @@ import Audio
 import AudioTapLib
 import Core
 
+package extension PermissionProblem {
+    // Shared with the permission rows in Settings. "While it is off": what was
+    // heard with Screen Recording on proves nothing (`AppAudioHeardStore`).
+    static let lostWithoutScreenRecording =
+        "Detected calls get no meeting title, the other side is recorded only if "
+            + "Audio Recording is allowed, and Record App... does not work without a microphone "
+            + "until a recording made while Screen Recording is off has heard an app."
+    static let lostWithoutAccessibility = "Only the participant names in Teams need it."
+}
+
 extension PermissionProblem {
     /// What the permission notification says. A missing optional permission is
     /// named with what goes without it, since the user may well want it that way.
     var description: String {
         switch self {
         case .screenRecordingDenied:
-            "Screen Recording is off. Detected calls get no meeting title, the other side is recorded only if "
-                + "Audio Recording is allowed, and Record App... does not work without a microphone "
-                + "until a recording has heard an app."
+            "Screen Recording is off. \(Self.lostWithoutScreenRecording)"
 
         case .accessibilityDenied:
-            "Accessibility is off. Only the participant names in Teams need it."
+            "Accessibility is off. \(Self.lostWithoutAccessibility)"
 
         case .microphoneDenied:
             "Microphone permission denied. Allow access in System Settings → Privacy & Security → Microphone."

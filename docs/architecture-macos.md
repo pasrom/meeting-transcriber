@@ -230,6 +230,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/OpenAIConnectionControls.swift` | Saved OpenAI-compatible connection picker with Add/Delete/Rename buttons |
 | `Settings/OpenAIConnectionPrompts.swift` | State of the Add and Rename (name prompt) and Delete confirmation dialogs |
 | `Settings/SystemSettingsPane.swift` | The panes of System Settings the app opens, for the permission rows, the welcome window and the Focus hint |
+| `Settings/PermissionPageOpener.swift` | The way from a permission row to its page in System Settings: asks macOS first, and leaves the page closed while macOS shows its own dialog |
 | `Settings/PermissionsSection.swift` | Permissions rows in General (Screen Recording, Microphone, Accessibility) over `PermissionsStatus` |
 | `Settings/DiagnosticsSettingsView.swift` | Logging (verbose logging, export, logs folder) · Recognition Stats · Processing Stats · Tools (ffmpeg) |
 | `Settings/DiagnosticExportStatus.swift` | What Settings → Diagnostics reports after Export Diagnostics, including the "found nothing recent" case |
@@ -706,7 +707,7 @@ belongs lower, or the part that needs it belongs higher.
 | `KeychainHelper.swift` | `KeychainAccess`, the Keychain calls `AppSettings` is given (tests pass a stand-in), and their implementation over the Security framework |
 | `RecognitionStats.swift` | Recognition event model + `recognition_log.jsonl` reader/writer — backs `RecognitionStatsView` |
 | `Permissions.swift` | Mic/accessibility permissions, project root detection |
-| `PermissionRow.swift` | Permission status row UI component (icon, detail, help popover) |
+| `PermissionRow.swift` | Permission status row UI component (icon, detail, help popover, link to its page in System Settings while it is missing) |
 | `PermissionHealthCheck.swift` | TCC verdict + live probe → `PermissionStatus`; drives exclamation badge overlay |
 | `PermissionNeeds.swift` | Which permissions the settings make use of; the rest are not reported as problems |
 | `PermissionHealthCheck+MicProbeDeadline.swift` | The microphone permission probe: opens the default input through `MicInputProbe`, waits for audio, and bounds the opening, which can wait for good on a stuck audio server (issue #778) |

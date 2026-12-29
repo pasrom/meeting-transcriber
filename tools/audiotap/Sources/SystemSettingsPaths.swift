@@ -18,6 +18,18 @@ public enum SystemSettingsPaths {
         return screenRecordingPath(sequoiaOrLater: sequoiaOrLater)
     }
 
+    /// Path to the page that lets the app use the Accessibility API. macOS 27
+    /// renamed it and kept a page called Accessibility for other settings, so
+    /// the old name would lead to the wrong one.
+    public static var accessibility: String {
+        let macOS27OrLater = if #available(macOS 27, *) {
+            true
+        } else {
+            false
+        }
+        return accessibilityPath(macOS27OrLater: macOS27OrLater)
+    }
+
     /// Path to the pane that changes which device the system plays through.
     ///
     /// Named in the app-audio fault messages because switching the system
@@ -36,5 +48,11 @@ public enum SystemSettingsPaths {
     static func screenRecordingPath(sequoiaOrLater: Bool) -> String {
         let pane = sequoiaOrLater ? "Screen & System Audio Recording" : "Screen Recording"
         return "System Settings → Privacy & Security → \(pane)"
+    }
+
+    /// Pure form of ``accessibility``, as above.
+    static func accessibilityPath(macOS27OrLater: Bool) -> String {
+        let page = macOS27OrLater ? "Device Control and Data Access" : "Accessibility"
+        return "System Settings → Privacy & Security → \(page)"
     }
 }

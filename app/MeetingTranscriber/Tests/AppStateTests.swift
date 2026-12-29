@@ -372,8 +372,14 @@ final class AppStateTests: XCTestCase { // swiftlint:disable:this type_body_leng
                 asked.append("microphone")
                 return true
             },
-            requestScreenRecording: { asked.append("screen recording") },
-            requestAccessibility: { asked.append("accessibility") },
+            requestScreenRecording: {
+                asked.append("screen recording")
+                return true
+            },
+            requestAccessibility: {
+                asked.append("accessibility")
+                return true
+            },
         ))
         addTeardownBlock { state.watching.watchLoop?.stop() }
 

@@ -32,7 +32,7 @@ final class OptionalPermissionTests: XCTestCase {
             screenRecordingOff.notificationBody,
             "Screen Recording is off. Detected calls get no meeting title, the other side is recorded only if "
                 + "Audio Recording is allowed, and Record App... does not work without a microphone "
-                + "until a recording has heard an app.",
+                + "until a recording made while Screen Recording is off has heard an app.",
         )
         XCTAssertEqual(
             accessibilityOff.notificationBody,
