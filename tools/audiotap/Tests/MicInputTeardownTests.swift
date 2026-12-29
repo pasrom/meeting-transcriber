@@ -1,6 +1,7 @@
 @testable import AudioTapLib
 @preconcurrency import AVFoundation
 import CMicInput
+import os
 import XCTest
 
 /// How a `MicInputSession` ends: nothing reaches the tap block afterwards, the
@@ -155,7 +156,7 @@ final class MicInputTeardownTests: XCTestCase {
         let blocks = TestCounter()
         try session.installTap(format: session.hardwareFormat(deviceUID: nil)) { [weak session] _, _ in
             blocks.increment()
-            session?.finish()
+            XCTAssertNil(session?.finish())
         }
         try session.start()
         device.callBack(frames: 100)
@@ -165,28 +166,63 @@ final class MicInputTeardownTests: XCTestCase {
         XCTAssertEqual(blocks.total, 1)
     }
 
-    /// Past its bound the stop goes on, and the file is closed by the time a
-    /// stuck write comes back.
-    func testWhatIsLeftAfterAFinishThatGaveUpIsDropped() throws {
+    /// Past its bound the stop goes on. What the device had delivered before is
+    /// still handed on when a stuck write comes back, and only then is it over.
+    func testWhatIsLeftAfterAFinishThatGaveUpIsHandedOn() throws {
         let device = ScriptedInputHAL()
         let session = device.makeSession()
         let blocks = TestCounter()
+        let frames = OSAllocatedUnfairLock(initialState: 0)
         let goOn = DispatchSemaphore(value: 0)
-        try session.installTap(format: session.hardwareFormat(deviceUID: nil)) { _, _ in
+        try session.installTap(format: session.hardwareFormat(deviceUID: nil)) { buffer, _ in
+            let count = Int(buffer.frameLength)
             blocks.increment()
             goOn.wait()
+            frames.withLock { $0 += count }
         }
         try session.start()
         device.callBack(frames: 4800)
         settleEvents(until: { blocks.total == 1 }, timeout: 5)
         device.callBack(frames: 9600)
 
-        session.finish()
+        let rest = try XCTUnwrap(session.finish())
+        XCTAssertEqual(rest.wait(timeout: .now()), .timedOut)
         for _ in 0 ..< 5 {
             goOn.signal()
         }
-        settleEvents(timeout: 0.3)
-        XCTAssertEqual(blocks.total, 1)
+        XCTAssertEqual(rest.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(frames.withLock { $0 }, 4800 + 9600)
+    }
+
+    /// The stop shut the gate and still waits for the app's file, when the
+    /// headset is switched off. What it had said is in the recording.
+    func testADeviceChangeAfterTheRecordingsEndThrowsNothingAway() throws {
+        let device = ScriptedInputHAL()
+        let session = device.makeSession()
+        let entered = DispatchSemaphore(value: 0)
+        let goOn = DispatchSemaphore(value: 0)
+        let frames = OSAllocatedUnfairLock(initialState: 0)
+        try session.installTap(format: session.hardwareFormat(deviceUID: nil)) { buffer, _ in
+            let count = Int(buffer.frameLength)
+            entered.signal()
+            goOn.wait()
+            frames.withLock { $0 += count }
+        }
+        try session.start()
+        device.callBack(frames: 4800)
+        XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
+        device.callBack(frames: 9600)
+
+        session.takeNoMore()
+        device.disconnect(Device.builtIn)
+        device.raise(.configuration, on: Device.builtIn)
+        device.drainEvents()
+        for _ in 0 ..< 5 {
+            goOn.signal()
+        }
+        XCTAssertNil(session.finish())
+
+        XCTAssertEqual(frames.withLock { $0 }, 4800 + 9600)
     }
 
     /// The block holds the capture and with it the open file; the ring, the

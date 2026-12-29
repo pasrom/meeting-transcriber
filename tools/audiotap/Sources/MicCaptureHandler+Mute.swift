@@ -52,9 +52,6 @@ extension MicCaptureHandler {
     func writeCaptured(
         _ buffer: AVAudioPCMBuffer, before when: AVAudioTime, capturedAt start: Double, mutedThroughout: Bool,
     ) {
-        // Right before the write: a stop that gave up waiting has handed the
-        // file on.
-        guard !bridgeGate.isAbandoned else { return }
         let gapFailure = fillTimelineGap(before: when, outputFrames: Int(buffer.frameLength), capturedAt: start)
         let (frames, rate) = (Int(buffer.frameLength), buffer.format.sampleRate)
         // On a copy: how far the track gets is known only after the write,
@@ -81,8 +78,7 @@ extension MicCaptureHandler {
         // The stop can have given up during the write: the live captions may
         // belong to the next recording by now. What is noted above stays in
         // this one.
-        guard !bridgeGate.isAbandoned else { return }
-        forwardToLiveSink(buffer: buffer, capturedSince: start)
+        bridgeGate.unlessAbandoned { forwardToLiveSink(buffer: buffer, capturedSince: start) }
     }
 
     static func zeroSamples(_ frames: Range<Int>, of buffer: AVAudioPCMBuffer) {

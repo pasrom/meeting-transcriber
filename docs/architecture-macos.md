@@ -682,6 +682,7 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/Error+LogText.swift` | What a public log line may say about an error: the text of the package's own, domain and code of any other |
 | `tools/audiotap/Sources/CExceptionCatcher/` | Obj-C module catching AVFoundation `NSException` from `installTapOnBus` |
 | `tools/audiotap/Sources/DebugTapFault.swift` | Fault-injection config for mic device-change E2E to verify NSException recovery |
+| `tools/audiotap/Sources/MicCaptureHandler+Stop.swift` | The end of the microphone track: waits a bounded time for the file, which is otherwise finished and closed when the disk answers |
 | `tools/audiotap/Sources/MicCaptureHandler+Timeline.swift` | Timeline tracking for `MicCaptureHandler` across device-change restarts |
 | `tools/audiotap/Sources/MicCaptureHandler+SumOfSquares.swift` | Per-buffer sums of squares for the microphone's debug RMS line (line-cap split from `MicCaptureHandler`) |
 | `tools/audiotap/Sources/MicCaptureHandler+Events.swift` | What the microphone's decision points record in the capture event log |

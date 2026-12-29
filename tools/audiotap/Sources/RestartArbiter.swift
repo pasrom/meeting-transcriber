@@ -207,7 +207,7 @@ struct RestartArbiter: Equatable {
 
     /// False once the session is sealed. The restart path creates the output file
     /// whenever it finds none open, so a late-returning wedged attempt would
-    /// otherwise overwrite a recording that was already finalized.
+    /// otherwise overwrite the recording that is in it.
     var mayCreateOutputFile: Bool {
         switch phase {
         case .idle, .capturing, .attemptInFlight, .backingOff, .committing, .stalled: true

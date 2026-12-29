@@ -20,6 +20,8 @@ final class MicInputWorker: @unchecked Sendable {
         var finishing = false
         var mayFreeRing = false
         var suspended = false
+        /// The recording is over, so the device's changes no longer matter.
+        var isLast = false
         /// What was taken up to now belongs to a device that changed. Outlives
         /// `suspended` until the thread has thrown it away.
         var stale = false
@@ -37,7 +39,8 @@ final class MicInputWorker: @unchecked Sendable {
     private let state = OSAllocatedUnfairLock(initialState: State())
     /// Held while the block runs.
     private let delivering = NSLock()
-    private let ended = DispatchSemaphore(value: 0)
+    /// Entered until the block has run for the last time.
+    let ended = DispatchGroup()
     private var assembler: MicInputAssembler
     private var reportedDrops = false
 
@@ -45,6 +48,7 @@ final class MicInputWorker: @unchecked Sendable {
         self.ring = ring
         self.block = block
         assembler = MicInputAssembler(format: format)
+        ended.enter()
         let thread = Thread { [self] in run() }
         thread.name = "com.meetingtranscriber.audiotap.mic-input"
         thread.qualityOfService = .userInitiated
@@ -55,6 +59,7 @@ final class MicInputWorker: @unchecked Sendable {
     /// block's converter was built for.
     func setSuspended(_ suspended: Bool) {
         state.withLock { state in
+            guard !state.isLast else { return }
             state.suspended = suspended
             state.stale = state.stale || suspended
             // To throw away what is stale before anything good arrives.
@@ -62,10 +67,18 @@ final class MicInputWorker: @unchecked Sendable {
         }
     }
 
+    /// Nothing more is coming, and what waits was captured before any change the
+    /// device reports from here on: keep it.
+    func keepWhatWaits() {
+        state.withLock { $0.isLast = true }
+    }
+
     /// End the thread, `finishing` after it handed on everything captured.
     /// Returns whether no block is running and none will run any more, waiting
     /// at most `timeout` for one that is: a block can be
     /// inside a file write, and one to a stuck volume does not return.
+    /// `finishing`, the thread goes on after that with what is left until
+    /// `ended`.
     ///
     /// Called from inside the block, which drops the handler's last reference
     /// if the recording was let go of meanwhile, it does not wait for itself.
@@ -80,10 +93,7 @@ final class MicInputWorker: @unchecked Sendable {
             MicInputRingWake(ring)
         }
         guard !isOwnThread else { return true }
-        if finishing, ended.wait(timeout: .now() + timeout) == .timedOut {
-            state.withLock { $0.finishing = false }
-            return false
-        }
+        if finishing, ended.wait(timeout: .now() + timeout) == .timedOut { return false }
         guard delivering.lock(before: Date(timeIntervalSinceNow: timeout)) else { return false }
         delivering.unlock()
         return true
@@ -92,7 +102,7 @@ final class MicInputWorker: @unchecked Sendable {
     private func run() {
         let thread = ObjectIdentifier(Thread.current)
         state.withLock { $0.thread = thread }
-        defer { ended.signal() }
+        defer { ended.leave() }
         var slice = MicInputSlice()
         while true {
             let (closing, finishing) = state.withLock { ($0.closing, $0.finishing) }

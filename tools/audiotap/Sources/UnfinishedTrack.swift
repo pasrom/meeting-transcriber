@@ -26,6 +26,10 @@ public final class UnfinishedTrack: Sendable {
         written.leave()
     }
 
+    public var isFinished: Bool {
+        written.wait(timeout: .now()) == .success
+    }
+
     /// Returns once the file is complete, also in a cancelled task.
     public func finished() async {
         await withCheckedContinuation { continuation in

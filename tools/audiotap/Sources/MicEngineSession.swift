@@ -85,14 +85,16 @@ protocol MicEngineSessionProviding: AnyObject {
 
     /// The recording ends now, and `finish` follows, maybe much later: nothing
     /// the device delivers from here on reaches the tap block, what it delivered
-    /// before still does. Does not touch the device and waits for nothing. Does
+    /// before still does, also when the device changes meanwhile. Does not touch the device and waits for nothing. Does
     /// nothing by default.
     func takeNoMore()
 
     /// `teardown` for the end of a recording: what was captured and has not
-    /// reached the tap block yet still does, within the same time. The same as
-    /// `teardown` for a session that holds nothing back.
-    func finish()
+    /// reached the tap block yet still does. Returns nil when it all did, within the
+    /// time a `teardown` takes at most. Otherwise the rest follows, and the group
+    /// is empty after it. The same as `teardown` for a session that holds
+    /// nothing back.
+    func finish() -> DispatchGroup?
 
     /// What an engine configuration change finds on this engine, for
     /// `MicConfigurationChangePolicy`; nil when no pin was confirmed or the
@@ -107,8 +109,9 @@ protocol MicEngineSessionProviding: AnyObject {
 extension MicEngineSessionProviding {
     func takeNoMore() {}
 
-    func finish() {
+    func finish() -> DispatchGroup? {
         teardown()
+        return nil
     }
 
     /// A session that does not track its device reports nothing, which the

@@ -1,3 +1,4 @@
+import AudioTapLib
 import Core
 import Foundation
 import os.log
@@ -99,6 +100,8 @@ package enum WavHeaderRepair {
     /// guard in `repairIfNeeded` would reject it). The launch queue-build Task
     /// can fire right as a watch-started recording begins, so the window is
     /// real. Same guard as `recoverCrashedRecordings` / `cleanupTempFiles`.
+    /// The age is not enough for the track of a stopped recording whose end is still
+    /// being written: nobody may have written to it for longer (`UnfinishedTrack`).
     /// `now` is when the caller decided to repair; a caller that waited first
     /// (see `StagingRecoveryGate`) passes the time it asked.
     @discardableResult
@@ -112,6 +115,7 @@ package enum WavHeaderRepair {
         for url in entries where url.pathExtension.lowercased() == "wav" {
             if let mtime = (try? fm.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date,
                mtime > cutoff { continue }
+            if UnfinishedTrack.includes(url) { continue }
             if (try? repairIfNeeded(at: url)) == true { repaired += 1 }
         }
         return repaired

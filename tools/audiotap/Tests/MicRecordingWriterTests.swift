@@ -1,6 +1,7 @@
 @testable import AudioTapLib
 @preconcurrency import AVFoundation
 import CoreAudio
+import os
 import XCTest
 
 /// Who writes the track, and when: one writer at a time across restarts, all
@@ -68,26 +69,21 @@ final class MicRecordingWriterTests: XCTestCase {
         }
     }
 
-    /// The stop gave up on a write, which then comes back. By then the live
-    /// captions can belong to the next recording.
-    func testAWriteTheStopGaveUpOnIsNotHandedToTheLiveCaptions() throws {
+    /// The captions have a buffer in hand when the stop gives up. Let go of after
+    /// the stop, it could end up with the next recording.
+    func testTheStopDoesNotReturnInTheMiddleOfACaption() throws {
         recording.handler.bridgeGate.stopWait = 0.05
-        try recording.handler.start(deviceUID: nil)
-        let settings = try XCTUnwrap(recording.handler.outputFile).fileFormat.settings
-        let file = try StuckAudioFile(forWriting: recording.url, settings: settings)
-        recording.handler.outputFile = file
-        recording.capture(10, level: 0.25)
-        XCTAssertEqual(file.entered.wait(timeout: .now() + 5), .success, "precondition: a block is being written")
+        try startWithTheWriterHeld()
+        let (sink, released) = (recording.sink, TestFlag())
+        // After the second the session is given at most.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) {
+            released.set()
+            sink.release()
+        }
 
         recording.handler.stop()
-        XCTAssertEqual(recording.sink.samples, [], "precondition: the stop did not wait for the write")
-        file.answer.signal()
-        // Held by the block from before its write until it is done.
-        XCTAssertTrue(recording.handler.bridgeGate.lock.lock(before: Date(timeIntervalSinceNow: 5)))
-        recording.handler.bridgeGate.lock.unlock()
 
-        XCTAssertGreaterThan(file.length, 0, "precondition: the write came back")
-        XCTAssertEqual(recording.sink.samples.count, 0)
+        XCTAssertTrue(released.isSet)
     }
 
     // MARK: - One writer
@@ -185,20 +181,114 @@ final class MicRecordingWriterTests: XCTestCase {
         XCTAssertGreaterThan(try recording.track().count, 17400)
     }
 
-    /// The other half: a volume that does not answer costs the tail, not a
-    /// frozen app, and nothing lands in a file that was handed on.
-    func testAStopGivesUpOnAStuckWriteAndNothingLandsAfterIt() throws {
-        try startWithTheWriterHeld()
-        recording.capture(100, level: 0.25)
-        let started = Date()
-        recording.handler.stop()
-        // 3 s by its bounds; the write itself would never end.
-        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
+    /// The other half: a volume that does not answer costs neither a frozen app
+    /// nor the tail. The write that is out and what waited behind it reach the
+    /// file when it does, and the file is complete then, its header included. The
+    /// live captions can belong to the next recording by that time.
+    func testAStopGivesUpOnAStuckWriteAndTheRestIsWrittenLater() async throws {
+        let disk = try startOnAStuckDisk()
+        defer { disk.release() }
+        recording.capture(110, level: 0.25)
+        XCTAssertTrue(disk.waitForAWrite())
 
-        let atStop = try FileManager.default.attributesOfItem(atPath: recording.url.path)[.size] as? Int
-        recording.sink.release()
-        _ = recording.wait(0.5) { false }
-        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: recording.url.path)[.size] as? Int, atStop)
+        let unfinished = try XCTUnwrap(stopWithoutTheDisk())
+        XCTAssertTrue(UnfinishedTrack.includes(recording.url))
+        disk.release()
+        await unfinished.finished()
+
+        XCTAssertFalse(UnfinishedTrack.includes(recording.url))
+        XCTAssertEqual(try Double(recording.track().count), 17600, accuracy: 200, "but for the resampler's edges")
+        XCTAssertEqual(recording.sink.samples.count, 0)
+    }
+
+    /// The second one finds blocks that still wait for the write that is out. It
+    /// must not close the file in front of them.
+    func testASecondStopWaitsForWhatTheFirstOneLeft() async throws {
+        let disk = try startOnAStuckDisk()
+        defer { disk.release() }
+        recording.capture(110, level: 0.25)
+        XCTAssertTrue(disk.waitForAWrite())
+
+        let unfinished = try XCTUnwrap(stopWithoutTheDisk())
+        XCTAssertIdentical(stopWithoutTheDisk(), unfinished)
+        disk.release()
+        await unfinished.finished()
+
+        XCTAssertNil(stopWithoutTheDisk())
+        XCTAssertEqual(try Double(recording.track().count), 17600, accuracy: 200)
+    }
+
+    /// The input was given up over a write that hangs, long before the stop. What
+    /// that write has is in no file yet, and its header counts nothing.
+    func testAWriteThatOutlivedTheMicrophoneIsStillWaitedFor() throws {
+        recording.handler.bridgeGate.restartWait = 0.05
+        recording.handler.bridgeGate.stopWait = 0.05
+        let gaveUp = TestCounter()
+        recording.handler.onGiveUp = { gaveUp.increment() }
+        let disk = try startOnAStuckDisk()
+        defer { disk.release() }
+        recording.capture(11, level: 0.25)
+        XCTAssertTrue(disk.waitForAWrite())
+        recording.handler.handleDeviceChange()
+        XCTAssertTrue(recording.wait { gaveUp.total == 1 })
+
+        XCTAssertNotNil(recording.handler.stop())
+        XCTAssertTrue(UnfinishedTrack.includes(recording.url))
+        disk.release()
+        XCTAssertTrue(recording.wait { !UnfinishedTrack.includes(self.recording.url) })
+
+        XCTAssertEqual(try Double(recording.track().count), 1600, accuracy: 300, "the block that was being written")
+    }
+
+    /// Everything is written, and then closing the file hangs, which writes its header.
+    func testAStopDoesNotWaitForAFileThatDoesNotClose() async throws {
+        let disk = try startOnAStuckDisk(onlyAtItsEnd: true)
+        defer { disk.release() }
+        recording.capture(110, level: 0.25)
+
+        let unfinished = try XCTUnwrap(stopWithoutTheDisk())
+        XCTAssertTrue(UnfinishedTrack.includes(recording.url))
+        disk.release()
+        await unfinished.finished()
+
+        XCTAssertEqual(try Double(recording.track().count), 17600, accuracy: 200)
+    }
+
+    /// The same for a track no recording has, which nobody is told to wait for.
+    func testLettingGoOfATrackDoesNotWaitForItsFileToClose() throws {
+        let disk = try startOnAStuckDisk(onlyAtItsEnd: true)
+        defer { disk.release() }
+        recording.capture(110, level: 0.25)
+
+        XCTAssertNil(stopWithoutTheDisk(writesLate: false))
+
+        XCTAssertFalse(UnfinishedTrack.includes(recording.url))
+        XCTAssertTrue(disk.waitForAWrite(), "precondition: the close hangs")
+    }
+
+    /// The stop, which has to return while the disk is stuck. On a thread of its
+    /// own, or one that waits for the disk would take the test with it.
+    private func stopWithoutTheDisk(writesLate: Bool = true, line: UInt = #line) -> UnfinishedTrack? {
+        recording.handler.bridgeGate.stopWait = 0.05
+        let track = OSAllocatedUnfairLock<UnfinishedTrack?>(initialState: nil)
+        let returned = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { [handler = recording.handler] in
+            let unfinished = handler.stop(writesLate: writesLate)
+            track.withLock { $0 = unfinished }
+            returned.signal()
+        }
+        XCTAssertEqual(returned.wait(timeout: .now() + 5), .success, "the stop waits for the disk", line: line)
+        return track.withLock { $0 }
+    }
+
+    /// Nothing here holds on to the file: the handler alone decides when it closes.
+    private func startOnAStuckDisk(onlyAtItsEnd: Bool = false) throws -> StuckDisk {
+        try recording.handler.start(deviceUID: nil)
+        let settings = try XCTUnwrap(recording.handler.outputFile).fileFormat.settings
+        let file = try StuckAudioFile(forWriting: recording.url, settings: settings)
+        file.isStuckOnlyAtItsEnd = onlyAtItsEnd
+        recording.handler.outputFile = file
+        return file.disk
     }
 
     // MARK: - The configured microphone does not open
@@ -363,17 +453,5 @@ final class MicRecordingWriterTests: XCTestCase {
         recording.defaultInput.notify()
         XCTAssertFalse(recording.handler.isRecording, "a restart, not the watchdog 3 s later")
         XCTAssertTrue(recording.wait { self.starts(of: Device.headset) == 1 })
-    }
-}
-
-/// A file on a volume that answers only when told to.
-private final class StuckAudioFile: AVAudioFile, @unchecked Sendable {
-    let entered = DispatchSemaphore(value: 0)
-    let answer = DispatchSemaphore(value: 0)
-
-    override func write(from buffer: AVAudioPCMBuffer) throws {
-        entered.signal()
-        _ = answer.wait(timeout: .now() + 20)
-        try super.write(from: buffer)
     }
 }

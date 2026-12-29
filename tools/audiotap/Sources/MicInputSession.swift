@@ -355,8 +355,12 @@ final class MicInputSession: MicEngineSessionProviding, @unchecked Sendable {
     // MARK: - Teardown
 
     func takeNoMore() {
-        guard let gate = shared.withLockUnchecked({ $0?.gate }) else { return }
-        _ = MicInputGateClose(gate, 0)
+        // Under the lock a device change is judged under, so it comes before or after both.
+        shared.withLockUnchecked { opened in
+            guard let opened else { return }
+            _ = MicInputGateClose(opened.gate, 0)
+            opened.worker.keepWhatWaits()
+        }
     }
 
     /// See the type's comment for the order. Any number of calls.
@@ -364,11 +368,13 @@ final class MicInputSession: MicEngineSessionProviding, @unchecked Sendable {
         close(finishing: false)
     }
 
-    func finish() {
+    func finish() -> DispatchGroup? {
         close(finishing: true)
     }
 
-    private func close(finishing: Bool) {
+    /// Returns what the worker leaves when it is through, nil if it is.
+    @discardableResult
+    private func close(finishing: Bool) -> DispatchGroup? {
         let opened = shared.withLockUnchecked { opened -> Opened? in
             defer { opened = nil }
             return opened
@@ -376,18 +382,20 @@ final class MicInputSession: MicEngineSessionProviding, @unchecked Sendable {
         pinOutcome = .notRequested
         pinnedUID = nil
         block = nil
-        guard let opened else { return }
+        guard let opened else { return nil }
 
         let callbacksAreOver = MicInputGateClose(opened.gate, UInt64(Self.teardownTimeout * 1e9))
         if !callbacksAreOver {
             logger.error("Mic: a device callback did not end; leaving its buffer allocated")
         }
-        if !opened.worker.close(
+        let ended = opened.worker.close(
             callbacksAreOver: callbacksAreOver, finishing: finishing, timeout: Self.teardownTimeout,
-        ) {
+        )
+        if !ended {
             logger.error("Mic: the last audio is still being written; not waiting for it any longer")
         }
         release(opened)
+        return ended ? nil : opened.worker.ended
     }
 
     /// Give the input back. Captures no session, which may be on its way out.

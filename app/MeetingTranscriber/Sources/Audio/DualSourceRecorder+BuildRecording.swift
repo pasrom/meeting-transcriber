@@ -319,6 +319,20 @@ extension DualSourceRecorder {
         return recording
     }
 
+    /// When this stem's audio was last written, across whichever tracks exist,
+    /// or nil when it has none (nothing to recover, and nothing to wait for).
+    nonisolated static func lastTrackWrite(stem: String, in dir: URL) -> Date? {
+        let fm = FileManager.default
+        return tracks(stem: stem, in: dir)
+            .compactMap { (try? fm.attributesOfItem(atPath: $0.path)[.modificationDate]) as? Date }
+            .max()
+    }
+
+    /// Where a recording's tracks can be while it is captured.
+    nonisolated static func tracks(stem: String, in dir: URL) -> [URL] {
+        (RecordingFileSuffix.appRawAny + [RecordingFileSuffix.mic]).map { dir.appendingPathComponent(stem + $0) }
+    }
+
     /// Delete mix staging files a write cut off by the process exit left
     /// behind. Runs after crash recovery, which re-mixes a rescuable stem
     /// under a staging name of its own, so what is left is litter whether or

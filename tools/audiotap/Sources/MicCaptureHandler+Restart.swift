@@ -250,10 +250,9 @@ extension MicCaptureHandler {
         logger.error(
             "Mic: restart attempt did not return within \(RestartArbiter.attemptTimeout, privacy: .public)s — giving up on the microphone track",
         )
-        // Closing the file is the only cleanup that is safe here: the attempt
-        // may be inside a call that holds the engine's mutex, so any engine
-        // teardown would block this thread behind it.
-        outputFile = nil
+        // No cleanup is safe here: the attempt may be inside a call that holds
+        // the engine's mutex, so any engine teardown would block this thread
+        // behind it. The file stays open for the stop to close (`+Stop`).
         recordEvent(.giveUp)
         onGiveUp?()
     }
@@ -349,7 +348,6 @@ extension MicCaptureHandler {
             switch outcome {
             case .giveUp:
                 logger.error("Mic: giving up restart after \(self.restartRetryCount) failed attempts")
-                outputFile = nil
                 recordEvent(.giveUp)
                 onGiveUp?()
 

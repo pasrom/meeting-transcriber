@@ -21,12 +21,9 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 /// until the main queue adopts it with the arbiter's approval, so a stop and an
 /// adoption are totally ordered rather than racing. `outputFile` is created in
 /// `startEngine` on `restartQueue` (first start and every attempt), only when
-/// `mayCreateOutputFile` allows it; it is nilled on the main queue by stop and
-/// give-up, and on `restartQueue` by a stale attempt that created it, before
-/// any other attempt can run. The render-thread tap block reads it
-/// through optional chaining behind an `isCapturing` check, so a buffer arriving
-/// after a seal is a dropped write rather than a write to a closed file. Per-buffer
-/// level state is guarded by `LevelPublisher`. `@unchecked Sendable` reflects
+/// `mayCreateOutputFile` allows it; it is let go of by the stop alone, also after
+/// a give-up (`+Stop`), but for a stale attempt that created it, and only behind
+/// the last buffer the stop still has to write. Per-buffer level state is guarded by `LevelPublisher`. `@unchecked Sendable` reflects
 /// that this discipline isn't expressible to the compiler.
 public class MicCaptureHandler: @unchecked Sendable {
     /// Builds a fresh engine session. Injectable so tests can supply one that
@@ -39,7 +36,7 @@ public class MicCaptureHandler: @unchecked Sendable {
     /// write gap-fill silence to it.
     ///
     /// Lock-backed because three threads touch it: it is created on the restart
-    /// queue, which runs `startEngine`, nilled on the main queue by stop and give-up
+    /// queue, which runs `startEngine`, nilled by the stop's closing queue
     /// (and on the restart queue by a stale attempt), and read by
     /// the render-thread tap block for every buffer. As a plain stored property
     /// that is a load racing a store-and-release. The getter hands out a strong
@@ -53,9 +50,11 @@ public class MicCaptureHandler: @unchecked Sendable {
             return storedOutputFile
         }
         set {
-            outputFileLock.lock()
-            storedOutputFile = newValue
-            outputFileLock.unlock()
+            // The old one is let go of outside the lock: that writes its header.
+            _ = outputFileLock.withLock {
+                defer { storedOutputFile = newValue }
+                return storedOutputFile
+            }
         }
     }
 
@@ -140,6 +139,8 @@ public class MicCaptureHandler: @unchecked Sendable {
     let events: MicCaptureEvents
     /// What every write to the track happens under; see `TimelineBridgeGate`.
     let bridgeGate = TimelineBridgeGate()
+    /// What a stop left to be written, see `closeFile`.
+    var unfinishedTrack: UnfinishedTrack?
     /// Whether the capture is getting anywhere. Main queue only.
     var progress = MicProgressState()
     /// Removes the listeners for changes of the default input and of the list
@@ -264,7 +265,7 @@ public class MicCaptureHandler: @unchecked Sendable {
     }
 
     deinit {
-        stop()
+        _ = stop(writesLate: false)
     }
 
     /// Brings up the first engine off the main queue under a deadline (see `+FirstStart`).
@@ -343,8 +344,8 @@ public class MicCaptureHandler: @unchecked Sendable {
 
         // Always 16kHz — WhisperKit target rate. `mayCreateOutputFile` is false
         // once the session was sealed by a give-up or a stop: a wedged attempt
-        // that returns later must not recreate (and thereby truncate) a
-        // recording that was already finalized.
+        // that returns later must not recreate (and thereby truncate) the
+        // recording that is in the file.
         let fileSampleRate = speechSampleRate
         if outputFile == nil, let outputURL, arbiter.withLock({ $0.mayCreateOutputFile }) {
             startSeams.beforeOutputFile()
@@ -486,7 +487,15 @@ public class MicCaptureHandler: @unchecked Sendable {
         logger.info("Mic: listening for engine configuration changes")
     }
 
-    public func stop() {
+    /// Returns the track if its file does not have all of it yet, see `closeFile`.
+    @discardableResult
+    public func stop() -> UnfinishedTrack? {
+        stop(writesLate: true)
+    }
+
+    func stop(writesLate: Bool) -> UnfinishedTrack? {
+        let deadline = DispatchTime.now() + bridgeGate.stopWait
+        var late: DispatchGroup?
         // Seal first: no attempt still out may create the file or adopt its
         // engine from here on. The arbiter also answers the question
         // that decides the rest of this method: is a restart attempt currently
@@ -498,15 +507,14 @@ public class MicCaptureHandler: @unchecked Sendable {
         removeDeviceChangeListener = nil
         removeConfigChangeObserver()
         // The session hands on what it captured and has not delivered yet, which
-        // the arbiter still takes, and only from it. The file is closed below
-        // under the lock every tap block writes under.
+        // the arbiter still takes, and only from it. The file is closed after that.
         //
         // Skipped entirely when an attempt is stuck inside the engine: the
         // attempt's own stale-commit path tears down what it built, and the
         // engine it is wedged in is unreachable either way.
         switch decision {
         case .teardown:
-            session.finish()
+            late = session.finish()
 
         case .sealAndSkipEngine:
             logger.warning("Mic: stopping while a restart attempt is outstanding — leaving its engine alone")
@@ -520,9 +528,10 @@ public class MicCaptureHandler: @unchecked Sendable {
             break
         }
         rawArrayGains.collect()
-        closeFileAfterBridgeChunk()
+        let unfinished = closeFile(by: deadline, after: late, writesLate: writesLate)
         logDeliveryWatchSummary()
         logger.info("Mic recording stopped")
+        return unfinished
     }
 }
 

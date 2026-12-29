@@ -87,13 +87,12 @@ extension MicCaptureHandler {
         logger.error(
             "Mic: the first start did not come back within \(Self.firstStartLateReturnWindow, privacy: .public)s of its deadline, giving up on the microphone track",
         )
-        // A file the attempt created before it wedged is closed; the attempt
-        // removes it should it ever return.
+        // A file the attempt created before it wedged goes with the stop, or
+        // the attempt removes it should it ever return.
         abandonRecovery()
     }
 
     private func abandonRecovery() {
-        outputFile = nil
         recordEvent(.giveUp)
         onGiveUp?()
     }

@@ -211,6 +211,31 @@ final class FirstStartRecoveryAppTapTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: rig.micURL.path))
     }
 
+    /// The recovery made its file and hangs writing the silence it owes. No
+    /// recording has that track, so nobody may be made to wait for it.
+    func testAStopDuringTheRecoverysSilenceLeavesNothingUnfinished() throws {
+        let (rig, app, mic) = try makeStartedRig()
+        mic.bridgeGate.stopWait = 0.05
+        let parked = TestFlag()
+        let goOn = DispatchSemaphore(value: 0)
+        defer { goOn.signal() }
+        mic.bridgeGate.beforeChunk = {
+            parked.set()
+            _ = goOn.wait(timeout: .now() + 10)
+        }
+        Thread.sleep(forTimeInterval: 0.1)
+        deliver(0, of: rig, to: app)
+        rig.microphones.sessions[0].release()
+        waitUntil { parked.isSet }
+
+        let result = rig.session.stop()
+
+        XCTAssertNil(result.micAudioFileURL)
+        XCTAssertTrue(result.unfinishedTracks.isEmpty)
+        XCTAssertFalse(UnfinishedTrack.includes(rig.micURL))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: rig.micURL.path))
+    }
+
     func testAStopWhileTheRetryWaitsForTheTapEndsIt() throws {
         let (rig, app, mic) = try makeStartedRig()
         rig.microphones.script([{ $0.throwsOnInstallTap = true }])

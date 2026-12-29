@@ -349,17 +349,6 @@ package class DualSourceRecorder: RecordingProvider {
         return stems
     }
 
-    /// When this stem's audio was last written, across whichever tracks exist,
-    /// or nil when it has none (nothing to recover, and nothing to wait for).
-    nonisolated private static func lastTrackWrite(stem: String, in dir: URL) -> Date? {
-        let fm = FileManager.default
-        let candidates = RecordingFileSuffix.appRawAny.map { stem + $0 } + [stem + RecordingFileSuffix.mic]
-        return candidates
-            .map { dir.appendingPathComponent($0) }
-            .compactMap { (try? fm.attributesOfItem(atPath: $0.path)[.modificationDate]) as? Date }
-            .max()
-    }
-
     /// Path of the in-progress marker for one recording.
     nonisolated static func inProgressMarker(stem: String, in dir: URL) -> URL {
         dir.appendingPathComponent(stem + RecordingFileSuffix.inProgress)
@@ -481,8 +470,8 @@ package class DualSourceRecorder: RecordingProvider {
             // growing. Re-mixing under a running writer is what this guard
             // exists to prevent.
             if lastTrackWrite(stem: stem, in: dir).map({ $0 > cutoff }) ?? true { continue }
-            // Its stop waits for a disk that does not answer, so the file looks old.
-            if let temp = crashedTemp(stem: stem, in: dir), UnfinishedTrack.includes(temp.url) { continue }
+            // Its stop waits for a disk that does not answer, so the files look old.
+            if tracks(stem: stem, in: dir).contains(where: UnfinishedTrack.includes) { continue }
             do {
                 let mix = try recoverCrashedRecording(stem: stem, in: dir)
                 // The mix alone would already stop `crashedRecordingStems` from
