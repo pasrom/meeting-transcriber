@@ -525,6 +525,9 @@ package class DualSourceRecorder: RecordingProvider {
     /// file, before it waits for that. Set before `start(...)`.
     package var onTracksUnfinished: (() -> Void)?
 
+    /// Writes the in-progress marker. A test looks at the thread it is called on.
+    var writeMarker: @Sendable (InProgressRecording, URL) -> Void = { $0.write(to: $1) }
+
     package func muteMicFromStart() {
         micStartsMuted = true
     }
@@ -538,8 +541,10 @@ package class DualSourceRecorder: RecordingProvider {
     /// a marker that comes back after the stop reads as a crash.
     private func saveMarker() {
         guard let stem = startTimestamp else { return }
-        InProgressRecording(startedAt: recordingStartDate, context: context, micDelaySeconds: micDelay)
-            .write(to: Self.inProgressMarker(stem: stem, in: recordingsDir))
+        writeMarker(
+            InProgressRecording(startedAt: recordingStartDate, context: context, micDelaySeconds: micDelay),
+            Self.inProgressMarker(stem: stem, in: recordingsDir),
+        )
     }
 
     /// Save the offset between the tracks once both have begun. Polled, since
@@ -661,6 +666,7 @@ package class DualSourceRecorder: RecordingProvider {
     /// tracks stay for the recovery.
     package func stop() throws -> RecordingResult {
         let stopped = try stopCapture()
+        stopped.saveMarker()
         guard stopped.captureResult.unfinishedTracks.isEmpty else { throw RecorderError.tracksUnfinished }
         return try Self.finish(stopped)
     }
@@ -677,8 +683,15 @@ package class DualSourceRecorder: RecordingProvider {
         // Asked here and not when the capture stopped waiting: a track can have
         // been finished while the other one was stopped.
         if !stopped.captureResult.unfinishedTracks.allSatisfy(\.isFinished) { onTracksUnfinished?() }
+        // Until the offset is on the disk too. The tracks can be finished before
+        // that, and a quit would end the process, or a recovery mix without it.
+        let recording = UnfinishedTrack(files: Self.tracks(stem: stopped.timestamp, in: stopped.recordingsDir))
         return try await Task.detached(priority: .userInitiated) {
-            try await Self.finish(stopped.whenWritten())
+            // Before the wait, which a forced quit can cut short.
+            stopped.saveMarker()
+            let written = await stopped.whenWritten()
+            recording.finish()
+            return try Self.finish(written)
         }.value
     }
 
@@ -704,13 +717,6 @@ package class DualSourceRecorder: RecordingProvider {
         captureSession = nil
 
         let ts = startTimestamp ?? Self.timestamp()
-        // The last write of the marker, for a quit during the file work: the
-        // offset may be newer than the last time the recorder asked. Zero is
-        // also what a recording with one track reports.
-        if captureResult.micDelay != 0 {
-            micDelay = captureResult.micDelay
-            saveMarker()
-        }
         let about = context
         startTimestamp = nil
         context = nil
@@ -728,6 +734,7 @@ package class DualSourceRecorder: RecordingProvider {
             recordingStopDate: stopDate,
             context: about,
             format: CaptureFormat(requestedChannels: 1, requestedRate: targetRate, targetRate: targetRate),
+            writeMarker: writeMarker,
         )
     }
 

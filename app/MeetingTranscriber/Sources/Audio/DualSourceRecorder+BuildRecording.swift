@@ -380,13 +380,28 @@ extension DualSourceRecorder {
         /// What the recording is about, nil when the recorder was not told.
         let context: RecordingContext?
         let format: CaptureFormat
+        let writeMarker: @Sendable (InProgressRecording, URL) -> Void
 
         /// This once its tracks are complete.
         func whenWritten() async -> Self {
             guard !captureResult.unfinishedTracks.isEmpty else { return self }
             var written = self
             written.captureResult = await captureResult.whenWritten()
+            // The offset may be known only now.
+            written.saveMarker()
             return written
+        }
+
+        /// The last write of the marker, for a quit during the file work: the
+        /// offset may be newer than the last time the recorder asked. Zero is
+        /// also what a recording with one track reports. `stopOffMain` calls it off
+        /// the main thread: it is on the disk the tracks are on, which may not answer.
+        func saveMarker() {
+            guard captureResult.micDelay != 0 else { return }
+            writeMarker(
+                InProgressRecording(startedAt: recordingStartDate, context: context, micDelaySeconds: captureResult.micDelay),
+                DualSourceRecorder.inProgressMarker(stem: timestamp, in: recordingsDir),
+            )
         }
     }
 

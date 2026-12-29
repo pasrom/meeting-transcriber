@@ -1,7 +1,8 @@
 import Foundation
 import os
 
-/// A track of a stopped recording whose last audio is not in its file yet.
+/// A track of a stopped recording whose last audio is not in its file yet, or
+/// all files of a recording, whose marker gets the offset between them after that.
 ///
 /// The stop waits for that audio only briefly, since it runs on the main thread
 /// and the disk may not answer. Whoever reads or deletes the file waits for this
@@ -11,17 +12,21 @@ public final class UnfinishedTrack: Sendable {
     /// Every one of this process that is still being written.
     private static let unfinished = OSAllocatedUnfairLock<[UnfinishedTrack]>(initialState: [])
 
-    private let file: URL
+    private let files: [URL]
     private let written = DispatchGroup()
 
-    init(file: URL) {
-        self.file = file.standardizedFileURL
+    convenience init(file: URL) {
+        self.init(files: [file])
+    }
+
+    public init(files: [URL]) {
+        self.files = files.map(\.standardizedFileURL)
         written.enter()
         Self.unfinished.withLock { $0.append(self) }
     }
 
     /// The last byte is in the file and the file is closed. Once.
-    func finish() {
+    public func finish() {
         Self.unfinished.withLock { $0.removeAll { $0 === self } }
         written.leave()
     }
@@ -40,7 +45,7 @@ public final class UnfinishedTrack: Sendable {
     /// Whether `file` is still being written after its recording was stopped.
     public static func includes(_ file: URL) -> Bool {
         let file = file.standardizedFileURL
-        return unfinished.withLock { $0.contains { $0.file == file } }
+        return unfinished.withLock { $0.contains { $0.files.contains(file) } }
     }
 
     /// Returns once no track of this process is unfinished.
