@@ -1,10 +1,14 @@
 import Foundation
+import os
 
 /// `UserDefaults` held in memory, so a test reads back exactly what was
 /// written last. A real suite does not promise that: after a key was written
-/// again, a read has returned the previous value, once for more than five
-/// seconds (seen on hosted CI runners). A test that needs to know a value gets
-/// through real `UserDefaults` opens a `DefaultsSuite` instead.
+/// again, a read has returned the previous value. Seen twice on hosted CI
+/// runners in ways that show for how long: at least 245 ms in a plain program
+/// written to measure it, and more than five seconds in a test that waited.
+///
+/// A test that needs to know a value gets through real `UserDefaults` opens a
+/// `DefaultsSuite` instead, which fails it for such a read (`WrittenOnceDefaults`).
 ///
 /// Only the calls below stay in memory; override another one before relying
 /// on it, since the rest would reach the test process's own defaults. Typed
@@ -12,23 +16,25 @@ import Foundation
 /// string "1", or 2.5 read as an integer); a test of that needs a
 /// `DefaultsSuite` too.
 class InMemoryDefaults: UserDefaults {
-    private var values: [String: Any] = [:]
+    /// Locked, because the code under test may use the settings from any thread,
+    /// as it may the real ones.
+    private let values = OSAllocatedUnfairLock(uncheckedState: [String: Any]())
 
     /// When set, every read returns this instead of what was written last, as
-    /// a stale read would.
+    /// a stale read would. Not locked: set it on the thread that reads.
     var staleRead: Any?
 
     override func object(forKey defaultName: String) -> Any? {
-        staleRead ?? values[defaultName]
+        staleRead ?? values.withLockUnchecked { $0[defaultName] }
     }
 
     override func set(_ value: Any?, forKey defaultName: String) {
         // Bridged as the real one does, so a `CGFloat` reads back as a number.
-        values[defaultName] = value.map { $0 as AnyObject }
+        values.withLockUnchecked { $0[defaultName] = value.map { $0 as AnyObject } }
     }
 
     override func removeObject(forKey defaultName: String) {
-        values[defaultName] = nil
+        values.withLockUnchecked { $0[defaultName] = nil }
     }
 
     // MARK: - Typed calls, all through the three above

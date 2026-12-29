@@ -95,8 +95,8 @@ final class StandaloneCaptionsFixture {
         return coordinator
     }
 
-    func makeSettings(appBundleID: String? = defaultAppBundleID) -> AppSettings {
-        let settings = AppSettings(defaults: defaults)
+    func makeSettings(appBundleID: String? = defaultAppBundleID, in defaults: UserDefaults? = nil) -> AppSettings {
+        let settings = AppSettings(defaults: defaults ?? self.defaults)
         settings.standaloneCaptionsAppBundleID = appBundleID
         return settings
     }

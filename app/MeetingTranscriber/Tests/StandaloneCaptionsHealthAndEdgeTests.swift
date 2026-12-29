@@ -367,7 +367,7 @@ final class StandaloneCaptionsHealthAndEdgeTests: XCTestCase {
         for granted in [true, false] {
             stage.sessions = []
             stage.configurations = []
-            let settings = fixture.makeSettings()
+            let settings = fixture.makeSettings(in: InMemoryDefaults())
             settings.micDeviceUID = "dev-A"
             settings.standaloneCaptionsIncludeMic = true
             let (controller, _) = make(settings: settings)

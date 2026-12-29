@@ -133,6 +133,7 @@ final class AppSettingsOpenAIConnectionsTests: XCTestCase {
     }
 
     func testALostSelectionLoadsTheFirstConnectionWithItsOwnValues() {
+        defaults = InMemoryDefaults()
         settings = makeSettings()
         settings.openAIEndpoint = "https://work.example/v1"
         settings.openAIAPIKey = "sk-work"

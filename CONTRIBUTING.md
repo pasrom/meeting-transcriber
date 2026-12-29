@@ -171,6 +171,9 @@ refactor or move) writes "n/a" there.
 - A unit test does not ask macOS about the microphone; `LiveMicrophoneGuard` fails one that
   does. Give an `AppState` that starts watching or a recording `PermissionHooks.standIn()`,
   as the shared helpers do.
+- A test that writes a `UserDefaults` key twice, or removes it, and reads it back uses
+  `InMemoryDefaults`: a real suite can still return the earlier value. One from
+  `DefaultsSuite.open` fails such a test.
 - New UI controls and settings: see `docs/architecture/gui-testing.md`.
 - Fill in the template's "Not checked" line, for example "not tried on a
   multi-channel mic".
