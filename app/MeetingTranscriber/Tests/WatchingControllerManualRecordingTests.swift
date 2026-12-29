@@ -168,6 +168,17 @@ final class WatchingControllerManualRecordingTests: XCTestCase {
         XCTAssertEqual(probes, 1)
     }
 
+    /// The first check runs at the start, on the factory's stand-in and not
+    /// on the machine: `LiveMicrophoneGuard` fails this test otherwise.
+    func testAStartBeforeAnyCheckRunsOneThatDoesNotAskTheMachine() async throws {
+        let controller = makeWatchingController(logDir: tmpDir, permissionHealth: nil)
+        addTeardownBlock { await controller.stopManualRecording() }
+
+        let outcome = try await XCTUnwrap(controller.beginManualRecording(.microphone)).value
+
+        XCTAssertEqual(outcome, .started)
+    }
+
     // MARK: - What the user is told
 
     /// A start reports itself. These two live here rather than at the
