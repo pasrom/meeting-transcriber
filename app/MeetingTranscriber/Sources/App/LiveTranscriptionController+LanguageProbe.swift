@@ -159,12 +159,6 @@ extension LiveTranscriptionController {
         let app: any EouStreamingAsrManaging
     }
 
-    func loadEngineForLanguageDetection(_ engine: any StreamingTranscribingEngine) async {
-        willLoadEngine?()
-        // Unguarded, `loadModel()` rebuilds a loaded model under a probe's `detectLanguage`.
-        if engine.modelState != .loaded { await engine.loadModel() }
-    }
-
     /// An English-only model cannot detect: build re-transcribe here so it is not loaded again,
     /// and end a probe a recording started before the load, or it would replace these pipelines.
     func reTranscribeIfDetectionUnsupported(_ engine: any StreamingTranscribingEngine) async {
