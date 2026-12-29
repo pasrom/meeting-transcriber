@@ -296,8 +296,8 @@ final class CallAudioProcessFollowingTests: XCTestCase {
         )
         let session = AppTapSession(tapID: 0, tappedProcesses: [daemon]) {}
 
-        capture.noteBuffer(from: session, arrivedAt: mach_absolute_time())
-        capture.noteBuffer(from: session, arrivedAt: mach_absolute_time())
+        capture.noteBuffer(from: session, arrivedAt: mach_absolute_time(), hasAudio: true)
+        capture.noteBuffer(from: session, arrivedAt: mach_absolute_time(), hasAudio: true)
 
         wait(for: [read], timeout: 5)
     }

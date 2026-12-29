@@ -97,7 +97,7 @@ final class FirstStartRecoveryAppTapTests: XCTestCase {
     /// its IOProc runs.
     private func deliver(_ index: Int, of rig: Rig, to app: AppAudioCapture) {
         let tap = rig.built.withLock { $0[index] }
-        DispatchQueue(label: "test.ioproc").sync { app.noteBuffer(from: tap, arrivedAt: mach_absolute_time()) }
+        DispatchQueue(label: "test.ioproc").sync { app.noteBuffer(from: tap, arrivedAt: mach_absolute_time(), hasAudio: true) }
     }
 
     /// The default output changes, and the tap for the new one is installed.

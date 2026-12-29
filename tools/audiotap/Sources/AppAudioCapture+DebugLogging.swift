@@ -108,7 +108,7 @@ extension AppAudioCapture {
     /// The whole recording's IO timing, for the stop: `writeQueue` is drained.
     /// Nothing for a recording whose tap never delivered.
     func logIOTimingSummary() {
-        guard appFirstFrameTime != 0 else { return }
+        guard ioTiming.total != TapIOTiming.Window() else { return }
         logger.info("App audio IO at stop: \(self.ioTiming.total.summary, privacy: .public)")
     }
 }
