@@ -414,7 +414,7 @@ public class AudioCaptureSession {
     private func discardMicCapture() {
         guard let mic = micCapture else { return }
 
-        mic.stop()
+        _ = mic.stop(writesLate: false)
         micCapture = nil
 
         // Removing the file is the point rather than tidiness: nothing
@@ -559,7 +559,8 @@ public class AudioCaptureSession {
         appCapture?.tapSession?.intake?.takeNoMore()
         micCapture?.session.takeNoMore()
         let unfinishedAppTrack = appCapture?.stop(closing: appFileHandle, at: config.appOutputURL)
-        micCapture?.stop()
+        // A first start's recovery that was not adopted has no track anyone waits for.
+        let unfinishedMicTrack = micCapture?.stop(writesLate: micCaptured)
         // After both: their stops record what was still under way (a stall bridge's padding).
         eventLog.seal()
         // A recovery that failed may have left a file nothing reads, which
@@ -573,7 +574,7 @@ public class AudioCaptureSession {
             .read(config, app: appCapture, mic: micCapture, micRecorded: micRecorded)
         }
         var result = read()
-        result.unfinishedTracks = [unfinishedAppTrack].compactMap(\.self)
+        result.unfinishedTracks = [unfinishedAppTrack, unfinishedMicTrack].compactMap(\.self)
         if !result.unfinishedTracks.isEmpty { result.readAgain = read }
         appFileHandle = nil
         appCapture = nil

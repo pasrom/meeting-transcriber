@@ -12,6 +12,8 @@ final class StopWithoutWriterTests: XCTestCase {
     private let disk = StuckDisk()
     private let captions = OSAllocatedUnfairLock(initialState: 0)
     private static let cycles = 50
+    /// Of the session made last.
+    private weak var microphoneHandler: MicCaptureHandler?
 
     /// The stop returns with the write still out. What the ring held is written
     /// when the disk answers, although the session is gone by then, and into no
@@ -84,6 +86,67 @@ final class StopWithoutWriterTests: XCTestCase {
         XCTAssertEqual(result.appAudioFileURL, atTheStop.appAudioFileURL)
     }
 
+    /// One disk, so both writes hang. The microphone's ring is not given up either.
+    func testWithBothWritesStuckNeitherTrackLosesAnything() async throws {
+        let folder = try makeFolder()
+        let microphone = ScriptedInputHAL()
+        let session = makeSession(in: folder, microphone: microphone)
+        try session.start()
+        let micURL = folder.appendingPathComponent("mic.wav")
+        // Nothing here may hold on to the handler: after the stop it is on its own.
+        let micDisk = try { () throws -> StuckDisk in
+            let handler = try XCTUnwrap(microphoneHandler)
+            let settings = try XCTUnwrap(handler.outputFile).fileFormat.settings
+            let file = try StuckAudioFile(forWriting: micURL, settings: settings)
+            handler.outputFile = file
+            return file.disk
+        }()
+        defer { micDisk.release() }
+        deliver(to: microphone)
+        XCTAssertTrue(disk.waitForAWrite())
+        XCTAssertTrue(micDisk.waitForAWrite())
+
+        var result = session.stop()
+        result.readAgain = nil
+        XCTAssertEqual(result.unfinishedTracks.count, 2)
+        disk.release()
+        micDisk.release()
+        for track in result.unfinishedTracks {
+            await track.finished()
+        }
+
+        XCTAssertEqual(try seconds(in: folder.appendingPathComponent("app.tmp")), spoken, accuracy: 0.02)
+        XCTAssertEqual(try Double(readWrittenMono(micURL).count) / speechSampleRate, spoken, accuracy: 0.02)
+    }
+
+    /// The tap fails behind a running microphone, so there is no recording. A
+    /// quit would wait for its track for as long as the disk is stuck.
+    func testADiscardedStartLeavesNothingUnfinished() throws {
+        struct NoTap: Error {}
+        let folder = try makeFolder()
+        let micURL = folder.appendingPathComponent("mic.wav")
+        let micDisk = OSAllocatedUnfairLock<StuckDisk?>(initialState: nil)
+        defer { micDisk.withLock { $0 }?.release() }
+        let microphone = ScriptedInputHAL()
+        let session = makeSession(in: folder, microphone: microphone) { [weak self] in
+            let handler = try XCTUnwrap(self?.microphoneHandler)
+            let file = try StuckAudioFile(forWriting: micURL, settings: XCTUnwrap(handler.outputFile).fileFormat.settings)
+            handler.outputFile = file
+            let disk = file.disk
+            micDisk.withLock { $0 = disk }
+            for _ in 0 ..< Self.cycles {
+                microphone.callBack(frames: ScriptedTap.framesPerCycle, levels: [0.25], hostTime: mach_absolute_time())
+            }
+            XCTAssertTrue(disk.waitForAWrite())
+            throw NoTap()
+        }
+
+        XCTAssertThrowsError(try session.start())
+
+        XCTAssertFalse(UnfinishedTrack.includes(micURL))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: micURL.path))
+    }
+
     func testAStopTheWriterKeepsUpWithLeavesNothingUnfinished() throws {
         let folder = try makeFolder()
         let microphone = ScriptedInputHAL()
@@ -107,7 +170,7 @@ final class StopWithoutWriterTests: XCTestCase {
         let limit = AppAudioCapture.writerStopLimit
         let capture = AppAudioCapture(pids: [1], outputFileDescriptor: nil) {
             AppTapSession(
-                tapID: AudioObjectID(kAudioObjectUnknown)
+                tapID: AudioObjectID(kAudioObjectUnknown),
             ) { Thread.sleep(forTimeInterval: limit * 0.8) }
         }
         try capture.start()
@@ -221,20 +284,31 @@ final class StopWithoutWriterTests: XCTestCase {
         return folder
     }
 
-    private func makeSession(in folder: URL, microphone: ScriptedInputHAL) -> AudioCaptureSession {
+    private func makeSession(
+        in folder: URL, microphone: ScriptedInputHAL, tapAttempt: (() throws -> AppTapSession?)? = nil,
+    ) -> AudioCaptureSession {
         let (tap, disk, captions) = (tap, disk, captions)
         let makeInput: () -> any MicEngineSessionProviding = { microphone.makeSession() }
         let makeApp: (Int32?, CaptureEventLog) -> AppAudioCapture = { fd, _ in
+            if let tapAttempt { return AppAudioCapture(pids: [1], outputFileDescriptor: fd, attemptBody: tapAttempt) }
             let capture = tap.makeCapture(writingTo: fd) { _ in captions.withLock { $0 += 1 } }
             capture.trackWriter.writeBytes = disk.write
             return capture
         }
+        let configuration = AudioCaptureConfiguration(
+            pids: [1], appOutputURL: folder.appendingPathComponent("app.tmp"),
+            micOutputURL: folder.appendingPathComponent("mic.wav"), sampleRate: 48000, channels: 2,
+        )
+        let makeMicrophone: (URL?, CaptureEventLog) -> MicCaptureHandler = { [weak self] url, eventLog in
+            let handler = AudioCaptureSession.makeMicCapture(
+                configuration, outputURL: url, sessionFactory: makeInput, eventLog: eventLog,
+            )
+            self?.microphoneHandler = handler
+            return handler
+        }
         return AudioCaptureSession(
-            AudioCaptureConfiguration(
-                pids: [1], appOutputURL: folder.appendingPathComponent("app.tmp"),
-                micOutputURL: folder.appendingPathComponent("mic.wav"), sampleRate: 48000, channels: 2,
-            ),
-            appAttemptBody: nil, micSessionFactory: makeInput, appCaptureFactory: makeApp,
+            configuration, appAttemptBody: nil, micSessionFactory: nil,
+            micHandlerFactory: makeMicrophone, appCaptureFactory: makeApp,
         )
     }
 

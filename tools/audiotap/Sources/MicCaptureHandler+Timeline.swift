@@ -117,8 +117,8 @@ extension MicCaptureHandler {
                 )
                 guard owed > 0 else { return nil }
                 bridgeGate.beforeChunk()
-                // Right before the write: a stop that gave up waiting has
-                // handed the file on, and nothing may land in it after that.
+                // Right before the write: a stop that gave up waiting is
+                // owed no more silence.
                 guard !bridgeGate.isAbandoned else { return nil }
                 let outcome = Self.writeSilence(frames: owed, to: outputFile)
                 let written = outcome.written
@@ -141,51 +141,6 @@ extension MicCaptureHandler {
         if Self.shouldLogGapFill(frames: total, sampleRate: Double(timelineAnchor.rate)) {
             logger.info("Mic: bridged \(total) silent frames of missed time to keep the track aligned to wall-clock")
         }
-    }
-
-    /// Close the file for `stop()`, once the block or bridge chunk being
-    /// written, if any, is in it: the recorder opens the microphone track as
-    /// soon as the stop returns. Waited for no longer than `bridgeGate.stopWait`, because the
-    /// stop runs on the main thread and a write to a stuck volume does not
-    /// return: past the bound the stop goes on without the chunk and says so,
-    /// and marks the bridge abandoned, so a chunk that has not reached its
-    /// write yet never writes. The bridge still holds its own handle until its
-    /// chunk is done, so two things can reach the file after the stop, even
-    /// once the recorder has moved it: a write already under way cannot be
-    /// recalled and lands when the volume answers, at most one chunk of
-    /// silence; and releasing the handle rewrites the WAV header's sizes to the
-    /// frames written, which happens whether that write ran or not. The track
-    /// the recorder reads at the stop can be short, or carry a header that does
-    /// not count all of it yet; it mixes a short track as it is and skips one
-    /// it cannot read, continuing with the app track. A stuck volume also holds
-    /// up the recorder's own writes of the mix to the same folder, so the bound
-    /// keeps this wait from adding a freeze of its own, not the app from a
-    /// stuck volume.
-    func closeFileAfterBridgeChunk() {
-        let gate = bridgeGate
-        guard gate.lock.lock(before: Date().addingTimeInterval(gate.stopWait)) else {
-            logger.error(
-                "Mic: the last write did not finish within \(gate.stopWait, privacy: .public)s; stopping without it, the microphone track may be short or unreadable",
-            )
-            // What the bridge wrote before the chunk in flight, closed before
-            // the abandonment: a chunk not yet at its write then sees the
-            // abandonment and writes nothing, and one already writing adds
-            // to a closed count, so it is recorded neither here nor later.
-            recordBridgedPadding(closing: true)
-            gate.abandon()
-            outputFile = nil
-            return
-        }
-        noteWrittenTrackLength()
-        events.outages.logSummary()
-        outputFile = nil
-        // The bridge's own record comes after its next chunk, which may be
-        // after the session sealed the log; what it wrote is recorded here.
-        recordBridgedPadding(closing: true)
-        // Also here: a session that did not finish in time may have blocks left,
-        // and the live captions would still get them.
-        gate.abandon()
-        gate.lock.unlock()
     }
 
     /// Record the silence the bridge wrote so far, once: called by the bridge
@@ -253,7 +208,7 @@ extension MicCaptureHandler {
 /// count of what landed. So two inputs never write at once, however long one
 /// hangs in a write, and `TimelineAnchor` needs no lock of its own. A restart
 /// takes it first and fails its attempt when it does not get it. `stop()`
-/// takes it to close the file. So a stop returns only once the
+/// closes the file under it. So a stop that is in time returns only once the
 /// chunk in flight is in the file and the file is closed: the recorder opens
 /// the microphone track the moment the stop returns. A lock rather than a
 /// `sync` on the restart queue, because that queue can be stuck for good
@@ -266,15 +221,16 @@ final class TimelineBridgeGate: @unchecked Sendable {
     /// the lock. A no-op in production; a test parks a chunk here to stop the
     /// capture while it is in flight, and sets it before the capture starts.
     var beforeChunk: @Sendable () -> Void = {}
-    /// How long `stop()` waits for the chunk in flight; set before the
-    /// capture starts. See `closeFileAfterBridgeChunk`.
+    /// How long `stop()` waits for the chunk or block in flight; set before the
+    /// capture starts. See `closeFile`.
     var stopWait: TimeInterval = 2
     /// How long a restart waits for the outgoing input's last write before it
     /// counts as failed; set before the capture starts.
     var restartWait: TimeInterval = 2
-    /// Set by a stop that gave up waiting, and read right before each write,
-    /// so no chunk lands in a file the recorder already has. Its own lock,
-    /// because the stop sets it without holding `lock`.
+    /// Set by the stop, also by one that gave up waiting: no further chunk of
+    /// silence is written, and nothing goes to the live captions. Captured audio
+    /// still goes into the file. Its own lock, because the stop sets it without
+    /// holding `lock`.
     private let abandoned = OSAllocatedUnfairLock(initialState: false)
     /// The silence the bridge in progress wrote and where it starts, not
     /// yet recorded, and whether a stop closed it. Its own lock rather than
@@ -308,7 +264,13 @@ final class TimelineBridgeGate: @unchecked Sendable {
         abandoned.withLock { $0 }
     }
 
+    /// Waits for work that `unlessAbandoned` let begin.
     func abandon() {
         abandoned.withLock { $0 = true }
+    }
+
+    /// Runs `work`, which must not block, unless the stop came before it.
+    func unlessAbandoned(_ work: () -> Void) {
+        abandoned.withLockUnchecked { if !$0 { work() } }
     }
 }

@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import AudioTapLib
 @testable import MeetingTranscriber
+@testable import Pipeline
 import XCTest
 
 /// A stopped recording whose app track the disk has not taken yet. The audio
@@ -102,6 +103,42 @@ final class UnfinishedTrackTests: XCTestCase {
 
         track.finish()
         XCTAssertEqual(DualSourceRecorder.recoverCrashedRecordings(in: dir, now: later), 1)
+    }
+
+    /// The app's track is complete, the microphone's not.
+    func testTheRecoveryLeavesAnUnfinishedMicrophoneAlone() throws {
+        let dir = try makeTempDirectory(prefix: "unfinished_mic_recovery")
+        let stem = "20260101_120000"
+        try writeRawFloat32(Self.second, to: dir.appendingPathComponent(stem + RecordingFileSuffix.appRaw))
+        let mic = dir.appendingPathComponent(stem + RecordingFileSuffix.mic)
+        try AudioMixer.saveWAV(samples: Self.second, sampleRate: 16000, url: mic)
+        let track = makeTrack(mic)
+
+        XCTAssertEqual(DualSourceRecorder.recoverCrashedRecordings(in: dir, now: Date(timeIntervalSinceNow: 3600)), 0)
+        track.finish()
+    }
+
+    /// The recovery brings the headers of crashed tracks up to date first. In one
+    /// that is still being written that would count only what is there by now, and
+    /// if the app then ends, nothing would tell any more that there is more.
+    func testTheRecoveryLeavesTheHeaderOfAnUnfinishedMicrophoneAlone() async throws {
+        let dir = try makeTempDirectory(prefix: "unfinished_header")
+        let mic = dir.appendingPathComponent("20260101_120000" + RecordingFileSuffix.mic)
+        try AudioMixer.saveWAV(samples: Self.second, sampleRate: 16000, url: mic)
+        var bytes = try Data(contentsOf: mic)
+        let size = try XCTUnwrap(bytes.range(of: Data("data".utf8))).upperBound
+        bytes.replaceSubrange(size ..< size + 4, with: Data(count: 4))
+        try bytes.write(to: mic)
+        let ledger = try ProcessedRecordingsLedger(logDir: makeTempDirectory(prefix: "unfinished_header_log"))
+        let later = Date(timeIntervalSinceNow: 3600)
+        let track = makeTrack(mic)
+
+        await StagingRecoveryGate.recover(in: dir, seeding: ledger, requestedAt: later)
+        XCTAssertEqual(try Data(contentsOf: mic), bytes)
+
+        track.finish()
+        await StagingRecoveryGate.recover(in: dir, seeding: ledger, requestedAt: later)
+        XCTAssertNotEqual(try Data(contentsOf: mic), bytes)
     }
 
     /// Its very first write is the one that hangs.
