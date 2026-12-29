@@ -143,8 +143,13 @@ package final class CohereEngine: TranscribingEngine {
                 await modelLoad.run { [self] in await performLoad(generation: generation) }
             }
             guard generation == modelGeneration, attempt != generation else { return }
-            // A new caller joined a load invalidated by an earlier release.
-            // The old caller returns; this one still needs its own model.
+            // A new caller joined the launch download, or a load invalidated by an
+            // earlier release. The old caller returns; this one still needs its own
+            // model, a job only if no other caller has loaded it meanwhile.
+            if untilCancelled, loadedVariant != nil {
+                try Task.checkCancellation()
+                return
+            }
         }
     }
 

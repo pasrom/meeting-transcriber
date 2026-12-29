@@ -121,8 +121,13 @@ package final class ParakeetEngine: TranscribingEngine, StreamingTranscribingEng
             } else if attempt == generation {
                 return
             }
-            // Otherwise this caller joined a load invalidated by an earlier
-            // release. The old caller returns; this one still needs its own model.
+            // Otherwise this caller joined the launch download, or a load invalidated
+            // by an earlier release. The old caller returns; this one still needs its
+            // own model, a job only if no other caller has loaded it meanwhile.
+            if untilCancelled, asrManager != nil {
+                try Task.checkCancellation()
+                return
+            }
         }
     }
 
