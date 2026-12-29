@@ -75,25 +75,58 @@ package enum LegacyDefaultsMigration {
         return dict
     }
 
+    /// Set in the old domain once its settings were carried over. The marker above
+    /// goes with the current preferences when those are deleted, and without this
+    /// one the old settings would come back in their place, with a provider the user
+    /// has long replaced.
+    static let consumedKey = "carriedOverToCurrentBundleIdentifier"
+
+    /// What is stored under a pre-rename domain and still to be carried over; empty
+    /// once it was. `InstallTraces` asks the same question before `run`, so that
+    /// settings about to be carried over are never those of a new install.
+    ///
+    /// The mark is read from the standard domain and stands for the container too,
+    /// which belongs to another app and is never written.
+    static func legacyPreferences(
+        in legacyDomain: String, container: (String) -> [String: Any] = containerDefaults(for:),
+    ) -> [String: Any] {
+        let standard = standardPreferences(in: legacyDomain)
+        guard standard[consumedKey] == nil else { return [:] }
+        return mergedLegacy(standard: standard, container: container(legacyDomain))
+    }
+
+    private static func standardPreferences(in legacyDomain: String) -> [String: Any] {
+        UserDefaults.standard.persistentDomain(forName: legacyDomain) ?? [:]
+    }
+
+    /// Only for a domain that holds something: a new user gets no file under a name
+    /// their app never had.
+    private static func markConsumed(_ legacyDomain: String, holding preferences: [String: Any]) {
+        guard !preferences.isEmpty, preferences[consumedKey] == nil else { return }
+        UserDefaults(suiteName: legacyDomain)?.set(true, forKey: consumedKey)
+    }
+
     /// Reads the legacy domain belonging to the running identifier, applies
     /// `plan`, and records that it ran. Marks itself done even when there was
-    /// nothing to copy, so the fresh-install case stops re-reading a domain
-    /// that will never appear.
+    /// nothing to copy, so that a fresh install looks into a container
+    /// only once. The old domain is marked as well, also on a later
+    /// launch for a user whose settings an earlier build carried over. That later
+    /// launch does not look into a container, since macOS can ask the user about it.
     ///
     /// `legacyDomain` is resolved from the running bundle identifier, so the
     /// dev build reads the old dev domain rather than the release user's.
     /// Tests pass it explicitly; outside an app bundle there is no identifier
     /// and nothing to migrate.
     package static func run(into defaults: UserDefaults, legacyDomain: String? = nil) {
-        guard !defaults.bool(forKey: markerKey) else { return }
         guard let legacyDomain = legacyDomain
             ?? Bundle.main.bundleIdentifier.flatMap(self.legacyDomain(for:))
         else { return }
+        guard !defaults.bool(forKey: markerKey) else {
+            markConsumed(legacyDomain, holding: standardPreferences(in: legacyDomain))
+            return
+        }
 
-        let legacy = mergedLegacy(
-            standard: defaults.persistentDomain(forName: legacyDomain) ?? [:],
-            container: containerDefaults(for: legacyDomain),
-        )
+        let legacy = legacyPreferences(in: legacyDomain)
         let existing = Set(legacy.keys.filter { defaults.object(forKey: $0) != nil })
         let pending = plan(legacy: legacy, existing: existing)
 
@@ -101,6 +134,8 @@ package enum LegacyDefaultsMigration {
             defaults.set(value, forKey: key)
         }
         defaults.set(true, forKey: markerKey)
+        // Last, so that a launch cut short before it carries them over again.
+        markConsumed(legacyDomain, holding: legacy)
         if !pending.isEmpty {
             logger.info("Carried \(pending.count, privacy: .public) settings over from the previous bundle identifier")
         }
