@@ -439,10 +439,12 @@ final class CohereEngineTests: XCTestCase {
         }
         let launch = Task { @MainActor in await engine.downloadModelIfMissing() }
         await waitFor(gate.hasWaiter, timeout: regressionCeiling)
-        let job = Task { @MainActor in await engine.loadModel() }
-        await Task.yield()
-        engine.installModelDownloadForTesting(onDisk: true) { _ in downloads += 1 }
-        gate.open()
+        let job = Task { @MainActor in
+            engine.installModelDownloadForTesting(onDisk: true) { _ in downloads += 1 }
+            // Opened from inside, so the job joins the download before it can end.
+            gate.open()
+            await engine.loadModel()
+        }
         await launch.value
         await job.value
 

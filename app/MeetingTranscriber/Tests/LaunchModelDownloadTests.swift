@@ -129,9 +129,11 @@ final class LaunchModelDownloadTests: XCTestCase {
         let launch = Task { await engines.preloadActiveModel() }
         await waitFor(gate.hasWaiter)
         // A job's entry point; the idle pipe cannot decode, only the load matters.
-        let job = Task { _ = try? await engines.whisperKit.transcribeSegments(audioPath: URL(fileURLWithPath: "/missing.wav")) }
-        await Task.yield()
-        gate.open()
+        let job = Task {
+            // Opened from inside, so the job joins the download before it can end.
+            gate.open()
+            _ = try? await engines.whisperKit.transcribeSegments(audioPath: URL(fileURLWithPath: "/missing.wav"))
+        }
         await launch.value
         await job.value
 
@@ -157,9 +159,11 @@ final class LaunchModelDownloadTests: XCTestCase {
 
         let launch = Task { await engines.preloadActiveModel() }
         await waitFor(gate.hasWaiter)
-        let job = Task { try await engines.whisperKit.transcribeSegments(audioPath: URL(fileURLWithPath: "/missing.wav")) }
-        await Task.yield()
-        gate.open()
+        let job = Task {
+            // Opened from inside, so the job joins the download before it can end.
+            gate.open()
+            return try await engines.whisperKit.transcribeSegments(audioPath: URL(fileURLWithPath: "/missing.wav"))
+        }
         await launch.value
         let result = await job.result
 
@@ -193,9 +197,11 @@ final class LaunchModelDownloadTests: XCTestCase {
         let launch = Task { await engines.preloadActiveModel() }
         await waitFor(gate.hasWaiter)
         // The manager has no models to decode with; only the load matters.
-        let job = Task { _ = try? await engines.parakeetEngine.transcribeSegments(audioPath: URL(fileURLWithPath: "/missing.wav")) }
-        await Task.yield()
-        gate.open()
+        let job = Task {
+            // Opened from inside, so the job joins the download before it can end.
+            gate.open()
+            _ = try? await engines.parakeetEngine.transcribeSegments(audioPath: URL(fileURLWithPath: "/missing.wav"))
+        }
         await launch.value
         await job.value
 
