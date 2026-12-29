@@ -43,6 +43,9 @@ typedef struct {
     /// The longest any callback took since the last slice, in host ticks. Not
     /// this one: it is still running when the slice is handed over.
     uint64_t longestCallback;
+    /// Frames of the callbacks between the last slice and this one, which were
+    /// dropped because the ring was full.
+    uint64_t lostFrames;
 } MicInputSlice;
 
 /// For a device whose streams have `channels` channels in all, every one of

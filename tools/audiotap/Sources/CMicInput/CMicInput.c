@@ -22,6 +22,8 @@ struct MicInputRing {
     float *samples;
     /// The producer's own: see `MicInputSlice.longestCallback`.
     uint64_t longestCallback;
+    /// The producer's own: see `MicInputSlice.lostFrames`.
+    uint64_t lostFrames;
     MicInputSlice slices[kSliceCapacity];
     // Counts that only grow. The producer owns the first of each pair and the
     // consumer the second; each reads the other's with acquire and publishes
@@ -169,6 +171,7 @@ static bool hasRoom(MicInputRing *ring, uint32_t frames, uint32_t channels) {
     if (end - atomic_load_explicit(&ring->samplesRead, memory_order_acquire) <= ring->capacity &&
         slice - atomic_load_explicit(&ring->slicesRead, memory_order_acquire) < kSliceCapacity) return true;
     atomic_fetch_add_explicit(&ring->droppedFrames, frames, memory_order_relaxed);
+    ring->lostFrames += frames;
     return false;
 }
 
@@ -188,7 +191,9 @@ static void publish(
             && isfinite(inputTime->mSampleTime),
         .arrivalTime = arrival,
         .longestCallback = ring->longestCallback,
+        .lostFrames = ring->lostFrames,
     };
+    ring->lostFrames = 0;
     ring->longestCallback = 0;
     atomic_fetch_add_explicit(&ring->samplesWritten, (uint64_t)frames * channels, memory_order_relaxed);
     atomic_store_explicit(&ring->slicesWritten, slice + 1, memory_order_release);

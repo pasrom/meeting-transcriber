@@ -97,6 +97,21 @@ final class MicInputGateTests: XCTestCase {
     }
 
     /// The HAL's header does not say it cannot happen.
+    /// Where in the stream audio is missing: at the slice after it, once.
+    func testASliceSaysWhatWasLostRightBeforeIt() throws {
+        let ring = try makeRing(capacity: 4)
+        func call(_ frames: Int) {
+            callMicIOProc(ring.gate, streams: [MicInputStream(samples: [Float](repeating: 1, count: frames))])
+        }
+        call(4)
+        call(2)
+        call(3)
+        XCTAssertEqual(drain(ring.ring).map(\.slice.lostFrames), [0], "it was whole up to the first")
+        call(1)
+        call(1)
+        XCTAssertEqual(drain(ring.ring).map(\.slice.lostFrames), [5, 0])
+    }
+
     func testACallbackWithoutBuffersOrATimeIsIgnored() throws {
         let (ring, gate) = try makeRing()
         callMicIOProcWithoutInput(gate)
