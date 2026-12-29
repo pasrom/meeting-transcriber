@@ -8,7 +8,7 @@ import os
 final class StandInKeychain: Sendable {
     private struct State {
         var entries: [String: String] = [:]
-        var held: Set<String> = []
+        var held: [String: Set<Call.Kind>] = [:]
         var refusesReads = false
         var refusesWrites = false
         var calls: [Call] = []
@@ -16,7 +16,7 @@ final class StandInKeychain: Sendable {
     }
 
     struct Call: Equatable {
-        enum Kind { case read, exists, write }
+        enum Kind: CaseIterable { case read, exists, write }
 
         let kind: Kind
         let account: String
@@ -60,12 +60,16 @@ final class StandInKeychain: Sendable {
 
     /// Calls for `account` block until `answer`.
     func ask(about account: String) {
-        state.withLock { _ = $0.held.insert(account) }
+        ask(about: account, for: Set(Call.Kind.allCases))
+    }
+
+    func ask(about account: String, for kinds: Set<Call.Kind>) {
+        state.withLock { $0.held[account] = kinds }
     }
 
     func answer(about account: String) {
         changed.lock()
-        state.withLock { _ = $0.held.remove(account) }
+        state.withLock { $0.held[account] = nil }
         changed.broadcast()
         changed.unlock()
     }
@@ -89,12 +93,17 @@ final class StandInKeychain: Sendable {
         let call = Call(kind: kind, account: account, onMainThread: Thread.isMainThread)
         state.withLock { state in
             state.calls.append(call)
-            state.waiting += 1
         }
-        defer { state.withLock { $0.waiting -= 1 } }
         let deadline = Date().addingTimeInterval(call.onMainThread ? 1 : 60)
         changed.lock()
-        while state.withLock({ $0.held.contains(account) }), changed.wait(until: deadline) {}
-        changed.unlock()
+        defer { changed.unlock() }
+        guard isHeld(kind, account) else { return }
+        state.withLock { $0.waiting += 1 }
+        defer { state.withLock { $0.waiting -= 1 } }
+        while isHeld(kind, account), changed.wait(until: deadline) {}
+    }
+
+    private func isHeld(_ kind: Call.Kind, _ account: String) -> Bool {
+        state.withLock { $0.held[account]?.contains(kind) == true }
     }
 }

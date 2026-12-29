@@ -964,7 +964,21 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
             }
         }
 
+        /// The hooks that come with the app and the user set up, under a key of
+        /// their own, so that a version without them leaves them alone.
+        package internal(set) var builtInHooks: BuiltInHookList {
+            didSet {
+                builtInHooks.store(in: defaults)
+                onHooksChanged?()
+            }
+        }
+
         @ObservationIgnored package var onHooksChanged: (() -> Void)?
+        /// Called after the list has changed, when a `BuiltInHook.instance` is no
+        /// longer used.
+        @ObservationIgnored package var onHookInstanceRetired: ((_ instance: UUID) -> Void)?
+        /// The last change of each hook that is under way.
+        @ObservationIgnored var builtInHookChanges: [UUID: Task<Result<Void, BuiltInHookProblem>, Never>] = [:]
     #endif
 
     /// Write YAML frontmatter with what the app knows about the meeting above the notes in the local file.
@@ -1466,6 +1480,7 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         #if !APPSTORE
             debugRPCEnabled = defaults.bool(forKey: "debugRPCEnabled", default: false)
             hooks = HookConfiguration.load(from: defaults)
+            builtInHooks = BuiltInHookList(from: defaults)
         #endif
         checkForUpdates = defaults.bool(forKey: "checkForUpdates", default: true)
         includePreReleases = defaults.bool(forKey: "includePreReleases", default: false)
