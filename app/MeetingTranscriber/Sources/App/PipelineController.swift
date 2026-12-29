@@ -388,7 +388,7 @@ final class PipelineController {
             outputDir: queueEnvironment.resolveOutputDir(outputDirectory),
             logDir: queueEnvironment.logDir,
             stagingDir: queueEnvironment.stagingDir,
-            staleNamingMaxAge: { [settings] in settings.staleNamingTimeout.maxAge },
+            staleNamingMaxAge: { [settings] in settings.staleNamingMaxAge },
             echoDedupEnabled: { [settings] in settings.echoDedupEnabled },
             echoCancellationEnabled: { [settings] in settings.echoCancellationEnabled },
             autoOpenSpeakerNaming: { [settings] in settings.autoOpenSpeakerNaming },

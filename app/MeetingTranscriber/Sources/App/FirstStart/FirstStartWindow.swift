@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import Foundation
 
 /// When the welcome window is open: by itself on a new install until it was

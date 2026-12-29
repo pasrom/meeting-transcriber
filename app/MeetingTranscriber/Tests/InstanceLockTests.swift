@@ -6,7 +6,7 @@ import XCTest
 /// `InstanceLock` on the same file: `flock` belongs to the open file, so two of
 /// them in one process exclude each other as two processes do. What only two
 /// real copies can show is that the launch asks at all
-/// (`testTheLaunchAsksBeforeItTouchesAnything` pins the lines).
+/// (`testTheLaunchLocksThenLooksForTracesThenMakesTheSettings` pins the lines).
 @MainActor
 final class InstanceLockTests: XCTestCase {
     private var url = URL(fileURLWithPath: "/dev/null")
@@ -233,18 +233,17 @@ final class InstanceLockTests: XCTestCase {
     }
 
     /// No test enters `AppLauncher.main()`, so its order is pinned on the source.
-    func testTheLaunchAsksBeforeItTouchesAnything() throws {
+    func testTheLaunchLocksThenLooksForTracesThenMakesTheSettings() throws {
         let source = try appSourceText("App/AppLauncher.swift")
         func position(_ text: String) throws -> String.Index {
             try XCTUnwrap(source.range(of: text), "\(text) is gone").lowerBound
         }
         let claim = try position("guard InstanceLock.claimForThisProcess() else { exit(0) }")
         XCTAssertLessThan(try position("LocalVQESelftest.run("), claim, "the selftest may run beside the app")
-        XCTAssertLessThan(
-            try position("let traces = InstallTraces.ofThisApp()"), claim,
-            "the lock creates the data folder, a trace of an existing install",
-        )
-        XCTAssertLessThan(claim, try position("previousExit = FirstLaunch.takeOver(traces: traces)"))
-        XCTAssertLessThan(claim, try position("MeetingTranscriberApp.main()"))
+        let traces = try position("let traces = InstallTraces.ofThisApp()")
+        XCTAssertLessThan(claim, traces, "a copy that was still ending may have stored settings")
+        let takeOver = try position("previousExit = FirstLaunch.takeOver(traces: traces)")
+        XCTAssertLessThan(traces, takeOver)
+        XCTAssertLessThan(takeOver, try position("MeetingTranscriberApp.main()"), "making the settings stores keys")
     }
 }

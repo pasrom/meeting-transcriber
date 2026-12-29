@@ -686,6 +686,25 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         didSet { defaults.set(staleNamingTimeout.rawValue, forKey: "staleNamingTimeout") }
     }
 
+    /// When the first launch of a new install was. An install from before this was
+    /// stored has none.
+    package static let newInstallSinceKey = "newInstallSince"
+
+    /// The wait the cleanup goes by, nil when it has to leave every meeting alone.
+    ///
+    /// A meeting can be older than a new install: its preferences were deleted and
+    /// the meetings were not. Its wait counts from the first launch then, or that
+    /// launch would delete its speaker data on a default the user has not seen.
+    /// Until the install is as old as the wait, no meeting can have waited that long.
+    /// A first launch further ahead than the wait was stored by a wrong clock and
+    /// does not count. One less far ahead does, since a clock put back a little must
+    /// not end the wait at once.
+    package var staleNamingMaxAge: TimeInterval? {
+        guard let maxAge = staleNamingTimeout.maxAge else { return nil }
+        guard let since = defaults.object(forKey: Self.newInstallSinceKey) as? Date else { return maxAge }
+        return abs(Date().timeIntervalSince(since)) > maxAge ? maxAge : nil
+    }
+
     package var vadEnabled: Bool {
         didSet { defaults.set(vadEnabled, forKey: "vadEnabled") }
     }

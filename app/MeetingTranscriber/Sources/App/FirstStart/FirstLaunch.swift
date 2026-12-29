@@ -9,9 +9,10 @@ enum FirstLaunch {
     /// Gives a new install its languages, no notes provider and the welcome window,
     /// then takes over the liveness marker.
     ///
-    /// The traces are handed in and have no default: the lock and the marker both
-    /// create the data folder, and a folder that is there means an existing
-    /// install, so they have to be from before the lock.
+    /// The traces are handed in and have no default: when they are read decides
+    /// what they say, see `AppLauncher.main()`. New is also an install whose
+    /// preferences are gone and whose data is not (`InstallTraces`): no transcript
+    /// of it goes to a provider the user may never have chosen.
     ///
     /// All of it is stored and not made the defaults of `AppSettings`: those apply
     /// to everyone who never picked a value, and existing users among them would
@@ -25,16 +26,20 @@ enum FirstLaunch {
         traces: InstallTraces?,
         defaults: UserDefaults = .standard,
         preferredLanguages: [String] = Locale.preferredLanguages,
+        now: Date = Date(),
         arm: () -> PreviousExit = { LivenessMarker.arm() },
     ) -> PreviousExit {
         if let traces {
             let isNew = traces.isNewInstall
             if isNew {
-                InitialLanguages(preferredLanguages: preferredLanguages).store(in: defaults)
+                // The provider first: a launch cut short after any other key would
+                // leave an existing install with the default one.
                 if defaults.object(forKey: "protocolProvider") == nil {
                     defaults.set(ProtocolProvider.none.rawValue, forKey: "protocolProvider")
                 }
+                defaults.set(now, forKey: AppSettings.newInstallSinceKey)
                 defaults.set(true, forKey: FirstStartWindow.pendingKey)
+                InitialLanguages(preferredLanguages: preferredLanguages).store(in: defaults)
             }
             // What is stored: "none" follows the default, an empty transcript language is detected.
             let transcript = defaults.string(forKey: "whisperLanguage") ?? "none"
