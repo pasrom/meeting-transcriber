@@ -56,7 +56,17 @@ extension WhisperKitEngine {
             // Idle release supersedes this caller, unlike a variant change,
             // which still needs the retry below. A later load may retry normally.
             guard generation == modelGeneration else { return }
-            if attempt.generation != generation { continue }
+            if attempt.generation != generation {
+                // This caller joined the launch download, or a load invalidated by an
+                // earlier release. A job goes round again only if no other caller has
+                // loaded the model meanwhile; `loadModel()` rebuilds in any case. A pipe
+                // is always the requested model's, since a change of model drops it.
+                if untilCancelled, pipeInstalled {
+                    try Task.checkCancellation()
+                    return
+                }
+                continue
+            }
 
             // Nothing is loaded. Run again in two cases. Either the attempt built a
             // pipe that is now gone, which means the reconcile dropped it because the
