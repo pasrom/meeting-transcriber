@@ -78,6 +78,10 @@ extension MicCaptureHandler {
         } else {
             noteWritten(frames: frames)
         }
+        // The stop can have given up during the write: the live captions may
+        // belong to the next recording by now. What is noted above stays in
+        // this one.
+        guard !bridgeGate.isAbandoned else { return }
         forwardToLiveSink(buffer: buffer, capturedSince: start)
     }
 
