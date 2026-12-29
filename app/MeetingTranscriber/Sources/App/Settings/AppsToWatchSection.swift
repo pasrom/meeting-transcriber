@@ -7,15 +7,18 @@ import SwiftUI
 /// button that adds one.
 struct AppsToWatchSection<AddApp: View>: View {
     let settings: AppSettings
+    let rows: [WatchedAppRow]
+    let anAppAsksFirst: Bool
+    let showsFocusHint: Bool
     /// See `MeetingsSettingsView.notificationVisibility`.
     let notificationVisibility: NotificationVisibility?
     @ViewBuilder let addApp: AddApp
 
     var body: some View {
-        let rows = settings.watchedAppRows
         Section(.appsToWatch) {
             explanation
-            if rows.contains(where: { settings.watchChoice(for: $0) == .askFirst }) { warning }
+            if anAppAsksFirst { warning }
+            if showsFocusHint { FocusHint() }
             ForEach(rows) { row in
                 if let builtIn = row.builtIn {
                     builtInRow(builtIn, row)

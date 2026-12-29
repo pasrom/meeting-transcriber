@@ -33,12 +33,15 @@ package extension SettingID {
         case .watchCustomApps: ["custom app", "other app", "own app"]
 
         case .askBeforeRecordingApps:
-            ["ask before recording", "automatic recording", "auto record", "without asking", "consent", "confirm", "prompt", "question", "private call"]
+            [
+                "ask before recording", "automatic recording", "auto record", "without asking", "consent", "confirm", "prompt", "question",
+                "private call", "Focus", "Do Not Disturb",
+            ]
 
         #if APPSTORE
-            case .watchBrowserMeetings: ["browser web meetings", "Google Meet", "Chrome", "Firefox"]
+            case .watchBrowserMeetings: ["browser web meetings", "Google Meet", "Chrome", "Firefox", "Focus", "Do Not Disturb"]
         #else
-            case .watchBrowserMeetings: ["browser web meetings", "Google Meet", "Chrome", "Firefox", "Safari"]
+            case .watchBrowserMeetings: ["browser web meetings", "Google Meet", "Chrome", "Firefox", "Safari", "Focus", "Do Not Disturb"]
         #endif
 
         case .consentDeniedApps: ["never record", "block", "exclude", "ignore", "deny list"]

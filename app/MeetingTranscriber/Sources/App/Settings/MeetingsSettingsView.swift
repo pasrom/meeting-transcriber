@@ -29,8 +29,17 @@ struct MeetingsSettingsView: View {
     }
 
     var body: some View {
+        // Once per drawing: each look at the rows asks macOS for the added apps' names.
+        let rows = settings.watchedAppRows
+        let anAppAsksFirst = rows.contains { settings.watchChoice(for: $0) == .askFirst }
+        let focusHint = FocusHint.place(
+            anAppAsksFirst: anAppAsksFirst, browserMeetings: settings.watchBrowserMeetings, visibility: notificationVisibility,
+        )
         Form {
-            AppsToWatchSection(settings: settings, notificationVisibility: notificationVisibility) { addAppRow }
+            AppsToWatchSection(
+                settings: settings, rows: rows, anAppAsksFirst: anAppAsksFirst, showsFocusHint: focusHint == .appsToWatch,
+                notificationVisibility: notificationVisibility,
+            ) { addAppRow }
 
             Section(.browserMeetings) {
                 SettingToggle(.watchBrowserMeetings, isOn: $settings.watchBrowserMeetings)
@@ -38,6 +47,7 @@ struct MeetingsSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 browserConsentWarning
+                if focusHint == .browserMeetings { FocusHint() }
             }
 
             NeverRecordedAppsSection(settings: settings)

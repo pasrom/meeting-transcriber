@@ -175,21 +175,13 @@ private struct TrackRow: View {
 }
 
 private extension SystemSettingsPane {
-    var buttonTitle: String {
-        switch self {
-        case .screenCapture: "Open Audio Permissions\u{2026}"
-        case .microphone: "Open Microphone Settings\u{2026}"
-        case .accessibility: "Open Accessibility Settings\u{2026}"
-        case .sound: "Open Sound Settings\u{2026}"
-        }
-    }
-
     var buttonID: String {
         switch self {
         case .screenCapture: "audioPermissions"
         case .microphone: "microphone"
         case .accessibility: "accessibility"
         case .sound: "sound"
+        case .focus: "focus"
         }
     }
 }

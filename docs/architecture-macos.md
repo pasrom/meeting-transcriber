@@ -229,7 +229,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/OpenAIConnectionSection.swift` | Connection Settings section: selected connection's endpoint and API key, and the group Authentication and Sampling (key placement, sampling overrides) |
 | `Settings/OpenAIConnectionControls.swift` | Saved OpenAI-compatible connection picker with Add/Delete/Rename buttons |
 | `Settings/OpenAIConnectionPrompts.swift` | State of the Add and Rename (name prompt) and Delete confirmation dialogs |
-| `Settings/SystemSettingsPane.swift` | The panes of System Settings the app opens, for the permission rows and the welcome window |
+| `Settings/SystemSettingsPane.swift` | The panes of System Settings the app opens, for the permission rows, the welcome window and the Focus hint |
 | `Settings/PermissionsSection.swift` | Permissions rows in General (Screen Recording, Microphone, Accessibility) over `PermissionsStatus` |
 | `Settings/DiagnosticsSettingsView.swift` | Logging (verbose logging, export, logs folder) · Recognition Stats · Processing Stats · Tools (ffmpeg) |
 | `Settings/DiagnosticExportStatus.swift` | What Settings → Diagnostics reports after Export Diagnostics, including the "found nothing recent" case |
@@ -247,6 +247,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/View+RowDisabled.swift` | `rowDisabled(_:)`: disables a settings row and dims it with its label |
 | `Settings/AppsToWatchSection.swift` | Apps to Watch in the Meetings pane: one row per app with its choice (Off, Ask first, Record automatically), and the warning when a question may not be seen |
 | `Settings/ConsentWarningBox.swift` | The box saying that a recording prompt may not be seen, for browser meetings and for apps that ask first |
+| `Settings/FocusHint.swift` | The caption saying that a Focus can hide the question before a recording, with the link to the Focus settings, and in which section of the Meetings pane it stands |
 | `Settings/NeverRecordedAppsSection.swift` | Never Record These Apps in the Meetings pane: the apps answered with "Never for this app", with name and icon where installed, and Remove |
 | `Settings/RecordOnlyHint.swift` | Row at the top of every pane that says what record-only mode leaves out there, with a button to General; it disables nothing |
 | `Settings/DraftTextField.swift` | Text field that commits its value on Return or focus loss (`leave`, when the two differ) rather than every keystroke, for settings an observer syncs immediately (custom WhisperKit model fields, API keys) |
