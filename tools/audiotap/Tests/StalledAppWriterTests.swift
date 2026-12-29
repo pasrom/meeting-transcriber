@@ -119,6 +119,29 @@ final class StalledAppWriterTests: XCTestCase {
         XCTAssertEqual(Double(found) / speechSampleRate, belongs, accuracy: 3 * DeliveredRateTracker.windowSeconds)
     }
 
+    // MARK: - Beginning of the track
+
+    /// An empty buffer says that the device runs. The track begins with the first
+    /// one that has audio, and so does the time the microphone is placed by.
+    func testTheTrackBeginsWithTheFirstBufferThatHasAudio() throws {
+        let track = ScriptedTrack(for: self)
+        let capture = tap.makeCapture(writingTo: track.fd)
+        try capture.start()
+        tap.deliver(0, stamped: mach_absolute_time(), frames: 0)
+        wait(until: "the empty buffer is handled") { capture.tapSession?.hasDelivered == true }
+        settle(0.05)
+        XCTAssertEqual(capture.appFirstFrameTime, 0, "nothing is in the track yet")
+
+        let first = mach_absolute_time()
+        for cycle in 0 ..< 20 {
+            tap.deliver(0.5, stamped: first + secondsToMachTicks(Double(cycle) * ScriptedTap.cycleSeconds))
+        }
+        capture.stop()
+
+        XCTAssertGreaterThanOrEqual(capture.appFirstFrameTime, first)
+        XCTAssertGreaterThan(track.samples.first ?? 0, 0.1, "without silence for the empty one")
+    }
+
     // MARK: - Helpers
 
     private func wait(until what: String, line: UInt = #line, _ condition: () -> Bool) {

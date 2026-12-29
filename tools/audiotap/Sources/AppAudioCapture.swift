@@ -306,7 +306,7 @@ public class AppAudioCapture: @unchecked Sendable {
     private func takeBuffer(
         _ slice: MicInputSlice, data: UnsafeMutableRawPointer, byteCount: Int, from session: AppTapSession,
     ) {
-        noteBuffer(from: session, arrivedAt: slice.arrivalTime)
+        noteBuffer(from: session, arrivedAt: slice.arrivalTime, hasAudio: byteCount > 0)
         noteIOTiming(of: slice, droppedFrames: session.intake?.takeDroppedFrames() ?? 0, isFirstOfTap: !didLogFormat)
 
         // Log format on first callback
@@ -349,14 +349,13 @@ public class AppAudioCapture: @unchecked Sendable {
         maybeReportDebugRMS(processes: session.tappedProcesses)
     }
 
-    /// On the write queue, for every buffer, with the tap it belongs to and the
-    /// time its callback began, however long it waited since. Only the
-    /// recording's very first one is timed, not the first after a restart, as
-    /// in `MicCaptureHandler`: overwritten mid-recording, the time corrupted
-    /// micDelay and produced a mix.wav at 2x duration (see #99).
-    func noteBuffer(from tap: AppTapSession, arrivedAt ticks: UInt64) {
+    /// On the write queue, for every buffer, with its tap and the time its callback
+    /// began, however long it waited since. Timed is only the recording's very first
+    /// with audio, where the track begins: an empty one is not in it, and the first
+    /// after a restart corrupted micDelay, for a mix.wav at 2x duration (see #99).
+    func noteBuffer(from tap: AppTapSession, arrivedAt ticks: UInt64, hasAudio: Bool) {
         if tap.noteDelivered() { logFirstCallAudioBuffer(from: tap, arrivedAt: ticks) }
-        firstFrameTicks.withLock { if $0 == 0 { $0 = ticks } }
+        if hasAudio { firstFrameTicks.withLock { if $0 == 0 { $0 = ticks } } }
     }
 
     /// Follow a device that renegotiated its sample rate without the default
