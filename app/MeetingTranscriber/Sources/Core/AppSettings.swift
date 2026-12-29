@@ -681,9 +681,22 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
 
     /// How long a meeting may wait for its speaker names before the next
     /// launch accepts the automatic names for it. One day by default, which is
-    /// what the cleanup has always used, so an existing install keeps it.
+    /// what the cleanup has always used, so an existing install keeps it. A stored
+    /// value this build does not know counts as `.never` and stays stored: the
+    /// cleanup deletes speaker data, and the wait chosen may be a longer one.
     package var staleNamingTimeout: StaleNamingTimeout {
-        didSet { defaults.set(staleNamingTimeout.rawValue, forKey: "staleNamingTimeout") }
+        didSet {
+            defaults.set(staleNamingTimeout.rawValue, forKey: "staleNamingTimeout")
+            isStoredNamingTimeoutUnknown = false
+        }
+    }
+
+    package private(set) var isStoredNamingTimeoutUnknown: Bool
+
+    /// What the picker selects, nil for the reason `chosenProtocolProvider` has.
+    package var chosenStaleNamingTimeout: StaleNamingTimeout? {
+        get { isStoredNamingTimeoutUnknown ? nil : staleNamingTimeout }
+        set { if let newValue { staleNamingTimeout = newValue } }
     }
 
     /// When the first launch of a new install was. An install from before this was
@@ -1340,8 +1353,11 @@ package final class AppSettings { // swiftlint:disable:this type_body_length
         terminologyRulesFileContents = ""
         customVocabularyValidation = .notConfigured
         diarize = defaults.bool(forKey: "diarize", default: true)
-        staleNamingTimeout = defaults.string(forKey: "staleNamingTimeout")
-            .flatMap(StaleNamingTimeout.init(rawValue:)) ?? .oneDay
+        let storedNamingTimeout = defaults.string(forKey: "staleNamingTimeout").flatMap(StaleNamingTimeout.init(rawValue:))
+        let isNamingTimeoutUnknown = storedNamingTimeout == nil && defaults.object(forKey: "staleNamingTimeout") != nil
+        isStoredNamingTimeoutUnknown = isNamingTimeoutUnknown
+        staleNamingTimeout = storedNamingTimeout
+            ?? (isNamingTimeoutUnknown ? .never : .oneDay)
         vadEnabled = defaults.bool(forKey: "vadEnabled", default: false)
         vadThreshold = defaults.object(forKey: "vadThreshold") as? Float ?? Defaults.vadThreshold
         echoCancellationEnabled = defaults.bool(forKey: "echoCancellationEnabled", default: false)

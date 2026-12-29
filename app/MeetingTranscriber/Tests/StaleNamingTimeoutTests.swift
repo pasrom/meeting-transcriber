@@ -56,21 +56,43 @@ final class StaleNamingTimeoutTests: XCTestCase {
         )
     }
 
-    /// A value this build does not know (a downgrade, a typo) falls back to the
-    /// default rather than to "Forever".
-    func testAnUnknownStoredValueFallsBackToOneDay() throws {
-        let name = "stale-naming-unknown-\(UUID().uuidString)"
-        addTeardownBlock { DefaultsSuite.remove(name) }
-        let defaults = try XCTUnwrap(DefaultsSuite.open(name))
+    /// A value this build does not know (a downgrade, a typo) may be a longer wait
+    /// than any it has. The cleanup deletes speaker data, so it does not guess one.
+    func testAnUnknownStoredValueKeepsTheMeetingsWaiting() {
+        let defaults = InMemoryDefaults()
         defaults.set("fortnight", forKey: "staleNamingTimeout")
-        XCTAssertEqual(AppSettings(defaults: defaults).staleNamingTimeout, .oneDay)
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertEqual(settings.staleNamingTimeout, .never)
+        XCTAssertNil(settings.staleNamingMaxAge)
+        XCTAssertEqual(defaults.string(forKey: "staleNamingTimeout"), "fortnight", "the version that knows it finds it again")
+    }
+
+    /// Clicking Forever has to count as a choice, so the picker has none selected until then.
+    func testThePaneSaysThatTheChosenWaitIsMissingUntilAnotherIsChosen() throws {
+        let defaults = InMemoryDefaults()
+        defaults.set("fortnight", forKey: "staleNamingTimeout")
+        let settings = AppSettings(defaults: defaults)
+        let view = makeSpeakersView(settings: settings)
+        let missing = "The time chosen before is not available in this version of the app. Meetings wait until you name or skip them."
+        XCTAssertNoThrow(try view.inspect().find(text: missing))
+
+        let picker = { try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.staleNamingTimeoutPicker).find(ViewType.Picker.self) }
+        XCTAssertNil(settings.chosenStaleNamingTimeout)
+        XCTAssertNoThrow(try picker().find(text: "Not Available"))
+
+        try picker().select(value: StaleNamingTimeout?.some(.never))
+
+        XCTAssertEqual(defaults.string(forKey: "staleNamingTimeout"), "never")
+        XCTAssertThrowsError(try view.inspect().find(text: missing))
+        XCTAssertNoThrow(try view.inspect().find(text: StaleNamingTimeout.never.caption))
+        XCTAssertThrowsError(try picker().find(text: "Not Available"))
     }
 
     func testThePickerWritesBackToSettings() throws {
         let settings = freshSettings()
         let picker = try makeSpeakersView(settings: settings).inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.staleNamingTimeoutPicker)
-        try picker.find(ViewType.Picker.self).select(value: StaleNamingTimeout.sevenDays)
+        try picker.find(ViewType.Picker.self).select(value: StaleNamingTimeout?.some(.sevenDays))
         XCTAssertEqual(settings.staleNamingTimeout, .sevenDays)
     }
 
