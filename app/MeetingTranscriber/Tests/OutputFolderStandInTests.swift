@@ -176,46 +176,56 @@ final class OutputFolderStandInTests: XCTestCase {
     /// Settings showed no warning, so the return gives a new 24 hours. The
     /// passes that follow do not repeat the message; the next absence does.
     func testAStorageWarningGivenBeforeTheFolderWentAwayStartsAnewOnceForEachAbsence() async throws {
-        for isRelaunched in [false, true] {
-            settings.recordingStorageLimitEnabled = true
-            settings.recordingStorageLimitGB = 1
-            let (built, notifier) = try controllerWithTheChosenFolderAway()
-            settings.recordingRetentionEnabled = false
-            await waitFor(!notifier.calls.isEmpty, timeout: .seconds(5))
-            // A controller of the next launch, which finds the folder away and has no queue yet.
-            let controller = isRelaunched ? try makeController(notifier: notifier) : built
-            let warnings = { notifier.calls.count { $0.title == "Recording storage limit reached" } }
-            var recording: URL?
+        settings.recordingStorageLimitEnabled = true
+        settings.recordingStorageLimitGB = 1
+        let (controller, notifier) = try controllerWithTheChosenFolderAway()
+        await waitFor(!notifier.calls.isEmpty, timeout: .seconds(5))
+        try await assertTheStorageWarningStartsAnewOnceForEachAbsence(controller, notifier)
+    }
 
-            for absence in 1 ... 2 {
-                let chosen = try makeFolder("Chosen")
-                let long = Date().addingTimeInterval(-25 * 3600)
-                if recording == nil {
-                    let mix = try registerOldRecording(in: controller, folder: "Chosen", stem: "big_\(isRelaunched)", savedAt: long.addingTimeInterval(-60))
-                    let handle = try FileHandle(forWritingTo: mix)
-                    try handle.truncate(atOffset: 1_000_000_001)
-                    try handle.close()
-                    recording = mix
-                }
-                let root = try RecordingRetentionPolicy.pathKey(XCTUnwrap(settings.customOutputDir))
-                settings.recordingStorageAlarm.save(RecordingStorageWarning(since: long, limitBytes: 1_000_000_000, root: root))
-                let away = tmpDir.appendingPathComponent("Away", isDirectory: true)
-                // Not a rename the bookmark could follow.
-                try FileManager.default.copyItem(at: chosen, to: away)
-                try FileManager.default.removeItem(at: chosen)
-                await controller.sweepRetainedRecordings()
-                await controller.sweepRetainedRecordings()
-                XCTAssertEqual(warnings(), absence - 1, "while it is away, relaunched: \(isRelaunched)")
+    /// The same after a launch that found the folder away and has built no queue yet.
+    func testAStorageWarningGivenBeforeTheFolderWentAwayStartsAnewOnceForEachAbsenceBeforeAQueueIsBuilt() async throws {
+        settings.recordingStorageLimitEnabled = true
+        settings.recordingStorageLimitGB = 1
+        let (controller, notifier) = try controllerWithTheChosenFolderAway(isBuilt: false)
+        try await assertTheStorageWarningStartsAnewOnceForEachAbsence(controller, notifier)
+        XCTAssertNil(controller.queue.recordingRetention, "test premise: no queue was built")
+    }
 
-                try FileManager.default.copyItem(at: away, to: chosen)
-                try FileManager.default.removeItem(at: away)
-                await controller.volumeWasMounted()
-                await controller.sweepRetainedRecordings()
-                await controller.sweepRetainedRecordings()
-                XCTAssertTrue(try exists(XCTUnwrap(recording)), "absence \(absence), relaunched: \(isRelaunched)")
-                XCTAssertEqual(warnings(), absence, "relaunched: \(isRelaunched)")
-            }
-            try FileManager.default.removeItem(at: XCTUnwrap(recording))
+    /// `controller` has to be the only one on `settings`, as in the app: the
+    /// stored warning is in the settings, and a pass of a second controller,
+    /// which does not know the recording, clears it between two passes of the
+    /// first, which then warns again.
+    private func assertTheStorageWarningStartsAnewOnceForEachAbsence(
+        _ controller: PipelineController, _ notifier: RecordingNotifier,
+    ) async throws {
+        settings.recordingRetentionEnabled = false
+        let warnings = { notifier.calls.count { $0.title == "Recording storage limit reached" } }
+        let long = Date().addingTimeInterval(-25 * 3600)
+        let chosen = try makeFolder("Chosen")
+        let recording = try registerOldRecording(in: controller, folder: "Chosen", stem: "big", savedAt: long.addingTimeInterval(-60))
+        let handle = try FileHandle(forWritingTo: recording)
+        try handle.truncate(atOffset: 1_000_000_001)
+        try handle.close()
+        let root = try RecordingRetentionPolicy.pathKey(XCTUnwrap(settings.customOutputDir))
+
+        for absence in 1 ... 2 {
+            settings.recordingStorageAlarm.save(RecordingStorageWarning(since: long, limitBytes: 1_000_000_000, root: root))
+            let away = tmpDir.appendingPathComponent("Away", isDirectory: true)
+            // Not a rename the bookmark could follow.
+            try FileManager.default.copyItem(at: chosen, to: away)
+            try FileManager.default.removeItem(at: chosen)
+            await controller.sweepRetainedRecordings()
+            await controller.sweepRetainedRecordings()
+            XCTAssertEqual(warnings(), absence - 1, "while it is away")
+
+            try FileManager.default.copyItem(at: away, to: chosen)
+            try FileManager.default.removeItem(at: away)
+            await controller.volumeWasMounted()
+            await controller.sweepRetainedRecordings()
+            await controller.sweepRetainedRecordings()
+            XCTAssertTrue(exists(recording), "absence \(absence)")
+            XCTAssertEqual(warnings(), absence)
         }
     }
 
@@ -358,8 +368,9 @@ final class OutputFolderStandInTests: XCTestCase {
     }
 
     /// With the queue built on the default folder. The notice comes once the
-    /// look for the chosen one that this starts is over.
-    private func controllerWithTheChosenFolderAway() throws -> (PipelineController, RecordingNotifier) {
+    /// look for the chosen one that this starts is over. Without `isBuilt`
+    /// there is no queue and no notice.
+    private func controllerWithTheChosenFolderAway(isBuilt: Bool = true) throws -> (PipelineController, RecordingNotifier) {
         settings.recordingRetentionEnabled = true
         settings.recordingRetentionDays = 30
         let chosen = try makeFolder("Chosen")
@@ -367,7 +378,7 @@ final class OutputFolderStandInTests: XCTestCase {
         try FileManager.default.removeItem(at: chosen)
         let notifier = RecordingNotifier()
         let controller = try makeController(notifier: notifier)
-        controller.rebuild()
+        if isBuilt { controller.rebuild() }
         return (controller, notifier)
     }
 
