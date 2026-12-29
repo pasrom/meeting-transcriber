@@ -80,7 +80,7 @@ final class TranscriptionSettingsVocabularyTests: XCTestCase {
 
     func testVocabularyControlsRemainAvailableForBothEngines() throws {
         for engine in [TranscriptionEngineSetting.parakeet, .whisperKit] {
-            let settings = AppSettings(defaults: defaults)
+            let settings = AppSettings(defaults: InMemoryDefaults())
             settings.transcriptionEngine = engine
             settings.customVocabularyEnabled = true
             XCTAssertNoThrow(

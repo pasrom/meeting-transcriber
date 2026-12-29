@@ -81,6 +81,7 @@ final class SpeakerRangeSettingsTests: XCTestCase {
     /// to it on load, so the menu can show it and the run asks for what the
     /// menu shows.
     func testStoredBoundsAboveTheCapAreLoweredOnLoad() {
+        defaults = InMemoryDefaults()
         defaults.set(25, forKey: "maxSpeakers")
         defaults.set(30, forKey: "minSpeakers")
         XCTAssertEqual(makeSettings().speakerRange, .exactly(DiarizerMode.offline.speakerCap))

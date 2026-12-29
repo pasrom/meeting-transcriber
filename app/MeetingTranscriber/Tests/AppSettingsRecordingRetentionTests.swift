@@ -84,6 +84,7 @@ final class AppSettingsRecordingRetentionTests: XCTestCase {
     }
 
     func testStorageLimitIsClampedToOneGigabyte() {
+        defaults = InMemoryDefaults()
         let settings = makeSettings()
         settings.recordingStorageLimitGB = 0
         XCTAssertEqual(settings.recordingStorageLimitGB, 1)

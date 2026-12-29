@@ -51,6 +51,7 @@ final class AppSettingsUntypedDefaultsTests: XCTestCase {
     }
 
     func testLegacyVerboseFlagSurvivesAnUnreadableNewKey() {
+        defaults = InMemoryDefaults()
         defaults.set("garbage", forKey: "verboseDiagnostics")
         defaults.set(true, forKey: "audioDebugLogging")
         let settings = AppSettings(defaults: defaults, apiKeyAccount: apiKeyAccount)

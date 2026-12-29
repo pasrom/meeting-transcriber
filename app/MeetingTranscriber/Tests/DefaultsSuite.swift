@@ -40,8 +40,10 @@ enum DefaultsSuite {
     /// - Parameter name: a name the caller minted, unique per suite, such as
     ///   `"AppSettingsTests-\(getpid())-\(UUID().uuidString)"`. Hand the same
     ///   name to `remove(_:)` when the test is done with it.
+    /// - Returns: a suite that fails a test which writes a key twice, or removes
+    ///   it, and reads it back; see `WrittenOnceDefaults`.
     static func open(_ name: String) -> UserDefaults? {
-        UserDefaults(suiteName: domain(name))
+        WrittenOnceDefaults(suiteName: domain(name))
     }
 
     /// The domain `open(_:)` uses for `name`, for code under test that takes a
