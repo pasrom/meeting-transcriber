@@ -145,7 +145,7 @@ final class LiveTranscriptionController {
         usesLanguageProbe || (!usingStreamingSession && micPipeline != nil)
     }
 
-    /// Called before `prepare()` loads the shared engine, so the owner can hold its model.
+    /// Called before `prepare()` loads the shared engine or takes its loaded model, so the owner can hold its model.
     var willLoadEngine: (() -> Void)?
 
     /// Opens the live transcript file for a recording, or returns nil when that is
@@ -285,7 +285,7 @@ final class LiveTranscriptionController {
         await step("speaker matcher") { await prewarmSpeakerMatcher() }
         guard !prepareCancelled else { return }
         if usesLanguageProbe, let engine {
-            await step("engine load for language detection") { await loadEngineForLanguageDetection(engine) }
+            await step("engine load for language detection") { await loadEngineUnlessLoaded(engine) }
             guard !prepareCancelled else { return }
             await reTranscribeIfDetectionUnsupported(engine)
         }
@@ -309,11 +309,10 @@ final class LiveTranscriptionController {
             // EOU models finishing their first-use load — connects the sinks
             // mid-recording instead of staying dark until the next one.
             await step("feeds") { await bindFeeds() }
-        } else if usesTranscriptionEngine, let engine, engine.modelState != .loaded {
+        } else if usesTranscriptionEngine, let engine {
             // `prepareForNextRecording()` built the re-transcribe pipelines first; load here
-            // so the state below judges a load attempt. `loadModel()` rebuilds a loaded model.
-            willLoadEngine?()
-            await step("engine load") { await engine.loadModel() }
+            // so the state below judges a load attempt.
+            await step("engine load") { await loadEngineUnlessLoaded(engine) }
             guard !prepareCancelled else { return }
         }
         strategyResolved = true
@@ -363,10 +362,17 @@ final class LiveTranscriptionController {
         // Re-transcribe path (default or streaming fallback). With no streaming
         // engine (failed streaming backend on a non-streaming engine) captions stay off.
         guard let engine, !prepareCancelled else { return }
-        willLoadEngine?()
-        await step("engine load") { await engine.loadModel() }
+        await step("engine load") { await loadEngineUnlessLoaded(engine) }
         micPipeline = makeReTranscribePipeline(channel: .mic, engine: engine)
         appPipeline = makeReTranscribePipeline(channel: .app, engine: engine)
+    }
+
+    /// The one way `prepare()` loads the shared engine: `loadModel()` rebuilds a loaded model, with
+    /// both copies in memory meanwhile. It joins a load in flight.
+    private func loadEngineUnlessLoaded(_ engine: any StreamingTranscribingEngine) async {
+        // Also when nothing loads, and before the wait: an idle release must not drop the model.
+        willLoadEngine?()
+        if engine.modelState != .loaded { await engine.loadModel() }
     }
 
     /// Build Nemotron sessions for both channels off one preloaded model set, in

@@ -151,9 +151,7 @@ final class WhisperKitEngineModelSourceTests: XCTestCase {
     /// Automation reading `/state` would conclude the preload failed.
     ///
     /// Older than the local-first path, but that path added a second way to reach it:
-    /// the local attempt can now fail before the download does. Reachable in
-    /// production because the live-captions setup calls `loadModel()` without a pipe
-    /// guard.
+    /// the local attempt can now fail before the download does.
     func testFailedReloadKeepsTheStateOfAStillUsablePipe() async throws {
         let engine = WhisperKitEngine()
         let local = try makeTempDirectory(prefix: "wk-local")

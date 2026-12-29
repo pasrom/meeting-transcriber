@@ -453,7 +453,7 @@ final class WarmupTestEngine: StreamingTranscribingEngine {
     var downloadProgress: Double = 0
     var transcriptionProgress: Double = 0
     private(set) var loadCount = 0
-    private let loads: Bool
+    var loads: Bool
 
     /// `loads: false` fails as the real engines do: no throw, back to `.unloaded`.
     init(gated: Bool = false, loads: Bool = true) {

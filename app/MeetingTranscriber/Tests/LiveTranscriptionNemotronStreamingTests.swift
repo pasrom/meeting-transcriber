@@ -46,13 +46,14 @@ final class LiveTranscriptionNemotronStreamingTests: XCTestCase {
     /// Tracks whether the engine's `loadModel()` ran — the tell that the
     /// re-transcribe path was built (the streaming path skips it).
     private final class LoadTrackingEngine: StreamingTranscribingEngine {
-        var modelState: EngineModelState = .loaded
+        var modelState: EngineModelState = .unloaded
         var downloadProgress: Double = 1.0
         var transcriptionProgress: Double = 1.0
         private(set) var loadModelCount = 0
 
         func loadModel() {
             loadModelCount += 1
+            modelState = .loaded
         }
 
         func transcribeSegments(audioPath _: URL, choices _: TranscriptionChoices) -> [TimestampedSegment] {
