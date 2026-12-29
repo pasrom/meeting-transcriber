@@ -128,15 +128,22 @@ struct SpeakersSettingsView: View {
                 Text("When off, a notification says a meeting is waiting, and you name speakers from the menu bar (Name Speakers...).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                SettingPicker(.staleNamingTimeout, selection: $settings.staleNamingTimeout) {
+                SettingPicker(.staleNamingTimeout, selection: $settings.chosenStaleNamingTimeout) {
+                    if settings.isStoredNamingTimeoutUnknown {
+                        Text("Not Available").tag(StaleNamingTimeout?.none)
+                    }
                     ForEach(StaleNamingTimeout.allCases) { timeout in
-                        Text(timeout.label).tag(timeout)
+                        Text(timeout.label).tag(StaleNamingTimeout?.some(timeout))
                     }
                 }
                 .pickerStyle(.menu)
-                Text(settings.staleNamingTimeout.caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    settings.isStoredNamingTimeoutUnknown
+                        ? "The time chosen before is not available in this version of the app. Meetings wait until you name or skip them."
+                        : settings.staleNamingTimeout.caption,
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 // A waiting meeting keeps `PipelineController.canReplaceQueue`
                 // false, so these changes wait for it; with "Forever" nothing
                 // else bounds that wait.
