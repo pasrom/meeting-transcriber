@@ -12,8 +12,8 @@ extension PermissionHooks {
             checkScreenRecording: { health.screenRecording },
             hasInputDevice: { health.microphone != .noInputDevice },
             ensureMicAccess: { true },
-            requestScreenRecording: {},
-            requestAccessibility: {},
+            requestScreenRecording: { false },
+            requestAccessibility: { false },
         )
     }
 }

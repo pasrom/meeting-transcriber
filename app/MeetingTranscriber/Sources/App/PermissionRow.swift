@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A row showing permission status with a colored icon, info popover, and click-to-open Settings.
+/// A permission with its state as a colored icon, a help popover and, while it is
+/// missing, a link to its page in System Settings, which the help offers too.
 struct PermissionRow: View {
     let label: String
     let detail: String
@@ -8,7 +9,9 @@ struct PermissionRow: View {
     var warning: Bool = false
     var optional: Bool = false
     var help: String = ""
-    var settingsURL: String = ""
+    /// Opens the page in System Settings; nil where nobody could change it there,
+    /// or not yet, as the page does not list the app before macOS has asked.
+    var openPage: (() -> Void)?
     /// Goes on the label: on the row, everything inside would report it.
     var identifier: String = ""
     @State private var showingHelp = false
@@ -19,6 +22,10 @@ struct PermissionRow: View {
         return "xmark.circle.fill"
     }
 
+    private var linksToPage: Bool {
+        !granted && openPage != nil
+    }
+
     private var iconColor: Color {
         if granted { return .green }
         if warning || optional { return .orange }
@@ -26,7 +33,6 @@ struct PermissionRow: View {
     }
 
     var body: some View {
-        // swiftlint:disable:next closure_body_length
         HStack {
             Image(systemName: icon)
                 .foregroundStyle(iconColor)
@@ -36,6 +42,12 @@ struct PermissionRow: View {
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if linksToPage {
+                    openButton
+                        .buttonStyle(.link)
+                        .font(.caption)
+                }
             }
             Spacer()
             if !help.isEmpty {
@@ -46,22 +58,29 @@ struct PermissionRow: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel("Help for \(label)")
                 .popover(isPresented: $showingHelp) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(help)
-                            .font(.callout)
-                        if !settingsURL.isEmpty {
-                            Button("Open System Settings") {
-                                if let url = URL(string: settingsURL) {
-                                    NSWorkspace.shared.open(url)
-                                }
-                                showingHelp = false
-                            }
-                        }
-                    }
-                    .padding()
+                    helpContent
                 }
             }
+        }
+    }
+
+    var helpContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(help)
+                .font(.callout)
+            if openPage != nil {
+                openButton
+            }
+        }
+        .padding()
+    }
+
+    private var openButton: some View {
+        Button("Open System Settings\u{2026}") {
+            openPage?()
+            showingHelp = false
         }
     }
 }

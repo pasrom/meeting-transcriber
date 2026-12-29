@@ -52,14 +52,15 @@ package enum Permissions {
     ///
     /// The already-granted check comes first so a session that starts granted
     /// does not burn the one-shot flag: if the grant is revoked mid-session, the
-    /// next watch start still asks.
-    package static func ensureScreenRecordingAccess() {
-        guard !CGPreflightScreenCaptureAccess() else { return }
-        guard claimFirst(screenRecordingPromptLock) else { return }
+    /// next watch start still asks. Returns whether macOS was asked.
+    package static func ensureScreenRecordingAccess() -> Bool {
+        guard !CGPreflightScreenCaptureAccess() else { return false }
+        guard claimFirst(screenRecordingPromptLock) else { return false }
 
         if !CGRequestScreenCaptureAccess() {
             logger.warning("permission_denied resource=screen_recording status=user_denied_prompt")
         }
+        return true
     }
 
     package static func ensureMicrophoneAccess() async -> Bool {
@@ -94,13 +95,14 @@ package enum Permissions {
     /// while the dialog is still on screen. Logging that as a denial would put a
     /// warning nobody caused into the diagnostics bundle users attach to bug
     /// reports. `PermissionHealthCheck` reports the real state on the next
-    /// activation.
-    package static func ensureAccessibilityAccess() {
-        guard !AXIsProcessTrusted() else { return }
+    /// activation. Returns whether macOS was asked.
+    package static func ensureAccessibilityAccess() -> Bool {
+        guard !AXIsProcessTrusted() else { return false }
         // `kAXTrustedCheckOptionPrompt` is a C global imported as
         // `Unmanaged<CFString>!`, which Swift 6 treats as shared mutable
         // state. The value is set by AppKit at process load and never
         // mutates; bridge once via a nonisolated(unsafe) wrapper.
         _ = AXIsProcessTrustedWithOptions([axPromptKey: true] as CFDictionary)
+        return true
     }
 }

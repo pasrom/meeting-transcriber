@@ -161,12 +161,9 @@ GOT="$(rpc GET /v1/record | jq -r .microphoneHealthy)"
 # ---- 4. Settings > General: the Microphone row --------------------------------
 #
 # PermissionsSection.swift: the row's detail reads "Granted" for an
-# authorized microphone and "Denied", then "click to open Settings", for a
-# denied one, followed by the help button whose popover opens the Microphone
-# pane (PermissionRow.swift).
-# Matched with a pattern so the dash between the two halves needs no spelling
-# here; "Granted" is the Microphone row's alone (the other rows' details are
-# fixed texts).
+# authorized microphone and "Denied" for a denied one, followed by the link to
+# the Microphone page of System Settings (PermissionRow.swift). Both words are
+# the Microphone row's alone.
 
 step "Settings > General shows the microphone's state"
 # Read once, then matched: piped straight into grep -q under pipefail, a tree
@@ -179,16 +176,16 @@ gd wait-element --id permissionsRefreshButton --window settings --timeout 5 >/de
 # The row as AX exposes it, for the log.
 gd tree --window settings | grep -A4 'label=Microphone value=' | sed 's/^ */    /'
 if denied microphone; then
-    poll 5 "the denied Microphone row" settings_text 'Denied .{1,3} click to open Settings' \
-        && pass "Microphone row: Denied, click to open Settings" || fail "no denied Microphone row"
+    poll 5 "the denied Microphone row" settings_text Denied \
+        && pass "Microphone row: Denied" || fail "no denied Microphone row"
     # Read once and checked for content: a failed tree read is no absence.
     tree="$(gd tree --window settings)"
     [ -n "$tree" ] && ! grep -Eq "label=Granted( value=|$)" <<<"$tree" \
         && pass "no row reads Granted" || fail "a row still reads Granted, or the tree did not read"
-    # PermissionRow puts the help button, whose popover offers "Open System
-    # Settings" for the Microphone pane, right after the detail text.
-    gd tree --window settings | grep -A1 -E 'label=Denied .{1,3} click to open Settings' | tail -1 | grep -q 'role=AXButton' \
-        && pass "the row carries its help button (Open System Settings)" || fail "no help button after the denied row"
+    # The element right after the detail. Its role is not pinned: a SwiftUI
+    # Link can be a button or a link to Accessibility.
+    grep -A1 -E "label=Denied( value=|$)" <<<"$tree" | tail -1 | grep -qE 'label=Open System Settings…( value=|$)' \
+        && pass "the row carries the link to its page" || fail "no link to System Settings after the denied row"
 else
     poll 5 "the granted Microphone row" settings_text Granted \
         && pass "Microphone row: Granted" || fail "Microphone row does not read Granted"

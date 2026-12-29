@@ -28,6 +28,27 @@ final class SystemSettingsPathsTests: XCTestCase {
         )
     }
 
+    /// The page is titled "Device Control and Data Access" on macOS 27. A page
+    /// called Accessibility is still there and is about something else.
+    func testAccessibilityPathUsesTheNameOfMacOS27() {
+        XCTAssertEqual(
+            SystemSettingsPaths.accessibilityPath(macOS27OrLater: true),
+            "System Settings → Privacy & Security → Device Control and Data Access",
+        )
+    }
+
+    func testAccessibilityPathUsesTheOldNameBeforeMacOS27() {
+        XCTAssertEqual(
+            SystemSettingsPaths.accessibilityPath(macOS27OrLater: false),
+            "System Settings → Privacy & Security → Accessibility",
+        )
+    }
+
+    func testAccessibilityFollowsTheRunningMacOS() {
+        let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        XCTAssertEqual(SystemSettingsPaths.accessibility, SystemSettingsPaths.accessibilityPath(macOS27OrLater: major >= 27))
+    }
+
     func testSoundOutputNamesThePaneThatChangesTheOutputDevice() {
         // Not version-dependent the way the recording pane is: Ventura through
         // macOS 26 all keep Output inside the Sound pane, and the app's floor is
