@@ -244,7 +244,7 @@ final class SettingsCatalogTests: XCTestCase {
             PipelineQueue.notesRetryNoProviderWarning,
             "Choose a meeting notes provider in Settings → Meeting Notes to make the meeting notes",
         )
-        XCTAssertEqual(MeetingNotesFailure.noProvider.summary, "No meeting notes provider is chosen in Settings → Meeting Notes")
+        XCTAssertEqual(MeetingNotesFailure.noProvider.hint, "Choose one in Settings → Meeting Notes, then retry.")
         XCTAssertEqual(
             PipelineController.notesProviderNoneNotice.body,
             "Choose a meeting notes provider in Settings → Meeting Notes first.",

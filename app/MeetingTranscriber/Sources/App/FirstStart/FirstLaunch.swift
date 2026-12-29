@@ -44,7 +44,9 @@ enum FirstLaunch {
             // What is stored: "none" follows the default, an empty transcript language is detected.
             let transcript = defaults.string(forKey: "whisperLanguage") ?? "none"
             let notes = defaults.string(forKey: "protocolLanguage") ?? "none"
-            let provider = defaults.string(forKey: "protocolProvider") ?? "default"
+            // The text of a value this build does not know stays out of the public log.
+            let provider = defaults.object(forKey: "protocolProvider") == nil ? "default"
+                : defaults.string(forKey: "protocolProvider").flatMap(ProtocolProvider.init(rawValue:))?.rawValue ?? "unknown"
             logger.notice("""
             \(isNew ? "New" : "Existing", privacy: .public) install, stored languages: \
             transcript '\(transcript, privacy: .public)', notes '\(notes, privacy: .public)'; \

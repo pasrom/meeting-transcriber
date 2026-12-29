@@ -1,6 +1,7 @@
 import Audio
 import Core
 import Foundation
+import ProtocolGen
 
 /// Retrying meeting notes that could not be generated, from the transcript the
 /// job saved. A failed generation leaves the job `.done` with its transcript
@@ -41,7 +42,7 @@ extension PipelineQueue {
     ///
     /// The failure stays on the job until the notes are saved (`updateJobState`
     /// clears it then), so a retry that fails again is still on offer. Refused
-    /// while the provider is None, where it would end without notes. Never
+    /// while no provider is chosen, where it would end without notes. Never
     /// overwrites notes: a `.md` of the job's stem or the transcript's name
     /// ends the offer with a warning, here and again after the model call.
     @discardableResult
@@ -49,7 +50,7 @@ extension PipelineQueue {
         guard canRetryMeetingNotes(id: id),
               let index = jobs.firstIndex(where: { $0.id == id }),
               let transcriptPath = jobs[index].transcriptPath else { return false }
-        guard protocolGeneratorFactory?() != nil else {
+        guard let generator = protocolGeneratorFactory?(), !(generator is UnavailableProviderGenerator) else {
             addWarning(id: id, Self.notesRetryNoProviderWarning)
             saveSnapshot()
             return false

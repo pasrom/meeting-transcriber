@@ -220,6 +220,7 @@ package enum A11yID {
     package static let openAIEndpointField = "openAIEndpointField"
     package static let openAIModelField = "openAIModelField"
     package static let transcriptDestinationNote = "transcriptDestinationNote"
+    package static let unknownNotesProviderNote = "unknownNotesProviderNote"
     package static let claudeAPIKeyBillingNote = "claudeAPIKeyBillingNote"
     package static let openAIConnectionPicker = "openAIConnectionPicker"
     package static let openAIConnectionRenameButton = "openAIConnectionRenameButton"

@@ -56,7 +56,7 @@ final class FirstStartViewTests: XCTestCase {
     func testTheProviderPickerSetsTheProvider() throws {
         let settings = try makeIsolatedSettings()
         try makeView(settings).inspect()
-            .find(viewWithAccessibilityIdentifier: SettingID.notesProvider.id).picker().select(value: ProtocolProvider.none)
+            .find(viewWithAccessibilityIdentifier: SettingID.notesProvider.id).picker().select(value: ProtocolProvider?.some(.none))
         XCTAssertEqual(settings.protocolProvider, .none)
     }
 
@@ -90,6 +90,14 @@ final class FirstStartViewTests: XCTestCase {
         XCTAssertTrue(try texts(makeView(settings)).contains(line))
         settings.protocolProvider = .openAICompatible
         XCTAssertFalse(try texts(makeView(settings)).contains(line))
+    }
+
+    /// The note under the picker says it already.
+    func testAnUnknownProviderIsExplainedOnce() throws {
+        let defaults = InMemoryDefaults()
+        defaults.set("providerOfALaterVersion", forKey: "protocolProvider")
+        let said = try texts(makeView(AppSettings(defaults: defaults, keychain: StandInKeychain().access)))
+        XCTAssertEqual(said.count { $0.contains("until you choose") || $0.hasPrefix("Until you choose") }, 1, "\(said)")
     }
 
     #if !APPSTORE

@@ -80,7 +80,7 @@ struct FirstStartView: View {
 
     private var providers: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if settings.protocolProvider == .none {
+            if settings.protocolProvider == .none, !settings.isStoredProviderUnknown {
                 Text("Until you choose a provider, you get the transcript only.")
             }
             #if !APPSTORE

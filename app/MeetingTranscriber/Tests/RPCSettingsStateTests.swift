@@ -241,6 +241,14 @@
             XCTAssertEqual(s.protocolGeneration.provider, "none")
         }
 
+        /// Neither "none", which the user did not choose, nor the stored text.
+        func test_snapshot_unknownProtocolProvider_isNamedAsSuch() {
+            let defaults = InMemoryDefaults()
+            defaults.set("providerOfALaterVersion", forKey: "protocolProvider")
+            let settings = AppSettings(defaults: defaults, keychain: StandInKeychain().access)
+            XCTAssertEqual(settings.rpcSettingsSnapshot().protocolGeneration.provider, "unknown")
+        }
+
         // MARK: - Output projection
 
         /// `hasCustomPrompt` keeps its key and now says whether the default

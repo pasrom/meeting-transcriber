@@ -81,7 +81,7 @@ struct DiagnosticsSettingsView: View {
                 "diarize": "\(settings.diarize)",
                 "vadEnabled": "\(settings.vadEnabled)",
                 "transcriptionEngine": settings.transcriptionEngine.rawValue,
-                "protocolProvider": settings.protocolProvider.rawValue,
+                "protocolProvider": settings.protocolProviderReport,
                 "recordOnly": "\(settings.recordOnly)",
             ],
         )
