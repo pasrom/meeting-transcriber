@@ -58,7 +58,10 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(settings().protocolLanguage, "French")
     }
 
+    /// In memory, because choosing a provider writes the key a second time, after
+    /// which a real suite can still return the first value; see `InMemoryDefaults`.
     func testANewInstallMakesNoNotesUntilAProviderIsChosen() {
+        defaults = InMemoryDefaults()
         launch(macLanguages: ["en-US"])
         XCTAssertEqual(settings().protocolProvider, .none)
         launch(macLanguages: ["en-US"])
