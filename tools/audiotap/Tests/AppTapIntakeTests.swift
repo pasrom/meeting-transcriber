@@ -1,4 +1,5 @@
 @testable import AudioTapLib
+import CMicInput
 import Darwin
 import os
 import XCTest
@@ -148,23 +149,23 @@ final class AppTapIntakeTests: XCTestCase {
     /// The writer is half as fast as the audio and the ring is full: every other
     /// buffer is lost, and what is left looks like a device at half the rate.
     func testWhatAFullRingLeftOutIsNotTakenForAnotherRate() throws {
-        let capture = tap.makeCapture(writingTo: ScriptedTrack(for: self).fd)
-        capture.trackWriter.writeBytes = disk.write
+        let capture = tap.makeCapture(writingTo: nil)
         try capture.start()
-        let begin = start - secondsToMachTicks(30)
-        func deliverEveryOther(_ buffers: Range<Int>) {
+        defer { capture.stop() }
+        func handleEveryOther(_ buffers: Range<Int>, lost: UInt64) {
             for buffer in buffers {
-                tap.deliver(0.5, stamped: begin + secondsToMachTicks(Double(2 * buffer) * ScriptedTap.cycleSeconds))
+                var slice = MicInputSlice()
+                slice.hostTime = stamp(2 * buffer)
+                slice.lostFrames = lost
+                capture.noteIOTiming(of: slice, droppedFrames: lost, isFirstOfTap: false)
+                _ = capture.adoptDeliveredRate(frames: ScriptedTap.framesPerCycle, hostTicks: slice.hostTime)
             }
         }
-        deliverEveryOther(0 ..< 1)
-        XCTAssertTrue(disk.waitForAWrite())
-        deliverEveryOther(1 ..< 1 + AppTapIntake.ringSeconds * ScriptedTap.rate / ScriptedTap.framesPerCycle + 20)
-        disk.release()
-        capture.stop()
-
-        XCTAssertGreaterThan(capture.ioTiming.total.droppedSeconds, 0, "precondition")
+        handleEveryOther(0 ..< 200, lost: UInt64(ScriptedTap.framesPerCycle))
         XCTAssertEqual(capture.actualSampleRate, ScriptedTap.rate)
+
+        handleEveryOther(200 ..< 400, lost: 0)
+        XCTAssertEqual(capture.actualSampleRate, ScriptedTap.rate / 2, "without a loss it is the device")
     }
 
     // MARK: - Restarts

@@ -79,4 +79,53 @@ final class StalledAppWriterTests: XCTestCase {
         tap.deliver(level, stamped: ticks)
         microphone.callBack(frames: ScriptedTap.framesPerCycle, levels: [level], hostTime: ticks)
     }
+
+    // MARK: - Rate
+
+    /// The device goes from 48 to 96 kHz while the file hangs for longer than the
+    /// ring holds. A rise that is found late makes the track longer for good, so it
+    /// has to be found where it is, not where the loss was noticed.
+    func testARateThatRoseBehindAFullRingIsFollowedFromWhereItRose() throws {
+        let track = ScriptedTrack(for: self)
+        let capture = tap.makeCapture(writingTo: track.fd)
+        capture.trackWriter.writeBytes = disk.write
+        try capture.start()
+
+        let (atTheOldRate, waiting, afterwards) = (1, 563, 100)
+        let cycles = atTheOldRate + waiting + afterwards
+        // Up to now, as for real: no stamp lies ahead of the clock.
+        let begin = mach_absolute_time() - secondsToMachTicks(Double(cycles) * ScriptedTap.cycleSeconds)
+        func deliver(_ level: Float, cycle: Int, frames: Int) {
+            tap.deliver(level, stamped: begin + secondsToMachTicks(Double(cycle) * ScriptedTap.cycleSeconds), frames: frames)
+        }
+        let doubled = 2 * ScriptedTap.framesPerCycle
+        deliver(0.25, cycle: 0, frames: ScriptedTap.framesPerCycle)
+        XCTAssertTrue(disk.waitForAWrite())
+        for cycle in atTheOldRate ..< atTheOldRate + waiting {
+            deliver(0.25, cycle: cycle, frames: doubled)
+        }
+        disk.release()
+        wait(until: "the ring is empty") { !track.samples.isEmpty && capture.actualSampleRate == 2 * ScriptedTap.rate }
+        settle(0.3)
+        for cycle in cycles - afterwards ..< cycles {
+            deliver(0.75, cycle: cycle, frames: doubled)
+        }
+        capture.stop()
+
+        XCTAssertGreaterThan(capture.ioTiming.total.droppedSeconds, 0, "precondition")
+        let found = try XCTUnwrap(track.samples.firstIndex { $0 > 0.7 })
+        let belongs = Double(cycles - afterwards) * ScriptedTap.cycleSeconds
+        // What two windows at the old rate cost, as without a loss.
+        XCTAssertEqual(Double(found) / speechSampleRate, belongs, accuracy: 3 * DeliveredRateTracker.windowSeconds)
+    }
+
+    // MARK: - Helpers
+
+    private func wait(until what: String, line: UInt = #line, _ condition: () -> Bool) {
+        let deadline = Date(timeIntervalSinceNow: 10)
+        while !condition(), Date() < deadline {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.005))
+        }
+        XCTAssertTrue(condition(), "never came: \(what)", line: line)
+    }
 }

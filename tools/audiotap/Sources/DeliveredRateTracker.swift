@@ -104,16 +104,16 @@ struct DeliveredRateTracker: Equatable {
     private var window: Window?
     /// A rate that one closed window already proposed, waiting for a second.
     private var pendingCandidate: Int?
-    private var ignoredThrough = -Double.infinity
 
-    /// Buffers up to `hostSeconds` are missing some of their neighbours, lost on
-    /// our side of the device: nothing up to there is measured. Lost at a steady
-    /// pace they leave even gaps, which `maxGapRatio` cannot tell from a lower
-    /// rate: a writer half as fast as the audio would look like 24 kHz.
-    mutating func ignore(through hostSeconds: Double) {
+    /// Buffers right before the next one were lost on our side of the device:
+    /// nothing is measured across that place. Lost at a steady pace they leave
+    /// even gaps, which `maxGapRatio` cannot tell from a lower rate: a writer
+    /// half as fast as the audio would look like 24 kHz. What lies between two
+    /// losses is whole and measured as ever, so a rate that changed behind a
+    /// full ring is found where the change is.
+    mutating func noteLoss() {
         window = nil
         pendingCandidate = nil
-        ignoredThrough = hostSeconds
     }
 
     /// What one buffer did to the measurement. The app channel reads only the
@@ -148,7 +148,7 @@ struct DeliveredRateTracker: Equatable {
     /// module's `SampleRateDriftDetector`, whose stamps are taken after capture
     /// and which therefore drops its first entry instead of its last.
     mutating func observeWindow(frames: Int, hostSeconds: Double, current: Int) -> Event {
-        guard frames > 0, hostSeconds.isFinite, hostSeconds > ignoredThrough else { return .measuring }
+        guard frames > 0, hostSeconds.isFinite else { return .measuring }
         guard var open = window, open.publishedRate == current else {
             restart(at: hostSeconds, rate: current, frames: frames)
             return .windowClosed(matchedCurrent: false)

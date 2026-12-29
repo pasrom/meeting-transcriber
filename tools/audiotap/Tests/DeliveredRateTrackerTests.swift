@@ -43,15 +43,16 @@ final class DeliveredRateTrackerTests: XCTestCase {
         XCTAssertEqual(confirmed, [24000], "confirmed once, then left alone")
     }
 
-    /// Buffers lost behind the device, every other one: not a rate, up to where
-    /// the loss is known to have ended. After that a real change counts again.
+    /// Buffers lost behind the device, every other one: not a rate. What comes
+    /// after the last loss is whole, and a real change counts again.
     func testWhatIsLeftOfALossIsNotMeasured() {
         var tracker = DeliveredRateTracker()
         var current = 48000
-        XCTAssertEqual(run(&tracker, frames: 480, period: 0.02, count: 40, current: &current), [])
-        tracker.ignore(through: 5)
-        XCTAssertEqual(run(&tracker, frames: 480, period: 0.02, count: 200, current: &current, from: 1), [])
-        XCTAssertEqual(run(&tracker, frames: 480, period: 0.02, count: 150, current: &current, from: 5.01), [24000])
+        for buffer in 0 ..< 200 {
+            tracker.noteLoss()
+            XCTAssertEqual(run(&tracker, frames: 480, period: 0.02, count: 1, current: &current, from: Double(buffer) * 0.02), [])
+        }
+        XCTAssertEqual(run(&tracker, frames: 480, period: 0.02, count: 150, current: &current, from: 4), [24000])
     }
 
     func testADoubledDeliveredRateIsConfirmed() {

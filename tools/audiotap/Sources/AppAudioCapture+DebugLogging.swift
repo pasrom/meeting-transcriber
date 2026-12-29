@@ -87,16 +87,16 @@ extension AppAudioCapture {
     }
 
     /// What one buffer says about the IO thread and the ring. When the ring was
-    /// full: a warning the first time, and no rate measured from what it holds.
-    /// `writeQueue`.
+    /// full: a warning the first time, and no rate measured across the place where
+    /// audio is missing. `writeQueue`.
     func noteIOTiming(of slice: MicInputSlice, droppedFrames: UInt64, isFirstOfTap: Bool) {
         ioTiming.noteBuffer(
             stamped: slice.hostTime, arrived: slice.arrivalTime, handled: mach_absolute_time(),
             longestCallback: slice.longestCallback, isFirstOfTap: isFirstOfTap,
         )
+        if slice.lostFrames > 0 { deliveredRateTracker.noteLoss() }
+        // Lost by now, but maybe far behind this buffer.
         guard droppedFrames > 0 else { return }
-        // Everything lost so far lies before now, somewhere among what waits.
-        deliveredRateTracker.ignore(through: machTicksToSeconds(mach_absolute_time()))
         if ioTiming.total.droppedSeconds == 0 {
             logger.warning(
                 "App audio: the buffer between the tap and the track was full, some audio was dropped",
