@@ -22,6 +22,21 @@ public struct AudioCaptureResult: Sendable {
     /// (`AudioCaptureConfiguration.micRawArrayStartGains`). Nil when no
     /// session earned one, the boost was off, or the mic was never on the array.
     public var micRawArraySettledGain: MicRawArraySettledGain?
+    /// The tracks whose files were still being written when the stop returned,
+    /// usually none. Use `whenWritten` before reading or deleting those files.
+    public var unfinishedTracks: [UnfinishedTrack] = []
+    /// Reads the captures once more, set with unfinished tracks only.
+    var readAgain: (@Sendable () -> Self)?
+
+    /// The result once every file is complete, however long that takes. What it
+    /// says of an unfinished track can differ from this one: its very first
+    /// buffer, and with it `micDelay`, may have been among what still waited.
+    public func whenWritten() async -> Self {
+        for track in unfinishedTracks {
+            await track.finished()
+        }
+        return readAgain?() ?? self
+    }
 
     /// A `public` struct's synthesized memberwise init is only `internal`, so
     /// other modules can't construct one — declare it `public` to complete the
@@ -42,6 +57,30 @@ public struct AudioCaptureResult: Sendable {
 }
 
 extension AudioCaptureResult {
+    /// What the captures say of their tracks, after their stop. From any thread.
+    @available(macOS 14.2, *)
+    static func read(
+        _ config: AudioCaptureConfiguration, app: AppAudioCapture?, mic: MicCaptureHandler?, micRecorded: Bool,
+    ) -> AudioCaptureResult {
+        // The app file is what `AppAudioCapture` WROTE: 16 kHz mono, not the device's format.
+        let app = config.appOutputURL == nil ? nil : app
+        var result = make(
+            appOutputURL: config.appOutputURL,
+            micOutputURL: config.micOutputURL,
+            configured: (sampleRate: config.sampleRate, channels: config.channels),
+            app: AppReadings(
+                firstFrameTicks: app?.appFirstFrameTime ?? 0,
+                sampleRate: app?.outputSampleRate ?? 0,
+                channels: app?.outputChannels ?? 0,
+            ),
+            mic: MicReadings(recorded: micRecorded, firstFrameTicks: micRecorded ? (mic?.firstFrameTime ?? 0) : 0),
+        )
+        result.micMuteIntervals = micRecorded ? (mic?.muteIntervals ?? []) : []
+        // After the mic's stop, which collects what its last session earned.
+        result.micRawArraySettledGain = mic?.rawArraySettledGain
+        return result
+    }
+
     /// First-frame + output-format readings from the app-audio track at stop().
     struct AppReadings {
         let firstFrameTicks: UInt64

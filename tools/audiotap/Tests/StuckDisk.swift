@@ -12,6 +12,11 @@ final class StuckDisk: @unchecked Sendable {
     private var arrived = false
 
     func write(_ fd: Int32, _ data: UnsafeRawPointer, _ count: Int) -> Int {
+        waitForTheRelease()
+        return Darwin.write(fd, data, count)
+    }
+
+    func waitForTheRelease() {
         condition.lock()
         arrived = true
         condition.broadcast()
@@ -24,7 +29,6 @@ final class StuckDisk: @unchecked Sendable {
             }
         }
         condition.unlock()
-        return Darwin.write(fd, data, count)
     }
 
     /// Until the writer is inside the call.

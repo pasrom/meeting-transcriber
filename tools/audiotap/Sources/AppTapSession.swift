@@ -79,7 +79,8 @@ final class AppTapSession: @unchecked Sendable {
     /// read on the main queue, hence the lock.
     private let delivered = OSAllocatedUnfairLock(initialState: false)
     private let hal: AppTapSessionHAL
-    private let drain: () -> Void
+    /// What a test puts in the place of closing the intake.
+    private let drain: (() -> Void)?
     private var destroyed = false
 
     init(
@@ -89,7 +90,7 @@ final class AppTapSession: @unchecked Sendable {
         outputUID: String? = nil,
         hal: AppTapSessionHAL = .real,
         intake: AppTapIntake? = nil,
-        drain: @escaping () -> Void,
+        drain: (() -> Void)? = nil,
     ) {
         self.tapID = tapID
         self.tappedProcesses = tappedProcesses
@@ -129,10 +130,10 @@ final class AppTapSession: @unchecked Sendable {
     /// Give everything back, in the order the HAL requires, at most once.
     ///
     /// The drain, `AppTapIntake.close` in production, sits between destroying
-    /// the registration and destroying the device: once it returns, everything
-    /// the tap captured is in the file and nothing writes there any more, so
-    /// the caller may close the descriptor. It does not rely on the HAL having
-    /// ended its callbacks.
+    /// the registration and destroying the device. It does not rely on the HAL
+    /// having ended its callbacks. Returns whether everything the tap captured
+    /// was handed to the file within `limit`, without one always.
+    /// The devices go in either case: what is left is in the intake's ring.
     ///
     /// Single-shot because the alternative is a caller tracking whether someone
     /// else got there first, which is the bookkeeping this type exists to remove.
@@ -142,11 +143,12 @@ final class AppTapSession: @unchecked Sendable {
     /// CoreAudio to destroy `kAudioObjectUnknown` is not something this code
     /// should rely on being harmless.
     ///
-    /// Must not be called ON the write queue: the drain does a `sync` onto it and
+    /// Must not be called ON the write queue: the drain waits for it and
     /// would deadlock. Every caller today is either the main queue or the restart
     /// queue, and the injected-drain tests cannot catch a violation.
-    func destroy() {
-        guard !destroyed else { return }
+    @discardableResult
+    func destroy(within limit: WriterLimit? = nil) -> Bool {
+        guard !destroyed else { return true }
         destroyed = true
 
         if let procID {
@@ -154,12 +156,18 @@ final class AppTapSession: @unchecked Sendable {
             hal.destroyIOProc(aggregateID, procID)
             self.procID = nil
         }
-        drain()
+        let empty: (DispatchTime?) -> Bool = { [drain, intake] deadline in
+            guard let drain else { return intake?.close(by: deadline) ?? true }
+            drain()
+            return true
+        }
+        let inTime = limit?.spend(on: empty) ?? empty(nil)
         if aggregateID != kAudioObjectUnknown {
             hal.destroyAggregate(aggregateID)
         }
         if tapID != kAudioObjectUnknown {
             hal.destroyTap(tapID)
         }
+        return inTime
     }
 }

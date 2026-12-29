@@ -7,7 +7,8 @@
 // launch (and Retry, which reads the restored job) acts on that older state.
 // The application delegate holds the quit open until the pending writes have
 // landed, bounded so a write wedged in the rename syscall cannot turn a quit
-// into a hang.
+// into a hang. One wait has no bound: the audio of a stopped recording that its
+// disk has not taken yet. It exists only in this process, and an exit loses it.
 //
 // It is also the one shutdown path. The menu's Quit only calls `terminate`;
 // Cmd-Q, logout, shutdown and an AppleScript quit never went through the menu,
@@ -20,6 +21,7 @@
 // or protocol call can run for minutes, and an interrupted job already resumes
 // from what the snapshot recorded. Only the record itself is owed.
 import AppKit
+import AudioTapLib
 import Core
 import os.log
 
@@ -66,9 +68,13 @@ enum TerminationFlush {
     /// engine teardown at the start of `stopOffMain` runs on the main actor,
     /// as every stop does, because the capture objects serialize their device
     /// and restart callbacks on the main queue. A teardown that blocks holds
-    /// the quit for as long as it blocks. The one wedge known there, a
-    /// restart stuck inside the engine (issue #588), is skipped by the stop
-    /// itself; no other has been measured.
+    /// the quit for as long as it blocks. Two wedges are known there. A
+    /// restart stuck inside the engine (issue #588) is skipped by the stop
+    /// itself. A write of a track that does not return holds the stop for some
+    /// seconds (`AppAudioCapture.writerStopLimit`, `TimelineBridgeGate.stopWait`).
+    /// The quit then waits for the rest of that track beyond this budget and
+    /// without a limit (`UnfinishedTrack.waitForAll`), as no crash recovery can
+    /// bring back what is not in the file.
     static let recordingBudget: Duration = .seconds(5)
 
     /// Long enough for any healthy snapshot write, short enough that a quit
@@ -249,6 +255,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     "Quit: the recording budget (\(recordingBudget)) ran out; a mix it cut off is left to crash recovery, "
                         + "and a live transcript still waiting for its last lines gets its end at exit",
                 )
+                // Without a budget: it is the only copy, and ends with the process.
+                await UnfinishedTrack.waitForAll()
             }
             let flushedInTime = await TerminationFlush.run(within: flushBudget) {
                 await termination.flushSnapshotsBeforeQuit()

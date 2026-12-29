@@ -7,6 +7,8 @@ import Foundation
 package enum RecorderError: LogSafeError {
     case notRecording
     case noAudioData
+    /// The disk has not taken all of the tracks yet, so there is no mix.
+    case tracksUnfinished
     /// Carries the fixed text of a permission check, which is logged.
     case permissionDenied(String)
     /// The same check found no input device, which no permission changes.
@@ -16,6 +18,7 @@ package enum RecorderError: LogSafeError {
         switch self {
         case .notRecording: "Not currently recording"
         case .noAudioData: "No audio data recorded"
+        case .tracksUnfinished: "The audio is still being written"
         case let .permissionDenied(reason): "Permission problem: \(reason)"
         case let .microphoneMissing(reason): reason
         }
@@ -26,7 +29,7 @@ package enum RecorderError: LogSafeError {
     package var isRefusal: Bool {
         switch self {
         case .permissionDenied, .microphoneMissing: true
-        case .notRecording, .noAudioData: false
+        case .notRecording, .noAudioData, .tracksUnfinished: false
         }
     }
 }

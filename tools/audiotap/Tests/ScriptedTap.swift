@@ -21,6 +21,7 @@ final class ScriptedTap: Sendable {
     /// One per tap built, the newest last.
     private let gates = OSAllocatedUnfairLock<[MicInputGateReference]>(initialState: [])
     private let rateReadings = OSAllocatedUnfairLock(initialState: 0)
+    private let rateReading = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
     private let destroyed = OSAllocatedUnfairLock(initialState: 0)
     private let stoppedWithAnOpenGate = OSAllocatedUnfairLock(initialState: 0)
     private static let ioProc: AudioDeviceIOProc = { _, _, _, _, _, _, _ in noErr }
@@ -52,6 +53,7 @@ final class ScriptedTap: Sendable {
             rateQueries: { _ in DeviceRateQueries(nominal: { Self.rate }, stream: { Self.rate }) },
             measuredRate: { [self] _ in
                 rateReadings.withLock { $0 += 1 }
+                rateReading.withLock { $0 }?()
                 return Self.rate
             },
             logLayout: { _, _ in },
@@ -89,6 +91,11 @@ final class ScriptedTap: Sendable {
         )
         owner.capture = capture
         return capture
+    }
+
+    /// Runs inside every question for a running device's rate, on the write queue.
+    func whileReadingTheRate(_ body: @escaping @Sendable () -> Void) {
+        rateReading.withLock { $0 = body }
     }
 
     /// One IO cycle of a constant level, as the HAL delivers it to the

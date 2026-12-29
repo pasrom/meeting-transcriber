@@ -595,6 +595,8 @@ belongs lower, or the part that needs it belongs higher.
 | `tools/audiotap/Sources/AppAudioCapture+AggregateDescription.swift` | The CFDictionary describing the private aggregate device wrapping a process tap (line-cap split from `AppAudioCapture`) |
 | `tools/audiotap/Sources/AppAudioCapture+Restart.swift` | Output-device-change restart path: off-main-queue, generation-tagged, deadline-bounded attempts (issue #588; line-cap split) |
 | `tools/audiotap/Sources/AppAudioCapture+MissedOutputChange.swift` | Reads the default output again once a tap is in use and rebuilds it if the output changed while it was being built |
+| `tools/audiotap/Sources/AppAudioCapture+Stop.swift` | The end of the app capture: waits a bounded time for the track's file, whose writer then finishes and closes it |
+| `tools/audiotap/Sources/UnfinishedTrack.swift` | A track of a stopped recording whose last audio is not in its file yet, for whoever has to wait for it |
 | `tools/audiotap/Sources/AppAudioCapture+SettledStart.swift` | First tap start beside a Bluetooth microphone: waits off the main thread for the output to settle (issue #693) |
 | `tools/audiotap/Sources/OutputRouteSettle.swift` | When a Bluetooth output counts as settled: pure rule over its device, transport and rates |
 | `tools/audiotap/Sources/AppAudioCapture+RateQueries.swift` | The sample-rate property queries and the priority ladder between them, split out of `AppAudioCapture` (line cap) |

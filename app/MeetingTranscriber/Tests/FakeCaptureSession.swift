@@ -1,5 +1,5 @@
 @testable import Audio
-import AudioTapLib
+@testable import AudioTapLib
 import Foundation
 @testable import MeetingTranscriber
 
@@ -44,6 +44,10 @@ final class FakeCaptureSession: AudioCapturing {
     var micMuteIntervals: [MicMuteInterval] = []
     /// The raw-array gain `stop()` reports as earned.
     var micRawArraySettledGain: MicRawArraySettledGain?
+    /// What `stop()` reports of tracks whose file the disk holds up.
+    var unfinishedTracks: [UnfinishedTrack] = []
+    /// The offset once those are written.
+    var writtenMicDelay: TimeInterval?
     /// When the recorder told the session to stop. `stop()` returns only once
     /// the clock has moved past it, so a time taken after the stop is always
     /// later than this one.
@@ -73,6 +77,14 @@ final class FakeCaptureSession: AudioCapturing {
         )
         result.micMuteIntervals = micMuteIntervals
         result.micRawArraySettledGain = micRawArraySettledGain
+        result.unfinishedTracks = unfinishedTracks
+        if let writtenMicDelay {
+            let written = AudioCaptureResult(
+                appAudioFileURL: appTrack, micAudioFileURL: micTrack,
+                actualSampleRate: 16000, actualChannels: 1, micDelay: writtenMicDelay,
+            )
+            result.readAgain = { written }
+        }
         return result
     }
 }

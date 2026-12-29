@@ -553,12 +553,12 @@ public class AudioCaptureSession {
 
     /// Stop all capture and return the result.
     public func stop() -> AudioCaptureResult {
-        // One end for both tracks. The app's stop waits for its file, which can take
-        // long, and what is said meanwhile is not part of the recording. Only the rings
+        // One end for both tracks. The app's stop waits a while for its file,
+        // and what is said meanwhile is not part of the recording. Only the rings
         // are shut: the devices still end in their order (issue #693).
         appCapture?.tapSession?.intake?.takeNoMore()
         micCapture?.session.takeNoMore()
-        appCapture?.stop()
+        let unfinishedAppTrack = appCapture?.stop(closing: appFileHandle, at: config.appOutputURL)
         micCapture?.stop()
         // After both: their stops record what was still under way (a stall bridge's padding).
         eventLog.seal()
@@ -569,27 +569,12 @@ public class AudioCaptureSession {
             try? FileManager.default.removeItem(at: micURL)
         }
 
-        // The app file is what `AppAudioCapture` WROTE: 16 kHz mono, not the device's format.
-        let appRecorded = config.appOutputURL != nil && appCapture != nil
-        var result = AudioCaptureResult.make(
-            appOutputURL: config.appOutputURL,
-            micOutputURL: config.micOutputURL,
-            configured: (sampleRate: config.sampleRate, channels: config.channels),
-            app: .init(
-                firstFrameTicks: appRecorded ? (appCapture?.appFirstFrameTime ?? 0) : 0,
-                sampleRate: appRecorded ? (appCapture?.outputSampleRate ?? 0) : 0,
-                channels: appRecorded ? (appCapture?.outputChannels ?? 0) : 0,
-            ),
-            mic: .init(
-                recorded: micRecorded,
-                firstFrameTicks: micRecorded ? (micCapture?.firstFrameTime ?? 0) : 0,
-            ),
-        )
-        result.micMuteIntervals = micRecorded ? (micCapture?.muteIntervals ?? []) : []
-        // After the mic's stop, which collects what its last session earned.
-        result.micRawArraySettledGain = micCapture?.rawArraySettledGain
-
-        try? appFileHandle?.close()
+        let read: @Sendable () -> AudioCaptureResult = { [config, appCapture, micCapture] in
+            .read(config, app: appCapture, mic: micCapture, micRecorded: micRecorded)
+        }
+        var result = read()
+        result.unfinishedTracks = [unfinishedAppTrack].compactMap(\.self)
+        if !result.unfinishedTracks.isEmpty { result.readAgain = read }
         appFileHandle = nil
         appCapture = nil
         micCapture = nil

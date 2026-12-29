@@ -27,8 +27,7 @@ struct FileWriteOutcome: Equatable {
 /// stays true this way.
 ///
 /// `finish` does the same for an outage that lasts to the stop, so the file is
-/// always as long as the recording. Used only on the capture's write queue, and
-/// by the stop once that queue has been drained.
+/// always as long as the recording. Used only on the capture's write queue.
 final class AppTrackWriter: @unchecked Sendable {
     let outages: TrackOutageLog
     private var reportedSeekFailure = false
