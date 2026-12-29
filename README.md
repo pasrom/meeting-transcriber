@@ -194,6 +194,8 @@ A red exclamation mark: a permission your settings need is missing or does not w
 
 ## Usage
 
+<img src="docs/welcome-window.png" width="360" alt="Welcome window: language, notes provider set to None, test recording">
+
 The welcome window opens again with **Settings → General → Show Welcome Window**. Its test recording plays a soft sound, listens for it and for your voice, and saves nothing.
 
 The app sits in your menu bar. Choose **Start Watching** (or turn on *Start watching when the app opens*, see below); when a supported meeting is detected, recording starts automatically. When the meeting ends, the pipeline runs in the background: transcription → diarization → meeting notes generation. The Mac does not go to sleep on its own meanwhile. A recording you start yourself pauses watching until it ends; if watching was off, **Start Watching After Recording** in the menu turns it on for afterwards.
@@ -210,7 +212,7 @@ You can also batch-process existing audio and video files via the menu (⌘P). S
 
 Open Settings via the menu bar item or ⌘,. The search field above the sidebar (⌘F) finds a setting by its name or by what it is about, also one in a closed group.
 
-<img src="docs/settings-overview.png" width="600" alt="Settings window">
+<img src="docs/settings-overview.png" width="600" alt="Settings window, Meetings pane: each app is set to Off, Ask first or Record automatically">
 
 A new install starts with the language of your Mac for transcripts and meeting notes, where the setting offers it. Otherwise it detects the spoken language, and writes the notes in English. It writes no meeting notes until you choose a provider. An update changes none of these settings.
 
