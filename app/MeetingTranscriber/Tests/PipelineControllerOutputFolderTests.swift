@@ -282,7 +282,7 @@ final class PipelineControllerOutputFolderTests: XCTestCase {
             notifier: notifier,
             pipeline: pc,
             channelHealth: ChannelHealthController(notifier: notifier, debounceSeconds: { 0 }, indicatorEnabled: { false }),
-            permissions: PermissionsController(notifier: notifier),
+            permissions: .standIn(notifier: notifier),
             liveTranscription: LiveTranscriptionCoordinator(
                 captions: LiveCaptionsState(),
                 liveEnabled: { false },

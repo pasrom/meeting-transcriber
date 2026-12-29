@@ -145,7 +145,7 @@ final class LoginItemTests: XCTestCase {
         let name = "LoginItemTests-\(getpid())-\(UUID().uuidString)"
         let suite = try XCTUnwrap(DefaultsSuite.open(name))
         addTeardownBlock { DefaultsSuite.remove(name) }
-        return GeneralSettingsView(settings: AppSettings(defaults: suite), loginItem: loginItem)
+        return GeneralSettingsView(settings: AppSettings(defaults: suite), loginItem: loginItem) { PermissionsStatus() }
     }
 
     private func launchToggle(_ view: GeneralSettingsView) throws -> InspectableView<ViewType.Toggle> {

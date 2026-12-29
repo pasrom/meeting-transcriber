@@ -174,13 +174,9 @@ final class WatchingController {
         channelHealth: ChannelHealthController,
         permissions: PermissionsController,
         liveTranscription: LiveTranscriptionCoordinator,
-        ensureMicAccess: @escaping () async -> Bool = { await Permissions.ensureMicrophoneAccess() },
-        requestScreenRecording: @escaping () -> Void = { Permissions.ensureScreenRecordingAccess() },
-        requestAccessibility: @escaping () -> Void = {
-            if PermissionHealthCheck.accessibilityApplies {
-                Permissions.ensureAccessibilityAccess()
-            }
-        },
+        ensureMicAccess: @escaping () async -> Bool = PermissionHooks.production.ensureMicAccess,
+        requestScreenRecording: @escaping () -> Void = PermissionHooks.production.requestScreenRecording,
+        requestAccessibility: @escaping () -> Void = PermissionHooks.production.requestAccessibility,
         startJoinTimeout: Duration = WatchingController.defaultStartJoinTimeout,
         joinClock: any Clock<Duration> = ContinuousClock(),
         makeDetector: (() -> any MeetingDetecting)? = nil,

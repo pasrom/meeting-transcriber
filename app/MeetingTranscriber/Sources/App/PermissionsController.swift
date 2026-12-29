@@ -68,13 +68,11 @@ final class PermissionsController {
 
     init(
         notifier: any AppNotifying,
-        probe: @escaping (_ probeHealthyMicrophone: Bool) async -> HealthCheckResult = { probeHealthyMicrophone in
-            await PermissionHealthCheck.runLive(probeHealthyMicrophone: probeHealthyMicrophone)
-        },
+        probe: @escaping (_ probeHealthyMicrophone: Bool) async -> HealthCheckResult = PermissionHooks.production.check,
         needs: @escaping () -> PermissionNeeds = { .all },
         appAudioHeard: AppAudioHeardStore? = nil,
-        probeScreenRecording: @escaping () -> PermissionStatus = { PermissionHealthCheck.checkScreenRecordingLive() },
-        hasInputDevice: @escaping () -> Bool = { PermissionHealthCheck.inputDeviceExists() },
+        probeScreenRecording: @escaping () -> PermissionStatus = PermissionHooks.production.checkScreenRecording,
+        hasInputDevice: @escaping () -> Bool = PermissionHooks.production.hasInputDevice,
     ) {
         self.notifier = notifier
         self.probe = probe

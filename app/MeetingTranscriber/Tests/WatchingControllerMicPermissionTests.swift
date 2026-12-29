@@ -14,7 +14,7 @@ final class WatchingControllerMicPermissionTests: XCTestCase {
     private let notifier = RecordingNotifier()
     private let recorder = makeMockRecorder()
     private var granted = false
-    private lazy var permissions = PermissionsController(notifier: notifier)
+    private lazy var permissions = PermissionsController.standIn(notifier: notifier)
 
     override func setUp() async throws {
         try await super.setUp()

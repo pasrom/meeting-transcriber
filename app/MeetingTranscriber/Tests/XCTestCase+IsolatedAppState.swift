@@ -57,6 +57,7 @@ extension XCTestCase {
             pipelineEnvironment: makeIsolatedPipelineEnvironment(initialQueue: initialQueue),
             settings: makeIsolatedSettings(),
             notifier: notifier,
+            permissionHooks: .standIn(),
         )
     }
 

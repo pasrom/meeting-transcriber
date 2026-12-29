@@ -129,9 +129,14 @@ final class AppState {
         return settings
     }
 
-    private static func makePermissionsController(notifier: any AppNotifying, settings: AppSettings) -> PermissionsController {
-        let needs = { PermissionNeeds(settings) }
-        return PermissionsController(notifier: notifier, needs: needs, appAudioHeard: settings.appAudioHeardStore)
+    private static func makePermissionsController(
+        notifier: any AppNotifying, settings: AppSettings, hooks: PermissionHooks,
+    ) -> PermissionsController {
+        PermissionsController(
+            notifier: notifier, probe: hooks.check, needs: { PermissionNeeds(settings) },
+            appAudioHeard: settings.appAudioHeardStore,
+            probeScreenRecording: hooks.checkScreenRecording, hasInputDevice: hooks.hasInputDevice,
+        )
     }
 
     private static func makeUpdateChecker() -> UpdateChecker? {
@@ -149,13 +154,16 @@ final class AppState {
     /// `liveControllerFactory` builds the controller the live-caption prewarm
     /// loads. Tests with live captions on pass one that loads no models: the real
     /// load outlives the test, and its CoreML compiles can crash a later class.
+    /// `permissions` replaces the whole controller, so with it only the three
+    /// requests of a start are taken from `permissionHooks`.
     init(
         pipelineEnvironment: PipelineController.QueueEnvironment,
         settings: AppSettings = AppState.makeDefaultSettings(),
         notifier: any AppNotifying = SilentNotifier(), updateChecker: UpdateChecker? = nil,
         liveTranscriptDirectory: URL = AppPaths.liveTranscriptsDir,
         liveControllerFactory: @escaping LiveTranscriptionCoordinator.ControllerFactory = LiveTranscriptionCoordinator.makeDefaultController,
-        standaloneCapture: StandaloneCaptureHooks = .production, permissions: PermissionsController? = nil,
+        standaloneCapture: StandaloneCaptureHooks = .production,
+        permissions: PermissionsController? = nil, permissionHooks: PermissionHooks = .production,
         recorderStarted: @escaping @MainActor (DualSourceRecorder) -> Bool = LiveTranscriptionCoordinator.isRunning,
     ) {
         // Dependency defaults are resolved through explicitly-typed factory
@@ -174,7 +182,7 @@ final class AppState {
         // simultaneous ANE / compiler peak that starves the system on a join).
         let warmupQueue = ModelWarmupQueue()
         self.engines = EngineController(settings: settings, warmupQueue: warmupQueue)
-        self.permissions = permissions ?? Self.makePermissionsController(notifier: notifier, settings: settings)
+        self.permissions = permissions ?? Self.makePermissionsController(notifier: notifier, settings: settings, hooks: permissionHooks)
         self.updateChecker = updateChecker ?? Self.makeUpdateChecker()
         self.pipeline = PipelineController(
             settings: settings, notifier: notifier, queueEnvironment: pipelineEnvironment,
@@ -202,6 +210,8 @@ final class AppState {
             channelHealth: channelHealth,
             permissions: self.permissions,
             liveTranscription: liveTranscription,
+            ensureMicAccess: permissionHooks.ensureMicAccess,
+            requestScreenRecording: permissionHooks.requestScreenRecording, requestAccessibility: permissionHooks.requestAccessibility,
         )
         self.standaloneCaptions = Self.makeStandaloneCaptions(
             settings: settings, coordinator: liveTranscription, watching: watching, notifier: notifier, capture: standaloneCapture,

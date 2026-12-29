@@ -537,7 +537,11 @@ extension XCTestCase {
             fatalError("Could not create test UserDefaults suite")
         }
         addTeardownBlock { DefaultsSuite.remove(suite) }
-        return try AppState(pipelineEnvironment: makeIsolatedPipelineEnvironment(), settings: AppSettings(defaults: defaults))
+        return try AppState(
+            pipelineEnvironment: makeIsolatedPipelineEnvironment(),
+            settings: AppSettings(defaults: defaults),
+            permissionHooks: .standIn(),
+        )
     }
 }
 
