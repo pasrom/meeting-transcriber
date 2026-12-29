@@ -15,7 +15,7 @@
     /// itself. When a call is not there, fails or has no effect, it never runs.
     ///
     /// The rest is as `Process` does it: a process group of its own, no open file
-    /// but the three standard ones, no signal ignored or blocked.
+    /// but the three standard ones and `settings`, no signal ignored or blocked.
     final class DisclaimedProcess: ChildProcess {
         /// The two private calls, nil where this macOS does not have them.
         struct Calls: Sendable {
@@ -66,13 +66,18 @@
         private let folder: URL
         private let input: FileHandle
         private let errorOutput: FileHandle
+        private let settings: (handle: FileHandle, descriptor: Int32)?
         private let calls: Calls
         private let beforeItRuns: @Sendable (pid_t) -> Void
         private let state = OSAllocatedUnfairLock(initialState: State())
 
+        /// Where the program finds `settings`.
+        static let settingsDescriptor: Int32 = 3
+
         /// Standard output is discarded, and there are no arguments.
         init(
             path: String, environment: [String: String], folder: URL, input: FileHandle, errorOutput: FileHandle,
+            settings: FileHandle? = nil, settingsDescriptor: Int32 = settingsDescriptor,
             calls: Calls = .system, beforeItRuns: @escaping @Sendable (pid_t) -> Void = { _ in },
         ) {
             self.path = path
@@ -80,6 +85,7 @@
             self.folder = folder
             self.input = input
             self.errorOutput = errorOutput
+            self.settings = settings.map { ($0, settingsDescriptor) }
             self.calls = calls
             self.beforeItRuns = beforeItRuns
         }
@@ -160,6 +166,16 @@
             try check(posix_spawn_file_actions_adddup2(&actions, input.fileDescriptor, STDIN_FILENO))
             try check(posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0))
             try check(posix_spawn_file_actions_adddup2(&actions, errorOutput.fileDescriptor, STDERR_FILENO))
+            if let (handle, descriptor) = settings {
+                let settings = handle.fileDescriptor
+                // Last, since it takes the place of what the app has there. A
+                // copy onto itself would stay closed in the program.
+                try check(
+                    settings == descriptor
+                        ? posix_spawn_file_actions_addinherit_np(&actions, settings)
+                        : posix_spawn_file_actions_adddup2(&actions, settings, descriptor),
+                )
+            }
             try check(posix_spawn_file_actions_addchdir_np(&actions, folder.path))
 
             var arguments = [strdup(path), nil]

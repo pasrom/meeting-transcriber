@@ -18,6 +18,12 @@
             /// Not started, because copying those files took longer than the
             /// limit, as from a volume that stopped answering.
             case copyingTimedOut
+            /// Not started, because the Keychain did not give the address of a
+            /// webhook.
+            case noAddress
+            /// Not started, because the user did not answer the Keychain's
+            /// question before the limit.
+            case keychainTimedOut
             /// The system did not start it. The error number, when there was one.
             case notStarted(Int32?)
             /// Not started, because macOS did not let the app keep its own
@@ -55,6 +61,8 @@
             case let .refused(problem): "not started: \(problem.summary)"
             case let .notCopied(file): "not started: the \(file) could not be copied"
             case .copyingTimedOut: "not started: its files could not be copied within \(Int(HookRunner.defaultTimeout / 60)) minutes"
+            case .noAddress: "not started: the Keychain did not give the address"
+            case .keychainTimedOut: "not started: the Keychain did not give the address within \(Int(HookRunner.defaultTimeout / 60)) minutes"
             case .notStarted(ENOEXEC): "not started: a script needs a first line such as #!/bin/sh"
             case let .notStarted(code?): "not started: \(String(cString: strerror(code)))"
             case .notStarted(nil): "not started"
