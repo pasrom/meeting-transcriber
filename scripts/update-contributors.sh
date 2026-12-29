@@ -13,6 +13,10 @@
 # has an author. Bug reporters and testers are in neither, so other
 # contribution types are added by hand, followed by `--render`.
 #
+# To help with that, the pull request text also proposes the people who
+# opened issues and are not in the list, with their issues. Nothing is added
+# for them: whether an issue earns a credit is the maintainer's decision.
+#
 # Activity, which decides the order and so who the README preview shows:
 # merged PRs into $BASE or commits on the default branch (the only branch
 # the contributors API counts), whichever is higher, plus issues opened.
@@ -34,7 +38,17 @@
 #   - an open PR from the branch is left alone (it may carry hand edits);
 #     the run only reminds and exits
 #   - accounts listed in a closed PR from the branch, merged or not, count
-#     as handled and are not proposed again
+#     as handled and are not proposed again; only PRs opened by the account
+#     that runs this are read, so keep to one account
+#   - an issue brings its author into one pull request only: a text with
+#     proposals ends with the highest issue number so far, and the next one
+#     proposes only people with an issue above it. So a proposal nobody took is over when
+#     that PR is closed, and a later issue brings its author back
+#   - issue authors alone do not open a PR: it would have no change to merge.
+#     They wait for the next new code contributor, as only a PR moves the
+#     number on; until then --dry-run and the log show them. One gap is
+#     accepted: an issue deleted or transferred while the list is fetched can
+#     hide another one from that run, and the number may then pass it
 #   - every failure ends in a macOS notification, not only in the log
 #
 # Usage: scripts/update-contributors.sh [--dry-run | --render]
@@ -148,9 +162,12 @@ finish() {
 }
 trap finish EXIT
 
-# PRs from the branch, own repository only: a fork can use the same name.
+# PRs from the branch in one state, own repository only: a fork can use the
+# same name. Further arguments go to `gh pr list`.
 own_prs() {
-  gh pr list --repo "$REPO" --head "$BRANCH" --state "$1" --limit 1000 \
+  local state="$1"
+  shift
+  gh pr list --repo "$REPO" --head "$BRANCH" --state "$state" "$@" --limit 1000 \
     --json url,body,headRepositoryOwner \
     --jq "[.[] | select((.headRepositoryOwner.login | ascii_downcase) == \"$OWNER\")]"
 }
@@ -181,11 +198,25 @@ api_users="$(jq -r '.[].login' <<<"$api_json")"
 # merged ones are in the table, unless the maintainer removed them on the
 # branch before merging, and unmerged ones were declined. Either way they
 # are not proposed again; to credit one later, add it by hand. Bodies
-# edited in the web UI end lines with CRLF.
-declined="$(own_prs closed | jq -r '.[].body' | tr -d '\r' \
+# edited in the web UI end lines with CRLF. Only PRs opened by the account
+# that runs this: the text decides who is skipped, and anybody could open and
+# close one from a branch that is still there.
+closed_prs="$(own_prs closed --author @me)"
+declined="$(jq -r '.[].body' <<<"$closed_prs" | tr -d '\r' \
   | sed -n 's/^- `\([A-Za-z0-9-]*\)`$/\1/p' | lower)"
+# The highest issue number an earlier text ended with. Only the last line
+# counts, so an example further up in a description does not.
+seen="$(jq '[.[].body // "" | sub("\\s+$"; "") | split("\n") | last // ""
+  | capture("^<!-- issues-seen: (?<n>[0-9]+) -->$").n | tonumber] | max // 0' <<<"$closed_prs")"
 skip="$( { jq -r '.contributors[].login' .all-contributorsrc; tr ' ' '\n' <<<"$EXCLUDE"; } | lower)"
 skip="$skip"$'\n'"$declined"
+
+# Every issue once, for the proposals and for the order: one opened between
+# two requests moves another on to the next page, which then arrives twice.
+# The endpoint returns pull requests as well. In a file, as it only grows.
+gh api "repos/$REPO/issues?state=all&per_page=100" --paginate \
+  --jq '.[] | select((.pull_request | not) and .user) | {number, title, login: .user.login, type: .user.type}' \
+  | jq -s 'unique_by(.number)' > "$work/issues.json"
 
 # One pass over the deduplicated candidates (the raw list has one line per
 # merged PR, mostly the maintainer).
@@ -194,10 +225,34 @@ while IFS= read -r login; do
   [[ -z "$login" ]] && continue
   grep -qxF -- "$(lower <<<"$login")" <<<"$skip" && continue
   missing+=("$login")
+  skip="$skip"$'\n'"$(lower <<<"$login")"
 done < <(printf '%s\n%s\n' "$pr_authors" "$api_users" | awk 'NF && !seen[tolower($0)]++')
+
+# Issue authors nobody has decided on yet, most recent first, each with up to
+# ten issues so that one busy account cannot fill the whole text. A line here
+# must never look like the "- `login`" lines read back above.
+# Titles are foreign text: on one line, inside a code span that they cannot
+# close, they neither format, mention, link nor close anything, and they are
+# cut at 120 characters. The links go through redirect.github.com: GitHub does
+# not read those as references, so the pull request does not show up in every
+# issue it names.
+proposals="$(jq -r --arg skip "$skip" --arg owner "$OWNER" --arg repo "$REPO" --argjson seen "$seen" '
+  ($skip | split("\n") + [$owner]) as $skip
+  | map(select(.type == "User" and (.login | ascii_downcase | IN($skip[]) | not)))
+  | group_by(.login | ascii_downcase)
+  | map(sort_by(-.number) | select(.[0].number > $seen))
+  | sort_by(-.[0].number)[]
+  | "- Issues by `\(.[0].login)`",
+    (.[:10][] | "  - [#\(.number)](https://redirect.github.com/\($repo)/issues/\(.number)) `"
+      + (.title | gsub("[\\p{C}\\p{Z}]+"; " ") | gsub("`"; "\u0027")
+          | if length > 120 then .[:120] + "…" else . end) + "`"),
+    (if length > 10 then "  - and \(length - 10) older" else empty end)' "$work/issues.json")"
 
 if (( ${#missing[@]} == 0 )); then
   echo "No new contributors."
+  if [[ -n "$proposals" ]]; then
+    printf 'Issue authors to propose in the next pull request:\n%s\n' "$proposals"
+  fi
   exit 0
 fi
 echo "New contributors: ${missing[*]}"
@@ -230,12 +285,10 @@ done
 
 # Re-sort everyone by activity (see the header), so a newcomer who is more
 # active than someone already listed moves up instead of staying at the end.
-issue_authors="$(gh api "repos/$REPO/issues?state=all&per_page=100" --paginate \
-  --jq '.[] | select(.pull_request | not) | .user.login')"
-jq --indent 2 --arg prs "$pr_authors" --arg issues "$issue_authors" --argjson api "$api_json" '
-  def counts($s): $s | split("\n") | map(select(. != "") | ascii_downcase)
+jq --indent 2 --arg prs "$pr_authors" --slurpfile issues "$work/issues.json" --argjson api "$api_json" '
+  def counts: map(select(. != "") | ascii_downcase)
     | group_by(.) | map({key: .[0], value: length}) | from_entries;
-  counts($prs) as $p | counts($issues) as $i
+  ($prs | split("\n") | counts) as $p | ($issues[0] | map(.login) | counts) as $i
   | ($api | map({key: (.login | ascii_downcase), value: .commits}) | from_entries) as $c
   | .contributors |= (to_entries
       | sort_by((.value.login // .value.name // "" | ascii_downcase) as $k
@@ -246,14 +299,44 @@ mv "$work/rc" .all-contributorsrc
 render_all
 changed=(.all-contributorsrc "${RENDERED[@]}")
 
-if [[ $mode == dry ]]; then
-  git --no-pager diff
-  exit 0
-fi
-
 # Backticks render the handles as code, so nobody gets pinged; the same
 # list format is read back above to recognise declined accounts.
 handles="$(printf -- '- `%s`\n' "${missing[@]}")"
+body="Credits these accounts for \`code\` in the all-contributors table. They authored a merged PR or appear in the contributors API but had no entry. Found by \`scripts/update-contributors.sh\`, which also re-sorted the list by activity:
+
+$handles
+
+Add other contribution types (bug, userTesting, ideas, ...) on this branch before merging if they apply: edit \`.all-contributorsrc\`, then run \`scripts/update-contributors.sh --render\` to regenerate the table and the README preview. The weekly run leaves an open PR alone. Closing this PR, merged or not, marks every account listed above as handled, and they are not proposed again; keep the list in this description as it is, since that is what the next run reads."
+extra=""
+if [[ -n "$proposals" ]]; then
+  extra="
+
+### Proposed: people who opened issues
+
+They are not in the table, and this PR does not add them. To credit someone, add the entry on this branch as described above. Once this PR is closed, nobody here is proposed again until they open another issue.
+
+$proposals"
+fi
+# The last line is read back above as $seen.
+extra="$extra
+
+The last line of this description is a hidden comment with the highest issue number so far. Keep it as the last line: the next run proposes only people with a newer issue.
+
+<!-- issues-seen: $(jq 'map(.number) | max // 0' "$work/issues.json") -->"
+# GitHub refuses a text over 65536 characters. Proposals must not hold up the
+# credits, so they go, and the number with them: the next run has them again.
+if (( ${#body} + ${#extra} > 65536 )); then
+  echo "The proposals are left out: with them the text has $(( ${#body} + ${#extra} )) characters, and GitHub takes 65536." >&2
+else
+  body="$body$extra"
+fi
+
+if [[ $mode == dry ]]; then
+  git --no-pager diff
+  printf '\nPull request text:\n\n%s\n' "$body"
+  exit 0
+fi
+
 git switch -q -c "$BRANCH"
 git add "${changed[@]}"
 git commit -q -m "$TITLE" -m "$handles"
@@ -261,11 +344,6 @@ git commit -q -m "$TITLE" -m "$handles"
 # nothing; a leftover branch from a closed PR is simply replaced.
 git push -q --force origin "HEAD:refs/heads/$BRANCH"
 
-pr="$(gh pr create --repo "$REPO" --base "$BASE" --head "$BRANCH" --title "$TITLE" \
-  --body "Credits these accounts for \`code\` in the all-contributors table. They authored a merged PR or appear in the contributors API but had no entry. Found by \`scripts/update-contributors.sh\`, which also re-sorted the list by activity:
-
-$handles
-
-Add other contribution types (bug, userTesting, ideas, ...) on this branch before merging if they apply: edit \`.all-contributorsrc\`, then run \`scripts/update-contributors.sh --render\` to regenerate the table and the README preview. The weekly run leaves an open PR alone. Closing this PR, merged or not, marks every account listed above as handled, and they are not proposed again; keep the list in this description as it is, since that is what the next run reads.")"
+pr="$(gh pr create --repo "$REPO" --base "$BASE" --head "$BRANCH" --title "$TITLE" --body "$body")"
 echo "$pr"
 notify "${#missing[@]} new contributor(s): $pr"
