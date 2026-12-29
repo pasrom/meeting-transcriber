@@ -8,6 +8,13 @@ tell another program.
 
 Hooks are part of the Homebrew build and the DMG, not of the App Store build.
 
+Ready-made hooks are in
+[meeting-transcriber-hooks](https://github.com/pasrom/meeting-transcriber-hooks):
+one copies the notes into a folder, one puts them into an Obsidian vault, one sends
+details of a meeting, such as its title, to a web address. Each has its own
+instructions, and the last one lists which fields it sends and what you can turn on.
+This page says how to add a hook to the app and how to write your own.
+
 The app itself sends nothing anywhere because of a hook. A hook you add can.
 
 ## Adding one

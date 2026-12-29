@@ -133,7 +133,7 @@ flowchart TD
 - **Microphone mute** for the recording only
 - **Record any app** or only the microphone, for a meeting in the room
 - **Record-only mode**, if another machine does the processing
-- **Integrations**: [Notion export](docs/features.md), [local automation API](docs/automation-api.md), [Stream Deck and hotkeys](docs/stream-deck.md), [hooks](docs/hooks.md), [live transcript file](docs/live-transcript.md)
+- **Integrations**: [Notion export](docs/features.md), [local automation API](docs/automation-api.md), [Stream Deck and hotkeys](docs/stream-deck.md), [hooks](docs/hooks.md), including [ready-made hooks](https://github.com/pasrom/meeting-transcriber-hooks) that save the notes to a folder or Obsidian or send meeting details to a web address, [live transcript file](docs/live-transcript.md)
 
 [All features in detail](docs/features.md).
 
