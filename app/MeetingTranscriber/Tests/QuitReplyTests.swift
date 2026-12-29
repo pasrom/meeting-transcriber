@@ -10,6 +10,7 @@ final class QuitReplyTests: XCTestCase {
         var steps: [String] = []
         var finishRecording: @MainActor () async -> Void = {}
         var flush: @MainActor () async -> Void = {}
+        var stopHooks: @MainActor () async -> Void = {}
 
         init(hasWorkBeforeQuit: Bool) {
             self.hasWorkBeforeQuit = hasWorkBeforeQuit
@@ -25,17 +26,21 @@ final class QuitReplyTests: XCTestCase {
             await flush()
         }
 
+        func stopHooksBeforeQuit() async {
+            await stopHooks()
+        }
+
         func tearDownBeforeExit() {
             steps.append("tear down")
         }
     }
 
-    private func waitForReply(_ sender: QuitTestSender) async {
+    private func waitForReply(_ sender: QuitTestSender, timeout: TimeInterval = 5) async {
         let replied = expectation(description: "reply")
         replied.assertForOverFulfill = false
         sender.onReply = { replied.fulfill() }
         if !sender.replies.isEmpty { replied.fulfill() }
-        await fulfillment(of: [replied], timeout: 5)
+        await fulfillment(of: [replied], timeout: timeout)
     }
 
     // MARK: - The moment after the flush
@@ -85,6 +90,67 @@ final class QuitReplyTests: XCTestCase {
         await waitForReply(sender)
 
         XCTAssertEqual(termination.steps.filter { $0 == "flush" }.count, 1, "\(termination.steps)")
+    }
+
+    // MARK: - Hooks and job list
+
+    /// A hook that does not end is no write that does not return: the job of a
+    /// mix that came late is written all the same.
+    func testAHookThatDoesNotEndCostsNoSecondFlush() async {
+        let delegate = AppDelegate()
+        // Also the limit of both flushes, which must not run out.
+        delegate.flushBudget = .milliseconds(2500)
+        let termination = FakeTermination(hasWorkBeforeQuit: true)
+        var flushes = 0
+        termination.flush = {
+            flushes += 1
+            termination.hasWorkBeforeQuit = false
+        }
+        termination.stopHooks = {
+            // The late enqueue: the first flush is done, the hook is not.
+            while flushes == 0 {
+                await Task.yield()
+            }
+            termination.hasWorkBeforeQuit = true
+            try? await Task.sleep(for: .seconds(30))
+        }
+        delegate.termination = termination
+        var lines: [String] = []
+        delegate.log = { lines.append($0) }
+        let sender = QuitTestSender()
+
+        XCTAssertEqual(delegate.shouldTerminate(replyingTo: sender), .terminateLater)
+        await waitForReply(sender, timeout: 60)
+
+        XCTAssertEqual(flushes, 2, "the late job was not written")
+        XCTAssertEqual(lines.count, 1, "\(lines)")
+        XCTAssertEqual(lines.first?.contains("hook"), true, "\(lines)")
+    }
+
+    /// One after the other they would take twice as long.
+    func testHooksAreStoppedWhileTheJobListIsWritten() async {
+        let delegate = AppDelegate()
+        delegate.flushBudget = .seconds(30)
+        let termination = FakeTermination(hasWorkBeforeQuit: true)
+        let (flushing, stopping) = (expectation(description: "flushing"), expectation(description: "stopping"))
+        termination.flush = {
+            termination.hasWorkBeforeQuit = false
+            flushing.fulfill()
+            await self.fulfillment(of: [stopping], timeout: 60)
+        }
+        termination.stopHooks = {
+            stopping.fulfill()
+            await self.fulfillment(of: [flushing], timeout: 60)
+        }
+        delegate.termination = termination
+        var lines: [String] = []
+        delegate.log = { lines.append($0) }
+        let sender = QuitTestSender()
+
+        XCTAssertEqual(delegate.shouldTerminate(replyingTo: sender), .terminateLater)
+        await waitForReply(sender, timeout: 90)
+
+        XCTAssertEqual(lines, [])
     }
 
     // MARK: - What a budget that runs out leaves in the log

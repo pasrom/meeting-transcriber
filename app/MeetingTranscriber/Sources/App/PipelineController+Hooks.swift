@@ -10,11 +10,18 @@
     extension PipelineController {
         /// The dispatcher reads the list of hooks as it is at every event and
         /// every start, and hears of each change.
-        static func makeHooks(
-            settings: AppSettings, notifier: any AppNotifying, run: @escaping HookDispatcher.Run,
-        ) -> HookDispatcher {
-            let hooks = HookDispatcher(hooks: { [settings] in settings.hooks }, notifier: notifier, run: run)
+        static func makeHooks(settings: AppSettings, notifier: any AppNotifying, environment: QueueEnvironment) -> HookDispatcher {
+            let hooks = HookDispatcher(hooks: { [settings] in settings.hookSubscribers }, notifier: notifier, run: environment.runHook)
             settings.onHooksChanged = { [weak hooks] in hooks?.hooksChanged() }
+            let removeState = environment.removeHookState
+            settings.onHookInstanceRetired = { [weak hooks] instance in
+                // Told to stop, it can still write there until it has ended.
+                let program = hooks?.runningProgram(with: instance)
+                Task.detached(priority: .utility) {
+                    await program?.value
+                    removeState(instance)
+                }
+            }
             return hooks
         }
 
@@ -27,8 +34,10 @@
         /// longer than `hookJobListWait`: a list that cannot be written keeps
         /// no hook from learning that the recording ended.
         func recordingFinished(_ recording: FinishedRecording) {
-            guard hooks.hasSubscriber(for: .recordingFinished) else { return }
-            // Now, so that the time in the event is that of the end.
+            // Both now: the time in the event is that of the end, and a hook the
+            // user adds or changes during the wait below was not meant.
+            let subscribers = hooks.subscribers(to: .recordingFinished)
+            guard !subscribers.isEmpty else { return }
             let occurredAt = Date()
             _ = recordingHooks.track { [hooks, queue, hookJobListWait] in
                 // Off the main actor, since it looks at the files.
@@ -39,7 +48,7 @@
                         "[\(job.uuidString.prefix(8).lowercased(), privacy: .public)] hook_sent_before_job_list event=recording.finished",
                     )
                 }
-                hooks.send(payload)
+                hooks.send(payload, to: subscribers)
                 // Part of the work, so that a quit waits for the program's start.
                 await hooks.waitForStarts()
             }

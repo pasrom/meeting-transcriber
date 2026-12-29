@@ -220,7 +220,7 @@
         func testTheStatusLine() {
             let hook = HookConfiguration(path: "/hooks/a", isEnabled: true, events: [event])
             let failure = HookDispatcher.Failure(
-                event: .init(name: event, input: Data(), copies: [], job: "-"), endedAt: Date(), run: HookRun(outcome: .exited(1)),
+                event: .init(name: event, input: Data(), copies: [], job: "-", program: .file("/hooks/a")), endedAt: Date(), run: HookRun(outcome: .exited(1)),
             )
             func line(_ hook: HookConfiguration, _ status: HookDispatcher.Status) -> String? {
                 HookStatusText.line(hook, status) { _ in "10:52" }

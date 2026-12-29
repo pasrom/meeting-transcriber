@@ -12,8 +12,9 @@
     /// The program is started directly, without a shell and without arguments,
     /// so nothing in the input can become part of a command, and without the
     /// permissions of the app (`DisclaimedProcess`). A run is stopped
-    /// at the limit and when the calling task is cancelled, never because the
-    /// app quits: a program still running then finishes by itself.
+    /// at the limit and when the calling task is cancelled. A quit alone stops
+    /// none: a program still running then finishes by itself, unless
+    /// `HookDispatcher.stopBuiltIns` has cancelled it before.
     package struct HookRunner: Sendable {
         /// For the program, and before it for copying the files. Time asleep
         /// does not count.

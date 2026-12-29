@@ -34,6 +34,8 @@ final class QuitFinishesRecordingTests: XCTestCase {
             await pipeline.awaitSnapshotFlushes()
         }
 
+        func stopHooksBeforeQuit() {}
+
         func tearDownBeforeExit() {}
     }
 

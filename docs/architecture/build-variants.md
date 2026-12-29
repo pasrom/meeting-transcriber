@@ -10,7 +10,7 @@ Both come from the same sources, split by the compile-time flag `APPSTORE` (`-Xs
 | **OpenAI-compatible API** | Yes | Yes (the only LLM option) |
 | **Debug RPC server and `/v1` API** | Yes (off by default; Settings toggle or environment variable) | No (`#if !APPSTORE`) |
 | **Hooks** | Yes, started without the app's permissions through the private `responsibility_spawnattrs_setdisclaim` (`dlsym`) | No (`#if !APPSTORE`): the sandbox can start a script of the user, but gives no way to stop it or to set its environment and folder |
-| **Ready-made hooks** | In `Contents/Resources/hooks/`, not used by the app yet | None in the bundle, checked by `appstore-bundle-check.sh hooks` |
+| **Ready-made hooks** | In `Contents/Resources/hooks/`, started by the app like the user's own. No window offers them yet | No (`#if !APPSTORE`), and none in the bundle, checked by `appstore-bundle-check.sh hooks` |
 | **Update check** | Yes (`UpdateChecker` asks GitHub for releases) | No: `AppState.updateChecker` is nil and the settings are compiled out. GitHub has the Homebrew variant only |
 | **Safari call audio** | Yes (`ProcessResponsibility` via `dlsym`) | No (private symbol unavailable; bundle-derived PIDs only) |
 | **Safari meeting detection** | Yes (WebKit GPU process attributed to Safari via `ProcessResponsibility`) | No (Safari patterns compiled out of `MicInputDetector.patterns(watching:)`; same private symbol) |

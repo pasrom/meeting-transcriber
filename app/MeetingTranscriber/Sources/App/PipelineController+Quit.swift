@@ -22,11 +22,35 @@ extension PipelineController {
     }
 
     /// Return once the hooks have been started for the recordings that ended,
-    /// not once they are done: a program outlives the app. A hook that is busy
-    /// is not waited for.
+    /// not once they are done: a program of the user's own outlives the app. A
+    /// hook that is busy is not waited for.
     func awaitRecordingHookStarts() async {
         #if !APPSTORE
             await recordingHooks.waitForAll()
+        #endif
+    }
+
+    /// Whether one of the app's own hooks runs, or a test of one, which a quit
+    /// stops.
+    var isBuiltInHookRunning: Bool {
+        #if !APPSTORE
+            hooks.isBuiltInRunning
+        #else
+            false
+        #endif
+    }
+
+    /// Return once the app's own hooks have done what they have to do.
+    func awaitBuiltInHooks() async {
+        #if !APPSTORE
+            await hooks.waitForBuiltIns()
+        #endif
+    }
+
+    /// Stop the app's own hooks and return once they have ended.
+    func stopBuiltInHooks() async {
+        #if !APPSTORE
+            await hooks.stopBuiltIns()
         #endif
     }
 

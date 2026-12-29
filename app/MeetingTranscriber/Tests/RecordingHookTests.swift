@@ -128,6 +128,28 @@
             XCTAssertTrue(app.pipeline.hasPendingSnapshotWrites, "test premise: nothing was written")
         }
 
+        /// While the job list is written, the user can change where a hook sends.
+        /// This recording was made before that.
+        func testARecordingGoesOnlyToTheHooksOfItsTime() async throws {
+            let app = try makeApp()
+            let settings = app.settings
+            let web = BuiltInHookSettings.webhook(notes: false, transcript: false)
+            let id = try await settings.addBuiltInHook(web, events: [event], to: HookDestination(url: "https://a"))
+            let job = PipelineJob(meetingTitle: "a", appName: "Teams", mixPath: nil, appPath: nil, micPath: nil, micDelay: 0)
+            app.pipeline.queue.enqueue(job)
+            app.pipeline.recordingFinished(recording(.queued(jobID: job.id)))
+
+            try await settings.changeBuiltInHook(id, to: web, events: [event], destination: HookDestination(url: "https://b"))
+            settings.addHook(at: "/hooks/later")
+            try settings.setHook(XCTUnwrap(settings.hooks.last?.id), gets: event, true)
+            XCTAssertEqual(programs.started.count, 0, "test premise")
+            writes.release()
+            await programs.waitForStarts(1)
+            await waitFor { app.pipeline.recordingHooks.isEmpty }
+
+            XCTAssertEqual(programs.startedPrograms, [.file("/hooks/archive")])
+        }
+
         /// It names no job, so there is nothing to wait for.
         func testARecordOnlyRecordingDoesNotWaitForTheJobList() async throws {
             let app = try makeApp()
@@ -212,7 +234,7 @@
                 in: dir, name: "hook", body: "while [ ! -e '\(go.path)' ]; do sleep 0.02; done",
             )
             let started = expectation(description: "started")
-            let run = Task { await HookDispatcher.runProgram(path, Data(), []) { started.fulfill() } }
+            let run = Task { await HookDispatcher.runProgram(.file(path), Data(), []) { started.fulfill() } }
             await fulfillment(of: [started], timeout: 60)
             try Data().write(to: go)
             let result = await run.value

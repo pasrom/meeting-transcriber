@@ -1,5 +1,6 @@
 #if !APPSTORE
     @testable import Automation
+    import Core
     import XCTest
 
     /// Stands in for the runner: notes every start and holds the program until
@@ -13,6 +14,7 @@
         }
 
         private(set) var started: [(path: String, input: Data)] = []
+        private(set) var startedPrograms: [HookProgram] = []
         private var programs: [Program] = []
         /// Asked to start, but as if the system still worked on it.
         var holdsStarts = false
@@ -28,7 +30,18 @@
         }
 
         var run: HookDispatcher.Run {
-            { path, input, _, onStart in await self.start(path, input, onStart) }
+            { program, input, _, onStart in
+                await self.note(program)
+                let path = switch program {
+                case let .file(path): path
+                case let .builtIn(hook): hook.settings.kind.rawValue
+                }
+                return await self.start(path, input, onStart)
+            }
+        }
+
+        private func note(_ program: HookProgram) {
+            startedPrograms.append(program)
         }
 
         private func start(_ path: String, _ input: Data, _ onStart: @escaping @Sendable () -> Void) async -> HookRun {
