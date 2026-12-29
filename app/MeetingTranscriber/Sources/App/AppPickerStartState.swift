@@ -2,17 +2,20 @@ import Foundation
 
 /// Whether the app picker can start a recording, and if not, why.
 ///
-/// A value rather than two booleans in the view because the two blockers are not
+/// A value rather than booleans in the view because the blockers are not
 /// interchangeable. A missing selection is visible on screen and needs no words;
 /// a recording already running is invisible from the picker and is the reason a
-/// press would otherwise appear to do nothing. So the recording case outranks the
-/// selection case: picking an app would not help, and saying "pick an app" there
-/// would send the user the wrong way.
+/// press would otherwise appear to do nothing; and a selection that vanished
+/// right as Start was pressed needs a reason for why nothing started. The
+/// recording case outranks the others: picking another app would not help while
+/// a recording owns the loop.
 enum AppPickerStartState: Equatable {
     /// Nothing in the way.
     case ready
     /// No app picked yet.
     case noSelection
+    /// Start was pressed after the selected process had already exited.
+    case selectedAppUnavailable
     /// A manual recording owns the watch loop, or is on its way to owning it.
     /// Starting a second one used to abandon the first: its audio was never
     /// enqueued while its recorder kept capturing, retained by its own monitor
@@ -32,9 +35,14 @@ enum AppPickerStartState: Equatable {
     ///   either direction is silent: the loop-only predicate leaves a lingering
     ///   picker offering Start during a live recording, where the press is
     ///   refused and the window closes as if it had worked.
-    static func resolve(hasSelection: Bool, startWouldBeRefused: Bool) -> Self {
+    static func resolve(
+        hasSelection: Bool,
+        startWouldBeRefused: Bool,
+        selectedAppUnavailable: Bool,
+    ) -> Self {
         if startWouldBeRefused { return .manualRecordingActive }
-        return hasSelection ? .ready : .noSelection
+        if hasSelection { return .ready }
+        return selectedAppUnavailable ? .selectedAppUnavailable : .noSelection
     }
 
     var allowsStart: Bool {
@@ -46,6 +54,9 @@ enum AppPickerStartState: Equatable {
         switch self {
         case .ready, .noSelection:
             nil
+
+        case .selectedAppUnavailable:
+            "That app is no longer available. Choose another one."
 
         case .manualRecordingActive:
             "Another recording is already starting or under way. The menu bar shows it once it is running."

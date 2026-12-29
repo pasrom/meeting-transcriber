@@ -70,4 +70,43 @@ final class MeetingTranscriberAppTests: XCTestCase {
         )
         XCTAssertTrue(messages.contains("another_instance_running pid=987654"), "\(messages)")
     }
+
+    // MARK: - openRecordApp
+
+    @MainActor
+    private final class MutableAppsProvider: RunningAppsProvider {
+        var apps: [RunningApp]
+        init(_ apps: [RunningApp]) { self.apps = apps }
+        func runningApps() -> [RunningApp] { apps }
+    }
+
+    func testOpenRecordAppRefreshesPickerAndClearsNoticeBeforeBringingWindowToFront() {
+        let chrome = RunningApp(id: 100, name: "Chrome", bundleIdentifier: "com.google.Chrome", icon: nil)
+        let safari = RunningApp(id: 200, name: "Safari", bundleIdentifier: "com.apple.Safari", icon: nil)
+        let provider = MutableAppsProvider([chrome])
+        let picker = AppPickerState(appsProvider: provider)
+        picker.refresh()
+        picker.selectedApp = chrome
+
+        // Simulate a failed Start from an earlier open so the unavailable notice is set,
+        // then another app starts while the window is hidden.
+        provider.apps = []
+        XCTAssertNil(picker.resolveForStart())
+        XCTAssertTrue(picker.selectedAppUnavailable)
+
+        provider.apps = [safari]
+        var broughtWindowID: String?
+        var appsWhenBrought: [RunningApp] = []
+        var unavailableWhenBrought = true
+
+        MeetingTranscriberApp.openRecordApp(picker: picker) { id in
+            broughtWindowID = id
+            appsWhenBrought = picker.apps
+            unavailableWhenBrought = picker.selectedAppUnavailable
+        }
+
+        XCTAssertEqual(broughtWindowID, "record-app")
+        XCTAssertEqual(appsWhenBrought, [safari], "the picker must be refreshed before the hidden window comes forward")
+        XCTAssertFalse(unavailableWhenBrought, "reopening the picker must clear a stale failed-start notice")
+    }
 }
