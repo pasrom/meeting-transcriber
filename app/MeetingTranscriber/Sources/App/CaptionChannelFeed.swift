@@ -17,6 +17,8 @@ final class CaptionChannelFeed {
 
     private struct SlotState {
         var paused = false
+        /// Host time of the last resume, 0 before the first.
+        var resumedAt: UInt64 = 0
         var epoch: UInt64 = 0
         var inFlightEpoch: UInt64 = 0
         var queue: CaptionAudioQueue?
@@ -40,7 +42,9 @@ final class CaptionChannelFeed {
 
     /// Paused capture discards anything already queued and never reaches the
     /// queue; advancing `epoch` drops any decode still in flight when the pause
-    /// lands, and the first buffer after it starts with a pipeline reset.
+    /// lands, and the first buffer after it starts with a pipeline reset. A buffer
+    /// that was captured before the resume and comes after it, because the capture
+    /// was held up by a slow write, is dropped as well.
     func setPaused(_ paused: Bool) {
         slot.withLock { state in
             guard state.paused != paused else { return }
@@ -48,6 +52,8 @@ final class CaptionChannelFeed {
             if paused {
                 state.epoch &+= 1
                 state.queue?.discardAllAndMarkGap()
+            } else {
+                state.resumedAt = mach_absolute_time()
             }
         }
     }
@@ -74,7 +80,7 @@ final class CaptionChannelFeed {
         let slot = slot
         return { buffer in
             slot.withLock { state in
-                if state.paused {
+                if state.paused || buffer.capturedSince < state.resumedAt {
                     state.queue?.markGap()
                     return
                 }

@@ -29,6 +29,28 @@ final class LiveCaptionsPauseUnitTests: XCTestCase {
         XCTAssertEqual(drops, CaptionQueueDrops(), "skipped audio is not an overflow drop")
     }
 
+    /// The capture hung in a slow write through the pause and hands its audio on
+    /// after the resume. Also a buffer that began in the pause and ended after it.
+    func testAudioCapturedInAPauseIsDroppedWhenItComesAfterTheResume() async {
+        let feed = CaptionChannelFeed(maxQueuedSeconds: 10)
+        let pipeline = RecordingCaptionPipeline(blockFirst: false)
+        await feed.bind(to: pipeline)
+
+        feed.sink(buffer(value: 1))
+        await waitFor({ await pipeline.events == [.buffer(1)] }, timeout: .seconds(5))
+        feed.setPaused(true)
+        let duringThePause = mach_absolute_time()
+        // Two readings in a row can be the same tick; the resume has to be a later one.
+        while mach_absolute_time() == duringThePause {}
+        feed.setPaused(false)
+        feed.sink(buffer(value: 2, capturedSince: duringThePause))
+        feed.sink(buffer(value: 3))
+        await feed.retire()
+
+        let events = await pipeline.events
+        XCTAssertEqual(events, [.buffer(1), .reset, .buffer(3)])
+    }
+
     func testPausedFeedDiscardsAlreadyQueuedAudio() async {
         let feed = CaptionChannelFeed(maxQueuedSeconds: 10)
         let pipeline = RecordingCaptionPipeline(blockFirst: true)
@@ -196,7 +218,11 @@ final class LiveCaptionsPauseUnitTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func buffer(value: Float, count: Int = 16) -> LiveAudioBuffer {
-        LiveAudioBuffer(samples: [Float](repeating: value, count: count), channelCount: 1, sampleRate: 16000, hostTime: 0)
+    /// Handed on just now, and captured just now if nothing else is said.
+    private func buffer(value: Float, count: Int = 16, capturedSince: UInt64? = nil) -> LiveAudioBuffer {
+        LiveAudioBuffer(
+            samples: [Float](repeating: value, count: count), channelCount: 1, sampleRate: 16000,
+            hostTime: mach_absolute_time(), capturedSince: capturedSince,
+        )
     }
 }

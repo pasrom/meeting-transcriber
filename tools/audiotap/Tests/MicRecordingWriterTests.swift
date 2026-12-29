@@ -51,6 +51,23 @@ final class MicRecordingWriterTests: XCTestCase {
         XCTAssertEqual(muted.end - muted.start, 0.22 + MicMuteSchedule.unmuteMargin, accuracy: 0.01)
     }
 
+    /// The live captions drop what was said during a pause by this time, however
+    /// late the writer hands it on.
+    func testLiveBuffersSayWhenTheyWereCaptured() throws {
+        let start = recording.clock.ticks
+        try startWithTheWriterHeld()
+        recording.capture(30, level: 0.25)
+        recording.clock.advance(5)
+        recording.sink.release()
+        recording.handler.stop()
+
+        let seconds = recording.sink.capturedSince.map { machTicksToSeconds($0) - machTicksToSeconds(start) }
+        XCTAssertEqual(seconds.count, 4)
+        for (block, second) in seconds.enumerated() {
+            XCTAssertEqual(second, Double(block) * MicInputAssembler.blockSeconds, accuracy: 0.001)
+        }
+    }
+
     // MARK: - One writer
 
     /// The old input's block hangs in its write for longer than a teardown

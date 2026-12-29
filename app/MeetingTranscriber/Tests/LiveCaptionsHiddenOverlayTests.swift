@@ -371,7 +371,10 @@ final class LiveCaptionsHiddenOverlayTests: XCTestCase {
     }
 
     private func buffer(value: Float, count: Int = 16) -> LiveAudioBuffer {
-        LiveAudioBuffer(samples: [Float](repeating: value, count: count), channelCount: 1, sampleRate: 16000, hostTime: 0)
+        // Captured now, as from a capture: a resumed feed drops what is older than the resume.
+        LiveAudioBuffer(
+            samples: [Float](repeating: value, count: count), channelCount: 1, sampleRate: 16000, hostTime: mach_absolute_time(),
+        )
     }
 
     private func makeCoordinator(
