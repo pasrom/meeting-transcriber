@@ -91,7 +91,7 @@ languages_are() {
     await_state .settings.transcription.whisperLanguage "$1" 5 && await_state .settings.protocolGeneration.language "$2" 5
 }
 provider_is() { await_state .settings.protocolGeneration.provider "$1" 5; }
-MAC="$(defaults read -g AppleLanguages | sed -n 's/^ *"\{0,1\}\([a-z]*\).*/\1/p' | head -1)"
+MAC="$(defaults read -g AppleLanguages | sed -n 's/^ *"\{0,1\}\([a-z][a-z]*\).*/\1/p' | head -1)"
 [ "$MAC" = en ] || echo "NOTE the Mac's language is '$MAC', step 1 expects en"
 
 preflight
