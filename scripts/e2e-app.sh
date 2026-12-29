@@ -3323,7 +3323,8 @@ run_crash_recovery() {
 # so that is the one worth a lane.
 #
 # RUNNER PREREQUISITE: the shell running this needs an Accessibility grant
-# (System Settings → Privacy & Security → Accessibility), same one-time,
+# (System Settings → Privacy & Security → Device Control and Data Access, before
+# macOS 27 Accessibility), same one-time,
 # cert-independent shape as the existing mic / screen-recording grants. Checked
 # up front so a missing grant is reported as a skip with its own message
 # (host_skip) instead of looking like a broken dismiss.
@@ -3359,7 +3360,7 @@ run_naming_escape() {
             # granted, Accessibility not — so both arms need the same treatment
             # or the lane just moves its red one step later.
             log "$label: cause: $probe"
-            host_skip naming-escape "This host may drive System Events but is missing the Accessibility grant, so the real-Escape assertion did not run. Fix: System Settings → Privacy & Security → Accessibility, enable the entry for the process that runs this lane (for this run: $(tcc_grantee); see the e2e-architecture skill, runner setup step 6)."
+            host_skip naming-escape "This host may drive System Events but is missing the Accessibility grant, so the real-Escape assertion did not run. Fix: System Settings → Privacy & Security → Device Control and Data Access (before macOS 27: Accessibility), enable the entry for the process that runs this lane (for this run: $(tcc_grantee); see the e2e-architecture skill, runner setup step 6)."
             return 0 ;;
     esac
     # The probe's window is short by default so a missing grant is reported in
@@ -3854,7 +3855,7 @@ run_naming_switch() {
         *) fail "$label: the Accessibility preflight did not answer (exit $trust_status): $trust" ;;
     esac
     if [ "$trust_status" -eq 3 ]; then
-        host_skip naming-switch "This process may not use Accessibility, so no keystroke can reach the dialog and the typing-after-switch assertion did not run. Fix: System Settings → Privacy & Security → Accessibility; it is the same grant the --naming-escape lane needs, for this run to $(tcc_grantee) (see the e2e-architecture skill, runner setup step 6)."
+        host_skip naming-switch "This process may not use Accessibility, so no keystroke can reach the dialog and the typing-after-switch assertion did not run. Fix: System Settings → Privacy & Security → Device Control and Data Access (before macOS 27: Accessibility); it is the same grant the --naming-escape lane needs, for this run to $(tcc_grantee) (see the e2e-architecture skill, runner setup step 6)."
         return 0
     fi
     # After the grant, so a missing one is still named as such: the trust check
