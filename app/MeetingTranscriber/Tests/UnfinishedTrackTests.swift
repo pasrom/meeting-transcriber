@@ -1,6 +1,7 @@
 @testable import Audio
 @testable import AudioTapLib
 @testable import MeetingTranscriber
+import os
 @testable import Pipeline
 import XCTest
 
@@ -66,8 +67,41 @@ final class UnfinishedTrackTests: XCTestCase {
         XCTAssertFalse(names.contains { $0.hasSuffix(RecordingFileSuffix.mix) }, "\(names)")
     }
 
+    /// The last offset between the tracks goes to the disk that hangs, so not
+    /// on the main thread, and not only after the wait: a forced quit ends that.
+    func testTheMarkerIsWrittenOffTheMainThreadAndBeforeTheWait() async throws {
+        let dir = try makeTempDirectory(prefix: "unfinished_marker")
+        let session = FakeCaptureSession()
+        let recorder = DualSourceRecorder(recordingsDir: dir) { configuration in
+            session.lastConfiguration = configuration
+            return session
+        }
+        try recorder.start(source: .appOnly(pid: 999_999))
+        let temp = try XCTUnwrap(session.lastConfiguration?.appOutputURL)
+        try writeRawFloat32(Self.second, to: temp)
+        session.appTrack = temp
+        session.stoppedMicDelay = 0.25
+        let track = makeTrack(temp)
+        session.unfinishedTracks = [track]
+        let writes = OSAllocatedUnfairLock<[(offset: TimeInterval?, onMain: Bool)]>(initialState: [])
+        recorder.writeMarker = { marker, _ in
+            let write = (offset: marker.micDelaySeconds, onMain: Thread.isMainThread)
+            writes.withLock { $0.append(write) }
+        }
+
+        let stop = Task { try await recorder.stopOffMain() }
+        await waitUntil(!writes.withLock(\.isEmpty))
+
+        XCTAssertFalse(track.isFinished)
+        XCTAssertEqual(writes.withLock { $0.map(\.offset) }, [0.25])
+        track.finish()
+        _ = try await stop.value
+        XCTAssertFalse(writes.withLock { $0.contains(where: \.onMain) })
+    }
+
     /// The app's first sound was among what still waited at the stop. Without the
-    /// offset the mix would put both tracks at one moment.
+    /// offset the mix would put both tracks at one moment, and so would the
+    /// recovery of a mix that is cut off.
     func testTheOffsetThatIsKnownOnlyInTheEndIsTheOneThatCounts() async throws {
         let dir = try makeTempDirectory(prefix: "unfinished_offset")
         let session = FakeCaptureSession()
@@ -80,12 +114,60 @@ final class UnfinishedTrackTests: XCTestCase {
         (session.appTrack, session.micTrack, session.writtenMicDelay) = (temp, mic, 0.5)
         let track = makeTrack(temp)
         session.unfinishedTracks = [track]
+        let offsets = OSAllocatedUnfairLock<[TimeInterval?]>(initialState: [])
+        recorder.writeMarker = { marker, _ in offsets.withLock { $0.append(marker.micDelaySeconds) } }
 
         let stop = Task { try await recorder.stopOffMain() }
         track.finish()
         let recording = try await stop.value
 
         XCTAssertEqual(recording.micDelay, 0.5)
+        XCTAssertEqual(offsets.withLock { $0 }, [0.5])
+    }
+
+    /// The tracks are complete and the offset is not on the disk yet. An exit now
+    /// would leave the recovery without it.
+    func testAQuitWaitsForTheMarkerThatIsWrittenAfterTheTracks() async throws {
+        let dir = try makeTempDirectory(prefix: "unfinished_last_marker")
+        let session = FakeCaptureSession()
+        let recorder = DualSourceRecorder(recordingsDir: dir) { _ in session }
+        try recorder.start(source: .appOnly(pid: 999_999))
+        let temp = dir.appendingPathComponent("app.tmp")
+        try writeRawFloat32(Self.second, to: temp)
+        (session.appTrack, session.writtenMicDelay) = (temp, 0.5)
+        let track = makeTrack(temp)
+        session.unfinishedTracks = [track]
+        let isWriting = expectation(description: "the offset is being written")
+        let goOn = DispatchSemaphore(value: 0)
+        let stem = OSAllocatedUnfairLock(initialState: "")
+        recorder.writeMarker = { _, marker in
+            stem.withLock { $0 = String(marker.lastPathComponent.dropLast(RecordingFileSuffix.inProgress.count)) }
+            isWriting.fulfill()
+            _ = goOn.wait(timeout: .now() + 10)
+        }
+
+        let stop = Task { try await recorder.stopOffMain() }
+        await Task.yield()
+        track.finish()
+        await fulfillment(of: [isWriting], timeout: 5)
+        XCTAssertTrue(track.isFinished)
+        let tracks = DualSourceRecorder.tracks(stem: stem.withLock { $0 }, in: dir)
+        XCTAssertTrue(tracks.allSatisfy(UnfinishedTrack.includes), "a recovery would mix without the offset")
+        let mayExit = expectation(description: "nothing is unfinished")
+        let isEarly = OSAllocatedUnfairLock(initialState: true)
+        let quit = Task {
+            await UnfinishedTrack.waitForAll()
+            XCTAssertFalse(isEarly.withLock { $0 })
+            mayExit.fulfill()
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        isEarly.withLock { $0 = false }
+        goOn.signal()
+
+        await fulfillment(of: [mayExit], timeout: 5)
+        await quit.value
+        _ = try await stop.value
+        XCTAssertFalse(tracks.contains(where: UnfinishedTrack.includes))
     }
 
     // MARK: - The notice
