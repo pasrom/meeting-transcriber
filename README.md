@@ -313,7 +313,7 @@ This leaves your files where they are. To remove them too:
 | API keys | Keychain Access, search for `com.meetingtranscriber` |
 | Permissions | `tccutil reset All app.meetingtranscriber` in Terminal |
 
-**`brew uninstall --zap --cask meeting-transcriber` also moves your voice profiles, templates, downloaded Whisper models, settings and logs to the Trash, and with them any recording that is not transcribed yet or whose transcription failed.** Notes, transcripts and finished recordings in the output folder stay, and so does everything else in the table.
+**`brew uninstall --zap --cask meeting-transcriber` also moves the settings, logs and downloaded Whisper models to the Trash.** Voice profiles, templates, recordings, notes, transcripts and the queue of unfinished jobs stay, and so does everything else in the table.
 
 ---
 
