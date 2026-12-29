@@ -29,6 +29,10 @@ extension WatchingController {
                 dualSource.micStartsMuted = self?.settings.startRecordingsMicMuted ?? false
                 dualSource.boostQuietBuiltInMic = self?.settings.boostQuietBuiltInMic ?? true
                 dualSource.micRawArrayGainStore = self?.settings.micRawArrayGainStore
+                dualSource.onTracksUnfinished = { [weak self] in
+                    let alert = ChannelHealthController.unfinishedTracksAlert
+                    self?.notifier.notify(title: alert.title, body: alert.body, urgency: alert.urgency)
+                }
                 await self?.liveTranscription.attachSinks(to: dualSource)
             }
             // Last, and without a wait after it: the recorder starts in this same

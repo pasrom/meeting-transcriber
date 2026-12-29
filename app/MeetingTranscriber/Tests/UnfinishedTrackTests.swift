@@ -88,6 +88,38 @@ final class UnfinishedTrackTests: XCTestCase {
         XCTAssertEqual(recording.micDelay, 0.5)
     }
 
+    // MARK: - The notice
+
+    /// Once, while the end is still being written, and not for a stop that was in
+    /// time, nor for a track that got there before the stop returned.
+    func testTheUserIsToldThatTheEndIsStillBeingWritten() async throws {
+        for (isUnfinished, isLate) in [(true, true), (false, true), (false, false)] {
+            let dir = try makeTempDirectory(prefix: "unfinished_notice")
+            let session = FakeCaptureSession()
+            let notifier = RecordingNotifier()
+            let recorder = DualSourceRecorder(recordingsDir: dir) { _ in session }
+            let makeRecorder: @MainActor () -> any RecordingProvider = { recorder }
+            let controller = makeWatchingController(logDir: dir, notifier: notifier, makeRecorder: makeRecorder)
+            let built = await controller.makeRecorderFactory()()
+            try built.start(source: .appOnly(pid: 999_999), micDeviceUID: nil, debugLogging: false)
+            let temp = dir.appendingPathComponent("app.tmp")
+            try writeRawFloat32(Self.second, to: temp)
+            session.appTrack = temp
+            let track = isLate ? makeTrack(temp) : nil
+            if !isUnfinished { track?.finish() }
+            session.unfinishedTracks = [track].compactMap(\.self)
+
+            let stop = Task { try await built.stopOffMain() }
+            if isUnfinished {
+                await waitUntil(!notifier.calls.isEmpty)
+                track?.finish()
+            }
+            _ = try await stop.value
+
+            XCTAssertEqual(notifier.calls.map(\.title), isUnfinished ? ["Recording Still Being Saved"] : [])
+        }
+    }
+
     // MARK: - The staging recovery
 
     /// A queue build meanwhile finds a file nobody has written to for long.
