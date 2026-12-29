@@ -78,6 +78,8 @@ package enum A11yID {
     package static let askBeforeRecordingApps = "askBeforeRecordingApps"
     package static let askBeforeRecordingWarning = "askBeforeRecordingWarning"
     package static let askBeforeRecordingNotificationSettingsButton = "askBeforeRecordingNotificationSettingsButton"
+    package static let focusHint = "focusHint"
+    package static let focusSettingsLink = "focusSettingsLink"
 
     /// Per-row Remove button in the never-record list, addressed by ROW INDEX,
     /// never by app name. `GET /ui/tree` publishes identifiers unredacted
