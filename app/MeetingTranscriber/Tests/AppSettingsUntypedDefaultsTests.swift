@@ -64,9 +64,13 @@ final class AppSettingsUntypedDefaultsTests: XCTestCase {
         XCTAssertFalse(defaults.bool(forKey: "watchTeams", default: false))
     }
 
-    /// The watch loop takes the stored value as it is.
-    func testStoredSecondsOutOfRangeOrNotANumberAreNotUsed() {
+    /// The watch loop takes the stored value as it is. A suite for each value: read
+    /// after a second write, a real one can still return the first; see `InMemoryDefaults`.
+    func testStoredSecondsOutOfRangeOrNotANumberAreNotUsed() throws {
         for (stored, poll, grace) in [(0, 1, 1), (-5, 1, 1), (.nan, 3, 15), (.infinity, 3, 15), (7, 7, 7), (1e300, 3600, 3600)] as [(Double, Double, Double)] {
+            let name = "\(suiteName ?? "")-\(UUID().uuidString)"
+            addTeardownBlock { DefaultsSuite.remove(name) }
+            let defaults = try XCTUnwrap(DefaultsSuite.open(name))
             defaults.setValuesForKeys(["pollInterval": stored, "endGrace": stored])
             let loaded = AppSettings(defaults: defaults, apiKeyAccount: apiKeyAccount)
             XCTAssertEqual(loaded.pollInterval, poll, "\(stored)")

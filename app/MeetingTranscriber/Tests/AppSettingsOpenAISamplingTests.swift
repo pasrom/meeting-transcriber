@@ -44,6 +44,8 @@ final class AppSettingsOpenAISamplingTests: XCTestCase {
     }
 
     func testClearingAnOpenAISamplingOverrideRemovesTheStoredValue() {
+        let defaults = InMemoryDefaults()
+        let settings = AppSettings(defaults: defaults)
         settings.openAITemperature = 0.4
         settings.openAITemperature = nil
 

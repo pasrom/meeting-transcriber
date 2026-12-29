@@ -9,9 +9,7 @@ final class WatchFaceTimeTests: XCTestCase {
     /// cannot tell them apart, and the label has to say what gets recorded.
     /// The stored key keeps its name, or an existing choice would be lost.
     func testTheRowNamesPhoneTooAndKeepsAStoredChoice() throws {
-        let suite = "WatchFaceTimeTests.\(UUID().uuidString)"
-        addTeardownBlock { DefaultsSuite.remove(suite) }
-        let defaults = try XCTUnwrap(DefaultsSuite.open(suite))
+        let defaults = InMemoryDefaults()
         defaults.set(true, forKey: "watchFaceTime")
         let settings = AppSettings(defaults: defaults)
 

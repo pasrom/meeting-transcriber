@@ -43,6 +43,7 @@
         }
 
         func testTheListSurvivesARelaunch() throws {
+            defaults = InMemoryDefaults()
             let settings = reload()
             settings.addHook(at: "/bin/a")
             settings.addHook(at: "/bin/b")
@@ -104,6 +105,7 @@
         /// do not cost the user the hook, and the event is still there after
         /// this version has written the list.
         func testWhatAnotherVersionAddedDoesNotGetInTheWay() throws {
+            defaults = InMemoryDefaults()
             store(#"""
             [{"id":"0B0E3C1E-55B5-4B0D-9C65-0C6A2C4E8F10","path":"/bin/a","enabled":true,
               "events":["notes.finished","transcript.finished"],"hook_api_version":"0.2.0"}]
@@ -116,6 +118,7 @@
         /// One that cannot be read costs only itself; one that repeats another
         /// is left out; what is missing is not consent.
         func testADamagedListKeepsWhatCanBeRead() {
+            defaults = InMemoryDefaults()
             store(#"""
             [{"path":"/bin/no-id","enabled":true},
              {"id":"0B0E3C1E-55B5-4B0D-9C65-0C6A2C4E8F10","path":"/bin/a"},
@@ -135,6 +138,7 @@
         /// list as it was stays readable for whoever has to repair it. It is
         /// not read again by the app.
         func testAListWithDroppedEntriesIsKeptAside() {
+            defaults = InMemoryDefaults()
             let damaged = #"[{"path":"/bin/no-id"},{"id":"0B0E3C1E-55B5-4B0D-9C65-0C6A2C4E8F10","path":"/bin/a"}]"#
             for stored in [damaged, "not a list"] {
                 store(stored)

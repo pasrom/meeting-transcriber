@@ -20,8 +20,11 @@ final class OutputFolderStandInTests: XCTestCase {
         try await super.setUp()
         tmpDir = try makeTempDirectory(prefix: "OutputFolderStandIn")
         suiteName = "OutputFolderStandInTests-\(getpid())-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(DefaultsSuite.open(suiteName))
-        settings = AppSettings(
+        settings = try makeSettings(XCTUnwrap(DefaultsSuite.open(suiteName)))
+    }
+
+    private func makeSettings(_ defaults: UserDefaults) -> AppSettings {
+        AppSettings(
             defaults: defaults,
             apiKeyAccount: "\(suiteName ?? "")-openAI",
             claudeAPIKeyAccount: "\(suiteName ?? "")-claude",
@@ -176,6 +179,7 @@ final class OutputFolderStandInTests: XCTestCase {
     /// Settings showed no warning, so the return gives a new 24 hours. The
     /// passes that follow do not repeat the message; the next absence does.
     func testAStorageWarningGivenBeforeTheFolderWentAwayStartsAnewOnceForEachAbsence() async throws {
+        settings = makeSettings(InMemoryDefaults())
         settings.recordingStorageLimitEnabled = true
         settings.recordingStorageLimitGB = 1
         let (controller, notifier) = try controllerWithTheChosenFolderAway()
@@ -185,6 +189,7 @@ final class OutputFolderStandInTests: XCTestCase {
 
     /// The same after a launch that found the folder away and has built no queue yet.
     func testAStorageWarningGivenBeforeTheFolderWentAwayStartsAnewOnceForEachAbsenceBeforeAQueueIsBuilt() async throws {
+        settings = makeSettings(InMemoryDefaults())
         settings.recordingStorageLimitEnabled = true
         settings.recordingStorageLimitGB = 1
         let (controller, notifier) = try controllerWithTheChosenFolderAway(isBuilt: false)

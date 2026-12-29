@@ -22,8 +22,8 @@ final class MicRawArrayGainStoreTests: XCTestCase {
     }
 
     /// The offset differs by machine and device, so one device's gain is never another's.
-    func testAGainIsRememberedForItsDeviceOnly() throws {
-        let defaults = try freshDefaults()
+    func testAGainIsRememberedForItsDeviceOnly() {
+        let defaults = InMemoryDefaults()
         let store = MicRawArrayGainStore(defaults: defaults)
         store.remember(MicRawArraySettledGain(deviceUID: "built-in", gainDB: 44))
         store.remember(MicRawArraySettledGain(deviceUID: "other", gainDB: 30))
@@ -35,7 +35,7 @@ final class MicRawArrayGainStoreTests: XCTestCase {
     }
 
     func testAGainOutsideTheRangeIsClampedWhenWritten() throws {
-        let store = try MicRawArrayGainStore(defaults: freshDefaults())
+        let store = MicRawArrayGainStore(defaults: InMemoryDefaults())
         store.remember(MicRawArraySettledGain(deviceUID: "high", gainDB: range.upperBound + 10))
         store.remember(MicRawArraySettledGain(deviceUID: "low", gainDB: range.lowerBound - 4))
         // What was written, not what the clamping reader makes of it.

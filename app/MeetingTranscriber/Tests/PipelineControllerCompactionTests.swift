@@ -22,9 +22,8 @@ final class PipelineControllerCompactionTests: XCTestCase {
         try await super.setUp()
         tmpDir = try makeTempDirectory(prefix: "PipelineControllerCompaction")
         suiteName = "PipelineControllerCompactionTests-\(getpid())-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(DefaultsSuite.open(suiteName))
         settings = AppSettings(
-            defaults: defaults,
+            defaults: InMemoryDefaults(),
             apiKeyAccount: "\(suiteName ?? "")-openAI",
             claudeAPIKeyAccount: "\(suiteName ?? "")-claude",
             defaultOutputDir: tmpDir.appendingPathComponent("Output", isDirectory: true),
@@ -33,7 +32,6 @@ final class PipelineControllerCompactionTests: XCTestCase {
 
     override func tearDown() async throws {
         settings = nil
-        DefaultsSuite.remove(suiteName)
         try await super.tearDown()
     }
 

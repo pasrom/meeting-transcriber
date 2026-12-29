@@ -39,6 +39,8 @@ final class CustomVocabularyTests: XCTestCase {
     }
 
     func testCustomVocabularySwitchDefaultsOffAndPersists() {
+        let defaults = InMemoryDefaults()
+        let settings = AppSettings(defaults: defaults)
         XCTAssertFalse(settings.customVocabularyEnabled)
 
         settings.customVocabularyEnabled = true
@@ -64,7 +66,7 @@ final class CustomVocabularyTests: XCTestCase {
     }
 
     func testUpgradeStoresTheDerivedSwitch() throws {
-        defaults.removeObject(forKey: "customVocabularyEnabled")
+        let defaults = InMemoryDefaults()
         defaults.set("parakeet", forKey: "transcriptionEngine")
         defaults.set("/tmp/terms.txt", forKey: "customVocabularyPath")
 
@@ -73,7 +75,7 @@ final class CustomVocabularyTests: XCTestCase {
     }
 
     func testUpgradeReadsTheOldWhisperKitFlag() {
-        defaults.removeObject(forKey: "customVocabularyEnabled")
+        let defaults = InMemoryDefaults()
         defaults.set("whisperKit", forKey: "transcriptionEngine")
         defaults.set(true, forKey: "whisperKitVocabularyPromptEnabled")
 

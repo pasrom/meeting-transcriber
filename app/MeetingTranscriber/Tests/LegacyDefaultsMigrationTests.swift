@@ -102,13 +102,9 @@ final class LegacyDefaultsMigrationTests: XCTestCase {
 
     func testRunCopiesAcrossDomainsAndIsIdempotent() throws {
         let legacyName = "LegacyDefaultsMigrationTests-legacy-\(UUID().uuidString)"
-        let currentName = "LegacyDefaultsMigrationTests-current-\(UUID().uuidString)"
         let legacy = try XCTUnwrap(DefaultsSuite.open(legacyName))
-        let current = try XCTUnwrap(DefaultsSuite.open(currentName))
-        defer {
-            DefaultsSuite.remove(legacyName)
-            DefaultsSuite.remove(currentName)
-        }
+        let current = InMemoryDefaults()
+        defer { DefaultsSuite.remove(legacyName) }
         legacy.set("de", forKey: "whisperLanguage")
         legacy.set(true, forKey: "autoWatch")
 

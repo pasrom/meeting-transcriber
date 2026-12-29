@@ -44,14 +44,13 @@ final class ConsentDenyListStoreTests: XCTestCase {
     }
 
     func testRevertSurvivesTooSoASettingsRemoveIsNotUndoneByARelaunch() {
-        withDefaults { defaults in
-            let store = ConsentDenyListStore(settings: AppSettings(defaults: defaults))
-            store.deny("Fjordfox")
-            store.deny("Slack")
-            store.revert("Fjordfox")
+        let defaults = InMemoryDefaults()
+        let store = ConsentDenyListStore(settings: AppSettings(defaults: defaults))
+        store.deny("Fjordfox")
+        store.deny("Slack")
+        store.revert("Fjordfox")
 
-            let reloaded = ConsentDenyListStore(settings: AppSettings(defaults: defaults))
-            XCTAssertEqual(reloaded.denyList.denied, ["Slack"])
-        }
+        let reloaded = ConsentDenyListStore(settings: AppSettings(defaults: defaults))
+        XCTAssertEqual(reloaded.denyList.denied, ["Slack"])
     }
 }

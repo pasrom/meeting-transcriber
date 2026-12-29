@@ -113,6 +113,7 @@ final class AppSettingsOpenAIConnectionsTests: XCTestCase {
     }
 
     func testConnectionsAndSelectionSurviveARelaunch() {
+        defaults = InMemoryDefaults()
         settings = makeSettings()
         settings.openAIEndpoint = "https://work.example/v1"
         settings.addOpenAIConnection()
@@ -147,6 +148,7 @@ final class AppSettingsOpenAIConnectionsTests: XCTestCase {
     }
 
     func testAnUnreadableConnectionIsDroppedAndTheRestKept() throws {
+        defaults = InMemoryDefaults()
         settings = makeSettings()
         settings.openAIEndpoint = "https://work.example/v1"
         settings.openAIAPIKey = "sk-work"
@@ -175,6 +177,7 @@ final class AppSettingsOpenAIConnectionsTests: XCTestCase {
     }
 
     func testAnUnreadableListStartsAFreshConnectionWithoutTheOriginalKey() throws {
+        defaults = InMemoryDefaults()
         settings = makeSettings()
         settings.openAIAPIKey = "sk-work"
         settings.addOpenAIConnection()

@@ -7,10 +7,8 @@ import XCTest
 /// The app meeting-notes templates open in (`templateEditorBundleIdentifier`):
 /// none until one is chosen, then kept across a relaunch until it is forgotten.
 final class AppSettingsTemplateEditorTests: XCTestCase {
-    func testTheEditorIsAbsentByDefaultAndSurvivesAReload() throws {
-        let suite = "AppSettingsTemplateEditorTests-\(getpid())-\(UUID().uuidString)"
-        addTeardownBlock { DefaultsSuite.remove(suite) }
-        let defaults = try XCTUnwrap(DefaultsSuite.open(suite))
+    func testTheEditorIsAbsentByDefaultAndSurvivesAReload() {
+        let defaults = InMemoryDefaults()
         let settings = AppSettings(defaults: defaults)
         XCTAssertNil(settings.templateEditorBundleIdentifier)
 
