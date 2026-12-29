@@ -17,9 +17,12 @@ cask "meeting-transcriber@beta" do
 
   # Not here, because they are the user's own: recordings, live transcripts, voice
   # profiles, templates and the queue of unfinished jobs in Application Support.
+  # The settings stay with the queue: without them, the app could write the notes of
+  # a waiting meeting with its default provider and not with the one the user chose.
   # Nor ~/Library/Application Support/FluidAudio, the speech and speaker models:
   # every app built on FluidAudio shares that folder.
-  zap trash: [
+  zap quit:  "app.meetingtranscriber",
+      trash: [
         "~/.meeting-transcriber",
         "~/Library/Application Support/MeetingTranscriber/.rpc-token",
         "~/Library/Application Support/MeetingTranscriber/.secrets",
@@ -35,8 +38,6 @@ cask "meeting-transcriber@beta" do
         "~/Library/HTTPStorages/app.meetingtranscriber",
         "~/Library/HTTPStorages/com.meetingtranscriber.app",
         "~/Library/Logs/MeetingTranscriber",
-        "~/Library/Preferences/app.meetingtranscriber.plist",
-        "~/Library/Preferences/com.meetingtranscriber.app.plist",
       ],
       rmdir: "~/Library/Application Support/MeetingTranscriber"
 end
