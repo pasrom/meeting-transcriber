@@ -56,7 +56,7 @@ brew install --cask pasrom/meeting-transcriber/meeting-transcriber
 
 The speech model is downloaded on first run, about 1.6 GB for the default. The menu shows how far it is and offers a retry if the download fails. No Hugging Face token is needed.
 
-A new install writes no notes. It saves the transcript and keeps the recording. To get notes, choose who writes them, in the welcome window or in Settings → Meeting Notes: the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) (Homebrew build and DMG), which has to be installed and logged in, or *OpenAI-Compatible API*, for example for a [local model](#using-ollama-as-provider) in Ollama or LM Studio. An update keeps what you had, which is the Claude CLI if you never chose.
+A new install writes no notes. It saves the transcript and keeps the recording. To get notes, choose who writes them, in the welcome window or in Settings → Meeting Notes: the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) (Homebrew build and DMG), which has to be installed and logged in, or *OpenAI-Compatible API*, for example for a [local model](#using-ollama-as-provider) in Ollama or LM Studio. An update from 0.6.0 or later keeps what you had, which is the Claude CLI if you never chose. If the app's settings were deleted, it starts like a new install.
 
 ## Telling the others
 
@@ -214,7 +214,7 @@ Open Settings via the menu bar item or ⌘,. The search field above the sidebar 
 
 <img src="docs/settings-overview.png" width="600" alt="Settings window, Meetings pane: each app is set to Off, Ask first or Record automatically">
 
-A new install starts with the language of your Mac for transcripts and meeting notes, where the setting offers it. Otherwise it detects the spoken language, and writes the notes in English. It writes no meeting notes until you choose a provider. An update changes none of these settings.
+A new install starts with the language of your Mac for transcripts and meeting notes, where the setting offers it. Otherwise it detects the spoken language, and writes the notes in English. It writes no meeting notes until you choose a provider. An update from 0.6.0 or later changes none of these settings.
 
 The panes are grouped: Capture (Meetings, Audio), Transcript (Transcription, Captions, Speakers), Results (Recordings, Meeting Notes, Integrations) and App (Diagnostics, About), with General above them.
 

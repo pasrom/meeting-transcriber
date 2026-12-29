@@ -11,9 +11,8 @@
 #       --deny audio-capture,screen-capture -- --expect-app Silent
 # The second run denies both grants, since Screen Recording alone also lets the tap hear.
 #
-# A new user is made here, a fresh clone is none: the golden image brings the
-# speech models in the app's data folder, which counts as a trace of an earlier
-# run, and the launch before this scenario leaves preferences and logs.
+# A new user is made here, a fresh clone is none any more: the launch before this
+# scenario leaves preferences.
 # new_account() runs with the app quit. It moves the data folder, ~/.meeting-transcriber, the
 # logs and the saved windows into a folder of their own, and deletes the
 # preferences under both bundle identifiers.
@@ -23,7 +22,7 @@
 # menu with it open: it comes back. 3 red button, relaunch: it stays closed. 4
 # Settings > General opens it again; quit, and it stays closed. 5 existing
 # preferences: no window, German and the default provider stay. 6 preferences
-# deleted, data kept: the same. 7 test recording: the verdict of both tracks,
+# deleted, data kept: like a new account. 7 test recording: the verdict of both tracks,
 # the last one in sight, no job, no recording, no sound file left. 8 a
 # recording started during the test: the test ends and the recording has a
 # microphone track. 9 Start Watching during a test: the window closes, the app
@@ -59,7 +58,8 @@ WINDOW=first-start
 ASIDE="$HOME/first-start-aside"
 mkdir -p "$ASIDE"
 
-# Every trace of an earlier run (InstallTraces.swift) and the windows macOS would restore.
+# The preferences decide (InstallTraces.swift); the data goes too, as a new
+# account has none, and so do the windows macOS would restore.
 new_account() {
     local n i=0; n="$(mktemp -d "$ASIDE/XXXXXX")"
     for p in "$DATA" "$HOME/.meeting-transcriber" "$HOME/Library/Logs/MeetingTranscriber" \
@@ -135,10 +135,15 @@ provider_is claudeCLI && pass "the notes provider stays" || fail "the notes prov
 step "6 preferences deleted, data kept"
 quit_app_from_menu
 defaults delete "$BUNDLE_ID"
+# A file from before the launch: the launch makes the folder itself.
+echo kept >"$DATA/first-start-kept" || fail "no data folder to keep"
 launch_app
-stays_away && pass "no welcome window" || fail "an existing user sees it"
-languages_are de German && pass "German stays" || fail "the languages changed"
-provider_is claudeCLI && pass "the notes provider stays" || fail "the notes provider changed"
+[ "$(cat "$DATA/first-start-kept" 2>/dev/null)" = kept ] && pass "the data is still there" || fail "the data is gone"
+is_open && pass "the welcome window is open" || fail "no welcome window"
+languages_are en English && pass "transcript and notes in the Mac's language" || fail "languages differ"
+provider_is none && pass "no notes until a provider is chosen" || fail "a notes provider is set"
+gd close --window "$WINDOW" >/dev/null || fail "no close button found"
+gd wait-window "$WINDOW" --gone --timeout 5 >/dev/null && pass "closed" || fail "still open"
 
 step "7 the test recording, app side expected: $EXPECT_APP"
 route_output_to_blackhole

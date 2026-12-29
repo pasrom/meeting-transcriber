@@ -37,6 +37,11 @@ class InMemoryDefaults: UserDefaults {
         values.withLockUnchecked { $0[defaultName] = nil }
     }
 
+    /// All that is stored, as `persistentDomain(forName:)` gives it for a real suite.
+    var stored: [String: Any] {
+        values.withLockUnchecked { $0 }
+    }
+
     // MARK: - Typed calls, all through the three above
 
     override func set(_ value: Bool, forKey defaultName: String) {

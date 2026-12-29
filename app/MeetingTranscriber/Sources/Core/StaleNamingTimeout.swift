@@ -4,7 +4,8 @@ import Foundation
 /// cleanup accepts the automatic names for it (`PipelineQueue.cleanupStalePending`).
 ///
 /// The wait counts from when the job entered the naming dialog
-/// (`PipelineJob.namingDeadlineStart`), and the cleanup only runs on launch,
+/// (`PipelineJob.namingDeadlineStart`), but not from before the first launch of a
+/// new install (`AppSettings.staleNamingMaxAge`), and the cleanup only runs on launch,
 /// so a meeting is resolved at the first start after its time is up.
 package enum StaleNamingTimeout: String, CaseIterable, Identifiable {
     case oneDay

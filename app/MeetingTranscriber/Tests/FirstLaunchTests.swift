@@ -3,36 +3,28 @@
 import XCTest
 
 @MainActor
+// swiftlint:disable:next attributes balanced_xctest_lifecycle
 final class FirstLaunchTests: XCTestCase {
-    private var suite = ""
-    private var defaults = UserDefaults()
+    /// Read for the traces and written by the launch, as one domain is in the app.
+    private let defaults = InMemoryDefaults()
     private var dataDir = URL(fileURLWithPath: "/")
 
     override func setUp() async throws {
         try await super.setUp()
-        suite = "FirstLaunch-\(getpid())-\(UUID().uuidString)"
-        defaults = try XCTUnwrap(DefaultsSuite.open(suite))
         dataDir = try makeTempDirectory(prefix: "first-launch").appendingPathComponent("MeetingTranscriber")
     }
 
-    override func tearDown() async throws {
-        DefaultsSuite.remove(suite)
-        try await super.tearDown()
+    private func traces() -> InstallTraces? {
+        InstallTraces.ofThisApp(bundleID: "test") { [defaults] _ in defaults.stored }
     }
 
-    /// Launches with traces read from this test's own preferences and data folder.
-    /// The marker creates that folder, as the real one does.
     @discardableResult
     private func launch(macLanguages: [String], previousExit: PreviousExit = .clean) -> PreviousExit {
-        let dataDir = dataDir
-        return FirstLaunch.takeOver(
-            traces: InstallTraces(preferenceDomains: [DefaultsSuite.domain(suite)], folders: [dataDir]),
+        FirstLaunch.takeOver(
+            traces: traces(),
             defaults: defaults,
             preferredLanguages: macLanguages,
-        ) {
-            try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
-            return previousExit
-        }
+        ) { previousExit }
     }
 
     private func settings() -> AppSettings {
@@ -58,11 +50,9 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(settings().protocolLanguage, "French")
     }
 
-    /// In memory, because choosing a provider writes the key a second time, after
-    /// which a real suite can still return the first value; see `InMemoryDefaults`.
     func testANewInstallMakesNoNotesUntilAProviderIsChosen() {
-        defaults = InMemoryDefaults()
         launch(macLanguages: ["en-US"])
+        XCTAssertEqual(traces()?.isNewInstall, false, "the first launch leaves its own traces")
         XCTAssertEqual(settings().protocolProvider, .none)
         launch(macLanguages: ["en-US"])
         XCTAssertEqual(settings().protocolProvider, .none, "at the next launch, nothing chosen")
@@ -77,16 +67,16 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertTrue(FirstStartWindow(defaults: defaults) {}.opensAtLaunch)
     }
 
-    /// The lock is taken between the two in `AppLauncher.main()`, whose order
-    /// `InstanceLockTests` pins, and it creates the data folder.
-    func testTheLockDoesNotMakeANewInstallAnExistingOne() {
-        let traces = InstallTraces(preferenceDomains: [], folders: [dataDir])
-        XCTAssertEqual(InstanceLock(at: dataDir.appendingPathComponent("app.lock")).attempt(), .taken)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: dataDir.path))
-
-        _ = FirstLaunch.takeOver(traces: traces, defaults: defaults, preferredLanguages: ["fr-FR"]) { .clean }
-
-        XCTAssertEqual(settings().whisperLanguage, "fr")
+    /// Cut short after any one key, the next launch finds an existing install, and
+    /// that one must not have the default provider.
+    func testTheProviderIsStoredBeforeAnythingElse() {
+        let recording = KeyOrderDefaults()
+        _ = FirstLaunch.takeOver(
+            traces: InstallTraces.ofThisApp(bundleID: "test") { _ in [:] },
+            defaults: recording, preferredLanguages: ["fr-FR"],
+        ) { .clean }
+        XCTAssertEqual(recording.keys.first, "protocolProvider")
+        XCTAssertEqual(recording.keys.count, 5, "test premise: everything a new install gets went through here")
     }
 
     // MARK: - Existing users
@@ -105,25 +95,9 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(settings().protocolLanguage, "German")
     }
 
-    func testAUserWhoDeletedThePreferencesKeepsGerman() throws {
-        try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
-        launch(macLanguages: ["en-US"])
-        XCTAssertEqual(settings().whisperLanguage, "de")
-        XCTAssertEqual(settings().protocolLanguage, "German")
-    }
-
     /// Whoever never touched the setting may well make notes with the default.
     func testAUserWhoNeverChoseAProviderKeepsTheDefault() {
         defaults.set(true, forKey: "autoWatch")
-        launch(macLanguages: ["en-US"])
-        XCTAssertNil(defaults.object(forKey: "protocolProvider"))
-        XCTAssertNotEqual(settings().protocolProvider, .none)
-    }
-
-    /// The settings are made after the launch: making them stores keys, which are a
-    /// trace of their own.
-    func testAUserWhoDeletedThePreferencesKeepsTheDefaultProvider() throws {
-        try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
         launch(macLanguages: ["en-US"])
         XCTAssertNil(defaults.object(forKey: "protocolProvider"))
         XCTAssertNotEqual(settings().protocolProvider, .none)
@@ -140,7 +114,8 @@ final class FirstLaunchTests: XCTestCase {
     func testAStoredLanguageStaysWithoutAnyTrace() {
         defaults.set("it", forKey: "whisperLanguage")
         _ = FirstLaunch.takeOver(
-            traces: InstallTraces(preferenceDomains: [], folders: []), defaults: defaults, preferredLanguages: ["fr-FR"],
+            traces: InstallTraces.ofThisApp(bundleID: "test") { _ in [:] },
+            defaults: defaults, preferredLanguages: ["fr-FR"],
         ) { .clean }
         XCTAssertEqual(settings().whisperLanguage, "it")
         XCTAssertEqual(settings().protocolLanguage, "French")
@@ -149,7 +124,8 @@ final class FirstLaunchTests: XCTestCase {
     func testAStoredProviderStaysWithoutAnyTrace() {
         defaults.set(ProtocolProvider.openAICompatible.rawValue, forKey: "protocolProvider")
         _ = FirstLaunch.takeOver(
-            traces: InstallTraces(preferenceDomains: [], folders: []), defaults: defaults, preferredLanguages: ["fr-FR"],
+            traces: InstallTraces.ofThisApp(bundleID: "test") { _ in [:] },
+            defaults: defaults, preferredLanguages: ["fr-FR"],
         ) { .clean }
         XCTAssertEqual(settings().protocolProvider, .openAICompatible)
     }
@@ -196,5 +172,15 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(
             Set(codes.map { InitialLanguages(preferredLanguages: [$0]).notes }), Set(AppSettings.protocolLanguages),
         )
+    }
+}
+
+/// Keeps the order in which keys were stored.
+private final class KeyOrderDefaults: InMemoryDefaults {
+    private(set) var keys: [String] = []
+
+    override func set(_ value: Any?, forKey defaultName: String) {
+        keys.append(defaultName)
+        super.set(value, forKey: defaultName)
     }
 }

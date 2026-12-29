@@ -34,13 +34,13 @@ enum AppLauncher {
                 exit(LocalVQESelftest.run(mode))
             }
         #endif
-        // Before the lock, which creates the data folder: read after it, every new
-        // install would count as an existing one.
-        let traces = InstallTraces.ofThisApp()
         // A second copy on the same data folder ends here: before the marker,
         // which belongs to the copy that is running, and before `AppState`,
         // which reads the queue and starts its jobs.
         guard InstanceLock.claimForThisProcess() else { exit(0) }
+        // After the lock, whose holder may have stored settings while this copy
+        // waited for it to end, and before `AppState`, which stores keys itself.
+        let traces = InstallTraces.ofThisApp()
         // Before anything else is constructed. `MeetingTranscriberApp.init`
         // builds `AppState` and starts the diagnostic log, and that is the
         // heavy part of launch (engines, the pipeline queue with its crash
