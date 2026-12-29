@@ -23,7 +23,7 @@
         /// How often standard error is looked at, see `HookWorkspace.trimErrorOutput`.
         private static let trimInterval = Duration.seconds(1)
 
-        let timeout: TimeInterval
+        var timeout: TimeInterval
         private let temporaryFolder: URL
         private let clock: any Clock<Duration>
         private let calls: DisclaimedProcess.Calls

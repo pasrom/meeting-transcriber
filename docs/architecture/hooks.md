@@ -46,6 +46,12 @@ Pipeline knows nothing about hooks. It reports facts through closures, and the c
 - Only the files its script opens with these settings are copied (`BuiltInHookSettings.neededCopies`), never a recording. The payload names the others all the same, since its bytes are the same for every hook.
 - `BuiltInHookRunnerTests` runs the shipped scripts through the runner in a home folder of its own, each with every sample of `docs/hooks/`. A new version of the contract fails there until the scripts know it.
 
+**Trying a ready-made hook** (`HookDispatcher.sendTest`), for a window that does not call it yet:
+- It takes settings and destination as they are typed, saved or not, and runs the script once through `HookRunner`, so with the rights it has later. It is in no queue: a failure is in no list and posts nothing. The dispatcher only remembers that it runs, so that a quit waits for it, stops it and starts no other, as with a running hook (`stopBuiltIns`).
+- The settings say `test = yes`, not the event, so the contract stays as it is. The script marks what it sends or writes as a test and remembers nothing. A program of the user's own does not know that mark, which is why there is no test for those.
+- The event is a `notes.finished` with the path of a notes file that is not there and nothing of a meeting, which every kind handles, with an ID of its own each time. The secret does go to the address.
+- The limit is 30 seconds, above the 25 the webhook gives the server, so that the script is the one that says what was wrong. The result has its last line, which by the rules of the hooks repository holds no address, no secret and nothing of a meeting, or the app's own words when the script said nothing.
+
 **When a recording is reported** (`WatchLoop.onRecordingFinished`, called by `stopAndEnqueue`):
 - For every capture the app itself ended, whatever ended it, once the recording is safe: its job is in the queue, or its record-only sidecar is committed. `recording.mode` is the way it took, not what the settings say.
 - Not when the stop or the record-only write failed, and not for a recovered, imported or uploaded recording: nothing was captured then.
