@@ -14,6 +14,7 @@ final class StopWithoutWriterTests: XCTestCase {
     private static let cycles = 50
     /// Of the session made last.
     private weak var microphoneHandler: MicCaptureHandler?
+    private weak var appCapture: AppAudioCapture?
 
     /// The stop returns with the write still out. What the ring held is written
     /// when the disk answers, although the session is gone by then, and into no
@@ -226,23 +227,40 @@ final class StopWithoutWriterTests: XCTestCase {
         XCTAssertTrue(left.isSet)
     }
 
-    /// A restart goes on only once the old tap's audio is written: the new
-    /// tap's follows it in the same file, and can have another rate.
-    func testARestartStillWaitsForLongerThanAStop() throws {
-        let track = ScriptedTrack(for: self)
-        let capture = tap.makeCapture(writingTo: track.fd)
-        capture.trackWriter.writeBytes = disk.write
-        try capture.start()
-        tap.deliver(0.5, stamped: mach_absolute_time())
+    /// The output changed while the disk was stuck, and the new tap waits for the
+    /// old one's audio. A stop then ends the recording as ever: that audio comes
+    /// into the file, and the new tap is not built any more. The microphone goes
+    /// on until the stop.
+    func testAStopWhileADeviceChangeWaitsForTheWriter() throws {
+        let folder = try makeFolder()
+        let microphone = ScriptedInputHAL()
+        let session = makeSession(in: folder, microphone: microphone)
+        try session.start()
+        let capture = try XCTUnwrap(appCapture)
+        capture.deviceChangeCoordinator = OutputDeviceChangeCoordinator(initialRestartDelay: 0.01)
+        let begin = mach_absolute_time()
+        deliver(to: microphone, since: begin)
         XCTAssertTrue(disk.waitForAWrite())
-        let hold = AppAudioCapture.writerStopLimit + 0.5
-        DispatchQueue.global().asyncAfter(deadline: .now() + hold) { [disk] in disk.release() }
 
         capture.handleOutputDeviceChanged()
-
         XCTAssertEqual(tap.tapsDestroyed, 1, "precondition: the change took the tap down")
-        XCTAssertFalse(track.samples.isEmpty)
-        capture.stop()
+        for cycle in Self.cycles ..< 2 * Self.cycles {
+            let ticks = begin + secondsToMachTicks(Double(cycle) * ScriptedTap.cycleSeconds)
+            microphone.callBack(frames: ScriptedTap.framesPerCycle, levels: [0.25], hostTime: ticks)
+        }
+        let result = session.stop()
+
+        XCTAssertEqual(result.unfinishedTracks.count, 1)
+        let file = folder.appendingPathComponent("app.tmp")
+        XCTAssertTrue(UnfinishedTrack.includes(file))
+        let microphoneTrack = try readWrittenMono(XCTUnwrap(result.micAudioFileURL))
+        XCTAssertEqual(Double(microphoneTrack.count) / speechSampleRate, 2 * spoken, accuracy: 0.02)
+        disk.release()
+        // Long enough for the new tap, were it built.
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+        XCTAssertFalse(UnfinishedTrack.includes(file))
+        XCTAssertEqual(try seconds(in: file), spoken, accuracy: 0.02)
+        XCTAssertEqual(tap.tapsBuilt, 1)
     }
 
     /// The recording stopped while a restart was building its tap, and its file
@@ -289,10 +307,11 @@ final class StopWithoutWriterTests: XCTestCase {
     ) -> AudioCaptureSession {
         let (tap, disk, captions) = (tap, disk, captions)
         let makeInput: () -> any MicEngineSessionProviding = { microphone.makeSession() }
-        let makeApp: (Int32?, CaptureEventLog) -> AppAudioCapture = { fd, _ in
+        let makeApp: (Int32?, CaptureEventLog) -> AppAudioCapture = { [weak self] fd, _ in
             if let tapAttempt { return AppAudioCapture(pids: [1], outputFileDescriptor: fd, attemptBody: tapAttempt) }
             let capture = tap.makeCapture(writingTo: fd) { _ in captions.withLock { $0 += 1 } }
             capture.trackWriter.writeBytes = disk.write
+            self?.appCapture = capture
             return capture
         }
         let configuration = AudioCaptureConfiguration(
@@ -312,8 +331,7 @@ final class StopWithoutWriterTests: XCTestCase {
         )
     }
 
-    private func deliver(to microphone: ScriptedInputHAL) {
-        let begin = mach_absolute_time()
+    private func deliver(to microphone: ScriptedInputHAL, since begin: UInt64 = mach_absolute_time()) {
         for cycle in 0 ..< Self.cycles {
             let ticks = begin + secondsToMachTicks(Double(cycle) * ScriptedTap.cycleSeconds)
             tap.deliver(0.25, stamped: ticks)

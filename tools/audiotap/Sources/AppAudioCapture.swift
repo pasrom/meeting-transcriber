@@ -84,6 +84,9 @@ public class AppAudioCapture: @unchecked Sendable {
     /// How long the first tap may stay out after its deadline (`RestartArbiter.mayBeLate`).
     /// Time to answer a question, chosen and not measured.
     var lateFirstTapWindow: TimeInterval = 60
+    /// How long a restart holds the main thread for the writer. Chosen, not
+    /// measured: it only decides which of the two ways a restart takes.
+    var writerRestartWait: TimeInterval = 0.25
     let writeQueue = DispatchQueue(label: "audiotap.writer", qos: .userInteractive)
     /// Whether the stop went on without the writer (`+Stop`).
     let stoppedWithoutWriter = OSAllocatedUnfairLock(initialState: false)
@@ -321,9 +324,9 @@ public class AppAudioCapture: @unchecked Sendable {
             actualChannels = Int(slice.channels)
 
             // The rate the running device measures: the tap's own device, not
-            // whichever is installed by now. Not asked once a teardown has begun,
-            // which waits for this queue; one that begins during the question
-            // still waits for its answer.
+            // whichever is installed by now. Not asked once a teardown has begun.
+            // One that begins during the question waits for the answer only as
+            // long as it waits for this queue.
             let measuredRate = isRunning ? buildHAL.measuredRate(session.aggregateID) : 0
             if measuredRate > 0, measuredRate != actualSampleRate {
                 logger.warning(
@@ -546,7 +549,7 @@ public class AppAudioCapture: @unchecked Sendable {
     }
 
     /// Returns whether all the tap captured was handed to the file within
-    /// `limit`. A restart gives none: the new tap's audio has to come after it.
+    /// `limit`. If not, a new tap has to wait until the write queue got to it.
     @discardableResult
     func stopCapture(within limit: WriterLimit? = nil) -> Bool {
         isRunning = false
@@ -559,15 +562,17 @@ public class AppAudioCapture: @unchecked Sendable {
         let inTime = tapSession?.destroy(within: limit) ?? true
         tapSession = nil
         noteTapRemovedForWatchdog()
-        // The write queue is still at work, and what follows belongs to it.
-        guard inTime else { return false }
-        if debugLogging { // after the drain: the write queue adds to the count until then
-            logger.info(
-                "[debug] App audio capture stopping: totalBytes=\(self.debugTotalBytes, privacy: .public)",
-            )
+        // Behind the last buffer, and there also when no tap was left: a stop can
+        // follow a restart whose audio is still being written.
+        writeQueue.async { [weak self] in
+            guard let self else { return }
+            if debugLogging {
+                logger.info(
+                    "[debug] App audio capture stopping: totalBytes=\(self.debugTotalBytes, privacy: .public)",
+                )
+            }
+            didLogFormat = false
         }
-
-        didLogFormat = false
-        return true
+        return inTime
     }
 }
