@@ -5,6 +5,23 @@
 
     /// The words for the ready-made hooks in Settings.
     enum BuiltInHookText {
+        static func title(_ kind: BuiltInHookKind) -> String {
+            switch kind {
+            case .copyNotes: "Copy Notes to a Folder"
+            case .obsidian: "Obsidian"
+            case .webhook: "Webhook"
+            }
+        }
+
+        /// Below the title of the form.
+        static func purpose(_ kind: BuiltInHookKind) -> String {
+            switch kind {
+            case .copyNotes: "Copies the notes of every meeting into a folder of yours."
+            case .obsidian: "Puts the notes of every meeting into a folder of your Obsidian vault."
+            case .webhook: "Sends data about a finished meeting to a web address of yours, as an HTTP POST with JSON."
+            }
+        }
+
         /// The line below a hook in the list. The API can show that window, so it
         /// names the folder and neither its path nor an address.
         static func row(_ hook: BuiltInHook) -> String {
@@ -58,6 +75,70 @@
             case .gone:
                 "Not saved: the hook was removed in the meantime."
             }
+        }
+
+        /// For a form whose hook was changed behind it.
+        static let outdated = "This hook has been changed or removed since you opened this form. Cancel, then look at it again."
+
+        // MARK: - Send a Test
+
+        /// What the test does, to be read before it is tried.
+        static func test(_ kind: BuiltInHookKind, withSecret: Bool) -> String {
+            switch kind {
+            case .copyNotes, .obsidian:
+                "Writes a small file named \u{201C}Meeting Transcriber test\u{201D}, with date and time, into this folder."
+
+            case .webhook:
+                "Sends a made-up meeting, marked as a test, to this address\(withSecret ? ", with your secret" : "")."
+            }
+        }
+
+        static func result(_ result: BuiltInHookTest.Result, _ kind: BuiltInHookKind) -> String {
+            switch result {
+            case let .worked(seconds):
+                kind == .webhook
+                    ? "Delivered: the server accepted it, after \(seconds.formatted(.number.precision(.fractionLength(1)))) s."
+                    : "The test file was written. You can delete it."
+
+            case let .failed(reason):
+                HookFailureReason.sentence(HookFailureReason.cleaned(reason))
+
+            case let .invalid(problem):
+                Self.problem(problem)
+            }
+        }
+
+        // MARK: - Notes in the form
+
+        static func note(_ finding: HookFolderFinding) -> String {
+            switch finding {
+            case .missing:
+                "There is no folder at this place. If it is on another disk, connect the disk first."
+
+            case .notWritable:
+                "You cannot write to this folder. Choose another one."
+
+            case .networkVolume:
+                "This folder is on a network volume, where macOS did not let a hook create files when we tried it. Choose a folder on this Mac."
+
+            case .iCloudDrive:
+                "This folder is in iCloud Drive, which we have not tried. Send a test to see whether it works."
+
+            case .doesNotAnswer:
+                "The disk of this folder does not answer at the moment."
+
+            case .unknown:
+                "The app cannot look at this folder. Send a test to see whether the hook can write there."
+            }
+        }
+
+        static func sharesFolder(with other: BuiltInHookKind) -> String {
+            "\u{201C}\(title(other))\u{201D} writes into this folder too, so the notes of every meeting will be there twice."
+        }
+
+        /// For a script the user added by hand. Only its name is known.
+        static func alsoAdded(_ kind: BuiltInHookKind) -> String {
+            "You have a hook of your own that is also called \u{201C}\(scriptName(kind))\u{201D}. If it is the same script, both will run: remove one of them."
         }
 
         static func scriptName(_ kind: BuiltInHookKind) -> String {
