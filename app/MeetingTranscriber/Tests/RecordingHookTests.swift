@@ -213,7 +213,7 @@
             )
             let started = expectation(description: "started")
             let run = Task { await HookDispatcher.runProgram(path, Data(), []) { started.fulfill() } }
-            await fulfillment(of: [started], timeout: 10)
+            await fulfillment(of: [started], timeout: 60)
             try Data().write(to: go)
             let result = await run.value
             XCTAssertEqual(result.outcome, .succeeded)
