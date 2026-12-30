@@ -285,6 +285,50 @@ package enum A11yID {
 
     package static let notionOverwriteNote = "notionOverwriteNote"
     package static let hookNotionNote = "hookNotionNote"
+
+    package static func hookAddItem(_ kind: String) -> String {
+        "hookAddItem.\(kind)"
+    }
+
+    package static let hookAddOwnItem = "hookAddOwnItem"
+
+    /// The controls of a ready-made hook in the list.
+    package enum HookControl: String, CaseIterable {
+        case toggle, status, advice, paused, saving, nothingRun, runAgain, details, clear, edit, remove
+    }
+
+    package static func hookBuiltIn(_ index: Int, _ control: HookControl) -> String {
+        "hookBuiltIn.\(index).\(control.rawValue)"
+    }
+
+    package static func hookUnreadableRemoveButton(_ index: Int) -> String {
+        "hookUnreadableRemoveButton.\(index)"
+    }
+
+    package static let hookFormFolder = "hookFormFolder"
+    package static let hookFormChooseButton = "hookFormChooseButton"
+    package static let hookFormAddressField = "hookFormAddressField"
+    package static let hookFormSecretField = "hookFormSecretField"
+    package static func hookFormEventToggle(_ event: String) -> String {
+        "hookFormEventToggle.\(event)"
+    }
+
+    package static let hookFormNotesToggle = "hookFormNotesToggle"
+    package static let hookFormTranscriptToggle = "hookFormTranscriptToggle"
+    package static let hookFormProblem = "hookFormProblem"
+    package static let hookFormOutdated = "hookFormOutdated"
+    package static let hookFormAddressMissing = "hookFormAddressMissing"
+    package static let hookFormSecretCleared = "hookFormSecretCleared"
+    package static let hookFormFolderNote = "hookFormFolderNote"
+    package static let hookFormSharedNote = "hookFormSharedNote"
+    package static let hookFormOwnNote = "hookFormOwnNote"
+    package static let hookFormConsent = "hookFormConsent"
+    package static let hookFormConsentAgain = "hookFormConsentAgain"
+    package static let hookFormTestButton = "hookFormTestButton"
+    package static let hookFormTestResult = "hookFormTestResult"
+    package static let hookFormWaiting = "hookFormWaiting"
+    package static let hookFormCancelButton = "hookFormCancelButton"
+    package static let hookFormSaveButton = "hookFormSaveButton"
     package static let recordingRetentionToggle = "recordingRetentionToggle"
     package static let recordingRetentionDaysField = "recordingRetentionDaysField"
     package static let recordingRetentionRefusal = "recordingRetentionRefusal"

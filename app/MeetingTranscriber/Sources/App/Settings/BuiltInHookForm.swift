@@ -103,6 +103,10 @@
 
         // MARK: - What it shows
 
+        var consentText: BuiltInHookConsentText {
+            BuiltInHookConsentText(draft)
+        }
+
         /// Whether saving needs the user to agree again: more is sent than
         /// before, or to somewhere else, or the text is another one.
         var needsConsent: Bool {
