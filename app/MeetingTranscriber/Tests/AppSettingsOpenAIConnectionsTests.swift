@@ -132,22 +132,6 @@ final class AppSettingsOpenAIConnectionsTests: XCTestCase {
         XCTAssertEqual(settings.openAIEndpoint, "https://work.example/v1")
     }
 
-    func testALostSelectionLoadsTheFirstConnectionWithItsOwnValues() {
-        defaults = InMemoryDefaults()
-        settings = makeSettings()
-        settings.openAIEndpoint = "https://work.example/v1"
-        settings.openAIAPIKey = "sk-work"
-        settings.addOpenAIConnection()
-        settings.openAIEndpoint = "http://localhost:11434/v1"
-        defaults.set("not-a-connection", forKey: "activeOpenAIConnectionID")
-
-        settings = makeSettings()
-
-        XCTAssertEqual(settings.activeOpenAIConnectionID, settings.openAIConnections[0].id)
-        XCTAssertEqual(settings.openAIEndpoint, "https://work.example/v1")
-        XCTAssertEqual(settings.openAIAPIKey, "sk-work")
-    }
-
     func testAnUnreadableConnectionIsDroppedAndTheRestKept() throws {
         defaults = InMemoryDefaults()
         settings = makeSettings()
@@ -165,6 +149,9 @@ final class AppSettingsOpenAIConnectionsTests: XCTestCase {
         let stored = try XCTUnwrap(defaults.data(forKey: "openAIConnections"))
         var list = try XCTUnwrap(JSONSerialization.jsonObject(with: stored) as? [[String: Any]])
         list[2]["apiKeyPlacement"] = "queryParameter"
+        // As an earlier version leaves the selected one after an edit. Bringing it up
+        // to date would write the list, without the connection above.
+        list[1]["endpoint"] = "https://work.example/v1"
         let edited = try JSONSerialization.data(withJSONObject: list)
         defaults.set(edited, forKey: "openAIConnections")
 
@@ -175,37 +162,7 @@ final class AppSettingsOpenAIConnectionsTests: XCTestCase {
         XCTAssertEqual(settings.openAIEndpoint, "http://localhost:11434/v1")
         XCTAssertEqual(settings.openAIAPIKey, "sk-local")
         XCTAssertEqual(defaults.data(forKey: "openAIConnectionsUnreadable"), edited)
-    }
-
-    func testAnUnreadableListStartsAFreshConnectionWithoutTheOriginalKey() throws {
-        defaults = InMemoryDefaults()
-        settings = makeSettings()
-        settings.openAIAPIKey = "sk-work"
-        settings.addOpenAIConnection()
-        settings.openAIEndpoint = "http://localhost:11434/v1"
-        let unreadable = Data("{\"not\":\"a list\"}".utf8)
-        defaults.set(unreadable, forKey: "openAIConnections")
-
-        settings = makeSettings()
-
-        let only = try XCTUnwrap(settings.openAIConnections.first)
-        XCTAssertEqual(settings.openAIConnections.count, 1)
-        XCTAssertFalse(only.usesOriginalKeychainItem)
-        XCTAssertEqual(settings.activeOpenAIConnectionID, only.id)
-        XCTAssertEqual(settings.openAIAPIKey, "")
-        XCTAssertEqual(KeychainHelper.read(key: apiKeyAccount).value, "sk-work")
-        XCTAssertEqual(defaults.data(forKey: "openAIConnectionsUnreadable"), unreadable)
-    }
-
-    func testAStoredValueOfAnotherTypeIsNotTakenForNothingStored() throws {
-        KeychainHelper.save(key: apiKeyAccount, value: "sk-work")
-        defaults.set("not data", forKey: "openAIConnections")
-
-        settings = makeSettings()
-
-        let only = try XCTUnwrap(settings.openAIConnections.first)
-        XCTAssertFalse(only.usesOriginalKeychainItem)
-        XCTAssertEqual(settings.openAIAPIKey, "")
+        XCTAssertEqual(defaults.data(forKey: "openAIConnections"), edited)
     }
 
     func testDeletingSelectsThePreviousConnectionAndRemovesTheKey() throws {

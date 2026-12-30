@@ -249,6 +249,17 @@
             XCTAssertEqual(settings.rpcSettingsSnapshot().protocolGeneration.provider, "unknown")
         }
 
+        /// The endpoint would be one that nothing is sent to.
+        func test_snapshot_noConnectionSelected_isSaid() {
+            let defaults = InMemoryDefaults()
+            defaults.set("openAICompatible", forKey: "protocolProvider")
+            defaults.set("https://work.example/v1", forKey: "openAIEndpoint")
+            defaults.set("not-an-id", forKey: "activeOpenAIConnectionID")
+            let snapshot = AppSettings(defaults: defaults, keychain: StandInKeychain().access).rpcSettingsSnapshot()
+            XCTAssertEqual(snapshot.protocolGeneration.provider, "openAICompatible, no connection selected")
+            XCTAssertEqual(snapshot.protocolGeneration.openAIEndpoint, "")
+        }
+
         // MARK: - Output projection
 
         /// `hasCustomPrompt` keeps its key and now says whether the default

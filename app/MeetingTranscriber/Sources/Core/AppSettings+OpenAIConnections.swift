@@ -7,15 +7,34 @@ import Foundation
 /// the key follows because `openAIAPIKey` reads the selected connection's
 /// Keychain item.
 package extension AppSettings {
-    /// Where the notes request goes: `openAIEndpoint`, or the default one when
-    /// that is empty or no URL at all.
-    var usedOpenAIEndpoint: URL {
-        // swiftlint:disable:next force_unwrapping
-        URL(string: openAIEndpoint) ?? URL(string: Self.defaultOpenAIEndpoint)!
+    /// Where the notes request goes, nil when `openAIEndpoint` is no http or https
+    /// URL. Not the default server then: it would get the key of this connection.
+    var usedOpenAIEndpoint: URL? {
+        Self.usableEndpoint(openAIEndpoint)
     }
 
+    internal static func usableEndpoint(_ text: String) -> URL? {
+        guard let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased()),
+              url.host()?.isEmpty == false else { return nil }
+        return url
+    }
+
+    /// The selected connection. Nil when what is stored does not tell which one
+    /// that is or where it sends to; then nothing is sent, and nothing stored is
+    /// replaced until the user selects or adds one.
     var activeOpenAIConnection: OpenAIConnection? {
         openAIConnections.first { $0.id == activeOpenAIConnectionID }
+    }
+
+    /// Whether the user chose a provider that cannot be asked: one this build does
+    /// not have, or a connection that cannot be told from what is stored.
+    var isNotesProviderUnavailable: Bool {
+        isStoredProviderUnknown || (protocolProvider == .openAICompatible && activeOpenAIConnection == nil)
+    }
+
+    /// The selection as the picker shows it, nil while no connection is selected.
+    var chosenOpenAIConnectionID: UUID? {
+        activeOpenAIConnection?.id
     }
 
     /// Add a connection with the current settings but no API key, and select it.
@@ -24,7 +43,7 @@ package extension AppSettings {
         var connection = liveConnectionValues(id: UUID())
         connection.name = name ?? nextOpenAIConnectionName()
         openAIConnections.append(connection)
-        activeOpenAIConnectionID = connection.id
+        applyOpenAIConnection(connection)
     }
 
     func selectOpenAIConnection(_ id: UUID) {
@@ -35,14 +54,18 @@ package extension AppSettings {
     }
 
     /// Make `target` the selected connection and its values the live settings.
-    internal func applyOpenAIConnection(_ target: OpenAIConnection) {
-        activeOpenAIConnectionID = target.id
+    /// No connection is selected in between: if the app ends there, the next launch
+    /// finds none, rather than the key of one with the address of the other.
+    private func applyOpenAIConnection(_ target: OpenAIConnection) {
+        if activeOpenAIConnection == nil { replacedUnreadableConnection = true }
+        activeOpenAIConnectionID = UUID()
         openAIEndpoint = target.endpoint
         openAIModel = target.model
         openAITemperature = target.temperature
         openAITopP = target.topP
         openAIAPIKeyPlacement = target.apiKeyPlacement
         openAIAPIKeyHeaderName = target.apiKeyHeaderName
+        activeOpenAIConnectionID = target.id
     }
 
     func renameActiveOpenAIConnection(_ name: String) {
@@ -61,7 +84,8 @@ package extension AppSettings {
         storedKey(openAIKeyAccount(for: removed)).save("")
     }
 
-    private func storeLiveValuesInActiveConnection() {
+    /// Bring the selected connection's entry up to date with the live settings.
+    internal func storeLiveValuesInActiveConnection() {
         guard let index = openAIConnections.firstIndex(where: { $0.id == activeOpenAIConnectionID }) else { return }
         let stored = openAIConnections[index]
         var updated = liveConnectionValues(id: stored.id)

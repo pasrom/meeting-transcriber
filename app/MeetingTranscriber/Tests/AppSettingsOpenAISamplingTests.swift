@@ -35,6 +35,8 @@ final class AppSettingsOpenAISamplingTests: XCTestCase {
     }
 
     func testOpenAISamplingOverridesRoundTripThroughDefaults() {
+        let defaults = InMemoryDefaults()
+        let settings = AppSettings(defaults: defaults)
         settings.openAITemperature = 0.4
         settings.openAITopP = 0.85
 

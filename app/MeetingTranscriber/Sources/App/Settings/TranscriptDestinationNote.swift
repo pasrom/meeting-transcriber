@@ -23,11 +23,9 @@ struct TranscriptDestinationNote: View {
         #endif
 
         case .openAICompatible:
-            // The same address the request uses, so an unusable entry names the default.
-            switch settings.usedOpenAIEndpoint.host() {
-            case let host? where Self.thisMac.contains(host.lowercased()): "\(host), a server on this Mac"
-            case let host? where !host.isEmpty: host
-            default: "the server set as Endpoint"
+            // The same address the request uses: without a usable one nothing is sent.
+            settings.usedOpenAIEndpoint?.host().map { host in
+                Self.thisMac.contains(host.lowercased()) ? "\(host), a server on this Mac" : host
             }
 
         case .none: nil

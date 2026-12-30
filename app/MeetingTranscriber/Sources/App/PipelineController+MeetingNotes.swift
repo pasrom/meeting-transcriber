@@ -26,7 +26,7 @@ extension PipelineController {
         fromTranscripts urls: [URL], pickedByUser: Bool = true, again: Bool = false,
         askToMakeAgain: ((_ withNotes: [URL], _ othersGoOn: Bool) -> Bool)? = nil,
     ) -> NotesFromTranscriptOutcome? {
-        guard settings.protocolProvider != .none else {
+        guard settings.protocolProvider != .none, !settings.isNotesProviderUnavailable else {
             if pickedByUser { notifier.notify(title: Self.notesProviderNoneNotice.title, body: Self.notesProviderNoneNotice.body) }
             return nil
         }
@@ -48,15 +48,15 @@ extension PipelineController {
     }
 
     /// The menu item: `choose` is the file panel. Not opened while the provider is
-    /// None or unknown, so that nobody picks files for nothing; `offersProviderSettings`
+    /// None or cannot be asked, so that nobody picks files for nothing; `offersProviderSettings`
     /// says so instead, and answers whether to open the setting.
     func generateNotes(
         choosing choose: () -> [URL],
-        offersProviderSettings: (_ isProviderUnknown: Bool) -> Bool,
+        offersProviderSettings: (_ isProviderUnavailable: Bool) -> Bool,
         askToMakeAgain: @escaping (_ withNotes: [URL], _ othersGoOn: Bool) -> Bool,
     ) {
-        guard settings.protocolProvider != .none else {
-            if offersProviderSettings(settings.isStoredProviderUnknown) {
+        guard settings.protocolProvider != .none, !settings.isNotesProviderUnavailable else {
+            if offersProviderSettings(settings.isNotesProviderUnavailable) {
                 settings.settingsPane = SettingID.notesProvider.tab
                 NotificationCenter.default.post(name: .showSettings, object: nil)
             }

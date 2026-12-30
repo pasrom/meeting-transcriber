@@ -50,11 +50,14 @@ struct OpenAIConnectionControls: View {
         let _ = settings.activeOpenAIConnectionID // swiftlint:disable:this redundant_discardable_let
         HStack {
             SettingPicker(.openAIConnection, selection: Binding(
-                get: { settings.activeOpenAIConnectionID },
-                set: { id in switchConnection { settings.selectOpenAIConnection(id) } },
+                get: { settings.chosenOpenAIConnectionID },
+                set: { id in if let id { switchConnection { settings.selectOpenAIConnection(id) } } },
             )) {
+                if settings.chosenOpenAIConnectionID == nil {
+                    Text("Not Available").tag(UUID?.none)
+                }
                 ForEach(settings.openAIConnections) { connection in
-                    Text(connection.displayName).tag(connection.id)
+                    Text(connection.displayName).tag(UUID?.some(connection.id))
                 }
             }
 
@@ -65,11 +68,12 @@ struct OpenAIConnectionControls: View {
             iconButton("Delete Connection\u{2026}", systemImage: "minus", id: A11yID.openAIConnectionDeleteButton) {
                 prompts.beginDelete(settings: settings)
             }
-            .disabled(settings.openAIConnections.count <= 1)
+            .disabled(settings.openAIConnections.count <= 1 || settings.chosenOpenAIConnectionID == nil)
 
             iconButton("Rename Connection\u{2026}", systemImage: "pencil", id: A11yID.openAIConnectionRenameButton) {
                 prompts.beginRename(settings: settings)
             }
+            .disabled(settings.chosenOpenAIConnectionID == nil)
         }
         .alert("Add Connection", isPresented: $prompts.isAdding) {
             TextField("Name", text: $prompts.newName)

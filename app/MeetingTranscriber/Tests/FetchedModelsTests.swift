@@ -120,6 +120,81 @@ final class FetchedModelsTests: XCTestCase {
         }
     }
 
+    /// The selection cannot be read, and the only connection there is was not selected.
+    func testNoServerIsAskedWhileTheSelectedConnectionCannotBeRead() async {
+        let defaults = InMemoryDefaults()
+        var settings = AppSettings(defaults: defaults, keychain: keychain.access)
+        settings.openAIEndpoint = "http://\(ModelServer.host)/model-a/v1"
+        settings.addOpenAIConnection()
+        defaults.set("not-an-id", forKey: "activeOpenAIConnectionID")
+        settings = AppSettings(defaults: defaults, keychain: keychain.access)
+
+        await MeetingNotesSettingsView(settings: settings).fetchModels()
+
+        XCTAssertEqual(ModelServer.keys.withLock(\.self), [])
+    }
+
+    /// Its entry can hold an address the user has not seen for long, so they get to
+    /// see it before its key goes there. A healthy pane asks as it opens.
+    func testAConnectionChosenForAnUnreadableOneIsNotAskedByItself() async throws {
+        let defaults = InMemoryDefaults()
+        var settings = AppSettings(defaults: defaults, keychain: keychain.access)
+        settings.protocolProvider = .openAICompatible
+        settings.openAIEndpoint = "http://\(ModelServer.host)/model-a/v1"
+        func paneAppears(choosing id: UUID? = nil) throws {
+            let drafts = ProtocolAPIKeyDrafts(settings: settings)
+            let view = MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts)
+            if let id {
+                try view.inspect().find(viewWithAccessibilityIdentifier: A11yID.openAIConnectionPicker)
+                    .find(ViewType.Picker.self).select(value: UUID?.some(id))
+            }
+            _ = try view.inspect().find(ViewType.HStack.self) { try $0.callOnAppear(); return true }
+        }
+        try paneAppears()
+        await waitFor(!ModelServer.keys.withLock(\.isEmpty), timeout: .seconds(5))
+        XCTAssertEqual(ModelServer.keys.withLock(\.count), 1)
+
+        ModelServer.keys.withLock { $0 = [] }
+        defaults.set("not-an-id", forKey: "activeOpenAIConnectionID")
+        settings = AppSettings(defaults: defaults, keychain: keychain.access)
+        try paneAppears(choosing: settings.openAIConnections[0].id)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(ModelServer.keys.withLock(\.count), 0)
+
+        // Another tab, and back: the pane is a new one.
+        try paneAppears()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(ModelServer.keys.withLock(\.count), 0)
+    }
+
+    func testNoServerIsAskedAtAnAddressThatIsNoWebAddress() async throws {
+        let settings = try makeIsolatedSettings(keychain: keychain)
+        for endpoint in ["ftp://\(ModelServer.host)/model-a/v1", "https://[invalid", ""] {
+            settings.openAIEndpoint = endpoint
+            await MeetingNotesSettingsView(settings: settings).fetchModels()
+        }
+        XCTAssertEqual(ModelServer.keys.withLock(\.self), [])
+        XCTAssertEqual(keychain.count(.read, settings.storedOpenAIKey.account), 0)
+    }
+
+    /// The key was read for the address the user asked about.
+    func testNoServerIsAskedOnceTheAddressChangedDuringTheKeyQuestion() async throws {
+        let settings = try makeIsolatedSettings(keychain: keychain)
+        settings.openAIEndpoint = "http://\(ModelServer.host)/model-a/v1"
+        let account = settings.storedOpenAIKey.account
+        keychain[account] = "sk-a"
+        keychain.ask(about: account)
+        addTeardownBlock { [keychain] in keychain.answer(about: account) }
+        let fetch = Task { await MeetingNotesSettingsView(settings: settings).fetchModels() }
+        await waitFor(self.keychain.waiting == 1)
+
+        settings.openAIEndpoint = "http://\(ModelServer.host)/model-b/v1"
+        keychain.answer(about: account)
+        await fetch.value
+
+        XCTAssertEqual(ModelServer.keys.withLock(\.self), [])
+    }
+
     // MARK: - The key
 
     private let keychain = StandInKeychain()

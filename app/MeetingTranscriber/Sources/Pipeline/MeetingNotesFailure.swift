@@ -32,12 +32,16 @@ enum MeetingNotesFailure: String, Codable, Equatable {
     /// A notes-only run found no provider: switched to None while it waited. Or the
     /// provider chosen is one this build does not have (`UnavailableProviderGenerator`).
     case noProvider
+    /// The address set for the provider is no http or https URL. Saved as `providerUnreachable`.
+    case unusableEndpoint
+    /// The connection was changed while its key was being read. Saved as `providerUnreachable`.
+    case connectionChanged
     /// A notes-only run could not read its transcript.
     case transcriptUnreadable
     case other
     // swiftlint:enable raw_value_for_camel_cased_codable_enum
 
-    init(_ error: any Error) {
+    init(_ error: any Error) { // swiftlint:disable:this cyclomatic_complexity
         guard let error = error as? ProtocolError else {
             self = .other
             return
@@ -70,6 +74,10 @@ enum MeetingNotesFailure: String, Codable, Equatable {
 
         case .providerUnavailable: self = .noProvider
 
+        case .unusableEndpoint: self = .unusableEndpoint
+
+        case .connectionChanged: self = .connectionChanged
+
         case .promptCut: self = .transcriptCut
 
         case .httpError: self = .providerRejected
@@ -92,6 +100,7 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         let known: Self = switch self {
         case .transcriptCut, .claudeAnswerCut: .truncated
         case .refused: .providerRejected
+        case .unusableEndpoint, .connectionChanged: .providerUnreachable
         case .claudeCLINeedsUpdate: .claudeFailed
         default: self
         }
@@ -114,6 +123,8 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         case .providerRejected: "The notes provider refused the request"
         case .providerUnreachable: "The notes provider could not be reached"
         case .noProvider: "No meeting notes provider is available"
+        case .unusableEndpoint: "The endpoint of the notes provider is not a usable http or https URL"
+        case .connectionChanged: "The connection to the notes provider was changed before anything was sent"
         case .transcriptUnreadable: "The saved transcript could not be read"
         case .other: "Generating them failed"
         }
@@ -127,6 +138,10 @@ enum MeetingNotesFailure: String, Codable, Equatable {
         case .claudeCLINeedsUpdate: "Update the Claude CLI, then retry."
 
         case .noProvider: "Choose one in \(SettingID.notesProvider.tab.location), then retry."
+
+        case .unusableEndpoint: "Correct the endpoint in \(SettingID.openAIEndpoint.tab.location), then retry."
+
+        case .connectionChanged: "Retry to use the connection selected now."
 
         case .transcriptCut: "Choose a model with a larger context window, or set a larger one (in Ollama OLLAMA_CONTEXT_LENGTH), then retry."
 

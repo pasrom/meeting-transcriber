@@ -498,7 +498,7 @@ belongs lower, or the part that needs it belongs higher.
 | `PipelineController+Notion.swift` | Builds the first queue at launch when no saved job would start working by itself (meetings waiting for names, failed jobs, a Notion export or meeting notes to retry), so they show without a user action |
 | `PipelineController+MeetingNotes.swift` | Generate Meeting Notes from Transcript: refuses without a notes provider, asks before it makes another set for a transcript that has notes, notifies about skipped files |
 | `ExistingNotesQuestion.swift` | That question as an alert: names the transcripts and says that existing notes stay |
-| `MissingNotesProviderAlert.swift` | The answer to that menu item while the notes provider is None or unknown to this build, with a button to the setting |
+| `MissingNotesProviderAlert.swift` | The answer to that menu item while the notes provider is None or cannot be asked, with a button to the setting |
 | `TranscriptPanelDelegate.swift` | Enables only `.txt` files in the Generate Meeting Notes from Transcript panel |
 | `OutputDirectoryResolver.swift` | Decides a recording's output folder at the two seams that capture it (queue build, record-only write); notifies once per episode when the chosen folder cannot be reached and the default stands in |
 | `WatchingController.swift` | `@Observable` controller owning `WatchLoop` lifecycle (wired by `AppState`) |
@@ -550,7 +550,7 @@ belongs lower, or the part that needs it belongs higher.
 | `CrossOriginRedirectRefuser.swift` | Keeps a custom API key header, and the transcript with it, from following a redirect to another origin |
 | `PromptTokenFloor.swift` | The fewest tokens a text can take, to tell from a server's count that it cut the prompt to its context window |
 | `StoredKeyProtocolGenerator.swift` | Writes notes with a provider whose API key it reads from the Keychain first, in the background and once per run |
-| `UnavailableProviderGenerator.swift` | Stands in for a stored provider this build does not have: sends nothing and fails |
+| `UnavailableProviderGenerator.swift` | Stands in for a stored provider this build does not have, or a selected connection that cannot be read: sends nothing and fails |
 | `OpenAIConnection.swift` | One saved OpenAI-compatible connection (key in the Keychain) |
 | `RecordingSidecar.swift` | Metadata sidecar written next to recordings in record-only mode |
 | `RecordingFileSuffix.swift` | Filename suffix constants for dual-source recordings (`_app.wav`, `_mic.wav`, `_mix.wav`) |

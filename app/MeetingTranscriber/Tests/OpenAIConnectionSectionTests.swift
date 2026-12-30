@@ -118,7 +118,7 @@ final class OpenAIConnectionSectionTests: XCTestCase {
         try MeetingNotesSettingsView(settings: settings, apiKeyDrafts: drafts).inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.openAIConnectionPicker)
             .find(ViewType.Picker.self)
-            .select(value: work)
+            .select(value: UUID?.some(work))
 
         XCTAssertEqual(settings.openAIEndpoint, "http://saved:1/v1")
         XCTAssertEqual(drafts.connection[\.openAIEndpoint], "http://saved:1/v1")
