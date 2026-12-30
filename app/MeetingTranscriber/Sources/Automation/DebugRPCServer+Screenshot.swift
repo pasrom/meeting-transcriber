@@ -39,6 +39,18 @@ import Core
             return allowed.contains(identifier)
         }
 
+        /// Without the windows that belong to the captured one: a sheet can show
+        /// what the window itself leaves out, such as the address of a webhook.
+        /// ScreenCaptureKit includes them unless it is told not to.
+        nonisolated static func screenshotConfiguration(size: CGSize, scale: CGFloat) -> SCStreamConfiguration {
+            let config = SCStreamConfiguration()
+            config.width = max(Int(size.width * scale), 1)
+            config.height = max(Int(size.height * scale), 1)
+            config.showsCursor = false
+            config.includeChildWindows = false
+            return config
+        }
+
         /// PNG of the largest visible content window from the screenshot
         /// allowlist, or nil when none qualifies. Uses ScreenCaptureKit
         /// (`SCScreenshotManager.captureImage`) — the non-deprecated successor
@@ -68,11 +80,7 @@ import Core
                     return nil
                 }
                 let filter = SCContentFilter(desktopIndependentWindow: scWindow)
-                let config = SCStreamConfiguration()
-                let scale = window.backingScaleFactor
-                config.width = max(Int(scWindow.frame.width * scale), 1)
-                config.height = max(Int(scWindow.frame.height * scale), 1)
-                config.showsCursor = false
+                let config = screenshotConfiguration(size: scWindow.frame.size, scale: window.backingScaleFactor)
                 let cgImage = try await SCScreenshotManager.captureImage(
                     contentFilter: filter, configuration: config,
                 )
