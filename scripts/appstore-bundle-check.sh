@@ -4,6 +4,7 @@
 #
 # Usage:
 #   ./scripts/appstore-bundle-check.sh entitlements <app> <expected.entitlements>
+#   ./scripts/appstore-bundle-check.sh hooks <app>
 #   ./scripts/appstore-bundle-check.sh launch <app>
 #
 # entitlements
@@ -14,6 +15,10 @@
 #   Applies to bundles signed with exactly that file, i.e. build_release.sh
 #   --no-notarize. The Developer ID path may add a provisioning-profile key
 #   (see scripts/lib/signing.sh), which this check would report as extra.
+#
+# hooks
+#   The bundle has no folder of ready-made hooks and no file named *.sh: this
+#   variant has no hooks (docs/architecture/build-variants.md).
 #
 # launch
 #   The bundle must survive 5 s and must have written its liveness marker
@@ -36,6 +41,8 @@ set -euo pipefail
 
 # shellcheck source=lib/launch-app.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/launch-app.sh"
+# shellcheck source=lib/bundled-hooks.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/bundled-hooks.sh"
 
 # The folder name AppPaths.dataDir appends to Application Support.
 DATA_DIR_NAME="MeetingTranscriber"
@@ -105,6 +112,19 @@ check_entitlements() {
     return "$status"
 }
 
+check_no_hooks() {
+    local app="$1" found
+    # find would look at a link, and not at the app behind it.
+    { [ ! -L "$app" ] && [ -f "$app/Contents/Info.plist" ]; } || { echo "  is not an app: $app"; return 1; }
+    found="$(find "$app" \( -path "$app/$BUNDLED_HOOKS_IN_APP" -o -name '*.sh' \) -print)" || return 1
+    if [ -n "$found" ]; then
+        echo "  the App Store app must carry no hooks folder and no *.sh file:"
+        echo "$found"
+        return 1
+    fi
+    echo "  no hooks folder and no *.sh file in $app"
+}
+
 # check_data_location <container-data-dir> <host-data-dir> <bundle-id> <pid>
 check_data_location() {
     local container_dir="$1" host_dir="$2" bundle_id="$3" pid="$4"
@@ -159,12 +179,16 @@ main() {
             [ $# -eq 3 ] || { echo "usage: $0 entitlements <app> <expected.entitlements>" >&2; exit 2; }
             check_entitlements "$2" "$3"
             ;;
+        hooks)
+            [ $# -eq 2 ] || { echo "usage: $0 hooks <app>" >&2; exit 2; }
+            check_no_hooks "$2"
+            ;;
         launch)
             [ $# -eq 2 ] || { echo "usage: $0 launch <app>" >&2; exit 2; }
             launch_and_check "$2"
             ;;
         *)
-            echo "usage: $0 entitlements <app> <expected.entitlements> | launch <app>" >&2
+            echo "usage: $0 entitlements <app> <expected.entitlements> | hooks <app> | launch <app>" >&2
             exit 2
             ;;
     esac

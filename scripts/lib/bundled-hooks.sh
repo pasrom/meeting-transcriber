@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The ready-made hooks: the copy of them in bundled-hooks/ and the check of it.
+# The ready-made hooks: the copy of them in bundled-hooks/, the check of it, and
+# the way into the Homebrew app.
 #
 # bundled-hooks/ holds scripts of another repository, byte for byte. PINNED in
 # it names that repository, the commit, and for each file the id git gives its
@@ -11,6 +12,7 @@
 # Source this, don't execute it.
 
 BUNDLED_HOOKS_SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/bundled-hooks"
+BUNDLED_HOOKS_IN_APP="Contents/Resources/hooks"
 
 # What is copied from there, and in this order in PINNED. The pin does not decide
 # it: a path in it could lead out of the folder.
@@ -33,7 +35,8 @@ check_bundled_hooks_pin() {
 
 # check_bundled_hooks <folder>: the folder holds PINNED of this repository, the
 # files it names and nothing else, each file unchanged, no link, and every script
-# executable and not open to changes by others. Names every problem it finds.
+# executable and not open to changes by others. The folder is bundled-hooks/ or
+# the one in an app. Names every problem it finds.
 check_bundled_hooks() {
     local dir="$1" pin="$BUNDLED_HOOKS_SOURCE/PINNED" bad=0 path writable found
     if [ -L "$dir" ] || [ ! -d "$dir" ]; then echo "  no hooks at $dir"; return 1; fi
@@ -60,4 +63,26 @@ check_bundled_hooks() {
         [ "$path" = ./PINNED ] || is_bundled_hook_file "${path#./}" || { echo "  not in the pin: ${path#./}"; bad=1; }
     done <<<"$found"
     return "$bad"
+}
+
+# install_bundled_hooks <app>: puts the copy into an app that is not signed yet.
+# The App Store app gets none, as it has no hooks (docs/architecture/build-variants.md).
+install_bundled_hooks() {
+    local app="$1" dest="$1/$BUNDLED_HOOKS_IN_APP" path
+    [ -d "$app/Contents" ] || { echo "  ERROR: no app at '$app'" >&2; return 1; }
+    check_bundled_hooks_pin >&2 || return 1
+    # run_app.sh builds into the bundle of the build before.
+    rm -rf "$dest" || return 1
+    # Not the folder: a .DS_Store in it must not stop a build. -X: without
+    # extended attributes, which no check looks at.
+    for path in PINNED "${BUNDLED_HOOK_FILES[@]}"; do
+        mkdir -p "$(dirname "$dest/$path")" || return 1
+        cp -X "$BUNDLED_HOOKS_SOURCE/$path" "$dest/$path" || return 1
+    done
+    # Not what the umask of the checkout left: the app does not start a script
+    # that others may write to.
+    chmod -R u=rwX,go=rX "$dest" || return 1
+    check_bundled_hooks "$dest" >&2 \
+        || { echo "  ERROR: bundled-hooks/ is not what its pin says; scripts/update-bundled-hooks.sh writes it" >&2; return 1; }
+    echo "  Ready-made hooks: $dest"
 }

@@ -82,6 +82,12 @@ echo "  Staple:      $STAPLE"
 echo "  App Store:   $APPSTORE"
 echo "======================================="
 
+# The hooks that will be signed are what their repository holds, and not only what
+# the pin next to them says. Needs the network, as notarization does.
+if [ "$NOTARIZE" = true ] && [ "$APPSTORE" = false ]; then
+    "$SCRIPT_DIR/update-bundled-hooks.sh" --verify
+fi
+
 # ── Step 0: Clean previous build ─────────────────────────────────────────────
 
 rm -rf "$APP_BUNDLE"
@@ -162,6 +168,13 @@ install_bundled_licenses "$RESOURCES"
 # shellcheck source=lib/localvqe-resources.sh
 source "$SCRIPT_DIR/lib/localvqe-resources.sh"
 install_localvqe_resources "$RESOURCES"
+
+# The ready-made hooks, for the variant that has hooks.
+if [ "$APPSTORE" = false ]; then
+    # shellcheck source=lib/bundled-hooks.sh
+    source "$SCRIPT_DIR/lib/bundled-hooks.sh"
+    install_bundled_hooks "$APP_BUNDLE"
+fi
 
 # Inject git commit hash
 GIT_HASH=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")

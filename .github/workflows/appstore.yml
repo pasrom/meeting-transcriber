@@ -2,9 +2,9 @@ name: App Store Smoke
 
 # Builds the App Store variant of the .app (sandbox + restricted entitlements,
 # `#if APPSTORE` source branches active) and verifies that the signed bundle
-# carries exactly the committed entitlements, that it launches without
-# crashing within the first 5 s, and that it keeps its data in its sandbox
-# container (scripts/appstore-bundle-check.sh).
+# carries exactly the committed entitlements and none of the ready-made hooks,
+# that it launches without crashing within the first 5 s, and that it keeps its
+# data in its sandbox container (scripts/appstore-bundle-check.sh).
 #
 # Why this exists: the `--appstore` build path has zero automated coverage
 # beyond compilation. Sandbox-rejected operations, `#if APPSTORE` regressions
@@ -24,6 +24,7 @@ on:
       - 'scripts/build_release.sh'
       - 'scripts/appstore-bundle-check.sh'
       - 'scripts/lib/launch-app.sh'
+      - 'scripts/lib/bundled-hooks.sh'
       # The entitlement check compares against this file, so an edit to it
       # has to prove the signed bundle still matches.
       - 'app/MeetingTranscriber/Entitlements/AppStore.entitlements'
@@ -48,6 +49,7 @@ on:
       - 'scripts/build_release.sh'
       - 'scripts/appstore-bundle-check.sh'
       - 'scripts/lib/launch-app.sh'
+      - 'scripts/lib/bundled-hooks.sh'
       # A model-pin bump edits only these and changes what the bundle
       # contains, so filtering on build_release.sh alone would let a
       # broken revision or checksum reach a release untested.
@@ -95,12 +97,17 @@ jobs:
       - name: Build App Store variant
         run: ./scripts/build_release.sh --appstore --no-notarize
 
-      # Why both checks exist and what they assert: scripts/appstore-bundle-check.sh.
+      # Why these checks exist and what they assert: scripts/appstore-bundle-check.sh.
       - name: Check signed entitlements
         run: |
           ./scripts/appstore-bundle-check.sh entitlements \
             "$GITHUB_WORKSPACE/.build/release/MeetingTranscriber.app" \
             app/MeetingTranscriber/Entitlements/AppStore.entitlements
+
+      - name: Check that it carries no hooks
+        run: |
+          ./scripts/appstore-bundle-check.sh hooks \
+            "$GITHUB_WORKSPACE/.build/release/MeetingTranscriber.app"
 
       - name: Smoke-launch the .app and check its data location
         run: |

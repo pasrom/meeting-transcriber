@@ -16,7 +16,10 @@ used only to run its tests (ViewInspector, swift-snapshot-testing,
 swift-custom-dump, xctest-dynamic-overlay). `swift-argument-parser` is likewise
 absent, since it is linked only into `tools/mt-cli`, a developer client that is
 not part of the `.app`. `AudioTapLib` is first-party code in this repository
-(`tools/audiotap`), not a third-party component.
+(`tools/audiotap`), not a third-party component. Neither are the scripts in
+`Contents/Resources/hooks/`: they are this project's own, from
+<https://github.com/pasrom/meeting-transcriber-hooks>, and their MIT licence
+ships next to them.
 
 ## WhisperKit
 
