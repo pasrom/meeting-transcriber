@@ -117,7 +117,7 @@
                     Button("Run Again") { model.dispatcher.runAgain(hook.id) }
                         .disabled(!status.failures.contains { hook.accepts($0.eventName) })
                         .accessibilityIdentifier(A11yID.hookRunAgainButton(index))
-                    Button("Show Details\u{2026}") { model.details = hook }
+                    Button("Show Details\u{2026}") { model.details = .init(id: hook.id, name: hook.name) }
                         .accessibilityIdentifier(A11yID.hookDetailsButton(index))
                 }
                 if !status.failures.isEmpty || status.notDelivered > 0 {
