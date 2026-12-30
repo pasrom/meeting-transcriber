@@ -60,8 +60,7 @@ struct SilentTrackWatchdogPolicy: Equatable {
 
     /// How soon after the rebuilt tap is installed non-zero signal must be
     /// seen for the rebuild to be credited with it. Counted from the
-    /// installation, see `rebuiltTapInstalled`; from the rebuild's start only
-    /// until one happens.
+    /// installation, see `rebuiltTapInstalled`; nothing is judged before it.
     ///
     /// A restored tap delivers at once: a fresh aggregate's first callback
     /// takes 30 to 60 ms, 0.78 s at the slowest on record, and before the
@@ -280,7 +279,11 @@ struct SilentTrackWatchdogPolicy: Equatable {
         // non-zero sample, so a restored tap that kept delivering would read
         // as late too; it cannot happen, since a delivering tap ticks every
         // 5 s and is judged inside the window.
+        //
+        // Only the installed tap is judged. Behind a slow disk the old one's
+        // last buffers can still come here, long after its teardown.
         if case let .rebuilding(number, startedAt) = phase {
+            guard tapOnTrial != nil else { return nil }
             let within = ages.secondsSinceLastEnergy.flatMap { energyAge in
                 Self.signalInWindow(signalAt: now - energyAge, windowStart: startedAt)
             }
@@ -465,9 +468,9 @@ struct SilentTrackWatchdogPolicy: Equatable {
     /// delivered (`beginRebuild`). While a rebuild waits for its verdict the
     /// tap is also put on trial: its recovery window starts now, not at the
     /// rebuild's start, so a restart that waited or backed off for longer
-    /// than the window does not cost a rebuild that worked; nothing ticks
-    /// before an installation, since ticks come with the buffers of an
-    /// installed tap. Returns what its deadline must name, or nil when no
+    /// than the window does not cost a rebuild that worked; a tick before an
+    /// installation comes from the old tap's last buffers and judges nothing.
+    /// Returns what its deadline must name, or nil when no
     /// rebuild is open.
     ///
     /// One rebuild's restart can install more than once (a start reporting
@@ -527,10 +530,11 @@ struct SilentTrackWatchdogPolicy: Equatable {
     /// restart path acts on it: the rebuild's next tap is built on the new
     /// device either way. Signal already back inside the window is the
     /// rebuild's and is credited now; otherwise the rebuild's verdict will be
-    /// withheld when it is due. Nil when no rebuild is open.
+    /// withheld when it is due. Signal from before the installation is the old
+    /// tap's. Nil when no rebuild is open.
     mutating func outputDeviceChanged(_ ages: ChannelSignalAges, now: TimeInterval) -> DeviceChangeOutcome? {
         guard !stopped, case let .rebuilding(number, startedAt) = phase else { return nil }
-        if let energyAge = ages.secondsSinceLastEnergy, let within = Self.signalInWindow(
+        if tapOnTrial != nil, let energyAge = ages.secondsSinceLastEnergy, let within = Self.signalInWindow(
             signalAt: now - energyAge, windowStart: startedAt,
         ) {
             closeRecovered()
