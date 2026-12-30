@@ -415,21 +415,58 @@
         /// that port again. Across a suite the ports line up by chance; here they
         /// are lined up on purpose.
         func testClientReachesAServerOnAnEarlierClientsPort() async throws {
-            let firstPort = try await startServer()
-            let first = try await connect(firstPort)
-            let reusedPort = try XCTUnwrap(first.localPort)
-            _ = await first.send(head("GET", "/healthz", port: firstPort, token: Self.token))
-            let firstResponse = await first.readToEnd()
-            XCTAssertNotNil(firstResponse, "the first server must close the connection")
-            first.close()
-            server?.stop()
-
+            let reusedPort = try await portOfAnEarlierClient()
             let secondPort = try await startServer(port: reusedPort)
             XCTAssertEqual(secondPort, reusedPort)
             let second = try await connect(secondPort)
             _ = await second.send(head("GET", "/healthz", port: secondPort, token: Self.token))
             let result = await second.readHead()
             XCTAssertEqual(result.statusLine, "HTTP/1.1 200 OK", "got \(result)")
+        }
+
+        /// The port a client of an ended server had. Any process may be given it
+        /// next, so one that a plain socket does not get within a second is given
+        /// up for another. Asked before the server starts, so that whatever keeps
+        /// the server from coming up still fails the test.
+        private func portOfAnEarlierClient(attempts: Int = 5) async throws -> UInt16 {
+            for _ in 0 ..< attempts {
+                let firstPort = try await startServer()
+                let first = try await connect(firstPort)
+                let port = try XCTUnwrap(first.localPort)
+                _ = await first.send(head("GET", "/healthz", port: firstPort, token: Self.token))
+                let firstResponse = await first.readToEnd()
+                XCTAssertNotNil(firstResponse, "the first server must close the connection")
+                first.close()
+                server?.stop()
+
+                for _ in 0 ..< 50 {
+                    if Self.canListen(on: port) { return port }
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+            }
+            XCTFail("a plain socket got none of \(attempts) ports that a client gave back")
+            throw XCTestError(.failureWhileWaiting)
+        }
+
+        /// Whether a plain socket gets the port, with the same leave as the server
+        /// to take one that an ended connection still holds.
+        private static func canListen(on port: UInt16) -> Bool {
+            let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+            guard descriptor >= 0 else { return false }
+            defer { close(descriptor) }
+            var reuse: Int32 = 1
+            setsockopt(descriptor, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+            var address = sockaddr_in()
+            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_port = port.bigEndian
+            address.sin_addr.s_addr = inet_addr("127.0.0.1")
+            let bound = withUnsafePointer(to: &address) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { generic in
+                    Darwin.bind(descriptor, generic, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            return bound == 0 && listen(descriptor, 1) == 0
         }
     }
 #endif
