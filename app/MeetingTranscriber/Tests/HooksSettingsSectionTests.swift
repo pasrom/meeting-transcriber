@@ -146,6 +146,7 @@
             final class Panel: HookPanelSettings {
                 var canChooseFiles = false
                 var canChooseDirectories = true
+                var canCreateDirectories = false
                 var allowsMultipleSelection = true
                 var resolvesAliases = true
             }
@@ -155,6 +156,11 @@
             XCTAssertFalse(panel.canChooseDirectories)
             XCTAssertFalse(panel.allowsMultipleSelection)
             XCTAssertFalse(panel.resolvesAliases)
+            HookFilePanel.configureForFolder(panel)
+            XCTAssertFalse(panel.canChooseFiles)
+            XCTAssertTrue(panel.canChooseDirectories)
+            XCTAssertTrue(panel.canCreateDirectories)
+            XCTAssertFalse(panel.allowsMultipleSelection)
         }
 
         // MARK: - One hook

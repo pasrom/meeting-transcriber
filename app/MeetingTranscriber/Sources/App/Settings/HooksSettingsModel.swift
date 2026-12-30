@@ -5,7 +5,11 @@
     import Observation
 
     /// What the Hooks section in Settings → Integrations shows and does: picking a
-    /// program, asking before it is added, and what became of its runs.
+    /// program, asking before it is added, the forms of the ready-made hooks, and
+    /// what became of the runs.
+    ///
+    /// There is one for the app's life, in `PipelineController`. A second one with
+    /// the same settings could save an older form over a newer one.
     ///
     /// A reference type so a test holds the object the buttons write to (see
     /// `docs/architecture/gui-testing.md`).
@@ -24,19 +28,69 @@
         var candidate: String?
         var refusal: Refusal?
         /// The hook whose failures are shown; nil while they are closed.
-        var details: HookConfiguration?
+        var details: Details?
+        /// The open form of a ready-made hook.
+        private(set) var form: BuiltInHookForm?
+        /// The forms of changes on their way to the Keychain, and of those that
+        /// could not be saved, which `edit` opens again as they were.
+        private(set) var unsaved: [BuiltInHook.ID: BuiltInHookForm] = [:]
         private(set) var isPicking = false
 
         @ObservationIgnored private let choose: @MainActor () async -> URL?
+        @ObservationIgnored private let formActions: BuiltInHookForm.Actions
+
+        struct Details: Identifiable {
+            let id: UUID
+            let name: String
+        }
 
         init(
-            settings: AppSettings, dispatcher: HookDispatcher,
+            settings: AppSettings, dispatcher: HookDispatcher, formActions: BuiltInHookForm.Actions? = nil,
             choose: @escaping @MainActor () async -> URL? = HookFilePanel.choose,
         ) {
             self.settings = settings
             self.dispatcher = dispatcher
             self.choose = choose
+            self.formActions = formActions ?? .init(choose: HookFilePanel.chooseFolder) { await dispatcher.sendTest($0, to: $1) }
         }
+
+        // MARK: - Ready-made hooks
+
+        func add(_ kind: BuiltInHookKind) {
+            form = BuiltInHookForm(kind, settings: settings, actions: formActions)
+        }
+
+        func edit(_ hook: BuiltInHook) {
+            form = unsaved[hook.id] ?? BuiltInHookForm(hook, settings: settings, actions: formActions)
+        }
+
+        /// The form stays open until it is known whether the change is saved. One
+        /// that is closed saves nothing: its button is no longer on screen.
+        @discardableResult
+        func save(_ form: BuiltInHookForm) -> Task<Void, Never>? {
+            guard self.form === form, let saving = form.save() else { return nil }
+            if let hook = form.hook { unsaved[hook.id] = form }
+            return Task {
+                guard await saving.value else { return }
+                if let hook = form.hook { unsaved[hook.id] = nil }
+                if self.form === form { self.form = nil }
+            }
+        }
+
+        /// Cancel, or Close while a change is being saved, which then goes on.
+        func closeForm() {
+            guard let form else { return }
+            form.close()
+            if let hook = form.hook, form.phase != .saving { unsaved[hook.id] = nil }
+            self.form = nil
+        }
+
+        func remove(_ hook: BuiltInHook) {
+            unsaved[hook.id] = nil
+            settings.removeBuiltInHook(hook.id)
+        }
+
+        // MARK: - Programs of the user's own
 
         /// Asks for a program, then for the user's consent. Nothing is added here.
         @discardableResult
@@ -68,6 +122,7 @@
     protocol HookPanelSettings: AnyObject {
         var canChooseFiles: Bool { get set }
         var canChooseDirectories: Bool { get set }
+        var canCreateDirectories: Bool { get set }
         var allowsMultipleSelection: Bool { get set }
         var resolvesAliases: Bool { get set }
     }
@@ -85,13 +140,31 @@
             panel.resolvesAliases = false
         }
 
-        /// Shown with `begin`, not `runModal`, for the reason
-        /// `SystemCombinedRecordingExportPanels` gives.
+        static func configureForFolder(_ panel: some HookPanelSettings) {
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.canCreateDirectories = true
+            panel.allowsMultipleSelection = false
+        }
+
         static func choose() async -> URL? {
             let panel = NSOpenPanel()
             configure(panel)
             panel.title = "Add Hook"
             panel.message = "Select the program or script to start."
+            return await show(panel)
+        }
+
+        static func chooseFolder() async -> URL? {
+            let panel = NSOpenPanel()
+            configureForFolder(panel)
+            panel.message = "Select the folder the notes go into."
+            return await show(panel)
+        }
+
+        /// Shown with `begin`, not `runModal`, for the reason
+        /// `SystemCombinedRecordingExportPanels` gives.
+        private static func show(_ panel: NSOpenPanel) async -> URL? {
             panel.prompt = "Select"
             let response = await withCheckedContinuation { continuation in
                 panel.begin { continuation.resume(returning: $0) }
