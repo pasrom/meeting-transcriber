@@ -56,6 +56,47 @@ final class MicMuteTranscriptTests: XCTestCase {
         XCTAssertEqual(kept.map(\.text), ["spoken after the mute"])
     }
 
+    /// The words lie somewhere from 8 s to 25 s, wherever `start` and `end` put them.
+    func testASegmentGoesOnlyWhereAllItsWordsCanLieInIsMuted() {
+        func kept(from start: TimeInterval, to end: TimeInterval, estimated: Bool = false) -> Int {
+            var segment = TimestampedSegment(start: 12, end: 13, text: "words", timesEstimated: estimated)
+            segment.heardWithin = 8 ... 25
+            return [segment].removingMuted([MicMuteInterval(start: start, end: end)]).count
+        }
+
+        XCTAssertEqual(kept(from: 8.2, to: 25), 1, "room before the mute")
+        XCTAssertEqual(kept(from: 8, to: 24.8), 1, "room after it")
+        XCTAssertEqual(kept(from: 8.001, to: 24.999), 0, "no more than rounding")
+        XCTAssertEqual(kept(from: 8, to: 25, estimated: true), 0)
+        XCTAssertEqual(kept(from: 40, to: 50), 1)
+    }
+
+    /// The least that can be left of Whisper's own time in a segment half muted is
+    /// 0.01 s. A `Float`'s error, here ten hours in, is not something left.
+    func testTheLimitIsAboveRoundingAndBelowAnythingWhisperTimes() {
+        func kept(_ span: ClosedRange<TimeInterval>, from start: TimeInterval, to end: TimeInterval) -> Int {
+            var segment = TimestampedSegment(start: 12, end: 13, text: "a")
+            segment.heardWithin = span
+            return [segment].removingMuted([MicMuteInterval(start: start, end: end)]).count
+        }
+
+        XCTAssertEqual(kept(4 ... 4.12, from: 4.1, to: 5), 1)
+        XCTAssertEqual(kept(4 ... 4.02, from: 4.01, to: 5), 1)
+        XCTAssertEqual(kept(36000 ... TimeInterval(Float(36000.07)), from: 35000, to: 36000.07), 0)
+        XCTAssertGreaterThan(TimeInterval(Float(36000.07)), 36000.07, "or nothing is left at all")
+        XCTAssertEqual(kept(12 ... 12, from: 13, to: 20), 1, "no length")
+    }
+
+    func testTheSpanMovesWithTheSegmentAndIsNotStored() throws {
+        var segment = TimestampedSegment(start: 12, end: 13, text: "x")
+        segment.heardWithin = 8 ... 25
+
+        XCTAssertEqual(segment.shifted(by: 2).heardWithin, 10 ... 27)
+        let stored = try JSONEncoder().encode(segment)
+        XCTAssertNil(try JSONDecoder().decode(TimestampedSegment.self, from: stored).heardWithin)
+        XCTAssertFalse(String(bytes: stored, encoding: .utf8)?.contains("heardWithin") ?? true)
+    }
+
     /// Stored segments from before the flag existed decode as measured.
     func testTheEstimateFlagRoundTripsAndDefaultsToMeasured() throws {
         let encoded = try JSONEncoder().encode(TimestampedSegment(start: 0, end: 1, text: "x", timesEstimated: true))

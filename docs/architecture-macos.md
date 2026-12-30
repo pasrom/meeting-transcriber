@@ -356,6 +356,7 @@ belongs lower, or the part that needs it belongs higher.
 | `WhisperKitEngine.swift` | WhisperKit transcription engine (99 languages, ~1.6 GB default model) |
 | `WhisperKitEngine+ModelLoad.swift` | The model load's retry loop, split out of `WhisperKitEngine` (line cap) |
 | `WhisperKitEngine+Segments.swift` | Turns WhisperKit's output into transcript segments; pure, so the failure rules and hallucination filter are tested without a model |
+| `WordTimedSegmentSeeker.swift` | `WordTimedSegmentSeeker`: times WhisperKit's segments by their words without touching text or windows |
 | `WhisperDecodingClient.swift` | Narrow decode boundary used by `WhisperKitEngine` — production forwards to WhisperKit, tests capture the exact options passed |
 | `WhisperVocabularyPrompt.swift` | Converts the shared custom-vocabulary file into a bounded WhisperKit decoder prompt (experimental, off by default) |
 | `WhisperKitLocalSnapshot.swift` | Where WhisperKit keeps its downloaded models, and whether a complete copy of a variant is already present |

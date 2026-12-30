@@ -27,6 +27,14 @@ package struct TimestampedSegment: Codable {
     /// were spoken, so the mute filter and the echo classifier do not judge
     /// it by its time.
     var timesEstimated: Bool = false
+    /// Between which moments the words were spoken, where the engine knows that
+    /// better than the exact times (`WordTimedSegmentSeeker`). Only the mute filter
+    /// asks, before anything joins or stores segments, so it is not stored.
+    var heardWithin: ClosedRange<TimeInterval>?
+
+    private enum CodingKeys: String, CodingKey {
+        case start, end, text, speaker, suppressed, timesEstimated
+    }
 
     /// Spelled out because a synthesized decoder requires every key, defaults or
     /// not. `suppressed` and `timesEstimated` are new on a shape that is already persisted in speaker
@@ -96,6 +104,7 @@ extension TimestampedSegment {
         var copy = self
         copy.start += offset
         copy.end += offset
+        copy.heardWithin = heardWithin.map { $0.lowerBound + offset ... $0.upperBound + offset }
         return copy
     }
 
@@ -179,22 +188,35 @@ extension TimestampedSegment {
     /// zeroes and that text would survive. So a long segment that runs from real
     /// speech into a mute is dropped whole, and one just under half invented is kept.
     static let maxMutedShare = 0.5
+
+    /// Seconds. Less than this left outside the mutes is a rounding error or a sliver
+    /// with room for no word. It is more than a `Float`'s error in half a day of audio, and
+    /// half of the least that is left of a segment of one step of Whisper's
+    /// (0.02 s) when half of it is muted.
+    static let leastUnmuted: TimeInterval = 0.005
 }
 
 package extension [TimestampedSegment] {
-    /// Drops text timed mostly inside a muted stretch. A zero-length segment is
-    /// always kept, even one wholly inside a mute: it has no share to measure.
-    /// So is a segment whose times are estimated (`timesEstimated`): its time
-    /// says nothing about when the words were spoken.
+    /// Drops text timed mostly inside a muted stretch. A segment that says between
+    /// which moments its words lie (`heardWithin`) is judged by that alone: it goes
+    /// once less than `leastUnmuted` of it is outside the mutes, or less than all of
+    /// it if it is shorter than that. Of the others, one without a length is always
+    /// kept, even wholly inside a mute: it has no share to measure. So is one whose
+    /// times are estimated (`timesEstimated`): they say nothing about when the words
+    /// were spoken.
     func removingMuted(_ intervals: [MicMuteInterval]) -> [TimestampedSegment] {
         guard !intervals.isEmpty else { return self }
 
+        func muted(_ start: TimeInterval, _ end: TimeInterval) -> TimeInterval {
+            intervals.reduce(0) { $0 + Swift.max(0, Swift.min(end, $1.end) - Swift.max(start, $1.start)) }
+        }
         return filter { segment in
-            guard !segment.timesEstimated else { return true }
-            let muted = intervals.reduce(0) { total, interval in
-                total + Swift.max(0, Swift.min(segment.end, interval.end) - Swift.max(segment.start, interval.start))
+            if let span = segment.heardWithin {
+                let length = span.upperBound - span.lowerBound
+                return length - muted(span.lowerBound, span.upperBound) >= Swift.min(length, TimestampedSegment.leastUnmuted)
             }
-            return muted <= TimestampedSegment.maxMutedShare * (segment.end - segment.start)
+            return segment.timesEstimated
+                || muted(segment.start, segment.end) <= TimestampedSegment.maxMutedShare * (segment.end - segment.start)
         }
     }
 }

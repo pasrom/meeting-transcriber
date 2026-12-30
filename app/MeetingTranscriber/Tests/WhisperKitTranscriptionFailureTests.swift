@@ -64,6 +64,105 @@ final class WhisperKitTranscriptionFailureTests: XCTestCase {
         XCTAssertEqual(segments.map(\.end), [2, 8])
     }
 
+    private func timedSegments(_ text: String, _ words: [(String, Float, Float)]) throws -> [TimestampedSegment] {
+        let segment = TranscriptionSegment(
+            start: words.first?.1 ?? 0, end: words.last?.2 ?? 0, text: text,
+            words: words.map { WordTiming(word: $0.0, tokens: [], start: $0.1, end: $0.2, probability: 1) },
+        )
+        return try WhisperKitEngine.segments(from: .success([Self.result(segments: [segment])]))
+    }
+
+    /// The two "Ja." are exactly a second apart, which `Float` makes a little less.
+    func testAPauseBetweenWordsEndsASegment() throws {
+        let segments = try timedSegments("<|0.00|> Ja. Ja. Gibt es<|15.50|>", [
+            (" Ja", 0.5, 1.08), (".", 1.08, 2.08), (" Ja", 2.08, 2.5), (".", 2.5, 3),
+            (" Gibt", 15, 15.25), (" es", 15.25, 15.5),
+        ])
+
+        XCTAssertEqual(segments.map(\.text), ["Ja.", "Ja.", "Gibt es"])
+        XCTAssertEqual(segments.map(\.start), [0.5, 2.08, 15].map { TimeInterval(Float($0)) })
+        XCTAssertEqual(segments.map(\.end), [1.08, 2.5, 15.5].map { TimeInterval(Float($0)) })
+    }
+
+    /// After a long silence the first word or two are heard too early, somewhere
+    /// in it, and the echo check may not judge them there. A finished sentence or a
+    /// longer piece is not taken for one of these.
+    func testAWordOrTwoBeforeAPauseInMidSentenceAreAGuess() throws {
+        let stray = try timedSegments(" I will do that", [
+            (" I", 25.2, 25.5), (" will", 25.5, 26.1), (" do", 29, 29.2), (" that", 29.2, 29.5),
+        ])
+        let finished = try timedSegments(" Ja, gut", [(" Ja", 2, 2.4), (",", 2.4, 9), (" gut", 9, 9.4)])
+        let longer = try timedSegments(" We will do that", [
+            (" We", 2, 2.2), (" will", 2.2, 2.4), (" do", 2.4, 2.6), (" that", 9, 9.4),
+        ])
+
+        XCTAssertEqual(stray.map(\.text), ["I will", "do that"])
+        XCTAssertEqual(stray.map(\.timesEstimated), [true, false])
+        XCTAssertEqual(finished.map(\.timesEstimated), [false, false])
+        XCTAssertEqual(longer.map(\.timesEstimated), [false, false])
+    }
+
+    func testAShorterPauseEndsNoSegment() throws {
+        let segments = try timedSegments(" Ja. Ja.", [
+            (" Ja", 0.5, 1.08), (".", 1.08, 2.07), (" Ja", 2.07, 2.5), (".", 2.5, 3),
+        ])
+
+        XCTAssertEqual(segments.map(\.text), ["Ja. Ja."])
+    }
+
+    func testAnOpeningQuoteGoesWithItsWord() throws {
+        let segments = try timedSegments(" Ja. \"Gut\"", [
+            (" Ja", 0.5, 1), (".", 1, 1.5), (" \"", 1.5, 5), ("Gut", 5, 5.5), ("\"", 5.5, 6),
+        ])
+
+        XCTAssertEqual(segments.map(\.text), ["Ja.", "\"Gut\""])
+        XCTAssertEqual(segments.map(\.start), [0.5, 5])
+    }
+
+    /// Two pieces of one speaker up to `mergeGapThreshold` apart are joined again
+    /// with a space, which Chinese and Japanese are written without.
+    func testTextWithoutSpacesIsCutOnlyWhereItStaysApart() throws {
+        let short = try timedSegments("你好。谢谢", [("你好", 1, 1.5), ("。", 1.5, 3), ("谢谢", 3, 3.5)])
+        let long = try timedSegments("你好。谢谢", [("你好", 1, 1.5), ("。", 1.5, 6), ("谢谢", 6, 6.5)])
+
+        XCTAssertEqual(short.map(\.text), ["你好。谢谢"])
+        XCTAssertEqual(long.map(\.text), ["你好。", "谢谢"])
+    }
+
+    func testAnOpeningMarkWithoutASpaceGoesWithItsWord() throws {
+        let segments = try timedSegments("你好「谢谢」", [
+            ("你好", 1, 1.5), ("「", 1.5, 6), ("谢谢", 6, 6.5), ("」", 6.5, 7),
+        ])
+
+        XCTAssertEqual(segments.map(\.text), ["你好", "「谢谢」"])
+    }
+
+    func testAWordWithoutALengthMakesAPieceWithOne() throws {
+        let segments = try timedSegments(" Ja. Gut", [(" Ja", 1, 1), (".", 1, 6), (" Gut", 6, 6)])
+
+        XCTAssertEqual(segments.map(\.text), ["Ja.", "Gut"])
+        for segment in segments {
+            XCTAssertGreaterThan(segment.end, segment.start)
+        }
+    }
+
+    /// An empty list of words says that the segment was only put in order.
+    func testAGuessedPlaceIsAnEstimate() throws {
+        let segments = try WhisperKitEngine.segments(from: .success([Self.result(segments: [
+            TranscriptionSegment(start: 1, end: 2, text: " Ja", words: []), TranscriptionSegment(start: 2, end: 3, text: " Gut"),
+        ])]))
+
+        XCTAssertEqual(segments.map(\.timesEstimated), [true, false])
+    }
+
+    func testASegmentWhoseWordsMissSomeOfItsTextStaysWhole() throws {
+        let segments = try timedSegments(" Ja - gut", [(" Ja", 2, 2.5), (" gut", 15, 16)])
+
+        XCTAssertEqual(segments.map(\.text), ["Ja - gut"])
+        XCTAssertEqual(segments.map(\.start), [2])
+        XCTAssertEqual(segments.map(\.end), [16])
+    }
+
     // MARK: - Through the engine, at the decoder seam
 
     func testEngineThrowsCancellationForACancelledDecode() async {

@@ -400,8 +400,19 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
         }
 
         let segments = try Self.segments(from: results.first)
+        logUntimed(results.first)
         transcriptionProgress = 1.0
         return segments
+    }
+
+    /// Segments whose time does not come from their words, or only as a guess:
+    /// all of them with a model that has no alignment output. Counts only.
+    private func logUntimed(_ result: Result<[TranscriptionResult], any Error>?) {
+        guard let results = try? result?.get() else { return }
+        let written = results.flatMap(\.segments).filter { !Self.stripWhisperTokens($0.text).allSatisfy(\.isWhitespace) }
+        let unsure = written.count { !($0.words ?? []).contains(where: \.isSpoken) }
+        guard unsure > 0 else { return }
+        logger.info("whisper_word_times untimed_or_guessed=\(unsure, privacy: .public) of=\(written.count, privacy: .public)")
     }
 
     /// Transcribe a raw 16 kHz mono Float32 PCM buffer (no file). Used by
@@ -420,10 +431,10 @@ package final class WhisperKitEngine: TranscribingEngine, StreamingTranscribingE
             language: modelLanguage(language, for: decodingClient),
             promptTokens: vocabularyPromptTokens(for: decodingClient, choices: transcriptionChoices),
         )
-        let results = try await decodingClient.transcribeSamples(
-            samples,
-            decodeOptions: options,
-        )
+        // One line without times, so its words are not timed either.
+        let results = try await WordTimedSegmentSeeker.$isOff.withValue(true) {
+            try await decodingClient.transcribeSamples(samples, decodeOptions: options)
+        }
         return Self.filteredSegments(results).map(\.text).joined(separator: " ")
     }
 
