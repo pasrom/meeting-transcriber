@@ -1566,7 +1566,8 @@ extension PipelineQueue {
     }
 
     /// Run VAD on a 16kHz audio file. Returns trimmed audio path and segment map,
-    /// or nil if no speech regions are detected.
+    /// or nil where the file is to be read as it is: with no speech detected, or
+    /// nothing to cut.
     private func preprocessWithVAD(audioPath: URL, workDir: URL, config: VADConfig) async throws
         -> (trimmedPath: URL, map: VadSegmentMap)? {
         let vadInstance = vad(for: config)
@@ -1578,13 +1579,19 @@ extension PipelineQueue {
             return nil
         }
 
+        let duration = TimeInterval(samples.count) / TimeInterval(AudioConstants.targetSampleRate)
+        guard map.trimmedDuration < duration else {
+            logger.info("VAD: nothing to trim")
+            return nil
+        }
+
         let speechSamples = map.extractSpeechSamples(from: samples)
         guard !speechSamples.isEmpty else { return nil }
 
         let trimmedPath = workDir.appendingPathComponent("vad_trimmed.wav")
         try AudioMixer.saveWAV(samples: speechSamples, sampleRate: AudioConstants.targetSampleRate, url: trimmedPath)
 
-        let origStr = String(format: "%.1f", map.originalDuration)
+        let origStr = String(format: "%.1f", duration)
         let trimStr = String(format: "%.1f", map.trimmedDuration)
         logger.info("VAD trimmed: \(origStr)s → \(trimStr)s")
 
