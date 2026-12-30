@@ -129,6 +129,16 @@ final class SettingsSidebarTests: XCTestCase {
             XCTAssertFalse(try recordOnlyHint(.meetingNotes, settings).contains("Hooks"))
         }
 
+        func testIntegrationsKnowsTheReadyMadeHooksInRecordOnlyMode() async throws {
+            let settings = try makeIsolatedSettings()
+            settings.recordOnly = true
+            settings.protocolProvider = .openAICompatible
+            try await settings.addBuiltInHook(.obsidian(folder: "/a"), events: ["notes.finished"])
+            XCTAssertTrue(try recordOnlyHint(.integrations, settings).hasSuffix(
+                " Hooks for meeting notes are started for imported files, not for new recordings.",
+            ))
+        }
+
         /// The list of hooks is on the same pane.
         func testTheRecordOnlyHintFollowsTheHooks() throws {
             let settings = try makeIsolatedSettings()

@@ -48,7 +48,7 @@ struct RecordOnlyHint: View {
         /// Hooks are on this pane too, but go by their events.
         private var hooks: String {
             guard tab == .integrations else { return "" }
-            return HookStatusText.inRecordOnlyMode(settings.hooks, makesNotes: makesNotes).map { " " + $0 }.joined()
+            return HookStatusText.inRecordOnlyMode(settings.hookSubscribers, makesNotes: makesNotes).map { " " + $0 }.joined()
         }
     #endif
 
