@@ -40,14 +40,18 @@
                 limits: limits,
             )
             self.server = server
-            // Until it is up: a port a client just gave back is refused for a
-            // moment longer. `start()` does nothing while a listener is coming up
-            // and tries again once one has failed.
+            var refusals: [RPCServerFailure] = []
+            server.onEvent = { if case let .failed(failure) = $0 { refusals.append(failure) } }
+            // `start()` does nothing while a listener is coming up and tries again
+            // once one has failed.
             for _ in 0 ..< 100 where server.boundPort == nil {
                 server.start()
                 try await Task.sleep(for: .milliseconds(20))
             }
-            return try XCTUnwrap(server.boundPort, "the listener never came up")
+            return try XCTUnwrap(
+                server.boundPort,
+                "the listener on port \(port) never came up, failed tries: \(refusals.count), last: \(refusals.last.map { "\($0)" } ?? "no answer")",
+            )
         }
 
         private func connect(_ port: UInt16) async throws -> RawHTTPConnection {
@@ -424,49 +428,104 @@
             XCTAssertEqual(result.statusLine, "HTTP/1.1 200 OK", "got \(result)")
         }
 
-        /// The port a client of an ended server had. Any process may be given it
-        /// next, so one that a plain socket does not get within a second is given
-        /// up for another. Asked before the server starts, so that whatever keeps
-        /// the server from coming up still fails the test.
+        /// The port a client of an ended server had. Another process can hold the
+        /// same port on another address, for as long as its connection lasts, so
+        /// one that is not free within a second is given up for another. Asked with
+        /// plain sockets before the server starts, so that whatever else keeps the
+        /// server from coming up still fails the test.
         private func portOfAnEarlierClient(attempts: Int = 5) async throws -> UInt16 {
             for _ in 0 ..< attempts {
                 let firstPort = try await startServer()
                 let first = try await connect(firstPort)
                 let port = try XCTUnwrap(first.localPort)
                 _ = await first.send(head("GET", "/healthz", port: firstPort, token: Self.token))
-                let firstResponse = await first.readToEnd()
-                XCTAssertNotNil(firstResponse, "the first server must close the connection")
+                // Read until the server closes, so that it closes first. A reset
+                // before the answer fails here, one after it goes unnoticed.
+                let response = await first.readResponse()
+                let answer = try XCTUnwrap(response, "the first server must close the connection")
+                XCTAssertTrue(answer.starts(with: Data("HTTP/1.1 200 OK\r\n".utf8)), "got \(String(bytes: answer, encoding: .utf8) ?? "")")
                 first.close()
                 server?.stop()
 
                 for _ in 0 ..< 50 {
-                    if Self.canListen(on: port) { return port }
+                    if Self.isFree(port) { return port }
                     try await Task.sleep(for: .milliseconds(20))
                 }
             }
-            XCTFail("a plain socket got none of \(attempts) ports that a client gave back")
+            XCTFail("none of \(attempts) ports that a client gave back was free")
             throw XCTestError(.failureWhileWaiting)
         }
 
-        /// Whether a plain socket gets the port, with the same leave as the server
-        /// to take one that an ended connection still holds.
-        private static func canListen(on port: UInt16) -> Bool {
-            let descriptor = socket(AF_INET, SOCK_STREAM, 0)
-            guard descriptor >= 0 else { return false }
-            defer { close(descriptor) }
-            var reuse: Int32 = 1
-            setsockopt(descriptor, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
-            var address = sockaddr_in()
-            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-            address.sin_family = sa_family_t(AF_INET)
-            address.sin_port = port.bigEndian
-            address.sin_addr.s_addr = inet_addr("127.0.0.1")
-            let bound = withUnsafePointer(to: &address) { pointer in
+        /// `isFree` must refuse what the server is refused, also a port that is
+        /// held on one other address only: a client bound to 127.0.0.1 can be
+        /// given such a port, and `NWListener` did not get it (measured on macOS
+        /// 27.3). `::1` stands for that address, since every Mac has it. The IPv4
+        /// case holds all addresses, as no other single one is sure to exist.
+        func testAPortTheServerIsRefusedIsNotFree() async throws {
+            let holders = [
+                ("::1", { Self.bindSocket(family: AF_INET6, address: in6addr_loopback) }),
+                ("0.0.0.0", { Self.bindSocket(family: AF_INET) }),
+            ]
+            for (name, hold) in holders {
+                let holder = try XCTUnwrap(hold(), name)
+                defer { close(holder.descriptor) }
+                XCTAssertFalse(Self.isFree(holder.port), name)
+
+                let server = DebugRPCServer(port: holder.port, token: Self.token) { Data() }
+                defer { server.stop() }
+                var events: [RPCServerEvent] = []
+                server.onEvent = { events.append($0) }
+                server.start()
+                await waitFor(!events.isEmpty, timeout: regressionCeiling)
+                XCTAssertEqual(events, [.failed(.portInUse)], name)
+            }
+        }
+
+        /// A socket bound to every address of one family, or to one IPv6 address,
+        /// and its port; nil when it does not get the port. Port 0 takes a free
+        /// one. No `SO_REUSEADDR`: with it, every address is granted although one
+        /// of them is held.
+        private static func bindSocket(
+            family: Int32, address: in6_addr = in6addr_any, port: UInt16 = 0,
+        ) -> (descriptor: Int32, port: UInt16)? {
+            let descriptor = socket(family, SOCK_STREAM, 0)
+            guard descriptor >= 0 else { return nil }
+            // An IPv6 socket for IPv6 alone, so that each family answers for itself.
+            var only: Int32 = 1
+            if family == AF_INET6,
+               setsockopt(descriptor, IPPROTO_IPV6, IPV6_V6ONLY, &only, socklen_t(MemoryLayout<Int32>.size)) != 0 {
+                close(descriptor)
+                return nil
+            }
+            // The port has the same place in both families' addresses, and all
+            // zeros, as it starts out, is every address in both.
+            var endpoint = sockaddr_in6()
+            var length = socklen_t(family == AF_INET6 ? MemoryLayout<sockaddr_in6>.size : MemoryLayout<sockaddr_in>.size)
+            endpoint.sin6_len = UInt8(length)
+            endpoint.sin6_family = sa_family_t(family)
+            endpoint.sin6_port = port.bigEndian
+            if family == AF_INET6 { endpoint.sin6_addr = address }
+            let bound = withUnsafeMutablePointer(to: &endpoint) { pointer in
                 pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { generic in
-                    Darwin.bind(descriptor, generic, socklen_t(MemoryLayout<sockaddr_in>.size))
+                    Darwin.bind(descriptor, generic, length) == 0 && getsockname(descriptor, generic, &length) == 0
                 }
             }
-            return bound == 0 && listen(descriptor, 1) == 0
+            guard bound else {
+                close(descriptor)
+                return nil
+            }
+            return (descriptor, UInt16(bigEndian: endpoint.sin6_port))
+        }
+
+        /// Whether no socket holds the port on any address of either family.
+        /// Stricter than the server, which can take a port whose connections are
+        /// in TIME_WAIT.
+        private static func isFree(_ port: UInt16) -> Bool {
+            [AF_INET, AF_INET6].allSatisfy { family in
+                guard let probe = bindSocket(family: family, port: port) else { return false }
+                close(probe.descriptor)
+                return true
+            }
         }
     }
 #endif
