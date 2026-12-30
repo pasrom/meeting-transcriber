@@ -149,6 +149,24 @@ expect newer_choice_is_kept "0/chosen-since" "$rc/$(/usr/bin/defaults read "$PL"
 expect unchanged_key_is_restored "absent/no" \
     "$(/usr/bin/defaults read "$PL" missing >/dev/null 2>&1 && echo present || echo absent)/$([ -f "$REC" ] && echo yes || echo no)"
 
+# The list goes back only together with the address: both when it still is the
+# lane's or was never marked, neither once somebody set another.
+for case in "stub:home:old-list" "chosen-since:chosen-since:list-since" "unmarked:home:old-list"; do
+    IFS=: read -r now address list <<<"$case"
+    /usr/bin/defaults write "$PL" address -string home
+    /usr/bin/defaults write "$PL" list -string old-list
+    defaults_record_keys "$REC" "$PL" address
+    /usr/bin/defaults write "$PL" address -string stub
+    [ "$now" = unmarked ] || defaults_mark_lane_values "$REC"
+    defaults_record_keys "$REC" "$PL" list
+    /usr/bin/defaults write "$PL" address -string "$now"
+    /usr/bin/defaults write "$PL" list -string list-since
+    defaults_drop_with "$REC" address list 2>/dev/null
+    rc=0; defaults_restore_record "$REC" 2>/dev/null || rc=$?
+    expect "list_follows_the_address_$now" "0/$address/$list/no" \
+        "$rc/$(/usr/bin/defaults read "$PL" address)/$(/usr/bin/defaults read "$PL" list)/$([ -f "$REC" ] && echo yes || echo no)"
+done
+
 # A value a line cannot carry is refused, and nothing of that plist is recorded.
 /usr/bin/defaults write "$PL" dict -dict a b
 rc=0; defaults_record_keys "$REC" "$PL" provider dict 2>/dev/null || rc=$?

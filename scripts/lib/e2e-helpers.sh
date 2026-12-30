@@ -2288,6 +2288,33 @@ defaults_mark_lane_values() {
     printf '%s' "$out" >"$record.tmp" && mv "$record.tmp" "$record"
 }
 
+# defaults_drop_with <record> <leader> <key>... — drop the lines of these keys for
+# each plist where `leader` no longer holds the lane's marked value. For keys the
+# app writes along with `leader`, which so have no mark of their own: a choice
+# made since must not lose half of it to the restore. A plist that cannot be read
+# keeps its lines, as in the restore.
+defaults_drop_with() {
+    local record="$1" leader="$2" plist key _value lane xml now line changed="" out=""
+    [ -f "$record" ] || return 0
+    shift 2
+    while IFS=$'\x1f' read -r plist key _value lane; do
+        [ "$key" = "$leader" ] && [ -n "$lane" ] || continue
+        xml="$(_defaults_export "$plist")" || continue
+        now="$(_defaults_fragment "$xml" "$key")" || now="<not representable>"
+        [ "$now" = "$lane" ] || changed="$changed$plist"$'\n'
+    done <"$record"
+    [ -n "$changed" ] || return 0
+    while IFS= read -r line; do
+        IFS=$'\x1f' read -r plist key _value <<<"$line"
+        if [[ " $* " == *" $key "* ]] && grep -qxF -- "$plist" <<<"$changed"; then
+            echo "defaults_drop_with: $leader in $plist changed since the lane set it; keeping $key too" >&2
+        else
+            out="$out$line"$'\n'
+        fi
+    done <"$record"
+    printf '%s' "$out" >"$record.tmp" && mv "$record.tmp" "$record"
+}
+
 # defaults_restore_record <record> — put back every value `record` holds, then
 # read each one back. A key no longer holding the lane's marked value is left
 # as it is, and said; so is one whose current value a line could not carry,

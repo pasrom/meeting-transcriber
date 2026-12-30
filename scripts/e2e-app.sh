@@ -732,6 +732,12 @@ _PP_REPLY=$'# Meeting Protocol - E2E Stub Reply\n\n## Summary\nCanned protocol f
 _PP_DIR=""
 _PP_STUB_PID=""
 
+# The address and the saved connections go back together or not at all.
+_pp_restore_settings() {
+    defaults_drop_with "$_PP_RECORD" openAIEndpoint openAIConnections activeOpenAIConnectionID \
+        && defaults_restore_record "$_PP_RECORD"
+}
+
 # Finish what the lane left on the host: its settings, its unfinished jobs in
 # the queue snapshot, its output files. Idempotent, and every step keeps its own
 # record until it is done, so a later run retries only what is left. Returns 1
@@ -751,7 +757,7 @@ _pp_repair() {
     local status=0 snapshot="$_PP_HOST_SNAPSHOT" ids f
     pkill -f "openai-chat-stub.py --port-file /tmp/e2e-protocol\." 2>/dev/null || true
     if [ -f "$_PP_RECORD" ]; then
-        if defaults_restore_record "$_PP_RECORD"; then
+        if _pp_restore_settings; then
             printf '[e2e-app] [protocol] protocol settings restored to the values before the lane\n'
         else
             printf '[e2e-app] WARNING: [protocol] some protocol settings were not restored; %s keeps them for the next run\n' "$_PP_RECORD" >&2
@@ -807,7 +813,7 @@ _pp_cleanup() {
     fi
     rm -f "$_PP_RECORD.tmp"
     if [ -f "$_PP_RECORD" ]; then
-        defaults_restore_record "$_PP_RECORD" || status=1
+        _pp_restore_settings || status=1
     fi
     if pgrep -f "$_DEV_APP_PATTERN" >/dev/null 2>&1; then
         quit_running_app \
@@ -1791,6 +1797,14 @@ if [ "$PROTOCOL_LANE" = true ]; then
     _set_dev_default useAITitleForFilenames false bool
     defaults_mark_lane_values "$_PP_RECORD" \
         || fail "[protocol] could not read back the lane's own settings to mark them; restoring"
+    # The app writes the lane's endpoint into the entry of the selected
+    # connection as well. Recorded after the marks and so without one: the lane
+    # does not write these keys itself, and they go back when the address does.
+    for _pp_plist in "$_STANDARD_PLIST" "$_CONTAINER_PLIST"; do
+        [ "$_pp_plist" = "$_STANDARD_PLIST" ] || [ -f "$_pp_plist" ] || continue
+        defaults_record_keys "$_PP_RECORD" "$_pp_plist" openAIConnections activeOpenAIConnectionID \
+            || fail "[protocol] could not record the host's saved connections; restoring"
+    done
 fi
 
 if [ -n "${MTT_DIARIZER_MODE:-}" ]; then
