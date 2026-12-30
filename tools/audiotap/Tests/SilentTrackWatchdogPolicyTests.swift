@@ -24,6 +24,7 @@ final class SilentTrackWatchdogPolicyTests: XCTestCase {
         if case .rebuild = result.decision {
             XCTAssertNil(policy.beginRebuild(ages(energy: zeroRun), sameTap: true, captureRunning: true, now: now))
             policy.rebuildStarted(now: now)
+            XCTAssertNotNil(policy.rebuiltTapInstalled(now: now))
         }
         return result.decision
     }
@@ -208,12 +209,13 @@ final class SilentTrackWatchdogPolicyTests: XCTestCase {
         XCTAssertEqual(policy.beginRebuild(ages(energy: 65), sameTap: true, captureRunning: true, now: 1000), .captureNotRunning)
     }
 
-    /// The recovery window runs from the moment the rebuild started, not from
-    /// the check that asked for it.
-    func testTheRecoveryWindowStartsWhenTheRebuildStarts() {
+    /// The recovery window belongs to the rebuild and its tap, not to the check
+    /// that asked for it.
+    func testTheRecoveryWindowDoesNotStartWithTheCheck() {
         var policy = pendingRequest()
         XCTAssertNil(policy.beginRebuild(ages(energy: 70), sameTap: true, captureRunning: true, now: 1000))
         policy.rebuildStarted(now: 1030)
+        XCTAssertNotNil(policy.rebuiltTapInstalled(now: 1030))
         XCTAssertEqual(policy.counters.rebuilds, 1)
         XCTAssertEqual(policy.tick(ages(energy: 1), now: 1035), .recovered(rebuild: 1, withinSeconds: 4))
     }

@@ -26,6 +26,29 @@ final class SilentTrackWatchdogRebuildTrialTests: XCTestCase {
         policy.rebuiltTapInstalled(now: now)
     }
 
+    // MARK: - Before the installation
+
+    /// The disk held the old tap's last audio for longer than the window. The
+    /// ticks it brings are not about the rebuilt tap, which is not there yet.
+    func testTheOldTapsLastTicksDoNotJudgeTheRebuild() throws {
+        var policy = Policy()
+        let rebuild = try XCTUnwrap(openRebuild(&policy, at: 1000))
+
+        XCTAssertNil(policy.tick(ages(energy: 72), now: 1000 + recovery + 1), "no strike")
+        XCTAssertNil(policy.tick(ages(energy: 0), now: 1000 + recovery - 1), "no recovery")
+
+        _ = try XCTUnwrap(install(&policy, at: 1012))
+        XCTAssertEqual(policy.tick(ages(energy: 1), now: 1014), .recovered(rebuild: rebuild, withinSeconds: 1))
+    }
+
+    /// The same for a device change, which credits signal that was back before it.
+    func testADeviceChangeDoesNotCreditTheOldTapsLastSignal() throws {
+        var policy = Policy()
+        let rebuild = try XCTUnwrap(openRebuild(&policy, at: 1000))
+
+        XCTAssertEqual(policy.outputDeviceChanged(ages(energy: 0), now: 1002), .tainted(rebuild: rebuild))
+    }
+
     // MARK: - The deadline
 
     func testARebuildNoTickJudgedIsClosedByItsTapsDeadline() throws {
