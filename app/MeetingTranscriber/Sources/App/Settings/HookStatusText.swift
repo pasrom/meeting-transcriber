@@ -37,15 +37,40 @@
             _ hook: HookConfiguration, _ status: HookDispatcher.Status,
             time: (Date) -> String = { $0.formatted(date: .omitted, time: .shortened) },
         ) -> String? {
-            var parts: [String] = []
-            if hook.isEnabled, hook.events.isEmpty { parts.append("Not started for anything yet: turn on an event") }
+            let idle = hook.isEnabled && hook.events.isEmpty ? ["Not started for anything yet: turn on an event"] : []
+            return line(idle, status) { "\($0) failed, last: \($1.run.outcome.summary), \(time($1.endedAt))" }
+        }
+
+        /// The same for a ready-made hook, whose script says what went wrong.
+        static func line(
+            _ kind: BuiltInHookKind, _ status: HookDispatcher.Status,
+            time: (Date) -> String = { $0.formatted(date: .omitted, time: .shortened) },
+        ) -> String? {
+            line([], status) { "\($0) failed. Last, \(time($1.endedAt)): \(HookFailureReason.text($1.run, of: kind))" }
+        }
+
+        /// What VoiceOver says for a button that every row has.
+        static func spoken(_ button: String, _ hook: String) -> String {
+            "\(button.trimmingCharacters(in: ["\u{2026}"])), \(hook)"
+        }
+
+        /// The question before events from before a change are run again.
+        static func older(_ count: Int) -> String {
+            count == 1 ? "Run 1 older event with the new settings?" : "Run \(count) older events with the new settings?"
+        }
+
+        /// After an answer that came too late.
+        static let nothingRun = "Nothing was run again: the hook or its failed events have changed since you were asked."
+
+        private static func line(
+            _ before: [String], _ status: HookDispatcher.Status, failed: (Int, HookDispatcher.Failure) -> String,
+        ) -> String? {
+            var parts = before
             if status.isRunning { parts.append("Running") }
             if status.waiting > 0 { parts.append("\(status.waiting) waiting") }
-            if let last = status.failures.last {
-                parts.append("\(status.failures.count) failed, last: \(last.run.outcome.summary), \(time(last.endedAt))")
-            }
+            if let last = status.failures.last { parts.append(failed(status.failures.count, last)) }
             if status.notDelivered > 0 { parts.append("\(status.notDelivered) not delivered, too many were waiting") }
-            return parts.isEmpty ? nil : parts.joined(separator: ". ") + "."
+            return parts.isEmpty ? nil : parts.map(HookFailureReason.sentence).joined(separator: " ")
         }
     }
 #endif

@@ -303,7 +303,7 @@
             }
         }
 
-        /// Two of one kind would write every file twice.
+        /// The second of a kind would find the same files there, or write them again.
         func testAFolderIsTakenOncePerKind() async throws {
             let settings = store.reload()
             let notes: Set = ["notes.finished"]

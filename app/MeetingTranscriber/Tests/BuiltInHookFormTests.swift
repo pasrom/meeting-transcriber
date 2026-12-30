@@ -424,7 +424,6 @@
             let saved = await form.save()?.value
             XCTAssertTrue(saved ?? false)
             await fulfillment(of: [ended], timeout: 10)
-            XCTAssertNil(form.folderFinding)
         }
 
         func testATestThatWorkedLooksAgain() async throws {

@@ -169,7 +169,7 @@ package extension SettingID {
         case .notionSpeakerTags: ["Notion", "participants"]
 
         #if !APPSTORE
-            case .hooks: ["script", "program", "automation", "webhook", "after a meeting"]
+            case .hooks: ["script", "program", "automation", "webhook", "Obsidian", "copy notes", "after a meeting"]
         #endif
 
         case .compressKeptRecordings: ["compress", "smaller", "WAV", "disk space"]

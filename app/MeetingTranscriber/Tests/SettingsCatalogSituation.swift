@@ -126,7 +126,7 @@ struct SettingsCatalogSituation {
         }
         offlineAndWhisperKit.leftoverModels = try await leftoverModels(testCase)
         #if !APPSTORE
-            await offlineAndWhisperKit.addFailedHook(testCase)
+            try await offlineAndWhisperKit.addFailedHook(testCase)
         #endif
         await offlineAndWhisperKit.notion.start()
         offlineAndWhisperKit.alsoDrawn = try lateRows(offlineAndWhisperKit.settings, testCase)

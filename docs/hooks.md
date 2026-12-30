@@ -1,27 +1,48 @@
 # Hooks
 
-A hook is a program or script of yours that Meeting Transcriber starts when
-something is finished: a recording, or the meeting notes. It gets one JSON object
+A hook is a program or script that Meeting Transcriber starts when something is
+finished: a recording, or the meeting notes. It gets one JSON object
 on its standard input, which says what is finished and where the files are, and
 copies of the files in the folder it starts in. What it does with that is up to you: copy the notes, start a sync, file the recording,
 tell another program.
 
 Hooks are part of the Homebrew build and the DMG, not of the App Store build.
 
-Ready-made hooks are in
-[meeting-transcriber-hooks](https://github.com/pasrom/meeting-transcriber-hooks):
-one copies the notes into a folder, one puts them into an Obsidian vault, one sends
-details of a meeting, such as its title, to a web address. Each has its own
-instructions, and the last one lists which fields it sends and what you can turn on.
-This page says how to add a hook to the app and how to write your own.
+Three hooks come with the app: one copies the notes into a folder, one puts them
+into an Obsidian vault, one sends details of a meeting, such as its title, to a web
+address. Their source is in
+[meeting-transcriber-hooks](https://github.com/pasrom/meeting-transcriber-hooks).
+This page says how to add a hook and how to write your own.
 
-The app itself sends nothing anywhere because of a hook. A hook you add can.
+Nothing is sent anywhere unless you add a hook that does it, or press **Send a
+Test** in the form of one.
 
-## Adding one
+## Adding a ready-made one
+
+1. **Settings → Integrations → Hooks → Add Hook**, and choose **Copy Notes to a
+   Folder**, **Obsidian** or **Webhook**.
+2. Fill in the form. It says what the hook writes or sends with these settings.
+   Read that: to add the hook is to agree to it.
+3. **Send a Test** tries it before you add it. For a folder it writes a small file
+   there. For a webhook it sends a made-up meeting, marked as a test, with your
+   secret if you entered one.
+
+The address and the secret of a webhook are kept in the Keychain. If you change
+the address, the secret is cleared. When a change makes the hook send more, or
+somewhere else, the form asks you to agree again.
+
+While a ready-made hook runs, it keeps copies of what it handles in the temporary
+folder of your account on this Mac. It removes them when it ends; if it is killed,
+they can stay until macOS clears that folder.
+
+On a network volume macOS did not let a hook create files when we tried it. A
+folder in iCloud Drive has not been tried: send a test.
+
+## Adding your own
 
 1. Make the file executable (`chmod 755 my-hook`). A script needs a first line
    such as `#!/bin/sh`.
-2. **Settings → Integrations → Hooks → Add Hook…**, select the file, and read what the
+2. **Settings → Integrations → Hooks → Add Hook → Your Own Program…**, select the file, and read what the
    app says about it before you agree.
 3. Turn on the events it should get. A new hook gets none.
 
@@ -252,7 +273,8 @@ recording or the notes.
   is gone when the app quits. A hook that talks to an unreliable service tries
   again itself, within its ten minutes.
 - A notification tells you when a hook starts to fail, once and not for every run.
-- Quitting the app does not end a running hook. Logging out or shutting down does.
+- Quitting the app does not end a running program of your own. Logging out or
+  shutting down does. A ready-made hook gets a few seconds and is then stopped.
 - For work that takes longer, start a process of its own and exit.
 
 ## Duplicates and missed events

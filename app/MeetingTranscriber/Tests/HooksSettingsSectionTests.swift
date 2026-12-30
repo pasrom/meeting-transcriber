@@ -72,7 +72,7 @@
             let path = try makeExecutableScript(in: makeTempDirectory(prefix: "hook_add"), name: "archive", body: "true")
             let model = makeModel(picking: path)
 
-            try control(A11yID.hookAddButton, model).button().tap()
+            try control(A11yID.hookAddOwnItem, model).button().tap()
             await waitFor { model.candidate != nil }
 
             XCTAssertEqual(settings.hooks, [], "added before the user was asked")
@@ -88,7 +88,7 @@
         /// SwiftUI reports an identifier of a section on every control in it,
         /// instead of the control's own.
         func testTheSectionDoesNotHideTheIdentifiersOfItsControls() throws {
-            XCTAssertNoThrow(try control(A11yID.hookAddButton).button())
+            XCTAssertNoThrow(try control(A11yID.hookAddButton).menu())
             let section = try HooksSettingsSection(model: makeModel()).inspect().find(ViewType.Section.self)
             XCTAssertThrowsError(try section.accessibilityIdentifier())
         }
@@ -271,6 +271,18 @@
                 .filter { !$0.pathToRoot.contains("help()") }.map { try $0.string() }
             XCTAssertTrue(texts.contains("archive"), "test premise: \(texts)")
             XCTAssertEqual(texts.filter { $0.contains("/hooks/") || $0.contains("a secret") }, [])
+        }
+
+        /// The name of the program, and not where it is.
+        func testTheControlsSayWhichProgramTheyAreFor() async throws {
+            _ = try await addFailedHook(output: "")
+            let section = try HooksSettingsSection(model: makeModel()).inspect()
+            for (identifier, name) in [
+                (A11yID.hookRunAgainButton(0), "Run Again, archive"), (A11yID.hookDetailsButton(0), "Show Details, archive"),
+                (A11yID.hookClearButton(0), "Clear, archive"), (A11yID.hookRemoveButton(0), "Remove, archive"), (A11yID.hookToggle(0), "archive"),
+            ] {
+                XCTAssertEqual(try section.find(viewWithAccessibilityIdentifier: identifier).accessibilityLabel().string(), name)
+            }
         }
 
         /// The path has to be readable in full before the user agrees.

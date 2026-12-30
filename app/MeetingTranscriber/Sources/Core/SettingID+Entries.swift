@@ -300,17 +300,20 @@ package extension SettingID {
             // One setting: a hook's own switches come and go with the list.
             case .hooks: .init(
                     A11yID.hookAddButton,
-                    "Add Hook\u{2026}",
+                    "Add Hook",
                     .hooks,
-                    parts: [
-                        A11yID.hookToggle(0),
-                        A11yID.hookEventToggle(0, "recording.finished"),
-                        A11yID.hookEventToggle(0, "notes.finished"),
-                        A11yID.hookRunAgainButton(0),
-                        A11yID.hookDetailsButton(0),
-                        A11yID.hookClearButton(0),
-                        A11yID.hookRemoveButton(0),
-                    ],
+                    parts: BuiltInHookKind.allCases.map { A11yID.hookAddItem($0.rawValue) }
+                        + [.toggle, .runAgain, .details, .clear, .edit, .remove].map { A11yID.hookBuiltIn(0, $0) } + [
+                            A11yID.hookAddOwnItem,
+                            A11yID.hookUnreadableRemoveButton(0),
+                            A11yID.hookToggle(0),
+                            A11yID.hookEventToggle(0, "recording.finished"),
+                            A11yID.hookEventToggle(0, "notes.finished"),
+                            A11yID.hookRunAgainButton(0),
+                            A11yID.hookDetailsButton(0),
+                            A11yID.hookClearButton(0),
+                            A11yID.hookRemoveButton(0),
+                        ],
                 )
         #endif
 

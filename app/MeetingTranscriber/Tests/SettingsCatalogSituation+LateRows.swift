@@ -69,12 +69,15 @@ extension SettingsCatalogSituation {
         /// The hooks of `settings`, each of whose runs fails at once.
         static func hooksModel(_ settings: AppSettings) -> HooksSettingsModel {
             let fail: HookDispatcher.Run = { _, _, _, _ in HookRun(outcome: .exited(1), errorOutput: "") }
-            let dispatcher = HookDispatcher(hooks: { settings.hooks }, notifier: SilentNotifier(), run: fail)
+            let dispatcher = HookDispatcher(hooks: { settings.hookSubscribers }, notifier: SilentNotifier(), run: fail)
             return HooksSettingsModel(settings: settings, dispatcher: dispatcher) { nil }
         }
 
-        /// One hook with a failed run, which is when its row has every button.
-        func addFailedHook(_ testCase: XCTestCase) async {
+        /// One hook of each sort with a failed run, which is when its row has every
+        /// button, and an entry of another version.
+        func addFailedHook(_ testCase: XCTestCase) async throws {
+            try await settings.addBuiltInHook(.obsidian(folder: "/a"), events: [HookPayload.Event.notesFinished.rawValue])
+            settings.builtInHooks.unreadable = [BuiltInHookList.Unreadable(json: Data("{}".utf8))]
             settings.addHook(at: "/hooks/archive")
             for hook in settings.hooks {
                 settings.setHook(hook.id, gets: HookPayload.Event.notesFinished.rawValue, true)
@@ -83,7 +86,7 @@ extension SettingsCatalogSituation {
                 jobID: UUID(), title: MeetingTitle(text: "a", origin: .meeting), capture: nil,
                 notesPath: URL(fileURLWithPath: "/notes/a.md"), transcriptPath: nil,
             )))
-            await testCase.waitFor { hooks.dispatcher.counts.failed == 1 }
+            await testCase.waitFor { hooks.dispatcher.counts.failed == 2 }
         }
     }
 #endif
