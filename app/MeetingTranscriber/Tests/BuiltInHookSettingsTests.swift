@@ -304,6 +304,11 @@
             }
             try await settings.addBuiltInHook(.copyNotes(folder: "/a", transcript: false), events: notes)
             try await settings.changeBuiltInHook(id, to: .obsidian(folder: "/a"), events: notes)
+            // One folder on the usual volume of a Mac. The rare one that has both is
+            // refused as well.
+            try await settings.addBuiltInHook(.obsidian(folder: "/\u{E9}"), events: notes)
+            let other = await store.problem { try await settings.addBuiltInHook(.obsidian(folder: "/e\u{301}"), events: notes) }
+            XCTAssertEqual(other, .sameFolder)
         }
     }
 #endif

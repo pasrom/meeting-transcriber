@@ -182,6 +182,23 @@
             }
         }
 
+        /// Cancel in the window means that nothing was added, whatever the user
+        /// answers macOS after that.
+        func testAnAddTakenBackWhileTheKeychainWaitsAddsNothing() async {
+            let settings = store.reload()
+            store.keychain.askAboutEverything()
+            let add = Task { [store] in await store.problem { try await store.addWebhook(settings) } }
+            await waitFor { store.keychain.waiting > 0 }
+            add.cancel()
+            store.keychain.answerEverything()
+
+            let problem = await add.value
+            settings.finishSavingAPIKeysBeforeQuit()
+            XCTAssertEqual(problem, .gone)
+            XCTAssertEqual(settings.builtInHooks.hooks, [])
+            XCTAssertEqual(Set(store.keychain.calls.map(\.account)).compactMap { store.keychain[$0] }, [])
+        }
+
         func testEveryChangeIsReportedAfterItHappened() async throws {
             let settings = store.reload()
             let id = try await settings.addBuiltInHook(.obsidian(folder: "/a"), events: ["notes.finished"])
