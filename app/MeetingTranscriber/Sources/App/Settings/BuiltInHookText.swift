@@ -5,6 +5,9 @@
 
     /// The words for the ready-made hooks in Settings.
     enum BuiltInHookText {
+        static let emptyList =
+            "No hooks yet. A hook passes finished notes or recordings on: into a folder, into Obsidian, to a web address, or to a program of yours."
+
         static func title(_ kind: BuiltInHookKind) -> String {
             switch kind {
             case .copyNotes: "Copy Notes to a Folder"
@@ -42,6 +45,12 @@
                 }
             }
             return (parts + [events.joined(separator: " and ")]).joined(separator: " \u{B7} ")
+        }
+
+        /// What VoiceOver calls the hook, so that its buttons are told from those of
+        /// the next one. The folder without its path, as in the row.
+        static func spokenName(_ hook: BuiltInHook) -> String {
+            [title(hook.settings.kind), hook.settings.folder.map(folderName)].compactMap(\.self).joined(separator: ", ")
         }
 
         /// On one line, whatever somebody has called the folder.

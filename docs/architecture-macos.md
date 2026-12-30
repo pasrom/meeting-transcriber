@@ -407,6 +407,10 @@ belongs lower, or the part that needs it belongs higher.
 | `JobOpenTarget.swift` | Decides what a finished job's Open action opens: the Notion page or a local file |
 | `Settings/HooksSettingsSection.swift`, `Settings/HooksSettingsModel.swift` | The Hooks section of Integrations: add after a file picker and a confirmation, switch, events, failures (`#if !APPSTORE`) |
 | `Settings/HookConsentText.swift`, `Settings/HookStatusText.swift` | What the user reads before a program is added, and a hook's status line |
+| `Settings/BuiltInHookForm.swift`, `Settings/BuiltInHookFormView.swift` | The form of a ready-made hook: settings, consent, test, and the wait for the Keychain (`#if !APPSTORE`) |
+| `Settings/BuiltInHookDraft.swift`, `Settings/HookFolderFinding.swift` | What is in the form's fields and whether it sends more than was agreed to; what is known about the folder |
+| `Settings/BuiltInHookRows.swift` | A ready-made hook in the list, and an entry this version cannot read |
+| `Settings/BuiltInHookText.swift`, `Settings/BuiltInHookConsentText.swift`, `Settings/HookFailureReason.swift` | The words for the ready-made hooks: row, notes, consent, and why a run failed |
 | `Settings/NotionExportSettingsView.swift`, `Settings/NotionExportSettingsModel.swift` | Notion settings UI and its connection and schema state |
 | `PipelineQueue+Recovery.swift` | Snapshot restore for `PipelineQueue` |
 | `PipelineSnapshotStore.swift` | The one writer of a pipeline snapshot file per directory, so a replaced queue's late write can't race a new queue's and put older state back on disk |
@@ -1254,7 +1258,7 @@ The overlay lives over the *currently active* animation (idle, recording, transc
 | **Speakers** | Diarization with the group Diarization Tuning (Experimental) · Speaker Naming · Speaker Identity · Known Voices | `settings`, `enrollmentDiarizerFactory` | `knownVoicesSheet` |
 | **Recordings** | Recording Storage (FLAC toggle, Keep combined recording, Export Combined Recording) · Recording Retention · Older Recordings (Compress Existing Recordings) | `settings` | combined-recording export and compaction state are handed in |
 | **Meeting Notes** | AI Provider · Connection Settings (endpoint, key, Authentication and Sampling) · Meeting Notes (language, output toggles) · Meeting Notes Templates | `settings`, `templateStore` | `claudeBinaries` (#if !APPSTORE), connection-test state, `availableModels`; the templates section keeps its state in `ProtocolTemplatesModel` |
-| **Integrations** | Notion Database Export · Hooks and Automation (both `#if !APPSTORE`) | `settings`, `hooksModel?` (#if !APPSTORE) | connection state in `NotionExportSettingsModel`, a picked program in `HooksSettingsModel` |
+| **Integrations** | Notion Database Export · Hooks and Automation (both `#if !APPSTORE`) | `settings`, `hooksModel?` (#if !APPSTORE) | connection state in `NotionExportSettingsModel`, a picked program and the open form in `HooksSettingsModel` |
 | **Diagnostics** | Logging · Recognition Stats · Processing Stats · Tools (ffmpeg) | `settings`, `recognitionStatsLog`, `stageTimingLog` | export status |
 | **About** | Build identity · Updates | `settings`, `updateChecker?` | — |
 

@@ -132,7 +132,8 @@
             guard !isTaken(settings, besides: id) else { throw .sameFolder }
         }
 
-        /// Two hooks of one kind on one folder would write every file twice.
+        /// The second hook of a kind on one folder would find the same files there, or
+        /// write them again.
         private func isTaken(_ settings: BuiltInHookSettings, besides id: UUID? = nil) -> Bool {
             builtInHooks.hooks.contains { hook in
                 hook.id != id && hook.settings.kind == settings.kind && hook.settings.isInSameFolder(as: settings)

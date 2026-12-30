@@ -247,7 +247,11 @@
             XCTAssertEqual(second.outcome, .succeeded, second.errorOutput)
             let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
             XCTAssertEqual(files.count, 3, "\(files)")
-            XCTAssertEqual(files.filter { $0.contains(" 2.") }.count, 1, "\(files)")
+            let numbered = files.filter { $0.contains(" 2.") }
+            XCTAssertEqual(numbered, [transcript.replacingOccurrences(of: ".txt", with: " 2.txt")])
+            XCTAssertEqual(
+                try Data(contentsOf: folder.appendingPathComponent(XCTUnwrap(numbered.first))), try Data(contentsOf: file("transcript.txt")),
+            )
         }
 
         /// The notes of an imported file, whose name has characters no folder takes.

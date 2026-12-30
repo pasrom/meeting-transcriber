@@ -197,7 +197,10 @@ enum SettingsHelp {
     #if !APPSTORE
         static let hooks =
             """
-            A hook is a program or script of yours that the app starts when something is finished. It gets one line of \
+            A hook is started when something is finished. Copy Notes to a Folder, Obsidian and Webhook are part of the \
+            app and change only with an update of it. Each says what it sends or writes before you add it.
+
+            You can also add a program or script of yours. It gets one line of \
             JSON on its standard input, which says what is finished and where the files are, and copies of the notes, the \
             transcript or the recording in the folder it starts in.
 

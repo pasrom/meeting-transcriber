@@ -3,8 +3,8 @@
     import Core
     import SwiftUI
 
-    /// Settings → Integrations → Hooks: the programs the app starts, what each is
-    /// started for, and what failed.
+    /// Settings → Integrations → Hooks: the ready-made hooks and the programs the
+    /// app starts, what each is started for, and what failed.
     ///
     /// The app's only place where a hook is added, changed or switched on. File names
     /// and what a program wrote are other people's text and are shown as they
@@ -16,6 +16,17 @@
 
         var body: some View {
             Section(.hooks, help: SettingsHelp.hooks) {
+                if isEmpty {
+                    Text(BuiltInHookText.emptyList)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(Array(model.settings.builtInHooks.hooks.enumerated()), id: \.element.id) { index, hook in
+                    BuiltInHookRows(model: model, hook: hook, index: index)
+                }
+                ForEach(Array(model.settings.builtInHooks.unreadable.enumerated()), id: \.offset) { index, entry in
+                    UnreadableHookRow(entry: entry, index: index) { model.settings.removeUnreadableBuiltInHook(entry) }
+                }
                 ForEach(Array(model.settings.hooks.enumerated()), id: \.element.id) { index, hook in
                     HookRows(model: model, hook: hook, index: index)
                 }
@@ -23,10 +34,31 @@
             }
         }
 
+        private var isEmpty: Bool {
+            model.settings.builtInHooks.hooks.isEmpty && model.settings.builtInHooks.unreadable.isEmpty && model.settings.hooks.isEmpty
+        }
+
+        private var addMenu: some View {
+            Menu(SettingID.hooks.name) {
+                ForEach(BuiltInHookKind.allCases, id: \.self) { kind in
+                    Button("\(BuiltInHookText.title(kind))\u{2026}") { model.add(kind) }
+                        .accessibilityIdentifier(A11yID.hookAddItem(kind.rawValue))
+                }
+                Divider()
+                Button("Your Own Program\u{2026}") { model.pick() }
+                    .disabled(model.isPicking)
+                    .accessibilityIdentifier(A11yID.hookAddOwnItem)
+            }
+            .fixedSize()
+            // A menu in a form keeps this much free at its left, inside its bounds.
+            .padding(.leading, -12)
+            .accessibilityIdentifier(SettingID.hooks.id)
+            .settingRow(.hooks)
+        }
+
         private var addRow: some View {
             HStack {
-                SettingButton(.hooks) { model.pick() }
-                    .disabled(model.isPicking)
+                addMenu
                 Spacer()
                 Link("How to Write a Hook", destination: Self.documentation)
                     .font(.caption)
@@ -41,7 +73,7 @@
                 Button("Cancel", role: .cancel) {}
                     .keyboardShortcut(.defaultAction)
             } message: { path in
-                Text(verbatim: HookConsentText.message(path: path))
+                Text(verbatim: HookConsentText.message(path: path, readyMade: model.readyMade(at: path)))
             }
             .background {
                 // One view holds one alert.
@@ -54,6 +86,9 @@
                 } message: { refusal in
                     Text(verbatim: refusal.reason)
                 }
+            }
+            .sheet(item: Binding { model.form } set: { if $0 == nil { model.closeForm() } }) { form in
+                BuiltInHookFormView(form: form, save: { model.save(form) }, close: model.closeForm)
             }
             .sheet(item: $model.details) { hook in
                 HookFailuresView(name: hook.name, failures: model.dispatcher.status(of: hook.id).failures) {
@@ -85,9 +120,13 @@
                 )) {
                     // The path only in the tooltip: `/ui/tree` and
                     // `/screenshot` show what is in this window.
-                    Text(verbatim: hook.name)
-                        .help(Text(verbatim: hook.path))
+                    HStack(spacing: 6) {
+                        Text(verbatim: hook.name)
+                            .help(Text(verbatim: hook.path))
+                        HookTag("Your own program")
+                    }
                 }
+                .accessibilityLabel(hook.name)
                 .accessibilityIdentifier(A11yID.hookToggle(index))
 
                 ForEach(HookPayload.Event.allCases, id: \.self) { event in
@@ -97,6 +136,7 @@
                     ))
                     .toggleStyle(.checkbox)
                     .disabled(!hook.isEnabled)
+                    .accessibilityLabel(HookStatusText.spoken(HookStatusText.label(event), hook.name))
                     .accessibilityIdentifier(A11yID.hookEventToggle(index, event.rawValue))
                 }
 
@@ -115,17 +155,21 @@
             HStack {
                 if !status.failures.isEmpty {
                     Button("Run Again") { model.dispatcher.runAgain(hook.id) }
+                        .accessibilityLabel(HookStatusText.spoken("Run Again", hook.name))
                         .disabled(!status.failures.contains { hook.accepts($0.eventName) })
                         .accessibilityIdentifier(A11yID.hookRunAgainButton(index))
                     Button("Show Details\u{2026}") { model.details = .init(id: hook.id, name: hook.name) }
+                        .accessibilityLabel(HookStatusText.spoken("Show Details\u{2026}", hook.name))
                         .accessibilityIdentifier(A11yID.hookDetailsButton(index))
                 }
                 if !status.failures.isEmpty || status.notDelivered > 0 {
                     Button("Clear") { model.dispatcher.clearFailures(hook.id) }
+                        .accessibilityLabel(HookStatusText.spoken("Clear", hook.name))
                         .accessibilityIdentifier(A11yID.hookClearButton(index))
                 }
                 Spacer()
                 Button("Remove") { model.settings.removeHook(hook.id) }
+                    .accessibilityLabel(HookStatusText.spoken("Remove", hook.name))
                     .accessibilityIdentifier(A11yID.hookRemoveButton(index))
             }
             .controlSize(.small)

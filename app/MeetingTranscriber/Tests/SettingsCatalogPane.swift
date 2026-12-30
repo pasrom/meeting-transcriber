@@ -78,9 +78,10 @@ final class SettingsCatalogPane {
         try? view.header().find(SettingsSectionHeader.self).actualView().section
     }
 
-    /// The texts inside the buttons.
+    /// The texts inside the buttons, those that open a menu included.
     var buttonTexts: [String] {
-        buttons.flatMap { $0.findAll(ViewType.Text.self) }.compactMap { try? $0.string() }
+        let menus = root.findAll(ViewType.Menu.self).compactMap { try? $0.labelView().text().string() }
+        return menus + buttons.flatMap { $0.findAll(ViewType.Text.self) }.compactMap { try? $0.string() }
     }
 
     /// The fields and steppers without a name, neither of their own nor from
