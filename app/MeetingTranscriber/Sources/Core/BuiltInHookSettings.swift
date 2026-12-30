@@ -66,14 +66,7 @@
         /// does not answer would hold up the app.
         package func isInSameFolder(as other: Self) -> Bool {
             guard let folder, let otherFolder = other.folder else { return false }
-            return Self.parts(of: folder) == Self.parts(of: otherFolder)
-        }
-
-        /// Its parts, without looking at the disk.
-        private static func parts(of folder: String) -> [Substring] {
-            folder.split(separator: "/").reduce(into: []) { parts, part in
-                if part == ".." { _ = parts.popLast() } else if part != "." { parts.append(part) }
-            }
+            return HookPath.parts(of: folder) == HookPath.parts(of: otherFolder)
         }
 
         var values: [String: String] {
@@ -106,10 +99,13 @@
             guard self.values == values, problem == nil else { return nil }
         }
 
-        /// Why the script would refuse them.
+        /// Why the script would refuse them. It would take `.` and `..`, but then
+        /// the folder would not have the name the list shows. No panel gives such a
+        /// path.
         package var problem: BuiltInHookProblem? {
             guard let folder else { return nil }
-            return folder.hasPrefix("/") && HookSettingValue.isPassable(folder) ? nil : .folder
+            let isPlain = folder.hasPrefix("/") && !HookPath.parts(of: folder).contains { [".", ".."].contains($0) }
+            return isPlain && HookSettingValue.isPassable(folder) ? nil : .folder
         }
     }
 

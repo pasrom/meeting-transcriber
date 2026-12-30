@@ -291,6 +291,18 @@
             XCTAssertEqual(changed, .folder)
         }
 
+        /// Else the list would say "..", and the files would be somewhere else.
+        func testAFolderIsNamedByItself() async {
+            let settings = store.reload()
+            for folder in ["/b/../a", "/a/..", "/a/.", "/./a"] {
+                let problem = await store.problem { try await settings.addBuiltInHook(.obsidian(folder: folder), events: ["notes.finished"]) }
+                XCTAssertEqual(problem, .folder, folder)
+            }
+            for folder in ["/a/..b", "/a/.b", "/a/b."] {
+                XCTAssertNil(BuiltInHookSettings.obsidian(folder: folder).problem, folder)
+            }
+        }
+
         /// Two of one kind would write every file twice.
         func testAFolderIsTakenOncePerKind() async throws {
             let settings = store.reload()
@@ -298,7 +310,7 @@
             let id = try await settings.addBuiltInHook(.obsidian(folder: "/a"), events: notes)
             let again = await store.problem { try await settings.addBuiltInHook(.obsidian(folder: "/a"), events: notes) }
             XCTAssertEqual(again, .sameFolder)
-            for folder in ["/a/", "//a", "/b/../a", "/./a"] {
+            for folder in ["/a/", "//a"] {
                 let again = await store.problem { try await settings.addBuiltInHook(.obsidian(folder: folder), events: notes) }
                 XCTAssertEqual(again, .sameFolder, folder)
             }

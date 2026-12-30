@@ -24,7 +24,7 @@
 
         /// What the user sees it called.
         package var name: String {
-            URL(fileURLWithPath: path).lastPathComponent
+            HookPath.name(of: path)
         }
 
         /// The stored list, read one hook at a time so that one this build
