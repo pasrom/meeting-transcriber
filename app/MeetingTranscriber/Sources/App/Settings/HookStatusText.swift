@@ -14,7 +14,7 @@
 
         /// Whether a hook is told where the notes file is, which then stays
         /// although Notion's "Skip local Markdown" is on.
-        static func keepsNotesFile(_ hooks: [HookConfiguration]) -> Bool {
+        static func keepsNotesFile(_ hooks: [any HookSubscriber]) -> Bool {
             hooks.contains { $0.accepts(HookPayload.Event.notesFinished.rawValue) }
         }
 
@@ -22,7 +22,7 @@
         /// hooks that would be started. The files of a recording are the result
         /// there; notes are made of what is imported, not of a new recording,
         /// and with no provider (`makesNotes`) of neither.
-        static func inRecordOnlyMode(_ hooks: [HookConfiguration], makesNotes: Bool) -> [String] {
+        static func inRecordOnlyMode(_ hooks: [any HookSubscriber], makesNotes: Bool) -> [String] {
             let sentences: [(event: HookPayload.Event, comes: Bool, text: String)] = [
                 (.recordingFinished, true, "Hooks for finished recordings are still started."),
                 (.notesFinished, makesNotes, "Hooks for meeting notes are started for imported files, not for new recordings."),

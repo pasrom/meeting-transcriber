@@ -318,6 +318,20 @@
             XCTAssertTrue(note())
         }
 
+        /// A ready-made hook is told about it like any other.
+        func testTheNotionSettingKnowsTheReadyMadeHooks() async throws {
+            settings.notionExportEnabled = true
+            func note() -> Bool {
+                (try? NotionExportSettingsView(settings: settings).inspect()
+                    .find(viewWithAccessibilityIdentifier: A11yID.hookNotionNote)) != nil
+            }
+            XCTAssertFalse(note())
+            let id = try await settings.addBuiltInHook(.obsidian(folder: "/a"), events: [event])
+            XCTAssertTrue(note())
+            settings.setBuiltInHook(id, enabled: false)
+            XCTAssertFalse(note())
+        }
+
         /// A leaked token must not become a program that runs: the debug routes
         /// may operate none of these controls.
         func testNoDebugRouteMayOperateAHookControl() async throws {

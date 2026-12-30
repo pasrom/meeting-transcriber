@@ -144,7 +144,7 @@ private extension NotionExportSettingsView {
         SettingToggle(.notionSkipLocalMarkdown, isOn: $settings.notionSkipLocalMarkdownOnSuccess)
         #if !APPSTORE
             // Only where it applies: most users have no hook.
-            if HookStatusText.keepsNotesFile(settings.hooks) {
+            if HookStatusText.keepsNotesFile(settings.hookSubscribers) {
                 Text("The file stays when a hook was told about it: the hook may read it later.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
