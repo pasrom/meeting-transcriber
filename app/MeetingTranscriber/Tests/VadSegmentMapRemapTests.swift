@@ -103,6 +103,44 @@ final class VadSegmentMapRemapTests: XCTestCase {
         XCTAssertEqual(turn.end, 55.75, accuracy: 0.001)
     }
 
+    /// The words may lie on either side of the junction, so the span takes in both.
+    func testTheSpanOfTheWordsReachesOverAJunction() throws {
+        func span(_ within: ClosedRange<TimeInterval>) throws -> ClosedRange<TimeInterval>? {
+            var segment = TimestampedSegment(start: 6.2, end: 6.8, text: "Words")
+            segment.heardWithin = within
+            return try XCTUnwrap(padded.remapTimestamps([segment]).first).heardWithin
+        }
+
+        XCTAssertEqual(try span(5.5 ... 9), 14.5 ... 52)
+        XCTAssertEqual(try span(6 ... 9), 15 ... 52, "beginning at the junction")
+        XCTAssertEqual(try span(2 ... 6), 11 ... 49, "ending at it")
+        XCTAssertEqual(try span(7 ... 9), 50 ... 52)
+    }
+
+    /// The first region ends at 4.06 s, and `Float(4.06)` is a little less; at
+    /// 4.26 s it is a little more, so that a start there misses the region before.
+    func testTheSpanReachesOverAJunctionThatAFloatMisses() throws {
+        for (length, isLess) in [(4.06, true), (4.26, false)] {
+            let time = TimeInterval(Float(length))
+            XCTAssertEqual(time < length, isLess)
+            let map = VadSegmentMap(
+                segments: [
+                    SpeechRegion(start: 10, end: 10 + length, leadIn: 0.75, leadOut: 0.75),
+                    SpeechRegion(start: 50, end: 60, leadIn: 0.75, leadOut: 0.75),
+                ],
+                sampleRate: 16000,
+            )
+            func span(_ within: ClosedRange<TimeInterval>) throws -> ClosedRange<TimeInterval> {
+                var segment = TimestampedSegment(start: 1, end: 2, text: "Words")
+                segment.heardWithin = within
+                return try XCTUnwrap(map.remapTimestamps([segment]).first?.heardWithin)
+            }
+
+            XCTAssertEqual(try span(1 ... time).upperBound, 50, accuracy: 0.001)
+            XCTAssertEqual(try span(time ... time + 2).lowerBound, 10 + length, accuracy: 0.001)
+        }
+    }
+
     // MARK: - Times as the engines give them
 
     /// Speech ends at 1.28 s, a whole step of each engine and of the detector,

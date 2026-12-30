@@ -57,6 +57,9 @@ struct WhisperKitModelSource {
     /// - `melCompute`, which is WhisperKit's default from before 1.2.0. The new
     ///   one, `.cpuOnly`, rounds quiet passages differently and with that changes
     ///   words, without being more accurate (docs/architecture/transcription.md).
+    ///
+    /// The segment seeker times the segments by their words
+    /// (`WordTimedSegmentSeeker`). WhisperKit's own option for that costs words.
     nonisolated static func pipeConfig(
         variant: String,
         folder: URL,
@@ -73,6 +76,7 @@ struct WhisperKitModelSource {
                     bundle: folder.appendingPathComponent("AudioEncoder.mlmodelc"), host: host,
                 ),
             ),
+            segmentSeeker: WordTimedSegmentSeeker(),
         )
     }
 

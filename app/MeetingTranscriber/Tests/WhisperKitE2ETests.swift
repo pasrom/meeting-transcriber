@@ -189,6 +189,35 @@ final class WhisperKitE2ETests: XCTestCase {
         }
     }
 
+    /// One track of a two-track recording, on which the other side's turns are
+    /// silence. By Whisper's own timestamps this turn starts at 0 s, and in the
+    /// merged transcript it would stand before what the other side said first.
+    func testATurnAfterSilenceStartsWhenItIsSpoken() async throws {
+        try skipIfCIWithoutE2EOptIn("requires WhisperKit model download")
+
+        // The fixture's first turn, by the times in two_speakers_de_truth.json.
+        let rate = 16000
+        let speech = try AudioMixer.loadAudioFileAsFloat32(url: fixtureURL("quality/two_speakers_de.wav"))
+        let turn = Array(speech.prefix(Int(2.856 * Double(rate))))
+        let start = 12.0
+        let end = start + 2.856
+        let track = [Float](repeating: 0, count: Int(start) * rate) + turn + [Float](repeating: 0, count: 15 * rate)
+        let wav = try makeTempDirectory(prefix: "whisperkit_turn_times").appendingPathComponent("track.wav")
+        try AudioMixer.saveWAV(samples: track, sampleRate: rate, url: wav)
+
+        let engine = WhisperKitEngine()
+        engine.modelVariant = "openai_whisper-small"
+        engine.language = "de"
+        await engine.loadModel()
+        XCTAssertEqual(engine.modelState, .loaded, "Model should be loaded")
+
+        let segments = try await engine.transcribeSegments(audioPath: wav)
+
+        let greeting = try XCTUnwrap(segments.first { $0.text.lowercased().contains("willkommen") }, "\(segments)")
+        XCTAssertEqual(greeting.start, start, accuracy: 1)
+        XCTAssertEqual(greeting.end, end, accuracy: 1)
+    }
+
     func testFullDualSourcePipeline() async throws {
         // This test downloads a WhisperKit model (~1GB) - skip in CI
         try skipIfCIWithoutE2EOptIn("requires WhisperKit model download")

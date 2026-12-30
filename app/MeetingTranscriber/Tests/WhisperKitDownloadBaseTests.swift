@@ -47,6 +47,16 @@ final class WhisperKitDownloadBaseTests: XCTestCase {
         XCTAssertEqual(config.computeOptions?.melCompute, .cpuAndGPU)
     }
 
+    /// Without it a segment after a silence starts where its 30 s window does.
+    func testPipeConfigTimesSegmentsByTheirWords() {
+        let config = WhisperKitModelSource.pipeConfig(
+            variant: "openai_whisper-small",
+            folder: URL(fileURLWithPath: "/tmp/m"),
+            downloadBase: URL(fileURLWithPath: "/tmp/wk-base", isDirectory: true),
+        )
+        XCTAssertTrue(config.segmentSeeker is WordTimedSegmentSeeker)
+    }
+
     func testPrepareDownloadBaseCreatesTheFolderExcludedFromBackup() throws {
         let base = try makeTempDirectory(prefix: "wk-base").appendingPathComponent("huggingface")
 

@@ -48,6 +48,35 @@ final class WhisperKitVocabularyFlowTests: XCTestCase {
         XCTAssertEqual(client.samplePrompts, [.tokens([101, 102])])
     }
 
+    /// The option makes WhisperKit drop segments and skip audio
+    /// (`WordTimedSegmentSeeker`), so neither path may set it.
+    func testDecodingDoesNotAskWhisperKitForWordTimes() async throws {
+        let client = CapturingWhisperDecodingClient()
+        let engine = WhisperKitEngine()
+        engine.installDecodingClientForTesting(client)
+
+        let missing = try makeTempDirectory(prefix: "whisperkit_word_times").appendingPathComponent("missing.wav")
+        _ = try await engine.transcribeSegments(audioPath: missing)
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
+
+        XCTAssertEqual(client.fileWordTimestamps, [false])
+        XCTAssertEqual(client.sampleWordTimestamps, [false])
+    }
+
+    /// A caption is one line without times, and aligning each costs time.
+    func testOnlyTheWordsOfAFileAreTimed() async throws {
+        let client = CapturingWhisperDecodingClient()
+        let engine = WhisperKitEngine()
+        engine.installDecodingClientForTesting(client)
+
+        let missing = try makeTempDirectory(prefix: "whisperkit_word_times").appendingPathComponent("missing.wav")
+        _ = try await engine.transcribeSegments(audioPath: missing)
+        _ = try await engine.transcribeSamples(.shortestForWhisperKit)
+
+        XCTAssertEqual(client.fileTimesOff, [false])
+        XCTAssertEqual(client.sampleTimesOff, [true])
+    }
+
     func testSamePathEditAndDeletionDoNotReuseStaleVocabularyTokens() async throws {
         let vocabularyFile = try makeVocabularyFile(contents: "Northstar\n")
         defer { try? FileManager.default.removeItem(at: vocabularyFile) }
@@ -184,6 +213,10 @@ final class CapturingWhisperDecodingClient: WhisperDecodingClient {
     private(set) var fileLanguages: [String?] = []
     private(set) var samplePrompts: [PromptObservation] = []
     private(set) var sampleLanguages: [String?] = []
+    private(set) var fileWordTimestamps: [Bool] = []
+    private(set) var sampleWordTimestamps: [Bool] = []
+    private(set) var fileTimesOff: [Bool] = []
+    private(set) var sampleTimesOff: [Bool] = []
     /// Runs after a file was handed over, as a change in Settings during its decode.
     var onFile: () -> Void = {}
 
@@ -194,6 +227,8 @@ final class CapturingWhisperDecodingClient: WhisperDecodingClient {
     ) -> [Result<[TranscriptionResult], any Error>] {
         filePrompts.append(PromptObservation(decodeOptions.promptTokens))
         fileLanguages.append(decodeOptions.language)
+        fileWordTimestamps.append(decodeOptions.wordTimestamps)
+        fileTimesOff.append(WordTimedSegmentSeeker.isOff)
         onFile()
         return [.success([])]
     }
@@ -204,6 +239,8 @@ final class CapturingWhisperDecodingClient: WhisperDecodingClient {
     ) -> [TranscriptionResult] {
         samplePrompts.append(PromptObservation(decodeOptions.promptTokens))
         sampleLanguages.append(decodeOptions.language)
+        sampleWordTimestamps.append(decodeOptions.wordTimestamps)
+        sampleTimesOff.append(WordTimedSegmentSeeker.isOff)
         return []
     }
 

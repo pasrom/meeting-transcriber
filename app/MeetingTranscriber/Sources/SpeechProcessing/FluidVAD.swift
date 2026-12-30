@@ -92,6 +92,13 @@ package struct VadSegmentMap {
         return transcript.map { seg in
             var out = seg
             (out.start, out.end) = Self.originalSpan(start: seg.start, end: seg.end, in: regions)
+            // The other way round at a junction: the words can be on either side.
+            if let within = seg.heardWithin,
+               let first = regions.first(where: { $0.trimmedEnd >= within.lowerBound - Self.tolerance }) ?? regions.last,
+               let last = regions.last(where: { $0.trimmedStart <= within.upperBound + Self.tolerance }) ?? regions.first {
+                let start = first.toOriginal(within.lowerBound)
+                out.heardWithin = start ... max(start, last.toOriginal(within.upperBound))
+            }
             return out
         }
     }
