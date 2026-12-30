@@ -125,6 +125,15 @@ jobs:
           cache-spm: ${{ !startsWith(github.ref, 'refs/tags/v') }}
           cache-models: "false"
 
+      # The one check of the hooks that goes past the pin: a script edited together
+      # with its line there passes all the others. Also for a pull
+      # request, whose build is signed and uploaded too, and before the signing
+      # key is installed.
+      - name: Verify the ready-made hooks against their repository
+        if: matrix.variant == 'homebrew'
+        timeout-minutes: 5
+        run: ./scripts/update-bundled-hooks.sh --verify
+
       - name: Install Developer ID certificate
         id: dev-id
         uses: ./.github/actions/install-developer-id

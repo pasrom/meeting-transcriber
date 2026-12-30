@@ -8,6 +8,7 @@ A macOS menu-bar app that records meetings and turns them into transcripts and m
 - `app/MeetingTranscriber/Tests/`: XCTest and ViewInspector, with test audio in `Fixtures/`. `Entitlements/`: one file per build variant.
 - `tools/audiotap/` (AudioTapLib): app-audio and microphone capture. `tools/mt-cli/`: client for the debug RPC server (how to use it: its `skill.md`). `tools/meeting-simulator/`: a fake meeting for tests. Packages of their own.
 - `scripts/`: build, lint, E2E drivers; `scripts/tests/` tests them. `Casks/`: Homebrew. `site/`: landing page.
+- `bundled-hooks/`: a pinned copy from another repository, not edited here. `docs/architecture/hooks.md` says how to update it.
 - `.github/workflows/`: CI (`ci.yml`), release, the E2E lanes, sanitizers and accuracy (`quality-and-safety.yml`), pages. **Before you change or explain a workflow, read its header comments, and for an E2E lane, `quality-and-safety.yml`, a label or the self-hosted runner first read `.claude/skills/e2e-architecture/SKILL.md`.** Then run `scripts/tests/test_*.sh`, which pin what must not change: actions pinned by SHA, required checks that fail closed, Dependabot kept off the self-hosted runner.
 - `docs/architecture/`: rules and reasoning per area. `docs/plans/`: committed proposals.
 - `protocols/`, `recordings/`, `speakers.json`, `.env`: runtime data, gitignored.
