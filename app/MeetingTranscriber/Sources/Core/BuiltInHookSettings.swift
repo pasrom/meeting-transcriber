@@ -57,6 +57,25 @@
             }
         }
 
+        /// Whether both write into one folder. On purpose as `String` compares
+        /// them, and not by bytes as in `==`: the usual volume of a Mac takes
+        /// both spellings of an accent for one folder, and to miss that would let
+        /// two hooks write there. The price is a refusal on the rare volume that
+        /// has both. Upper and lower case count as different, and a link as a
+        /// folder of its own: only the disk knows better, and asking one that
+        /// does not answer would hold up the app.
+        package func isInSameFolder(as other: Self) -> Bool {
+            guard let folder, let otherFolder = other.folder else { return false }
+            return Self.parts(of: folder) == Self.parts(of: otherFolder)
+        }
+
+        /// Its parts, without looking at the disk.
+        private static func parts(of folder: String) -> [Substring] {
+            folder.split(separator: "/").reduce(into: []) { parts, part in
+                if part == ".." { _ = parts.popLast() } else if part != "." { parts.append(part) }
+            }
+        }
+
         var values: [String: String] {
             func word(_ value: Bool) -> String {
                 value ? "yes" : "no"

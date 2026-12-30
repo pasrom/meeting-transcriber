@@ -9,6 +9,7 @@ final class StandInKeychain: Sendable {
     private struct State {
         var entries: [String: String] = [:]
         var held: [String: Set<Call.Kind>] = [:]
+        var holdsAll = false
         var refusesReads = false
         var refusesWrites = false
         var calls: [Call] = []
@@ -67,6 +68,18 @@ final class StandInKeychain: Sendable {
         state.withLock { $0.held[account] = kinds }
     }
 
+    /// The same for every account, as for one whose name the test cannot know.
+    func askAboutEverything() {
+        state.withLock { $0.holdsAll = true }
+    }
+
+    func answerEverything() {
+        changed.lock()
+        state.withLock { ($0.held, $0.holdsAll) = ([:], false) }
+        changed.broadcast()
+        changed.unlock()
+    }
+
     func answer(about account: String) {
         changed.lock()
         state.withLock { $0.held[account] = nil }
@@ -104,6 +117,6 @@ final class StandInKeychain: Sendable {
     }
 
     private func isHeld(_ kind: Call.Kind, _ account: String) -> Bool {
-        state.withLock { $0.held[account]?.contains(kind) == true }
+        state.withLock { $0.holdsAll || $0.held[account]?.contains(kind) == true }
     }
 }

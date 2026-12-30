@@ -9,14 +9,21 @@
     @MainActor
     package extension AppSettings {
         /// Adds a hook, switched on. A webhook needs a destination, the others
-        /// have none. Throws without having changed anything.
+        /// have none. Throws without having changed the list, also `gone` when the
+        /// calling task was cancelled while the Keychain waited for the user.
         @discardableResult
         func addBuiltInHook(
             _ settings: BuiltInHookSettings, events: Set<String>, to destination: HookDestination? = nil,
         ) async throws(BuiltInHookProblem) -> BuiltInHook.ID {
             try check(settings, events, destination)
             let hook = BuiltInHook(settings, events: events)
-            if let destination { try await store(destination, for: hook.instance) }
+            if let destination {
+                try await store(destination, for: hook.instance)
+                guard !Task.isCancelled else {
+                    storedDestination(hook.instance).save("")
+                    throw .gone
+                }
+            }
             builtInHooks.hooks.append(hook)
             return hook.id
         }
@@ -125,22 +132,10 @@
             guard !isTaken(settings, besides: id) else { throw .sameFolder }
         }
 
-        /// Two hooks of one kind on one folder would write every file twice. As
-        /// `String` compares them, since the disk takes a letter with an accent
-        /// in both spellings for the same. Upper and lower case count as
-        /// different, and a link as a folder of its own: only the disk knows
-        /// better, and asking one that does not answer would hold up the app.
+        /// Two hooks of one kind on one folder would write every file twice.
         private func isTaken(_ settings: BuiltInHookSettings, besides id: UUID? = nil) -> Bool {
-            guard let folder = settings.folder.map(parts) else { return false }
-            return builtInHooks.hooks.contains { hook in
-                hook.id != id && hook.settings.kind == settings.kind && hook.settings.folder.map(parts) == folder
-            }
-        }
-
-        /// Its parts, without looking at the disk.
-        private func parts(of folder: String) -> [Substring] {
-            folder.split(separator: "/").reduce(into: []) { parts, part in
-                if part == ".." { _ = parts.popLast() } else if part != "." { parts.append(part) }
+            builtInHooks.hooks.contains { hook in
+                hook.id != id && hook.settings.kind == settings.kind && hook.settings.isInSameFolder(as: settings)
             }
         }
 
