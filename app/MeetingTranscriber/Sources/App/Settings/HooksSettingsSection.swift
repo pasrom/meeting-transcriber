@@ -33,7 +33,7 @@
                     .accessibilityIdentifier(A11yID.hookDocumentationLink)
             }
             .alert(
-                model.candidate.map { HookConsentText.title(URL(fileURLWithPath: $0).lastPathComponent) } ?? "",
+                model.candidate.map { HookConsentText.title(HookPath.name(of: $0)) } ?? "",
                 isPresented: isPresented(\.candidate),
                 presenting: model.candidate,
             ) { path in

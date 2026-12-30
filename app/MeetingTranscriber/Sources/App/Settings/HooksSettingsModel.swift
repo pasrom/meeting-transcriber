@@ -51,7 +51,7 @@
         }
 
         private func consider(_ path: String) {
-            let name = URL(fileURLWithPath: path).lastPathComponent
+            let name = HookPath.name(of: path)
             if settings.hasHook(at: path) {
                 refusal = Refusal(name: name, reason: "It is on the list already.")
             } else if let problem = HookFileProblem.check(path) {
