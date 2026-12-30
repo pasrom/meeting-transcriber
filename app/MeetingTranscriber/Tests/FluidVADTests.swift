@@ -7,57 +7,7 @@ final class FluidVADTests: XCTestCase {
 
     func testSegmentMapEmpty() {
         let map = VadSegmentMap(segments: [], sampleRate: 16000)
-        XCTAssertEqual(map.originalDuration, 0)
         XCTAssertEqual(map.trimmedDuration, 0)
-    }
-
-    func testSegmentMapSingleSegment() {
-        // Single speech region from 1.0s to 3.0s (duration = 2.0s)
-        let map = VadSegmentMap(
-            segments: [SpeechRegion(start: 1.0, end: 3.0)],
-            sampleRate: 16000,
-        )
-
-        XCTAssertEqual(map.originalDuration, 3.0)
-        XCTAssertEqual(map.trimmedDuration, 2.0, accuracy: 1e-9)
-
-        // Trimmed time 0.0 maps to original time 1.0 (start of first segment)
-        XCTAssertEqual(map.toOriginalTime(0.0), 1.0, accuracy: 1e-9)
-
-        // Trimmed time 1.5 maps to original time 2.5 (1.0 + 1.5)
-        XCTAssertEqual(map.toOriginalTime(1.5), 2.5, accuracy: 1e-9)
-
-        // Trimmed time 2.0 maps to original time 3.0 (end of segment)
-        XCTAssertEqual(map.toOriginalTime(2.0), 3.0, accuracy: 1e-9)
-    }
-
-    func testSegmentMapMultipleSegments() {
-        // Two speech regions: 1.0–2.0 (1s) and 4.0–5.0 (1s)
-        let map = VadSegmentMap(
-            segments: [
-                SpeechRegion(start: 1.0, end: 2.0),
-                SpeechRegion(start: 4.0, end: 5.0),
-            ],
-            sampleRate: 16000,
-        )
-
-        XCTAssertEqual(map.originalDuration, 5.0)
-        XCTAssertEqual(map.trimmedDuration, 2.0, accuracy: 1e-9)
-
-        // Trimmed 0.0 → original 1.0 (start of first segment)
-        XCTAssertEqual(map.toOriginalTime(0.0), 1.0, accuracy: 1e-9)
-
-        // Trimmed 0.5 → original 1.5 (middle of first segment)
-        XCTAssertEqual(map.toOriginalTime(0.5), 1.5, accuracy: 1e-9)
-
-        // Trimmed 1.0 → original 2.0 (end of first segment)
-        XCTAssertEqual(map.toOriginalTime(1.0), 2.0, accuracy: 1e-9)
-
-        // Trimmed 1.5 → original 4.5 (middle of second segment)
-        XCTAssertEqual(map.toOriginalTime(1.5), 4.5, accuracy: 1e-9)
-
-        // Trimmed 2.0 → original 5.0 (end of second segment)
-        XCTAssertEqual(map.toOriginalTime(2.0), 5.0, accuracy: 1e-9)
     }
 
     func testSegmentMapRemapsTranscriptSegments() {
@@ -82,9 +32,9 @@ final class FluidVADTests: XCTestCase {
         XCTAssertEqual(remapped[0].end, 1.8, accuracy: 1e-9)
         XCTAssertEqual(remapped[0].text, "Hello")
 
-        // Second segment: 1.0 maps to the end of the first speech region = 2.0;
+        // Second segment: 1.0 maps to the start of the second speech region = 4.0;
         // 1.8 maps into second region: 1.8 - 1.0 = 0.8 into second region → 4.0 + 0.8 = 4.8
-        XCTAssertEqual(remapped[1].start, 2.0, accuracy: 1e-9)
+        XCTAssertEqual(remapped[1].start, 4.0, accuracy: 1e-9)
         XCTAssertEqual(remapped[1].end, 4.8, accuracy: 1e-9)
         XCTAssertEqual(remapped[1].text, "World")
     }
@@ -124,49 +74,13 @@ final class FluidVADTests: XCTestCase {
 
     // MARK: - Boundary Condition Tests
 
-    func testToOriginalTimeBeyondAllSegments() {
-        // Two segments: 1.0–2.0 (1s) and 4.0–5.0 (1s), total speech = 2s
-        let map = VadSegmentMap(
-            segments: [
-                SpeechRegion(start: 1.0, end: 2.0),
-                SpeechRegion(start: 4.0, end: 5.0),
-            ],
-            sampleRate: 16000,
-        )
-
-        // trimmedTime 3.0 exceeds total speech duration (2.0) → last segment's end (5.0)
-        XCTAssertEqual(map.toOriginalTime(3.0), 5.0, accuracy: 1e-9)
-
-        // trimmedTime 100.0 also → last segment's end
-        XCTAssertEqual(map.toOriginalTime(100.0), 5.0, accuracy: 1e-9)
-    }
-
-    func testToOriginalTimeEmptySegments() {
+    func testRemapWithoutRegionsChangesNoTime() {
         let map = VadSegmentMap(segments: [], sampleRate: 16000)
 
-        // Empty segments: falls through loop, returns segments.last?.end ?? trimmedTime → input
-        XCTAssertEqual(map.toOriginalTime(0.0), 0.0, accuracy: 1e-9)
-        XCTAssertEqual(map.toOriginalTime(2.5), 2.5, accuracy: 1e-9)
-    }
+        let remapped = map.remapTimestamps([TimestampedSegment(start: 0.5, end: 2.5, text: "Hello")])
 
-    func testToOriginalTimeExactlyAtFirstSegmentEnd() {
-        // Two segments: 1.0–3.0 (2s) and 5.0–7.0 (2s)
-        let map = VadSegmentMap(
-            segments: [
-                SpeechRegion(start: 1.0, end: 3.0),
-                SpeechRegion(start: 5.0, end: 7.0),
-            ],
-            sampleRate: 16000,
-        )
-
-        // trimmedTime == first segment duration (2.0): remaining <= segDuration is true
-        // → maps to segment.start + remaining = 1.0 + 2.0 = 3.0 (end of first segment)
-        XCTAssertEqual(map.toOriginalTime(2.0), 3.0, accuracy: 1e-9)
-
-        // Just past boundary: 2.0 + epsilon → enters second segment
-        let epsilon = 1e-6
-        let result = map.toOriginalTime(2.0 + epsilon)
-        XCTAssertEqual(result, 5.0 + epsilon, accuracy: 1e-9)
+        XCTAssertEqual(remapped.map(\.start), [0.5])
+        XCTAssertEqual(remapped.map(\.end), [2.5])
     }
 
     func testExtractSpeechSamplesEmptyAudio() {

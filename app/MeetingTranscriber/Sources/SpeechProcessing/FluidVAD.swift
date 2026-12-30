@@ -20,10 +20,14 @@ package struct VADConfig {
 
 // MARK: - SpeechRegion
 
-/// A contiguous region of detected speech.
+/// A stretch of the recording that is transcribed: detected speech and the
+/// silence kept around it.
 package struct SpeechRegion {
     let start: TimeInterval
     let end: TimeInterval
+    /// How much of the region is silence, before the speech and after it.
+    var leadIn: TimeInterval = 0
+    var leadOut: TimeInterval = 0
 
     var duration: TimeInterval {
         end - start
@@ -32,34 +36,51 @@ package struct SpeechRegion {
 
 // MARK: - VadSegmentMap
 
-/// Maps between trimmed (speech-only) and original audio timelines.
+/// Maps between the timeline of the trimmed audio, speech and the silence kept
+/// around it, and that of the recording.
 /// Pure value type — no FluidAudio dependency, fully testable.
 package struct VadSegmentMap {
     package let segments: [SpeechRegion]
     let sampleRate: Int
 
-    /// Duration of the original audio (last segment's end, or 0).
-    package var originalDuration: TimeInterval {
-        segments.last?.end ?? 0
-    }
+    /// More than a `Float`, as WhisperKit gives its times, is off in a day of
+    /// audio (8 ms), and half of the smallest step between two times (20 ms).
+    private static let tolerance: TimeInterval = 0.01
 
-    /// Total duration of speech-only audio.
+    /// Total duration of the trimmed audio.
     package var trimmedDuration: TimeInterval {
-        segments.reduce(0) { $0 + $1.duration }
+        placedRegions.last?.trimmedEnd ?? 0
     }
 
-    /// Convert a timestamp in trimmed audio back to the original timeline.
-    func toOriginalTime(_ trimmedTime: TimeInterval) -> TimeInterval {
-        var remaining = trimmedTime
-        for segment in segments {
-            let segDuration = segment.duration
-            if remaining <= segDuration {
-                return segment.start + remaining
-            }
-            remaining -= segDuration
+    /// A region and where it lies in the trimmed audio, in whole samples of
+    /// both. The audio is cut by the same ranges, so the two cannot drift apart.
+    private struct PlacedRegion {
+        let index: Int
+        let region: SpeechRegion
+        let samples: Range<Int>
+        let trimmedStart: TimeInterval
+        let trimmedEnd: TimeInterval
+
+        /// Clamped to the region.
+        func toOriginal(_ trimmedTime: TimeInterval) -> TimeInterval {
+            region.start + min(max(0, trimmedTime - trimmedStart), trimmedEnd - trimmedStart)
         }
-        // Past end — return last segment's end
-        return segments.last?.end ?? trimmedTime
+    }
+
+    private var placedRegions: [PlacedRegion] {
+        func sample(_ time: TimeInterval) -> Int {
+            Int((time * Double(sampleRate)).rounded())
+        }
+        var count = 0
+        return segments.enumerated().map { index, region in
+            let samples = sample(region.start) ..< sample(region.end)
+            defer { count += samples.count }
+            return PlacedRegion(
+                index: index, region: region, samples: samples,
+                trimmedStart: TimeInterval(count) / Double(sampleRate),
+                trimmedEnd: TimeInterval(count + samples.count) / Double(sampleRate),
+            )
+        }
     }
 
     /// Remap transcript segment timestamps from trimmed back to original timeline.
@@ -67,26 +88,52 @@ package struct VadSegmentMap {
     /// does not touch survive it (the rebuild form is how the dual-source
     /// delay shift once lost `suppressed`).
     package func remapTimestamps(_ transcript: [TimestampedSegment]) -> [TimestampedSegment] {
-        transcript.map { seg in
+        let regions = placedRegions
+        return transcript.map { seg in
             var out = seg
-            out.start = toOriginalTime(seg.start)
-            out.end = toOriginalTime(seg.end)
+            (out.start, out.end) = Self.originalSpan(start: seg.start, end: seg.end, in: regions)
             return out
         }
     }
 
-    /// Extract speech-only samples from the full audio buffer.
-    package func extractSpeechSamples(from audio: [Float]) -> [Float] {
-        let totalSamples = segments.reduce(0) { acc, seg in
-            acc + max(0, Int(seg.end * Double(sampleRate)) - Int(seg.start * Double(sampleRate)))
+    /// Where a segment of the trimmed audio lies in the recording. Regions meet
+    /// there without a gap, so one trimmed time stands for two moments that can
+    /// be minutes apart: a start belongs to the region that begins there, an end
+    /// to the one that ends there. Engines also put an edge anywhere in the
+    /// silence beside the speech. So a segment that crosses a junction and
+    /// begins after the speech before it, or ends before the speech after it,
+    /// is taken to have no part of that region; if that leaves none, it stays
+    /// where the larger part of it lies. Any other segment across a junction holds
+    /// words from both sides, and spans the silence between them.
+    private static func originalSpan(
+        start: TimeInterval, end: TimeInterval, in regions: [PlacedRegion],
+    ) -> (start: TimeInterval, end: TimeInterval) {
+        guard var first = regions.last(where: { $0.trimmedStart <= start }) ?? regions.first,
+              var last = regions.first(where: { $0.trimmedEnd >= end }) ?? regions.last
+        else { return (start, end) }
+
+        if first.index < last.index {
+            let beginsAfterSpeech = start >= first.trimmedEnd - first.region.leadOut - tolerance
+            let endsBeforeSpeech = end <= last.trimmedStart + last.region.leadIn + tolerance
+            let onlySilence = beginsAfterSpeech && endsBeforeSpeech && last.index == first.index + 1
+            if beginsAfterSpeech, !onlySilence || first.trimmedEnd - start <= end - last.trimmedStart {
+                first = regions[first.index + 1]
+            }
+            if endsBeforeSpeech, first.index < last.index {
+                last = regions[last.index - 1]
+            }
         }
+        let originalStart = first.toOriginal(start)
+        return (originalStart, max(originalStart, last.toOriginal(end)))
+    }
+
+    /// Extract the samples of the regions from the full audio buffer.
+    package func extractSpeechSamples(from audio: [Float]) -> [Float] {
+        let ranges = placedRegions.map { $0.samples.clamped(to: audio.indices) }
         var result: [Float] = []
-        result.reserveCapacity(totalSamples)
-        for segment in segments {
-            let startSample = Int(segment.start * Double(sampleRate))
-            let endSample = min(Int(segment.end * Double(sampleRate)), audio.count)
-            guard startSample < endSample, startSample < audio.count else { continue }
-            result.append(contentsOf: audio[startSample ..< endSample])
+        result.reserveCapacity(ranges.reduce(0) { $0 + $1.count })
+        for range in ranges {
+            result.append(contentsOf: audio[range])
         }
         return result
     }
@@ -99,13 +146,16 @@ package struct VadSegmentMap {
 ///
 /// `@unchecked Sendable` because `PipelineQueue` caches a single instance
 /// and reuses it across jobs, and live transcription shares one instance
-/// across the mic + app `StreamingTranscriber` actors that call
-/// `detectSpeech` concurrently. The mutable `manager` / `loadingTask`
+/// across the mic + app `StreamingTranscriber` actors that call its
+/// streaming methods concurrently. The mutable `manager` / `loadingTask`
 /// fields are protected by `loadLock`; concurrent first callers all
 /// await the same single-flight `Task` instead of racing on lazy init.
 package final class FluidVAD: @unchecked Sendable {
     private static let mergeGapSeconds: TimeInterval = 0.3
     private static let minRegionSeconds: TimeInterval = 0.15
+    /// Silence left in the audio on each side of detected speech, see
+    /// `keepingSilence`.
+    static let keptSilenceSeconds: TimeInterval = 0.75
 
     package let threshold: Float
     private let loadLock = NSLock()
@@ -192,47 +242,33 @@ package final class FluidVAD: @unchecked Sendable {
     package func detectSpeech(samples: [Float]) async throws -> VadSegmentMap {
         let mgr = try await ensureManager()
         let results = try await mgr.process(samples)
-        return buildSegmentMap(from: results)
+        let audioDuration = Double(samples.count) / Double(VadManager.sampleRate)
+        return buildSegmentMap(from: results, audioDuration: audioDuration)
     }
 
     /// Convert per-chunk VAD results into merged, filtered speech regions.
-    private func buildSegmentMap(from results: [VadResult]) -> VadSegmentMap {
+    private func buildSegmentMap(from results: [VadResult], audioDuration: TimeInterval) -> VadSegmentMap {
         let chunkDuration = Double(VadManager.chunkSize) / Double(VadManager.sampleRate) // ~0.256s
-        let regions = Self.speechRegions(
+        let speech = Self.speechRegions(
             fromProbabilities: results.map(\.probability),
             threshold: threshold,
             chunkDuration: chunkDuration,
             mergeGap: Self.mergeGapSeconds,
             minRegion: Self.minRegionSeconds,
         )
-
-        let totalDuration = Double(results.count) * chunkDuration
-        let speechDuration = regions.reduce(0.0) { $0 + $1.duration }
-        let speechStr = String(format: "%.1f", speechDuration)
-        let totalStr = String(format: "%.1f", totalDuration)
-        let trimRatio = totalDuration > 0 ? (1.0 - speechDuration / totalDuration) : 0
-        let trimRatioStr = String(format: "%.2f", trimRatio)
-        logger.info(
-            "vad_extract regions=\(regions.count, privacy: .public) speech=\(speechStr, privacy: .public)s total=\(totalStr, privacy: .public)s trimRatio=\(trimRatioStr, privacy: .public)",
-        )
+        let regions = Self.keepingSilence(Self.keptSilenceSeconds, around: speech, audioDuration: audioDuration)
 
         let map = VadSegmentMap(segments: regions, sampleRate: AudioConstants.targetSampleRate)
-
-        // Round-trip sanity: pick the midpoint of the trimmed timeline, map back
-        // to the original timeline, verify the result lands inside one of the
-        // detected speech regions. If it doesn't, the mapping is inconsistent.
-        if !regions.isEmpty {
-            let probe = speechDuration / 2.0
-            let mapped = map.toOriginalTime(probe)
-            let inRegion = regions.contains { mapped >= $0.start && mapped <= $0.end }
-            if !inRegion {
-                let probeStr = String(format: "%.3f", probe)
-                let mappedStr = String(format: "%.3f", mapped)
-                logger.warning(
-                    "vad_roundtrip_drift probe=\(probeStr, privacy: .public)s mapped=\(mappedStr, privacy: .public)s — VadSegmentMap may be inconsistent",
-                )
-            }
-        }
+        let keptDuration = map.trimmedDuration
+        let speechDuration = speech.reduce(0.0) { $0 + $1.duration }
+        let speechStr = String(format: "%.1f", speechDuration)
+        let totalStr = String(format: "%.1f", audioDuration)
+        let keptStr = String(format: "%.1f", keptDuration)
+        let trimRatio = audioDuration > 0 ? (1.0 - keptDuration / audioDuration) : 0
+        let trimRatioStr = String(format: "%.2f", trimRatio)
+        logger.info(
+            "vad_extract regions=\(regions.count, privacy: .public) speech=\(speechStr, privacy: .public)s kept=\(keptStr, privacy: .public)s total=\(totalStr, privacy: .public)s trimRatio=\(trimRatioStr, privacy: .public)",
+        )
 
         return map
     }
@@ -295,7 +331,7 @@ package final class FluidVAD: @unchecked Sendable {
     /// Pure core of `buildSegmentMap`: turn a stream of per-chunk speech
     /// probabilities into merged, duration-filtered speech regions. Extracted as
     /// a static over `[Float]` so the hysteresis + merge + min-duration math (the
-    /// logic that decides which audio ever reaches transcription/diarization) is
+    /// logic that, with `keepingSilence`, decides which audio is transcribed) is
     /// unit-testable without a loaded VAD model. `chunkDuration` is each chunk's
     /// wall-clock length; a chunk counts as speech when its probability is `>=`
     /// `threshold`; an open region is closed at the end of the stream; regions
@@ -329,6 +365,34 @@ package final class FluidVAD: @unchecked Sendable {
 
         regions = mergeCloseRegions(regions, maxGap: mergeGap)
         return regions.filter { $0.duration >= minRegion }
+    }
+
+    /// Widens each region by up to `silence` seconds on both sides, within the
+    /// recording. Regions that meet become one, so a gap is only ever shortened
+    /// to twice `silence` and never lengthened. Longer than the pause that ends
+    /// a segment (`TimestampedSegment.pauseSplitSeconds`), what is left is meant
+    /// to let an engine see that there was a pause: speech butted against speech
+    /// ran two turns into one sentence. It also keeps the quiet beginning and
+    /// end of a word the detector did not count as speech.
+    static func keepingSilence(
+        _ silence: TimeInterval, around speech: [SpeechRegion], audioDuration: TimeInterval,
+    ) -> [SpeechRegion] {
+        var kept: [SpeechRegion] = []
+        for region in speech where region.start < audioDuration {
+            let speechEnd = min(region.end, audioDuration)
+            let start = max(0, region.start - silence)
+            let end = min(audioDuration, speechEnd + silence)
+            if let last = kept.last, start <= last.end {
+                kept[kept.count - 1] = SpeechRegion(
+                    start: last.start, end: end, leadIn: last.leadIn, leadOut: end - speechEnd,
+                )
+            } else {
+                kept.append(SpeechRegion(
+                    start: start, end: end, leadIn: region.start - start, leadOut: end - speechEnd,
+                ))
+            }
+        }
+        return kept
     }
 
     /// Merge regions that are closer together than maxGap seconds.
