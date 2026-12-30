@@ -16,6 +16,7 @@
 #                   committed Info.plist. macOS reads the first to decide
 #                   whether the app may open, the loader the second.
 #   version         Info.plist states <version>.
+#   hooks           the ready-made hooks are in it, unchanged and executable.
 #   start           the app is alive after a fixed time and has recorded its
 #                   start: the liveness marker (AppPaths.livenessMarker), the
 #                   first thing it writes, names its process. Then that
@@ -39,6 +40,8 @@ set -euo pipefail
 SHIPPED_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/launch-app.sh
 source "$SHIPPED_SCRIPT_DIR/lib/launch-app.sh"
+# shellcheck source=lib/bundled-hooks.sh
+source "$SHIPPED_SCRIPT_DIR/lib/bundled-hooks.sh"
 
 COMMITTED_PLIST="$SHIPPED_SCRIPT_DIR/../app/MeetingTranscriber/Sources/Info.plist"
 ALIVE_SECONDS=20
@@ -93,6 +96,11 @@ check_version() {
     echo "    $stated"
 }
 
+check_hooks() {
+    check_bundled_hooks "$1/$BUNDLED_HOOKS_IN_APP" || { wrong "the ready-made hooks in the app are not those of bundled-hooks/."; return 1; }
+    echo "    as pinned"
+}
+
 check_start() {
     local app="$1" bundle_id marker named="" rc=0
     bundle_id="$(plist_value "$app" CFBundleIdentifier)"
@@ -118,6 +126,7 @@ check_app() {
     echo "Architecture:"; check_architecture "$binary" || failed=1
     echo "Minimum macOS:"; check_minimum_macos "$app" "$binary" || failed=1
     echo "Version:"; check_version "$app" "$version" || failed=1
+    echo "Hooks:"; check_hooks "$app" || failed=1
     echo "Start:"; check_start "$app" || failed=1
     return "$failed"
 }

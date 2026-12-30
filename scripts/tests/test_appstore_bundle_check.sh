@@ -124,6 +124,56 @@ test_unsandboxed_reference_fails() {
         compare_entitlements "$off" "$off"
 }
 
+# --- hooks -------------------------------------------------------------------
+
+# An app bundle with one ordinary resource, and the files named.
+bundle_with() {
+    local file
+    rm -rf "$WORK/M.app"
+    for file in Contents/Info.plist Contents/Resources/LICENSE "$@"; do
+        mkdir -p "$(dirname "$WORK/M.app/$file")"; : >"$WORK/M.app/$file"
+    done
+}
+check_hooks_of_it() { bash "$REPO_ROOT/scripts/appstore-bundle-check.sh" hooks "$WORK/M.app"; }
+
+test_no_hooks_passes() { bundle_with; check_hooks_of_it; }
+test_a_hooks_folder_fails() {
+    bundle_with Contents/Resources/hooks/PINNED
+    expect_fail "must carry no hooks" check_hooks_of_it
+}
+test_a_script_elsewhere_fails() {
+    bundle_with Contents/Resources/elsewhere/webhook.sh
+    expect_fail "must carry no hooks" check_hooks_of_it
+}
+test_a_folder_that_is_no_app_fails() {
+    bundle_with; rm "$WORK/M.app/Contents/Info.plist"
+    expect_fail "is not an app" check_hooks_of_it
+}
+# find looks at a link and not at what is behind it.
+test_a_linked_app_fails() {
+    bundle_with Contents/Resources/hooks/PINNED; mv "$WORK/M.app" "$WORK/behind.app"
+    ln -s "$WORK/behind.app" "$WORK/M.app"
+    expect_fail "is not an app" check_hooks_of_it
+}
+# Word for word: a check nobody runs, or one that may fail, checks nothing.
+test_the_release_checks_for_hooks() {
+    local step want
+    step="$(awk '$0 == "      - name: Check that the App Store app carries no hooks" { f = 1; next } f && /^$/ { exit } f' \
+        "$REPO_ROOT/.github/workflows/release.yml")"
+    want="        if: matrix.variant == 'appstore'
+        run: ./scripts/appstore-bundle-check.sh hooks .build/release/MeetingTranscriber.app"
+    [ "$step" = "$want" ] || { echo "  the step reads:"; echo "$step"; return 1; }
+}
+test_the_workflow_checks_for_hooks() {
+    local step want
+    step="$(awk '$0 == "      - name: Check that it carries no hooks" { f = 1; next } f && /^$/ { exit } f' \
+        "$REPO_ROOT/.github/workflows/appstore.yml")"
+    want="        run: |
+          ./scripts/appstore-bundle-check.sh hooks \\
+            \"\$GITHUB_WORKSPACE/.build/release/MeetingTranscriber.app\""
+    [ "$step" = "$want" ] || { echo "  the step reads:"; echo "$step"; return 1; }
+}
+
 # --- data location -----------------------------------------------------------
 
 ID="com.example.app"
@@ -180,6 +230,13 @@ run_test "an entitlement not in the committed file fails" test_extra_key_fails
 run_test "an entitlement missing from the bundle fails" test_missing_key_fails
 run_test "a value of another plist type fails" test_type_change_fails
 run_test "an unsandboxed committed file fails" test_unsandboxed_reference_fails
+run_test "an app without hooks passes" test_no_hooks_passes
+run_test "an app with a hooks folder fails" test_a_hooks_folder_fails
+run_test "an app with a script elsewhere fails" test_a_script_elsewhere_fails
+run_test "a folder that is no app fails" test_a_folder_that_is_no_app_fails
+run_test "a linked app fails" test_a_linked_app_fails
+run_test "the workflow checks for hooks" test_the_workflow_checks_for_hooks
+run_test "the release checks for hooks" test_the_release_checks_for_hooks
 run_test "marker in the container passes" test_marker_in_container_passes
 run_test "no marker in the container fails" test_missing_marker_fails
 run_test "marker naming another PID fails" test_marker_of_other_process_fails

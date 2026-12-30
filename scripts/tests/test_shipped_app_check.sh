@@ -89,12 +89,12 @@ EOF
 # with the named answers changed. Output in $WORK/out, exit status returned.
 check() {
     local build="$1" plist="$WORK/dmg/MeetingTranscriber.app/Contents/Info.plist" pair; shift
-    local STATED_FLOOR="$FLOOR" STATED_VERSION=1.2.3 EMPTY=no
+    local STATED_FLOOR="$FLOOR" STATED_VERSION=1.2.3 EMPTY=no HOOKS=yes
     local env=(MOUNTS=yes ASSESSMENTS=enabled VERDICT=accepted "SOURCE=Notarized Developer ID"
         DMG_VERDICT=accepted "DMG_SOURCE=Notarized Developer ID" ARCHS=arm64 "MINOS=$FLOOR" STARTS=yes GITHUB_ACTIONS=true)
     for pair in "$@"; do
         case "$pair" in
-            STATED_FLOOR=* | STATED_VERSION=* | EMPTY=*) eval "${pair%%=*}=\${pair#*=}" ;;
+            STATED_FLOOR=* | STATED_VERSION=* | EMPTY=* | HOOKS=*) eval "${pair%%=*}=\${pair#*=}" ;;
             *) env+=("$pair") ;;
         esac
     done
@@ -103,6 +103,9 @@ check() {
     mkdir -p "$WORK/dmg"
     if [ "$EMPTY" = no ]; then
         mkdir -p "$(dirname "$plist")/MacOS"
+        mkdir -p "$(dirname "$plist")/Resources"
+        [ "$HOOKS" = no ] || cp -Rp "$REPO_ROOT/bundled-hooks" "$(dirname "$plist")/Resources/hooks"
+        [ "$HOOKS" != changed ] || echo "# edited" >>"$(dirname "$plist")/Resources/hooks/webhook/webhook.sh"
         /usr/bin/plutil -create xml1 "$plist"
         /usr/bin/plutil -insert CFBundleIdentifier -string com.example.app "$plist"
         /usr/bin/plutil -insert CFBundleExecutable -string Example "$plist"
@@ -148,6 +151,8 @@ rejects "arm64e alone is not arm64" "not for arm64" published ARCHS=arm64e
 rejects "a wrong minimum in Info.plist" "Info.plist states macOS '13.0'" published STATED_FLOOR=13.0
 rejects "a wrong minimum in the program" "built for macOS '26.0'" published MINOS=26.0
 rejects "another version" "states version '1.2.2'" published STATED_VERSION=1.2.2
+rejects "an app without the hooks" "the ready-made hooks" published HOOKS=no
+rejects "an app with a changed hook" "the ready-made hooks" published HOOKS=changed
 rejects "an app that does not stay alive" "did not stay alive" published STARTS=no
 rejects "an app that records no start" "has not recorded its start" published STARTS=silent
 rejects "a DMG without the app" "holds no app" published EMPTY=yes

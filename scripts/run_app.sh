@@ -108,6 +108,12 @@ if ! install_localvqe_resources "$APP_BUNDLE/Contents/Resources"; then
     echo "  WARNING: LocalVQE model unavailable; echo cancellation will find no model."
 fi
 
+# The ready-made hooks, as in a release. They are in the repository, so a failure
+# here is a fault of the checkout and stops the build.
+# shellcheck source=lib/bundled-hooks.sh
+source "$SCRIPT_DIR/lib/bundled-hooks.sh"
+install_bundled_hooks "$APP_BUNDLE"
+
 # Code-sign so macOS keeps its permission grants across rebuilds.
 # Uses SHA-1 hash to avoid "ambiguous identity" errors with duplicate names.
 #

@@ -126,9 +126,9 @@ jobs:
           cache-models: "false"
 
       # The one check of the hooks that goes past the pin: a script edited together
-      # with its line there passes all the others. Also for a pull
-      # request, whose build is signed and uploaded too, and before the signing
-      # key is installed.
+      # with its line there passes all the others. build_release.sh asks too, but
+      # only for a build to be notarized: a pull request from a fork gets no key
+      # and would learn of it on main. And here it is before the key is installed.
       - name: Verify the ready-made hooks against their repository
         if: matrix.variant == 'homebrew'
         timeout-minutes: 5
@@ -201,6 +201,11 @@ jobs:
           else
             ./scripts/build_release.sh ${{ matrix.build-flags }} --no-notarize ${BUILD_VERSION:-}
           fi
+
+      # The Homebrew app's hooks are checked in its DMG, further down.
+      - name: Check that the App Store app carries no hooks
+        if: matrix.variant == 'appstore'
+        run: ./scripts/appstore-bundle-check.sh hooks .build/release/MeetingTranscriber.app
 
       # Assert on the SHIPPED signature, not on the profile: a profile that
       # grants the key is necessary but not sufficient, and every other way the
