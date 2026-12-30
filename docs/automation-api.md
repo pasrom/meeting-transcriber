@@ -481,7 +481,8 @@ switched to None while the job waited ("Choose a meeting notes provider in
 Settings → Meeting Notes to make the meeting notes"), or the transcript could not be
 read when the job ran ("The saved transcript could not be read, so no meeting
 notes were made"). Both stay in the queue and can be retried through this
-route. The retry is refused with `409` while no provider is chosen or the
+route. The retry is refused with `409` while no provider is chosen, the chosen
+one is not in this version, its selected connection cannot be read, or the
 transcript file is missing. A transcript that is there but cannot be read
 (blank, not UTF-8, or too large) is accepted with `200` and ends `done` with
 the same warning again, so a client should read the job's warnings rather
