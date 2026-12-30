@@ -36,17 +36,19 @@ final class StalledAppWriterTests: XCTestCase {
                 usleep(1000)
             }
             usleep(20000)
-            for _ in 0 ..< 50 {
+            // By the clock: the stop waits 2 s at most, however slow the machine is.
+            let end = Date(timeIntervalSinceNow: 0.5)
+            repeat {
                 deliver(0.75, to: microphone, stamped: mach_absolute_time())
                 deliveredLate.withLock { $0 += 1 }
                 usleep(10000)
-            }
+            } while Date() < end
             disk.release()
         }
         conversation.start()
         let result = session.stop()
 
-        XCTAssertEqual(deliveredLate.withLock { $0 }, 50, "precondition: the stop waited meanwhile")
+        XCTAssertGreaterThan(deliveredLate.withLock { $0 }, 0, "precondition: the stop waited meanwhile")
         let spoken = 50 * ScriptedTap.cycleSeconds
         let microphoneTrack = try readWrittenMono(XCTUnwrap(result.micAudioFileURL))
         XCTAssertEqual(Double(microphoneTrack.count) / speechSampleRate, spoken, accuracy: 0.02)
@@ -54,6 +56,8 @@ final class StalledAppWriterTests: XCTestCase {
         let appTrack = try Data(contentsOf: folder.appendingPathComponent("app.tmp"))
         let appSeconds = Double(appTrack.count / MemoryLayout<Float>.size) / speechSampleRate
         XCTAssertEqual(appSeconds, spoken, accuracy: 0.02)
+        let appPeak = appTrack.withUnsafeBytes { $0.bindMemory(to: Float.self).max() }
+        XCTAssertLessThan(appPeak ?? 1, 0.5)
         // Its device is told to stop first, which can take as long as it likes.
         XCTAssertEqual(tap.devicesStoppedWithAnOpenGate, 0)
     }
