@@ -16,9 +16,9 @@ final class AppTapIntakeTests: XCTestCase {
         start + secondsToMachTicks(Double(cycle) * ScriptedTap.cycleSeconds)
     }
 
-    private func deliver(_ level: Float, cycles: Range<Int>) {
+    private func deliver(_ level: Float, cycles: Range<Int>, frames: Int = ScriptedTap.framesPerCycle) {
         for cycle in cycles {
-            tap.deliver(level, stamped: stamp(cycle))
+            tap.deliver(level, stamped: stamp(cycle), frames: frames)
         }
     }
 
@@ -208,6 +208,8 @@ final class AppTapIntakeTests: XCTestCase {
         capture.trackWriter.writeBytes = disk.write
         let fastRetry: @Sendable (Int) -> CaptureRestartRetryAction = { _ in .giveUp }
         capture.deviceChangeCoordinator = OutputDeviceChangeCoordinator(initialRestartDelay: 0.01, decideRetry: fastRetry)
+        // However slow this machine is, the change waits for the writer here.
+        capture.writerRestartWait = 15
         try capture.start()
         deliver(0.25, cycles: 0 ..< 1)
         XCTAssertTrue(disk.waitForAWrite())
@@ -215,12 +217,100 @@ final class AppTapIntakeTests: XCTestCase {
 
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { [disk] in disk.release() }
         capture.handleOutputDeviceChanged()
+        XCTAssertEqual(track.samples.count, position(100), accuracy: 32, "all of it is written when the change returns")
         wait(until: "the new tap is adopted") { self.tap.tapsBuilt == 2 && capture.isRunning }
         XCTAssertTrue(tap.gateIsShut(ofTap: 0))
         tap.deliver(0.9, stamped: stamp(120), toTap: 0)
         deliver(0.75, cycles: 200 ..< 300)
         capture.stop()
 
+        let samples = track.samples
+        XCTAssertEqual(samples.count, position(300), accuracy: 32)
+        assert(part(samples, 0 ..< 100), are: 0.25)
+        assert(part(samples, 100 ..< 200), are: 0)
+        assert(part(samples, 200 ..< 300), are: 0.75)
+    }
+
+    /// The old tap's last callback is held off for longer than the change waits
+    /// for the writer. What it brings is still wanted.
+    func testARestartWaitsForACallbackThatIsStillInside() throws {
+        let track = ScriptedTrack(for: self)
+        let capture = tap.makeCapture(writingTo: track.fd)
+        capture.deviceChangeCoordinator = OutputDeviceChangeCoordinator(initialRestartDelay: 0.01) { _ in .giveUp }
+        // Short, so that the callback is far from the second it is given.
+        capture.writerRestartWait = 0.05
+        try capture.start()
+        deliver(0.25, cycles: 0 ..< 50)
+        try tap.deliverSlowly(0.5, stamped: (50 ..< 60).map(stamp), after: 2 * capture.writerRestartWait)
+
+        capture.handleOutputDeviceChanged()
+        wait(until: "the new tap is adopted") { self.tap.tapsBuilt == 2 && capture.isRunning }
+        deliver(0.75, cycles: 100 ..< 150)
+        capture.stop()
+
+        let samples = track.samples
+        assert(part(samples, 0 ..< 50), are: 0.25)
+        assert(part(samples, 50 ..< 60), are: 0.5)
+        assert(part(samples, 60 ..< 100), are: 0)
+        assert(part(samples, 100 ..< 150), are: 0.75)
+    }
+
+    /// A callback that takes long says nothing about the disk.
+    func testTheTimeACallbackIsInsideIsNotTheWriters() throws {
+        let track = ScriptedTrack(for: self)
+        let capture = tap.makeCapture(writingTo: track.fd)
+        try capture.start()
+        try tap.deliverSlowly(0.5, stamped: [stamp(0)], after: 0.5)
+        let limit = WriterLimit(10)
+
+        let begin = DispatchTime.now().uptimeNanoseconds
+
+        XCTAssertTrue(capture.stopCapture(within: limit))
+
+        // How long the writer took is in both, so a slow machine is no matter.
+        let took = Double(DispatchTime.now().uptimeNanoseconds - begin) / 1e9
+        var left: TimeInterval = 0
+        _ = limit.spend { deadline in
+            left = Double(deadline.uptimeNanoseconds - DispatchTime.now().uptimeNanoseconds) / 1e9
+            return true
+        }
+        XCTAssertGreaterThan(took - (10 - left), 0.1, "the wait for the callback was counted")
+        capture.stop()
+    }
+
+    /// The change returns although the disk holds the old tap's audio. The new tap
+    /// is built only behind that audio, which is still converted from the old
+    /// device's rate, and once, however often the output changes meanwhile.
+    func testARestartOnAStuckDiskWaitsForTheWriterOffTheMainThread() throws {
+        let track = ScriptedTrack(for: self)
+        tap.rates.withLock { $0 = [ScriptedTap.rate, ScriptedTap.rate * 2] }
+        let capture = tap.makeCapture(writingTo: track.fd)
+        capture.trackWriter.writeBytes = disk.write
+        capture.deviceChangeCoordinator = OutputDeviceChangeCoordinator(initialRestartDelay: 0.01) { _ in .giveUp }
+        try capture.start()
+        deliver(0.25, cycles: 0 ..< 1)
+        XCTAssertTrue(disk.waitForAWrite())
+        deliver(0.25, cycles: 1 ..< 100)
+
+        let begin = Date()
+        capture.handleOutputDeviceChanged()
+        XCTAssertLessThan(Date().timeIntervalSince(begin), 3, "the main thread waits only briefly")
+        capture.handleOutputDeviceChanged()
+        capture.handleOutputDeviceChanged()
+        XCTAssertEqual(track.samples.count, 0, "precondition: the disk is still stuck")
+        // Long enough for the new tap, were it not to wait.
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+        XCTAssertEqual(tap.tapsDestroyed, 1)
+        XCTAssertEqual(tap.tapsBuilt, 1, "the old tap's audio is not written yet")
+
+        disk.release()
+        wait(until: "the new tap is adopted") { self.tap.tapsBuilt == 2 && capture.isRunning }
+        deliver(0.75, cycles: 200 ..< 300, frames: ScriptedTap.framesPerCycle * 2)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+        XCTAssertEqual(tap.tapsBuilt, 2)
+        capture.stop()
+
+        XCTAssertEqual(tap.measuredRateReadings, 2, "each tap's own rate")
         let samples = track.samples
         XCTAssertEqual(samples.count, position(300), accuracy: 32)
         assert(part(samples, 0 ..< 100), are: 0.25)

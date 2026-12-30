@@ -156,12 +156,14 @@ final class AppTapSession: @unchecked Sendable {
             hal.destroyIOProc(aggregateID, procID)
             self.procID = nil
         }
-        let empty: (DispatchTime?) -> Bool = { [drain, intake] deadline in
-            guard let drain else { return intake?.close(by: deadline) ?? true }
-            drain()
-            return true
+        var inTime = true
+        if let drain {
+            // Stands in for the wait for the writer, so it counts like that one.
+            let wait: (DispatchTime) -> Bool = { _ in drain(); return true }
+            inTime = limit?.spend(on: wait) ?? wait(.distantFuture)
+        } else {
+            inTime = intake?.close(within: limit) ?? true
         }
-        let inTime = limit?.spend(on: empty) ?? empty(nil)
         if aggregateID != kAudioObjectUnknown {
             hal.destroyAggregate(aggregateID)
         }

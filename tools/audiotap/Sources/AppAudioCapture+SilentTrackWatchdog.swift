@@ -33,7 +33,8 @@ private let logger = Logger(subsystem: "com.meetingtranscriber.audiotap", catego
 ///
 /// **What the arbiter does not bound.** The teardown half of a rebuild,
 /// `stopCapture()` and with it `AppTapSession.destroy()`, runs inline on the
-/// main queue, unbounded, as it does for every device-change restart; only
+/// main queue, as it does for every device-change restart. Its wait for the
+/// writer is bounded (`writerRestartWait`), its HAL calls are not; only
 /// the attempt that builds the next tap runs under `RestartArbiter`'s
 /// deadline. A block inside coreaudiod there is an app freeze, not a lost
 /// channel. The no-first-buffer trigger tears down an aggregate that is known

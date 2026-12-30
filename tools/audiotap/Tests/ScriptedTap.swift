@@ -22,6 +22,8 @@ final class ScriptedTap: Sendable {
     private let gates = OSAllocatedUnfairLock<[MicInputGateReference]>(initialState: [])
     private let rateReadings = OSAllocatedUnfairLock(initialState: 0)
     private let rateReading = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
+    /// The device rate of each tap, `rate` for one without an entry.
+    let rates = OSAllocatedUnfairLock<[Int]>(initialState: [])
     private let destroyed = OSAllocatedUnfairLock(initialState: 0)
     private let stoppedWithAnOpenGate = OSAllocatedUnfairLock(initialState: 0)
     private static let ioProc: AudioDeviceIOProc = { _, _, _, _, _, _, _ in noErr }
@@ -50,11 +52,14 @@ final class ScriptedTap: Sendable {
                 return noErr
             },
             startDevice: { _, _ in noErr },
-            rateQueries: { _ in DeviceRateQueries(nominal: { Self.rate }, stream: { Self.rate }) },
+            rateQueries: { [self] _ in
+                let rate = rate(ofTap: tapsBuilt)
+                return DeviceRateQueries(nominal: { rate }, stream: { rate })
+            },
             measuredRate: { [self] _ in
                 rateReadings.withLock { $0 += 1 }
                 rateReading.withLock { $0 }?()
-                return Self.rate
+                return rate(ofTap: tapsBuilt - 1)
             },
             logLayout: { _, _ in },
             release: AppTapSessionHAL(
@@ -111,6 +116,26 @@ final class ScriptedTap: Sendable {
             streams: [MicInputStream(channels: 2, samples: [Float](repeating: level, count: frames * 2))],
             hostTime: hostTicks,
         )
+    }
+
+    private func rate(ofTap index: Int) -> Int {
+        rates.withLock { index < $0.count ? $0[index] : Self.rate }
+    }
+
+    /// A callback of the newest tap that is inside for `seconds` and only then
+    /// hands over what it has, a cycle for each stamp. Returns once it is inside.
+    func deliverSlowly(_ level: Float, stamped hostTicks: [UInt64], after seconds: TimeInterval) throws {
+        nonisolated(unsafe) let gate = try XCTUnwrap(gates.withLock { $0.last }).gate
+        let ring = try XCTUnwrap(MicInputGateEnter(gate))
+        // The IO proc wants to go through a gate, and the tap's may be shut by then.
+        nonisolated(unsafe) let inside = try XCTUnwrap(MicInputGateCreate(ring))
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
+            let samples = [Float](repeating: level, count: Self.framesPerCycle * 2)
+            for ticks in hostTicks {
+                callMicIOProc(inside, streams: [MicInputStream(channels: 2, samples: samples)], hostTime: ticks)
+            }
+            MicInputGateLeave(gate)
+        }
     }
 
     /// Whether a callback of the `index`th tap would find no ring any more.

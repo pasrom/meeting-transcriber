@@ -168,8 +168,11 @@ extension AppAudioCapture {
             // A retry once the coordinator counts one; the first launch of a
             // cycle is recorded with its trigger's reason by the caller.
             if case .retrying = deviceChangeCoordinator.state { eventLog.record(.app, .restart(.retry)) }
-            stopCapture()
-            scheduleRetry(after: delay)
+            if stopCapture(within: WriterLimit(writerRestartWait)) {
+                scheduleRetry(after: delay)
+            } else {
+                scheduleRetryBehindTheWriter(after: delay)
+            }
 
         case let .restart(delay):
             eventLog.record(.app, .restart(.retry))
@@ -196,6 +199,17 @@ extension AppAudioCapture {
             noteRestartGaveUpForWatchdog()
             eventLog.record(.app, .giveUp)
             onGiveUp?()
+        }
+    }
+
+    /// For a disk that does not answer: the new tap's audio has to come after the
+    /// old one's, which can have another rate, so the write queue itself asks for
+    /// the new tap. After a stop the arbiter refuses it.
+    private func scheduleRetryBehindTheWriter(after delay: TimeInterval) {
+        logger.warning("App audio: the old tap's audio was not written in time; the new tap waits for it")
+        writeQueue.async { [weak self] in
+            logger.info("App audio: the old tap's audio is written")
+            DispatchQueue.main.async { self?.scheduleRetry(after: delay) }
         }
     }
 
