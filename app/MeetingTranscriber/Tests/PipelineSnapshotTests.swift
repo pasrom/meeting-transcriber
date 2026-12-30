@@ -136,16 +136,20 @@ final class PipelineSnapshotTests: XCTestCase {
 
     func testAReleasedVersionReadsAQueueWithACutTranscript() throws {
         let dir = try makeTempDirectory(prefix: "pipeline-snapshot")
-        try PipelineSnapshot.save([.transcriptCut, .claudeAnswerCut, .refused, .timedOut, .claudeCLINeedsUpdate].map(jobWhoseNotesFailed), to: dir)
+        try PipelineSnapshot.save(
+            [.transcriptCut, .claudeAnswerCut, .refused, .timedOut, .claudeCLINeedsUpdate, .unusableEndpoint, .connectionChanged]
+                .map(jobWhoseNotesFailed),
+            to: dir,
+        )
 
         let data = try Data(contentsOf: dir.appendingPathComponent(PipelineSnapshot.snapshotFilename))
         XCTAssertEqual(
             try JSONDecoder().decode([ReleasedJob].self, from: data).map(\.notesFailure),
-            [.truncated, .truncated, .providerRejected, .timedOut, .claudeFailed],
+            [.truncated, .truncated, .providerRejected, .timedOut, .claudeFailed, .providerUnreachable, .providerUnreachable],
         )
         XCTAssertEqual(
             try PipelineSnapshot.load(from: dir)?.map(\.notesFailure),
-            [.truncated, .truncated, .providerRejected, .timedOut, .claudeFailed],
+            [.truncated, .truncated, .providerRejected, .timedOut, .claudeFailed, .providerUnreachable, .providerUnreachable],
         )
     }
 

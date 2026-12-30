@@ -94,6 +94,54 @@ final class SettingsReachTheWorkTests: XCTestCase {
         XCTAssertEqual(generator.language, "Spanish")
     }
 
+    /// macOS asks about the key, and meanwhile the user corrects the address and
+    /// saves its key, or selects another connection. The save answers the read, so
+    /// the job has the new key.
+    func testNothingIsSentOnceTheConnectionChangedDuringTheKeyQuestion() async throws {
+        let changes: [(String, (AppSettings) -> Void)] = [
+            ("address", { $0.openAIEndpoint = "http://127.0.0.1:10/v1" }),
+            ("connection", { $0.addOpenAIConnection() }),
+        ]
+        for (name, change) in changes {
+            let keychain = StandInKeychain()
+            let settings = try makeIsolatedSettings(keychain: keychain)
+            settings.protocolProvider = .openAICompatible
+            settings.openAIEndpoint = "http://127.0.0.1:9/v1"
+            let key = settings.storedOpenAIKey
+            keychain[key.account] = "sk-a"
+            let generator = try XCTUnwrap(makePipeline(settings).makeProtocolGenerator() as? StoredKeyProtocolGenerator)
+            keychain.ask(about: key.account)
+            addTeardownBlock { keychain.answer(about: key.account) }
+            let run = Task { try await generator.generate(transcript: "Speaker 1: hello", title: nil, diarized: false) }
+            await waitFor(keychain.waiting == 1)
+
+            change(settings)
+            key.save("sk-b")
+
+            switch await run.result {
+            case .success: XCTFail("sent: \(name)")
+            case let .failure(error): XCTAssertEqual(MeetingNotesFailure(error), .connectionChanged, name)
+            }
+        }
+    }
+
+    /// Neither the default server nor any other gets the key of this connection.
+    func testNothingIsSentToAnAddressThatIsNoURL() async throws {
+        let settings = try makeIsolatedSettings()
+        settings.protocolProvider = .openAICompatible
+        settings.openAIAPIKey = "test-key"
+        for endpoint in ["https://[invalid", "llm.example/v1", "ftp://llm.example/v1", "http:///v1", ""] {
+            settings.openAIEndpoint = endpoint
+            let generator = try XCTUnwrap(makePipeline(settings).makeProtocolGenerator() as? UnusableEndpointGenerator, endpoint)
+            do {
+                _ = try await generator.generate(transcript: "Speaker 1: hello", title: nil, diarized: false)
+                XCTFail("sent: \(endpoint)")
+            } catch {
+                XCTAssertEqual(MeetingNotesFailure(error), .unusableEndpoint, endpoint)
+            }
+        }
+    }
+
     #if !APPSTORE
         /// Through a run, so it is the started program that is asked: which one
         /// it is, its arguments, its environment and its prompt.

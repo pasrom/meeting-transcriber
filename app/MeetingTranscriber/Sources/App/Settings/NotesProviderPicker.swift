@@ -22,6 +22,14 @@ struct NotesProviderPicker: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier(A11yID.unknownNotesProviderNote)
         }
-        TranscriptDestinationNote(settings: settings)
+        if settings.isNotesProviderUnavailable, !settings.isStoredProviderUnknown {
+            Text("The selected connection cannot be read. No meeting notes are made until you select or add one.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier(A11yID.unreadableConnectionNote)
+        } else {
+            TranscriptDestinationNote(settings: settings)
+        }
     }
 }

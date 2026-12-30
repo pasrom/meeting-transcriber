@@ -492,7 +492,8 @@ Responses:
 - `200 OK` with the job's [JobStatusDTO](#jobstatusdto) (`state: waiting`).
 - `409 Conflict` if the job exists but has no failed notes to retry, or the
   retry was refused. A refusal adds a warning to the job: the meeting notes
-  provider is None or one this version does not have (Settings → Meeting Notes), notes already exist next to the
+  provider is None or one this version does not have, or its selected connection
+  cannot be read (Settings → Meeting Notes), notes already exist next to the
   transcript (they are never overwritten, and the job stops offering the
   retry), or the transcript is gone (the job keeps offering it).
 - `404 Not Found` if the id is unknown.
@@ -570,7 +571,7 @@ Responses:
   The request posts no user notification; the response is the answer.
 - `400 Bad Request` if `paths` is missing/empty or the body is undecodable.
 - `409 Conflict` if the meeting notes provider is None or one this version does
-  not have (Settings → Meeting Notes):
+  not have, or its selected connection cannot be read (Settings → Meeting Notes):
   nothing is queued.
 
 ```bash
@@ -1291,7 +1292,7 @@ The same object is `/state`'s `liveCaptions.standalone`.
 | `401` | Missing or wrong bearer token. |
 | `403` | Rejected by the Origin or Host guard. |
 | `404` | Unknown job id, or an unknown `uploadID` (never issued, dropped, or from before a restart) or one whose job can no longer be read, on `POST /v1/transcribe` and `POST /v1/jobs`; a `path` that does not exist is `400` instead. Also `GET /v1/jobs/<id>/naming` when the job is not awaiting naming or its speaker data cannot be read (the GET folds wrong-state into `404`; the POST naming routes use `409` instead). |
-| `409` | Confirm/skip naming on a job that exists but is not awaiting naming, or whose speaker data cannot be read. Also `POST /v1/jobs/<id>/notes/retry` on a job with no failed notes to retry, or whose retry was refused, and `POST /v1/jobs/notes/generate` while the notes provider is None or one this version does not have. Also `POST /v1/watch` while a manual recording owns the watch loop, and `POST /v1/record` while any other recording owns it. Also `POST /v1/mic-mute` with no mutable microphone track, and `POST /v1/captions` when a later `start` or `stop` reversed it before it applied. |
+| `409` | Confirm/skip naming on a job that exists but is not awaiting naming, or whose speaker data cannot be read. Also `POST /v1/jobs/<id>/notes/retry` on a job with no failed notes to retry, or whose retry was refused, and `POST /v1/jobs/notes/generate` while the notes provider is None or one this version does not have, or its selected connection cannot be read. Also `POST /v1/watch` while a manual recording owns the watch loop, and `POST /v1/record` while any other recording owns it. Also `POST /v1/mic-mute` with no mutable microphone track, and `POST /v1/captions` when a later `start` or `stop` reversed it before it applied. |
 | `411` | The request has a `Transfer-Encoding` (chunked) body; send a `Content-Length` instead. Also `POST /v1/upload` without a `Content-Length`. See [Request size](#request-size). |
 | `412` | `POST /v1/record`: nothing would be captured ("No microphone" is set, the mic permission is denied/broken, or no microphone is connected). `POST /v1/captions`: captions cannot run until a setting or permission changes or the chosen app runs; `failure` says which. Stable, so do not retry. |
 | `413` | Head and body together exceed 64 KiB; for `POST /v1/upload`, a body over 1 GiB. See [Request size](#request-size). |

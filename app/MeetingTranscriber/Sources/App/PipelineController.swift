@@ -454,6 +454,7 @@ final class PipelineController {
     // routing) that is unit-tested directly, same altitude as the other wiring
     // methods above.
     func makeProtocolGenerator() -> (any ProtocolGenerating)? {
+        if settings.isNotesProviderUnavailable { return UnavailableProviderGenerator() }
         let language = settings.protocolLanguage
         switch settings.protocolProvider {
         #if !APPSTORE
@@ -465,19 +466,10 @@ final class PipelineController {
         #endif
 
         case .openAICompatible:
-            let (endpoint, model) = (settings.usedOpenAIEndpoint, settings.openAIModel)
-            let (placement, headerName) = (settings.openAIAPIKeyPlacement, settings.openAIAPIKeyHeaderName)
-            let (temperature, topP) = (settings.openAITemperature, settings.openAITopP)
-            return StoredKeyProtocolGenerator(key: settings.storedOpenAIKey) { key in
-                OpenAIProtocolGenerator(
-                    endpoint: endpoint, model: model, language: language,
-                    apiKey: key, apiKeyPlacement: placement, apiKeyHeaderName: headerName,
-                    temperature: temperature, topP: topP,
-                )
-            }
+            return makeOpenAIProtocolGenerator(language: language)
 
         case .none:
-            return settings.isStoredProviderUnknown ? UnavailableProviderGenerator() : nil
+            return nil
         }
     }
 
@@ -766,6 +758,23 @@ private extension PipelineController {
     /// one it was given.
     var queueWasBuiltHere: Bool {
         queue === builtQueue
+    }
+
+    func makeOpenAIProtocolGenerator(language: String) -> any ProtocolGenerating {
+        guard let endpoint = settings.usedOpenAIEndpoint else { return UnusableEndpointGenerator() }
+        let (model, connection) = (settings.openAIModel, settings.activeOpenAIConnectionID)
+        let (placement, headerName) = (settings.openAIAPIKeyPlacement, settings.openAIAPIKeyHeaderName)
+        let (temperature, topP) = (settings.openAITemperature, settings.openAITopP)
+        let isCurrent: @MainActor @Sendable () -> Bool = { [settings] in
+            settings.usedOpenAIEndpoint == endpoint && settings.activeOpenAIConnectionID == connection
+        }
+        return StoredKeyProtocolGenerator(key: settings.storedOpenAIKey, isCurrent: isCurrent) { key in
+            OpenAIProtocolGenerator(
+                endpoint: endpoint, model: model, language: language,
+                apiKey: key, apiKeyPlacement: placement, apiKeyHeaderName: headerName,
+                temperature: temperature, topP: topP,
+            )
+        }
     }
 
     /// What each newly installed queue catches up on.

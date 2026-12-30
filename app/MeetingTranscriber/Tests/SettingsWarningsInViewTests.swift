@@ -29,24 +29,19 @@ final class SettingsWarningsInViewTests: XCTestCase {
             ("http://LOCALHOST:1234/v1", "Meeting transcripts are sent to LOCALHOST, a server on this Mac."),
             ("http://127.0.0.1:1234/v1", "Meeting transcripts are sent to 127.0.0.1, a server on this Mac."),
             ("http://[::1]:1234/v1", "Meeting transcripts are sent to ::1, a server on this Mac."),
-            ("http://key@/v1", "Meeting transcripts are sent to the server set as Endpoint."),
-            ("api.example.com/v1", "Meeting transcripts are sent to the server set as Endpoint."),
         ] {
             settings.openAIEndpoint = endpoint
             XCTAssertEqual(destination(settings), expected, endpoint)
         }
     }
 
-    /// With no usable endpoint the notes go to the default one.
-    func testMeetingNotesNamesTheServerTheNotesReallyGoTo() throws {
-        let controller = try makeIsolatedPipelineController()
-        let settings = controller.settings
+    func testMeetingNotesSaysNothingAboutSendingWithoutAUsableEndpoint() throws {
+        let settings = try makeIsolatedSettings()
         settings.protocolProvider = .openAICompatible
-        settings.openAIEndpoint = ""
-        let stored = try XCTUnwrap(controller.makeProtocolGenerator() as? StoredKeyProtocolGenerator)
-        let generator = try XCTUnwrap(stored.generator(nil) as? OpenAIProtocolGenerator)
-        XCTAssertEqual(generator.endpoint.host(), "localhost")
-        XCTAssertEqual(destination(settings), "Meeting transcripts are sent to localhost, a server on this Mac.")
+        for endpoint in ["", "http://key@/v1", "api.example.com/v1"] {
+            settings.openAIEndpoint = endpoint
+            XCTAssertNil(destination(settings), endpoint)
+        }
     }
 
     func testMeetingNotesSaysNothingAboutSendingWithoutAProvider() throws {

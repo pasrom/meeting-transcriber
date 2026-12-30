@@ -57,19 +57,22 @@ final class NotesMenuItemTests: XCTestCase {
     }
 
     func testTheAlertSaysWhatIsMissingAndWhereToChooseIt() {
-        let alert = MissingNotesProviderAlert.make(isProviderUnknown: false)
+        let alert = MissingNotesProviderAlert.make(isProviderUnavailable: false)
         XCTAssertTrue(alert.informativeText.contains(SettingID.notesProvider.tab.location), alert.informativeText)
         XCTAssertEqual(alert.buttons.map(\.title), ["Open Meeting Notes Settings\u{2026}", "Cancel"])
         XCTAssertEqual(alert.buttons.map(\.keyEquivalent), ["\r", "\u{1b}"])
     }
 
-    /// The user did choose a provider, this build does not have it.
+    /// The user did choose a provider, but this build does not have it, or its
+    /// selected connection cannot be read.
     func testAnUnknownProviderIsNotCalledUnchosen() {
         let defaults = InMemoryDefaults()
         for (stored, text) in [
             ("none", "No provider for meeting notes is chosen"),
             ("providerOfALaterVersion", "No meeting notes provider is available"),
+            ("openAICompatible", "No meeting notes provider is available"),
         ] {
+            defaults.set("not-an-id", forKey: "activeOpenAIConnectionID")
             defaults.set(stored, forKey: "protocolProvider")
             let controller = PipelineController(
                 settings: AppSettings(defaults: defaults), notifier: SilentNotifier(),
@@ -78,10 +81,11 @@ final class NotesMenuItemTests: XCTestCase {
             var shown: String?
             controller.generateNotes(
                 choosing: { [] },
-                offersProviderSettings: { shown = MissingNotesProviderAlert.make(isProviderUnknown: $0).messageText; return false },
+                offersProviderSettings: { shown = MissingNotesProviderAlert.make(isProviderUnavailable: $0).messageText; return false },
                 askToMakeAgain: { _, _ in false },
             )
             XCTAssertEqual(shown, text)
+            XCTAssertNil(controller.generateNotes(fromTranscripts: [dir.appendingPathComponent("standup.txt")], pickedByUser: false))
         }
     }
 

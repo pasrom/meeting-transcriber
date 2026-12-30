@@ -42,7 +42,7 @@ struct MeetingNotesSettingsView: View {
 
             providerSection
 
-            if settings.protocolProvider == .openAICompatible {
+            if settings.protocolProvider == .openAICompatible, settings.activeOpenAIConnection != nil {
                 OpenAIConnectionSection(settings: settings, openAIKey: apiKeyDrafts.openAI, drafts: apiKeyDrafts.connection)
             }
 
@@ -115,7 +115,7 @@ struct MeetingNotesSettingsView: View {
 
         case .openAICompatible:
             OpenAIConnectionControls(settings: settings, switchConnection: switchConnection)
-            modelRow
+            if settings.activeOpenAIConnection != nil { modelRow }
 
         case .none:
             EmptyView()
@@ -170,7 +170,7 @@ struct MeetingNotesSettingsView: View {
         }
         .settingRow(.openAIModel)
         .onAppear {
-            if availableModels.isEmpty && !didAttemptConnectionTest {
+            if availableModels.isEmpty && !didAttemptConnectionTest && !settings.replacedUnreadableConnection {
                 testConnection()
             }
         }
@@ -218,12 +218,23 @@ struct MeetingNotesSettingsView: View {
 
     /// Fetches the server's list of models, which also tests the connection.
     func fetchModels() async {
-        testingConnection = true
+        guard settings.activeOpenAIConnection != nil else { return }
         didAttemptConnectionTest = true
+        guard let endpoint = settings.usedOpenAIEndpoint else {
+            availableModels = []
+            connectionTestResult = .failure(ProtocolError.unusableEndpoint.localizedDescription)
+            return
+        }
+        testingConnection = true
         connectionTestResult = nil
         let connectionID = settings.activeOpenAIConnectionID
         let key = await apiKeyDrafts.openAI.savedKey()
         guard settings.activeOpenAIConnectionID == connectionID else { return }
+        // The key was read for the address of before.
+        guard settings.usedOpenAIEndpoint == endpoint else {
+            testingConnection = false
+            return
+        }
         // Asked without its key, the server would only answer that it wants one.
         guard key != .failed else {
             testingConnection = false

@@ -32,7 +32,7 @@ final class OpenAIConnectionSettingsTests: XCTestCase {
         try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.openAIConnectionPicker)
             .find(ViewType.Picker.self)
-            .select(value: work)
+            .select(value: UUID?.some(work))
 
         XCTAssertEqual(settings.activeOpenAIConnectionID, work)
         await drafts.openAI.reading?.value
@@ -51,7 +51,7 @@ final class OpenAIConnectionSettingsTests: XCTestCase {
         try view.inspect()
             .find(viewWithAccessibilityIdentifier: A11yID.openAIConnectionPicker)
             .find(ViewType.Picker.self)
-            .select(value: work)
+            .select(value: UUID?.some(work))
 
         XCTAssertEqual(settings.openAIAPIKey, "")
         settings.selectOpenAIConnection(local)

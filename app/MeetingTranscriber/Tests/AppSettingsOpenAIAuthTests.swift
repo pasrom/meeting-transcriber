@@ -23,6 +23,7 @@ final class AppSettingsOpenAIAuthTests: XCTestCase {
     }
 
     func testAPIKeyPlacementDefaultsToBearerAndPersists() {
+        let defaults = InMemoryDefaults()
         let settings = AppSettings(defaults: defaults)
         XCTAssertEqual(settings.openAIAPIKeyPlacement, .bearerToken)
         XCTAssertEqual(settings.openAIAPIKeyHeaderName, "api-key")
