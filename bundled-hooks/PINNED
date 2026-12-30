@@ -1,0 +1,7 @@
+# Written by scripts/update-bundled-hooks.sh. Do not edit this folder by hand.
+repository https://github.com/pasrom/meeting-transcriber-hooks
+commit f73ac6e850eb674dd8a778bb201b60728540e1d2
+f707cd4c8b2466e6febf860158db24bdfbdbbfad LICENSE
+b2152527a1129dc1bfe3f9d96db45bce6d19f05c copy-notes/copy-notes.sh
+109ac6767694604d83f215964531eb2304f0a3f0 obsidian/obsidian.sh
+ab68184b084dc67e73abe477751a423e38a7ad3a webhook/webhook.sh
