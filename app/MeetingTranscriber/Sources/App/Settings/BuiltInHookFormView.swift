@@ -45,11 +45,13 @@
         private var folderRows: some View {
             VStack(alignment: .leading, spacing: 10) {
                 row("Folder") {
-                    Text(verbatim: form.draft.folder.isEmpty ? "None chosen" : AppPaths.abbreviatingHome(in: form.draft.folder))
+                    Text(verbatim: folderText)
                         .foregroundStyle(form.draft.folder.isEmpty ? .secondary : .primary)
                         // Whole: the part that is cut could be what tells two folders apart.
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel("Folder")
+                        .accessibilityValue(folderText) // or the label takes its place
                         .accessibilityIdentifier(A11yID.hookFormFolder)
                     Button("Choose\u{2026}") { form.chooseFolder() }
                         .disabled(form.isChoosing)
@@ -61,20 +63,22 @@
             }
         }
 
+        private var folderText: String {
+            form.draft.folder.isEmpty ? "None chosen" : AppPaths.abbreviatingHome(in: form.draft.folder)
+        }
+
         private var webhookRows: some View {
             VStack(alignment: .leading, spacing: 10) {
                 row("Address") {
-                    TextField("Address", text: $form.draft.destination.url, prompt: Text(verbatim: "https://"))
-                        .labelsHidden()
-                        .focused($isTyping)
-                        .accessibilityIdentifier(A11yID.hookFormAddressField)
+                    typed("Address", A11yID.hookFormAddressField) { label in
+                        TextField(label, text: $form.draft.destination.url, prompt: Text(verbatim: "https://"))
+                    }
                 }
                 row("Secret") {
                     VStack(alignment: .leading, spacing: 4) {
-                        SecureField("Secret", text: secret, prompt: Text("Optional"))
-                            .labelsHidden()
-                            .focused($isTyping)
-                            .accessibilityIdentifier(A11yID.hookFormSecretField)
+                        typed("Secret", A11yID.hookFormSecretField) { label in
+                            SecureField(label, text: secret, prompt: Text("Optional"))
+                        }
                         caption("Sent as \u{201C}Authorization: Bearer\u{201D}. Address and secret are kept in the Keychain. A new address clears the secret.")
                     }
                 }
@@ -204,6 +208,16 @@
                 Text(verbatim: label).frame(width: Self.labelWidth, alignment: .leading)
                 content()
             }
+        }
+
+        /// A text field in a `row`, which shows its label. The accessibility tree
+        /// gets that only when told.
+        private func typed(_ label: String, _ identifier: String, field: (String) -> some View) -> some View {
+            field(label)
+                .labelsHidden()
+                .focused($isTyping)
+                .accessibilityLabel(label)
+                .accessibilityIdentifier(identifier)
         }
 
         private func box(_ label: String, _ isOn: Binding<Bool>, _ identifier: String) -> some View {
