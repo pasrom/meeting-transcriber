@@ -3,7 +3,7 @@
     @testable import Core
     import XCTest
 
-    /// "Send a Test" with the shipped scripts, in a home folder of the test's own.
+    /// The test of a ready-made hook with the shipped scripts, in a home folder of the test's own.
     @MainActor
     final class BuiltInHookTestTests: XCTestCase {
         private static let scripts = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

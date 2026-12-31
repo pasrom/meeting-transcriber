@@ -89,7 +89,15 @@
         /// For a form whose hook was changed behind it.
         static let outdated = "This hook has been changed or removed since you opened this form. Cancel, then look at it again."
 
-        // MARK: - Send a Test
+        // MARK: - The test
+
+        /// A test for a folder sends nothing, so its button does not say so.
+        static func testButton(_ kind: BuiltInHookKind) -> String {
+            switch kind {
+            case .copyNotes, .obsidian: "Write a Test File"
+            case .webhook: "Send a Test"
+            }
+        }
 
         /// What the test does, to be read before it is tried.
         static func test(_ kind: BuiltInHookKind, withSecret: Bool) -> String {
@@ -131,13 +139,13 @@
                 "This folder is on a network volume, where macOS did not let a hook create files when we tried it. Choose a folder on this Mac."
 
             case .iCloudDrive:
-                "This folder is in iCloud Drive, which we have not tried. Send a test to see whether it works."
+                "This folder is in iCloud Drive, which we have not tried. Write a test file to see whether it works."
 
             case .doesNotAnswer:
                 "The disk of this folder does not answer at the moment."
 
             case .unknown:
-                "The app cannot look at this folder. Send a test to see whether the hook can write there."
+                "The app cannot look at this folder. Write a test file to see whether the hook can write there."
             }
         }
 

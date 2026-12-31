@@ -46,7 +46,7 @@ Pipeline knows nothing about hooks. It reports facts through closures, and the c
 - Only the files its script opens with these settings are copied (`BuiltInHookSettings.neededCopies`), never a recording. The payload names the others all the same, since its bytes are the same for every hook.
 - `BuiltInHookRunnerTests` runs the shipped scripts through the runner in a home folder of its own, each with every sample of `docs/hooks/`. A new version of the contract fails there until the scripts know it.
 
-**Trying a ready-made hook** (`HookDispatcher.sendTest`), "Send a Test" in the form of the hook:
+**Trying a ready-made hook** (`HookDispatcher.sendTest`), "Send a Test" in the form of a webhook and "Write a Test File" in that of a folder:
 - It takes settings and destination as they are typed, saved or not, and runs the script once through `HookRunner`, so with the rights it has later. It is in no queue: a failure is in no list and posts nothing. The dispatcher only remembers that it runs, so that a quit waits for it, stops it and starts no other, as with a running hook (`stopBuiltIns`).
 - The settings say `test = yes`, not the event, so the contract stays as it is. The script marks what it sends or writes as a test and remembers nothing. A program of the user's own does not know that mark, which is why there is no test for those.
 - The event is a `notes.finished` with the path of a notes file that is not there and nothing of a meeting, which every kind handles, with an ID of its own each time. The secret does go to the address.
@@ -85,7 +85,7 @@ Pipeline knows nothing about hooks. It reports facts through closures, and the c
 - The failures are those of this run of the app. For a program of the user's own there is no button that sends a test event, since it would report something that did not happen: a sample from `docs/hooks/` piped into the program does it.
 
 **The ready-made hooks in that section** (`BuiltInHookForm`, `BuiltInHookFormView`, `BuiltInHookRows`):
-- "Add Hook" is a menu of the three kinds and "Your Own Program…". A kind opens its form, in a sheet, with its settings, what the hook does with them, and "Send a Test".
+- "Add Hook" is a menu of the three kinds and "Your Own Program…". A kind opens its form, in a sheet, with its settings, what the hook does with them, and a button that tries it.
 - What the user agrees to is `BuiltInHookConsentText`, a constant for each kind and position of the switches. `BuiltInHookTextTests` runs the shipped scripts and compares: each field that is sent has its words. Whoever changes what one of them says a hook does raises `BuiltInHookKind.consent`.
 - The text is always shown for what is in the fields. When more goes out than was agreed to, or to another address or folder (`BuiltInHookDraft.goesBeyond`), the form says so and the button says "Agree and Save". Without the old address, because the Keychain does not give it, it counts as another one. Less data or another secret asks nothing.
 - All of that is judged against the hook as it was when the form was opened. If the hook has been changed or removed since, it saves nothing and says why (`BuiltInHookForm.isOutdated`). One that is closed or replaced saves nothing either (`HooksSettingsModel.save`). Switching the hook on or off does not count.
