@@ -306,14 +306,20 @@ This leaves your files where they are. To remove them too:
 | What | Where |
 |---|---|
 | Notes, transcripts and recordings | `~/Downloads/MeetingTranscriber`, or your output folder |
-| Voice profiles, templates, Whisper models, live transcript files, recordings not transcribed yet or failed | `~/Library/Application Support/MeetingTranscriber` |
+| Voice profiles, templates, Whisper models, live transcript files, unfinished jobs, recordings that were not processed or could not be moved | `~/Library/Application Support/MeetingTranscriber` |
 | Settings and logs | `~/Library/Preferences/app.meetingtranscriber.plist`, `~/Library/Logs/MeetingTranscriber`, `~/.meeting-transcriber` |
 | Parakeet, Cohere, caption and speaker models | `~/Library/Application Support/FluidAudio`. Other apps built on FluidAudio use the same folder |
 | Whisper models from older versions | `~/Documents/huggingface`, if it is there. Other tools use this folder too |
 | API keys | Keychain Access, search for `com.meetingtranscriber` |
 | Permissions | `tccutil reset All app.meetingtranscriber` in Terminal |
 
-**`brew uninstall --zap --cask meeting-transcriber` also moves the logs and the Whisper models in the app's own folder to the Trash.** Your settings, voice profiles, templates, recordings, notes, transcripts and the queue of unfinished jobs stay, and so does everything else in the table. Homebrew goes by the list from when you installed the app: if that was before 30 December 2026, `--zap` can still move the whole app folder and the settings to the Trash. Run `brew update` and `brew reinstall --cask meeting-transcriber` first.
+**`brew uninstall --zap --cask meeting-transcriber` also moves the app's folder `~/Library/Application Support/MeetingTranscriber`, its settings and its logs to the Trash.** Before that:
+
+- Save what you want to keep from that folder: your templates, voice profiles (`speakers.json`), and `recordings` and `protocols`. A recording that was not processed, or could not be moved to your output folder, may be the only copy, and notes are in `protocols` if Downloads was not available.
+- Stop any recording and quit the app. An unfinished recording may go to the Trash with the folder.
+- Run `brew update` and `brew reinstall --cask meeting-transcriber`, because Homebrew goes by the list from when you installed the app.
+
+Files in your output folder stay, unless you chose a location inside a folder that `--zap` removes, and so do the last four rows of the table. If you install the app again, open it once before you put saved files back: 0.12.0 takes files in the folder for an existing install and then uses the Claude CLI for notes without asking.
 
 ---
 
