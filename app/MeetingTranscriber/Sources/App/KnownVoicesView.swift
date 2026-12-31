@@ -109,6 +109,7 @@ struct KnownVoicesView: View {
             }
             TextField("Filter…", text: $filter)
                 .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Filter")
 
             speakerTable
                 .frame(minHeight: 280)

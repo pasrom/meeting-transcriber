@@ -91,6 +91,19 @@ toggle stays off the allowlist too, for a different reason: a live press (or any
 that reaches `SMAppService`) registers a real login item for whatever binary hosts it,
 so its tests go through the `LoginItemRegistering` fake.
 
+**Names for VoiceOver:** a text field outside a `Form` needs an `.accessibilityLabel`, and
+so does every `TextEditor`. Read in-process from the hosted views on macOS 27.3: in a
+grouped `Form` the title of a `TextField` or `SecureField` names it, also inside a stack
+and with a prompt of its own, but not with `""` as the title. Outside a `Form` the title
+is only the placeholder, or nothing at all when there is a `prompt`, and the field has no
+name, with or without `labelsHidden`. A `TextEditor` has no title. Where a view repeats, as
+the rows of the naming window do, the label says which one it is.
+`testEveryFieldAndStepperHasALabelForVoiceOver` checks the Settings panes; a field in a
+window or sheet of its own needs a test there. The test of the panes accepts a title as a
+name, so it does not notice a pane that is no `Form`. Still open: the "Name" fields of three
+alerts (rename a speaker, add or rename a connection) have no `.accessibilityLabel`, and
+whether they have a name in the tree has not been measured.
+
 **Live assertions:** assert the `/state` effect, never the returned `dispatched` flag or
 tree structure (depth/frames/child counts). Assert the env-stable, load-bearing pin
 subset (`isVisible`, `floating`, `canJoinAllSpaces`) — `fullScreenAuxiliary` proved

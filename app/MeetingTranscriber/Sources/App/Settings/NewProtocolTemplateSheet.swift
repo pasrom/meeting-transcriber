@@ -29,6 +29,7 @@ struct NewProtocolTemplateSheet: View {
                 TextField("Name", text: $model.newTemplateName)
                     .labelsHidden()
                     .focused($nameFocused)
+                    .accessibilityLabel("Name")
                     .accessibilityIdentifier(A11yID.protocolTemplateNewNameField)
             }
             if let problem = model.nameProblem {

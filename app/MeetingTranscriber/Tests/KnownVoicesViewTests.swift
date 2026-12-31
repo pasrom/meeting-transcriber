@@ -21,6 +21,12 @@ final class KnownVoicesViewTests: XCTestCase { // swiftlint:disable:this balance
         XCTAssertNoThrow(try view.inspect())
     }
 
+    /// Outside a `Form` the title of a text field is no name for VoiceOver.
+    func testTheFilterHasALabel() throws {
+        let view = KnownVoicesView(matcher: SpeakerMatcher(dbPath: dbPath))
+        XCTAssertEqual(try view.inspect().find(ViewType.TextField.self).accessibilityLabel().string(), "Filter")
+    }
+
     func testViewRendersWithSpeakers() throws {
         let matcher = SpeakerMatcher(dbPath: dbPath)
         matcher.saveDB([

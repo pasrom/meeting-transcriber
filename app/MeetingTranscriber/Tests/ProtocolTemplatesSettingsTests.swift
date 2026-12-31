@@ -442,6 +442,13 @@ final class ProtocolTemplatesSettingsTests: XCTestCase {
         XCTAssertThrowsError(try sheet.inspect().find(text: refusal))
     }
 
+    /// Outside a `Form` the title of a text field is no name for VoiceOver.
+    func testTheNameFieldOfTheWindowHasALabel() throws {
+        let sheet = try NewProtocolTemplateSheet(model: ProtocolTemplatesFixture(self).makeModel())
+        let field = try sheet.inspect().find(viewWithAccessibilityIdentifier: A11yID.protocolTemplateNewNameField)
+        XCTAssertEqual(try field.accessibilityLabel().string(), "Name")
+    }
+
     /// A failed delete shows its error as a plain line, and the next action
     /// that succeeds removes it.
     func testTheNoticeLineShowsAnErrorUntilAnActionSucceeds() throws {
