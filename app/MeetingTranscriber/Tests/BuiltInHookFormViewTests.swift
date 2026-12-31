@@ -58,6 +58,25 @@
             XCTAssertEqual(form.draft.destination.secret, "s3cret")
         }
 
+        /// With a prompt of its own and outside a `Form`, a text field leaves its
+        /// title out of the accessibility tree.
+        func testTheTextFieldsHaveAName() throws {
+            let form = form(.webhook)
+            XCTAssertEqual(try control(A11yID.hookFormAddressField, form).accessibilityLabel().string(), "Address")
+            XCTAssertEqual(try control(A11yID.hookFormSecretField, form).accessibilityLabel().string(), "Secret")
+        }
+
+        /// The value too: a label alone would stand in the place of the path.
+        func testTheFolderHasANameAndItsPathAsTheValue() throws {
+            for (folder, value) in ["": "None chosen", "/a/Notes": "/a/Notes"] {
+                let form = form(.obsidian)
+                form.draft.folder = folder
+                let path = try control(A11yID.hookFormFolder, form)
+                XCTAssertEqual(try path.accessibilityLabel().string(), "Folder")
+                XCTAssertEqual(try path.accessibilityValue().string(), value)
+            }
+        }
+
         func testTheSwitchesOfTheWebhook() throws {
             let form = form(.webhook)
             try control(A11yID.hookFormNotesToggle, form).toggle().tap()
