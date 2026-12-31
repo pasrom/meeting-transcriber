@@ -174,6 +174,7 @@ struct AppPickerView: View {
             VStack(spacing: 12) {
                 TextField("Meeting title (optional)", text: $meetingTitle)
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Meeting title")
 
                 if let explanation = startState.explanation {
                     Text(explanation)

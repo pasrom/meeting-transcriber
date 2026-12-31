@@ -427,6 +427,7 @@ private extension TranscriptionSettingsView {
             TextEditor(text: $settings.terminologyRulesText)
                 .font(.body.monospaced())
                 .frame(minHeight: 72)
+                .accessibilityLabel(.terminologyRules)
                 .accessibilityIdentifier(A11yID.terminologyRulesEditor)
         }
     }

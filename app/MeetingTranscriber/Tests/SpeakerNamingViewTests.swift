@@ -497,6 +497,19 @@ final class SpeakerNamingViewTests: XCTestCase { // swiftlint:disable:this type_
         XCTAssertNoThrow(try field.textField(), "the control carrying A11yID.speakerName(label) must be the text field")
     }
 
+    /// Every row has such a field, so "Name" would not say whose.
+    func testTheLabelOfANameFieldSaysWhichSpeaker() throws {
+        let speakers = ["SPEAKER_00", "SPEAKER_01"]
+        let data = makeData(
+            mapping: Dictionary(uniqueKeysWithValues: speakers.map { ($0, $0) }), speakingTimes: ["SPEAKER_00": 60, "SPEAKER_01": 30],
+        )
+        let sut = SpeakerNamingView(data: data) { _ in }
+        for speaker in speakers {
+            let field = try sut.inspect().find(viewWithAccessibilityIdentifier: A11yID.speakerName(speaker))
+            XCTAssertEqual(try field.accessibilityLabel().string(), "Name of \(speaker)")
+        }
+    }
+
     // MARK: - longestSegment (pure)
 
     /// `playSpeakerSnippet` plays the longest segment per speaker so the

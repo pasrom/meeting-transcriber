@@ -116,6 +116,8 @@ final class AppPickerViewTests: XCTestCase {
         )
         let field = try sut.inspect().find(ViewType.TextField.self)
         XCTAssertEqual(try field.labelView().text().string(), "Meeting title (optional)")
+        // Outside a `Form` that is no name for VoiceOver.
+        XCTAssertEqual(try field.accessibilityLabel().string(), "Meeting title")
     }
 
     // MARK: - Refresh button

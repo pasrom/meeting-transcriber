@@ -568,6 +568,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     private func nameField(for label: String) -> some View {
         TextField("Name", text: nameBinding(for: label))
             .textFieldStyle(.roundedBorder)
+            .accessibilityLabel("Name of \(label)")
             .accessibilityIdentifier(A11yID.speakerName(label))
     }
 

@@ -35,12 +35,13 @@ final class SettingsCatalogPane {
     private lazy var steppers = root.findAll(ViewType.Stepper.self)
     private lazy var textFields = root.findAll(ViewType.TextField.self)
     private lazy var secureFields = root.findAll(ViewType.SecureField.self)
+    private lazy var textEditors = root.findAll(ViewType.TextEditor.self)
     private lazy var identified = root.findAll { (try? $0.accessibilityIdentifier()) != nil }
 
     var controls: [Control] {
         controls(root.findAll(ViewType.Toggle.self)) + controls(root.findAll(ViewType.Picker.self))
             + controls(root.findAll(ViewType.Slider.self)) + controls(steppers) + controls(textFields) + controls(secureFields)
-            + controls(root.findAll(ViewType.TextEditor.self)) + controls(root.findAll(ViewType.Menu.self))
+            + controls(textEditors) + controls(root.findAll(ViewType.Menu.self))
             // The help buttons and the record-only hint explain settings and are
             // none, and so is the row that opens a group.
             + controls(buttons.filter { button in
@@ -84,12 +85,16 @@ final class SettingsCatalogPane {
         return menus + buttons.flatMap { $0.findAll(ViewType.Text.self) }.compactMap { try? $0.string() }
     }
 
-    /// The fields and steppers without a name, neither of their own nor from
-    /// `accessibilityLabel`, by identifier.
+    /// The fields, editors and steppers without a name, neither of their own nor
+    /// from `accessibilityLabel`, by identifier. A title counts because the
+    /// app shows these panes in a `Form`, which is not checked here: outside one
+    /// the title of a text field names nothing.
     var unlabelledFields: [String] {
         unlabelled(textFields) { try $0.labelView().text().string() }
             + unlabelled(secureFields) { try $0.labelView().text().string() }
             + unlabelled(steppers) { try $0.labelView().text().string() }
+            // One has no title that could name it.
+            + unlabelled(textEditors) { _ in "" }
     }
 
     private func unlabelled<T: BaseViewType>(_ views: [InspectableView<T>], title: (InspectableView<T>) throws -> String) -> [String] {
