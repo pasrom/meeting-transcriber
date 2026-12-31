@@ -161,6 +161,18 @@ The app detects ffmpeg automatically. Status is shown in Settings → Diagnostic
    - **Model:** `llama3.1` (must match the pulled model name)
 5. Give the model a context window that holds a whole meeting. On a Mac with little graphics memory Ollama defaults to 4096 tokens, which have to hold the instructions, the transcript and the notes, and silently drops the start of a transcript that does not fit. Set it in the Ollama app's settings, or start the server with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve`; a larger window needs more memory. If the server reports that it read less than the transcript, the app does not save the notes and says so, and **Retry Meeting Notes** makes them once the window is larger.
 
+### Using NexRoute as provider
+
+[NexRoute](https://nexroute.run) is a hosted OpenAI-compatible API, so no local model server is needed. Transcription and speaker separation stay on the device either way; only the text of the transcript goes to the provider that writes the notes.
+
+1. Sign up at [nexroute.run](https://nexroute.run) by e-mail and create an API key in the dashboard
+2. In the app's Settings, select **OpenAI-Compatible API** as provider and set:
+   - **Endpoint:** `https://nexroute.run/v1/chat/completions`
+   - **Model:** `granite-4.0-h-micro` (in the permanent free tier: 10,000 tokens / 20 requests a day by e-mail sign-up, reset at 00:00 UTC)
+3. Save and summarize a meeting: **Retry Meeting Notes** makes the notes for a transcript that is already there
+
+The free tier is enough to try the notes on a short meeting. The limits and the other models are listed at [nexroute.run/docs#docs-9](https://nexroute.run/docs#docs-9).
+
 ---
 
 ## Permissions
