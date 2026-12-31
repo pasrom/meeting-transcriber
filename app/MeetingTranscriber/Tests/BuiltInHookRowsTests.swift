@@ -201,14 +201,18 @@
             await programs.waitForStarts(2)
         }
 
-        /// One failure from before a change and, unless `onlyOlder`, one after it.
-        private func askAboutOlder(onlyOlder: Bool = false) async throws -> InspectableView<ViewType.Alert> {
+        /// Failures from before a change, `older` of them, and `newer` ones after it.
+        private func askAboutOlder(_ older: Int = 1, newer: Int = 1) async throws -> InspectableView<ViewType.Alert> {
             let hook = try await store.addWebhook(settings)
-            await fail("")
+            for count in 1 ... older {
+                await fail("", count: count)
+            }
             try await settings.changeBuiltInHook(
                 hook.id, to: .webhook(notes: true, transcript: false), events: hook.events, destination: store.address,
             )
-            if !onlyOlder { await fail("", count: 2) }
+            for count in 0 ..< newer {
+                await fail("", count: older + count + 1)
+            }
             try control(.runAgain).button().tap()
             XCTAssertFalse(isAnythingOnItsWay, "sent before the user was asked")
             return try section().inspect().find(BuiltInHookRows.self).find(ViewType.Alert.self)
@@ -217,7 +221,7 @@
         func testOlderEventsGoOutOnlyWhenTheUserSaysSo() async throws {
             let alert = try await askAboutOlder()
             XCTAssertEqual(try alert.title().string(), "Run 1 older event with the new settings?")
-            try alert.actions().find(button: "Run Only the Newer Ones").tap()
+            try alert.actions().find(button: "Run Only the Newer One").tap()
             await programs.waitForStarts(3)
             programs.endNext(.succeeded)
             await waitFor { [dispatcher] in dispatcher?.counts.running == 0 }
@@ -225,9 +229,23 @@
             XCTAssertEqual(dispatcher.counts.failed, 1, "the older one is kept")
         }
 
+        /// One of one kind and two of the other, so that no count stands for both.
+        func testTheQuestionCountsTheOlderEvents() async throws {
+            let alert = try await askAboutOlder(2)
+            XCTAssertEqual(try alert.title().string(), "Run 2 older events with the new settings?")
+            XCTAssertEqual(try alert.message().text().string(), HookStatusText.olderExplained(2))
+        }
+
+        func testTheOtherAnswerCountsTheNewerEvents() async throws {
+            let alert = try await askAboutOlder(newer: 2)
+            XCTAssertNoThrow(try alert.actions().find(button: "Run Only the Newer Ones"))
+        }
+
         func testOlderEventsCanGoOutWithTheNewSettings() async throws {
-            let alert = try await askAboutOlder(onlyOlder: true)
-            XCTAssertThrowsError(try alert.actions().find(button: "Run Only the Newer Ones"))
+            let alert = try await askAboutOlder(newer: 0)
+            for count in [0, 1] {
+                XCTAssertThrowsError(try alert.actions().find(button: HookStatusText.onlyNewer(count)))
+            }
             try alert.actions().find(button: "Run with New Settings").tap()
             await programs.waitForStarts(2)
             XCTAssertEqual(dispatcher.counts.failed, 0)
@@ -257,7 +275,7 @@
         /// The answer was about other settings than the ones it would run with. With
         /// older failures alone, so that these are the same before and after.
         private func answerAfterAnotherChange(closingFirst: Bool) async throws {
-            let alert = try await askAboutOlder(onlyOlder: true)
+            let alert = try await askAboutOlder(newer: 0)
             let asked = try XCTUnwrap(model.askingAgain)
             try await settings.changeBuiltInHook(
                 asked.hook.id, to: .webhook(notes: true, transcript: true), events: store.both, destination: store.address,
@@ -277,14 +295,14 @@
         func testAnAnswerAfterAnotherFailureAsksAgain() async throws {
             let alert = try await askAboutOlder()
             await fail("", count: 3)
-            try answer(alert, "Run Only the Newer Ones", closingFirst: false)
+            try answer(alert, "Run Only the Newer One", closingFirst: false)
             XCTAssertFalse(isAnythingOnItsWay)
             await waitFor { [model] in model?.askingAgain?.newer.count == 2 }
         }
 
         /// With the settings back as they were, the events go where they were to go.
         func testAnAnswerAfterTheChangeWasTakenBackRuns() async throws {
-            let alert = try await askAboutOlder(onlyOlder: true)
+            let alert = try await askAboutOlder(newer: 0)
             let id = try XCTUnwrap(hook?.id)
             try await settings.changeBuiltInHook(
                 id, to: .webhook(notes: false, transcript: false), events: store.both, destination: store.address,
@@ -299,7 +317,7 @@
         /// None of them was in the question: the old one is gone, since a full list
         /// drops its oldest, and another one has failed.
         func testAnAnswerIsNoYesToOtherFailures() async throws {
-            let alert = try await askAboutOlder(onlyOlder: true)
+            let alert = try await askAboutOlder(newer: 0)
             let id = try XCTUnwrap(hook?.id)
             dispatcher.clearFailures(id)
             await fail("", count: 2, failed: 1)
@@ -315,7 +333,7 @@
         }
 
         func testTheLineThatNothingWasRunGoesWithTheNextTry() async throws {
-            let alert = try await askAboutOlder(onlyOlder: true)
+            let alert = try await askAboutOlder(newer: 0)
             try dispatcher.clearFailures(XCTUnwrap(hook).id)
             await fail("", count: 2, failed: 1)
             try answer(alert, "Run with New Settings", closingFirst: false)
@@ -330,7 +348,7 @@
         /// Some were run, so the line would be untrue, although the one it was about
         /// is still there. A question that is cancelled runs nothing and leaves it.
         func testTheLineThatNothingWasRunGoesWhenOnlyTheNewerOnesRun() async throws {
-            let alert = try await askAboutOlder(onlyOlder: true)
+            let alert = try await askAboutOlder(newer: 0)
             let id = try XCTUnwrap(hook?.id)
             dispatcher.clearFailures(id)
             await fail("", count: 2, failed: 1)
@@ -345,7 +363,7 @@
             XCTAssertTrue(shows(.nothingRun))
             try control(.runAgain).button().tap()
             let second = try section().inspect().find(BuiltInHookRows.self).find(ViewType.Alert.self)
-            try answer(second, "Run Only the Newer Ones", closingFirst: false)
+            try answer(second, "Run Only the Newer One", closingFirst: false)
             XCTAssertTrue(isAnythingOnItsWay)
             XCTAssertEqual(dispatcher.counts.failed, 1, "the one the line was about is kept")
             XCTAssertFalse(shows(.nothingRun))
@@ -355,7 +373,7 @@
         func testAnAnswerForFailuresThatAreGoneSaysNothing() async throws {
             let alert = try await askAboutOlder()
             try dispatcher.clearFailures(XCTUnwrap(hook).id)
-            try answer(alert, "Run Only the Newer Ones", closingFirst: false)
+            try answer(alert, "Run Only the Newer One", closingFirst: false)
             XCTAssertFalse(isAnythingOnItsWay)
             XCTAssertNil(model.askingAgain)
             XCTAssertFalse(shows(.nothingRun))
@@ -368,7 +386,7 @@
         func testTheEndOfTheFirstQuestionDoesNotCloseTheSecond() async throws {
             let first = try await askAboutOlder()
             await fail("", count: 3)
-            try answer(first, "Run Only the Newer Ones", closingFirst: true)
+            try answer(first, "Run Only the Newer One", closingFirst: true)
             await waitFor { [model] in model?.askingAgain?.newer.count == 2 }
             try first.dismiss()
             XCTAssertEqual(model.askingAgain?.newer.count, 2)
@@ -393,7 +411,7 @@
         /// Each hook has a line of its own: what is done to another one, or not run
         /// for it, leaves it.
         func testTheLineThatNothingWasRunBelongsToItsHook() async throws {
-            let alert = try await askAboutOlder(onlyOlder: true)
+            let alert = try await askAboutOlder(newer: 0)
             let first = try XCTUnwrap(hook)
             dispatcher.clearFailures(first.id)
             await fail("", count: 2, failed: 1)
@@ -422,7 +440,7 @@
         /// A full list drops its oldest failure for a new event. With it go the
         /// buttons, so nobody could take the line away.
         func testTheLineThatNothingWasRunGoesWithTheFailuresItIsAbout() async throws {
-            let alert = try await askAboutOlder(onlyOlder: true)
+            let alert = try await askAboutOlder(newer: 0)
             try dispatcher.clearFailures(XCTUnwrap(hook).id)
             await fail("", count: 2, failed: 1)
             try answer(alert, "Run with New Settings", closingFirst: false)
@@ -441,7 +459,7 @@
         }
 
         func testNothingIsKeptOfARemovedHook() async throws {
-            let alert = try await askAboutOlder(onlyOlder: true)
+            let alert = try await askAboutOlder(newer: 0)
             try dispatcher.clearFailures(XCTUnwrap(hook).id)
             await fail("", count: 2, failed: 1)
             try answer(alert, "Run with New Settings", closingFirst: false)
@@ -452,7 +470,7 @@
 
         /// They said no to the older ones, and these are the ones that are left.
         func testTheNewerOnesAloneAreNotTheOlderOnesAfterTheChangeWasTakenBack() async throws {
-            _ = try await askAboutOlder(onlyOlder: true)
+            _ = try await askAboutOlder(newer: 0)
             let asked = try XCTUnwrap(model.askingAgain)
             try await settings.changeBuiltInHook(
                 asked.hook.id, to: .webhook(notes: false, transcript: false), events: store.both, destination: store.address,

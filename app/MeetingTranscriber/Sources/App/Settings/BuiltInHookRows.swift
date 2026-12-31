@@ -84,12 +84,12 @@
             ), presenting: asked) { asked in
                 Button("Run with New Settings") { model.runAgain(asked, includingOlder: true) }
                 if !asked.newer.isEmpty {
-                    Button("Run Only the Newer Ones") { model.runAgain(asked, includingOlder: false) }
+                    Button(HookStatusText.onlyNewer(asked.newer.count)) { model.runAgain(asked, includingOlder: false) }
                 }
                 Button("Cancel", role: .cancel) {}
                     .keyboardShortcut(.defaultAction)
-            } message: { _ in
-                Text("They failed before you changed this hook. Now they would go where it sends or writes today, with what is turned on today.")
+            } message: { asked in
+                Text(verbatim: HookStatusText.olderExplained(asked.older.count))
             }
         }
 

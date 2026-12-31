@@ -59,6 +59,18 @@
             count == 1 ? "Run 1 older event with the new settings?" : "Run \(count) older events with the new settings?"
         }
 
+        /// Below that question.
+        static func olderExplained(_ count: Int) -> String {
+            let they = count == 1 ? "it" : "they"
+            return "\(they.capitalized) failed before you changed this hook. "
+                + "Now \(they) would go where the hook sends or writes today, with what is turned on today."
+        }
+
+        /// The answer that leaves those out.
+        static func onlyNewer(_ count: Int) -> String {
+            "Run Only the Newer \(count == 1 ? "One" : "Ones")"
+        }
+
         /// After an answer that came too late.
         static let nothingRun = "Nothing was run again: the hook or its failed events have changed since you were asked."
 

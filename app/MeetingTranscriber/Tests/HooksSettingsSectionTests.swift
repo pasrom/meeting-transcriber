@@ -223,6 +223,17 @@
             XCTAssertTrue(line.hasPrefix("1 failed, last: exit code 3, "), line)
         }
 
+        func testTheQuestionOfRunAgainSpeaksOfOneEventOrOfMore() {
+            XCTAssertEqual(
+                HookStatusText.olderExplained(1),
+                "It failed before you changed this hook. Now it would go where the hook sends or writes today, with what is turned on today.",
+            )
+            XCTAssertEqual(
+                HookStatusText.olderExplained(2),
+                "They failed before you changed this hook. Now they would go where the hook sends or writes today, with what is turned on today.",
+            )
+        }
+
         func testTheStatusLine() {
             let hook = HookConfiguration(path: "/hooks/a", isEnabled: true, events: [event])
             let failure = HookDispatcher.Failure(
