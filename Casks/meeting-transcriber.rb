@@ -15,29 +15,22 @@ cask "meeting-transcriber" do
 
   uninstall login_item: "MeetingTranscriber"
 
-  # Not here, because they are the user's own: recordings, live transcripts, voice
-  # profiles, templates and the queue of unfinished jobs in Application Support.
-  # The settings stay with the queue: without them the app starts like a new install,
-  # and makes no notes until the user chooses a provider again.
-  # Nor ~/Library/Application Support/FluidAudio, the speech and speaker models:
-  # every app built on FluidAudio shares that folder.
+  # Everything goes to the Trash, the user's templates and the recordings in the
+  # app's folder too. Folder and settings have to go together: 0.12.0 takes what is
+  # left of the folder for an existing install, and without settings it then uses
+  # the Claude CLI for notes, without asking the user to choose a provider.
+  # Not here: ~/Library/Application Support/FluidAudio, the speech and speaker
+  # models, which other apps built on FluidAudio use too.
   zap quit:  "app.meetingtranscriber",
       trash: [
         "~/.meeting-transcriber",
-        "~/Library/Application Support/MeetingTranscriber/.rpc-token",
-        "~/Library/Application Support/MeetingTranscriber/.secrets",
-        "~/Library/Application Support/MeetingTranscriber/app.meetingtranscriber.lock",
-        "~/Library/Application Support/MeetingTranscriber/app.meetingtranscriber.running",
-        "~/Library/Application Support/MeetingTranscriber/huggingface",
-        "~/Library/Application Support/MeetingTranscriber/ipc/pipeline_log.jsonl",
-        "~/Library/Application Support/MeetingTranscriber/Protocol Templates/.legacy-prompt-migrated",
-        "~/Library/Application Support/MeetingTranscriber/recognition_log.jsonl",
-        "~/Library/Application Support/MeetingTranscriber/stage_timing.jsonl",
+        "~/Library/Application Support/MeetingTranscriber",
         "~/Library/Caches/app.meetingtranscriber",
         "~/Library/Caches/com.meetingtranscriber.app",
         "~/Library/HTTPStorages/app.meetingtranscriber",
         "~/Library/HTTPStorages/com.meetingtranscriber.app",
         "~/Library/Logs/MeetingTranscriber",
-      ],
-      rmdir: "~/Library/Application Support/MeetingTranscriber"
+        "~/Library/Preferences/app.meetingtranscriber.plist",
+        "~/Library/Preferences/com.meetingtranscriber.app.plist",
+      ]
 end
