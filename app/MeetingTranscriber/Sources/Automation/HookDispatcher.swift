@@ -97,7 +97,7 @@
         private var queues: [HookConfiguration.ID: Queue] = [:]
         /// For a quit, so never taken back.
         private var startsNoBuiltIn = false
-        /// "Send a Test", under a key for each: on no list, but a quit has to
+        /// The tests of ready-made hooks, under a key for each: on no list, but a quit has to
         /// end them too.
         private var tests: [UUID: Task<Void, Never>] = [:]
         private let hooks: () -> [any HookSubscriber]
@@ -115,7 +115,7 @@
             self.init(hooks: hooks, notifier: notifier, run: run, testRunner: HookRunner())
         }
 
-        /// - Parameter testRunner: what "Send a Test" is run with, `run` being for events.
+        /// - Parameter testRunner: what a test of a ready-made hook is run with, `run` being for events.
         init(hooks: @escaping () -> [any HookSubscriber], notifier: any AppNotifying, run: @escaping Run, testRunner: HookRunner) {
             self.hooks = hooks
             self.notifier = notifier
@@ -352,7 +352,7 @@
             queues[hook]?.notDelivered = 0
         }
 
-        // MARK: - Send a Test
+        // MARK: - Tests of a ready-made hook
 
         /// Tries a ready-made hook with settings that need not be saved, see
         /// `BuiltInHookTest`. Ends early when the caller is cancelled, and at a quit.

@@ -154,7 +154,7 @@
             VStack(alignment: .leading, spacing: 6) {
                 caption(BuiltInHookText.test(form.draft.kind, withSecret: form.draft.target?.secret != nil))
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Button("Send a Test") { form.sendTest() }
+                    Button(BuiltInHookText.testButton(form.draft.kind)) { form.sendTest() }
                         .disabled(!form.canTest)
                         .accessibilityIdentifier(A11yID.hookFormTestButton)
                     switch form.test {

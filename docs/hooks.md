@@ -15,7 +15,7 @@ address. Their source is in
 This page says how to add a hook and how to write your own.
 
 Nothing is sent anywhere unless you add a hook that does it, or press **Send a
-Test** in the form of one.
+Test** in the form of a webhook.
 
 ## Adding a ready-made one
 
@@ -23,9 +23,9 @@ Test** in the form of one.
    Folder**, **Obsidian** or **Webhook**.
 2. Fill in the form. It says what the hook writes or sends with these settings.
    Read that: to add the hook is to agree to it.
-3. **Send a Test** tries it before you add it. For a folder it writes a small file
-   there. For a webhook it sends a made-up meeting, marked as a test, with your
-   secret if you entered one.
+3. Try it before you add it. **Write a Test File** puts a small file into the
+   folder. For a webhook, **Send a Test** sends a made-up meeting, marked as a
+   test, with your secret if you entered one.
 
 The address and the secret of a webhook are kept in the Keychain. If you change
 the address, the secret is cleared. When a change makes the hook send more, or
@@ -36,7 +36,7 @@ folder of your account on this Mac. It removes them when it ends; if it is kille
 they can stay until macOS clears that folder.
 
 On a network volume macOS did not let a hook create files when we tried it. A
-folder in iCloud Drive has not been tried: send a test.
+folder in iCloud Drive has not been tried: write a test file.
 
 ## Adding your own
 

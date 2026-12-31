@@ -3,8 +3,9 @@
     import Foundation
     import Pipeline
 
-    /// "Send a Test": starts a ready-made hook once with settings that need not
-    /// be saved, as a real event would start it, and says what came of it.
+    /// "Send a Test", or "Write a Test File" for a folder: starts a ready-made hook
+    /// once with settings that need not be saved, as a real event would start it,
+    /// and says what came of it.
     ///
     /// In no queue of the dispatcher, so it is no failure on the list and posts no
     /// notification; `HookDispatcher.sendTest` only sees to it that a quit ends it. The script marks what it writes or sends as a test, and

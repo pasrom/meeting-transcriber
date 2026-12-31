@@ -125,6 +125,28 @@
             XCTAssertEqual(try control(A11yID.hookFormSaveButton, form).button().labelView().text().string(), "Agree and Save")
         }
 
+        func testTheTestButtonSaysWhatItDoes() throws {
+            let names: [BuiltInHookKind: String] = [
+                .copyNotes: "Write a Test File", .obsidian: "Write a Test File", .webhook: "Send a Test",
+            ]
+            for kind in BuiltInHookKind.allCases {
+                let button = try control(A11yID.hookFormTestButton, form(kind)).button()
+                XCTAssertEqual(try button.labelView().text().string(), names[kind])
+            }
+        }
+
+        func testANoteAboutTheFolderNamesTheTestAsTheButtonDoes() async throws {
+            for finding in [HookFolderFinding.iCloudDrive, .unknown] {
+                let form = form(.copyNotes)
+                actions.finding = finding
+                form.draft.folder = "/a"
+                await waitFor { form.folderFinding == finding }
+                let note = try control(A11yID.hookFormFolderNote, form).label().title().text().string()
+                let button = try control(A11yID.hookFormTestButton, form).button().labelView().text().string()
+                XCTAssertTrue(note.localizedCaseInsensitiveContains(button), note)
+            }
+        }
+
         func testTheTestButtonAndItsResult() async throws {
             let form = form(.webhook)
             XCTAssertTrue(try control(A11yID.hookFormTestButton, form).isDisabled())
