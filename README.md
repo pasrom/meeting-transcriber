@@ -168,7 +168,7 @@ The app detects ffmpeg automatically. Status is shown in Settings → Diagnostic
 1. Sign up at [nexroute.run](https://nexroute.run) by e-mail and create an API key in the dashboard
 2. In the app's Settings, select **OpenAI-Compatible API** as provider and set:
    - **Endpoint:** `https://nexroute.run/v1/chat/completions`
-   - **Model:** `granite-4.0-h-micro` (in the permanent free tier: 10,000 tokens / 20 requests a day by e-mail sign-up, reset at 00:00 UTC)
+   - **Model:** `granite-4.0-h-micro` (in the permanent free tier: 100,000 tokens / 200 requests a day by e-mail sign-up, forever free, no Telegram or KYC, reset at 00:00 UTC)
 3. Save and summarize a meeting: **Retry Meeting Notes** makes the notes for a transcript that is already there
 
 The free tier is enough to try the notes on a short meeting. The limits and the other models are listed at [nexroute.run/docs#docs-9](https://nexroute.run/docs#docs-9).
