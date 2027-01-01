@@ -7,7 +7,10 @@ cask "meeting-transcriber" do
   desc "Auto-transcribe and summarize meetings"
   homepage "https://github.com/pasrom/meeting-transcriber"
 
-  conflicts_with cask: "meeting-transcriber@beta"
+  conflicts_with cask: [
+    "meeting-transcriber@beta",
+    "meetingtranscriber",
+  ]
   depends_on arch: :arm64
   depends_on macos: :sonoma
 

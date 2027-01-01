@@ -44,10 +44,10 @@ Needs an Apple Silicon Mac with macOS 14.2 or later. The audio capture needs tha
 [**Download the DMG**](https://github.com/pasrom/meeting-transcriber/releases/latest) (signed and notarized) and drag the app to Applications, or use Homebrew:
 
 ```bash
-brew install --cask pasrom/meeting-transcriber/meeting-transcriber
+brew install --cask meetingtranscriber
 ```
 
-> The full name also tells Homebrew 6.0 and later that you [trust](https://docs.brew.sh/Tap-Trust) this cask. If it still reports an untrusted tap, run `brew trust --cask pasrom/meeting-transcriber/meeting-transcriber`.
+> Installed `meeting-transcriber` from our own tap earlier? It still gets updates, but we recommend switching once Homebrew offers your version or a newer one: quit the app, run `brew uninstall --cask meeting-transcriber` without `--zap`, then the command above. Your files and settings stay. Turn *Launch at login* on again if you use it. The beta, `meeting-transcriber@beta`, stays in our tap.
 
 1. Open the app. It lives in your menu bar. macOS asks whether it may send notifications; the app uses them to ask before a recording and to report problems.
 2. A welcome window asks for your language and who writes the notes, and offers a test recording that says whether both sides of a call are heard. macOS asks for the microphone and for the audio of other apps when you start the test, otherwise at the next step and at the first call; both sides of a call need both.
@@ -298,8 +298,10 @@ The app can log what the audio capture hears, second by second: see [silent reco
 If you use *Launch at login*, turn it off in Settings → General. Quit the app, then drag it to the Trash, or run:
 
 ```bash
-brew uninstall --cask meeting-transcriber
+brew uninstall --cask meetingtranscriber
 ```
+
+If you installed it from our own tap, the name here and below is `meeting-transcriber`, or `meeting-transcriber@beta` for the beta.
 
 This leaves your files where they are. To remove them too:
 
@@ -313,11 +315,11 @@ This leaves your files where they are. To remove them too:
 | API keys | Keychain Access, search for `com.meetingtranscriber` |
 | Permissions | `tccutil reset All app.meetingtranscriber` in Terminal |
 
-**`brew uninstall --zap --cask meeting-transcriber` also moves the app's folder `~/Library/Application Support/MeetingTranscriber`, its settings and its logs to the Trash.** Before that:
+**`brew uninstall --zap --cask meetingtranscriber` also moves the app's folder `~/Library/Application Support/MeetingTranscriber`, its settings and its logs to the Trash.** Before that:
 
 - Save what you want to keep from that folder: your templates, voice profiles (`speakers.json`), and `recordings` and `protocols`. A recording that was not processed, or could not be moved to your output folder, may be the only copy, and notes are in `protocols` if Downloads was not available.
 - Stop any recording and quit the app. An unfinished recording may go to the Trash with the folder.
-- Run `brew update` and `brew reinstall --cask meeting-transcriber`, because Homebrew goes by the list from when you installed the app.
+- If you installed it from our own tap, run `brew update` and `brew reinstall --cask meeting-transcriber` (or `meeting-transcriber@beta`), because Homebrew goes by the list from when you installed the app.
 
 Files in your output folder stay, unless you chose a location inside a folder that `--zap` removes, and so do the last four rows of the table. If you install the app again, open it once before you put saved files back: 0.12.0 takes files in the folder for an existing install and then uses the Claude CLI for notes without asking.
 

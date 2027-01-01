@@ -373,12 +373,12 @@ jobs:
 
             **Via Homebrew (${{ steps.version.outputs.prerelease == 'true' && 'Beta channel' || 'recommended' }}):**
             ```bash
-            brew install --cask pasrom/meeting-transcriber/${{ steps.version.outputs.prerelease == 'true' && 'meeting-transcriber@beta' || 'meeting-transcriber' }}
+            brew install --cask ${{ steps.version.outputs.prerelease == 'true' && 'pasrom/meeting-transcriber/meeting-transcriber@beta' || 'meetingtranscriber' }}
             ```
 
-            > The full name also tells Homebrew 6.0 and later that you trust this cask. If it still reports an untrusted tap, run `brew trust --cask pasrom/meeting-transcriber/${{ steps.version.outputs.prerelease == 'true' && 'meeting-transcriber@beta' || 'meeting-transcriber' }}`.
+            ${{ steps.version.outputs.prerelease == 'true' && '> The full name also tells Homebrew 6.0 and later that you trust this cask. If it still reports an untrusted tap, run `brew trust --cask pasrom/meeting-transcriber/meeting-transcriber@beta`.' || '> Homebrew updates its own list after this release, so it can offer the previous version for a while. Installed `meeting-transcriber` from our own tap? Our release workflow updates it shortly after publication. The README says how to switch to the official cask, best once Homebrew offers this version.' }}
 
-            ${{ steps.version.outputs.prerelease == 'true' && '> Release candidate from the **beta channel**. The stable and beta casks conflict — uninstall one before installing the other.' || '' }}
+            ${{ steps.version.outputs.prerelease == 'true' && '> Release candidate from the **beta channel**. Uninstall a stable cask before you install the beta.' || '' }}
 
             **Manual:**
             1. Download the DMG below

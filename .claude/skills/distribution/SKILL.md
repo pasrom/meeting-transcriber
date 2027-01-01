@@ -11,15 +11,20 @@ The app can be distributed as a self-contained `.app` via Homebrew Cask:
 # Build DMG locally
 ./scripts/build_release.sh
 
-# Install stable via Homebrew
-brew tap pasrom/meeting-transcriber
-brew install --cask meeting-transcriber
+# Install stable via Homebrew (official homebrew/cask repository)
+brew install --cask meetingtranscriber
 
-# Install pre-release (RC) via Homebrew
-brew install --cask meeting-transcriber@beta
+# Install pre-release (RC) via Homebrew (our own tap)
+brew install --cask pasrom/meeting-transcriber/meeting-transcriber@beta
 ```
 
-> Note: The stable and beta casks conflict — uninstall one before installing the other.
+> Note: All casks install the same app, so only one can be installed at a time. Uninstall one before installing another.
+
+**Two stable casks:** `meetingtranscriber` lives in `homebrew/cask`. Homebrew raises its version
+after a release, and our workflow does not touch it. `meeting-transcriber` in our own tap stays for
+those who installed it before, and the release workflow keeps updating it. A change to `uninstall`,
+`zap` or the requirements has to go into all of them, the official one through a pull request to
+`Homebrew/homebrew-cask`.
 
 **Minimum macOS:** the app needs 14.2 (`LSMinimumSystemVersion`), but `depends_on macos:`
 in a cask only names a major version (`:sonoma`), so Homebrew still installs it on 14.0 and
