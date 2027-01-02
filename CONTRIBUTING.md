@@ -244,7 +244,7 @@ The runs on a pull request from a fork start only after a maintainer approves th
 
 So a green pull request does not mean that recording works. If you touched capture, detection or permissions, record a real call, and write in the PR what you tried and on which macOS version and audio devices.
 
-The analyzer pass takes about 20 minutes on the CI runner, so it runs only after the merge. `./scripts/lint.sh --analyze` runs it the same way, a clean build included (about 13 minutes on an M3 Max); running it before you open a pull request spares a follow-up fix.
+The analyzer pass takes 30 minutes or more on the CI runner, so it runs only after the merge. `./scripts/lint.sh --analyze` runs it the same way, a clean build included (about 13 minutes on an M3 Max); running it before you open a pull request spares a follow-up fix.
 
 ## Reporting issues
 
