@@ -101,7 +101,9 @@ final class PipelineQueueTests: XCTestCase {
         let q = PipelineQueue(logDir: tmpDir, terminalJobStore: store)
         var job = makeJob(title: "Synced Call")
         job.transcriptPath = URL(fileURLWithPath: "/out/call.txt")
-        job.protocolPath = URL(fileURLWithPath: "/out/call.md")
+        let notes = tmpDir.appendingPathComponent("call.md")
+        try Data("notes".utf8).write(to: notes)
+        job.protocolPath = notes
         q.insertJobForTesting(job)
 
         q.updateJobState(id: job.id, to: .done)
@@ -110,7 +112,7 @@ final class PipelineQueueTests: XCTestCase {
         XCTAssertEqual(rec?.state, .done)
         XCTAssertEqual(rec?.meetingTitle, "Synced Call")
         XCTAssertEqual(rec?.transcriptPath, "/out/call.txt")
-        XCTAssertEqual(rec?.protocolPath, "/out/call.md")
+        XCTAssertEqual(rec?.protocolPath, notes.path)
         let finishedAt = try XCTUnwrap(rec?.finishedAt)
         let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
         XCTAssertNoThrow(try format.parse(finishedAt))

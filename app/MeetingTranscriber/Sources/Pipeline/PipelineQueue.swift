@@ -1114,6 +1114,7 @@ package class PipelineQueue {
             jobs[index].namingStartedAt = Date()
         }
         if newState == .done {
+            forgetMissingNotes(at: index)
             // Only now, with the notes saved, is a failure over: a retry that
             // fails again, or finds no provider, keeps it and stays on offer.
             if jobs[index].hasSavedProtocol { clearNotesFailure(at: index) }
@@ -1195,10 +1196,12 @@ package class PipelineQueue {
     /// losing it with no generated minutes to show for it.
     private func removeRawTranscriptArtifactsIfSafe(for index: Int) {
         guard !transcriptOutputOptions(forJobID: jobs[index].id).saveRawTranscriptSeparately else { return }
-        guard jobs[index].hasSavedProtocol else {
+        guard jobs[index].hasCompletedNotionExport || Self.fileExists(jobs[index].protocolPath) else {
             if jobs[index].transcriptPath != nil {
-                // Matched by /v1 clients and persisted jobs; keep the text stable.
-                let warning = Self.rawTranscriptRetainedWithoutNotesWarning
+                // Matched by /v1 clients and persisted jobs; keep the texts stable.
+                // The second is for notes this run saved and cannot reach now.
+                let warning = jobs[index].protocolPath == nil
+                    ? Self.rawTranscriptRetainedWithoutNotesWarning : "Raw transcript could not be removed"
                 if !jobs[index].warnings.contains(warning) {
                     jobs[index].warnings.append(warning)
                 }
