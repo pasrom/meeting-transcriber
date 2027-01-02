@@ -47,6 +47,7 @@ final class RetentionQueueFixture {
         compaction: RecordingCompaction? = nil,
         securityScope: SecurityScopeAccess = .live,
         mixTracks: @escaping PipelineQueue.MixTracks = PipelineQueue.liveMixTracks,
+        snapshotWriter: @escaping @Sendable ([PipelineJob], URL) throws -> Void = PipelineSnapshot.save,
     ) -> PipelineQueue {
         let factory: () -> MockProtocolGen? = provider.map { provider in { provider.generator } } ?? { protocolGen }
         let engine = MockEngine()
@@ -67,6 +68,7 @@ final class RetentionQueueFixture {
             logDir: logDir,
             stagingDir: staging,
             diarizeEnabled: true,
+            snapshotWriter: snapshotWriter,
             notionExportConfigurationProvider: notion.map { configuration in { @MainActor in .ready(configuration) } },
             inFlightRuns: InFlightRunRegistry(),
             securityScope: securityScope,

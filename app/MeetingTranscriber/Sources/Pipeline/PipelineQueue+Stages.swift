@@ -1281,9 +1281,11 @@ extension PipelineQueue {
         var basename = initialBasename
         if outputOptions.useAITitleForFilenames,
            let titleSlug = ProtocolGenerator.extractTitle(from: notes).flatMap(ProtocolGenerator.toSnakeCase) {
-            basename = renameJobArtifacts(
+            basename = await renameToAITitle(
                 jobID: jobID, from: initialBasename, titleSlug: titleSlug, protocolsDir: protocolsDir,
             )
+            // The rename waits for a save.
+            try ensureStillQueued(jobID)
         }
         // Checked again after the model call, which can take many minutes.
         if notesAppearedDuringTheCall(of: job, basename: basename, protocolsDir: protocolsDir) { return .attempted }
@@ -1428,6 +1430,81 @@ extension PipelineQueue {
         protocolsDir.deletingLastPathComponent().appendingPathComponent("recordings")
     }
 
+    /// `renameJobArtifacts`, with its moves saved on the job before the first
+    /// one: an app that ends before the new names are saved finds the files
+    /// again (`takeBackUnfinishedRename`). When the moves cannot be saved, or
+    /// another job took the title while this waited, the files keep their names.
+    private func renameToAITitle(jobID: UUID, from oldStem: String, titleSlug: String, protocolsDir: URL) async -> String {
+        func movesNow() -> [ArtifactRenamePlan.Move] {
+            titleRename(jobID: jobID, from: oldStem, titleSlug: titleSlug, protocolsDir: protocolsDir)?.moves ?? []
+        }
+        let moves = movesNow()
+        if !moves.isEmpty {
+            setUnfinishedRename(id: jobID, moves)
+            saveSnapshot()
+            guard await jobsAreOnDisk(), !isRetired, isStillQueued(jobID), movesNow() == moves else {
+                setUnfinishedRename(id: jobID, nil)
+                logger.warning("[\(PipelineJob.shortID(for: jobID), privacy: .public)] ai_title_rename_skipped reason=not_saved_or_taken")
+                addWarning(id: jobID, Self.originalNamesKeptWarning)
+                return oldStem
+            }
+        }
+        let stem = renameJobArtifacts(jobID: jobID, from: oldStem, titleSlug: titleSlug, protocolsDir: protocolsDir)
+        // Notes under the new name belong to no job the disk knows until then.
+        if stem != oldStem { _ = await jobsAreOnDisk() }
+        return stem
+    }
+
+    private static let originalNamesKeptWarning =
+        "Could not rename the output files to the AI meeting title; the original names were kept"
+
+    private func setUnfinishedRename(
+        id: UUID, _ moves: [ArtifactRenamePlan.Move]?, // swiftlint:disable:this discouraged_optional_collection
+    ) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[index].unfinishedRename = moves
+    }
+
+    /// The stem a rename to `titleSlug` would give the job and the moves it
+    /// takes, or nil when no name is free.
+    private func titleRename(
+        jobID: UUID, from oldStem: String, titleSlug: String, protocolsDir: URL,
+    ) -> (stem: String, moves: [ArtifactRenamePlan.Move])? {
+        let dirs = ArtifactRenamePlan.Directories(
+            protocols: protocolsDir, recordings: Self.recordingsDir(besideProtocols: protocolsDir),
+        )
+        let exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+        return ArtifactRenamePlan.availableStem(
+            titleSlug: titleSlug, shortID: PipelineJob.shortID(for: jobID), currentStem: oldStem, in: dirs, exists: exists,
+        ).map { stem in
+            (stem, stem == oldStem ? [] : ArtifactRenamePlan.moves(from: oldStem, to: stem, in: dirs, exists: exists))
+        }
+    }
+
+    /// Moves the files of a rename the app did not live to record back to the
+    /// names `job` has, so that everything it names is there again. With none
+    /// of them in reach, on a drive that is away say, the plan is kept for the
+    /// next launch or Retry.
+    func takeBackUnfinishedRename(of job: inout PipelineJob) {
+        guard let moves = job.unfinishedRename,
+              moves.contains(where: { Self.fileExists($0.from) || Self.fileExists($0.to) }) else { return }
+        let made = moves.filter { !Self.fileExists($0.from) && Self.fileExists($0.to) }
+        let stuck = undoArtifactMoves(made, shortID: job.shortID)
+        let undone = made.filter { !stuck.contains($0) }
+        job.unfinishedRename = stuck.isEmpty ? nil : stuck
+        recordingRetention?.registry.repoint(
+            jobID: job.id, moves: undone.map { (from: $0.to, to: $0.from) },
+        )
+        // Its file names may have followed the rename.
+        if let sidecar = undone.first(where: { $0.from.lastPathComponent.hasSuffix(RecordingSidecar.recordingFilenameSuffix) })?.from {
+            RecordingSidecar.moveRecordingSidecar(
+                from: sidecar, toDirectory: sidecar.deletingLastPathComponent(),
+                stem: String(sidecar.lastPathComponent.dropLast(RecordingSidecar.recordingFilenameSuffix.count)),
+            )
+        }
+        logger.info("[\(job.shortID, privacy: .public)] ai_title_rename_taken_back stuck=\(stuck.count, privacy: .public)")
+    }
+
     /// Gives a job's artifacts the stem built from the AI meeting title
     /// (`titleSlug`), and returns the stem the job carries afterwards: the new
     /// one, or `oldStem` when nothing was renamed.
@@ -1451,23 +1528,15 @@ extension PipelineQueue {
         titleSlug: String,
         protocolsDir: URL,
     ) -> String {
-        let fm = FileManager.default
         let shortID = PipelineJob.shortID(for: jobID)
-        let dirs = ArtifactRenamePlan.Directories(
-            protocols: protocolsDir,
-            recordings: Self.recordingsDir(besideProtocols: protocolsDir),
-        )
-        let exists: (URL) -> Bool = { fm.fileExists(atPath: $0.path) }
-
-        guard let newStem = ArtifactRenamePlan.availableStem(
-            titleSlug: titleSlug, shortID: shortID, currentStem: oldStem, in: dirs, exists: exists,
+        guard let (newStem, moves) = titleRename(
+            jobID: jobID, from: oldStem, titleSlug: titleSlug, protocolsDir: protocolsDir,
         ) else {
             logger.warning("[\(shortID, privacy: .public)] ai_title_rename_skipped reason=no_free_name")
             return oldStem
         }
         guard newStem != oldStem else { return oldStem }
 
-        let moves = ArtifactRenamePlan.moves(from: oldStem, to: newStem, in: dirs, exists: exists)
         // Each stays in its folder, so that needs no look after the move.
         let known = moves.compactMap { move in
             job(withID: jobID).flatMap { copySource(of: move.from, for: $0) }.map { (move.to, $0.deletingLastPathComponent()) }
@@ -1480,6 +1549,7 @@ extension PipelineQueue {
             }
         } catch {
             let stuck = undoArtifactMoves(done, shortID: shortID)
+            setUnfinishedRename(id: jobID, nil)
             // Files whose move back failed stay under the new name; the
             // registry follows exactly those, or it would forget them.
             recordingRetention?.registry.repoint(jobID: jobID, moves: stuck.map { ($0.from, $0.to) })
@@ -1488,15 +1558,16 @@ extension PipelineQueue {
                 id: jobID,
                 !stuck.isEmpty
                     ? "Could not rename the output files to the AI meeting title, and some could not be moved back; check the output folder"
-                    : "Could not rename the output files to the AI meeting title; the original names were kept",
+                    : Self.originalNamesKeptWarning,
             )
             return oldStem
         }
         logger.info("[\(shortID, privacy: .public)] ai_title_rename moved=\(done.count, privacy: .public)")
         // The recording sidecar moved with the tracks; its file names follow them.
-        let renamedSidecar = dirs.recordings.appendingPathComponent(newStem + RecordingSidecar.recordingFilenameSuffix)
+        let recordings = Self.recordingsDir(besideProtocols: protocolsDir)
+        let renamedSidecar = recordings.appendingPathComponent(newStem + RecordingSidecar.recordingFilenameSuffix)
         if done.contains(where: { $0.to == renamedSidecar }) {
-            RecordingSidecar.moveRecordingSidecar(from: renamedSidecar, toDirectory: dirs.recordings, stem: newStem)
+            RecordingSidecar.moveRecordingSidecar(from: renamedSidecar, toDirectory: recordings, stem: newStem)
         }
 
         if let idx = jobs.firstIndex(where: { $0.id == jobID }) {
@@ -1505,6 +1576,7 @@ extension PipelineQueue {
                 return done.first { $0.from.standardizedFileURL == url.standardizedFileURL }?.to ?? url
             }
             known.forEach { noteKnownFile($0, in: $1, of: jobID) }
+            jobs[idx].unfinishedRename = nil
             jobs[idx].namingSlug = newStem
             jobs[idx].transcriptPath = moved(jobs[idx].transcriptPath)
             jobs[idx].protocolPath = moved(jobs[idx].protocolPath)

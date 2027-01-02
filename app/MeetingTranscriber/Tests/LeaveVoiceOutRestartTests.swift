@@ -1,4 +1,3 @@
-import os
 @testable import Pipeline
 @testable import ProtocolGen
 @testable import SpeechProcessing
@@ -22,52 +21,6 @@ final class LeaveVoiceOutRestartTests: XCTestCase {
         meeting = try LeaveVoiceOutFixture(root: makeTempDirectory(prefix: "leave-voice-out-restart"))
     }
 
-    /// Copies everything on disk before and after each write of the job list,
-    /// which is what an app that ends there leaves behind.
-    private final class DiskStates: Sendable {
-        private let root: URL
-        private let copies: URL
-        private let taken = OSAllocatedUnfairLock(initialState: [URL]())
-        private let isOn = Flag()
-
-        init(of root: URL, in copies: URL) {
-            self.root = root
-            self.copies = copies
-        }
-
-        var all: [URL] {
-            taken.withLock(\.self)
-        }
-
-        func start() {
-            isOn.set()
-        }
-
-        func write(_ jobs: [PipelineJob], to url: URL) throws {
-            copy()
-            try PipelineSnapshot.save(jobs, to: url)
-            copy()
-        }
-
-        private func copy() {
-            guard isOn.isSet else { return }
-            let target = copies.appendingPathComponent("\(taken.withLock(\.count))")
-            // One by one: a file the app replaces meanwhile would end a copy of
-            // the whole folder halfway.
-            let fm = FileManager.default
-            for path in (try? fm.subpathsOfDirectory(atPath: root.path)) ?? [] {
-                let source = root.appendingPathComponent(path)
-                let copy = target.appendingPathComponent(path)
-                try? fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-                var isFolder: ObjCBool = false
-                if fm.fileExists(atPath: source.path, isDirectory: &isFolder), !isFolder.boolValue {
-                    try? fm.copyItem(at: source, to: copy)
-                }
-            }
-            taken.withLock { $0.append(target) }
-        }
-    }
-
     func testEveryPointOfTheWayEndsWithoutTheVoice() async throws {
         let states = try DiskStates(of: meeting.root, in: makeTempDirectory(prefix: "leave-voice-out-states"))
         let queue = meeting.makeQueue { try states.write($0, to: $1) }
@@ -84,8 +37,7 @@ final class LeaveVoiceOutRestartTests: XCTestCase {
         var answered = 0
         var seen: Set<String> = []
         for (index, state) in states.all.enumerated() {
-            try FileManager.default.removeItem(at: meeting.root)
-            try FileManager.default.copyItem(at: state, to: meeting.root)
+            try states.restore(state)
             let saved = try XCTUnwrap(PipelineSnapshot.load(from: meeting.log)?.first, "state \(index)")
             let isWritten = try meeting.transcript(of: saved) == expected
             seen.insert("\(saved.state) answer=\(saved.leaveOutAnswer != nil) written=\(isWritten) applied=\(saved.voicesLeftOut == true)")

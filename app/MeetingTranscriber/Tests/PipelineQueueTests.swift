@@ -2951,6 +2951,7 @@ final class PipelineQueueTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "job points at a missing file: \(url.lastPathComponent)")
         }
         XCTAssertTrue(job.warnings.contains { $0.contains("AI meeting title") }, "\(job.warnings)")
+        XCTAssertNil(job.unfinishedRename, "a restore would look for files to move back")
     }
 
     /// The slug of an unbounded model heading must fit in a file name, so the
