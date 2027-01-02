@@ -782,11 +782,15 @@ extension PipelineQueue {
                 )
             }
 
-            if let labeled = try await labeledTranscript(
+            var labeled: LabeledTranscript?
+            // Also without a labeled transcript: the names can still be given.
+            defer { naming.storeNamingData(jobID: ctx.jobID, slug: ctx.slug, segments: labeled?.segments, in: destination.folder) }
+            labeled = try await labeledTranscript(
                 from: run, autoNames: autoNames, transcription: transcription,
                 settings: settings, mix16k: mix16k,
-            ) {
-                output = DiarizationOutput(transcript: labeled, speakerNames: Array(autoNames.values), hasSpeakers: true)
+            )
+            if let labeled {
+                output = DiarizationOutput(transcript: labeled.text, speakerNames: Array(autoNames.values), hasSpeakers: true)
             }
             let segCount = run.combined?.segments.count ?? 0
             logger.info("[\(ctx.shortID, privacy: .public)] diarization_complete segments=\(segCount, privacy: .public)")
@@ -987,7 +991,7 @@ extension PipelineQueue {
     private func labeledTranscript(
         from run: DiarizationRun, autoNames: [String: String],
         transcription: TranscriptionOutput, settings: JobProcessingSettings, mix16k: URL,
-    ) async throws -> String? {
+    ) async throws -> LabeledTranscript? {
         // cachedSegments is set by the transcribe stage in practice; the
         // single-source branch re-transcribes defensively if it's somehow nil.
         let cachedSegments: [TimestampedSegment]
@@ -1017,7 +1021,7 @@ extension PipelineQueue {
     func renderLabeledTranscript( // swiftlint:disable:this function_parameter_count
         run: DiarizationRun, cachedSegments: [TimestampedSegment],
         isDualSource: Bool, autoNames: [String: String], note: String?, micMuted: [MicMuteInterval],
-    ) -> String? {
+    ) -> LabeledTranscript? {
         renderLabeledTranscript(
             run: run, cachedSegments: cachedSegments, isDualSource: isDualSource,
             autoNames: autoNames, note: note, micMuted: micMuted, micLabel: micLabel,
@@ -1027,7 +1031,7 @@ extension PipelineQueue {
     private func renderLabeledTranscript( // swiftlint:disable:this function_parameter_count
         run: DiarizationRun, cachedSegments: [TimestampedSegment],
         isDualSource: Bool, autoNames: [String: String], note: String?, micMuted: [MicMuteInterval], micLabel: String,
-    ) -> String? {
+    ) -> LabeledTranscript? {
         // Suppressed copies leave before anything gets a speaker. Left in,
         // they would be labeled like real speech and merged into adjacent
         // same-speaker blocks, where the trailing `transcriptText` filter can
@@ -1056,7 +1060,7 @@ extension PipelineQueue {
         }
         guard let topology else { return nil }
         let labeled = DiarizationProcess.labelSegments(topology, autoNames: autoNames)
-        return DiarizationProcess.mergeConsecutiveSpeakers(labeled).transcriptText(note: note, micMuted: micMuted)
+        return LabeledTranscript(segments: labeled, note: note, micMuted: micMuted)
     }
 
     /// A file that later speaker naming reads could not be stored. The job goes

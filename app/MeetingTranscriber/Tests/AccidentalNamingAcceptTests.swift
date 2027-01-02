@@ -94,10 +94,16 @@ final class AccidentalNamingAcceptTests: XCTestCase {
             throw DiarizationError.notAvailable
         }
 
+        func setLeaveOutAnswer(id _: UUID, _: LeaveOutAnswer) {}
+        func recordVoicesLeftOut(id _: UUID, speakerNames _: [String]) {}
+        func jobsAreOnDisk() -> Bool {
+            true
+        }
+
         func renderLabeledTranscript( // swiftlint:disable:this function_parameter_count
             run _: DiarizationRun, cachedSegments _: [TimestampedSegment],
             isDualSource _: Bool, autoNames _: [String: String], note _: String?, micMuted _: [MicMuteInterval],
-        ) -> String? {
+        ) -> LabeledTranscript? {
             nil
         }
     }

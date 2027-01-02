@@ -297,7 +297,9 @@ enum VoiceEnrollmentLogic {
             })
             return .stage(.done(savedNames: outcome.stored, notice: notice(for: outcome, confirmed: confirmed)))
 
-        case .skipped:
+        // An enrollment has no transcript, so the dialog offers no voice to
+        // leave out of one.
+        case .skipped, .leavingOut:
             return .stage(.done(savedNames: [], notice: nil))
 
         case let .rerun(speakers):

@@ -227,6 +227,23 @@
             XCTAssertGreaterThanOrEqual(last.durationSec, 0)
         }
 
+        /// It ended without the voices the user marked being taken out.
+        func test_snapshot_lastJob_namesNoTranscriptThatStillHasMarkedVoices() throws {
+            let state = try AppState(pipelineEnvironment: makeIsolatedPipelineEnvironment(), settings: settings)
+            var errored = makeJob(title: "left-out")
+            var data = NamingSessionFixture.namingData(jobID: errored.id)
+            data.transcript = .init(segments: [])
+            errored.state = .error
+            errored.transcriptPath = URL(fileURLWithPath: "/tmp/transcript.md")
+            errored.leaveOutAnswer = LeaveOutAnswer(leavingOut: ["SPEAKER_0"], names: [:], of: data)
+            XCTAssertNotNil(errored.leaveOutAnswer, "test premise")
+            state.pipeline.queue.insertJobForTesting(errored)
+
+            let last = try XCTUnwrap(state.rpcStateSnapshot().lastJob)
+            XCTAssertEqual(last.state, .error)
+            XCTAssertNil(last.transcriptPath)
+        }
+
         func test_snapshot_lastJob_jsonRoundtripsAllFields() throws {
             let state = try AppState(pipelineEnvironment: makeIsolatedPipelineEnvironment(), settings: settings)
             var done = makeJob(title: "Acme · Standup", participants: ["Alice", "Bob"])

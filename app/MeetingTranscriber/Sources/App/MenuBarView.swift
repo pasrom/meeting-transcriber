@@ -437,7 +437,7 @@ struct MenuBarView: View {
         } else if job.state == .speakerNamingPending {
             Button("Name Speakers") { onNameSpeakers?() }
         }
-        if job.state == .waiting || job.state == .transcribing
+        if job.leaveOutAnswer == nil, job.state == .waiting || job.state == .transcribing
             || job.state == .diarizing || job.state == .generatingProtocol {
             Button("Cancel") { pipelineQueue.cancelJob(id: job.id) }
         }

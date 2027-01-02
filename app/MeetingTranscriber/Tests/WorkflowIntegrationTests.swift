@@ -1967,6 +1967,34 @@ final class WorkflowIntegrationTests: XCTestCase {
         XCTAssertEqual(h.queue.jobs.first?.echo?.suppressedSegments, 1)
     }
 
+    /// Leaving a voice out renders the transcript once more. The microphone's
+    /// copy of that voice was suppressed as an echo and has another label: it
+    /// must neither come back nor keep the answer from being written.
+    @MainActor
+    func testLeavingTheFarEndOutDoesNotBringItsEchoBack() async throws {
+        let (h, _) = try makeHarness(diarizeEnabled: true)
+        configureDedupTracks(h.engine)
+        h.queue.speakerNamingHandler = { data in
+            let farEnd = Set(data.mapping.keys.filter { $0.hasPrefix("R_") })
+            return LeaveOutAnswer(leavingOut: farEnd, names: [:], of: data).map { .leavingOut($0) } ?? .skipped
+        }
+        let pair = try writeDedupPair(tmpDir.appendingPathComponent("dedup-left-out"), bleed: true)
+
+        h.queue.enqueue(PipelineJob(
+            meetingTitle: "meeting", appName: "File",
+            mixPath: nil, appPath: pair.app, micPath: pair.mic, micDelay: 0,
+        ))
+        await h.queue.processNext()
+        await awaitJobTerminalState(h.queue, timeout: 30)
+
+        let job = try XCTUnwrap(h.queue.jobs.first)
+        XCTAssertEqual(job.echo?.suppressedSegments, 1, "test premise")
+        XCTAssertTrue(job.voicesLeftOut ?? false)
+        let transcript = try String(contentsOf: XCTUnwrap(job.transcriptPath), encoding: .utf8)
+        XCTAssertFalse(transcript.contains("far end talking"), transcript)
+        XCTAssertTrue(transcript.contains("local sentence"), transcript)
+    }
+
     /// The late re-diarization rewrite renders from the persisted segments the
     /// same way stage 2 does, so it carries the same duty: a re-run after the
     /// meeting must not resurrect the suppressed copies either.

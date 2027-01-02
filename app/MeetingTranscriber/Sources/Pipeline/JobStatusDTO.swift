@@ -91,7 +91,7 @@ package extension JobStatusDTO {
             jobID: job.id.uuidString,
             state: job.state,
             meetingTitle: job.meetingTitle,
-            transcriptPath: job.transcriptPath?.path,
+            transcriptPath: job.publishedTranscriptPath?.path,
             protocolPath: job.protocolPath?.path,
             error: job.error,
             warnings: job.warnings,

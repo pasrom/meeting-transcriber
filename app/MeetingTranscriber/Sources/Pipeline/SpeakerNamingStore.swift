@@ -13,7 +13,7 @@ private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "Speaker
 /// `PipelineQueue` as the first step of unbundling its speaker-naming concern.
 ///
 /// Sidecar layout under `<outputDir>/recordings/`:
-/// - `<slug>_naming.json`  — the `SpeakerNamingData` payload (owner-only)
+/// - `<slug>_naming.json`  — the `SpeakerNamingData` payload, which has the transcript's text (owner-only)
 /// - `<slug>_16k.wav`, `<slug>_app_16k.wav`, `<slug>_mic_16k.wav` — audio for re-diarization
 /// - `<slug>_segments.json` — cached transcript segments for late re-assignment (owner-only)
 struct SpeakerNamingStore {
@@ -86,7 +86,7 @@ struct SpeakerNamingStore {
         try? FileManager.default.createDirectory(at: recordingsDir, withIntermediateDirectories: true)
         let path = recordingsDir.appendingPathComponent("\(slug)\(Self.namingJSONSuffix)")
         let json = try Self.makeEncoder().encode(data)
-        // Carries per-speaker voice embeddings.
+        // Carries per-speaker voice embeddings and the words of the meeting.
         try FileManager.default.writeForOwnerOnly(json, to: path)
     }
 
@@ -159,9 +159,9 @@ struct SpeakerNamingStore {
         Self.remove(recordingsDir.appendingPathComponent("\(slug)\(Self.namingJSONSuffix)"))
     }
 
-    /// Delete only the cached transcript segments. These contain verbatim
-    /// speech, unlike the audio/naming sidecars, and must not outlive a job
-    /// when separate raw-transcript output is disabled.
+    /// Delete only the cached transcript segments. Like the naming data, they
+    /// contain what was said, and must not outlive a job when separate
+    /// raw-transcript output is disabled.
     func deleteTranscriptSegments(slug: String?) throws {
         guard let slug, let recordingsDir else { return }
         let path = recordingsDir.appendingPathComponent("\(slug)\(Self.segmentsSuffix)")

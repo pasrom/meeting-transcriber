@@ -86,7 +86,7 @@ extension PipelineQueue {
         let finished = list.filter { $0.state == .done && !$0.isHeldAfterCompletion }
         guard !finished.isEmpty else { return }
         list.removeAll { $0.state == .done && !$0.isHeldAfterCompletion }
-        removeNamingDataOfDiscardedJobs(finished)
+        removeNamingData(of: finished)
     }
 
     /// A stopped export is retried manually from its complete local backup.
@@ -144,6 +144,10 @@ extension PipelineQueue {
             // for every later run of its notes.
             loaded[i].protocolTemplate = loaded[i].protocolTemplate ?? defaultProtocolTemplateProvider()
             switch loaded[i].state {
+            // Finished below from its naming data, never from the audio.
+            case .generatingProtocol where loaded[i].leaveOutAnswer != nil:
+                break
+
             case .transcribing, .diarizing, .generatingProtocol:
                 loaded[i].state = .waiting
 
@@ -192,45 +196,17 @@ extension PipelineQueue {
             recordTerminalJob(job)
         }
 
+        // The app ended before it could drop what still holds their words.
+        removeNamingData(of: jobs.filter { $0.voicesLeftOut == true })
+
         logger.info("Restored \(loaded.count) jobs from snapshot")
         saveSnapshot()
         bringBackNamingData()
+        for job in jobs where job.state == .generatingProtocol { finishLeavingOut(job) }
         triggerProcessing()
     }
 
-    /// What to do with each job that was interrupted mid-run, decided before
-    /// the reset loop overwrites the state it is decided from.
-    ///
-    /// The filesystem is only touched for a job that could actually use the
-    /// answer. `loadSnapshot` runs on the main actor at launch, and the output
-    /// folder may be a network mount, so statting every restored job's
-    /// transcript here would be blocking work the state guard then discards.
-    /// A job that recorded a second folder costs one more stat, and only until
-    /// the first candidate that holds the file answers.
-    private func resumeDispositions(for loaded: [PipelineJob]) -> [UUID: ProtocolResumeDisposition] {
-        var dispositions: [UUID: ProtocolResumeDisposition] = [:]
-        for job in loaded where job.state == .generatingProtocol {
-            let namingDataOnDisk = sidecarDirsNewestFirst(of: job).contains { folder in
-                SpeakerNamingStore(outputDir: folder).hasNamingData(slug: job.namingSlug)
-            }
-            let disposition = ProtocolResumePolicy.decide(
-                interruptedIn: job.state,
-                namingDataOnDisk: namingDataOnDisk,
-                transcriptExists: Self.fileExists(job.transcriptPath),
-                hasNamingSlug: job.namingSlug != nil,
-                // An older local protocol can still exist during a corrected
-                // speaker-name export. It must not complete an interrupted
-                // export without regenerating from the corrected transcript,
-                // unless this run wrote it before the export began.
-                protocolExists: (!job.hasPendingNotionExport || job.hasInterruptedNotionExportWithBackup)
-                    && Self.fileExists(job.protocolPath),
-            )
-            if disposition != .fullRun { dispositions[job.id] = disposition }
-        }
-        return dispositions
-    }
-
-    private static func fileExists(_ url: URL?) -> Bool {
+    static func fileExists(_ url: URL?) -> Bool {
         guard let url else { return false }
         return FileManager.default.fileExists(atPath: url.path)
     }
@@ -277,6 +253,11 @@ extension PipelineQueue {
               // publish whatever came back as the meeting protocol.
               !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else {
+            guard job.voicesLeftOut != true else {
+                protocolResumeDispositions.removeValue(forKey: job.id)
+                updateJobState(id: job.id, to: .error, error: LeaveOutFailure.finishedTranscriptUnreadable.rawValue)
+                return true
+            }
             addWarning(id: job.id, "Could not read the saved transcript; the meeting was processed again")
             return false
         }
@@ -385,6 +366,8 @@ extension PipelineQueue {
             if job.state == .done, job.isHeldAfterCompletion { return false }
             // A notes retry that was still waiting at the quit, likewise.
             if job.generatesNotesOnly == true { return false }
+            // Nor does a job the user left voices out of.
+            if job.hasVoicesLeftOut { return false }
             // A failed upload job deleted its file on purpose
             // (`deleteUploadIfUnused`); its error stays listed like any other.
             if job.state == .error, uploadedAudio(of: job) != nil { return false }
@@ -412,7 +395,8 @@ extension PipelineQueue {
         }
     }
 
-    /// Drop the naming sidecars of the `.done` jobs the restore threw away.
+    /// Drop the naming sidecars of the `.done` jobs the restore threw away, and
+    /// of those whose transcript is without the voices the user left out.
     ///
     /// Dropping a job has to drop what belongs to it, the same rule `removeJob`
     /// follows unconditionally. This restore is the last owner of those files:
@@ -422,7 +406,7 @@ extension PipelineQueue {
     /// alone they stay for good, and for a dual-source hour that is hundreds of
     /// MB per job.
     ///
-    /// **Only the `.done` rule feeds this.** The missing-audio rule fires on few
+    /// **No other discard rule feeds this.** The missing-audio rule fires on few
     /// populations, after `repointRelocatedAudio` took the jobs whose audio
     /// stage 3 moved: snapshots written before a job carried its relocated
     /// paths, files the user really did delete, relocations that failed, and
@@ -459,8 +443,8 @@ extension PipelineQueue {
     /// terminal transition) still has its audio sidecars there, and removing
     /// those is the point of this path. Bounded by the same argument either way,
     /// because a job records at most one folder per run it survived.
-    private func removeNamingDataOfDiscardedJobs(_ discarded: [PipelineJob]) {
-        for job in discarded where !inFlightRuns.isInFlight(job) {
+    private func removeNamingData(of jobs: [PipelineJob]) {
+        for job in jobs where !inFlightRuns.isInFlight(job) {
             naming.removeNamingData(
                 jobID: job.id, slug: job.namingSlug, in: allSidecarDirs(of: job),
             )
@@ -470,7 +454,8 @@ extension PipelineQueue {
     // MARK: - Retrying a Failed Job
 
     /// Run a failed job again from its audio. Returns false, and changes
-    /// nothing, unless `canRetryJob` holds.
+    /// nothing, unless `canRetryJob` holds. A job the user left voices out of
+    /// goes on where it stopped instead (`hasVoicesLeftOut`).
     ///
     /// A failed job stays listed, and in the snapshot, until it is dismissed,
     /// but nothing used to run it again: the only way back was finding the
@@ -507,6 +492,10 @@ extension PipelineQueue {
     @discardableResult
     package func retryJob(id: UUID) -> Bool {
         guard canRetryJob(id: id), let index = jobs.firstIndex(where: { $0.id == id }) else { return false }
+        if jobs[index].hasVoicesLeftOut {
+            continueWithoutVoices(at: index)
+            return true
+        }
         guard Self.sourceAudioExists(for: jobs[index]) else {
             noteRetryAudioMissing(at: index)
             return false
@@ -545,8 +534,10 @@ extension PipelineQueue {
     /// Never for a job that owns an upload: its file was deleted when it
     /// failed (`deleteUploadIfUnused`), so a retry could only report it gone.
     package func canRetryJob(id: UUID) -> Bool {
-        guard let job = jobs.first(where: { $0.id == id }), job.state == .error,
-              Self.sourceAudio(for: job) != nil, uploadedAudio(of: job) == nil else { return false }
+        guard let job = jobs.first(where: { $0.id == id }), job.state == .error else { return false }
+        // Reads no audio.
+        if job.hasVoicesLeftOut { return true }
+        guard Self.sourceAudio(for: job) != nil, uploadedAudio(of: job) == nil else { return false }
         return !audioIsHeldElsewhere(for: job)
     }
 

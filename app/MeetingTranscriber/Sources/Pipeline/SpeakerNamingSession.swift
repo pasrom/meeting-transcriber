@@ -149,6 +149,9 @@ final class SpeakerNamingSession {
             delegate?.updateJobState(id: jobID, to: .generatingProtocol)
             startLateWork(jobID: jobID) { await self.reapplySpeakerNames(jobID: jobID, mapping: userMapping) }
 
+        case let .leavingOut(answer):
+            if let refusal = confirm(answer, jobID: jobID, data: data) { return refusal }
+
         case let .rerun(speakers):
             return startRerun(jobID: jobID, speakers: speakers, mode: nil)
 
@@ -259,8 +262,7 @@ final class SpeakerNamingSession {
         // Stash recognition forensics so the late-confirm path can write the
         // JSONL row when the user actually confirms (possibly later, via the
         // re-openable dialog). The headless row below reads them too.
-        stashedSuggestedAtDialog[jobID] = suggestedAtDialog
-        stashedTopCandidates[jobID] = topCandidates
+        stashForensics(jobID: jobID, suggested: suggestedAtDialog, topCandidates: topCandidates)
 
         if delegate?.job(withID: jobID)?.autoSkipNaming == true {
             // Headless blocking-transcribe: accept the auto-assigned names
@@ -301,12 +303,9 @@ final class SpeakerNamingSession {
             tracks: isDualSource ? .persisted(inRecordings: recordings, slug: slug, micDelay: micDelay) : nil,
         )
 
-        // Persist naming data and set slug + mode early.
-        let saved = saveNamingData(namingData, slug: slug, in: outputDir)
-        delegate?.setNamingMetadata(
-            jobID: jobID, slug: slug, usedDiarizerMode: diarizeProcess.mode,
-            wroteSidecarsIn: saved ? outputDir : nil,
-        )
+        // Slug + mode early. The data goes to disk with the transcript's
+        // segments, once those are labeled (`storeNamingData`).
+        delegate?.setNamingMetadata(jobID: jobID, slug: slug, usedDiarizerMode: diarizeProcess.mode, wroteSidecarsIn: nil)
 
         // Production/interactive: stash the naming data so the queue parks the
         // job at `.speakerNamingPending` and pops the (re-openable) dialog. The
@@ -318,6 +317,22 @@ final class SpeakerNamingSession {
 
     // MARK: - Persistence
 
+    /// Store the naming data `resolveSpeakerNames` put together, in one write
+    /// with what the transcript is rendered from (`segments`, nil when it could
+    /// not be labeled). A voice can be left out only of a transcript whose
+    /// segments are on disk: a restart finishes the answer from them.
+    func storeNamingData(
+        jobID: UUID, slug: String,
+        // swiftlint:disable:next discouraged_optional_collection
+        segments: [TimestampedSegment]?, in outputDir: URL,
+    ) {
+        guard var data = speakerNamingDataByJob[jobID] else { return }
+        data.transcript = segments.map { .init(segments: $0) }
+        guard saveNamingData(data, slug: slug, in: outputDir) else { return }
+        speakerNamingDataByJob[jobID] = data
+        delegate?.setNamingMetadata(jobID: jobID, slug: nil, usedDiarizerMode: nil, wroteSidecarsIn: outputDir)
+    }
+
     /// The run went on in another folder after its naming data was saved: the
     /// data follows, because the audio it names is written there. The copy in
     /// the folder that is away stays on the job's list for the cleanup.
@@ -327,7 +342,7 @@ final class SpeakerNamingSession {
         speakerNamingDataByJob[jobID] = moved
         // A failure puts a warning on the job. The old copy still fits the
         // transcript, and `restore` finds its audio in the new folder.
-        _ = saveNamingData(moved, slug: slug, in: outputDir)
+        if !saveNamingData(moved, slug: slug, in: outputDir) { speakerNamingDataByJob[jobID]?.transcript = nil }
     }
 
     /// Persist naming data, surfacing a per-job warning on failure (the store
@@ -536,18 +551,27 @@ final class SpeakerNamingSession {
 
     // MARK: - Recognition forensics
 
+    /// What the dialog suggests, by the labels it shows: a re-run gives the
+    /// labels to other voices, so it replaces both.
+    func stashForensics(jobID: UUID, suggested: [String: String], topCandidates: [String: [TopCandidate]]) {
+        stashedSuggestedAtDialog[jobID] = suggested
+        stashedTopCandidates[jobID] = topCandidates
+    }
+
     /// Pull stashed forensics for a job and write the recognition-stats row.
     /// Falls back to the original SpeakerNamingData mapping when the stash is
     /// missing (e.g. the user confirmed in a fresh app session). Logs outcome
     /// counts immediately; the JSONL append runs in a detached Task.
-    private func recordRecognition(
+    /// Nothing is written about `leftOut`: a voice that is no part of the
+    /// meeting says nothing about how well people are recognised.
+    func recordRecognition(
         jobID: UUID, title: String,
         // swiftlint:disable:next discouraged_optional_collection
         userMapping: [String: String]?, fallback: [String: String],
-        source: RecognitionSource,
+        source: RecognitionSource, leftOut: Set<String> = [],
     ) {
         let events = RecognitionStats.buildEvents(
-            suggested: stashedSuggestedAtDialog[jobID] ?? fallback,
+            suggested: (stashedSuggestedAtDialog[jobID] ?? fallback).filter { !leftOut.contains($0.key) },
             userMapping: userMapping,
             topCandidates: stashedTopCandidates[jobID] ?? [:],
             jobID: jobID, meetingTitle: title, source: source,

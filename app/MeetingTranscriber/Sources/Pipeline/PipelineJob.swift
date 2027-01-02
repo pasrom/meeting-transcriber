@@ -291,6 +291,10 @@ package struct PipelineJob: Identifiable, Codable {
     /// saved: a retry and a run resumed after a crash have no other source for
     /// them. Nil once the notes are saved.
     var notesSpeakerNames: [String]? // swiftlint:disable:this discouraged_optional_collection
+    /// An answer that is not known to be finished. See `LeaveOutAnswer`.
+    package internal(set) var leaveOutAnswer: LeaveOutAnswer?
+    /// True once the saved transcript is without the voices the user left out.
+    var voicesLeftOut: Bool? // swiftlint:disable:this discouraged_optional_boolean
     /// The name notes from a picked transcript are saved under: the file's own,
     /// or `<name>_notes_2` and up for notes made again.
     /// Kept apart from `namingSlug`, which names the speaker-naming sidecars
@@ -429,11 +433,12 @@ package struct PipelineJob: Identifiable, Codable {
 
     /// The folders without which a snapshot restore gives this job up: a job
     /// waiting for names is finished without its naming data, a failed one is
-    /// discarded without its audio. An upload's file may be gone on purpose.
+    /// discarded without its audio. Not one the user left voices out of, which
+    /// needs none. An upload's file may be gone on purpose.
     package var foldersNeededByRestore: [URL] {
         switch state {
         case .speakerNamingPending: sidecarOutputDirs
-        case .error where uploadID == nil: [mixPath?.deletingLastPathComponent()].compactMap(\.self)
+        case .error where uploadID == nil && !hasVoicesLeftOut: [mixPath?.deletingLastPathComponent()].compactMap(\.self)
         default: []
         }
     }

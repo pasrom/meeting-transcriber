@@ -178,18 +178,20 @@ final class NamingSidecarFolderTests: XCTestCase {
     /// The first pass records the folder it saved to, and only when the save
     /// landed. The queue's side, which records exactly what it is handed, is
     /// pinned in `PipelineQueueTests`; this is the half that decides what to
-    /// hand it.
+    /// hand it. Nor is there a transcript to leave voices out of without it: a
+    /// restart would not find what to finish that from.
     func testTheFirstPassRecordsItsFolderOnlyWhenTheSaveLanded() throws {
         let writable = try makeTempDirectory(prefix: "FirstPassWritable")
         // A regular file where the store wants its folder.
         let blocked = try makeTempDirectory(prefix: "FirstPassBlocked").appendingPathComponent("a-file")
         try Data([0]).write(to: blocked)
 
-        XCTAssertEqual(
-            try recordedFoldersOfFirstPass(writingTo: writable).map { $0?.standardizedFileURL.path },
-            [writable.standardizedFileURL.path],
-        )
-        XCTAssertEqual(try recordedFoldersOfFirstPass(writingTo: blocked), [nil])
+        let landed = try firstPass(writingTo: writable)
+        XCTAssertEqual(landed.folders.map(\.standardizedFileURL.path), [writable.standardizedFileURL.path])
+        XCTAssertTrue(landed.offersVoices)
+        let failed = try firstPass(writingTo: blocked)
+        XCTAssertEqual(failed.folders, [])
+        XCTAssertFalse(failed.offersVoices)
     }
 
     // MARK: - Arrangement
@@ -304,10 +306,10 @@ final class NamingSidecarFolderTests: XCTestCase {
     }
 
     /// Runs the first pass's naming stage writing to `outputDir` and returns
-    /// what each of its metadata calls told the queue it wrote to. The session
+    /// the folders its metadata calls told the queue it wrote to. The session
     /// gets a folder of its own, so the folder recorded can only be the one
     /// the stage was handed.
-    private func recordedFoldersOfFirstPass(writingTo outputDir: URL) throws -> [URL?] {
+    private func firstPass(writingTo outputDir: URL) throws -> (folders: [URL], offersVoices: Bool) {
         let session = try NamingSessionFixture.session(outputDir: makeTempDirectory(prefix: "FirstPassSession"))
         let delegate = NamingSessionMockDelegate()
         session.delegate = delegate
@@ -320,7 +322,14 @@ final class NamingSidecarFolderTests: XCTestCase {
             diarizeProcess: MockDiarization(),
             isDualSource: false, outputDir: outputDir,
         )
-
-        return delegate.recordedSidecarDirs
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: sidecar(SpeakerNamingStore.namingJSONSuffix, in: outputDir).path),
+            "written once, with the transcript's segments",
+        )
+        session.storeNamingData(
+            jobID: job.id, slug: slug, segments: [TimestampedSegment(start: 0, end: 1, text: "hello")], in: outputDir,
+        )
+        let data = try XCTUnwrap(session.speakerNamingDataByJob[job.id], "the names can be given all the same")
+        return (delegate.recordedSidecarDirs.compactMap(\.self), data.transcript != nil)
     }
 }

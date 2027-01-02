@@ -729,6 +729,23 @@ final class MenuBarViewTests: XCTestCase {
         XCTAssertEqual(queue.jobs.first { $0.id == first }?.state, .error, "Retry requeued another row's job")
     }
 
+    /// The queue refuses it for an answer that leaves voices out and is at work.
+    func testCancelIsNotOfferedWhileVoicesAreBeingLeftOut() throws {
+        let dir = try makeTempDirectory(prefix: "menubar_cancel_test")
+        let queue = PipelineQueue(logDir: dir)
+        try queue.insertJobForTesting(mixPath: emptyFile("mix.wav", in: dir), state: .generatingProtocol)
+        XCTAssertNoThrow(try makeView(status: makeStatus(), pipelineQueue: queue).inspect().find(button: "Cancel"))
+        var data = PipelineQueue.SpeakerNamingData(
+            jobID: queue.jobs[0].id, meetingTitle: "Sync", mapping: ["SPEAKER_0": "SPEAKER_0"],
+            speakingTimes: [:], embeddings: [:], audioPath: nil, segments: [], participants: [], isDualSource: false,
+        )
+        data.transcript = PipelineQueue.SpeakerNamingData.TranscriptSource(segments: [])
+        queue.jobs[0].leaveOutAnswer = LeaveOutAnswer(leavingOut: ["SPEAKER_0"], names: [:], of: data)
+        XCTAssertNotNil(queue.jobs[0].leaveOutAnswer, "test premise")
+
+        XCTAssertThrowsError(try makeView(status: makeStatus(), pipelineQueue: queue).inspect().find(button: "Cancel"))
+    }
+
     /// The button follows the queue's own check rather than the job's state,
     /// so it is absent for a failed job the queue would refuse to retry. The
     /// full set of refusals is covered on the queue; this is the one case a

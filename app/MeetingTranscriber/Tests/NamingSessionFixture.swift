@@ -89,12 +89,25 @@ final class NamingSessionMockDelegate: SpeakerNamingSessionDelegate {
         throw DiarizationError.notAvailable
     }
 
+    func setLeaveOutAnswer(id: UUID, _ answer: LeaveOutAnswer) {
+        jobs[id]?.leaveOutAnswer = answer
+    }
+
+    func recordVoicesLeftOut(id: UUID, speakerNames _: [String]) {
+        jobs[id]?.leaveOutAnswer = nil
+        jobs[id]?.voicesLeftOut = true
+    }
+
+    func jobsAreOnDisk() -> Bool {
+        true
+    }
+
     func renderLabeledTranscript( // swiftlint:disable:this function_parameter_count
         run _: DiarizationRun, cachedSegments: [TimestampedSegment],
         isDualSource _: Bool, autoNames _: [String: String], note _: String?, micMuted _: [MicMuteInterval],
-    ) -> String? {
+    ) -> LabeledTranscript? {
         renderedSegmentCounts.append(cachedSegments.count)
-        return "rendered again"
+        return LabeledTranscript(segments: [TimestampedSegment(start: 0, end: 1, text: "rendered again")], note: nil, micMuted: [])
     }
 }
 

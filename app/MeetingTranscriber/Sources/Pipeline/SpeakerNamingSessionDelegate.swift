@@ -61,7 +61,17 @@ protocol SpeakerNamingSessionDelegate: AnyObject {
     func renderLabeledTranscript( // swiftlint:disable:this function_parameter_count
         run: DiarizationRun, cachedSegments: [TimestampedSegment],
         isDualSource: Bool, autoNames: [String: String], note: String?, micMuted: [MicMuteInterval],
-    ) -> String?
+    ) -> LabeledTranscript?
+    /// Keep an answer that leaves voices out on the job, as not finished. Saved
+    /// with the next state change, so the two reach the disk together.
+    func setLeaveOutAnswer(id: UUID, _ answer: LeaveOutAnswer)
+    /// Save that the transcript no longer has the voices of the job's answer,
+    /// and that the notes are to carry `speakerNames`.
+    func recordVoicesLeftOut(id: UUID, speakerNames: [String])
+    /// Whether the last save of the jobs has landed. Gives up after the time
+    /// `saveNotesSpeakerNames` does. Saves nothing itself: a second write could
+    /// fail after the first one had put an answer on disk.
+    func jobsAreOnDisk() async -> Bool
 }
 
 extension SpeakerNamingSessionDelegate {

@@ -109,44 +109,11 @@ extension SpeakerNamingSession {
 
         let slug = job.namingSlug
 
-        // Update speaker matcher DB
-        let matcher = speakerMatcherFactory()
         var fullMapping = namingData.mapping
         for (label, name) in mapping where !name.isEmpty {
             fullMapping[label] = name
         }
-        // Hold back what an echo-affected recording must not teach the app. The
-        // filter sits here rather than in `updateDB` because this is the only
-        // place a job's embeddings reach the database, and it is the last point
-        // at which the track each one came from is still readable — `updateDB`
-        // sees labels but never parses them. Dropping an entry is enough to
-        // suppress the write: `updateDB` skips any label with no embedding.
-        //
-        // Note this filters `fullMapping`'s effect, not `fullMapping` itself.
-        // The transcript rewrite below still uses every name the user gave, so a
-        // quarantined speaker is still named in the transcript — only the voice
-        // is not memorised.
-        let admissible = EchoEmbeddingQuarantine.admissible(
-            namingData.embeddings,
-            verdict: EchoVerdict(job.echo),
-            isDualSource: namingData.isDualSource,
-            provenSilentAppTrack: micSpeakersOverSilence(namingData, of: job),
-        )
-        if admissible.count != namingData.embeddings.count {
-            let held = namingData.embeddings.count - admissible.count
-            logger.info("echo_quarantine held=\(held, privacy: .public) of=\(namingData.embeddings.count, privacy: .public)")
-        }
-        delegate.updateSpeakerDB(
-            matcher: matcher,
-            mapping: fullMapping,
-            embeddings: admissible,
-            // Thread the per-speaker speaking times so the matcher's
-            // centroid-quality filter (short segments stay as fallback samples,
-            // long ones seed the centroid) sees real durations.
-            speakingTimes: namingData.speakingTimes,
-            jobID: jobID,
-        )
-
+        teachVoices(of: job, as: fullMapping, from: namingData)
         // Without a readable transcript there is nothing to rename and nothing
         // to make a protocol from. The job still ends `.done`, as on the
         // auto-accept path, so it carries that path's warning too: otherwise it
@@ -201,39 +168,6 @@ extension SpeakerNamingSession {
 
         removeNamingData(jobID: jobID, slug: slug)
         delegate.updateJobState(id: jobID, to: .done)
-    }
-
-    /// Microphone speakers who did their talking while the app track carried
-    /// nothing, and so cannot have been bleed.
-    ///
-    /// Without this an affected recording teaches the app nothing at all —
-    /// including the voice of the person sitting at the machine, whose own
-    /// track was never in doubt. The evidence comes from the persisted app
-    /// sidecar, the same file late re-diarization reads; if it is missing, the
-    /// answer is "no evidence", and the whole microphone track stays held.
-    private func micSpeakersOverSilence(
-        _ namingData: SpeakerNamingData, of job: PipelineJob,
-    ) -> Set<String> {
-        // Both halves of the precondition `admissible` applies, so the two
-        // cannot drift: a single-source job has no app track to clear anyone
-        // with, and probing for one costs folder stats, an audio open and a
-        // per-segment RMS for a result that is then discarded.
-        guard EchoVerdict(job.echo) == .affected,
-              namingData.isDualSource,
-              let slug = job.namingSlug,
-              let recordingsDir = sidecarDir(
-                  of: job, slug: slug, holdingAnyOf: [SpeakerNamingStore.appTrackSuffix],
-              )
-        else { return [] }
-        let proven = AppTrackSilence.micSpeakersProvenClean(
-            segments: namingData.segments,
-            appTrackURL: recordingsDir
-                .appendingPathComponent("\(slug)\(SpeakerNamingStore.appTrackSuffix)"),
-        )
-        if !proven.isEmpty {
-            logger.info("echo_quarantine_admitted count=\(proven.count, privacy: .public) spoke only over a silent app track")
-        }
-        return proven
     }
 
     // MARK: - Late Re-diarization
@@ -352,7 +286,7 @@ extension SpeakerNamingSession {
                     inRecordings: plan.recordingsDir, slug: plan.slug, micDelay: plan.job.micDelay,
                 )
                 : nil
-            guard let newNamingData = buildNamingData(
+            guard let fresh = buildNamingData(
                 jobID: jobID, title: title,
                 diarization: combined, prior: plan.namingData, tracks: tracks,
             ) else {
@@ -360,6 +294,7 @@ extension SpeakerNamingSession {
                 returnToNaming(jobID: jobID, delegate: delegate, failure: .rerunFoundNoVoices)
                 return
             }
+            var newNamingData = fresh.data
 
             // Re-segment the saved transcript to match the fresh diarization.
             // A re-run can change the speaker count and segment boundaries, but
@@ -372,16 +307,19 @@ extension SpeakerNamingSession {
             // its own diarization gave it, so new naming data over the old
             // transcript would put a confirmed name on somebody else's lines.
             guard rewriteTranscriptFromLateRun(
-                run: run, autoNames: newNamingData.mapping,
+                run: run, naming: &newNamingData,
                 isDualSource: plan.namingData.isDualSource, slug: plan.slug, jobID: jobID,
             ) else {
                 returnToNaming(jobID: jobID, delegate: delegate, failure: .rerunFailed)
                 return
             }
-            speakerNamingDataByJob[jobID] = newNamingData
             let saved = saveNamingData(
                 newNamingData, slug: plan.slug, in: plan.recordingsDir.deletingLastPathComponent(),
             )
+            // See `storeNamingData`: what is not on disk offers no voice to leave out.
+            if !saved { newNamingData.transcript = nil }
+            speakerNamingDataByJob[jobID] = newNamingData
+            stashForensics(jobID: jobID, suggested: newNamingData.mapping, topCandidates: fresh.topCandidates)
             // Track which mode produced this fresh naming data so the next
             // dialog open initialises the mode picker correctly.
             // `setNamingMetadata` re-resolves the job by id, so the diarization
@@ -514,13 +452,11 @@ extension SpeakerNamingSession {
         jobID: UUID, title: String,
         diarization: DiarizationResult, prior: SpeakerNamingData,
         tracks: SpeakerNamingData.TrackAudio?,
-    ) -> SpeakerNamingData? {
+    ) -> (data: SpeakerNamingData, topCandidates: [String: [TopCandidate]])? {
         guard let embeddings = diarization.embeddings else { return nil }
 
-        let matcher = speakerMatcherFactory()
-        let matches = SpeakerMatcher.includingSpeakersWithoutEmbedding(
-            matcher.matchVerbose(embeddings: embeddings), in: diarization,
-        )
+        let verbose = speakerMatcherFactory().matchVerbose(embeddings: embeddings)
+        let matches = SpeakerMatcher.includingSpeakersWithoutEmbedding(verbose, in: diarization)
         var autoNames = matches.mapValues(\.assignedName)
         if !prior.participants.isEmpty {
             autoNames = SpeakerMatcher.preMatchParticipants(
@@ -540,20 +476,20 @@ extension SpeakerNamingSession {
             participants: prior.participants, isDualSource: prior.isDualSource,
         )
         data.tracks = tracks
-        return data
+        return (data, verbose.mapValues(\.topCandidates))
     }
 
     /// Rewrite the persisted transcript so its speaker segmentation reflects a
     /// fresh late re-diarization. Re-labels the cached transcript segments
     /// (persisted as `<slug>_segments.json`) against the new run with the new
-    /// auto-names.
+    /// auto-names. `naming` gets the segments the new transcript is made from.
     ///
     /// Returns whether the transcript and the new run go together, which is
     /// also true for a job without a transcript. False leaves the transcript as
     /// it was: the cached segments are missing (older recordings predating
     /// segment persistence) or the file could not be written.
     private func rewriteTranscriptFromLateRun(
-        run: DiarizationRun, autoNames: [String: String],
+        run: DiarizationRun, naming: inout SpeakerNamingData,
         isDualSource: Bool, slug: String, jobID: UUID,
     ) -> Bool {
         guard let job = delegate?.job(withID: jobID),
@@ -578,13 +514,14 @@ extension SpeakerNamingSession {
         // write sites could.
         guard let delegate, let rebuilt = delegate.renderLabeledTranscript(
             run: run, cachedSegments: cachedSegments,
-            isDualSource: isDualSource, autoNames: autoNames,
+            isDualSource: isDualSource, autoNames: naming.mapping,
             note: delegate.job(withID: jobID)?.trackViability?.transcriptNote,
             micMuted: delegate.job(withID: jobID)?.micMuteSpansOnTranscript ?? [],
         ) else { return false }
         do {
             // Written like the original save in saveTranscript.
-            try FileManager.default.writeForOwnerOnly(rebuilt, to: transcriptPath)
+            try FileManager.default.writeForOwnerOnly(rebuilt.text, to: transcriptPath)
+            naming.transcript = .init(segments: rebuilt.segments)
             delegate.recordTranscriptHasSpeakers(jobID: jobID)
         } catch {
             // Error left redacted: the write target is `<title>_transcript.txt`,

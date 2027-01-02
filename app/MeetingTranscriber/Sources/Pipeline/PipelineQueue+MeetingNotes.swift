@@ -22,6 +22,7 @@ extension PipelineQueue {
         "Choose a meeting notes provider in \(SettingID.notesProvider.tab.location) to make the meeting notes"
     /// Matched by /v1 clients and persisted jobs; keep the text stable.
     static let rawTranscriptRetainedWithoutNotesWarning = "Raw transcript retained because no protocol was saved"
+    static let rawTranscriptRetainedOnErrorWarning = "Raw transcript retained because the job did not complete"
 
     /// Whether the menu offers Retry Meeting Notes for this job. State only,
     /// like `canRetryJob`: the transcript can sit on a network volume, so
