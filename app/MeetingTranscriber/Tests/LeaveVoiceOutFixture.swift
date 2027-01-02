@@ -64,6 +64,7 @@ final class LeaveVoiceOutFixture {
         protocolGenerator: (any ProtocolGenerating)? = nil,
         snapshotWriter: @escaping @Sendable ([PipelineJob], URL) throws -> Void = PipelineSnapshot.save,
         moveArtifact: @escaping (URL, URL) throws -> Void = PipelineQueue.liveMoveArtifact,
+        notion: (@MainActor () async -> NotionExportResolution)? = nil,
     ) -> PipelineQueue {
         let speakersDB = root.appendingPathComponent("speakers.json")
         let writer = protocolGenerator ?? generator
@@ -81,7 +82,7 @@ final class LeaveVoiceOutFixture {
             },
             speakerMatcherFactory: { SpeakerMatcher(dbPath: speakersDB) },
             snapshotWriter: snapshotWriter,
-            recognitionStatsLog: recognitionLog, inFlightRuns: InFlightRunRegistry(), moveArtifact: moveArtifact,
+            recognitionStatsLog: recognitionLog, notionExportConfigurationProvider: notion, inFlightRuns: InFlightRunRegistry(), moveArtifact: moveArtifact,
         )
     }
 

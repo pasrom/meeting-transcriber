@@ -147,6 +147,10 @@ extension PipelineQueue {
             // default now, by the rule an admitted job follows, and keeps it
             // for every later run of its notes.
             loaded[i].protocolTemplate = loaded[i].protocolTemplate ?? defaultProtocolTemplateProvider()
+            // With voices left out, a Retry looks for the notes once more.
+            if protocolResumeDispositions[loaded[i].id] != .finish, loaded[i].voicesLeftOut != true {
+                loaded[i].notesAwaitExport = nil
+            }
             switch loaded[i].state {
             // Finished below from its naming data, never from the audio.
             case .generatingProtocol where loaded[i].leaveOutAnswer != nil:
@@ -239,15 +243,7 @@ extension PipelineQueue {
             // Killed between writing the protocol and the terminal transition.
             // Everything is on disk; a second LLM call would only overwrite an
             // identical file.
-            protocolResumeDispositions.removeValue(forKey: job.id)
-            if let index = jobs.firstIndex(where: { $0.id == job.id }), jobs[index].hasInterruptedNotionExportWithBackup {
-                jobs[index].finishNotionExport(succeeded: false)
-                recordNotionExportFailure(jobID: job.id, reason: Self.notionExportInterruptedReason)
-            }
-            eventLog.append(jobID: job.id, event: "finished_after_restore", from: .waiting, to: .done)
-            markOutputWritten(jobID: job.id, output: job.protocolPath)
-            noteSavedNotes(of: job.id)
-            updateJobState(id: job.id, to: .done)
+            await finishRestored(job)
             return true
         }
         guard let transcriptPath = job.transcriptPath,
@@ -266,6 +262,7 @@ extension PipelineQueue {
             return false
         }
         protocolResumeDispositions.removeValue(forKey: job.id)
+        if let index = jobs.firstIndex(where: { $0.id == job.id }) { jobs[index].notesAwaitExport = nil }
         eventLog.append(
             jobID: job.id, event: "resumed_protocol_only",
             from: .waiting, to: .generatingProtocol,

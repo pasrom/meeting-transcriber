@@ -1443,7 +1443,9 @@ final class MenuBarViewTests: XCTestCase {
             mixPath: URL(fileURLWithPath: "/tmp/mix.wav"),
             appPath: nil, micPath: nil, micDelay: 0,
         )
-        job.protocolPath = URL(fileURLWithPath: "/tmp/protocol.md")
+        let notes = try makeTempDirectory(prefix: "notes").appendingPathComponent("protocol.md")
+        try Data("notes".utf8).write(to: notes)
+        job.protocolPath = notes
         job.recordNotionPage(
             NotionPageResult(pageID: "page-1", url: "https://www.notion.so/page-1"),
             databaseID: "database-1",

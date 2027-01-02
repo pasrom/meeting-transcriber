@@ -151,6 +151,14 @@ extension PipelineQueue {
         saveSnapshot()
     }
 
+    /// Notes of an earlier run that are gone do not stand in for the ones this
+    /// run failed to make: the transcript would be deleted for them.
+    func forgetMissingNotes(at index: Int) {
+        // Those of this run are only out of reach, and Retry may send them yet.
+        guard savedNotes[jobs[index].id] == nil else { return }
+        if !Self.fileExists(jobs[index].protocolPath) { jobs[index].protocolPath = nil }
+    }
+
     /// The notes are saved: the failure, the notes-only marker and the warnings
     /// that described the job without notes go.
     func clearNotesFailure(at index: Int) {

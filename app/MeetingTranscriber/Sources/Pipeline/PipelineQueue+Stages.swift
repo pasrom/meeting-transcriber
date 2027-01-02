@@ -248,7 +248,9 @@ extension PipelineQueue {
         // session.
         // A notes retry, ahead of the resume: it has its own reading of the
         // transcript, which ends in the retry still offered, never a full run.
-        if job.generatesNotesOnly == true {
+        // Not when the interrupted retry saved its notes: then only what
+        // comes after them is missing.
+        if job.generatesNotesOnly == true, job.notesAwaitExport != true {
             protocolResumeDispositions.removeValue(forKey: job.id)
             await generateNotesOnly(job)
             return true
@@ -1334,21 +1336,23 @@ extension PipelineQueue {
         // Before the export's token is read, too: macOS may ask the user about
         // that, and a quit meanwhile would lose the notes.
         let savedLocally = saveProtocolLocally(markdown, basename: basename, jobID: jobID, protocolsDir: protocolsDir)
+        let fallback = ProtocolTemplateStore.fallbackWarning(for: template.id)
         if savedLocally {
             if let index = jobs.firstIndex(where: { $0.id == jobID }) {
                 jobs[index].notesHaveFrontmatter = frontmatter != nil
+                jobs[index].notesAwaitExport = true
             }
+            if template.fellBack { addWarning(id: jobID, fallback) } else { removeWarning(id: jobID, fallback) }
             markOutputWritten(jobID: jobID, output: job(withID: jobID)?.protocolPath)
+            // Before the token, whose read can wait for the user: after a quit
+            // there the saved job has to say that the notes are made.
+            saveSnapshot()
         }
         let configuration = await resolveNotionExport(jobID: jobID).configuration
         // Cancelled during the read, the job exports nothing.
         try ensureStillQueued(jobID)
-        let fallback = ProtocolTemplateStore.fallbackWarning(for: template.id)
-        if template.fellBack, savedLocally || configuration != nil {
-            addWarning(id: jobID, fallback)
-        } else if !template.fellBack, savedLocally {
-            removeWarning(id: jobID, fallback)
-        }
+        if let index = jobs.firstIndex(where: { $0.id == jobID }) { jobs[index].notesAwaitExport = nil }
+        if template.fellBack, configuration != nil { addWarning(id: jobID, fallback) }
         if let configuration {
             queueNotionExport(
                 PendingNotionExport(
@@ -1394,7 +1398,7 @@ extension PipelineQueue {
     /// `generateProtocol` asks, not only the one that produced a protocol,
     /// because the user who switched the export on wants the reason in each.
     @discardableResult
-    private func resolveNotionExport(jobID: UUID) async -> NotionExportResolution {
+    func resolveNotionExport(jobID: UUID) async -> NotionExportResolution {
         let resolution = await notionExportConfigurationProvider?() ?? .disabled
         if case .unconfigured = resolution {
             addWarning(id: jobID, Self.notionExportUnconfiguredWarning)
@@ -1420,6 +1424,9 @@ extension PipelineQueue {
             logger.warning("[\(shortID, privacy: .public)] protocol_save_failed error=\(error.localizedDescription, privacy: .private)")
             // Matched by /v1 clients and persisted jobs; keep the text stable.
             addWarning(id: jobID, "Protocol was generated but could not be saved; the transcript was saved")
+            // Notes of an earlier run are no copy of these, for Retry to send
+            // or for the transcript to be deleted.
+            if let index = jobs.firstIndex(where: { $0.id == jobID }) { jobs[index].protocolPath = nil }
             return false
         }
     }

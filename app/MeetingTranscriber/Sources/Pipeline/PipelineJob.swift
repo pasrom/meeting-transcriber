@@ -318,6 +318,8 @@ package struct PipelineJob: Identifiable, Codable {
     /// Only set while an export is running. An older protocol on disk during a
     /// re-export must not pass for this run's output.
     private(set) var notionExportBackupSaved: Bool? // swiftlint:disable:this discouraged_optional_boolean
+    /// This run's notes are saved, and their Notion export has not begun yet.
+    var notesAwaitExport: Bool? // swiftlint:disable:this discouraged_optional_boolean
     package internal(set) var namingSlug: String?
     /// The moves of a rename to the AI title, from before the first one until
     /// the job names the files by their new names. A job restored with them

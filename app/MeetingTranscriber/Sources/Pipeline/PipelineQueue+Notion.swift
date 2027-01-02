@@ -71,6 +71,8 @@ enum NotionTagFilter {
     }
 }
 
+private struct ExportStartNotSaved: Error {}
+
 /// What the export needs once the job has reached `.done`.
 struct PendingNotionExport {
     let protocolMD: String
@@ -137,7 +139,7 @@ extension PipelineQueue {
             let succeeded = await exportToNotion(
                 jobID: jobID, protocolMD: export.protocolMD, transcript: export.transcript,
                 speakerNames: export.speakerNames, configuration: export.configuration,
-                localBackupSaved: export.savedLocally,
+                localBackupSaved: export.savedLocally, isOnlyCopy: !export.savedLocally,
             )
             if succeeded {
                 if export.configuration.skipLocalMarkdown { removeLocalProtocol(jobID: jobID) }
@@ -252,7 +254,7 @@ extension PipelineQueue {
     func exportToNotion(
         jobID: UUID, protocolMD: String, transcript: String?,
         speakerNames: [String], configuration: NotionExportConfiguration?,
-        localBackupSaved: Bool = false,
+        localBackupSaved: Bool = false, isOnlyCopy: Bool = false,
     ) async -> Bool {
         guard let configuration, let index = liveJobIndex(of: jobID) else { return false }
         jobs[index].beginNotionExport(speakerNames: speakerNames, localBackupSaved: localBackupSaved)
@@ -261,6 +263,10 @@ extension PipelineQueue {
         let databaseID = Self.normalizedDatabaseID(configuration.databaseID)
         let existingPageID = Self.notionPageToReuse(for: job, databaseID: databaseID)
         do {
+            // A page no saved job knows of would be made again after a quit;
+            // the client makes one for a known page that is gone, too. Notes
+            // that are nowhere else are sent all the same.
+            if await !jobsAreOnDisk(), !isOnlyCopy { throw ExportStartNotSaved() }
             let pageRecorder: @Sendable (NotionPageResult) async -> Void = { [weak self] page in
                 await self?.recordNotionPageExport(jobID: jobID, databaseID: databaseID, page: page)
             }
@@ -298,7 +304,7 @@ extension PipelineQueue {
             guard let index = liveJobIndex(of: jobID) else { return false }
             jobs[index].finishNotionExport(succeeded: false)
             logger.warning("[\(job.shortID, privacy: .public)] notion_export_failed error=\(error.localizedDescription, privacy: .private)")
-            let reason = NotionClientError.exportFailureReason(for: error)
+            let reason = error is ExportStartNotSaved ? "its start could not be saved" : NotionClientError.exportFailureReason(for: error)
             recordNotionExportFailure(jobID: jobID, reason: reason)
             persistNotionExportChange(jobID: jobID)
             onNotionExportFinished?(jobs[index], reason)
@@ -349,13 +355,29 @@ extension PipelineQueue {
             persistNotionExportChange(jobID: id)
             return false
         }
+        guard let backup = notionBackup(of: job) else {
+            persistNotionExportChange(jobID: id)
+            return false
+        }
+        let succeeded = await exportToNotion(
+            jobID: id, protocolMD: backup.notes, transcript: backup.transcript,
+            speakerNames: job.notionExportSpeakerNames ?? [], configuration: configuration,
+        )
+        if succeeded {
+            if configuration.skipLocalMarkdown { removeLocalProtocol(jobID: id) }
+            scheduleCompletedJobRemoval(id: id)
+        }
+        return succeeded
+    }
+
+    /// What an export sends from the saved notes, or nil with a warning on the job.
+    func notionBackup(of job: PipelineJob) -> (notes: String, transcript: String?)? {
         guard let path = job.protocolPath,
               let saved = try? String(contentsOf: path, encoding: .utf8),
               case let markdown = job.notesHaveFrontmatter == true ? MeetingNotesFrontmatter.removing(from: saved) : saved,
               !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            addWarning(id: id, Self.notionRetryReadWarning)
-            persistNotionExportChange(jobID: id)
-            return false
+            addWarning(id: job.id, Self.notionRetryReadWarning)
+            return nil
         }
         // The retry replaces the page's blocks. The backup is the only place the
         // transcript survives (the export got it appended under its heading), so
@@ -365,19 +387,10 @@ extension PipelineQueue {
         // option may have either.
         let parts = job.includeFullTranscriptInProtocol == false ? nil : MarkdownToNotionBlocks.splitSavedFile(markdown)
         if job.includeFullTranscriptInProtocol == true, parts == nil {
-            addWarning(id: id, Self.notionRetryTranscriptWarning)
-            persistNotionExportChange(jobID: id)
-            return false
+            addWarning(id: job.id, Self.notionRetryTranscriptWarning)
+            return nil
         }
-        let succeeded = await exportToNotion(
-            jobID: id, protocolMD: parts?.notes ?? markdown, transcript: parts?.transcript,
-            speakerNames: job.notionExportSpeakerNames ?? [], configuration: configuration,
-        )
-        if succeeded {
-            if configuration.skipLocalMarkdown { removeLocalProtocol(jobID: id) }
-            scheduleCompletedJobRemoval(id: id)
-        }
-        return succeeded
+        return (parts?.notes ?? markdown, parts?.transcript)
     }
 
     private func recordNotionPageExport(jobID: UUID, databaseID: String, page: NotionPageResult) {

@@ -158,7 +158,19 @@ final class FinishedNotesReportTests: XCTestCase {
         )
         queue.updateJobState(id: job.id, to: .done)
 
-        XCTAssertTrue(try fixture.exists(XCTUnwrap(queue.jobs.first?.protocolPath)), "test premise: an old path is left")
+        XCTAssertTrue(try fixture.exists(XCTUnwrap(job.protocolPath)), "test premise: the old file is there")
+        XCTAssertTrue(reports.isEmpty)
+    }
+
+    /// The same path still on the job, after a run that made no notes.
+    func testNotesOfAnEarlierRunAreNotReported() throws {
+        let queue = makeQueue()
+        let job = try insertable(stem: "earlier")
+        queue.insertJobForTesting(job)
+
+        queue.updateJobState(id: job.id, to: .done)
+
+        XCTAssertEqual(queue.jobs.first?.protocolPath, job.protocolPath, "test premise: an old path is left")
         XCTAssertTrue(reports.isEmpty)
     }
 

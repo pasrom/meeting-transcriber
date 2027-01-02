@@ -13,6 +13,11 @@ extension PipelineQueue {
     func resumeDispositions(for loaded: [PipelineJob]) -> [UUID: ProtocolResumeDisposition] {
         var dispositions: [UUID: ProtocolResumeDisposition] = [:]
         for job in loaded where job.state == .generatingProtocol || job.state == .waiting {
+            // Also in `.waiting`: a launch can end before it gets to the job.
+            if job.notesAwaitExport == true, Self.fileExists(job.protocolPath) {
+                dispositions[job.id] = .finish
+                continue
+            }
             if job.voicesLeftOut == true {
                 dispositions[job.id] = resumeWithoutVoices(job)
                 continue
@@ -47,6 +52,37 @@ extension PipelineQueue {
         (!job.hasPendingNotionExport || job.hasInterruptedNotionExportWithBackup) && Self.fileExists(job.protocolPath)
     }
 
+    /// The notes are on disk: what is left is the export they may still be owed
+    /// and the terminal transition. The token's read can wait for the user; a
+    /// quit there finds the job as it was, since `notesAwaitExport` stays.
+    func finishRestored(_ job: PipelineJob) async {
+        protocolResumeDispositions.removeValue(forKey: job.id)
+        // An earlier export was still running: it may have made its page.
+        let wasSending = job.notionExportStatus == .inProgress
+        let configuration = job.notesAwaitExport == true && !wasSending ? await resolveNotionExport(jobID: job.id).configuration : nil
+        guard let index = jobs.firstIndex(where: { $0.id == job.id }) else { return }
+        jobs[index].notesAwaitExport = nil
+        let speakerNames = job.notesSpeakerNames ?? job.notionExportSpeakerNames ?? []
+        if wasSending || configuration != nil {
+            // Unless it is queued below, it is left to Retry as interrupted.
+            jobs[index].beginNotionExport(speakerNames: speakerNames, localBackupSaved: true)
+        }
+        if let configuration, let backup = notionBackup(of: job) {
+            queueNotionExport(PendingNotionExport(
+                protocolMD: backup.notes, transcript: backup.transcript, speakerNames: speakerNames,
+                configuration: configuration, savedLocally: true,
+            ), jobID: job.id)
+        }
+        if pendingNotionExports[job.id] == nil, jobs[index].hasInterruptedNotionExportWithBackup {
+            jobs[index].finishNotionExport(succeeded: false)
+            recordNotionExportFailure(jobID: job.id, reason: Self.notionExportInterruptedReason)
+        }
+        eventLog.append(jobID: job.id, event: "finished_after_restore", from: .waiting, to: .done)
+        markOutputWritten(jobID: job.id, output: job.protocolPath)
+        noteSavedNotes(of: job.id)
+        updateJobState(id: job.id, to: .done)
+    }
+
     /// Finish an answer that leaves voices out. Its naming data is read back
     /// unless what is in memory is the one it was given to: with a drive away,
     /// an older copy from another folder may have been read before.
@@ -72,7 +108,9 @@ extension PipelineQueue {
             finishLeavingOut(job)
             return
         }
-        protocolResumeDispositions[job.id] = resumeWithoutVoices(job)
+        // Made before the quit, whatever became of an earlier export.
+        let notesAreMade = job.notesAwaitExport == true && Self.fileExists(job.protocolPath)
+        protocolResumeDispositions[job.id] = notesAreMade ? .finish : resumeWithoutVoices(job)
         updateJobState(id: job.id, to: .waiting)
         triggerProcessing()
     }
