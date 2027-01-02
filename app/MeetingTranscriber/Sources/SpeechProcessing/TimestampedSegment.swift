@@ -258,6 +258,14 @@ package extension [TimestampedSegment] {
         }
     }
 
+    /// What was said, in order of time, without the segments that are only the
+    /// loudspeaker coming back. By the voice and not by the speaker, which can be
+    /// a recognised name.
+    var spokenLines: [(voice: String?, start: TimeInterval, end: TimeInterval, timesEstimated: Bool, text: String)] { // swiftlint:disable:this large_tuple
+        filter { !$0.suppressed }.sorted { $0.start < $1.start }
+            .map { ($0.voice, $0.start, $0.end, $0.timesEstimated, $0.text) }
+    }
+
     var holdsSpokenText: Bool {
         contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }

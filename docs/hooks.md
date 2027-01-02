@@ -6,6 +6,9 @@ on its standard input, which says what is finished and where the files are, and
 copies of the files in the folder it starts in. What it does with that is up to you: copy the notes, start a sync, file the recording,
 tell another program.
 
+One hook can also be asked who spoke in a recording, and the app offers its answer
+where you name the speakers: see [Suggesting speaker names](#suggesting-speaker-names).
+
 Hooks are part of the Homebrew build and the DMG, not of the App Store build.
 
 Three hooks come with the app: one copies the notes into a folder, one puts them
@@ -45,7 +48,8 @@ folder in iCloud Drive has not been tried: write a test file.
    such as `#!/bin/sh`.
 2. **Settings → Integrations → Hooks → Add Hook → Your Own Program…**, select the file, and read what the
    app says about it before you agree.
-3. Turn on the events it should get. A new hook gets none.
+3. Turn on the events it should get. A new hook gets none. The box for speaker names
+   asks you once more, since with it the hook gets everything that was said.
 
 The app offers no other way: neither the automation API nor a debug route can add
 or change a hook. Software that runs as your user can: it can edit the list the
@@ -150,8 +154,8 @@ the folder the hook starts in.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `hook_api_version` | string | The version of what this page describes, `"0.1.1"` |
-| `event` | string | `"recording.finished"`, `"transcript.finished"` (since 0.1.1) or `"notes.finished"` |
+| `hook_api_version` | string | The version of what this page describes, `"0.1.2"` |
+| `event` | string | `"recording.finished"`, `"transcript.finished"` (since 0.1.1), `"notes.finished"` or `"names.requested"` (since 0.1.2) |
 | `event_id` | string | Identifies one result, see [Duplicates](#duplicates-and-missed-events) |
 | `occurred_at` | time | When the app produced the event |
 | `job_id` | string or null | The job, as in the [automation API](automation-api.md). Null for a record-only recording, which has no job |
@@ -243,6 +247,38 @@ names in the notes are settled by then. It does not wait for the export to Notio
 **Without notes there is no such event.** With the provider set to "None (Transcript
 Only)", use `transcript.finished`.
 
+### `names.requested`
+
+Not an event like the others, but a question, which goes to one hook only and is
+answered on standard output. See [Suggesting speaker names](#suggesting-speaker-names)
+for when it is asked and how to answer.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `naming.app_name` | string | The recorded app or microphone, as `recording.app_name` in `recording.finished` |
+| `naming.speakers` | array | The voices the app wants names for, by label. Never empty |
+| `naming.speakers[].label` | string | Stands for the voice in this question and in the answer, and nowhere else: when the speakers are detected again, the same label can be another voice. Do not read anything into it |
+| `naming.speakers[].track` | string or null | `"app"`: heard from the recorded app, so from the others. `"mic"`: from your microphone. Null when the app cannot tell |
+| `naming.speakers[].turns` | array | When this voice spoke, in order. Can be empty |
+| `naming.speakers[].turns[].started_at` | time | |
+| `naming.speakers[].turns[].ended_at` | time | |
+| `naming.segments` | array or null | What was said, in order. Null when the app has no transcript to give, empty when nothing was said |
+| `naming.segments[].label` | string or null | The voice that said it. Null when the app gave it to none |
+| `naming.segments[].started_at` | time | |
+| `naming.segments[].ended_at` | time | |
+| `naming.segments[].time_estimated` | boolean | True when the app does not know the times of all the words, and spread them over the time somebody spoke |
+| `naming.segments[].text` | string | The words |
+
+`job_id` and `capture` are never null in a question. The names the app has recognised
+by itself are not in it, nor are the participants. The times in `naming` can become
+null in a later version, for recordings whose time of day is not known.
+
+The times are made to be compared with what another program saw at the time, such as
+who was marked as speaking in a call. They come from the start of the recording's first
+sound, so a turn can begin slightly before `capture.started_at`. We have not
+measured how exact they are; allow for a second or more, and expect that the
+recognition itself draws the line between two people a little early or late.
+
 ### Files
 
 `path` says where a file is. macOS may keep the hook from opening it there: the
@@ -292,17 +328,172 @@ names, no account names, keys, warnings or error messages. A payload names files
 and does not quote them; what was said, and who took
 part, is in the copies.
 
+`names.requested` is the exception: it holds everything that was said, and no file.
+
+## Suggesting speaker names
+
+After a recording the app asks you who the voices are. A hook of your own can help
+with that, in one of two ways or both: it says who a voice is, when it knows who
+spoke, such as a program that read along in the call; or it only lists who was there,
+from a calendar for example, and you choose. It is a box of its own on the hook,
+**When speaker names are needed**, and only one hook that is on can have it: when you
+turn a hook on again while another has the box, its own is cleared. The ready-made
+hooks do not have it.
+
+- The naming window opens as always and does not wait for the hook. What it suggests
+  appears there as a button next to the voice, with the name of the hook. **No field is
+  filled by itself**: you click a name, or **Use Suggested Names** for all of them,
+  and then confirm.
+- **Use Suggested Names** leaves out the fields that have a name, those where you
+  deleted one, and every name the app knows a voice of: confirming one of those can add
+  this voice to that person for good, so it takes a click of its own. Such a name is marked
+  "known speaker". One that differs in upper and lower case only is another name to the
+  app; it is marked as similar, and left out too.
+- **People it lists** are buttons at every voice, next to the participants the app has
+  read itself. Of a long list the first eight are shown, and the rest when you type or
+  click **More**. **Use Suggested Names** takes none of them, since the list does not
+  say whose voice it is.
+- The question is asked when a recording starts to wait for names, and again after
+  **Re-run**, when the voices have new labels: also for an older recording, whose
+  text the hook then gets again.
+- It is not asked for an import, for a recording recovered after a crash, for one in
+  which the time of day and the time the Mac was awake came to differ by more than a
+  second, as they do when it sleeps or its clock is set, or when nobody will be asked for
+  names. Nor again after a restart: the suggestions are only in memory and are gone then.
+
+**To answer**, write one JSON object to standard output and exit with code 0, within 60
+seconds:
+
+```json
+{
+  "hook_api_version": "0.1.2",
+  "event_id": "0F0E3B52-5C0B-4C55-9F0C-0E7A4B7B1E11",
+  "names": [{ "label": "R_S1", "name": "Alex" }],
+  "participants": ["Alex", "Kim"]
+}
+```
+
+- `event_id` is the one of the question. A `label` is one of `naming.speakers`. Leave out
+  the voices you do not know. Two voices can have the same name. Other fields are
+  ignored.
+- `participants` are the people who were there, as far as you know. At most 100 count,
+  and a name that is there twice counts once.
+- Either list can be missing or empty. To suggest nothing, write nothing.
+- **The run counts as failed**, and nothing of it is used, when the exit code is not 0,
+  when it is more than 64 KB, when it is not such an object, when a field has another
+  type or one other than the two lists is missing, when the `event_id` is another one,
+  or when `hook_api_version` is not three numbers of which the first two are those of
+  the app.
+- **A single name is left out**, and the others count, when its label is unknown or is
+  there twice in `names`, or when the name, without white space at its ends, is longer
+  than 100 characters (or 400 bytes), has no letter and no digit, is one of the labels,
+  holds a line break, a tab, any space but the ordinary one (U+0020), such as a no-break
+  or an ideographic space, or another invisible character, or one of `: < > [ ]` and the
+  backtick. So "Jan Kowalski" is fine, and "Alex [External]" is left out: remove such
+  additions. These characters mean something in a transcript.
+
+The program is stopped after the 60 seconds, when you confirm or skip before it is done,
+when you turn the box or the hook off, and when the app quits. It can run while another
+run of the same hook is still at work on a finished recording. At most two questions are
+asked at the same time, the newest question first, so that of a recording you ran the
+speaker detection for again comes before older ones. Nothing of this is repeated, and
+the last failure stays in Settings under **Show Details** until you clear it, another
+question fails, you turn the box off or the app quits.
+
+What the app does with the answer is no more than the buttons. What the program
+does besides is up to it: it runs with your rights, can keep what was said, and could
+name speakers itself through the automation API.
+
+The simplest useful one lists the people you usually meet, one name per line in the file
+`meeting-people.txt` in your home folder, and looks at nothing that was said
+([`people.sh`](hooks/people.sh)):
+
+```sh
+#!/bin/sh
+# Offers people to choose from: one name per line in meeting-people.txt.
+set -eu
+umask 077
+# In a folder of its own, so that it touches nothing of yours when you try it. Inside
+# the working folder, which the app removes: the input holds what was said.
+work=$(mktemp -d ./answer.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+input=$work/request.json answer=$work/answer.plist
+cat >"$input"
+field() { plutil -extract "$1" raw -o - "$input" 2>/dev/null || true; }
+[ "$(field event)" = names.requested ] || exit 0
+people="$HOME/meeting-people.txt"
+[ -r "$people" ] || exit 0
+
+plutil -create xml1 "$answer"
+plutil -insert hook_api_version -string 0.1.2 "$answer"
+plutil -insert event_id -string "$(field event_id)" "$answer"
+plutil -insert participants -json '[]' "$answer"
+i=0
+while IFS= read -r name || [ -n "$name" ]; do
+    plutil -insert "participants.$i" -string "$name" "$answer"
+    i=$((i + 1))
+done <"$people"
+plutil -convert json -o - "$answer"
+```
+
+This one suggests your own name for the microphone, when exactly one voice was found there
+([`my-own-name.sh`](hooks/my-own-name.sh)). That one voice can also be somebody else
+next to you, or the others out of your loudspeaker:
+
+```sh
+#!/bin/sh
+# Suggests your own name for the microphone, when one voice was found there.
+set -eu
+umask 077
+# In a folder of its own, so that it touches nothing of yours when you try it. Inside
+# the working folder, which the app removes: the input holds what was said.
+work=$(mktemp -d ./answer.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+input=$work/request.json answer=$work/answer.plist
+cat >"$input"
+field() { plutil -extract "$1" raw -o - "$input" 2>/dev/null || true; }
+[ "$(field event)" = names.requested ] || exit 0
+
+count=$(field naming.speakers) mine= i=0
+while [ "$i" -lt "${count:-0}" ]; do
+    if [ "$(field "naming.speakers.$i.track")" = mic ]; then
+        [ -z "$mine" ] || exit 0
+        mine=$(field "naming.speakers.$i.label")
+    fi
+    i=$((i + 1))
+done
+[ -n "$mine" ] || exit 0
+
+plutil -create xml1 "$answer"
+plutil -insert hook_api_version -string 0.1.2 "$answer"
+plutil -insert event_id -string "$(field event_id)" "$answer"
+plutil -insert names -json '[{}]' "$answer"
+plutil -insert names.0.label -string "$mine" "$answer"
+plutil -insert names.0.name -string "$(id -F)" "$answer"
+plutil -convert json -o - "$answer"
+```
+
+Try yours without a meeting, and without the app:
+
+```sh
+./my-hook < docs/hooks/names.requested.json
+```
+
+The two scripts above put what they read into a folder `answer.` and six letters, and
+remove it at their end. If you kill one that you tried by hand, it can stay behind; the
+app removes it with the working folder.
+
 ## How it is started
 
 | | |
 |---|---|
 | Program | Started directly, without a shell and without arguments |
 | Standard input | The JSON object. Read it to its end |
-| Standard output | Thrown away, and reserved for later. Write messages to standard error |
+| Standard output | Thrown away, except for the answer to `names.requested`. Write messages to standard error |
 | Standard error | About the last 4 KB are shown when the run fails |
 | Working folder | A new folder of its own with the copies in `input` and nothing else, removed after the run. When the app quit before the hook's end, the next run of a hook or the next launch removes it |
 | Environment | `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `LANG=en_US.UTF-8`, `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`, and nothing from your shell's setup. Rely only on `HOME`, `TMPDIR` and the system folders in `PATH` |
-| Time | Ten minutes, not counting sleep. Copying the files before that has the same limit, and a hook whose files are not there by then does not start. After its ten minutes its process group gets SIGTERM, and SIGKILL one second later if the program itself still runs. A child that ignores SIGTERM, or has a process group of its own, is left alone |
+| Time | Ten minutes, not counting sleep, and 60 seconds for `names.requested`. Copying the files before that has the same limit, and a hook whose files are not there by then does not start. After its ten minutes its process group gets SIGTERM, and SIGKILL one second later if the program itself still runs. A child that ignores SIGTERM, or has a process group of its own, is left alone |
 
 The app does not wait for a hook, and a hook that fails changes nothing about the
 recording or the notes.
@@ -310,13 +501,17 @@ recording or the notes.
 - **Exit code 0** means it worked. Every other exit code, an end by a signal and
   the end of the ten minutes count as failed.
 - Each hook runs one program at a time, in the order the events came. Several
-  hooks do not wait for each other.
+  hooks do not wait for each other. A question for speaker names does not wait in that
+  order, so it can run next to one of them.
 - **Nothing is repeated by itself.** Failed runs are listed in Settings, where
-  *Run Again* starts them again and *Show Details* shows what they wrote. The list
+  *Run Again* starts them again and *Show Details* shows what they wrote. A question
+  for speaker names cannot be run again. The list
   is gone when the app quits. A hook that talks to an unreliable service tries
   again itself, within its ten minutes.
-- A notification tells you when a hook starts to fail, once and not for every run.
-- Quitting the app does not end a running program of your own. Logging out or
+- A notification tells you when a hook starts to fail, once and not for every run. For
+  speaker names the naming window says it instead.
+- Quitting the app does not end a running program of your own, unless it is asked for
+  speaker names. Logging out or
   shutting down does. A ready-made hook gets a few seconds and is then stopped.
 - For work that takes longer, start a process of its own and exit.
 

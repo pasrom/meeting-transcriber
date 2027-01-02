@@ -184,7 +184,9 @@
         /// A file on another volume, say: the hook gets its place, and the
         /// copies of the others.
         func testAFileThatCannotBeCopiedHasNoInputPath() throws {
-            func file(_ name: String) -> URL { URL(fileURLWithPath: "/rec/\(name)") }
+            func file(_ name: String) -> URL {
+                URL(fileURLWithPath: "/rec/\(name)")
+            }
             let output = RecordOnlyOutput(mix: file("mix.wav"), app: nil, mic: nil, sidecar: file("meta.json"))
             let payload = try HookPayload(
                 finishedRecording(.recordOnly(output), title: MeetingTitle(text: "a", origin: .meeting)),
@@ -260,12 +262,12 @@
         func testTimesKeepTheirMilliseconds() {
             for millisecond in 0 ..< 1000 {
                 let date = Date(timeIntervalSince1970: 1_768_473_972 + Double(millisecond) / 1000)
-                XCTAssertEqual(HookPayload.timestamp(date), String(format: "2026-01-15T10:46:12.%03dZ", millisecond))
+                XCTAssertEqual(HookFormat.timestamp(date), String(format: "2026-01-15T10:46:12.%03dZ", millisecond))
             }
         }
 
         func testATimeRoundsIntoTheNextSecond() {
-            XCTAssertEqual(HookPayload.timestamp(Date(timeIntervalSince1970: 1_768_473_972.9996)), "2026-01-15T10:46:13.000Z")
+            XCTAssertEqual(HookFormat.timestamp(Date(timeIntervalSince1970: 1_768_473_972.9996)), "2026-01-15T10:46:13.000Z")
         }
     }
 
