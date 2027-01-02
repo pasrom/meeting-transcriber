@@ -1,7 +1,4 @@
 // swiftlint:disable file_length
-// `@preconcurrency`: AVFoundation types lack Sendable annotations —
-// same gap as AudioMixer.swift; preemptively guarded.
-@preconcurrency import AVFoundation
 import Core
 import Pipeline
 import SwiftUI
@@ -201,8 +198,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     /// Which job this view has already answered for, and why the host refused
     /// the last answer. See `NamingAnswerGate`.
     @State private var answerGate = NamingAnswerGate()
-    @State private var player: AVAudioPlayer?
-    @State private var playingLabel: String?
+    @State private var samples = SpeakerSamplePlayer()
     @State private var rerunMode: DiarizerMode = .offline
     /// Number of "Known:" chips shown by default before "More…" appears.
     private static let knownChipsCollapsedLimit = 8
@@ -308,7 +304,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
 
     private var rerunButton: some View {
         Button("Re-run") {
-            player?.stop()
+            samples.stop()
             // `nil` currentDiarizerMode = legacy / enrollment caller that
             // doesn't track per-job mode → keep the legacy `.rerun(range)`
             // shape so those consumers stay unaffected. When the caller
@@ -417,6 +413,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         .modifier(WidthFloor(width: Self.minWidth))
         .id(data.meetingTitle)
         .onAppear { resetForCurrentPresentation() }
+        .onDisappear { samples.stop() }
         // After Re-run, lateDiarization replaces the SpeakerNamingData for
         // the same jobID. Watching `data.revision` (a fresh UUID per
         // instance) fires reliably even when the new mapping happens to be
@@ -489,6 +486,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     /// `revision` and not `mapping` on purpose: a re-diarization can produce a
     /// byte-equal `mapping`, and comparing that would swallow the reset.
     private func resetForCurrentPresentation() {
+        samples.stop()
         answerGate.reset()
         returnKeyGate = NamingReturnKeyGate()
         // Re-seed `rerunMode` from the prop so cross-job dialog switches
@@ -519,7 +517,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                             playSpeakerSnippet(label: speaker.label)
                         } label: {
                             Image(
-                                systemName: playingLabel == speaker.label
+                                systemName: samples.playingLabel == speaker.label
                                     ? "stop.circle.fill" : "play.circle.fill",
                             )
                             .foregroundStyle(.blue)
@@ -734,13 +732,11 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
 
     /// Play the start of a speaker's longest temporally-pure segment from the audio file.
     private func playSpeakerSnippet(label: String) {
-        // Stop if already playing this speaker
-        if playingLabel == label {
-            player?.stop()
-            player = nil
-            playingLabel = nil
-            return
-        }
+        // Also when this speaker turns out to have no sample: the one still
+        // playing is somebody else's.
+        let wasPlaying = samples.playingLabel == label
+        samples.stop()
+        guard !wasPlaying else { return }
 
         // Pick the longest pure segment to avoid cross-voice contamination,
         // and play it from the speaker's own track where there is one.
@@ -750,38 +746,13 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         ))
         let loadSample = sampleLoader
 
-        // Perform file I/O off the main thread
-        Task.detached { [sources, loadSample] in
-            do {
-                guard let snippet = loadSample(sources) else { return }
-
-                let newPlayer = try AVAudioPlayer(data: snippet)
-                let duration = newPlayer.duration
-
-                await MainActor.run {
-                    player?.stop()
-                    player = newPlayer
-                    player?.play()
-                    playingLabel = label
-                }
-
-                // Reset icon when done
-                try? await Task.sleep(for: .seconds(duration + 0.1))
-                await MainActor.run {
-                    if playingLabel == label {
-                        playingLabel = nil
-                    }
-                }
-            } catch {
-                // Silently fail — playback is best-effort
-            }
-        }
+        samples.play(label) { loadSample(sources) }
     }
 
     /// Picks the longest-duration segment attributed to `label` so the
     /// playback snippet is the speaker's most representative sample.
     /// Returns nil when the speaker has no segments. Pure for testability —
-    /// `playSpeakerSnippet`'s detached I/O path stays unchanged.
+    /// `SpeakerSamplePlayer` loads and plays what it picks.
     static func longestSegment(
         forSpeaker label: String,
         in segments: [PipelineQueue.SpeakerNamingData.Segment],
@@ -792,7 +763,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     }
 
     private func confirm() {
-        player?.stop()
+        samples.stop()
         if let leavingOut = LeaveOutAnswer(leavingOut: rows.leftOut, names: currentMapping, of: data) {
             answer(.leavingOut(leavingOut))
         } else {
