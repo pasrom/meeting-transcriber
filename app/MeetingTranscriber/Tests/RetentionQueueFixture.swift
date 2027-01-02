@@ -15,7 +15,8 @@ final class RetentionQueueFixture {
     let tmpDir: URL
     let staging: URL
     let output: URL
-    let logDir: URL
+    /// Another one for a queue that must know only what is on disk.
+    var logDir: URL
     // swiftlint:disable:next implicitly_unwrapped_optional
     private(set) var retention: RecordingRetention!
     var enabled = true
