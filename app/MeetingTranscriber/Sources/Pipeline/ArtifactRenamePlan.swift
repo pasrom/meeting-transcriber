@@ -12,7 +12,7 @@ import Foundation
 /// on `weekly_sync` would also pick up `weekly_sync_ab12cd34_mix.wav` and
 /// `weekly_sync_retro_mix.wav`, which belong to other jobs.
 enum ArtifactRenamePlan {
-    struct Move: Equatable {
+    struct Move: Codable, Equatable {
         let from: URL
         let to: URL
     }

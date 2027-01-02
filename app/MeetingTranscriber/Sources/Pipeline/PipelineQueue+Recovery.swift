@@ -133,6 +133,10 @@ extension PipelineQueue {
         // is the one field a discard record is worth reading for.
         let interruptedStates = Dictionary(loaded.map { ($0.id, $0.state) }) { _, last in last }
 
+        // First: what follows looks for the files the jobs name.
+        for index in loaded.indices where !inFlightRuns.isInFlight(loaded[index]) {
+            takeBackUnfinishedRename(of: &loaded[index])
+        }
         Self.updateEarlierWarnings(in: &loaded)
         protocolResumeDispositions = resumeDispositions(for: loaded)
         _ = recoverInterruptedNotionExports(in: &loaded)
@@ -411,8 +415,7 @@ extension PipelineQueue {
     /// stage 3 moved: snapshots written before a job carried its relocated
     /// paths, files the user really did delete, relocations that failed, and
     /// relocated audio the repoint cannot find (under an output folder the
-    /// setting has moved away from, or under a stem an AI-title rename changed
-    /// before its snapshot write landed). The first of those can still be a
+    /// setting has moved away from). The first of those can still be a
     /// late re-diarization or late re-confirm running on a queue that
     /// `rebuild()` swapped out, reading the
     /// very sidecars this would delete, and the registry cannot separate them

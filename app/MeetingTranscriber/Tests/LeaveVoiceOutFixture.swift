@@ -21,6 +21,7 @@ final class LeaveVoiceOutFixture {
     let diarization = MockDiarization()
     /// "Save transcript separately".
     var savesTranscript = true
+    var usesAITitle = false
 
     init(root: URL) throws {
         self.root = root
@@ -62,10 +63,11 @@ final class LeaveVoiceOutFixture {
     func makeQueue(
         protocolGenerator: (any ProtocolGenerating)? = nil,
         snapshotWriter: @escaping @Sendable ([PipelineJob], URL) throws -> Void = PipelineSnapshot.save,
+        moveArtifact: @escaping (URL, URL) throws -> Void = PipelineQueue.liveMoveArtifact,
     ) -> PipelineQueue {
         let speakersDB = root.appendingPathComponent("speakers.json")
         let writer = protocolGenerator ?? generator
-        let savesTranscript = savesTranscript
+        let (savesTranscript, usesAITitle) = (savesTranscript, usesAITitle)
         return PipelineQueue(
             engine: engine, diarizationFactory: { [diarization] in diarization },
             protocolGeneratorFactory: { writer },
@@ -74,12 +76,12 @@ final class LeaveVoiceOutFixture {
             transcriptOutputOptionsProvider: {
                 TranscriptOutputOptions(
                     includeFullTranscriptInProtocol: true, saveRawTranscriptSeparately: savesTranscript,
-                    useAITitleForFilenames: false, addFrontmatterToNotes: true,
+                    useAITitleForFilenames: usesAITitle, addFrontmatterToNotes: true,
                 )
             },
             speakerMatcherFactory: { SpeakerMatcher(dbPath: speakersDB) },
             snapshotWriter: snapshotWriter,
-            recognitionStatsLog: recognitionLog, inFlightRuns: InFlightRunRegistry(),
+            recognitionStatsLog: recognitionLog, inFlightRuns: InFlightRunRegistry(), moveArtifact: moveArtifact,
         )
     }
 

@@ -60,7 +60,10 @@ extension PipelineQueue {
 
     /// Retry for a job the user left voices out of.
     func continueWithoutVoices(at index: Int) {
-        let job = jobs[index]
+        var job = jobs[index]
+        // Its drive may have been away at the launch.
+        takeBackUnfinishedRename(of: &job)
+        jobs[index] = job
         jobs[index].error = nil
         jobs[index].finishedAt = nil
         removeWarning(id: job.id, Self.rawTranscriptRetainedOnErrorWarning)

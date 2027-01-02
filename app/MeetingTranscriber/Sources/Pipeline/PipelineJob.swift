@@ -319,6 +319,10 @@ package struct PipelineJob: Identifiable, Codable {
     /// re-export must not pass for this run's output.
     private(set) var notionExportBackupSaved: Bool? // swiftlint:disable:this discouraged_optional_boolean
     package internal(set) var namingSlug: String?
+    /// The moves of a rename to the AI title, from before the first one until
+    /// the job names the files by their new names. A job restored with them
+    /// was interrupted in between (`takeBackUnfinishedRename`).
+    var unfinishedRename: [ArtifactRenamePlan.Move]? // swiftlint:disable:this discouraged_optional_collection
     // Output policy captured when this job enters the queue. Optional so
     // snapshots saved before transcript-output options existed still decode.
     // Nil falls back to the queue's legacy-compatible defaults.
