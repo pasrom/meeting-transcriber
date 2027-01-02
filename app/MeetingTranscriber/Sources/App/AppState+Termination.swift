@@ -4,10 +4,12 @@
 extension AppState: AppTerminating {
     var hasWorkBeforeQuit: Bool {
         watching.hasWorkBeforeQuit || pipeline.hasPendingSnapshotWrites || pipeline.hasRecordingHooksToStart
-            || pipeline.isBuiltInHookRunning || standaloneCaptions.holdsCaptions
+            || pipeline.isHookToStopRunning || standaloneCaptions.holdsCaptions
     }
 
     func finishRecordingBeforeQuit() async {
+        // First, so that they have ended by the time the rest is done.
+        pipeline.stopNameQuestions()
         // Queued before watching closes recording admission, run after it.
         let captions = standaloneCaptions.stopForQuit()
         await watching.finishForQuit()
@@ -26,7 +28,7 @@ extension AppState: AppTerminating {
     }
 
     func stopHooksBeforeQuit() async {
-        await pipeline.stopBuiltInHooks()
+        await pipeline.stopHooks()
     }
 
     func tearDownBeforeExit() {

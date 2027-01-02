@@ -263,7 +263,8 @@ belongs lower, or the part that needs it belongs higher.
 | `SpeakerNamingRowState.swift` | Per-presentation state of the naming dialog (the rows, keyed by speaker label, and the re-run's speaker range), held as a reference type so a write is observable from outside the view |
 | `NamingJobPicker.swift` | Menu of the meetings waiting for names, above the naming dialog once more than one waits (a menu so the content-sized window stays narrow) |
 | `NamingReturnKeyGate.swift` | Whether plain Return confirms the naming dialog or only says how to, so a Return meant for another app does not store a voice (see `architecture/pipeline.md`) |
-| `NamingInputMonitor.swift` | Reports plain Return, clicks and the loss of the focus in the naming dialog's window to that gate, and takes the Return before a text field gets it |
+| `SuggestedNamesBar.swift`, `SuggestedNameRow.swift` | The names a hook suggests, as buttons, and the line that says where they come from |
+| `NamingInputMonitor.swift` | Reports plain Return, other keys, clicks and the loss of the focus in the naming dialog's window to that gate, and takes the Return before a text field gets it |
 | `NamingGraceKey.swift` | Identity of one keyboard-grace window in the naming dialog — what counts as "a new grace window" (data revision + pending-job count), so the gate re-locks when another job steals focus |
 | `KnownVoicesView.swift` | Manage persisted speaker DB (rename, delete, merge) — embedded in `SpeakersSettingsView` |
 | `RecognitionStatsView.swift` | Recognition stats display — aggregate counts from `recognition_log.jsonl` |
@@ -458,6 +459,8 @@ belongs lower, or the part that needs it belongs higher.
 | `SpeakerNamingSession+LeaveOut.swift` | A confirm that leaves voices out: renders the transcript without them, writes it, and finishes a saved answer after a restart |
 | `LeaveOutAnswer.swift` | That answer, kept on the job until it is finished, and the errors of one that is not |
 | `SpeakerNamingSession+TeachVoices.swift` | What a confirm teaches the speaker database, and the voices it holds back |
+| `SpeakerNameSuggestions.swift` | Names somebody outside the app suggests for a waiting job, kept in memory for the naming data they were made for |
+| `SpeakersToName.swift` | What can be said about the voices of a waiting job: when each spoke, what was said, and at which time of day the recording began |
 | `SpeakerNamingSession+Handler.swift` | The injected naming handler standing in for the dialog in tests and headless runs, split out of `SpeakerNamingSession+Late` (line cap) |
 | `NamingAnswerGate.swift` | Whether the naming dialog still takes an answer for the job it shows, and why the last one was refused: an answer is handed over at most once per job |
 | `SpeakerNamingRefusal.swift` | Why the naming session did not take an answer from the dialog; the dialog shows the message and stays usable instead of going dead |
@@ -504,7 +507,7 @@ belongs lower, or the part that needs it belongs higher.
 | `BlockingTranscribeResult.swift` | The blocking-transcribe seam behind `POST /v1/transcribe` and its outcome (no file, completed, timed out) |
 | `PipelineController+ProductionEnvironment.swift` | How `QueueEnvironment` is wired in production, with the staging-folder recovery handed to each new queue, split out of `PipelineController` (line cap) |
 | `PipelineController+Quit.swift` | The pipeline side of a quit (see `TerminationFlush`): whether a snapshot write is still owed, and waiting for it |
-| `PipelineController+Hooks.swift` | Builds the one `HookDispatcher` of the app over the settings' list and tells it of every change (`#if !APPSTORE`) |
+| `PipelineController+Hooks.swift` | Builds the one `HookDispatcher` of the app over the settings' list and tells it, and `HookNameQuestions`, of every change (`#if !APPSTORE`) |
 | `PipelineController+Notion.swift` | Builds the first queue at launch when no saved job would start working by itself (meetings waiting for names, failed jobs, a Notion export or meeting notes to retry), so they show without a user action |
 | `PipelineController+MeetingNotes.swift` | Generate Meeting Notes from Transcript: refuses without a notes provider, asks before it makes another set for a transcript that has notes, notifies about skipped files |
 | `ExistingNotesQuestion.swift` | That question as an alert: names the transcripts and says that existing notes stay |
@@ -743,6 +746,9 @@ belongs lower, or the part that needs it belongs higher.
 | `HookDispatcher.swift` | A queue per hook in memory: order, limit, failures, Run Again, consent checked at every start, one notification per series of failures |
 | `HookRunner.swift` | Starts a hook over `BoundedProcess` with a fixed environment and a ten-minute limit; the rules are in `docs/architecture/hooks.md` |
 | `DisclaimedProcess.swift` | The start itself, by `posix_spawn`: a program responsible for itself, so without the app's privacy permissions, or no start at all |
+| `HookNameQuestions.swift` | Asks the one hook that may suggest speaker names: at most two at once, the newest question first, stopped with the consent, the wait and the app |
+| `HookNamesQuestion.swift`, `HookNamesAnswer.swift` | What that hook reads, and the rules for what it answers |
+| `HookFormat.swift` | How times, titles and lines look in everything a hook reads, and the fields all of it has |
 | `HookFileCopy.swift` | A file a hook finds in its working folder: its path there, where it is copied from, and whether that can be done |
 | `HookFolderOwner.swift` | The process a run's working folder is there for, written on the folder, so that only abandoned ones are removed |
 | `HookWorkspace.swift` | One run's working folder with the copies of the files, a large recording as a clone, its input and its bounded standard error, both files that are already unlinked |

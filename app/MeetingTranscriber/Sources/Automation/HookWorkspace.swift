@@ -7,9 +7,9 @@
 
     /// What one run of a hook has of its own on disk: a folder to work in, with
     /// copies of the files the event is about, its standard input and its
-    /// standard error.
+    /// standard error, and its standard output when it is asked something.
     ///
-    /// Both streams are files and not pipes, already unlinked when the program
+    /// The streams are files and not pipes, already unlinked when the program
     /// starts. A program that never reads its input, or closes it, then blocks
     /// and breaks nothing, and one that outlives the app can go on writing: a
     /// pipe whose reader is gone would end it with SIGPIPE. The space is free
@@ -36,6 +36,8 @@
         let folder: URL
         let input: FileHandle
         let errorOutput: FileHandle
+        /// Nil for an event, where nobody reads it.
+        let output: FileHandle?
         /// What a ready-made hook is told, an address or a secret included, and
         /// so in no file. Closed in every other program the app starts.
         let settings: Pipe?
@@ -44,7 +46,8 @@
 
         /// - Parameter parent: where the folder goes, the user's temporary folder.
         /// - Parameter hasSettings: whether `handOver` will be called.
-        init(in parent: URL, input payload: Data, hasSettings: Bool = false) throws {
+        /// - Parameter keepsOutput: whether `answer` will be.
+        init(in parent: URL, input payload: Data, hasSettings: Bool = false, keepsOutput: Bool = false) throws {
             folder = parent.appendingPathComponent(Self.prefix + UUID().uuidString, isDirectory: true)
             // Only the user can enter it, so nobody else sees the payload in
             // the moment before it is unlinked either.
@@ -59,14 +62,9 @@
                 // Opened again to read only: the program cannot change what it
                 // was sent, and starts at the first byte.
                 input = try FileHandle(fileDescriptor: Self.open(stdin, O_RDONLY), closeOnDealloc: true)
-                let stderr = folder.appendingPathComponent("stderr")
-                // Appending, so that a program goes on at the start of the file
-                // after it was emptied, instead of leaving a hole.
-                errorOutput = try FileHandle(
-                    fileDescriptor: Self.open(stderr, O_RDWR | O_CREAT | O_EXCL | O_APPEND), closeOnDealloc: true,
-                )
                 try FileManager.default.removeItem(at: stdin)
-                try FileManager.default.removeItem(at: stderr)
+                errorOutput = try Self.stream("stderr", in: folder)
+                output = keepsOutput ? try Self.stream("stdout", in: folder) : nil
                 settings = hasSettings ? Pipe() : nil
                 // Whatever else the app starts meanwhile.
                 for end in [settings?.fileHandleForReading, settings?.fileHandleForWriting].compactMap(\.self) {
@@ -76,6 +74,15 @@
                 try? FileManager.default.removeItem(at: folder)
                 throw error
             }
+        }
+
+        /// A file for what the program writes. Appending, so that it goes on at the
+        /// start of the file after that was emptied, instead of leaving a hole.
+        private static func stream(_ name: String, in folder: URL) throws -> FileHandle {
+            let file = folder.appendingPathComponent(name)
+            let handle = try FileHandle(fileDescriptor: open(file, O_RDWR | O_CREAT | O_EXCL | O_APPEND), closeOnDealloc: true)
+            try FileManager.default.removeItem(at: file)
+            return handle
         }
 
         /// Puts all of the settings into the pipe and closes it, before there is
@@ -225,9 +232,30 @@
             return String(decoding: tail[start...], as: UTF8.self)
         }
 
+        /// Whether the program has written more than an answer may hold. No hard
+        /// limit: looked at once a second, and a program can write any amount in
+        /// between, as it can to any other file with the rights of the user.
+        var hasTooMuchOutput: Bool {
+            output.map { Self.size(of: $0) > HookRunner.maxAnswerBytes } ?? false
+        }
+
+        /// What the program wrote, to be read after its end. Nil when that is too
+        /// much, and never more than that in memory, whatever a child of it that
+        /// goes on adds meanwhile.
+        func answer() -> Data? {
+            guard let output else { return Data() }
+            var buffer = [UInt8](repeating: 0, count: HookRunner.maxAnswerBytes + 1)
+            let count = max(0, pread(output.fileDescriptor, &buffer, buffer.count, 0))
+            return count < buffer.count ? Data(buffer.prefix(count)) : nil
+        }
+
+        private static func size(of file: FileHandle) -> Int {
+            var status = stat()
+            return fstat(file.fileDescriptor, &status) == 0 ? Int(status.st_size) : 0
+        }
+
         private var errorSize: Int {
-            var file = stat()
-            return fstat(errorOutput.fileDescriptor, &file) == 0 ? Int(file.st_size) : 0
+            Self.size(of: errorOutput)
         }
 
         private func errorTail(after earlier: Data) -> Data {

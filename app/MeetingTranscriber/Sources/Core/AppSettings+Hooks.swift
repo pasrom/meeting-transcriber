@@ -25,14 +25,26 @@
             hooks.removeAll { $0.id == id }
         }
 
+        /// One that is turned on while another may suggest names loses its own
+        /// consent to that: it was given before the other one's.
         func setHook(_ id: HookConfiguration.ID, enabled: Bool) {
-            changeHook(id) { $0.isEnabled = enabled }
+            let isTaken = enabled && hooks.suggestingNames.map { $0.id != id } == true
+            changeHook(id) { hook in
+                hook.isEnabled = enabled
+                if isTaken { hook.suggestsNames = false }
+            }
         }
 
         func setHook(_ id: HookConfiguration.ID, gets event: String, _ wanted: Bool) {
             changeHook(id) { hook in
                 if wanted { hook.events.insert(event) } else { hook.events.remove(event) }
             }
+        }
+
+        /// Nothing happens when another hook that is on has it already.
+        func setHook(_ id: HookConfiguration.ID, suggestsNames wanted: Bool) {
+            guard !wanted || hooks.suggestingNames == nil else { return }
+            changeHook(id) { $0.suggestsNames = wanted }
         }
 
         private func changeHook(_ id: HookConfiguration.ID, _ change: (inout HookConfiguration) -> Void) {

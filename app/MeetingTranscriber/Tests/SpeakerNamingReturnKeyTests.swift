@@ -64,7 +64,7 @@ final class SpeakerNamingReturnKeyTests: XCTestCase {
                     _ = host.answer(result)
                 }
                 : SpeakerNamingView.answering(
-                    data: data, pendingJobCount: host.pendingJobCount, gracePeriod: host.gracePeriod,
+                    data: data, suggestions: nil, pendingJobCount: host.pendingJobCount, gracePeriod: host.gracePeriod,
                 ) { [host] in host.answer($0) }
             view.announce = { [host] in host.announced.append($0) }
             return view
@@ -100,7 +100,7 @@ final class SpeakerNamingReturnKeyTests: XCTestCase {
         var data = Self.data()
         data.transcript = .init(segments: [])
         let host = Host(data: data, gracePeriod: Self.lock)
-        let dialog = SpeakerNamingView.answering(data: data, gracePeriod: Self.lock) { [host] in host.answer($0) }
+        let dialog = SpeakerNamingView.answering(data: data, suggestions: nil, gracePeriod: Self.lock) { [host] in host.answer($0) }
         host.marked = (data.jobID, dialog)
         let window = present(Root(host: host, openedByUser: false))
         // Now: the dialog starts afresh when it appears.
@@ -199,12 +199,12 @@ final class SpeakerNamingReturnKeyTests: XCTestCase {
         try press("\r", code: 36, in: window, isRepeat: isRepeat)
     }
 
-    private func click(in window: NSWindow) throws {
+    private func click(in window: NSWindow, count: Int = 1) throws {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             try NSApplication.shared.sendEvent(XCTUnwrap(NSEvent.mouseEvent(
                 with: type, location: NSPoint(x: 3, y: 3), modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 0, clickCount: 1, pressure: 1,
+                context: nil, eventNumber: 0, clickCount: count, pressure: 1,
             )))
         }
     }
@@ -559,5 +559,35 @@ final class SpeakerNamingReturnKeyTests: XCTestCase {
         let (_, window) = show()
 
         XCTAssertEqual((window.firstResponder as? NSTextView)?.string, "Speaker A")
+    }
+}
+
+extension SpeakerNamingReturnKeyTests {
+    // MARK: - Suggested names
+
+    /// The button's own click comes before the names are in the fields, so it does
+    /// not stand for having looked at them. Nor does the rest of a double click.
+    func testAfterSuggestedNamesReturnNeedsAKeyOrAClick() throws {
+        for wakes in [true, false] {
+            let data = Self.data(suggestion: nil)
+            let host = Host(data: data, gracePeriod: Self.lock)
+            let suggestions = SpeakerNameSuggestions(source: "a", revision: data.revision, state: .names(["SPEAKER_00": "Alex"]))
+            let dialog = SpeakerNamingView.answering(data: data, suggestions: suggestions, gracePeriod: Self.lock) { [host] result in
+                host.answer(result)
+            }
+            host.marked = (data.jobID, dialog)
+            let window = present(Root(host: host, openedByUser: false))
+            waitForUnlock(host, window)
+            try click(in: window)
+            try dialog.inspect().find(viewWithAccessibilityIdentifier: A11yID.useSuggestedNames).button().tap()
+            try click(in: window, count: 2)
+
+            try pressReturn(in: window)
+            XCTAssertEqual(host.confirmed, [])
+
+            if wakes { try press("\u{F702}", code: 123, in: window) } else { try click(in: window) }
+            try pressReturn(in: window)
+            XCTAssertEqual(host.confirmed, [["SPEAKER_00": "Alex"]])
+        }
     }
 }

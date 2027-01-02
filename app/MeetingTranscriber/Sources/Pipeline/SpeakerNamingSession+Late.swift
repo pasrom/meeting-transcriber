@@ -385,6 +385,8 @@ extension SpeakerNamingSession {
         lateRerunFailures[jobID] = failure
         delegate.updateJobState(id: jobID, to: .speakerNamingPending)
         NotificationCenter.default.post(name: .showSpeakerNaming, object: nil)
+        // With a failure the voices still have the labels they had.
+        if failure == nil { onNamesNeeded?(jobID) }
     }
 
     /// Resolve the diarizer for a late re-run: a mode override uses the

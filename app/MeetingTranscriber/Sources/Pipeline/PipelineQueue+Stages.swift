@@ -1151,6 +1151,7 @@ extension PipelineQueue {
             } else if let job = job(withID: ctx.jobID) {
                 onSpeakerNamesWaiting?([job])
             }
+            onSpeakerNamesNeeded?(ctx.jobID)
             // Tests drive naming through an injected handler instead of the UI.
             // Re-invoke it here, after the `.speakerNamingPending` transition,
             // mirroring the late-rerun re-invocation, so the test path runs the

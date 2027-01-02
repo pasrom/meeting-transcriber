@@ -11,6 +11,13 @@
             case endUnknown
             /// Stopped because it was still running at the limit.
             case timedOut
+            /// The same for a program that was asked something, whose limit is shorter.
+            case answerTimedOut
+            /// Asked something, it wrote more than `HookRunner.maxAnswerBytes`.
+            case tooMuchOutput
+            /// It ended well, and the app cannot use what it answered. Why, in the
+            /// app's words: nothing of the answer is in it.
+            case unusableAnswer(String)
             case refused(HookFileProblem)
             /// Not started, because a file it is told about could not be copied:
             /// `HookFileCopy.label`.
@@ -40,11 +47,15 @@
         /// error. The output of somebody else's program, which can quote the
         /// notes: to show to the user, never to log.
         package let errorOutput: String
+        /// What it wrote to standard output, when it was asked something and ended
+        /// well. Else empty: for events that output is thrown away.
+        package let output: Data
 
-        package init(outcome: Outcome, duration: TimeInterval = 0, errorOutput: String = "") {
+        package init(outcome: Outcome, duration: TimeInterval = 0, errorOutput: String = "", output: Data = Data()) {
             self.outcome = outcome
             self.duration = duration
             self.errorOutput = errorOutput
+            self.output = output
         }
     }
 
@@ -58,6 +69,9 @@
             case let .signalled(signal): "ended by signal \(signal)"
             case .endUnknown: "ended, but macOS did not say how"
             case .timedOut: "still running after \(Int(HookRunner.defaultTimeout / 60)) minutes"
+            case .answerTimedOut: "no answer after \(Int(HookRunner.defaultAnswerTimeout)) seconds"
+            case .tooMuchOutput: "more than \(HookRunner.maxAnswerBytes / 1024) KB on standard output"
+            case let .unusableAnswer(reason): "its answer cannot be used: \(reason)"
             case let .refused(problem): "not started: \(problem.summary)"
             case let .notCopied(file): "not started: the \(file) could not be copied"
             case .copyingTimedOut: "not started: its files could not be copied within \(Int(HookRunner.defaultTimeout / 60)) minutes"

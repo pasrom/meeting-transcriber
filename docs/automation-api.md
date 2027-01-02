@@ -1405,7 +1405,8 @@ side.
   `GET /v1/jobs` for discovery, `GET /v1/jobs/<id>` for a known job, or
   `GET /v1/watch` for the watching state. Push delivery
   is a known deferred item; a [hook](hooks.md), set up in Settings and not over
-  the API, starts a program when a recording or its notes are finished. On loopback a 3–5 s poll costs effectively nothing.
+  the API, starts a program when a recording or its notes are finished. Names a
+  hook suggests for the speakers are only in the naming window, not in this API. On loopback a 3–5 s poll costs effectively nothing.
 - **Upload, then transcribe: two requests.** A client without a shared
   filesystem sends the file with `POST /v1/upload` and passes the answered
   `uploadID` on; there is no multipart and no OpenAI-style transcription route.

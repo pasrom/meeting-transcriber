@@ -2,7 +2,6 @@
     import Core
     import Foundation
     import Pipeline
-    import ProtocolGen
 
     /// The JSON object a hook reads from its standard input.
     ///
@@ -16,7 +15,7 @@
     /// transcript or notes text, no participants, no account names, no keys, no warnings. A title and a path
     /// can still name a person, so neither belongs in a log.
     package struct HookPayload: Encodable, Equatable, Sendable {
-        static let apiVersion = "0.1.1"
+        static let apiVersion = "0.1.2"
 
         package enum Event: String, CaseIterable, Sendable {
             case recordingFinished = "recording.finished"
@@ -107,7 +106,7 @@
             // Of its own, since the event is never produced twice.
             eventID = UUID().uuidString
             self.occurredAt = occurredAt
-            title = Self.title(recording.title)
+            title = HookFormat.title(recording.title)
             capture = recording.capture
             switch recording.outcome {
             case let .queued(job):
@@ -139,7 +138,7 @@
             eventID = "\(job):\(Event.transcriptFinished.rawValue)"
             self.occurredAt = occurredAt
             jobID = job
-            title = Self.title(transcript.title)
+            title = HookFormat.title(transcript.title)
             capture = transcript.capture
             content = .transcript(File(
                 path: transcript.path?.absoluteURL.path,
@@ -155,16 +154,12 @@
             eventID = "\(job):\(Event.notesFinished.rawValue)"
             self.occurredAt = occurredAt
             jobID = job
-            title = Self.title(notes.title)
+            title = HookFormat.title(notes.title)
             capture = notes.capture
             content = .notes(
                 File(notes.notesPath, from: notes.notesSource, as: "notes", label: "notes file"),
                 transcript: File(notes.transcriptPath, from: notes.transcriptSource, as: "transcript", label: "transcript"),
             )
-        }
-
-        private static func title(_ title: MeetingTitle) -> String? {
-            title.origin == .meeting ? ProtocolGenerator.titleWithoutAccount(title.text) : nil
         }
 
         /// What has to lie in the hook's working folder, under the paths the
@@ -178,48 +173,14 @@
             return files.compactMap(\.copy)
         }
 
-        /// The object on one line, a newline at its end, UTF-8. Line breaks
-        /// inside a value are escaped, so `read -r` in a shell gets all of it.
-        /// JSON lets three of Unicode's line breaks stand as they are, and the
-        /// encoder does; a reader that splits there (Python's `splitlines`,
-        /// Node's `readline`) would get half an object, so they are escaped too.
         package func line() throws -> Data {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            var line = ""
-            // They can only be inside a string, where an escape means the same.
-            // swiftlint:disable:next optional_data_string_conversion
-            for scalar in try String(decoding: encoder.encode(self), as: UTF8.self).unicodeScalars { // always UTF-8
-                switch scalar {
-                case "\u{85}": line += "\\u0085"
-                case "\u{2028}": line += "\\u2028"
-                case "\u{2029}": line += "\\u2029"
-                default: line.unicodeScalars.append(scalar)
-                }
-            }
-            return Data((line + "\n").utf8)
+            try HookFormat.line(self)
         }
 
         private enum Key: String, CodingKey {
-            case hookAPIVersion = "hook_api_version"
-            case event
-            case eventID = "event_id"
-            case occurredAt = "occurred_at"
-            case jobID = "job_id"
-            case meeting
-            case capture
             case recording
             case notes
             case transcript
-        }
-
-        private enum MeetingKey: String, CodingKey {
-            case title
-        }
-
-        private enum CaptureKey: String, CodingKey {
-            case startedAt = "started_at"
-            case endedAt = "ended_at"
         }
 
         private enum RecordingKey: String, CodingKey {
@@ -230,21 +191,10 @@
 
         /// By hand because the synthesized version leaves out what is nil.
         package func encode(to encoder: any Encoder) throws {
+            try HookHead(
+                event: event.rawValue, eventID: eventID, occurredAt: occurredAt, jobID: jobID, title: title, capture: capture,
+            ).encode(to: encoder)
             var root = encoder.container(keyedBy: Key.self)
-            try root.encode(Self.apiVersion, forKey: .hookAPIVersion)
-            try root.encode(event.rawValue, forKey: .event)
-            try root.encode(eventID, forKey: .eventID)
-            try root.encode(Self.timestamp(occurredAt), forKey: .occurredAt)
-            try root.encode(jobID, forKey: .jobID)
-            var meeting = root.nestedContainer(keyedBy: MeetingKey.self, forKey: .meeting)
-            try meeting.encode(title, forKey: .title)
-            if let capture {
-                var window = root.nestedContainer(keyedBy: CaptureKey.self, forKey: .capture)
-                try window.encode(Self.timestamp(capture.startedAt), forKey: .startedAt)
-                try window.encode(Self.timestamp(capture.endedAt), forKey: .endedAt)
-            } else {
-                try root.encodeNil(forKey: .capture)
-            }
             switch content {
             case let .recording(appName, mode, files):
                 var recording = root.nestedContainer(keyedBy: RecordingKey.self, forKey: .recording)
@@ -259,17 +209,6 @@
                 try root.encode(notes, forKey: .notes)
                 try root.encode(transcript, forKey: .transcript)
             }
-        }
-
-        /// RFC 3339 in UTC with milliseconds. Rounded first: the format style
-        /// cuts the fraction off, and a `Date` holds .001 as slightly less, so
-        /// about every second value would come out one millisecond early
-        /// (measured: 496 of 1,000).
-        static func timestamp(_ date: Date) -> String {
-            let milliseconds = (date.timeIntervalSince1970 * 1000).rounded()
-            // A quarter of a millisecond on top keeps the cut on the right side.
-            return Date(timeIntervalSince1970: (milliseconds + 0.25) / 1000)
-                .ISO8601Format(.init(includingFractionalSeconds: true))
         }
     }
 #endif

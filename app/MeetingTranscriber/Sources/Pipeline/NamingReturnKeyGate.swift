@@ -15,6 +15,9 @@
 /// live (`NamingGraceKey`).
 package struct NamingReturnKeyGate: Equatable {
     private var wasClicked = false
+    /// The dialog put names into several fields at once and the user has done
+    /// nothing since: some of them may be out of sight.
+    private var isFilled = false
     /// Whether to say how to confirm, after a Return that did not.
     package private(set) var showsHint = false
 
@@ -23,24 +26,40 @@ package struct NamingReturnKeyGate: Equatable {
     /// Returns whether this Return confirms. `locked` is the buttons' own lock,
     /// during which nothing confirms.
     package mutating func returnPressed(locked: Bool) -> Bool {
-        answer(wasClicked && !locked)
+        answer(wasClicked && !isFilled && !locked)
     }
 
     /// The same in a window the user opened, which takes the focus from
     /// nobody. It needs no click, but a name: with none, Return would finish
     /// the step with nothing done.
     package mutating func returnPressedInOwnWindow(hasName: Bool) -> Bool {
-        answer(hasName)
+        answer(hasName && !isFilled)
+    }
+
+    /// The suggested names were put into the fields. Called after the click on the
+    /// button that does it, which must not count as one that has seen them.
+    package mutating func filled() {
+        isFilled = true
+    }
+
+    /// Any key but Return. It shows somebody at the dialog, which is enough to have
+    /// seen names that were filled in, and not enough to confirm.
+    package mutating func typed() {
+        isFilled = false
     }
 
     package mutating func clicked() {
+        isFilled = false
         wasClicked = true
         showsHint = false
     }
 
     /// The window is no longer the key window.
     package mutating func focusLost() {
+        // Somebody who comes back has seen the filled names no more than before.
+        let isFilled = isFilled
         self = Self()
+        self.isFilled = isFilled
     }
 
     private mutating func answer(_ confirms: Bool) -> Bool {

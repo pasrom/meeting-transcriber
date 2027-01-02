@@ -19,11 +19,18 @@
         /// For the program, and before it for copying the files. Time asleep
         /// does not count.
         static let defaultTimeout: TimeInterval = 600
+        /// For a program that is asked something: somebody may be waiting at a
+        /// window for it. Chosen, not measured.
+        static let defaultAnswerTimeout: TimeInterval = 60
         static let errorTailBytes = 4096
-        /// How often standard error is looked at, see `HookWorkspace.trimErrorOutput`.
-        private static let trimInterval = Duration.seconds(1)
+        /// The names of a meeting take less than a hundredth of it.
+        static let maxAnswerBytes = 64 * 1024
+        /// How often its output is looked at, see `HookWorkspace.trimErrorOutput`
+        /// and `hasTooMuchOutput`.
+        private static let lookInterval = Duration.seconds(1)
 
         var timeout: TimeInterval
+        var answerTimeout = defaultAnswerTimeout
         private let temporaryFolder: URL
         private let clock: any Clock<Duration>
         private let calls: DisclaimedProcess.Calls
@@ -66,7 +73,7 @@
         /// Never throws: whatever goes wrong is a result to show. `onStart` runs
         /// when the program has been started, and not when it cannot be.
         package func run(
-            _ program: HookProgram, input: Data, copies: [HookFileCopy] = [], onStart: @Sendable () -> Void = {},
+            _ program: HookProgram, input: Data, copies: [HookFileCopy] = [], onStart: @escaping @Sendable () -> Void = {},
         ) async -> HookRun {
             switch program {
             case let .file(path):
@@ -84,16 +91,22 @@
         }
 
         package func run(
-            _ path: String, input: Data, copies: [HookFileCopy] = [], onStart: @Sendable () -> Void = {},
+            _ path: String, input: Data, copies: [HookFileCopy] = [], onStart: @escaping @Sendable () -> Void = {},
         ) async -> HookRun {
             await start(path, input: input, copies: copies, settings: nil, check: check, onStart: onStart)
+        }
+
+        /// Starts a program of the user's own to ask it something, and keeps what it
+        /// writes to standard output. Its limit is `answerTimeout`.
+        package func ask(_ path: String, input: Data) async -> HookRun {
+            await start(path, input: input, copies: [], settings: nil, isQuestion: true, check: check) {}
         }
 
         /// `settings` is asked as late as possible, and nil for a program of the
         /// user's own: that one gets neither the descriptor nor the variable.
         private func start( // swiftlint:disable:this function_parameter_count
             _ path: String, input: Data, copies: [HookFileCopy], settings: (@Sendable () -> Data?)?,
-            check: @Sendable (String) -> HookFileProblem?, onStart: @Sendable () -> Void,
+            isQuestion: Bool = false, check: @Sendable (String) -> HookFileProblem?, onStart: @escaping @Sendable () -> Void,
         ) async -> HookRun {
             let start = SuspendingClock.now
             // Also here, so that copies an earlier run of the app left behind do
@@ -103,7 +116,7 @@
             if let problem = check(path) { return HookRun(outcome: .refused(problem)) }
             let workspace: HookWorkspace
             do {
-                workspace = try HookWorkspace(in: temporaryFolder, input: input, hasSettings: settings != nil)
+                workspace = try HookWorkspace(in: temporaryFolder, input: input, hasSettings: settings != nil, keepsOutput: isQuestion)
             } catch {
                 return HookRun(outcome: Self.notStarted(error))
             }
@@ -132,45 +145,61 @@
             } catch {
                 return HookRun(outcome: Self.notStarted(error))
             }
-            let outcome = await outcome(of: path, in: workspace, check: check, onStart: onStart)
+            var outcome = await outcome(of: path, in: workspace, check: check, onStart: onStart)
             let duration = (SuspendingClock.now - start) / .seconds(1)
-            return HookRun(outcome: outcome, duration: duration, errorOutput: workspace.errorText)
+            var output = Data()
+            if outcome == .succeeded {
+                if let answer = workspace.answer() { output = answer } else { outcome = .tooMuchOutput }
+            }
+            return HookRun(outcome: outcome, duration: duration, errorOutput: workspace.errorText, output: output)
         }
 
         private struct NoAddressError: Error {}
+        private struct TooMuchOutputError: Error {}
 
         private func outcome(
             of path: String, in workspace: HookWorkspace,
-            check: (String) -> HookFileProblem?, onStart: @Sendable () -> Void,
+            check: (String) -> HookFileProblem?, onStart: @escaping @Sendable () -> Void,
         ) async -> HookRun.Outcome {
-            // Its standard output is discarded: reserved for hooks that answer.
+            let isQuestion = workspace.output != nil
             let process = DisclaimedProcess(
                 path: path, environment: environment(hasSettings: workspace.settings != nil), folder: workspace.folder,
-                input: workspace.input, errorOutput: workspace.errorOutput, settings: workspace.settings?.fileHandleForReading, calls: calls,
+                input: workspace.input, errorOutput: workspace.errorOutput, output: workspace.output,
+                settings: workspace.settings?.fileHandleForReading, calls: calls,
                 beforeItRuns: workspace.belongs,
             )
 
-            let trimming = Task.detached {
-                while true {
-                    try await Task.sleep(for: Self.trimInterval)
-                    workspace.trimErrorOutput()
-                }
-            }
-            defer { trimming.cancel() }
             // Again and last, so that as little as possible lies between the look at the
             // file and its start. The system offers no way to start the very
             // file that was looked at.
             if let problem = check(path) { return .refused(problem) }
             do {
-                guard try await BoundedProcess(process, clock: clock).run(timeout: timeout, onStart: onStart) != .timedOut else {
-                    return .timedOut
+                let limit = isQuestion ? answerTimeout : timeout
+                let bounded = BoundedProcess(process, clock: clock)
+                // When it wrote too much, the group stops the program, and the
+                // processes it started with it, and waits for its end. Whatever that
+                // is, and whatever became of the output by then, it does not count.
+                let end = try await withThrowingTaskGroup(of: BoundedProcess.Outcome.self) { group in
+                    group.addTask { try await bounded.run(timeout: limit, onStart: onStart) }
+                    group.addTask {
+                        repeat {
+                            try await Task.sleep(for: Self.lookInterval)
+                            workspace.trimErrorOutput()
+                        } while !workspace.hasTooMuchOutput
+                        throw TooMuchOutputError()
+                    }
+                    defer { group.cancelAll() }
+                    return try await group.next()
                 }
+                guard end != .timedOut else { return isQuestion ? .answerTimedOut : .timedOut }
                 return switch process.end {
                 case .exited(0): .succeeded
                 case let .exited(code): .exited(code)
                 case let .signalled(signal): .signalled(signal)
                 case .unknown: .endUnknown
                 }
+            } catch is TooMuchOutputError {
+                return .tooMuchOutput
             } catch is CancellationError {
                 return .stopped
             } catch let error as DisclaimedProcess.DisclaimError {

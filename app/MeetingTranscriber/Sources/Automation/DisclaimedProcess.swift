@@ -66,6 +66,7 @@
         private let folder: URL
         private let input: FileHandle
         private let errorOutput: FileHandle
+        private let output: FileHandle?
         private let settings: (handle: FileHandle, descriptor: Int32)?
         private let calls: Calls
         private let beforeItRuns: @Sendable (pid_t) -> Void
@@ -74,9 +75,9 @@
         /// Where the program finds `settings`.
         static let settingsDescriptor: Int32 = 3
 
-        /// Standard output is discarded, and there are no arguments.
+        /// Without an `output`, standard output is discarded. There are no arguments.
         init(
-            path: String, environment: [String: String], folder: URL, input: FileHandle, errorOutput: FileHandle,
+            path: String, environment: [String: String], folder: URL, input: FileHandle, errorOutput: FileHandle, output: FileHandle? = nil,
             settings: FileHandle? = nil, settingsDescriptor: Int32 = settingsDescriptor,
             calls: Calls = .system, beforeItRuns: @escaping @Sendable (pid_t) -> Void = { _ in },
         ) {
@@ -85,6 +86,7 @@
             self.folder = folder
             self.input = input
             self.errorOutput = errorOutput
+            self.output = output
             self.settings = settings.map { ($0, settingsDescriptor) }
             self.calls = calls
             self.beforeItRuns = beforeItRuns
@@ -164,7 +166,10 @@
             try check(posix_spawn_file_actions_init(&actions))
             defer { posix_spawn_file_actions_destroy(&actions) }
             try check(posix_spawn_file_actions_adddup2(&actions, input.fileDescriptor, STDIN_FILENO))
-            try check(posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0))
+            try check(
+                output.map { posix_spawn_file_actions_adddup2(&actions, $0.fileDescriptor, STDOUT_FILENO) }
+                    ?? posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0),
+            )
             try check(posix_spawn_file_actions_adddup2(&actions, errorOutput.fileDescriptor, STDERR_FILENO))
             if let (handle, descriptor) = settings {
                 let settings = handle.fileDescriptor

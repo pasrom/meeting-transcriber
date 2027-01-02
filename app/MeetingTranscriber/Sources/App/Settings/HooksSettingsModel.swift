@@ -24,9 +24,13 @@
 
         let settings: AppSettings
         let dispatcher: HookDispatcher
+        let questions: HookNameQuestions
         /// The picked path the confirmation asks about; nil while it is closed.
         var candidate: String?
         var refusal: Refusal?
+        /// The hook whose consent to get what was said is asked about; nil while
+        /// that is closed.
+        var namesCandidate: HookConfiguration?
         /// The hook whose failures are shown; nil while they are closed.
         var details: Details?
         /// The open form of a ready-made hook.
@@ -65,11 +69,12 @@
         }
 
         init(
-            settings: AppSettings, dispatcher: HookDispatcher, formActions: BuiltInHookForm.Actions? = nil,
+            settings: AppSettings, dispatcher: HookDispatcher, questions: HookNameQuestions, formActions: BuiltInHookForm.Actions? = nil,
             choose: @escaping @MainActor () async -> URL? = HookFilePanel.choose,
         ) {
             self.settings = settings
             self.dispatcher = dispatcher
+            self.questions = questions
             self.choose = choose
             self.formActions = formActions ?? .init(choose: HookFilePanel.chooseFolder) { await dispatcher.sendTest($0, to: $1) }
         }
@@ -190,6 +195,22 @@
         /// The ready-made hook on the list whose script has the name of this file.
         func readyMade(at path: String) -> BuiltInHookKind? {
             settings.builtInHooks.hooks.map(\.settings.kind).first { BuiltInHookText.scriptName($0) == HookPath.name(of: path) }
+        }
+
+        /// Whether the box that lets a hook suggest names shows a check. It does
+        /// while the user is asked, so that a No visibly takes it back.
+        func showsNamesAllowed(_ hook: HookConfiguration) -> Bool {
+            hook.suggestsNames || namesCandidate?.id == hook.id
+        }
+
+        /// Setting the box asks first, clearing it does not.
+        func setSuggestsNames(_ hook: HookConfiguration, _ wanted: Bool) {
+            if wanted { namesCandidate = hook } else { settings.setHook(hook.id, suggestsNames: false) }
+        }
+
+        /// The other hook that has the box and is on, for which this one's is locked.
+        func otherSuggestingNames(than hook: HookConfiguration) -> HookConfiguration? {
+            settings.hooks.suggestingNames.flatMap { $0.id == hook.id ? nil : $0 }
         }
 
         private func consider(_ path: String) {

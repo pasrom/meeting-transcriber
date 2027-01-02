@@ -408,6 +408,7 @@ struct MeetingTranscriberApp: App {
     ) -> some View {
         SpeakerNamingView.answering(
             data: data,
+            suggestions: appState.pipeline.queue.speakerNameSuggestions(forJobID: data.jobID),
             knownSpeakerNames: appState.pipeline.queue.knownSpeakerNames,
             currentDiarizerMode: appState.pipeline.queue.usedDiarizerMode(forJobID: data.jobID)
                 ?? appState.settings.diarizerMode,

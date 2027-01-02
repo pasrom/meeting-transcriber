@@ -30,13 +30,20 @@ extension PipelineController {
         #endif
     }
 
-    /// Whether one of the app's own hooks runs, or a test of one, which a quit
-    /// stops.
-    var isBuiltInHookRunning: Bool {
+    /// Whether a hook runs that a quit stops: one of the app's own, or a test of
+    /// one, or one that is asked for speaker names.
+    var isHookToStopRunning: Bool {
         #if !APPSTORE
-            hooks.isBuiltInRunning
+            hooks.isBuiltInRunning || nameQuestions.isAsking
         #else
             false
+        #endif
+    }
+
+    /// Tell those asked for names to stop, and ask no more.
+    func stopNameQuestions() {
+        #if !APPSTORE
+            nameQuestions.stopForQuit()
         #endif
     }
 
@@ -47,10 +54,13 @@ extension PipelineController {
         #endif
     }
 
-    /// Stop the app's own hooks and return once they have ended.
-    func stopBuiltInHooks() async {
+    /// Stop the app's own hooks, and return once they and those asked for names
+    /// have ended. One that ignores the request is killed a second later.
+    func stopHooks() async {
         #if !APPSTORE
+            async let questions: Void = nameQuestions.waitForEnd()
             await hooks.stopBuiltIns()
+            await questions
         #endif
     }
 

@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Reports plain Return and the clicks in the window this view sits in, and
-/// when that window stops being the key window, for `NamingReturnKeyGate`. Takes
-/// plain Return out of the event stream.
+/// Reports plain Return, other keys and the clicks in the window this view sits
+/// in, and when that window stops being the key window, for `NamingReturnKeyGate`.
+/// Takes plain Return out of the event stream.
 ///
 /// Return has to be taken before the window sees it: a text field answers one
 /// by selecting its whole text, so the next stray letter would replace the
@@ -13,6 +13,7 @@ import SwiftUI
 struct NamingInputMonitor: NSViewRepresentable {
     enum Input {
         case returnKey
+        case otherKey
         case click
         case focusLost
     }
@@ -65,10 +66,15 @@ struct NamingInputMonitor: NSViewRepresentable {
         func takes(_ event: NSEvent) -> Bool {
             guard let window, event.window === window else { return false }
             if event.type == .leftMouseDown {
-                onInput?(.click)
+                // The second half of a double click is no new one: on the button that
+                // fills in names it would stand for having looked at them.
+                if event.clickCount <= 1 { onInput?(.click) }
                 return false
             }
-            guard isPlainReturn(event, in: window) else { return false }
+            guard isPlainReturn(event, in: window) else {
+                if !Self.returnKeyCodes.contains(event.keyCode) { onInput?(.otherKey) }
+                return false
+            }
             // A held key is one press.
             if !event.isARepeat { onInput?(.returnKey) }
             return true

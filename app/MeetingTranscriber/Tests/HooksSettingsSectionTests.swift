@@ -34,7 +34,7 @@
         }
 
         private func makeModel(picking path: String? = nil) -> HooksSettingsModel {
-            HooksSettingsModel(settings: settings, dispatcher: dispatcher) { path.map { URL(fileURLWithPath: $0) } }
+            HooksSettingsModel(settings: settings, dispatcher: dispatcher, questions: .idle) { path.map { URL(fileURLWithPath: $0) } }
         }
 
         private func control(_ identifier: String, _ model: HooksSettingsModel? = nil) throws -> InspectableView<ViewType.ClassifiedView> {
@@ -254,6 +254,86 @@
             XCTAssertNil(line(idle, .init()))
         }
 
+        // MARK: - Speaker names
+
+        func testTheBoxForNamesAsksBeforeItIsSet() throws {
+            let id = try addHook()
+            let model = makeModel()
+            func box() throws -> InspectableView<ViewType.Toggle> {
+                try control(A11yID.hookNamesToggle(0), model).toggle()
+            }
+            func alert() throws -> InspectableView<ViewType.Alert> {
+                try HooksSettingsSection(model: model).inspect().find(ViewType.Alert.self) { alert in
+                    try alert.title().string() == HookConsentText.namesTitle("archive")
+                }
+            }
+
+            try box().tap()
+            XCTAssertFalse(settings.hooks[0].suggestsNames, "set before the user was asked")
+            XCTAssertEqual(try alert().message().text().string(), HookConsentText.names)
+            try alert().actions().find(button: "Cancel").tap()
+            model.namesCandidate = nil
+            XCTAssertFalse(settings.hooks[0].suggestsNames)
+            XCTAssertFalse(try box().isOn())
+
+            try box().tap()
+            try alert().actions().find(button: "Allow").tap()
+            model.namesCandidate = nil
+            XCTAssertEqual(settings.hooks.suggestingNames?.id, id)
+
+            try box().tap()
+            XCTAssertFalse(settings.hooks[0].suggestsNames, "clearing it needs no question")
+        }
+
+        func testAnotherHookThatSuggestsNamesLocksTheBox() throws {
+            let first = try addHook("/hooks/teams-names")
+            let second = try addHook("/hooks/other")
+            settings.setHook(first, suggestsNames: true)
+            func isLocked(_ index: Int) throws -> Bool {
+                try control(A11yID.hookNamesToggle(index)).toggle().isDisabled()
+            }
+            XCTAssertFalse(try isLocked(0))
+            XCTAssertTrue(try isLocked(1))
+            XCTAssertEqual(try control(A11yID.hookNamesStatus(1)).text().string(), "teams-names already suggests names.")
+
+            settings.setHook(first, enabled: false)
+            XCTAssertFalse(try isLocked(0), "its own can always be cleared")
+            XCTAssertFalse(try isLocked(1))
+            settings.setHook(second, suggestsNames: true)
+            settings.setHook(first, enabled: true)
+            XCTAssertFalse(try control(A11yID.hookNamesToggle(0)).toggle().isOn(), "its consent is gone, and the box shows that")
+            XCTAssertTrue(try isLocked(0))
+            XCTAssertEqual(try control(A11yID.hookNamesStatus(0)).text().string(), "other already suggests names.")
+
+            settings.hooks[0].suggestsNames = true
+            XCTAssertFalse(try isLocked(1), "a list that was stored with two")
+            XCTAssertEqual(
+                try control(A11yID.hookNamesStatus(1)).text().string(), "Not asked for names: teams-names already suggests them.",
+            )
+        }
+
+        func testAQuestionThatFailedIsShownAndCleared() async throws {
+            let id = try addHook()
+            settings.setHook(id, suggestsNames: true)
+            let questions = HookNameQuestions(
+                hooks: { [settings] in settings?.hooks ?? [] }, speakers: { try? .sample(jobID: $0) }, suggest: { _, _ in },
+                run: { _, _ in HookRun(outcome: .answerTimedOut, errorOutput: "waited") },
+            )
+            let model = HooksSettingsModel(settings: settings, dispatcher: dispatcher, questions: questions) { nil }
+            questions.ask(UUID())
+            await waitFor(!questions.isAsking)
+
+            let line = try control(A11yID.hookNamesStatus(0), model).text().string()
+            XCTAssertTrue(line.hasPrefix("Speaker names failed: no answer after 60 seconds, "), line)
+            XCTAssertNoThrow(try control(A11yID.hookDetailsButton(0), model))
+            XCTAssertThrowsError(try control(A11yID.hookRunAgainButton(0), model), "the next meeting asks anew")
+            let details = HookFailuresView(name: "a", failures: [], question: questions.lastFailure(of: id)) {}
+            XCTAssertNoThrow(try details.inspect().find(text: "waited"))
+
+            try control(A11yID.hookClearButton(0), model).button().tap()
+            XCTAssertNil(questions.lastFailure(of: id))
+        }
+
         /// What a program wrote, and what a file is called, is text of others:
         /// a link or emphasis in it stays the characters it is made of.
         func testTheTextOfOthersIsNotReadAsMarkdown() async throws {
@@ -266,7 +346,8 @@
             }
             // How SwiftUI holds the text is what decides, and only a dump shows it.
             var entry = "", heading = ""
-            try dump(HookFailureEntry(failure: XCTUnwrap(failures.first)).body, to: &entry)
+            let failure = try XCTUnwrap(failures.first)
+            dump(HookFailureEntry(title: failure.eventName, endedAt: failure.endedAt, run: failure.run).body, to: &entry)
             dump(view.body, to: &heading)
             XCTAssertTrue(entry.contains("verbatim: \"\(output)\""), entry)
             XCTAssertTrue(heading.contains("verbatim: \"*a*\""), heading)

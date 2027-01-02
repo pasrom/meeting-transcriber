@@ -70,7 +70,7 @@ extension SettingsCatalogSituation {
         static func hooksModel(_ settings: AppSettings) -> HooksSettingsModel {
             let fail: HookDispatcher.Run = { _, _, _, _ in HookRun(outcome: .exited(1), errorOutput: "") }
             let dispatcher = HookDispatcher(hooks: { settings.hookSubscribers }, notifier: SilentNotifier(), run: fail)
-            return HooksSettingsModel(settings: settings, dispatcher: dispatcher) { nil }
+            return HooksSettingsModel(settings: settings, dispatcher: dispatcher, questions: .idle) { nil }
         }
 
         /// One hook of each sort with a failed run, which is when its row has every

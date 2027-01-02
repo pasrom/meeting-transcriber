@@ -73,6 +73,8 @@
                 ("add", { settings.addHook(at: "/bin/b") }),
                 ("event on", { settings.setHook(id, gets: "notes.finished", true) }),
                 ("event off", { settings.setHook(id, gets: "notes.finished", false) }),
+                ("names on", { settings.setHook(id, suggestsNames: true) }),
+                ("names off", { settings.setHook(id, suggestsNames: false) }),
                 ("off", { settings.setHook(id, enabled: false) }),
                 ("on", { settings.setHook(id, enabled: true) }),
                 ("remove", { settings.removeHook(id) }),
@@ -86,6 +88,69 @@
                 XCTAssertNotEqual(settings.hooks, before, name)
                 XCTAssertEqual(seen, [settings.hooks], name)
             }
+        }
+
+        // MARK: - Speaker names
+
+        /// Under a key of its own, so what another version has in the list of events
+        /// is no consent to this.
+        func testConsentToSuggestNamesIsStoredByItself() throws {
+            defaults = InMemoryDefaults()
+            store(#"""
+            [{"id":"0B0E3C1E-55B5-4B0D-9C65-0C6A2C4E8F10","path":"/bin/a","enabled":true,"events":["names.requested"]}]
+            """#)
+            let settings = reload()
+            let id = try XCTUnwrap(settings.hooks.first?.id)
+            XCTAssertEqual(settings.hooks.first?.suggestsNames, false)
+
+            settings.setHook(id, suggestsNames: true)
+            XCTAssertEqual(reload().hooks.first?.suggestsNames, true)
+            XCTAssertEqual(reload().hooks.first?.events, ["names.requested"])
+            settings.setHook(id, suggestsNames: false)
+            XCTAssertEqual(reload().hooks.first?.suggestsNames, false)
+        }
+
+        func testOnlyOneHookThatIsOnCanSuggestNames() {
+            defaults = InMemoryDefaults()
+            let settings = reload()
+            settings.addHook(at: "/bin/a")
+            settings.addHook(at: "/bin/b")
+            let (first, second) = (settings.hooks[0].id, settings.hooks[1].id)
+            settings.setHook(first, suggestsNames: true)
+            settings.setHook(second, suggestsNames: true)
+            XCTAssertEqual(settings.hooks.map(\.suggestsNames), [true, false])
+
+            settings.setHook(first, enabled: false)
+            XCTAssertNil(settings.hooks.suggestingNames)
+            settings.setHook(second, suggestsNames: true)
+            XCTAssertEqual(settings.hooks.suggestingNames?.id, second, "one that is off blocks nobody")
+
+            var changes = 0
+            settings.onHooksChanged = { changes += 1 }
+            settings.setHook(first, enabled: true)
+            XCTAssertEqual(settings.hooks.suggestingNames?.id, second, "the one that may now stays it")
+            XCTAssertEqual(settings.hooks.map(\.suggestsNames), [false, true], "the consent from before was for a time without the other")
+            XCTAssertEqual(settings.hooks.map(\.isEnabled), [true, true])
+            XCTAssertEqual(changes, 1, "nobody sees a list with two")
+
+            settings.setHook(second, enabled: true)
+            settings.setHook(second, enabled: false)
+            settings.setHook(second, enabled: true)
+            XCTAssertEqual(settings.hooks.map(\.suggestsNames), [false, true], "off and on again takes no consent when no other has it")
+        }
+
+        /// No way through Settings leads there, but software can write the list.
+        func testOfSeveralStoredConsentsTheFirstThatIsOnCounts() {
+            defaults = InMemoryDefaults()
+            store(#"""
+            [{"id":"0B0E3C1E-55B5-4B0D-9C65-0C6A2C4E8F10","path":"/bin/a","enabled":false,"events":[],"suggestsNames":true},
+             {"id":"0B0E3C1E-55B5-4B0D-9C65-0C6A2C4E8F11","path":"/bin/b","enabled":true,"events":[],"suggestsNames":true},
+             {"id":"0B0E3C1E-55B5-4B0D-9C65-0C6A2C4E8F12","path":"/bin/c","enabled":true,"events":[],"suggestsNames":true}]
+            """#)
+            let settings = reload()
+            XCTAssertEqual(settings.hooks.suggestingNames?.path, "/bin/b")
+            settings.setHook(settings.hooks[2].id, suggestsNames: false)
+            XCTAssertEqual(settings.hooks.map(\.suggestsNames), [true, true, false], "a box can always be cleared")
         }
 
         // MARK: - The stored form

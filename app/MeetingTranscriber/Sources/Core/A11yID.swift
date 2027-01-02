@@ -263,6 +263,16 @@ package enum A11yID {
         "hookEventToggle.\(index).\(event)"
     }
 
+    /// The box that lets a hook suggest speaker names.
+    package static func hookNamesToggle(_ index: Int) -> String {
+        "hookNamesToggle.\(index)"
+    }
+
+    /// Why that box cannot be set, or what became of the last question.
+    package static func hookNamesStatus(_ index: Int) -> String {
+        "hookNamesStatus.\(index)"
+    }
+
     package static func hookStatus(_ index: Int) -> String {
         "hookStatus.\(index)"
     }
@@ -474,6 +484,15 @@ package enum A11yID {
     /// name to confirm.", after a Return in the naming dialog that did not.
     package static let namingReturnHint = "naming-return-hint"
 
+    /// What the program that suggests names is doing, above the voices.
+    package static let suggestedNamesStatus = "suggested-names-status"
+    package static let useSuggestedNames = "use-suggested-names"
+
+    /// The name it suggests for one voice.
+    package static func suggestedName(_ speakerLabel: String) -> String {
+        "suggested-name-\(speakerLabel)"
+    }
+
     /// The checkbox that marks a voice to be left out of the transcript.
     package static func leaveOut(_ speakerLabel: String) -> String {
         "leave-out-\(speakerLabel)"
@@ -515,6 +534,15 @@ package enum A11yID {
 
     package static func knownLess(_ speakerLabel: String) -> String {
         "known-less-\(speakerLabel)"
+    }
+
+    /// For the people a program lists, as the two above.
+    package static func listedMore(_ speakerLabel: String) -> String {
+        "listed-more-\(speakerLabel)"
+    }
+
+    package static func listedLess(_ speakerLabel: String) -> String {
+        "listed-less-\(speakerLabel)"
     }
 
     // Live captions overlay.
