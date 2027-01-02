@@ -100,6 +100,7 @@ public extension AppAudioCapture {
             hostSeconds: machTicksToSeconds(times.stamped), frameCount: outputFrames,
             arrivedAt: machTicksToSeconds(times.arrived),
         )
+        trackWriter.noteFileStart(timelineAnchor.anchorHostSeconds)
         guard silence > 0 else { return }
         ioTiming.noteGap(seconds: Double(silence) / speechSampleRate)
         trackWriter.skip(bytes: silence * MemoryLayout<Float>.size, in: fd)

@@ -48,6 +48,8 @@ final class FakeCaptureSession: AudioCapturing {
     var unfinishedTracks: [UnfinishedTrack] = []
     /// The offset once those are written.
     var writtenMicDelay: TimeInterval?
+    /// When the tracks begin, known once those are written.
+    var writtenStartDates: (app: Date, mic: Date)?
     /// When the recorder told the session to stop. `stop()` returns only once
     /// the clock has moved past it, so a time taken after the stop is always
     /// later than this one.
@@ -79,11 +81,12 @@ final class FakeCaptureSession: AudioCapturing {
         result.micRawArraySettledGain = micRawArraySettledGain
         result.unfinishedTracks = unfinishedTracks
         if let writtenMicDelay {
-            let written = AudioCaptureResult(
+            var written = AudioCaptureResult(
                 appAudioFileURL: appTrack, micAudioFileURL: micTrack,
                 actualSampleRate: 16000, actualChannels: 1, micDelay: writtenMicDelay,
             )
-            result.readAgain = { written }
+            (written.appStartDate, written.micStartDate) = (writtenStartDates?.app, writtenStartDates?.mic)
+            result.readAgain = { [written] in written }
         }
         return result
     }

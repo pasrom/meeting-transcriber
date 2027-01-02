@@ -130,6 +130,9 @@ class MockRecorder: RecordingProvider {
     /// yields `Date()` at stop time, matching a real recorder.
     var recordingStopDate: Date?
 
+    /// What `stop()` reports as the start of the tracks' timeline.
+    var timelineStartDate: Date?
+
     /// What `stop()` reports as the mic offset and the mute times.
     var micDelay: TimeInterval = 0
     var micMuteIntervals: [MicMuteInterval] = []
@@ -182,6 +185,7 @@ class MockRecorder: RecordingProvider {
             micDelay: micDelay,
             recordingStartDate: recordingStartDate ?? Date(),
             recordingStopDate: recordingStopDate ?? Date(),
+            timelineStartDate: timelineStartDate,
             micMuteIntervals: micMuteIntervals,
         )
     }

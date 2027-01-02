@@ -81,6 +81,9 @@ extension WatchLoop {
 
 private extension CaptureWindow {
     init(of recording: RecordingResult) {
-        self.init(startedAt: recording.recordingStartDate, endedAt: recording.recordingStopDate)
+        self.init(
+            startedAt: recording.recordingStartDate, endedAt: recording.recordingStopDate,
+            timelineStartedAt: recording.timelineStartDate,
+        )
     }
 }

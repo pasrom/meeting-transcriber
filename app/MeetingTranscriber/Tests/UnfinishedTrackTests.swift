@@ -112,6 +112,8 @@ final class UnfinishedTrackTests: XCTestCase {
         try writeRawFloat32(Self.second, to: temp)
         try AudioMixer.saveWAV(samples: Self.second, sampleRate: 16000, url: mic)
         (session.appTrack, session.micTrack, session.writtenMicDelay) = (temp, mic, 0.5)
+        let appStart = Date()
+        session.writtenStartDates = (appStart, appStart.addingTimeInterval(0.5))
         let track = makeTrack(temp)
         session.unfinishedTracks = [track]
         let offsets = OSAllocatedUnfairLock<[TimeInterval?]>(initialState: [])
@@ -122,6 +124,7 @@ final class UnfinishedTrackTests: XCTestCase {
         let recording = try await stop.value
 
         XCTAssertEqual(recording.micDelay, 0.5)
+        XCTAssertEqual(recording.timelineStartDate, appStart)
         XCTAssertEqual(offsets.withLock { $0 }, [0.5])
     }
 

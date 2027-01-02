@@ -23,7 +23,8 @@ struct TimelineAnchor {
     /// confirm it. For a track that skips its silence. One that writes it, as
     /// the microphone's does, would hold up its input for that long.
     private let fillsConfirmedLongGaps: Bool
-    private var anchorHostSeconds: Double?
+    /// Where the track's first sample is on the host clock, nil without one.
+    private(set) var anchorHostSeconds: Double?
     /// When the buffer that set the anchor arrived: together with a later
     /// buffer's arrival it says how much time passed, whatever the stamps say.
     private var anchorArrivalSeconds = Double.infinity
