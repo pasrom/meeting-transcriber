@@ -4,6 +4,7 @@
     @testable import MeetingTranscriber
     import os
     @testable import Pipeline
+    @testable import SpeechProcessing
     import XCTest
 
     /// That the app starts the user's hooks: from a queue `PipelineController`
@@ -92,6 +93,114 @@
             XCTAssertEqual(controller.queue.jobs.first?.state, .done, "test premise")
             XCTAssertEqual(try jobIDs(), [job.id.uuidString])
             XCTAssertEqual(controller.queue.jobs.first?.notesFileInUse, true, "the queue was not told that a hook took it")
+        }
+
+        /// Also of a controller that is not used yet.
+        func testAHookThatIsTurnedOffIsStopped() async throws {
+            let hook = try addHook()
+            let controller = PipelineController(settings: settings, notifier: SilentNotifier(), queueEnvironment: environment())
+            controller.hooks.send(HookPayload(FinishedNotes(
+                jobID: UUID(), title: MeetingTitle(text: "a", origin: .meeting), capture: nil, notesPath: dir, transcriptPath: nil,
+            )), to: controller.hooks.subscribers(to: .notesFinished))
+            await programs.waitForStarts(1)
+
+            settings.setHook(hook, enabled: false)
+            await waitFor(self.programs.running == 0)
+            XCTAssertEqual(programs.running, 0)
+        }
+
+        // MARK: - Speaker names
+
+        /// A job that waits for the names of one voice, in the queue of a controller
+        /// whose program is asked through `ask`.
+        private func makeWaitingJob(ask: @escaping HookNameQuestions.Run) async throws -> (state: AppState, job: UUID) {
+            settings.addHook(at: "/hooks/teams-names")
+            try settings.setHook(XCTUnwrap(settings.hooks.last?.id), suggestsNames: true)
+            let (engine, diarizer) = (MockEngine(), MockDiarization())
+            engine.segmentsToReturn = [TimestampedSegment(start: 0, end: 5, text: "Hello")]
+            diarizer.resultToReturn = DiarizationResult(
+                segments: [.init(start: 0, end: 5, speaker: "SPEAKER_0")], speakingTimes: ["SPEAKER_0": 5],
+                autoNames: [:], embeddings: ["SPEAKER_0": [1, 0, 0]],
+            )
+            var environment = environment()
+            environment.askHook = ask
+            let speakers = dir.appendingPathComponent("speakers.json")
+            environment.initialQueue = PipelineQueue(
+                engine: engine, diarizationFactory: { diarizer }, protocolGeneratorFactory: { nil },
+                outputDir: dir, logDir: dir, stagingDir: dir.appendingPathComponent("staging"), diarizeEnabled: true,
+                speakerMatcherFactory: { SpeakerMatcher(dbPath: speakers) },
+                recognitionStatsLog: RecognitionStatsLog(path: dir.appendingPathComponent("recognition.jsonl")),
+                inFlightRuns: InFlightRunRegistry(),
+            )
+            let state = AppState(pipelineEnvironment: environment, settings: settings, notifier: SilentNotifier())
+            state.pipeline.configureCallbacks()
+            let start = Date(timeIntervalSince1970: 1_777_000_000)
+            let job = try PipelineJob(
+                meetingTitle: "Standup", appName: "Teams", mixPath: createTestAudioFile(in: dir), appPath: nil, micPath: nil, micDelay: 0,
+                capture: CaptureWindow(startedAt: start, endedAt: start.addingTimeInterval(60), timelineStartedAt: start),
+            )
+            state.pipeline.queue.enqueue(job)
+            await state.pipeline.queue.awaitProcessing()
+            XCTAssertEqual(state.pipeline.queue.jobs.first?.state, .speakerNamingPending, "test premise")
+            return (state, job.id)
+        }
+
+        /// From the pipeline through a real program to where the window reads it.
+        func testAHookSuggestsNamesForAJobThatWaits() async throws {
+            let script = try makeExecutableScript(in: dir, name: "names", body: """
+            id=$(sed 's/.*"event_id":"\\([^"]*\\)".*/\\1/')
+            printf '{"hook_api_version":"\(HookPayload.apiVersion)","event_id":"%s","names":[{"label":"SPEAKER_0","name":"Alex"}],"participants":["Kim"]}' "$id"
+            """)
+            let folder = try XCTUnwrap(dir)
+            let (state, job) = try await makeWaitingJob { _, input in await HookRunner(temporaryFolder: folder).ask(script, input: input) }
+            let queue = state.pipeline.queue
+            await waitFor(!state.pipeline.nameQuestions.isAsking, timeout: .seconds(HeldFake.noLimit))
+
+            XCTAssertEqual(queue.speakerNameSuggestions(forJobID: job)?.state, .names(["SPEAKER_0": "Alex"], participants: ["Kim"]))
+            XCTAssertEqual(queue.speakerNameSuggestions(forJobID: job)?.source, "teams-names")
+            XCTAssertEqual(state.pipeline.hooks.counts.failed, 0)
+        }
+
+        /// Each thing that ends the need for an answer ends the program.
+        func testAQuestionIsStoppedWithTheConsentTheWaitAndTheApp() async throws {
+            let ends: [(name: String, end: (AppState, UUID) async -> Void)] = [
+                ("consent", { state, _ in state.settings.hooks.forEach { state.settings.setHook($0.id, suggestsNames: false) } }),
+                ("answer", { state, job in state.pipeline.queue.completeSpeakerNaming(jobID: job, result: .skipped) }),
+                ("quit", { state, _ in await state.finishRecordingBeforeQuit() }),
+            ]
+            for (name, end) in ends {
+                dir = try makeTempDirectory(prefix: "hook_wiring")
+                settings = try makeIsolatedSettings()
+                let (state, job) = try await makeWaitingJob { _, _ in
+                    try? await Task.sleep(for: .seconds(HeldFake.noLimit))
+                    return HookRun(outcome: Task.isCancelled ? .stopped : .answerTimedOut)
+                }
+                XCTAssertTrue(state.pipeline.nameQuestions.isAsking, "test premise: \(name)")
+                XCTAssertTrue(state.hasWorkBeforeQuit, name)
+
+                await end(state, job)
+                await waitFor(!state.pipeline.nameQuestions.isAsking)
+
+                XCTAssertFalse(state.pipeline.nameQuestions.isAsking, name)
+                XCTAssertNotEqual(state.pipeline.queue.speakerNameSuggestions(forJobID: job)?.state, .failed, name)
+            }
+        }
+
+        func testAQuitWaitsUntilTheProgramHasEnded() async throws {
+            let (state, _) = try await makeWaitingJob { _, _ in
+                try? await Task.sleep(for: .seconds(HeldFake.noLimit))
+                // The second a stubborn one is given.
+                await Task.detached { try? await Task.sleep(for: .milliseconds(300)) }.value
+                return HookRun(outcome: .stopped)
+            }
+            await state.finishRecordingBeforeQuit()
+            await state.flushSnapshotsBeforeQuit()
+            XCTAssertFalse(state.pipeline.hasPendingSnapshotWrites, "test premise")
+            XCTAssertTrue(state.pipeline.nameQuestions.isAsking, "test premise")
+            XCTAssertTrue(state.hasWorkBeforeQuit)
+            await state.stopHooksBeforeQuit()
+            XCTAssertFalse(state.pipeline.nameQuestions.isAsking)
+            XCTAssertFalse(state.hasWorkBeforeQuit, "nothing else was left")
         }
 
         func testAQueueAsksWhetherAHookWantsTheNotes() throws {

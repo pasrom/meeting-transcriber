@@ -9,10 +9,9 @@
 
     extension PipelineController {
         /// The dispatcher reads the list of hooks as it is at every event and
-        /// every start, and hears of each change.
+        /// every start.
         static func makeHooks(settings: AppSettings, notifier: any AppNotifying, environment: QueueEnvironment) -> HookDispatcher {
             let hooks = HookDispatcher(hooks: { [settings] in settings.hookSubscribers }, notifier: notifier, run: environment.runHook)
-            settings.onHooksChanged = { [weak hooks] in hooks?.hooksChanged() }
             let removeState = environment.removeHookState
             settings.onHookInstanceRetired = { [weak hooks] instance in
                 // Told to stop, it can still write there until it has ended.
@@ -23,6 +22,24 @@
                 }
             }
             return hooks
+        }
+
+        /// Both hear of each change of the list: one stops programs for events, the
+        /// other those asked for names.
+        func followHookChanges() {
+            settings.onHooksChanged = { [weak self] in
+                self?.hooks.hooksChanged()
+                self?.nameQuestions.hooksChanged()
+            }
+        }
+
+        func makeNameQuestions() -> HookNameQuestions {
+            HookNameQuestions(
+                hooks: { [settings] in settings.hooks },
+                speakers: { [weak self] in self?.queue.speakersToName(ofJob: $0) },
+                suggest: { [weak self] in self?.queue.suggestSpeakerNames($0, forJob: $1) },
+                run: queueEnvironment.askHook,
+            )
         }
 
         /// Tells the hooks of a recording that just ended, without holding up

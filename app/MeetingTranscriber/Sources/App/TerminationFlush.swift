@@ -275,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 log("Quit: the snapshot flush budget (\(flushBudget)) ran out")
             }
             if await !stopping.value {
-                log("Quit: a ready-made hook had not ended within \(flushBudget) and is left behind")
+                log("Quit: a hook that was told to stop had not ended within \(flushBudget) and is left behind")
             }
             // A mix the recording budget cut off goes on running, and its
             // enqueue can land between the flush and this line, with that

@@ -14,12 +14,17 @@
         package var isEnabled: Bool
         /// By name, so an event only another version of the app knows is kept.
         package var events: Set<String>
+        /// Whether the user agreed that it gets everything that was said, to suggest
+        /// speaker names. Not one of `events`: that list keeps what it does not know,
+        /// so a consent in it would come back after a downgrade, unseen in between.
+        package var suggestsNames = false
 
-        package init(path: String, isEnabled: Bool, events: Set<String>, id: UUID = UUID()) {
+        package init(path: String, isEnabled: Bool, events: Set<String>, suggestsNames: Bool = false, id: UUID = UUID()) {
             self.id = id
             self.path = path
             self.isEnabled = isEnabled
             self.events = events
+            self.suggestsNames = suggestsNames
         }
 
         /// What the user sees it called.
@@ -73,6 +78,7 @@
             case path
             case isEnabled = "enabled"
             case events
+            case suggestsNames
         }
 
         package init(from decoder: any Decoder) throws {
@@ -82,6 +88,7 @@
                 path: values.decode(String.self, forKey: .path),
                 isEnabled: values.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? false,
                 events: values.decodeIfPresent(Set<String>.self, forKey: .events) ?? [],
+                suggestsNames: values.decodeIfPresent(Bool.self, forKey: .suggestsNames) ?? false,
                 id: values.decode(UUID.self, forKey: .id),
             )
         }
@@ -92,6 +99,15 @@
             try values.encode(path, forKey: .path)
             try values.encode(isEnabled, forKey: .isEnabled)
             try values.encode(events.sorted(), forKey: .events)
+            try values.encode(suggestsNames, forKey: .suggestsNames)
+        }
+    }
+
+    package extension [HookConfiguration] {
+        /// The one that is asked for speaker names, since nobody could tell two
+        /// answers apart: the first that is on and may.
+        var suggestingNames: HookConfiguration? {
+            first { $0.isEnabled && $0.suggestsNames }
         }
     }
 #endif

@@ -71,6 +71,9 @@ final class PipelineController {
         /// The Hooks section of Settings. One instance, so that an open question
         /// survives the Settings scene being rebuilt.
         @ObservationIgnored private(set) lazy var hooksSettings = HooksSettingsModel(settings: settings, dispatcher: hooks)
+        /// Asks a hook who spoke. For the app's life too; the jobs are those of the
+        /// queue there is at the time.
+        @ObservationIgnored private(set) lazy var nameQuestions = makeNameQuestions()
     #endif
     /// The launch probe and the run after it (`startRecordingCompaction`),
     /// kept so a caller that needs that run over can wait for it, as the
@@ -131,6 +134,8 @@ final class PipelineController {
         #if !APPSTORE
             /// How a hook is run; a test passes programs that never start one.
             var runHook = HookDispatcher.runProgram
+            /// The same for one that is asked for speaker names.
+            var askHook = HookNameQuestions.runProgram
             /// At launch, off the main actor, with the user's temporary folder.
             var removeAbandonedHookFolders: @Sendable (URL) -> Void = HookRunner.removeAbandonedFolders(in:)
             /// Removes what a ready-made hook remembers under an instance that is
@@ -206,16 +211,17 @@ final class PipelineController {
             ?? PipelineQueue(
                 logDir: queueEnvironment.logDir, stagingDir: queueEnvironment.stagingDir,
             )
-        #if !APPSTORE
-            hookJobListWait = queueEnvironment.hookJobListWait
-            hooks = Self.makeHooks(settings: settings, notifier: notifier, environment: queueEnvironment)
-        #endif
         recordingRetention = Self.makeRecordingRetention(
             logDir: queueEnvironment.logDir, settings: settings, notifier: notifier,
         )
         recordingCompaction = Self.makeRecordingCompaction(
             retention: recordingRetention, settings: settings, worker: queueEnvironment.compactionWorker,
         )
+        #if !APPSTORE
+            hookJobListWait = queueEnvironment.hookJobListWait
+            hooks = Self.makeHooks(settings: settings, notifier: notifier, environment: queueEnvironment)
+            followHookChanges()
+        #endif
     }
 
     /// Wire the active-engine source. Called once from `AppState.init` after its
@@ -483,6 +489,8 @@ final class PipelineController {
             queue.wantsFinishedTranscript = { [hooks] in hooks.hasSubscriber(for: .transcriptFinished) }
             queue.onNotesFinished = { [hooks] in hooks.send(HookPayload($0)) }
             queue.wantsFinishedNotes = { [hooks] in hooks.hasSubscriber(for: .notesFinished) }
+            queue.onSpeakerNamesNeeded = { [weak self] in self?.nameQuestions.ask($0) }
+            queue.onSpeakerNamesSettled = { [weak self] in self?.nameQuestions.stop($0) }
         #endif
         queue.onNotionExportFinished = { [notifier] in notifier.notifyNotionExport(job: $0, failureReason: $1) }
         queue.onJobStateChange = { [notifier, settings] job, _, newState in
