@@ -121,9 +121,7 @@ extension SpeakerNamingSession {
         guard let transcriptPath = job.transcriptPath,
               let saved = try? String(contentsOf: transcriptPath, encoding: .utf8)
         else {
-            delegate.addWarning(id: jobID, Self.missingTranscriptWarning)
-            removeNamingData(jobID: jobID, slug: slug)
-            delegate.updateJobState(id: jobID, to: .done)
+            await finishWithoutTheNames(jobID: jobID, slug: slug, warning: Self.missingTranscriptWarning, delegate: delegate)
             return
         }
         do {
@@ -142,8 +140,6 @@ extension SpeakerNamingSession {
             // this rewrite did not happen. `ProtocolResumePolicy` reads it
             // that way, because the state hop into `.generatingProtocol` is
             // synchronous and therefore says nothing about the transcript.
-            // Idempotent, and the unconditional call at the end still covers
-            // the paths that never reach this line.
             removeNamingData(jobID: jobID, slug: slug)
 
             try await delegate.generateProtocol(
@@ -163,11 +159,28 @@ extension SpeakerNamingSession {
             return
         } catch {
             logger.error("Failed to re-apply speaker names: \(error.logText, privacy: .public)")
-            delegate.addWarning(id: jobID, "Protocol not generated: rewriting the transcript with the speaker names failed")
+            await finishWithoutTheNames(
+                jobID: jobID, slug: slug,
+                warning: "Protocol not generated: rewriting the transcript with the speaker names failed", delegate: delegate,
+            )
+            return
         }
 
-        removeNamingData(jobID: jobID, slug: slug)
         delegate.updateJobState(id: jobID, to: .done)
+    }
+
+    /// The names of a confirm are not in the transcript. The files of its naming
+    /// data go only once the end of the job is saved: until then a restart takes
+    /// missing naming data for a rewrite that happened, and would make notes
+    /// without the names. Files left here go with the job.
+    private func finishWithoutTheNames(
+        jobID: UUID, slug: String?, warning: String, delegate: any SpeakerNamingSessionDelegate,
+    ) async {
+        delegate.addWarning(id: jobID, warning)
+        forgetNamingData(jobID: jobID)
+        delegate.updateJobState(id: jobID, to: .done)
+        guard await delegate.jobsAreOnDisk() else { return }
+        removeNamingData(jobID: jobID, slug: slug)
     }
 
     // MARK: - Late Re-diarization
