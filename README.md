@@ -228,7 +228,7 @@ The panes are grouped: Capture (Meetings, Audio), Transcript (Transcription, Cap
 | **Speakers** | Diarization, whether the naming window opens by itself, how long unnamed meetings wait before they get the automatic names, your name, known voices |
 | **Recordings** | How recordings are stored (FLAC, combined recording) and how long, a disk space limit, compressing older recordings |
 | **Meeting Notes** | AI provider (Claude CLI / OpenAI-compatible / none), saved OpenAI-compatible connections (each with its own endpoint, model and API key), transcript-retention options, notes language, a notification when meeting notes fail (on by default; the menu then offers Retry Meeting Notes), meeting notes templates (default, create, edit in the app you choose, delete, open the folder) |
-| **Integrations** | Notion export, Local Automation API |
+| **Integrations** | Notion export, hooks (your own program or a ready-made one), Local Automation API |
 | **Diagnostics** | Verbose logging and the diagnostics export, recognition and processing stats, ffmpeg status |
 | **About** | Version and build info, update checks |
 
