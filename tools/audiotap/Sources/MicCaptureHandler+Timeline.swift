@@ -34,6 +34,8 @@ extension MicCaptureHandler {
             hostSeconds: hostSeconds, frameCount: outputFrames,
             arrivedAt: machTicksToSeconds(startSeams.hostTicks()),
         )
+        let fileStart = timelineAnchor.anchorHostSeconds
+        bridgeGate.fileStart.withLock { if $0 == nil { $0 = fileStart } }
         guard silence > 0, let outputFile else { return nil }
         let gap = silence - known
         recordPadding(frames: gap, atTrackSeconds: Double(Int(outputFile.length) + known) / speechSampleRate)
@@ -227,6 +229,9 @@ final class TimelineBridgeGate: @unchecked Sendable {
     /// How long a restart waits for the outgoing input's last write before it
     /// counts as failed; set before the capture starts.
     var restartWait: TimeInterval = 2
+    /// Where the file begins on the host clock (`TimelineAnchor`), for the time
+    /// of day. Its own lock: read after a stop that gave up waiting for `lock`.
+    let fileStart = OSAllocatedUnfairLock<Double?>(initialState: nil)
     /// Set by the stop, also by one that gave up waiting: no further chunk of
     /// silence is written, and nothing goes to the live captions. Captured audio
     /// still goes into the file. Its own lock, because the stop sets it without

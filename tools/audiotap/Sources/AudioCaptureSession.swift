@@ -99,6 +99,9 @@ public class AudioCaptureSession {
     /// Test seam for whether the app tap in place has delivered, which gates that
     /// recovery. Nil asks the app capture.
     private let appHasDelivered: (() -> Bool)?
+    /// Test seam for the clocks, read as the recording starts and as it stops.
+    var readClocks: () -> ClockReading = ClockReading.now
+    private var startReading: ClockReading?
 
     /// Each option is documented on `AudioCaptureConfiguration`.
     public convenience init(_ configuration: AudioCaptureConfiguration) {
@@ -185,6 +188,7 @@ public class AudioCaptureSession {
             throw AudioCaptureSessionError.noTracksRequested
         }
         eventLog.begin()
+        startReading = readClocks()
         // What an earlier recording left. Kept, `stop()` deletes a good track.
         (micKeptForRecovery, micCaptureStartTimedOut, micCaptureGaveUp) = (false, false, false)
         (appCaptureGaveUp, appSilentTrackWatchdogGaveUp, micDeliveryUnrecovered) = (false, false, false)
@@ -553,6 +557,7 @@ public class AudioCaptureSession {
 
     /// Stop all capture and return the result.
     public func stop() -> AudioCaptureResult {
+        let time = startReading.map { RecordedTime(start: $0, end: readClocks()) }
         // One end for both tracks. The app's stop waits a while for its file,
         // and what is said meanwhile is not part of the recording. Only the rings
         // are shut: the devices still end in their order (issue #693).
@@ -571,7 +576,7 @@ public class AudioCaptureSession {
         }
 
         let read: @Sendable () -> AudioCaptureResult = { [config, appCapture, micCapture] in
-            .read(config, app: appCapture, mic: micCapture, micRecorded: micRecorded)
+            .read(config, app: appCapture, mic: micCapture, micRecorded: micRecorded, time: time)
         }
         var result = read()
         result.unfinishedTracks = [unfinishedAppTrack, unfinishedMicTrack].compactMap(\.self)
@@ -581,6 +586,7 @@ public class AudioCaptureSession {
         micCapture = nil
 
         logger.info("Capture session stopped (rate: \(result.actualSampleRate), channels: \(result.actualChannels), micDelay: \(result.micDelay))")
+        if let time { logger.info("Capture clocks apart by \(time.drift)s at the stop") }
         return result
     }
 }

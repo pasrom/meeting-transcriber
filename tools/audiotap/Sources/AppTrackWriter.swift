@@ -31,6 +31,9 @@ struct FileWriteOutcome: Equatable {
 final class AppTrackWriter: @unchecked Sendable {
     let outages: TrackOutageLog
     private var reportedSeekFailure = false
+    /// Where the file begins on the host clock, for the time of day. Its own
+    /// lock: read after a stop that did not wait for a stuck write.
+    private let fileStart = OSAllocatedUnfairLock<(seconds: Double?, isUnsure: Bool)>(initialState: (nil, false))
     /// The write call. A test replaces it, before the capture starts, with one
     /// that fails the way a full disk does.
     var writeBytes: PosixWrite = { Darwin.write($0, $1, $2) }
@@ -47,6 +50,16 @@ final class AppTrackWriter: @unchecked Sendable {
 
     init(eventLog: CaptureEventLog) {
         outages = TrackOutageLog(channel: .app, eventLog: eventLog)
+    }
+
+    /// Nil without a first sample, and once the track shifted (`reportFailedSeek`).
+    var fileStartSeconds: Double? {
+        fileStart.withLock { $0.isUnsure ? nil : $0.seconds }
+    }
+
+    /// With every buffer; the first one counts.
+    func noteFileStart(_ seconds: Double?) {
+        fileStart.withLock { if $0.seconds == nil { $0.seconds = seconds } }
     }
 
     /// Write `count` bytes to `fd`, or move past what did not fit.
@@ -113,6 +126,7 @@ final class AppTrackWriter: @unchecked Sendable {
     private func reportFailedSeek(_ code: Int32) {
         guard !reportedSeekFailure else { return }
         reportedSeekFailure = true
+        fileStart.withLock { $0.isUnsure = true }
         logger.error("App audio: could not move past what is missing, errno=\(code, privacy: .public); the track shifts")
     }
 }

@@ -288,6 +288,11 @@ extension DualSourceRecorder {
             micDelay: normalisation.reportedDelay,
             recordingStartDate: recordingStartDate,
             recordingStopDate: recordingStopDate,
+            timelineStartDate: TimelineStart.decide(
+                app: appPath.map { _ in .init(start: captureResult.appStartDate) },
+                mic: micPath.map { _ in .init(start: captureResult.micStartDate) },
+                offset: micDelay, appPadded: normalisation.padFrames > 0, offsetRefused: micDelay != measuredDelay,
+            ),
         )
         try writeMixAtomically(to: mixPath) { staging in
             if let app = appPath, let mic = micPath {

@@ -163,4 +163,38 @@ final class AudioCaptureResultTests: XCTestCase {
         XCTAssertEqual(micNilResult.micDelay, 0)
         XCTAssertNil(micNilResult.micAudioFileURL)
     }
+
+    // MARK: - When the tracks begin
+
+    /// Ten seconds by both clocks, from 1000 s on.
+    private static let time = RecordedTime(
+        start: ClockReading(date: Date(timeIntervalSince1970: 1000), ticks: secondsToMachTicks(50)),
+        end: ClockReading(date: Date(timeIntervalSince1970: 1010), ticks: secondsToMachTicks(60)),
+    )
+
+    /// The app's first buffer comes at second 4, the microphone's at second 1,
+    /// each a little after the device recorded it.
+    private func started(appURL: URL? = AudioCaptureResultTests.appURL, micRecorded: Bool = true, time: RecordedTime? = time) -> AudioCaptureResult {
+        var result = make(appURL: appURL, micRecorded: micRecorded)
+        result.setStartDates(
+            app: .init(firstFrameTicks: secondsToMachTicks(54), sampleRate: 16000, channels: 1, fileStart: 53.9),
+            mic: .init(recorded: micRecorded, firstFrameTicks: secondsToMachTicks(51), fileStart: 50.8), time: time,
+        )
+        return result
+    }
+
+    func testEachTrackBeginsAtItsFirstSample() throws {
+        XCTAssertEqual(try XCTUnwrap(started().appStartDate).timeIntervalSince1970, 1003.9, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(started().micStartDate).timeIntervalSince1970, 1000.8, accuracy: 0.001)
+    }
+
+    func testATrackThatWasNotRecordedHasNoStart() {
+        XCTAssertNil(started(micRecorded: false).micStartDate)
+        XCTAssertNil(started(appURL: nil).appStartDate)
+    }
+
+    func testASessionThatWasNeverStartedHasNoStarts() {
+        XCTAssertNil(started(time: nil).appStartDate)
+        XCTAssertNil(started(time: nil).micStartDate)
+    }
 }

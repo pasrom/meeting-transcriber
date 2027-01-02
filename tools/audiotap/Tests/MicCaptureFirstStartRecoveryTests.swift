@@ -160,6 +160,9 @@ final class MicCaptureFirstStartRecoveryTests: XCTestCase {
         handler.stop()
 
         XCTAssertEqual(handler.firstFrameTime, handler.captureStartTicks, "the track's reported start is the capture's start")
+        XCTAssertEqual(
+            try XCTUnwrap(handler.bridgeGate.fileStart.withLock(\.self)), machTicksToSeconds(handler.captureStartTicks), accuracy: 0.001,
+        )
         let file = try AVAudioFile(forReading: url)
         let seconds = Double(file.length) / file.processingFormat.sampleRate
         let waited = machTicksToSeconds(presented) - machTicksToSeconds(handler.captureStartTicks)

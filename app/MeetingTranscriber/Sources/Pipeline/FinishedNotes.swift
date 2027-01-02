@@ -8,10 +8,16 @@ package struct CaptureWindow: Codable, Equatable, Sendable {
     package let startedAt: Date
     /// Never before `startedAt`: `RecordingResult` holds that rule.
     package let endedAt: Date
+    /// The time of day of second 0 in the transcript and the diarization
+    /// (`RecordingResult.timelineStartDate`). Nil when that is not known, and
+    /// for a job saved by a version that did not keep it. Can lie shortly before
+    /// `startedAt`, which is taken when the capture had started.
+    package let timelineStartedAt: Date?
 
-    package init(startedAt: Date, endedAt: Date) {
+    package init(startedAt: Date, endedAt: Date, timelineStartedAt: Date? = nil) {
         self.startedAt = startedAt
         self.endedAt = endedAt
+        self.timelineStartedAt = timelineStartedAt
     }
 }
 

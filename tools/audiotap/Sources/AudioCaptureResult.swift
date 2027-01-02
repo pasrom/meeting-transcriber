@@ -15,6 +15,12 @@ public struct AudioCaptureResult: Sendable {
     public let actualChannels: Int
     /// Time delta between app and mic first frames (seconds, positive = mic started later).
     public let micDelay: TimeInterval
+    /// The time of day at which the app file begins: when the device recorded its
+    /// first sample, or when that arrived if the device did not say. Nil when that is not known (`RecordedTime`), as after a
+    /// recording during which the Mac slept.
+    public var appStartDate: Date?
+    /// The same for the mic file, which can begin with the start of the capture instead.
+    public var micStartDate: Date?
     /// The stretches of the mic track the user muted, in seconds of that track.
     public var micMuteIntervals: [MicMuteInterval] = []
     /// The gain the raw-array boost earned on the microphone, and on which
@@ -60,21 +66,28 @@ extension AudioCaptureResult {
     /// What the captures say of their tracks, after their stop. From any thread.
     @available(macOS 14.2, *)
     static func read(
-        _ config: AudioCaptureConfiguration, app: AppAudioCapture?, mic: MicCaptureHandler?, micRecorded: Bool,
+        _ config: AudioCaptureConfiguration, app: AppAudioCapture?, mic: MicCaptureHandler?, micRecorded: Bool, time: RecordedTime?,
     ) -> AudioCaptureResult {
         // The app file is what `AppAudioCapture` WROTE: 16 kHz mono, not the device's format.
         let app = config.appOutputURL == nil ? nil : app
+        let appReadings = AppReadings(
+            firstFrameTicks: app?.appFirstFrameTime ?? 0,
+            sampleRate: app?.outputSampleRate ?? 0,
+            channels: app?.outputChannels ?? 0,
+            fileStart: app?.trackWriter.fileStartSeconds,
+        )
+        let micReadings = MicReadings(
+            recorded: micRecorded, firstFrameTicks: micRecorded ? (mic?.firstFrameTime ?? 0) : 0,
+            fileStart: mic?.bridgeGate.fileStart.withLock(\.self),
+        )
         var result = make(
             appOutputURL: config.appOutputURL,
             micOutputURL: config.micOutputURL,
             configured: (sampleRate: config.sampleRate, channels: config.channels),
-            app: AppReadings(
-                firstFrameTicks: app?.appFirstFrameTime ?? 0,
-                sampleRate: app?.outputSampleRate ?? 0,
-                channels: app?.outputChannels ?? 0,
-            ),
-            mic: MicReadings(recorded: micRecorded, firstFrameTicks: micRecorded ? (mic?.firstFrameTime ?? 0) : 0),
+            app: appReadings,
+            mic: micReadings,
         )
+        result.setStartDates(app: appReadings, mic: micReadings, time: time)
         result.micMuteIntervals = micRecorded ? (mic?.muteIntervals ?? []) : []
         // After the mic's stop, which collects what its last session earned.
         result.micRawArraySettledGain = mic?.rawArraySettledGain
@@ -86,6 +99,8 @@ extension AudioCaptureResult {
         let firstFrameTicks: UInt64
         let sampleRate: Int
         let channels: Int
+        /// The host time of the file's first sample, in seconds.
+        var fileStart: Double?
     }
 
     /// Mic-track reading at stop(): whether a mic was actually recorded (mic
@@ -93,6 +108,8 @@ extension AudioCaptureResult {
     struct MicReadings {
         let recorded: Bool
         let firstFrameTicks: UInt64
+        /// As in `AppReadings`.
+        var fileStart: Double?
     }
 
     /// Builds the `AudioCaptureSession.stop()` result from the two tracks' raw
@@ -119,6 +136,13 @@ extension AudioCaptureResult {
             actualChannels: app.channels > 0 ? app.channels : configured.channels,
             micDelay: measured ?? 0,
         )
+    }
+
+    /// When each track begins. Of a track there is a file for only, and not
+    /// without `time`, which a session that was never started has none of.
+    mutating func setStartDates(app: AppReadings, mic: MicReadings, time: RecordedTime?) {
+        appStartDate = appAudioFileURL == nil ? nil : time?.date(ofFileStart: app.fileStart, firstBuffer: app.firstFrameTicks)
+        micStartDate = micAudioFileURL == nil ? nil : time?.date(ofFileStart: mic.fileStart, firstBuffer: mic.firstFrameTicks)
     }
 
     /// Microphone minus app, in seconds, from the first-frame ticks of two
