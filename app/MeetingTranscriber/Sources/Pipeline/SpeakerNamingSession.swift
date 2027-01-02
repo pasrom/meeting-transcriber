@@ -77,6 +77,11 @@ final class SpeakerNamingSession {
     /// cannot travel back as the answer's return value. Cleared by the next
     /// answer the session takes for the job, and with its naming data.
     var lateRerunFailures: [UUID: SpeakerNamingRefusal] = [:]
+    /// What a program outside the app suggests, see `SpeakerNameSuggestions`.
+    var nameSuggestions: [UUID: SpeakerNameSuggestions] = [:]
+    /// See the queue's `onSpeakerNamesNeeded` and `onSpeakerNamesSettled`.
+    @ObservationIgnored var onNamesNeeded: ((UUID) -> Void)?
+    @ObservationIgnored var onNamesSettled: ((UUID) -> Void)?
     private var stashedTopCandidates: [UUID: [String: [TopCandidate]]] = [:]
 
     init(
@@ -166,6 +171,7 @@ final class SpeakerNamingSession {
             )
             acceptAutoNames(jobID: jobID, slug: slug)
         }
+        endSuggestions(jobID: jobID)
         return nil
     }
 
@@ -454,6 +460,7 @@ final class SpeakerNamingSession {
     func forgetNamingData(jobID: UUID) {
         speakerNamingDataByJob.removeValue(forKey: jobID)
         lateRerunFailures.removeValue(forKey: jobID)
+        endSuggestions(jobID: jobID)
         stashedSuggestedAtDialog.removeValue(forKey: jobID)
         stashedTopCandidates.removeValue(forKey: jobID)
     }

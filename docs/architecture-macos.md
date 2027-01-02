@@ -458,6 +458,8 @@ belongs lower, or the part that needs it belongs higher.
 | `SpeakerNamingSession+LeaveOut.swift` | A confirm that leaves voices out: renders the transcript without them, writes it, and finishes a saved answer after a restart |
 | `LeaveOutAnswer.swift` | That answer, kept on the job until it is finished, and the errors of one that is not |
 | `SpeakerNamingSession+TeachVoices.swift` | What a confirm teaches the speaker database, and the voices it holds back |
+| `SpeakerNameSuggestions.swift` | Names somebody outside the app suggests for a waiting job, kept in memory for the naming data they were made for |
+| `SpeakersToName.swift` | What can be said about the voices of a waiting job: when each spoke, what was said, and at which time of day the recording began |
 | `SpeakerNamingSession+Handler.swift` | The injected naming handler standing in for the dialog in tests and headless runs, split out of `SpeakerNamingSession+Late` (line cap) |
 | `NamingAnswerGate.swift` | Whether the naming dialog still takes an answer for the job it shows, and why the last one was refused: an answer is handed over at most once per job |
 | `SpeakerNamingRefusal.swift` | Why the naming session did not take an answer from the dialog; the dialog shows the message and stays usable instead of going dead |
