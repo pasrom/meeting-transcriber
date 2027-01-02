@@ -461,7 +461,7 @@
                 meetingTitle: job.meetingTitle,
                 appName: job.appName,
                 durationSec: Date().timeIntervalSince(job.enqueuedAt),
-                transcriptPath: job.transcriptPath?.path,
+                transcriptPath: job.publishedTranscriptPath?.path,
                 protocolPath: job.protocolPath?.path,
                 export: JobExportDTO(job: job),
                 error: job.error,

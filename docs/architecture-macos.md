@@ -414,6 +414,7 @@ belongs lower, or the part that needs it belongs higher.
 | `Settings/BuiltInHookText.swift`, `Settings/BuiltInHookConsentText.swift`, `Settings/HookFailureReason.swift` | The words for the ready-made hooks: row, notes, consent, and why a run failed |
 | `Settings/NotionExportSettingsView.swift`, `Settings/NotionExportSettingsModel.swift` | Notion settings UI and its connection and schema state |
 | `PipelineQueue+Recovery.swift` | Snapshot restore for `PipelineQueue` |
+| `PipelineQueue+ResumeDispositions.swift` | What that restore does with each job that was interrupted mid-run |
 | `PipelineSnapshotStore.swift` | The one writer of a pipeline snapshot file per directory, so a replaced queue's late write can't race a new queue's and put older state back on disk |
 | `StagingRecoveryGate.swift` | One staging recovery at a time per process (processed-recordings ledger seeding, header repair, crash re-mix, temp cleanup), so two overlapping recoveries on one crashed stem can't corrupt it; one that cannot be mixed is tried once per process, or again with more free space (`FailedRecoveries`) |
 | `PipelineQueue+MeetingNotes.swift` | Retrying meeting notes that failed, from the saved transcript (per job and all at once), and notes-only jobs for transcripts the user picks |
@@ -453,6 +454,9 @@ belongs lower, or the part that needs it belongs higher.
 | `SpeakerNamingSession.swift` | Collaborator `PipelineQueue` calls for the speaker-naming work still owned by the queue, split out for size |
 | `SpeakerNamingSessionDelegate.swift` | The delegate protocol the naming session reaches the queue through, split out of `SpeakerNamingSession` for size |
 | `SpeakerNamingSession+Late.swift` | Late-confirm and late re-diarization paths for speaker naming |
+| `SpeakerNamingSession+LeaveOut.swift` | A confirm that leaves voices out: renders the transcript without them, writes it, and finishes a saved answer after a restart |
+| `LeaveOutAnswer.swift` | That answer, kept on the job until it is finished, and the errors of one that is not |
+| `SpeakerNamingSession+TeachVoices.swift` | What a confirm teaches the speaker database, and the voices it holds back |
 | `SpeakerNamingSession+Handler.swift` | The injected naming handler standing in for the dialog in tests and headless runs, split out of `SpeakerNamingSession+Late` (line cap) |
 | `NamingAnswerGate.swift` | Whether the naming dialog still takes an answer for the job it shows, and why the last one was refused: an answer is handed over at most once per job |
 | `SpeakerNamingRefusal.swift` | Why the naming session did not take an answer from the dialog; the dialog shows the message and stays usable instead of going dead |

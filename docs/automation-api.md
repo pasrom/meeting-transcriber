@@ -216,8 +216,9 @@ Storage and lifetime:
   ID you were given instead.
 - A job made from an upload deletes the file once it no longer reads it: when
   it finishes, fails, waits for speaker names, or is removed. A failed upload
-  job offers no Retry; upload the file again. One loss is known and accepted:
-  any upload job whose speaker names were confirmed (in the dialog, over the
+  job offers no Retry, unless the user left voices out of it in the naming
+  window, which needs no audio; upload the file again. One loss is known and accepted:
+  any upload job without such an answer whose speaker names were confirmed (in the dialog, over the
   API, or by accepting the auto-names) and that a quit interrupts while its
   meeting notes are generated, and likewise one re-diarized from the naming
   dialog, may have to run again from its audio on the next launch; its upload
@@ -382,7 +383,8 @@ Responses:
   terminal record.
 
 A job in `error` is not necessarily final: the user can retry it from the menu
-bar, which moves it back to `waiting` under the **same id**, and the stale
+bar, which moves it back to `waiting` (or straight to `generatingProtocol`, when
+an answer that leaves voices out was not finished) under the **same id**, and the stale
 `error` record is dropped from the terminal store at that moment. A poller that
 sees `error` and keeps polling may therefore see the job run again and end in
 `done`. If a retried job is then cancelled, the id answers `404`, not the
@@ -917,6 +919,9 @@ Scope and limits:
   notes-only retry runs, the job already carries its original time.
 - `transcriptPath` / `protocolPath`: absolute paths, present once produced
   (`protocolPath` stays absent when protocol generation is disabled or skipped).
+  `transcriptPath` is also absent, and `?include=transcript` adds no text, until
+  the voices the user left out in the naming window are known to be out of the
+  file, also when that ended in an error.
 - `export`: absent when no export was attempted, including export switched on but
   not configured, which `warnings` explains. `destination` is `notion`. `status` is
   `in_progress`, `failed` or `completed`. `id` appears as soon as the page exists, so

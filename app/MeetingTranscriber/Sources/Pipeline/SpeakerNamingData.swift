@@ -25,6 +25,11 @@ package extension PipelineQueue {
         /// than the mix. Nil for single-source recordings and for naming data
         /// saved before this existed; playback then uses `audioPath`.
         var tracks: TrackAudio?
+        /// What the saved transcript was rendered from, each segment with the
+        /// label it was given, so that a voice can be left out of it. Nil in
+        /// naming data saved before this existed, for a voice enrollment, and
+        /// when it could not be stored: no voice can be left out then.
+        package internal(set) var transcript: TranscriptSource?
         /// Per-instance identity for SwiftUI `.onChange` change-detection.
         /// Late re-diarization can produce a `mapping`/`speakingTimes` set
         /// that compares byte-equal to the previous run (same speaker count,
@@ -62,7 +67,19 @@ package extension PipelineQueue {
 
         private enum CodingKeys: String, CodingKey {
             case jobID, meetingTitle, mapping, speakingTimes, embeddings,
-                 audioPath, segments, participants, isDualSource, tracks
+                 audioPath, segments, participants, isDualSource, tracks, transcript
+        }
+
+        /// The segments behind one saved transcript. The ID ties an answer to
+        /// them: after a re-run the same label can be somebody else's.
+        package struct TranscriptSource: Codable {
+            package let id: UUID
+            package let segments: [TimestampedSegment]
+
+            init(segments: [TimestampedSegment]) {
+                id = UUID()
+                self.segments = segments
+            }
         }
 
         /// Where each track of a dual-source recording lies. `micDelay` is
@@ -172,6 +189,8 @@ package extension PipelineQueue {
         /// wrong-mode-at-recording-time (e.g. Sortformer's 4-speaker cap hit
         /// on a 6-speaker meeting) without leaving the naming dialog.
         case rerunWithMode(DiarizerMode, SpeakerCountRange)
+        /// Confirmed with voices that are not part of the meeting.
+        case leavingOut(LeaveOutAnswer)
         case skipped // user skipped
     }
 }

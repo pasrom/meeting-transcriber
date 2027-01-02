@@ -17,6 +17,15 @@ package enum SpeakerNamingRefusal: Error, Equatable {
     /// A re-run ran and found no voices it could name; the dialog shows the
     /// naming it had before.
     case rerunFoundNoVoices
+    /// The transcript file is gone or cannot be read.
+    case leaveOutTranscriptMissing
+    /// The transcript file is not what the app wrote, so rebuilding it would
+    /// throw somebody's changes away.
+    case leaveOutTranscriptChanged
+    /// Without the marked voices nothing that was said would remain.
+    case leaveOutNothingLeft
+    /// The marks belong to labels from before the transcript was made anew.
+    case leaveOutOtherTranscript
 
     package var message: String {
         switch self {
@@ -34,6 +43,18 @@ package enum SpeakerNamingRefusal: Error, Equatable {
 
         case .rerunFoundNoVoices:
             "Re-run found no voices to name, so the speakers from before are shown."
+
+        case .leaveOutTranscriptMissing:
+            "A voice cannot be left out: the saved transcript was not found or cannot be read."
+
+        case .leaveOutTranscriptChanged:
+            "A voice cannot be left out: the saved transcript was changed after the app wrote it, and your changes would be lost."
+
+        case .leaveOutNothingLeft:
+            "Nothing that was said would remain. Keep at least one voice."
+
+        case .leaveOutOtherTranscript:
+            "The voices you marked are still in the transcript: its speakers have changed since. Mark the voices again, then confirm."
         }
     }
 }

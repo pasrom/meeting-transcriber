@@ -107,6 +107,7 @@ package enum DiarizationProcess {
 
                 if overlap > bestOverlap {
                     bestOverlap = overlap
+                    best.voice = dSeg.speaker
                     best.speaker = diarization.autoNames[dSeg.speaker] ?? dSeg.speaker
                 }
             }
@@ -124,6 +125,7 @@ package enum DiarizationProcess {
                     }
                     if gap < nearestGap {
                         nearestGap = gap
+                        best.voice = dSeg.speaker
                         best.speaker = diarization.autoNames[dSeg.speaker] ?? dSeg.speaker
                     }
                 }
@@ -281,8 +283,16 @@ package enum DiarizationProcess {
         appDiarization: DiarizationResult,
         micDiarization: DiarizationResult,
     ) -> [TimestampedSegment] {
-        let labeledApp = assignSpeakers(transcript: appSegments, diarization: appDiarization)
-        let labeledMic = assignSpeakers(transcript: micSegments, diarization: micDiarization)
+        // The labels of `mergeDualTrackDiarization`, which the naming uses.
+        func onTrack(_ track: SpeakerKey.Track, _ segments: [TimestampedSegment]) -> [TimestampedSegment] {
+            segments.map { segment in
+                var copy = segment
+                copy.voice = segment.voice.map { SpeakerKey(track: track, id: $0).encoded }
+                return copy
+            }
+        }
+        let labeledApp = onTrack(.app, assignSpeakers(transcript: appSegments, diarization: appDiarization))
+        let labeledMic = onTrack(.mic, assignSpeakers(transcript: micSegments, diarization: micDiarization))
 
         var result = labeledApp + labeledMic
         result.sort { $0.start < $1.start }

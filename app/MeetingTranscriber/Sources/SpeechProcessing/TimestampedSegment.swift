@@ -31,9 +31,15 @@ package struct TimestampedSegment: Codable {
     /// better than the exact times (`WordTimedSegmentSeeker`). Only the mute filter
     /// asks, before anything joins or stores segments, so it is not stored.
     var heardWithin: ClosedRange<TimeInterval>?
+    /// The diarization label the speaker was assigned by, as the naming window
+    /// keys it (`R_` / `M_` on two tracks). Nil on a line that has none: before
+    /// diarization, and on the side whose track was not diarized, which carries
+    /// "Remote" or the microphone's name. Unlike `speaker`, which two voices can
+    /// share, this says whose line it is.
+    var voice: String?
 
     private enum CodingKeys: String, CodingKey {
-        case start, end, text, speaker, suppressed, timesEstimated
+        case start, end, text, speaker, suppressed, timesEstimated, voice
     }
 
     /// Spelled out because a synthesized decoder requires every key, defaults or
@@ -60,6 +66,7 @@ package struct TimestampedSegment: Codable {
         speaker = try container.decodeIfPresent(String.self, forKey: .speaker) ?? ""
         suppressed = try container.decodeIfPresent(Bool.self, forKey: .suppressed) ?? false
         timesEstimated = try container.decodeIfPresent(Bool.self, forKey: .timesEstimated) ?? false
+        voice = try container.decodeIfPresent(String.self, forKey: .voice)
     }
 }
 
@@ -218,5 +225,40 @@ package extension [TimestampedSegment] {
             return segment.timesEstimated
                 || muted(segment.start, segment.end) <= TimestampedSegment.maxMutedShare * (segment.end - segment.start)
         }
+    }
+}
+
+/// Leaving whole voices out of a transcript, by the label each segment was
+/// given (`TimestampedSegment.voice`), never by the name its line shows: names
+/// collide, and lines under one name are merged when they are rendered.
+package extension [TimestampedSegment] {
+    /// Without the segments of `voices`, and with `names` (label to name) on
+    /// the rest. A label without a name there keeps the speaker it shows.
+    func leavingOut(_ voices: Set<String>, naming names: [String: String]) -> Self {
+        filter { segment in segment.voice.map { !voices.contains($0) } ?? true }
+            .map { segment in
+                guard let voice = segment.voice, let name = names[voice], !name.isEmpty else { return segment }
+                var named = segment
+                named.speaker = name
+                return named
+            }
+    }
+
+    /// What each voice says, by label: one text per stretch in which no other
+    /// voice speaks. Not the lines of the transcript, where stretches of two
+    /// voices under one name are one.
+    func passagesByVoice() -> [String: [String]] {
+        let byVoice = map { segment in
+            var copy = segment
+            copy.speaker = segment.voice ?? ""
+            return copy
+        }
+        return DiarizationProcess.mergeConsecutiveSpeakers(byVoice).reduce(into: [:]) { passages, segment in
+            if let voice = segment.voice { passages[voice, default: []].append(segment.text) }
+        }
+    }
+
+    var holdsSpokenText: Bool {
+        contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 }

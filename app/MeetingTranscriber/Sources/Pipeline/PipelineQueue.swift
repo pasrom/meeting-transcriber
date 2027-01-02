@@ -1,4 +1,5 @@
 import Audio
+import AudioTapLib
 import Core
 
 // swiftlint:disable file_length
@@ -39,6 +40,18 @@ struct DiarizationRun {
     let app: DiarizationResult?
     let mic: DiarizationResult?
     let combined: DiarizationResult?
+}
+
+/// A transcript with speakers: its text, and the segments it was made from,
+/// each still with the label it was given.
+struct LabeledTranscript {
+    let segments: [TimestampedSegment]
+    let text: String
+
+    init(segments: [TimestampedSegment], note: String?, micMuted: [MicMuteInterval]) {
+        self.segments = segments
+        text = DiarizationProcess.mergeConsecutiveSpeakers(segments).transcriptText(note: note, micMuted: micMuted)
+    }
 }
 
 @MainActor
@@ -1073,8 +1086,12 @@ package class PipelineQueue {
     /// That includes the one thing of the job that is kept, its recording,
     /// moved out of staging into the output folder
     /// (`relocateRecordingOfRemovedJob`).
+    ///
+    /// Not while voices the user left out may still be in the transcript: the
+    /// answer would go with the job and the file would keep them. Dismissing
+    /// one that ended in an error is the user's choice.
     package func cancelJob(id: UUID) {
-        guard let job = job(withID: id), job.state != .done, job.state != .error else { return }
+        guard let job = job(withID: id), job.state != .done, job.state != .error, job.leaveOutAnswer == nil else { return }
         removeJob(id: id)
     }
 
@@ -1106,7 +1123,7 @@ package class PipelineQueue {
         } else if newState == .error,
                   !transcriptOutputOptions(forJobID: id).saveRawTranscriptSeparately,
                   jobs[index].transcriptPath != nil {
-            let warning = "Raw transcript retained because the job did not complete"
+            let warning = Self.rawTranscriptRetainedOnErrorWarning
             if !jobs[index].warnings.contains(warning) {
                 jobs[index].warnings.append(warning)
             }
@@ -1607,9 +1624,41 @@ extension PipelineQueue: SpeakerNamingSessionDelegate {
     /// the notes.
     func saveNotesSpeakerNames(id: UUID, _ names: [String]) async {
         recordNotesSpeakerNames(id: id, names)
-        try? await NotionExportDeadline.run(limit: Self.speakerNamesSaveLimit) {
+        _ = await snapshotLandsBriefly()
+    }
+
+    /// Whether the saved jobs are on disk, waiting for that no longer than
+    /// `speakerNamesSaveLimit`. Asked in the turn the flush ends in, or a save
+    /// for another job right after it would read as this one having failed.
+    private func snapshotLandsBriefly() async -> Bool {
+        let landed = try? await NotionExportDeadline.run(limit: Self.speakerNamesSaveLimit) { @MainActor in
             await self.awaitSnapshotFlush()
+            return !self.isSnapshotWorkerActive
         }
+        return landed ?? false
+    }
+
+    func setLeaveOutAnswer(id: UUID, _ answer: LeaveOutAnswer) {
+        guard let idx = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[idx].leaveOutAnswer = answer
+        jobs[idx].voicesLeftOut = nil
+    }
+
+    func recordVoicesLeftOut(id: UUID, speakerNames: [String]) {
+        guard let idx = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[idx].leaveOutAnswer = nil
+        jobs[idx].voicesLeftOut = true
+        jobs[idx].notesSpeakerNames = speakerNames
+        // Notes of an earlier run have the voices, and would pass for the
+        // ones still to be made (`resumeWithoutVoices`).
+        jobs[idx].protocolPath = nil
+        saveSnapshot()
+    }
+
+    func jobsAreOnDisk() async -> Bool {
+        // A replaced queue no longer writes its jobs.
+        guard !isRetired else { return false }
+        return await snapshotLandsBriefly()
     }
 }
 
