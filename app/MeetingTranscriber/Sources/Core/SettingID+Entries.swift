@@ -308,6 +308,7 @@ package extension SettingID {
                             A11yID.hookUnreadableRemoveButton(0),
                             A11yID.hookToggle(0),
                             A11yID.hookEventToggle(0, "recording.finished"),
+                            A11yID.hookEventToggle(0, "transcript.finished"),
                             A11yID.hookEventToggle(0, "notes.finished"),
                             A11yID.hookRunAgainButton(0),
                             A11yID.hookDetailsButton(0),

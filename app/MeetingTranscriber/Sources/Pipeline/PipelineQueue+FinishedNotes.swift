@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import os.log
+import ProtocolGen
 
 private let logger = Logger(subsystem: AppPaths.logSubsystem, category: "PipelineQueue")
 
@@ -10,7 +11,14 @@ struct SavedNotes {
     let source: URL?
 }
 
-/// Reporting that a job has saved its meeting notes, once, when it is done.
+/// What the queue remembers of a transcript a run settled.
+struct SettledTranscript {
+    /// Nil when the app must not copy the file, or could not read it.
+    let text: String?
+}
+
+/// Reporting that a job has finished its transcript or saved its meeting notes,
+/// once each, when it is done.
 extension PipelineQueue {
     /// The run now going has the job's notes on disk: it wrote them, or a
     /// restore found that the interrupted run had. Remembered apart from
@@ -48,8 +56,7 @@ extension PipelineQueue {
     /// The user picked this file in the app. A link has no copy: it can lead
     /// somewhere else by the time the copy is made.
     func notePickedFile(_ url: URL, of jobID: UUID) {
-        var info = stat()
-        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return }
+        guard Self.isFileAndNoLink(url) else { return }
         noteKnownFile(url, in: url.deletingLastPathComponent().resolvingEveryLink(), of: jobID)
     }
 
@@ -74,6 +81,82 @@ extension PipelineQueue {
         return file
     }
 
+    /// The run now going has the transcript as it stays: the names are settled,
+    /// and the voices the user left out are out of the file. Being done does not
+    /// say that: a job also ends with a draft whose names could not be written,
+    /// or were never asked for. Not for notes made later, which make no
+    /// transcript.
+    ///
+    /// The text is taken here and not read when the job ends: the file can
+    /// change while the notes are made, or be on a volume that stopped
+    /// answering. Nothing is kept when nobody wants it. Where a link is in the
+    /// place of the file, the text can be that of one only the app may read.
+    func noteSettledTranscript(of jobID: UUID, text: String?) {
+        guard wantsSettledTranscript(of: jobID), let job = job(withID: jobID), let url = job.transcriptPath else { return }
+        let mayBeCopied = copySource(of: url, for: job).map(Self.isFileAndNoLink) ?? false
+        settledTranscripts[jobID] = SettledTranscript(text: mayBeCopied ? text : nil)
+    }
+
+    func wantsSettledTranscript(of jobID: UUID) -> Bool {
+        guard let job = job(withID: jobID), job.generatesNotesOnly != true, job.transcriptPath != nil else { return false }
+        return onTranscriptFinished != nil && wantsFinishedTranscript()
+    }
+
+    /// The same where the run does not have the text in hand. The job can be
+    /// gone afterwards. Of a volume that does not answer nothing is reported,
+    /// not the path alone either: whether the file is there would be asked on
+    /// the main actor.
+    func readSettledTranscript(of jobID: UUID) async {
+        guard wantsSettledTranscript(of: jobID), let job = job(withID: jobID), let url = job.transcriptPath else { return }
+        var text: String?
+        if let source = copySource(of: url, for: job) {
+            let read = readSettledFile
+            do {
+                text = try await NotionExportDeadline.run(limit: settledFileReadLimit) {
+                    // A thread of its own, off the pool the app's tasks share: a
+                    // read that hangs cannot be ended, and enough of them there
+                    // would keep the limit itself from running.
+                    await withCheckedContinuation { continuation in
+                        Thread.detachNewThread { continuation.resume(returning: read(source)) }
+                    }
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                logger.warning("[\(job.shortID, privacy: .public)] transcript_finished_not_reported reason=not_read_in_time")
+                return
+            }
+        }
+        guard wantsSettledTranscript(of: jobID) else { return }
+        settledTranscripts[jobID] = SettledTranscript(text: text)
+    }
+
+    /// The production `readSettledFile`.
+    static let liveReadSettledFile: @Sendable (URL) -> String? = { isFileAndNoLink($0) ? readTranscript(at: $0) : nil }
+
+    /// Tells `onTranscriptFinished` about a job that just became done, if its
+    /// run settled the transcript. Called before the snapshot of that
+    /// transition, so the answer is saved with it.
+    func reportFinishedTranscript(at index: Int) {
+        let job = jobs[index]
+        guard let settled = settledTranscripts.removeValue(forKey: job.id), let onTranscriptFinished, wantsFinishedTranscript()
+        else { return }
+        let path = keptTranscript(of: job)
+        guard path != nil || settled.text != nil else {
+            logger.warning("[\(job.shortID, privacy: .public)] transcript_finished_not_reported reason=no_file_to_give")
+            return
+        }
+        let isTaken = onTranscriptFinished(FinishedTranscript(
+            jobID: job.id,
+            title: MeetingTitle(text: job.meetingTitle, origin: job.titleOrigin ?? .placeholder),
+            capture: job.capture,
+            path: path,
+            text: settled.text,
+        ))
+        // A retry of failed notes would rename it by their title.
+        if isTaken, path != nil { jobs[index].useAITitleForFilenames = false }
+    }
+
     /// Tells `onNotesFinished` about a job that just became done, if its run
     /// saved notes. Called before the snapshot of that transition, so the
     /// answer is saved with it, and before the Notion export starts, which
@@ -89,10 +172,7 @@ extension PipelineQueue {
             logger.warning("[\(job.shortID, privacy: .public)] notes_finished_not_reported reason=file_missing")
             return
         }
-        // A transcript the job does not keep is no output, also when removing
-        // it failed.
-        let keepsTranscript = transcriptOutputOptions(forJobID: job.id).saveRawTranscriptSeparately
-        let transcriptPath = keepsTranscript ? job.transcriptPath.flatMap { Self.isFile($0) ? $0 : nil } : nil
+        let transcriptPath = keptTranscript(of: job)
         let notes = FinishedNotes(
             jobID: job.id,
             title: MeetingTitle(text: job.meetingTitle, origin: job.titleOrigin ?? .placeholder),
@@ -103,6 +183,18 @@ extension PipelineQueue {
             transcriptSource: transcriptPath.flatMap { copySource(of: $0, for: job) },
         )
         if onNotesFinished(notes) { jobs[index].notesFileInUse = true }
+    }
+
+    /// A transcript the job does not keep is no output, also when removing it
+    /// failed.
+    private func keptTranscript(of job: PipelineJob) -> URL? {
+        guard transcriptOutputOptions(forJobID: job.id).saveRawTranscriptSeparately, let url = job.transcriptPath else { return nil }
+        return Self.isFile(url) ? url : nil
+    }
+
+    nonisolated private static func isFileAndNoLink(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
     }
 
     /// Whether a program can open it: through links, and not a folder.

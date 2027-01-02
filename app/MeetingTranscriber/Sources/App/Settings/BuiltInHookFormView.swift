@@ -84,7 +84,7 @@
                 }
                 row("Send") {
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(HookPayload.Event.allCases.reversed(), id: \.self) { event in
+                        ForEach(HookPayload.Event.allCases.reversed().filter { form.draft.kind.events.contains($0.rawValue) }, id: \.self) { event in
                             box(HookStatusText.label(event), isOn(event), A11yID.hookFormEventToggle(event.rawValue))
                         }
                     }

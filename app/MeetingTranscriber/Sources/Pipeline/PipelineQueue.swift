@@ -78,6 +78,19 @@ package class PipelineQueue {
     @ObservationIgnored package var onNotesFinished: ((FinishedNotes) -> Bool)?
     /// Asked before a report is put together: false when nobody would take it.
     @ObservationIgnored package var wantsFinishedNotes: () -> Bool = { true }
+    /// Fires once for a job that became done with a transcript of its own whose
+    /// names are settled, before `onNotesFinished`. Returns whether somebody was
+    /// told where the file is; it then keeps its name. Must return at once.
+    @ObservationIgnored package var onTranscriptFinished: ((FinishedTranscript) -> Bool)?
+    /// As `wantsFinishedNotes`.
+    @ObservationIgnored package var wantsFinishedTranscript: () -> Bool = { true }
+    /// Jobs whose current run has settled the text, see `noteSettledTranscript`.
+    @ObservationIgnored var settledTranscripts: [UUID: SettledTranscript] = [:]
+    /// Reads a transcript for `readSettledTranscript`. Injectable so a test can
+    /// have one that does not answer.
+    @ObservationIgnored var readSettledFile = PipelineQueue.liveReadSettledFile
+    /// How long a job waits for that. Not measured: time for a disk to start.
+    @ObservationIgnored var settledFileReadLimit: Duration = .seconds(10)
     /// Jobs whose current run has its notes on disk, see `noteSavedNotes`, with
     /// the place a copy of them may be made from.
     @ObservationIgnored var savedNotes: [UUID: SavedNotes] = [:]
@@ -1014,6 +1027,7 @@ package class PipelineQueue {
         cancelWork(of: id)
         forgetStageBookkeeping(for: id)
         savedNotes.removeValue(forKey: id)
+        settledTranscripts.removeValue(forKey: id)
         knownFiles.removeValue(forKey: id)
         namingDataOutOfReach.remove(id)
         // A restored job marked for a protocol-only resume keeps no claim on
@@ -1120,6 +1134,7 @@ package class PipelineQueue {
             if jobs[index].hasSavedProtocol { clearNotesFailure(at: index) }
             removeRawTranscriptArtifactsIfSafe(for: index)
             // After the removal, so that no transcript is named that is gone.
+            reportFinishedTranscript(at: index)
             reportFinishedNotes(at: index)
         } else if newState == .error,
                   !transcriptOutputOptions(forJobID: id).saveRawTranscriptSeparately,
@@ -1134,6 +1149,7 @@ package class PipelineQueue {
             // A run that failed after saving its notes leaves no claim to the
             // retry under the same ID, which has to save its own.
             savedNotes.removeValue(forKey: id)
+            settledTranscripts.removeValue(forKey: id)
         }
         recordStageTransition(from: oldState, to: newState, jobID: id)
         eventLog.append(jobID: id, event: "state_change", from: oldState, to: newState)
@@ -1586,10 +1602,20 @@ extension PipelineQueue: SpeakerNamingSessionDelegate {
 
     /// The naming session accepted the auto-names (a skip, or the wait running
     /// out) and there is no protocol to generate: the transcript carrying them
-    /// is the output.
+    /// is the output. When somebody wants its text, it is read first, in the
+    /// state a confirm has meanwhile: a restart there goes on from the file.
     func finishWithAcceptedAutoNames(jobID: UUID) {
         markOutputWritten(jobID: jobID, output: job(withID: jobID)?.transcriptPath)
-        updateJobState(id: jobID, to: .done)
+        guard wantsSettledTranscript(of: jobID) else {
+            updateJobState(id: jobID, to: .done)
+            return
+        }
+        updateJobState(id: jobID, to: .generatingProtocol)
+        naming.startLateWork(jobID: jobID) {
+            await self.readSettledTranscript(of: jobID)
+            guard self.isStillQueued(jobID) else { return }
+            self.updateJobState(id: jobID, to: .done)
+        }
     }
 
     /// Persist the per-job naming metadata on the (queue-owned) job. `nil` for

@@ -89,7 +89,7 @@
         func testThePageGivesEveryFieldItsTypeAndSaysWhereNullCanBe() throws {
             let rows = try documentedTypes()
             var payloads = try samples.map { try Data(contentsOf: $0) }
-            XCTAssertGreaterThanOrEqual(payloads.count, 4, "test premise")
+            XCTAssertGreaterThanOrEqual(payloads.count, 6, "test premise")
             // The nulls no sample shows: a recording without a microphone, and
             // files that are not copied.
             try payloads.append(HookPayload(FinishedRecording(

@@ -92,6 +92,7 @@
             ]
             let samples = try FileManager.default.contentsOfDirectory(atPath: Self.repository.appendingPathComponent("docs/hooks").path)
                 .filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) }
+                .filter { sample in BuiltInHookKind.webhook.events.contains { sample.hasPrefix($0) } }
             XCTAssertEqual(samples.count, 4, "test premise")
             let receiver = try WebhookReceiver()
             defer { receiver.stop() }

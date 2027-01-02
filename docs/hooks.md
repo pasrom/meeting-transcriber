@@ -1,7 +1,7 @@
 # Hooks
 
 A hook is a program or script that Meeting Transcriber starts when something is
-finished: a recording, or the meeting notes. It gets one JSON object
+finished: a recording, a transcript, or the meeting notes. It gets one JSON object
 on its standard input, which says what is finished and where the files are, and
 copies of the files in the folder it starts in. What it does with that is up to you: copy the notes, start a sync, file the recording,
 tell another program.
@@ -10,7 +10,8 @@ Hooks are part of the Homebrew build and the DMG, not of the App Store build.
 
 Three hooks come with the app: one copies the notes into a folder, one puts them
 into an Obsidian vault, one sends details of a meeting, such as its title, to a web
-address. Their source is in
+address. They act on finished notes, the web address also on a finished recording,
+and none of them on a finished transcript. Their source is in
 [meeting-transcriber-hooks](https://github.com/pasrom/meeting-transcriber-hooks).
 This page says how to add a hook and how to write your own.
 
@@ -58,7 +59,8 @@ root, or that your group or others may write to.
 > **A hook runs with the rights of your user account.** It can read and change
 > what you can. The app checks who may change the file, not what is in it, and not
 > who may change the folder it is in: add only programs you trust. Titles and file
-> names can contain names of people, and the files hold what was said.
+> names can contain names of people, and the files hold what was said: a transcript
+> holds every word, and who said it.
 
 A hook does not get the permissions you gave Meeting Transcriber, such as the
 microphone or the screen recording. For what macOS protects, which can include
@@ -148,8 +150,8 @@ the folder the hook starts in.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `hook_api_version` | string | The version of what this page describes, `"0.1.0"` |
-| `event` | string | `"recording.finished"` or `"notes.finished"` |
+| `hook_api_version` | string | The version of what this page describes, `"0.1.1"` |
+| `event` | string | `"recording.finished"`, `"transcript.finished"` (since 0.1.1) or `"notes.finished"` |
 | `event_id` | string | Identifies one result, see [Duplicates](#duplicates-and-missed-events) |
 | `occurred_at` | time | When the app produced the event |
 | `job_id` | string or null | The job, as in the [automation API](automation-api.md). Null for a record-only recording, which has no job |
@@ -187,6 +189,44 @@ It is sent for every recording the app itself ended and saved, whatever ended it
 the meeting was over, you stopped it, the app was quit. It is not sent for a
 recording that failed, for one recovered after a crash, or for an import.
 
+### `transcript.finished`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `transcript.path` | path or null | The transcript, a text file. Null when "Save raw transcript separately" is off, or the file is gone |
+| `transcript.input_path` | string or null | The copy of it. Null when there is none, see [Files](#files) |
+
+It is sent once, when a job is done that has made a transcript: of a recording or
+of an import, with meeting notes or without, also when the notes failed. What the
+hook gets is the final text. The names of the speakers were confirmed, skipped, or
+accepted when the wait for them ran out, and voices you left out are not in it.
+When the job also has notes, `notes.finished` follows.
+
+The copy holds the text as it was when the names were settled, also if the file
+has changed since, and *Run Again* gives the hook the same text. If the app ended
+before the job was done, it takes the file as it is after the restart. With "Save raw
+transcript separately" off, the hook still gets its copy, and `path` is null,
+because the app can delete the file. At least one of the two is never null.
+
+With a notes provider it comes after the notes, which can take minutes, because
+the app can rename the transcript after their title. Nothing is sent earlier when
+that is off: the order is the same for everybody.
+
+It is not sent
+
+- for a recording that is only recorded, and for a job that failed or was
+  cancelled, also while the notes were being made;
+- for notes made from a transcript or made again;
+- when the speakers could not be named, because the data for that was gone, or
+  because the names you gave could not be written into the file;
+- when there is nothing to give: the app keeps no file and may not copy it (see
+  [Files](#files)), or could not read it;
+- when the app had to read the file for it, and that took longer than ten seconds.
+  This can only be when the names were not confirmed and there is no notes
+  provider, after a restart, or when you retry a meeting you left voices out of
+  and its notes were made already;
+- when no hook had the event turned on at the moment the names were settled.
+
 ### `notes.finished`
 
 | Field | Type | Meaning |
@@ -200,8 +240,8 @@ It is sent when a job has saved its notes: after a recording, an import, or note
 made from a transcript, and also when notes that had failed are made again. The
 names in the notes are settled by then. It does not wait for the export to Notion.
 
-**Without notes there is no event.** With the provider set to "None (Transcript
-Only)" no hook hears of a finished transcript. An event for that is planned.
+**Without notes there is no such event.** With the provider set to "None (Transcript
+Only)", use `transcript.finished`.
 
 ### Files
 
@@ -217,7 +257,8 @@ folder the link leads to.
   original. It is gone when the hook's own process ends, so a child that goes on
   has to take what it needs before. Until then, other programs that run as your
   user can read it.
-- `input_path` is null when `path` is null, and when the app made no copy. The app
+- `input_path` is null when `path` is null, except in `transcript.finished`, and
+  when the app made no copy. The app
   copies only files it made itself or you picked in the app, since it may read
   more than the hook. A transcript named over the automation API is not copied,
   nor are the notes made from it, and neither is a link.
@@ -237,7 +278,9 @@ folder the link leads to.
 Every path in a payload names a file that is there when the event is produced, and
 the app does not move or delete it afterwards as part of the same job. With
 Notion's "Skip local Markdown file on success", the notes file therefore stays
-once a hook was told about it. A hook can delete it.
+once a hook was told about it. A hook can delete it. When notes that failed are made
+again, a transcript a hook was told about keeps its name, even if files are
+named after the AI meeting title.
 
 You or a sync program can still change or remove a file before the hook looks, so
 a hook checks first.
@@ -305,7 +348,8 @@ record-only recording. For a job it knows, it can ask
 A hook that gives the app new work gets events for that work too. Sending
 `transcript.path` or a recording back through the automation API or a watched
 script starts a job, that job sends `notes.finished`, and the hook runs again,
-without end. `POST /v1/jobs/notes/generate` stops at a transcript that has a
+without end. With a recording, that job sends `transcript.finished` too; notes made
+from a transcript do not. `POST /v1/jobs/notes/generate` stops at a transcript that has a
 notes file next to it (notes that are only in Notion do not count), but not with
 `"again": true`, where every round leaves another file. Keep a list of what the
 hook has sent, or check `capture`: it is null for everything the app did not

@@ -16,10 +16,11 @@
     /// transcript or notes text, no participants, no account names, no keys, no warnings. A title and a path
     /// can still name a person, so neither belongs in a log.
     package struct HookPayload: Encodable, Equatable, Sendable {
-        static let apiVersion = "0.1.0"
+        static let apiVersion = "0.1.1"
 
         package enum Event: String, CaseIterable, Sendable {
             case recordingFinished = "recording.finished"
+            case transcriptFinished = "transcript.finished"
             case notesFinished = "notes.finished"
         }
 
@@ -68,12 +69,14 @@
         /// What the event is about: the fields only it has.
         enum Content: Equatable {
             case recording(appName: String, mode: String, files: RecordingFiles?)
+            case transcript(File)
             case notes(File, transcript: File)
         }
 
         package var event: Event {
             switch content {
             case .recording: .recordingFinished
+            case .transcript: .transcriptFinished
             case .notes: .notesFinished
             }
         }
@@ -130,6 +133,20 @@
             }
         }
 
+        package init(_ transcript: FinishedTranscript, occurredAt: Date = Date()) {
+            let job = transcript.jobID.uuidString
+            // As for notes: a job settles its transcript once.
+            eventID = "\(job):\(Event.transcriptFinished.rawValue)"
+            self.occurredAt = occurredAt
+            jobID = job
+            title = Self.title(transcript.title)
+            capture = transcript.capture
+            content = .transcript(File(
+                path: transcript.path?.absoluteURL.path,
+                copy: transcript.text.map { HookFileCopy(path: "input/transcript.txt", text: $0, label: "transcript") },
+            ))
+        }
+
         package init(_ notes: FinishedNotes, occurredAt: Date = Date()) {
             let job = notes.jobID.uuidString
             // From the job alone, which is what makes it survive a crash
@@ -155,6 +172,7 @@
         package var copies: [HookFileCopy] {
             let files = switch content {
             case let .recording(_, _, files): files.map { [$0.mix, $0.app, $0.mic, $0.sidecar] } ?? []
+            case let .transcript(transcript): [transcript]
             case let .notes(notes, transcript): [notes, transcript]
             }
             return files.compactMap(\.copy)
@@ -233,6 +251,9 @@
                 try recording.encode(appName, forKey: .appName)
                 try recording.encode(mode, forKey: .mode)
                 try recording.encode(files, forKey: .files)
+
+            case let .transcript(transcript):
+                try root.encode(transcript, forKey: .transcript)
 
             case let .notes(notes, transcript):
                 try root.encode(notes, forKey: .notes)

@@ -1204,6 +1204,8 @@ extension PipelineQueue {
         // No generator and no LLM call for a job that is already gone.
         try ensureStillQueued(jobID)
         guard let job = job(withID: jobID) else { return .attempted }
+        // Whoever asks for notes has the final text, whatever comes of them.
+        noteSettledTranscript(of: jobID, text: transcript)
         guard let protocolGeneratorFactory, let generator = protocolGeneratorFactory() else {
             // No protocol, so no export, but an export that is switched on and
             // cannot run is still worth a reason on the job.

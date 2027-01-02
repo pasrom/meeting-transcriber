@@ -60,11 +60,38 @@
             XCTAssertEqual(try sent(payload), try sample("notes.finished-import.json"))
         }
 
+        func testAFinishedTranscriptIsSentAsTheSampleShows() throws {
+            let notes = try finishedMeeting()
+            let payload = try HookPayload(
+                FinishedTranscript(
+                    jobID: notes.jobID, title: notes.title, capture: notes.capture, path: notes.transcriptPath, text: "Hello",
+                ),
+                occurredAt: date("2026-01-15T10:52:40.498Z"),
+            )
+
+            XCTAssertEqual(try sent(payload), try sample("transcript.finished.json"))
+            XCTAssertEqual(payload.copies.map(\.source), [.text("Hello")], "not what the file holds by then")
+        }
+
+        func testATranscriptThatIsNotKeptIsSentAsTheSampleShows() throws {
+            func event(text: String?) throws -> HookPayload {
+                try HookPayload(
+                    FinishedTranscript(
+                        jobID: XCTUnwrap(UUID(uuidString: "0B0E3C1E-55B5-4B0D-9C65-0C6A2C4E8F10")),
+                        title: MeetingTitle(text: "interview", origin: .placeholder), capture: nil, path: nil, text: text,
+                    ),
+                    occurredAt: date("2026-01-15T11:20:09.001Z"),
+                )
+            }
+            XCTAssertEqual(try sent(event(text: "Hello")), try sample("transcript.finished-not-kept.json"))
+            XCTAssertEqual(try event(text: nil).copies, [])
+        }
+
         /// The names in the payload are those the files get.
         func testTheCopiesAreThoseThePayloadNames() throws {
             let notes = try finishedMeeting()
             let payload = HookPayload(notes)
-            XCTAssertEqual(payload.copies.map(\.source), [file("notes"), file("transcript")])
+            XCTAssertEqual(payload.copies.map(\.file), [file("notes"), file("transcript")])
 
             let object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload.line()) as? [String: Any])
             let names = ["notes", "transcript"].map { (object[$0] as? [String: Any])?["input_path"] as? String }
@@ -133,7 +160,7 @@
                 occurredAt: date("2026-01-15T10:46:14.020Z"),
             ) { _ in true }
             XCTAssertEqual(try sent(payload), try recordingSample("recording.finished-record-only.json", for: payload))
-            XCTAssertEqual(payload.copies.map(\.source), [output.mix, track("mic.wav"), output.sidecar])
+            XCTAssertEqual(payload.copies.map(\.file), [output.mix, track("mic.wav"), output.sidecar])
             XCTAssertEqual(payload.copies.map(\.mayBeCloned), [true, true, true])
         }
 
@@ -151,7 +178,7 @@
 
             let payload = try HookPayload(finishedRecording(.recordOnly(output), title: MeetingTitle(text: "a", origin: .meeting)))
 
-            XCTAssertEqual(payload.copies.map(\.source), [output.mix])
+            XCTAssertEqual(payload.copies.map(\.file), [output.mix])
         }
 
         /// A file on another volume, say: the hook gets its place, and the
@@ -161,7 +188,7 @@
             let output = RecordOnlyOutput(mix: file("mix.wav"), app: nil, mic: nil, sidecar: file("meta.json"))
             let payload = try HookPayload(
                 finishedRecording(.recordOnly(output), title: MeetingTitle(text: "a", origin: .meeting)),
-            ) { $0.source.pathExtension == "json" }
+            ) { $0.file?.pathExtension == "json" }
             XCTAssertEqual(payload.copies.map(\.path), ["input/sidecar.json"])
             let object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload.line()) as? [String: Any])
             let files = try XCTUnwrap((object["recording"] as? [String: Any])?["files"] as? [String: [String: Any]])
@@ -239,6 +266,12 @@
 
         func testATimeRoundsIntoTheNextSecond() {
             XCTAssertEqual(HookPayload.timestamp(Date(timeIntervalSince1970: 1_768_473_972.9996)), "2026-01-15T10:46:13.000Z")
+        }
+    }
+
+    private extension HookFileCopy {
+        var file: URL? {
+            if case let .file(url) = source { url } else { nil }
         }
     }
 #endif

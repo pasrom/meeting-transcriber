@@ -210,6 +210,23 @@
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: temporaryFolder.path), [])
         }
 
+        func testACopyThatHasItsTextNeedsNoFile() async throws {
+            let copy = HookFileCopy(path: "input/transcript.txt", text: "Gr\u{FC}\u{DF}e", label: "transcript")
+            XCTAssertTrue(copy.isPossible(in: temporaryFolder))
+            let hook = try makeExecutableScript(in: dir, name: "hook", body: """
+            [ "$(stat -f %Lp input/transcript.txt)" = 400 ] || exit 2
+            cat input/transcript.txt > '\(output("read").path)'
+            """)
+
+            // Twice, as with Run Again.
+            for _ in 0 ..< 2 {
+                let result = await HookRunner(temporaryFolder: temporaryFolder).run(hook, input: Data(), copies: [copy])
+                XCTAssertEqual(result.outcome, .succeeded, result.errorOutput)
+                XCTAssertEqual(try String(contentsOf: output("read"), encoding: .utf8), "Gr\u{FC}\u{DF}e")
+                XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: temporaryFolder.path), [])
+            }
+        }
+
         /// A file that is gone, that is no file, that is too large, or that
         /// somebody replaced by a link to another one, or its folder. The hook could not do its work, so it does not
         /// start, and nothing of the others stays behind.
