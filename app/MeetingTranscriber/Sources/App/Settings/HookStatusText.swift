@@ -8,6 +8,7 @@
         static func label(_ event: HookPayload.Event) -> String {
             switch event {
             case .recordingFinished: "When a recording is finished"
+            case .transcriptFinished: "When a transcript is finished"
             case .notesFinished: "When meeting notes are saved"
             }
         }
@@ -20,11 +21,12 @@
 
         /// Which of the events still come while record-only mode is on, for the
         /// hooks that would be started. The files of a recording are the result
-        /// there; notes are made of what is imported, not of a new recording,
-        /// and with no provider (`makesNotes`) of neither.
+        /// there; transcripts and notes are made of what is imported, not of a new
+        /// recording, and notes with no provider (`makesNotes`) of neither.
         static func inRecordOnlyMode(_ hooks: [any HookSubscriber], makesNotes: Bool) -> [String] {
             let sentences: [(event: HookPayload.Event, comes: Bool, text: String)] = [
                 (.recordingFinished, true, "Hooks for finished recordings are still started."),
+                (.transcriptFinished, true, "Hooks for transcripts are started for imported files, not for new recordings."),
                 (.notesFinished, makesNotes, "Hooks for meeting notes are started for imported files, not for new recordings."),
             ]
             return sentences.filter { sentence in

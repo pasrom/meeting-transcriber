@@ -90,6 +90,8 @@ final class SettingsSidebarTests: XCTestCase {
         func testIntegrationsSaysWhichHooksRunInRecordOnlyMode() throws {
             let recording = " Hooks for finished recordings are still started."
             let notes = " Hooks for meeting notes are started for imported files, not for new recordings."
+            let transcript = " Hooks for transcripts are started for imported files, not for new recordings."
+            let transcriptEvent = HookPayload.Event.transcriptFinished.rawValue
             let (recordingEvent, notesEvent) = (HookPayload.Event.recordingFinished.rawValue, HookPayload.Event.notesFinished.rawValue)
             let cases: [(String, [HookConfiguration], String)] = [
                 ("no hook", [], ""),
@@ -98,6 +100,7 @@ final class SettingsSidebarTests: XCTestCase {
                 ("switched off", [.init(path: "/a", isEnabled: false, events: [recordingEvent, notesEvent])], ""),
                 ("recording", [.init(path: "/a", isEnabled: true, events: [recordingEvent])], recording),
                 ("notes", [.init(path: "/a", isEnabled: true, events: [notesEvent])], notes),
+                ("transcript", [.init(path: "/a", isEnabled: true, events: [transcriptEvent])], transcript),
                 ("one with both", [.init(path: "/a", isEnabled: true, events: [recordingEvent, notesEvent])], recording + notes),
                 ("one for each", [
                     .init(path: "/a", isEnabled: true, events: [notesEvent]),
@@ -119,7 +122,7 @@ final class SettingsSidebarTests: XCTestCase {
             }
             // Nothing makes notes then, not even of an imported file.
             settings.protocolProvider = .none
-            for (hooks, expected) in [([notesEvent], ""), ([recordingEvent, notesEvent], recording)] {
+            for (hooks, expected) in [([notesEvent], ""), ([recordingEvent, notesEvent], recording), ([transcriptEvent], transcript)] {
                 settings.hooks = [.init(path: "/a", isEnabled: true, events: Set(hooks))]
                 XCTAssertEqual(
                     try recordOnlyHint(.integrations, settings),

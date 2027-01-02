@@ -60,6 +60,7 @@ extension PipelineQueue {
         // An earlier export was still running: it may have made its page.
         let wasSending = job.notionExportStatus == .inProgress
         let configuration = job.notesAwaitExport == true && !wasSending ? await resolveNotionExport(jobID: job.id).configuration : nil
+        await readSettledTranscript(of: job.id)
         guard let index = jobs.firstIndex(where: { $0.id == job.id }) else { return }
         jobs[index].notesAwaitExport = nil
         let speakerNames = job.notesSpeakerNames ?? job.notionExportSpeakerNames ?? []

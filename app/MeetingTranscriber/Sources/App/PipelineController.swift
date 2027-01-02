@@ -479,6 +479,8 @@ final class PipelineController {
     func configureCallbacks(on target: PipelineQueue? = nil) {
         let queue = target ?? queue
         #if !APPSTORE
+            queue.onTranscriptFinished = { [hooks] in hooks.send(HookPayload($0)) }
+            queue.wantsFinishedTranscript = { [hooks] in hooks.hasSubscriber(for: .transcriptFinished) }
             queue.onNotesFinished = { [hooks] in hooks.send(HookPayload($0)) }
             queue.wantsFinishedNotes = { [hooks] in hooks.hasSubscriber(for: .notesFinished) }
         #endif

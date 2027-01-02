@@ -26,10 +26,11 @@
 
             case let .webhook(notes, transcript):
                 title = "This sends data about your meetings to \(draft.host ?? "the address above")"
-                let events = HookPayload.Event.allCases.reversed().filter { draft.events.contains($0.rawValue) }.map { event in
+                let events = HookPayload.Event.allCases.reversed().filter { draft.events.contains($0.rawValue) }.compactMap { event -> String? in
                     switch event {
                     case .notesFinished: Self.sentWithNotes
                     case .recordingFinished: Self.sentWithRecording
+                    case .transcriptFinished: nil // No ready-made hook takes it.
                     }
                 }
                 let texts = switch (notes, transcript) {

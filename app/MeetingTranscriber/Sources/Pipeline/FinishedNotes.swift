@@ -21,6 +21,27 @@ package struct CaptureWindow: Codable, Equatable, Sendable {
     }
 }
 
+/// What a finished job says about the transcript it made, for a consumer
+/// outside the app. At least one of `path` and `text` is there.
+package struct FinishedTranscript: Equatable, Sendable {
+    package let jobID: UUID
+    package let title: MeetingTitle
+    package let capture: CaptureWindow?
+    /// Nil when the job does not keep the file, or it is gone.
+    package let path: URL?
+    /// As it was when its names were settled, whatever became of the file since.
+    /// Nil for a file the app must not copy, see `PipelineQueue.copySource`.
+    package let text: String?
+
+    package init(jobID: UUID, title: MeetingTitle, capture: CaptureWindow?, path: URL?, text: String?) {
+        self.jobID = jobID
+        self.title = title
+        self.capture = capture
+        self.path = path
+        self.text = text
+    }
+}
+
 /// What a finished job says about the meeting notes it saved, for a consumer
 /// outside the app.
 package struct FinishedNotes: Equatable, Sendable {

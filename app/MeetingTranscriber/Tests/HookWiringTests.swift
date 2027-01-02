@@ -102,6 +102,52 @@
             XCTAssertTrue(controller.queue.wantsFinishedNotes())
         }
 
+        /// Through the settings to the program, from a transcript that is not
+        /// kept: it is gone when the program starts.
+        func testAFinishedTranscriptStartsTheHookThatWantsIt() async throws {
+            settings.saveRawTranscriptSeparately = false
+            var job = try saveInterruptedJob()
+            job.saveRawTranscriptSeparately = false
+            try JSONEncoder().encode([job]).write(to: dir.appendingPathComponent(PipelineSnapshot.snapshotFilename))
+            let (event, text) = (dir.appendingPathComponent("event"), dir.appendingPathComponent("text"))
+            let notesOnly = try makeExecutableScript(in: dir, name: "notes-only", body: "grep -q notes.finished || touch '\(dir.path)/wrong'")
+            try addHook(notesOnly)
+            let hook = try makeExecutableScript(
+                in: dir, name: "hook", body: "cat > '\(event.path)'; cat input/transcript.txt > '\(text.path)'",
+            )
+            settings.addHook(at: hook)
+            try settings.setHook(XCTUnwrap(settings.hooks.last?.id), gets: "transcript.finished", true)
+            let controller = makeController(IsolatedQueueEnvironment.make(logDir: dir))
+            controller.rebuild()
+            let queue = controller.queue
+            XCTAssertTrue(queue.wantsFinishedTranscript())
+            // A file of the test's own folder is none the restore takes for the app's.
+            let transcript = try XCTUnwrap(job.transcriptPath)
+            queue.noteKnownFile(transcript, in: dir.withoutLinks, of: job.id)
+
+            await queue.awaitProcessing()
+            await waitFor({
+                FileManager.default.fileExists(atPath: text.path) && controller.hooks.counts.running == 0
+            }, timeout: .seconds(HeldFake.noLimit))
+
+            XCTAssertFalse(FileManager.default.fileExists(atPath: transcript.path), "test premise: it is not kept")
+            XCTAssertEqual(controller.hooks.counts, .empty)
+            let received = try JSONSerialization.jsonObject(with: Data(contentsOf: event)) as? [String: Any]
+            XCTAssertEqual(received?["event"] as? String, "transcript.finished")
+            XCTAssertEqual(received?["job_id"] as? String, job.id.uuidString)
+            XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), "[Me] Hello")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("wrong").path))
+        }
+
+        func testAQueueAsksWhetherAHookWantsTheTranscript() throws {
+            let controller = makeController()
+            controller.rebuild()
+            try addHook()
+            XCTAssertFalse(controller.queue.wantsFinishedTranscript(), "a hook for notes is none for transcripts")
+            try settings.setHook(XCTUnwrap(settings.hooks.last?.id), gets: "transcript.finished", true)
+            XCTAssertTrue(controller.queue.wantsFinishedTranscript())
+        }
+
         /// A new queue reports to the same dispatcher, which kept what it had.
         func testAQueueThatReplacesAnotherStillStartsTheHook() async throws {
             let hook = try addHook()

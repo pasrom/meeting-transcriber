@@ -6,7 +6,8 @@
     /// The words for the ready-made hooks in Settings.
     enum BuiltInHookText {
         static let emptyList =
-            "No hooks yet. A hook passes finished notes or recordings on: into a folder, into Obsidian, to a web address, or to a program of yours."
+            "No hooks yet. A hook passes finished transcripts, notes or recordings on: into a folder, "
+                + "into Obsidian, to a web address, or to a program of yours."
 
         static func title(_ kind: BuiltInHookKind) -> String {
             switch kind {
@@ -38,9 +39,10 @@
             case .webhook(false, true): parts.append("Title, times and text of the transcript")
             case .webhook(false, false): parts.append("Title and times, no text")
             }
-            let events = HookPayload.Event.allCases.filter { hook.events.contains($0.rawValue) }.map { event in
+            let events = HookPayload.Event.allCases.filter { hook.events.contains($0.rawValue) }.compactMap { event -> String? in
                 switch event {
                 case .recordingFinished: "when a recording is finished"
+                case .transcriptFinished: nil // No ready-made hook takes it.
                 case .notesFinished: "when meeting notes are saved"
                 }
             }

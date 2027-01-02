@@ -87,6 +87,7 @@
             try control(A11yID.hookFormEventToggle("notes.finished"), form).toggle().tap()
             XCTAssertEqual(form.draft.events, ["recording.finished"])
             XCTAssertTrue(try control(A11yID.hookFormNotesToggle, form).isDisabled(), "no text goes with that event")
+            XCTAssertFalse(shows(A11yID.hookFormEventToggle("transcript.finished"), form), "the script does nothing for it")
         }
 
         func testTheControlsOfAFolder() async throws {

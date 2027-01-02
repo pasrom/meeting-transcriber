@@ -124,8 +124,18 @@
             try FileManager.default.createDirectory(
                 at: target.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700],
             )
+            let original: URL
+            switch copy.source {
+            case let .file(url):
+                original = url
+
+            case let .text(text):
+                try FileHandle(fileDescriptor: Self.open(target, O_WRONLY | O_CREAT | O_EXCL, mode: 0o400), closeOnDealloc: true)
+                    .write(contentsOf: Data(text.utf8))
+                return
+            }
             let source = try FileHandle(
-                fileDescriptor: Self.open(copy.source, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK), closeOnDealloc: true,
+                fileDescriptor: Self.open(original, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK), closeOnDealloc: true,
             )
             var file = stat()
             guard fstat(source.fileDescriptor, &file) == 0, file.st_mode & S_IFMT == S_IFREG else { throw POSIXError(.EFTYPE) }
