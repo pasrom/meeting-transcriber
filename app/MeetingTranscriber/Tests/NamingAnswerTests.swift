@@ -58,6 +58,7 @@ final class NamingAnswerTests: XCTestCase {
                 speakingTimes: ["SPEAKER_00": 60], embeddings: [:], audioPath: nil,
                 segments: [], participants: [], isDualSource: false,
             ),
+            suggestions: nil,
             gracePeriod: 0,
         ) { result in
             answers.append(result)
@@ -80,6 +81,7 @@ final class NamingAnswerTests: XCTestCase {
                 speakingTimes: ["SPEAKER_00": 60], embeddings: [:], audioPath: nil,
                 segments: [], participants: [], isDualSource: false,
             ),
+            suggestions: nil,
             gracePeriod: 0,
             notice: SpeakerNamingRefusal.rerunFailed.message,
         ) { _ in nil }

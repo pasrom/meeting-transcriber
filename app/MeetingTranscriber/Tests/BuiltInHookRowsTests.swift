@@ -31,7 +31,7 @@
                 hooks: { [settings] in settings?.hookSubscribers ?? [] }, notifier: SilentNotifier(), run: programs.run,
             )
             model = HooksSettingsModel(
-                settings: settings, dispatcher: dispatcher, formActions: StandInHookActions().actions,
+                settings: settings, dispatcher: dispatcher, questions: .idle, formActions: StandInHookActions().actions,
             ) { nil }
         }
 
@@ -488,7 +488,7 @@
             try await store.addWebhook(settings)
             XCTAssertEqual(model.readyMade(at: "/hooks/webhook.sh"), .webhook)
             let path = try makeExecutableScript(in: makeTempDirectory(prefix: "hook_add"), name: "webhook.sh", body: "true")
-            let model = HooksSettingsModel(settings: settings, dispatcher: dispatcher) { URL(fileURLWithPath: path) }
+            let model = HooksSettingsModel(settings: settings, dispatcher: dispatcher, questions: .idle) { URL(fileURLWithPath: path) }
             await model.pick()?.value
             let alert = try HooksSettingsSection(model: model).inspect().find(ViewType.Alert.self) { try $0.title().string().contains("webhook.sh") }
             XCTAssertTrue(try alert.message().text().string().contains("has the same name as this program. If it is the same script, both"))

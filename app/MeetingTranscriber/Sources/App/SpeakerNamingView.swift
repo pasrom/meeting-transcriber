@@ -38,6 +38,8 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     /// where a refused answer's reason goes: why its last re-run came back
     /// with nothing.
     private(set) var notice: String?
+    /// What a program outside the app suggests, offered and never filled in.
+    private(set) var suggestions: SpeakerNameSuggestions?
 
     /// Window after the dialog appears (or after Re-run produces a fresh `data.revision`)
     /// during which Confirm and Skip remain disabled. Plain Return has a rule of its own on top
@@ -102,8 +104,10 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     /// the dialog shows it instead of going dead on an answer nobody took. A
     /// factory rather than a second public init, which would make every
     /// trailing-closure call of the other one ambiguous.
+    /// `suggestions` has no default, so that a host cannot forget them.
     static func answering(
         data: PipelineQueue.SpeakerNamingData,
+        suggestions: SpeakerNameSuggestions?,
         knownSpeakerNames: [String] = [],
         currentDiarizerMode: DiarizerMode? = nil,
         pendingJobCount: Int = 1,
@@ -118,6 +122,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
             gracePeriod: gracePeriod, onDismissRequest: onDismissRequest, onAnswer: onAnswer,
         )
         view.notice = notice
+        view.suggestions = suggestions
         return view
     }
 
@@ -153,6 +158,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
             initialValue: SpeakerNamingRowState(
                 names: Self.computeInitialNames(speakers: speakerList),
                 rerunRange: Self.initialRerunRange(speakerCount: speakerList.count),
+                revision: data.revision,
             ),
         )
         _rerunMode = State(initialValue: initialMode)
@@ -190,7 +196,6 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
 
     @State private var keyboardGracePeriodActive: Bool = true
     /// Whether plain Return confirms or only says how to.
-    @State private var returnKeyGate = NamingReturnKeyGate()
     /// Everything the user changes in the dialog: the name per label, which
     /// rows are expanded and the re-run range. A reference type held in `@State`, so a write
     /// is observable from outside the view (see `SpeakerNamingRowState`).
@@ -200,8 +205,8 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     @State private var answerGate = NamingAnswerGate()
     @State private var samples = SpeakerSamplePlayer()
     @State private var rerunMode: DiarizerMode = .offline
-    /// Number of "Known:" chips shown by default before "More…" appears.
-    private static let knownChipsCollapsedLimit = 8
+    /// Number of chips a collapsible row shows by default before "More…" appears.
+    private static let chipsCollapsedLimit = 8
 
     /// Width bounds of the dialog. The scene sizes the window to its content
     /// (`.windowResizability(.contentSize)`), so the window is exactly as wide
@@ -342,6 +347,13 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                 .font(.headline)
                 .padding(.top, 8)
 
+            if let suggestions {
+                SuggestedNamesBar(
+                    suggestions: suggestions,
+                    canFill: !rows.fillable(suggestions, known: knownSpeakerNames).isEmpty,
+                ) { rows.useAll(suggestions, known: knownSpeakerNames) }
+            }
+
             ScrollView {
                 VStack(spacing: 16) {
                     ForEach(speakers, id: \.label) { speaker in
@@ -364,7 +376,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                     .foregroundStyle(.red)
                     .accessibilityIdentifier(A11yID.namingRefusalMessage)
             }
-            if returnKeyGate.showsHint, !(openedByUser && hasName) {
+            if rows.returnKeyGate.showsHint, !(openedByUser && hasName) {
                 Text(returnHint)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -403,10 +415,12 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
             switch input {
             case .returnKey: returnPressed()
 
-            // One during the lock can be aimed at the window that was there before.
-            case .click: if !keyboardGracePeriodActive { returnKeyGate.clicked() }
+            case .otherKey: rows.returnKeyGate.typed()
 
-            case .focusLost: returnKeyGate.focusLost()
+            // One during the lock can be aimed at the window that was there before.
+            case .click: if !keyboardGracePeriodActive { rows.returnKeyGate.clicked() }
+
+            case .focusLost: rows.returnKeyGate.focusLost()
             }
         })
         .frame(maxWidth: Self.maxWidth, maxHeight: 700)
@@ -488,7 +502,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     private func resetForCurrentPresentation() {
         samples.stop()
         answerGate.reset()
-        returnKeyGate = NamingReturnKeyGate()
+        rows.returnKeyGate = NamingReturnKeyGate()
         // Re-seed `rerunMode` from the prop so cross-job dialog switches
         // (same view identity, different data) start with the correct
         // picker selection instead of inheriting the previous job's mode.
@@ -497,6 +511,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         rows.reset(
             names: Self.computeInitialNames(speakers: speakers),
             rerunRange: Self.initialRerunRange(speakerCount: speakers.count),
+            revision: data.revision,
         )
     }
 
@@ -564,6 +579,11 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                         .accessibilityIdentifier(A11yID.leaveOutHint(speaker.label))
                 } else {
                     nameField(for: speaker.label)
+                    if let suggestions, let name = suggestions.names[speaker.label], name != typed {
+                        SuggestedNameRow(
+                            label: speaker.label, name: name, source: suggestions.source, saved: rows.saved(name, among: knownSpeakerNames),
+                        ) { rows.use(name, for: speaker.label, of: suggestions.revision) }
+                    }
                     suggestionChips(for: speaker, query: typed)
                 }
             }
@@ -620,7 +640,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         let store = rows
         return Binding(
             get: { store.names[label] ?? "" },
-            set: { store.names[label] = $0 },
+            set: { store.typed($0, for: label) },
         )
     }
 
@@ -634,6 +654,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
         query: String,
     ) -> some View {
         participantChips(for: speaker.label, query: query)
+        listedChips(for: speaker.label, query: query)
         knownChips(for: speaker, query: query)
     }
 
@@ -641,7 +662,7 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     private func participantChips(for label: String, query: String) -> some View {
         let participants = Self.filterByQuery(names: data.participants, query: query)
         if !participants.isEmpty {
-            chipRow(names: participants, idPrefix: A11yID.participantNamePrefix) { rows.names[label] = $0 }
+            chipRow(names: participants, idPrefix: A11yID.participantNamePrefix) { use($0, for: label) }
         }
     }
 
@@ -655,33 +676,65 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
             let ranked = Self.rankedKnownNames(
                 known: known, autoName: speaker.autoName, participants: data.participants,
             )
-            let expanded = rows.knownExpanded.contains(speaker.label)
-            // Don't bother with the Top-N cap once the user has typed — they're
-            // already looking at a filtered short list.
-            let limit = query.isEmpty ? Self.knownChipsCollapsedLimit : ranked.count
-            let visible = expanded ? ranked : Array(ranked.prefix(limit))
-            let hidden = ranked.count - visible.count
+            collapsibleChips(ranked, in: ChipList(
+                title: "Known:", revision: data.revision, expanded: \.knownExpanded, chipID: A11yID.knownName,
+                moreID: A11yID.knownMore, lessID: A11yID.knownLess,
+            ), for: speaker.label, query: query)
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Known:")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                ChipFlowLayout(spacing: 4) {
-                    ForEach(visible, id: \.self) { name in
-                        chipButton(label: name, identifier: A11yID.knownName(name)) {
-                            rows.names[speaker.label] = name
-                        }
+    /// The people a program listed, without those already offered as participants.
+    @ViewBuilder
+    private func listedChips(for label: String, query: String) -> some View {
+        let listed = Self.filterByQuery(names: listedNames, query: query)
+        if let suggestions, !listed.isEmpty {
+            collapsibleChips(listed, in: ChipList(
+                title: "Listed by \(suggestions.source):", revision: suggestions.revision, expanded: \.listedExpanded,
+                chipID: { A11yID.participantNamePrefix + $0 },
+                moreID: A11yID.listedMore, lessID: A11yID.listedLess,
+            ), for: label, query: query)
+        }
+    }
+
+    private var listedNames: [String] {
+        let participants = Set(data.participants.map { $0.lowercased() })
+        return (suggestions?.participants ?? []).filter { !participants.contains($0.lowercased()) }
+    }
+
+    /// A row of chips that can be long, so it shows the first few.
+    private struct ChipList {
+        let title: String
+        /// Of the voices the names are for.
+        let revision: UUID
+        let expanded: ReferenceWritableKeyPath<SpeakerNamingRowState, Set<String>>
+        let chipID: (String) -> String
+        let moreID: (String) -> String
+        let lessID: (String) -> String
+    }
+
+    private func collapsibleChips(_ names: [String], in list: ChipList, for speaker: String, query: String) -> some View {
+        let expanded = rows[keyPath: list.expanded].contains(speaker)
+        // Don't bother with the Top-N cap once the user has typed: they're
+        // already looking at a filtered short list.
+        let limit = query.isEmpty ? Self.chipsCollapsedLimit : names.count
+        let visible = expanded ? names : Array(names.prefix(limit))
+        let hidden = names.count - visible.count
+
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: list.title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ChipFlowLayout(spacing: 4) {
+                ForEach(visible, id: \.self) { name in
+                    chipButton(label: name, identifier: list.chipID(name)) { rows.use(name, for: speaker, of: list.revision) }
+                }
+                if hidden > 0 {
+                    chipMoreButton(label: "More (\(hidden))…", identifier: list.moreID(speaker)) {
+                        rows[keyPath: list.expanded].insert(speaker)
                     }
-                    if hidden > 0 {
-                        chipMoreButton(
-                            label: "More (\(hidden))…",
-                            identifier: A11yID.knownMore(speaker.label),
-                        ) { rows.knownExpanded.insert(speaker.label) }
-                    } else if expanded, ranked.count > Self.knownChipsCollapsedLimit {
-                        chipMoreButton(
-                            label: "Less",
-                            identifier: A11yID.knownLess(speaker.label),
-                        ) { rows.knownExpanded.remove(speaker.label) }
+                } else if expanded, names.count > Self.chipsCollapsedLimit {
+                    chipMoreButton(label: "Less", identifier: list.lessID(speaker)) {
+                        rows[keyPath: list.expanded].remove(speaker)
                     }
                 }
             }
@@ -689,10 +742,16 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     }
 
     /// Known speakers minus participants (avoids duplicate chips when a known
-    /// speaker is also a meeting participant).
+    /// speaker is also a meeting participant). Not minus the people a program
+    /// lists: among a hundred of those, nobody would see whom the app knows.
     private var knownNamesNotInParticipants: [String] {
         let participantSet = Set(data.participants)
         return knownSpeakerNames.filter { !participantSet.contains($0) }
+    }
+
+    /// A click on a name, for the voices this view was made for.
+    private func use(_ name: String, for label: String) {
+        rows.use(name, for: label, of: data.revision)
     }
 
     private func chipRow(
@@ -789,9 +848,9 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
     /// Plain Return, wherever the focus is in the dialog.
     private func returnPressed() {
         let confirms = if openedByUser {
-            returnKeyGate.returnPressedInOwnWindow(hasName: hasName)
+            rows.returnKeyGate.returnPressedInOwnWindow(hasName: hasName)
         } else {
-            returnKeyGate.returnPressed(locked: keyboardGracePeriodActive)
+            rows.returnKeyGate.returnPressed(locked: keyboardGracePeriodActive)
         }
         if confirms { confirm() } else { announce(returnHint) }
     }

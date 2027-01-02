@@ -188,9 +188,11 @@ final class SpeakerNamingRowWritesTests: XCTestCase {
     func testResetCollapsesEveryExpandedRow() {
         let state = SpeakerNamingRowState(names: [Self.labelA: "Carol"], rerunRange: .auto)
         state.knownExpanded.insert(Self.labelA)
+        state.listedExpanded.insert(Self.labelA)
 
         state.reset(names: [Self.labelB: ""], rerunRange: .exactly(3))
 
+        XCTAssertTrue(state.listedExpanded.isEmpty)
         XCTAssertTrue(state.knownExpanded.isEmpty, "a re-seed must collapse the rows it re-seeds")
         XCTAssertEqual(state.names, [Self.labelB: ""], "and must replace the names rather than merge into them")
         XCTAssertEqual(state.rerunRange, .exactly(3), "and must re-seed the re-run range with them")

@@ -70,7 +70,7 @@ final class PipelineController {
         let hookJobListWait: Duration
         /// The Hooks section of Settings. One instance, so that an open question
         /// survives the Settings scene being rebuilt.
-        @ObservationIgnored private(set) lazy var hooksSettings = HooksSettingsModel(settings: settings, dispatcher: hooks)
+        @ObservationIgnored private(set) lazy var hooksSettings = makeHooksSettings()
         /// Asks a hook who spoke. For the app's life too; the jobs are those of the
         /// queue there is at the time.
         @ObservationIgnored private(set) lazy var nameQuestions = makeNameQuestions()

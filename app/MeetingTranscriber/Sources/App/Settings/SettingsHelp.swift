@@ -205,6 +205,9 @@ enum SettingsHelp {
             transcript or the recording in the folder it starts in. With the event for a finished transcript it gets the \
             transcript also when the app does not keep one. With a notes provider it comes after the notes.
 
+            One program of yours can also suggest speaker names, if you turn that on and agree: it gets everything that \
+            was said, and the naming window offers its names as buttons. It has a minute.
+
             The app does not wait for it, and a hook that fails changes nothing about the meeting. It has ten minutes. \
             Failed runs are listed here until the app quits, and are only started again when you say so.
 

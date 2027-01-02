@@ -87,11 +87,27 @@
                     Text(verbatim: refusal.reason)
                 }
             }
+            .background {
+                Color.clear.alert(
+                    model.namesCandidate.map { HookConsentText.namesTitle($0.name) } ?? "",
+                    isPresented: isPresented(\.namesCandidate),
+                    presenting: model.namesCandidate,
+                ) { hook in
+                    Button("Allow") { model.settings.setHook(hook.id, suggestsNames: true) }
+                    Button("Cancel", role: .cancel) {}
+                        .keyboardShortcut(.defaultAction)
+                } message: { _ in
+                    Text(HookConsentText.names)
+                }
+            }
             .sheet(item: Binding { model.form } set: { if $0 == nil { model.closeForm() } }) { form in
                 BuiltInHookFormView(form: form, save: { model.save(form) }, close: model.closeForm)
             }
             .sheet(item: $model.details) { hook in
-                HookFailuresView(name: hook.name, failures: model.dispatcher.status(of: hook.id).failures) {
+                HookFailuresView(
+                    name: hook.name, failures: model.dispatcher.status(of: hook.id).failures,
+                    question: model.questions.lastFailure(of: hook.id),
+                ) {
                     model.details = nil
                 }
             }
@@ -113,6 +129,7 @@
 
         var body: some View {
             let status = model.dispatcher.status(of: hook.id)
+            let question = model.questions.lastFailure(of: hook.id)
             VStack(alignment: .leading, spacing: 6) {
                 Toggle(isOn: Binding(
                     get: { hook.isEnabled },
@@ -140,6 +157,8 @@
                     .accessibilityIdentifier(A11yID.hookEventToggle(index, event.rawValue))
                 }
 
+                names(question)
+
                 if let line = HookStatusText.line(hook, status) {
                     Text(verbatim: line)
                         .font(.caption)
@@ -147,25 +166,52 @@
                         .accessibilityIdentifier(A11yID.hookStatus(index))
                 }
 
-                buttons(status)
+                buttons(status, question)
             }
         }
 
-        private func buttons(_ status: HookDispatcher.Status) -> some View {
+        /// Its own box: what it allows is more than an event, and only one hook at a
+        /// time can have it.
+        @ViewBuilder
+        private func names(_ failure: HookNameQuestions.Failure?) -> some View {
+            let other = model.otherSuggestingNames(than: hook)
+            Toggle(HookStatusText.namesLabel, isOn: Binding(
+                get: { model.showsNamesAllowed(hook) },
+                set: { model.setSuggestsNames(hook, $0) },
+            ))
+            .toggleStyle(.checkbox)
+            // It can always be cleared.
+            .disabled(!hook.suggestsNames && (!hook.isEnabled || other != nil))
+            .accessibilityLabel(HookStatusText.spoken(HookStatusText.namesLabel, hook.name))
+            .accessibilityIdentifier(A11yID.hookNamesToggle(index))
+            if let line = HookStatusText.namesLine(hook, other: other, failure: failure) {
+                Text(verbatim: line)
+                    .font(.caption)
+                    .foregroundStyle(failure == nil ? Color.secondary : Color.red)
+                    .accessibilityIdentifier(A11yID.hookNamesStatus(index))
+            }
+        }
+
+        private func buttons(_ status: HookDispatcher.Status, _ question: HookNameQuestions.Failure?) -> some View {
             HStack {
                 if !status.failures.isEmpty {
                     Button("Run Again") { model.dispatcher.runAgain(hook.id) }
                         .accessibilityLabel(HookStatusText.spoken("Run Again", hook.name))
                         .disabled(!status.failures.contains { hook.accepts($0.eventName) })
                         .accessibilityIdentifier(A11yID.hookRunAgainButton(index))
+                }
+                if !status.failures.isEmpty || question != nil {
                     Button("Show Details\u{2026}") { model.details = .init(id: hook.id, name: hook.name) }
                         .accessibilityLabel(HookStatusText.spoken("Show Details\u{2026}", hook.name))
                         .accessibilityIdentifier(A11yID.hookDetailsButton(index))
                 }
-                if !status.failures.isEmpty || status.notDelivered > 0 {
-                    Button("Clear") { model.dispatcher.clearFailures(hook.id) }
-                        .accessibilityLabel(HookStatusText.spoken("Clear", hook.name))
-                        .accessibilityIdentifier(A11yID.hookClearButton(index))
+                if !status.failures.isEmpty || status.notDelivered > 0 || question != nil {
+                    Button("Clear") {
+                        model.dispatcher.clearFailures(hook.id)
+                        model.questions.clearFailure(of: hook.id)
+                    }
+                    .accessibilityLabel(HookStatusText.spoken("Clear", hook.name))
+                    .accessibilityIdentifier(A11yID.hookClearButton(index))
                 }
                 Spacer()
                 Button("Remove") { model.settings.removeHook(hook.id) }
@@ -181,6 +227,8 @@
     struct HookFailuresView: View {
         let name: String
         let failures: [HookDispatcher.Failure]
+        /// The last question for speaker names that failed.
+        var question: HookNameQuestions.Failure?
         let close: () -> Void
 
         var body: some View {
@@ -192,8 +240,11 @@
                     .foregroundStyle(.secondary)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if let question {
+                            HookFailureEntry(title: HookStatusText.namesFailure, endedAt: question.endedAt, run: question.run)
+                        }
                         ForEach(failures.reversed()) { failure in
-                            HookFailureEntry(failure: failure)
+                            HookFailureEntry(title: failure.eventName, endedAt: failure.endedAt, run: failure.run)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -210,13 +261,15 @@
     }
 
     struct HookFailureEntry: View {
-        let failure: HookDispatcher.Failure
+        let title: String
+        let endedAt: Date
+        let run: HookRun
 
         var body: some View {
-            let output = failure.run.errorOutput
-            let time = failure.endedAt.formatted(date: .abbreviated, time: .standard)
+            let output = run.errorOutput
+            let time = endedAt.formatted(date: .abbreviated, time: .standard)
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: "\(time), \(failure.eventName): \(failure.run.outcome.summary)")
+                Text(verbatim: "\(time), \(title): \(run.outcome.summary)")
                 Text(verbatim: output.isEmpty ? "It wrote nothing to standard error." : output)
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)

@@ -23,7 +23,7 @@
             model = HooksSettingsModel(
                 settings: settings,
                 dispatcher: HookDispatcher(hooks: { [] }, notifier: SilentNotifier(), run: FakeHookPrograms().run),
-                formActions: actions.actions,
+                questions: .idle, formActions: actions.actions,
             ) { nil }
         }
 
@@ -118,7 +118,7 @@
             let hook = try await store.addWebhook(settings)
             // Read anew, as after a start of the app.
             settings = store.reload()
-            model = HooksSettingsModel(settings: settings, dispatcher: model.dispatcher, formActions: actions.actions) { nil }
+            model = HooksSettingsModel(settings: settings, dispatcher: model.dispatcher, questions: .idle, formActions: actions.actions) { nil }
             store.keychain.ask(about: store.account(hook))
             model.edit(hook)
             let form = try XCTUnwrap(model.form)
@@ -141,7 +141,7 @@
             let hook = try await store.addWebhook(settings)
             store.keychain[store.account(hook)] = nil
             settings = store.reload()
-            model = HooksSettingsModel(settings: settings, dispatcher: model.dispatcher, formActions: actions.actions) { nil }
+            model = HooksSettingsModel(settings: settings, dispatcher: model.dispatcher, questions: .idle, formActions: actions.actions) { nil }
             model.edit(hook)
             let form = try XCTUnwrap(model.form)
             await waitFor { form.phase == .editing }

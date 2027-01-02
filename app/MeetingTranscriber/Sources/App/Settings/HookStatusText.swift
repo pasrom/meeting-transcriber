@@ -13,6 +13,24 @@
             }
         }
 
+        /// The box for names, which is none of the events.
+        static let namesLabel = "When speaker names are needed, to suggest them"
+
+        /// What a failed question is called in the list of failures.
+        static let namesFailure = "names.requested, the last one that failed"
+
+        /// The line for that box. Nil when there is nothing to say.
+        static func namesLine(
+            _ hook: HookConfiguration, other: HookConfiguration?, failure: HookNameQuestions.Failure?,
+            time: (Date) -> String = { $0.formatted(date: .omitted, time: .shortened) },
+        ) -> String? {
+            if let failure { return "Speaker names failed: \(failure.run.outcome.summary), \(time(failure.endedAt))." }
+            guard hook.isEnabled, let other else { return nil }
+            return hook.suggestsNames
+                ? "Not asked for names: \(other.name) already suggests them."
+                : "\(other.name) already suggests names."
+        }
+
         /// Whether a hook is told where the notes file is, which then stays
         /// although Notion's "Skip local Markdown" is on.
         static func keepsNotesFile(_ hooks: [any HookSubscriber]) -> Bool {
@@ -39,7 +57,7 @@
             _ hook: HookConfiguration, _ status: HookDispatcher.Status,
             time: (Date) -> String = { $0.formatted(date: .omitted, time: .shortened) },
         ) -> String? {
-            let idle = hook.isEnabled && hook.events.isEmpty ? ["Not started for anything yet: turn on an event"] : []
+            let idle = hook.isEnabled && hook.events.isEmpty && !hook.suggestsNames ? ["Not started for anything yet: turn on an event"] : []
             return line(idle, status) { "\($0) failed, last: \($1.run.outcome.summary), \(time($1.endedAt))" }
         }
 

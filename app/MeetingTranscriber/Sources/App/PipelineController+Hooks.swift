@@ -42,6 +42,10 @@
             )
         }
 
+        func makeHooksSettings() -> HooksSettingsModel {
+            HooksSettingsModel(settings: settings, dispatcher: hooks, questions: nameQuestions)
+        }
+
         /// Tells the hooks of a recording that just ended, without holding up
         /// the watch loop that calls it.
         ///
