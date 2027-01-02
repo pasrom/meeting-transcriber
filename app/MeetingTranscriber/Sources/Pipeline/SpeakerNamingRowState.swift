@@ -1,4 +1,5 @@
 import Core
+import Foundation
 
 // Row state for the speaker-naming dialog, held as a reference type so a
 // row's write is observable from outside the view.
@@ -24,12 +25,26 @@ package final class SpeakerNamingRowState {
     /// Labels of the rows showing the full known-names list instead of the
     /// top-N ranked subset.
     package var knownExpanded: Set<String> = []
+    /// Labels of the voices marked to be left out of the transcript. The names
+    /// typed for them stay in `names`, for when they are unmarked.
+    package var leftOut: Set<String> = []
+    /// Kept because a row asks with every letter typed, and a meeting of hours
+    /// has thousands of segments to go through.
+    @ObservationIgnored private var passages: (transcript: UUID, byVoice: [String: [String]])?
     /// The speaker range the Re-run will ask for, as the two re-run menus set it.
     package var rerunRange: SpeakerCountRange
 
     package init(names: [String: String], rerunRange: SpeakerCountRange) {
         self.names = names
         self.rerunRange = rerunRange
+    }
+
+    /// What the voice `label` says in `transcript`.
+    package func passages(of label: String, in transcript: PipelineQueue.SpeakerNamingData.TranscriptSource) -> [String] {
+        if passages?.transcript != transcript.id {
+            passages = (transcript.id, transcript.segments.passagesByVoice())
+        }
+        return passages?.byVoice[label] ?? []
     }
 
     /// Re-seed for a new presentation: another job, or the same job re-diarized.
@@ -46,6 +61,7 @@ package final class SpeakerNamingRowState {
     /// against names the user never chose to see.
     package func reset(names: [String: String], rerunRange: SpeakerCountRange) {
         self.names = names
+        leftOut.removeAll()
         knownExpanded.removeAll()
         self.rerunRange = rerunRange
     }

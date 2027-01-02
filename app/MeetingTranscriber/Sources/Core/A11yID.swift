@@ -474,6 +474,16 @@ package enum A11yID {
     /// name to confirm.", after a Return in the naming dialog that did not.
     package static let namingReturnHint = "naming-return-hint"
 
+    /// The checkbox that marks a voice to be left out of the transcript.
+    package static func leaveOut(_ speakerLabel: String) -> String {
+        "leave-out-\(speakerLabel)"
+    }
+
+    /// What a marked voice says in the transcript, under its checkbox.
+    package static func leaveOutHint(_ speakerLabel: String) -> String {
+        "leave-out-hint-\(speakerLabel)"
+    }
+
     /// Per-speaker play button (`play-<label>`); the label varies at runtime.
     package static func play(_ speakerLabel: String) -> String {
         "play-\(speakerLabel)"
