@@ -1048,6 +1048,8 @@ When dual-source recording (app + mic) is available:
 
 `SpeakerNamingView` shown when diarization finds speakers: by itself while "Open naming window automatically" (`AppSettings.autoOpenSpeakerNaming`) is on, otherwise when the user opens it from "Name Speakers…" in the menu bar. Each row shows label, auto-matched name, speaking time, and audio playback. All rows are editable. Supports re-run with a different mode and speaker range (minimum and maximum, each "Any" for no bound).
 
+A row's checkbox "Leave out of transcript and notes" marks a voice that is not part of the meeting. It takes the place of the name field and shows how many passages go and how the first ones start. A passage is what the voice says until another one speaks or it pauses for more than two seconds; the transcript can show several voices under one name as one line. The marks belong to what the window shows now: a successful re-run or another meeting starts without them, and Skip keeps every voice, which the marked row says. Rows have no checkbox when the naming data has no transcript segments, as in the enrollment sheet and for meetings from an earlier version. What Confirm does with the marks is in [pipeline.md](architecture/pipeline.md), Speaker naming window.
+
 ---
 
 ## Protocol Generation

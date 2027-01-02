@@ -4,6 +4,7 @@ import AppKit
 @testable import Pipeline
 @testable import SpeechProcessing
 import SwiftUI
+import ViewInspector
 import XCTest
 
 /// What Return does in the naming dialog, hosted in a real window: the event
@@ -21,7 +22,12 @@ final class SpeakerNamingReturnKeyTests: XCTestCase {
         var isProbing = false
         var probeConfirmed = false
         var confirmed: [[String: String]] = []
+        var leftOut: [Set<String>] = []
         var announced: [String] = []
+        /// Shown in place of a new dialog for the meeting it was made for, so
+        /// that a test can tick its checkbox, which in the window only a real
+        /// click reaches.
+        var marked: (meeting: UUID, dialog: SpeakerNamingView)?
 
         init(data: PipelineQueue.SpeakerNamingData, gracePeriod: TimeInterval) {
             self.data = data
@@ -34,6 +40,7 @@ final class SpeakerNamingReturnKeyTests: XCTestCase {
                 return "Not now"
             }
             if case let .confirmed(mapping) = result { confirmed.append(mapping) }
+            if case let .leavingOut(answer) = result { leftOut.append(answer.voices) }
             return nil
         }
     }
@@ -51,6 +58,7 @@ final class SpeakerNamingReturnKeyTests: XCTestCase {
         }
 
         private func dialog(_ data: PipelineQueue.SpeakerNamingData) -> SpeakerNamingView {
+            if let marked = host.marked, marked.meeting == data.jobID { return marked.dialog }
             var view = openedByUser
                 ? SpeakerNamingView(data: data, gracePeriod: host.gracePeriod, openedByUser: true) { [host] result in
                     _ = host.answer(result)
@@ -84,6 +92,20 @@ final class SpeakerNamingReturnKeyTests: XCTestCase {
         let host = Host(data: data, gracePeriod: gracePeriod)
         let window = present(Root(host: host, openedByUser: openedByUser))
         if gracePeriod == Self.lock { waitForUnlock(host, window) }
+        return (host, window)
+    }
+
+    /// The dialog with its only voice marked to be left out.
+    private func showMarked() throws -> (host: Host, window: NSWindow) {
+        var data = Self.data()
+        data.transcript = .init(segments: [])
+        let host = Host(data: data, gracePeriod: Self.lock)
+        let dialog = SpeakerNamingView.answering(data: data, gracePeriod: Self.lock) { [host] in host.answer($0) }
+        host.marked = (data.jobID, dialog)
+        let window = present(Root(host: host, openedByUser: false))
+        // Now: the dialog starts afresh when it appears.
+        try dialog.inspect().find(viewWithAccessibilityIdentifier: A11yID.leaveOut("SPEAKER_00")).toggle().tap()
+        waitForUnlock(host, window)
         return (host, window)
     }
 
@@ -344,6 +366,33 @@ final class SpeakerNamingReturnKeyTests: XCTestCase {
         try pressReturn(in: window)
         XCTAssertTrue(host.confirmed.isEmpty, "a click in the other window counted")
         XCTAssertEqual(host.announced.count, 1)
+    }
+
+    /// Return goes to the session like Confirm, which refuses an answer that
+    /// would leave nothing.
+    func testReturnWithEverybodyMarkedLeavesThemOutInsteadOfNamingThem() throws {
+        let (host, window) = try showMarked()
+
+        try click(in: window)
+        try pressReturn(in: window)
+
+        XCTAssertEqual(host.leftOut, [["SPEAKER_00"]])
+        XCTAssertEqual(host.confirmed, [])
+    }
+
+    /// The same label in the next meeting is somebody else.
+    func testTheMarksDoNotGoOnToTheNextMeeting() throws {
+        let (host, window) = try showMarked()
+        var next = Self.data(suggestion: "Speaker B")
+        next.transcript = .init(segments: [])
+        lockAgain(host, window) { host.data = next }
+        unlock(host, window)
+
+        try click(in: window)
+        try pressReturn(in: window)
+
+        XCTAssertEqual(host.leftOut, [])
+        XCTAssertEqual(host.confirmed, [["SPEAKER_00": "Speaker B"]])
     }
 
     /// It can be aimed at the window that was there before.

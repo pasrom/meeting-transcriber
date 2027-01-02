@@ -555,11 +555,54 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
                 // in-process test stayed green, since those re-evaluate the
                 // body themselves.
                 let typed = rows.names[speaker.label] ?? ""
-                nameField(for: speaker.label)
-                suggestionChips(for: speaker, query: typed)
+                if let transcript = data.transcript {
+                    leaveOutToggle(for: speaker.label, in: transcript)
+                }
+                if let transcript = data.transcript, rows.leftOut.contains(speaker.label) {
+                    Text(Self.leaveOutHint(passages: rows.passages(of: speaker.label, in: transcript)))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier(A11yID.leaveOutHint(speaker.label))
+                } else {
+                    nameField(for: speaker.label)
+                    suggestionChips(for: speaker, query: typed)
+                }
             }
             .padding(4)
         }
+    }
+
+    /// Above everything that changes with it, so that it stays under the
+    /// pointer.
+    private func leaveOutToggle(
+        for label: String, in transcript: PipelineQueue.SpeakerNamingData.TranscriptSource,
+    ) -> some View {
+        let store = rows
+        return Toggle("Leave out of transcript and notes", isOn: Binding(
+            get: { store.leftOut.contains(label) },
+            set: { isOn in
+                if isOn { store.leftOut.insert(label) } else { store.leftOut.remove(label) }
+                if isOn { announce(Self.leaveOutHint(passages: store.passages(of: label, in: transcript))) }
+            },
+        ))
+        .toggleStyle(.checkbox)
+        .font(.caption)
+        .accessibilityLabel("Leave \(label) out of transcript and notes")
+        .accessibilityIdentifier(A11yID.leaveOut(label))
+    }
+
+    /// What a marked voice says, since the sample plays only one moment of it
+    /// and words nobody was recognised in count to the nearest voice.
+    static func leaveOutHint(passages: [String]) -> String {
+        let consequence = "The recording stays as it is. After Confirm this cannot be undone. Skip keeps the voice."
+        guard !passages.isEmpty else { return "Nothing in the transcript belongs to this voice. " + consequence }
+        let openings = passages.prefix(2).map { passage in
+            let words = passage.split(whereSeparator: \.isWhitespace)
+            return "“" + words.prefix(8).joined(separator: " ") + (words.count > 8 ? "…”" : "”")
+        }
+        let count = passages.count == 1 ? "1 passage goes: " : "\(passages.count) passages go, such as "
+        return count + openings.joined(separator: " and ") + ". " + consequence
     }
 
     /// A plain `TextField`, on purpose: it takes a fresh binding on every update,
@@ -750,7 +793,11 @@ struct SpeakerNamingView: View { // swiftlint:disable:this type_body_length
 
     private func confirm() {
         player?.stop()
-        answer(.confirmed(currentMapping))
+        if let leavingOut = LeaveOutAnswer(leavingOut: rows.leftOut, names: currentMapping, of: data) {
+            answer(.leavingOut(leavingOut))
+        } else {
+            answer(.confirmed(currentMapping))
+        }
     }
 
     /// What a confirm would answer now.
